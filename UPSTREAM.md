@@ -27,12 +27,16 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `server/skill.ts` | The plugin folder is its own (`current` for installs) instead of asking Paseo; skill renamed `orca-progress` | As above; the shared name let upstream's relinking repoint Paseo's own `paseo-progress` skill links |
 | `skills/paseo-progress/` → `skills/orca-progress/` | Renamed | As above |
 | `server/paths.ts`, `shared/events.ts`, `shared/question-modes.ts` | Comments only | Orca names |
+| `server/tool.test.ts` | Command-name renames; the SDK test asserts tools are `unsupported` in Orca | `server/tool.ts` itself is unchanged: its own `"defineAgentTool" in sdk` check keeps the tools off |
+| `client/launcher.tsx`, `client/panel.tsx` | `paseo-progress` → `orca-progress` in the empty state's example and the skill banner's folder names | Orca names |
+| `client/lifecycle.test.ts` | New test for the skill banner's folder names | Follows the change above |
 | `server/progress.test.ts` | The same renames; the env, launcher and skill tests rewritten for Orca's lookups; new tests for the session-id fallback, `ORCA_PROGRESS_AGENT_CWD`, `current`, and leaving Paseo's skill links alone | Follows the changes above |
 
 ## Upstream files left out
 
 | File | Why |
 |---|---|
+| `server/tool.test.ts`: "the skill loads every tool in one search" | Tests the skill's ToolSearch block for Paseo's agent tools, which Orca can't provide (the Orca skill drops that block) |
 
 ## Added for Orca
 

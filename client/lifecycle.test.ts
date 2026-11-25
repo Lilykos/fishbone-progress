@@ -326,6 +326,14 @@ test("the install banner shows until the command is installed and reachable", ()
   assert.match(launcherNotice({ path, state: "current", onPath: false }).text, /need the full path/);
 });
 
+test("the skill banner names the agent folders, without the skill's own folder name", () => {
+  const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
+  const { skillNotice } = h.load("client/launcher.tsx");
+  const notice = skillNotice({ state: "missing", targets: [{ path: "/h/.claude/skills/orca-progress", state: "missing" }] });
+  assert.match(notice.text, /\/h\/\.claude\/skills/);
+  assert.doesNotMatch(notice.text, /orca-progress/);
+});
+
 test("with Paseo tools on, the command banner only offers an optional install; on 0.13 or with tools off it reads as before", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
   const { launcherNotice, setupNotice } = h.load("client/launcher.tsx");

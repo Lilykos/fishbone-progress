@@ -62,8 +62,8 @@ Dependencies: 01.
 
 Files: `index.server.ts`, `server/tool.ts`, `server/tool.test.ts`, `client/launcher.tsx`, locales.
 
-- [ ] `attachProgressTools` is not called; `progress.tools.status` returns the "tools unavailable" state upstream's `client/launcher.tsx` already renders. Its copy says Orca agents use the `orca-progress` command and there is nothing to turn on.
-- [ ] Test: tools status is unavailable and the setup panel shows both install buttons. Move `tool.test.ts` to "left out" in `UPSTREAM.md`.
+- [x] `attachProgressTools` is not called; `progress.tools.status` returns the "tools unavailable" state upstream's `client/launcher.tsx` already renders. Its copy says Orca agents use the `orca-progress` command and there is nothing to turn on.
+- [x] Test: tools status is unavailable and the setup panel shows both install buttons. Move `tool.test.ts` to "left out" in `UPSTREAM.md`.
 
 Dependencies: 04.
 

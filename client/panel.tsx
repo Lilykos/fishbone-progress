@@ -157,12 +157,12 @@ function EmptyState({ colors, hostId, file, openSettings }: { colors: Colors; ho
         <>
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
             {m.emptyIntro[0]}
-            <Text style={{ color: colors.foreground }}>paseo-progress</Text>
+            <Text style={{ color: colors.foreground }}>orca-progress</Text>
             {m.emptyIntro[1]}
           </Text>
           <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
-              {`paseo-progress start "Build the export feature"\npaseo-progress ticket add "Ticket 01: Export button" --estimate 60`}
+              {`orca-progress start "Build the export feature"\norca-progress ticket add "Ticket 01: Export button" --estimate 60`}
             </Text>
           </View>
         </>

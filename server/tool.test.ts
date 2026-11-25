@@ -12,7 +12,7 @@ import type { z } from "zod";
 import { PROGRESS_TOOL_NAMES } from "../shared/tools.ts";
 import { readProgress } from "./progress-file.ts";
 import { outsideDirectory } from "./store.ts";
-import { ANSWER_NOTE, agentToolsSupported, attachProgressTools, progressTools, toolsState } from "./tool.ts";
+import { ANSWER_NOTE, agentToolsSupported, attachProgressTools, handleToolsStatus, progressTools, toolsState } from "./tool.ts";
 
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -148,7 +148,7 @@ test("a bad input comes back as an error with the command's message, and records
 
   const unknown = await w.call("progress_ticket_update", { id: "T09", status: "done" });
   assert.equal(unknown.isError, true);
-  assert.match(unknown.text!, /^No ticket T09 in this run\. Tickets: none\.\nUsage: paseo-progress ticket update/);
+  assert.match(unknown.text!, /^No ticket T09 in this run\. Tickets: none\.\nUsage: orca-progress ticket update/);
   const zero = await w.call("progress_ticket_add", { title: "Ticket 01: Button", estimateMinutes: 0 });
   assert.equal(zero.isError, true);
   assert.match(zero.text!, /^--estimate must be a whole number of minutes, like 90\./);
@@ -174,7 +174,7 @@ test("the catch-all tool takes the command's own arguments", async (t) => {
   assert.match((await w.call("paseo_progress", { args: ["stuck", "set", "Staging is down"] })).text!, /^Flagged S1: Staging is down/);
   const help = await w.call("paseo_progress", { args: ["--help"] });
   assert.equal(help.isError, false);
-  assert.match(help.text!, /^Usage: paseo-progress <command>/);
+  assert.match(help.text!, /^Usage: orca-progress <command>/);
 });
 
 test("an agent can't install the launcher through the tools, anywhere, so it can't plant a program like a git hook", async (t) => {
@@ -253,16 +253,6 @@ test("a ticket added through the tool can start in a stage", async (t) => {
   assert.equal((await w.dashboard()).tickets[0].stage, "Verify");
 });
 
-test("the skill loads every tool in one search", async () => {
-  const skill = await readFile(new URL("../skills/paseo-progress/SKILL.md", import.meta.url), "utf8");
-  const query = /^select:(.+)$/m.exec(skill)?.[1].split(",");
-  assert.deepEqual(
-    query,
-    PROGRESS_TOOL_NAMES.map((name) => `mcp__paseo__${name}`),
-  );
-  assert.match(skill, new RegExp(`\`max_results\` ${PROGRESS_TOOL_NAMES.length} `));
-});
-
 test("tools describe themselves with the command's help text", () => {
   const ask = progressTools.find((tool) => tool.name === "progress_question_ask")!;
   assert.match(ask.description, /A question is big when one of these holds, and only then/);
@@ -273,8 +263,9 @@ function paseo(mcp: { enabled?: boolean; injectIntoAgents: boolean }) {
   return { config: { get: async () => ({ requestId: "r", config: { mcp } }) } } as never;
 }
 
-test("the panel learns whether agents get the tools: Paseo 0.13, or the host's Enable Paseo tools setting", async () => {
-  assert.equal(agentToolsSupported, true, "this SDK is Paseo 0.14's");
+test("the panel learns whether agents get the tools: never in Orca, else Paseo 0.13 or the host's Enable Paseo tools setting", async () => {
+  assert.equal(agentToolsSupported, false, "Orca's adapter has no agent tools, so upstream leaves them off");
+  assert.deepEqual(await handleToolsStatus({}, {}), { state: "unsupported" }, "and never asks Paseo");
   assert.equal(await toolsState(false, { config: { get: () => assert.fail("0.13 has no setting to read") } } as never), "unsupported");
   assert.equal(await toolsState(true, paseo({ injectIntoAgents: true })), "on");
   assert.equal(await toolsState(true, paseo({ enabled: true, injectIntoAgents: false })), "off");

@@ -61,7 +61,7 @@ export function useToolsState(hostId: string): ToolsState | null {
 
 // What the skill banner says, or null when every agent folder has the skill.
 export function skillNotice(status: SkillStatus, m: ProgressMessages = messagesFor("en")): { text: string; action?: string } | null {
-  const folders = (state: string) => status.targets.filter((target) => target.state === state).map((target) => target.path.replace(/[\\/]paseo-progress$/, ""));
+  const folders = (state: string) => status.targets.filter((target) => target.state === state).map((target) => target.path.replace(/[\\/]orca-progress$/, ""));
   const skipped = folders("foreign").length ? m.skillSkipped(folders("foreign").join(m.listSeparator)) : "";
   switch (status.state) {
     case "missing":
