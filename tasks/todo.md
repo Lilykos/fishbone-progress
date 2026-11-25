@@ -16,11 +16,11 @@ Dependencies: none.
 
 Throwaway folder `spike/` (deleted at the end of the task). Findings go in plan.md under a new "Spike findings" section.
 
-- [ ] `orca plugin create spike --template worker-panel`; switch the panel to an HTML entry that loads an esbuild bundle of React 19 + react-dom + react-native-web rendering `View`/`Text`/`Pressable`/`ScrollView` styled with `var(--orca-foreground)` etc. Verify with `orca plugin dev watch spike --check --shot`: the shot shows the themed text in light and dark.
-- [ ] Measure the minified bundle, including react-query, zod and the lucide subset. Confirm whether Orca's 1 MiB limit applies to prebuilt `.js`, and whether ESM chunk splitting loads.
-- [ ] Prove in the panel: a nested `<iframe sandbox srcdoc>` renders HTML (preview); `document.execCommand('copy')` and/or `navigator.clipboard` copies; `orca.plugin.request` round-trips to the worker; the worker imports a bundled ESM using `zod` and `node:fs`.
-- [ ] Find how a worker command opens the plugin's panel (host API, `commands.run`, or a manifest panel command); record the exact call.
-- [ ] Set `engines.orca` from the newest `Since` actually used.
+- [x] `orca plugin create spike --template worker-panel`; switch the panel to an HTML entry that loads an esbuild bundle of React 19 + react-dom + react-native-web rendering `View`/`Text`/`Pressable`/`ScrollView` styled with `var(--orca-foreground)` etc. Verify with `orca plugin dev watch spike --check --shot`: the shot shows the themed text in light and dark.
+- [x] Measure the minified bundle, including react-query, zod and the lucide subset. Confirm whether Orca's 1 MiB limit applies to prebuilt `.js`, and whether ESM chunk splitting loads.
+- [x] Prove in the panel: a nested `<iframe sandbox srcdoc>` renders HTML (preview); `document.execCommand('copy')` and/or `navigator.clipboard` copies; `orca.plugin.request` round-trips to the worker; the worker imports a bundled ESM using `zod` and `node:fs`.
+- [x] Find how a worker command opens the plugin's panel (host API, `commands.run`, or a manifest panel command); record the exact call.
+- [x] Set `engines.orca` from the newest `Since` actually used.
 
 Go/no-go: if React Native Web can't render in an HTML panel, stop and re-plan the UI (fallback: port the client files to plain React DOM by hand, keeping logic files verbatim). Dependencies: 01.
 

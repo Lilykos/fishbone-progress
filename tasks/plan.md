@@ -12,7 +12,19 @@
 
 ## Status
 
-Planned 2026-11-25. Nothing is implemented yet. Task 02 is a feasibility spike and gates the UI tasks (07–09, 11, 12).
+Planned 2026-11-25. Task 01 done (237/237 upstream tests green). Task 02 spike done 2026-11-25: **go** (findings below).
+
+## Spike findings (Task 02, Orca 1.4.274, Electron 43 / Chrome 150)
+
+- **React Native Web renders in an Orca HTML panel.** React 19.1 + react-dom + react-native-web 0.21.2 + react-query + zod + 23 lucide icons → 784 KB minified (196 KB gzip). `var(--orca-*)` colors apply. Build flags: `--jsx-import-source=react --alias:react-native=react-native-web --define:process.env.NODE_ENV="production"`.
+- **The 1 MiB limit applies only to files Orca transpiles.** A prebuilt 1.3 MB `.js` module and esbuild-style ESM chunks (`import('./chunk.js')`) both load from the panel folder.
+- **Worker:** a bundled ESM `main` (`dist/worker.mjs`) using `zod`, `node:fs`, `node:os` and `node:child_process` works. `workspace.readContext().workspaceId` uses the same `identity:wt2:local:<uuid>` ids as `workspace.list()`, whose rows carry `path`, `kind` and `hostId`.
+- **Opening the panel from a command:** the worker host API has no panel-open method. The worker can run `orca plugin open <pluginKey> --panel <id> --json`. `ORCA_CLI_COMMAND` is **not** set in the worker, but `PATH` is the user's, so try `orca` on PATH, then `/Applications/Orca.app/Contents/Resources/bin/orca` on macOS.
+- **The preview iframe works:** `<iframe sandbox="allow-scripts" srcdoc>` renders and runs inline scripts. A `postMessage` from the iframe to the panel was not observed, so the preview must not rely on it.
+- **Clipboard:** `navigator.clipboard.writeText` throws `NotAllowedError: Document is not focused` without a user gesture, and `execCommand('copy')` returns false then. `copyText` tries `navigator.clipboard` first, then `execCommand`, and rejects if both fail. It works from a button press, which is upstream's only use. Confirm by hand in Task 09.
+- **Storage:** `localStorage` works in Orca panels, unlike Paseo's preview. Upstream doesn't use it in the panel, so nothing changes.
+- **Shots:** `orca plugin shot` needs a workspace showing, can't `--act` on HTML panels, and `--theme` only applies while Orca's window is hidden. For HTML panels, the panel reports results to the worker log (`orca plugin logs`), which is how verification runs.
+- `engines.orca` stays `>=1.4.274`. The changelog doesn't give a `Since` for `agent.listSessions` / `history:read` (host API 1.9), so the floor is the version tested.
 
 ## Credit and license
 
