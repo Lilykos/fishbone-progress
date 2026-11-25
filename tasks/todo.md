@@ -124,7 +124,7 @@ Dependencies: 09.
 
 Files: `orca-plugin.json` `customEditors` (`*.pdf`), `editor/pdf.html`, `dist/editor/pdf.js`.
 
-- [ ] Reuse `client/pdf.tsx` through `mountClient`'s recorded `addFilePanel`. Verify: upstream `pdf.test.ts` passes; a PDF deliverable opens in an Orca tab.
+- [x] Reuse `client/pdf.tsx` through `mountClient`'s recorded `addFilePanel`. Verify: upstream `pdf.test.ts` passes; a PDF deliverable opens in an Orca tab.
 
 Dependencies: 09.
 

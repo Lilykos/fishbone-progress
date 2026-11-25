@@ -58,5 +58,6 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `src/attention.ts` | Paseo's composer pills outside the panel: a status bar item for the focused workspace and a desktop notification per new question, in upstream's words |
 | `client/send-answer.tsx`, `client/orca-workspace.ts` | **Send** types an option's reply into the workspace's agent terminal (when exactly one agent is live there) and presses Enter; the worker picks the terminal and keeps the reply on one line |
 | Worker `adapter.open-file`, `adapter.read-page` | A local Markdown link opens in an Orca editor tab; an HTML page opens in the panel's preview, a frame sandboxed to `allow-scripts` (scripts run; no storage, dialogs, popups, forms or network), as Paseo's preview does. Both only for files inside the focused workspace, links resolved |
+| `editor/pdf.html`, `editor/main.tsx`, `editor/app.js` | Paseo's PDF file panel as an Orca custom editor for `.pdf` (`contentKind: bytes`): upstream's `PdfPanel` draws the bytes Orca hands the tab, through `mountFile` and `useFileUrl` |
 | `src/worker.ts` hook | `agent.launch.before` sets `ORCA_PROGRESS_AGENT_CWD` to the workspace an agent starts in | Paseo sets `PASEO_AGENT_CWD` itself |
 | `scripts/build.mjs` | Builds `dist/` (committed, since Orca installs from Git without a build) |

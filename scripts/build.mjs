@@ -24,3 +24,18 @@ await build({
   define: { "process.env.NODE_ENV": '"production"', __DEV__: "false" },
   outfile: "panel/app.js",
 });
+
+// The PDF editor tab, built the same way beside editor/pdf.html.
+await build({
+  ...common,
+  entryPoints: ["editor/main.tsx"],
+  platform: "browser",
+  format: "esm",
+  target: "es2022",
+  minify: true,
+  jsx: "automatic",
+  jsxImportSource: "react",
+  alias: { "react-native": "react-native-web" },
+  define: { "process.env.NODE_ENV": '"production"', __DEV__: "false" },
+  outfile: "editor/app.js",
+});
