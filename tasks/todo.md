@@ -149,8 +149,8 @@ Dependencies: 09–13.
 
 ## 15 — Release check (S)
 
-- [ ] `npm test`, `npx tsc -p .`, `npm run build` with no diff in `dist/`, `orca plugin validate . --json` exits 0, `orca plugin check . --json` clean; show the user `orca plugin inspect . --json`.
-- [ ] Run Paseo and Orca side by side on one worktree: each keeps its own log (D2) and neither breaks the other.
+- [x] `npm test`, `npx tsc -p .`, `npm run build` with no diff in `dist/`, `orca plugin validate . --json` exits 0, `orca plugin check . --json` clean; show the user `orca plugin inspect . --json`.
+- [x] Run Paseo and Orca side by side on one worktree: each keeps its own log (D2) and neither breaks the other.
 - [ ] Only when the user asks: make the repo public, add the `orca-plugin` topic, tag `v1.0.0`, `orca plugin release-entry`.
 
 Dependencies: all.
