@@ -8,6 +8,7 @@
     ".": "./plugin.ts",
     "./server": "./server.ts",
     "./client": "./client.tsx",
-    "./client/ui": "./ui.tsx"
+    "./client/ui": "./ui.tsx",
+    "./host": "./host.tsx"
   }
 }

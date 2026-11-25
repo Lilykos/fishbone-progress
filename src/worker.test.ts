@@ -11,16 +11,21 @@ test("the worker starts upstream's server and answers every upstream RPC", async
   process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-home-"));
   t.after(() => (process.env.HOME = previous));
   const handled: string[] = [];
+  const commands: string[] = [];
   activate({
+    commands: { register: (id: string) => (commands.push(id), { dispose() {} }) },
     panels: { handle: (name: string) => (handled.push(name), { dispose() {} }) },
     host: { call: async () => ({ workspaces: [] }) },
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
   await deactivate();
+  assert.deepEqual(commands, ["progress.open"], "Open Progress in the command palette");
   assert.deepEqual(handled.sort(), [
     "adapter.agent",
+    "adapter.open-agent",
     "adapter.workspace",
+    "adapter.workspaces",
     "progress.attention",
     "progress.deliverable.open",
     "progress.deliverable.piece",

@@ -45,10 +45,16 @@ export interface PluginServerContext {
 }
 export type PluginServerContribution = (server: PluginServerContext) => PluginCleanup | void;
 // Types upstream's tool files name; nothing in Orca produces them.
-export type AgentToolContext = never;
-export type AgentToolDefinition = never;
-export type AgentToolResult = never;
-export type PluginSessionOpenRequest = never;
+export type AgentToolContext = any;
+export interface AgentToolDefinition {
+  name: string;
+  title?: string;
+  description: string;
+  input: any;
+  execute(input: any, context: AgentToolContext): AgentToolResult | Promise<AgentToolResult>;
+}
+export type AgentToolResult = any;
+export type PluginSessionOpenRequest = { tools: AgentToolDefinition[]; [key: string]: unknown };
 
 // Orca hands a thrown error's `code` to the panel when it is a host error code.
 export class RequestError extends Error {
@@ -90,7 +96,10 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
           if ("unavailable" in workspace) throw new RequestError("unavailable", UNAVAILABLE[workspace.unavailable]);
           input.workspaceDirectory = workspace.directory;
         }
-        return handler(input as never, {});
+        // Paseo sends answers over a JSON transport; Orca accepts only plain
+        // JSON, so an answer is sent as that JSON (dates as text, no undefined).
+        const output = await handler(input as never, {});
+        return output === undefined ? null : JSON.parse(JSON.stringify(output));
       });
     },
     registerSettings<Schema extends ZodType>(definition: SettingsDefinition<Schema>): PluginSettings<Schema> {
@@ -128,6 +137,19 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const list = (await orca.host.call("workspace.list", { includeStatus: true })) as { workspaces?: OrcaWorkspaceRow[] } | undefined;
     const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
+  });
+  orca.panels.handle("adapter.workspaces", async () => {
+    const list = (await orca.host.call("workspace.list", { includeStatus: true })) as { workspaces?: OrcaWorkspaceRow[] } | undefined;
+    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
+  });
+  // Paseo opens the agent's chat; Orca shows the agent's terminal.
+  orca.panels.handle("adapter.open-agent", async (input) => {
+    const { agentId } = (input ?? {}) as { agentId?: string };
+    const live = (await orca.host.call("agents.list", {}).catch(() => null)) as { agents?: { terminalId: string | null; sessionId?: string | null }[] } | null;
+    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
+    if (!agentId || !terminalId) return { opened: false };
+    await orca.host.call("terminal.focus", { terminalId });
+    return { opened: true };
   });
   orca.panels.handle("adapter.agent", async (input) => {
     const { workspaceId, agentId } = (input ?? {}) as { workspaceId?: string; agentId?: string };

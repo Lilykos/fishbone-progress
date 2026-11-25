@@ -1,0 +1,69 @@
+// The whole port, headless: the orca-progress command writes a run, the bundled
+// worker serves it, and upstream's index.client.tsx draws it through the host.
+import "../test-support/dom.ts";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { act } from "react";
+import { runCli } from "../server/cli.ts";
+import activate, { deactivate } from "../dist/worker.mjs";
+import { mountClient } from "./host.tsx";
+import contribute from "../index.client.tsx";
+
+const WORKSPACE = "identity:wt2:local:e2e";
+
+test("a run recorded with the command shows on upstream's dashboard in the Orca panel", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  await mkdir(join(root, ".git"));
+  const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
+  await cli("start", "Port Paseo Progress to Orca");
+  await cli("ticket", "add", "Ticket 01: Vendor upstream", "--estimate", "30");
+  await cli("ticket", "add", "Ticket 02: Draw the panel", "--estimate", "60");
+  await cli("ticket", "update", "T01", "--status", "done");
+  await cli("ticket", "update", "T02", "--status", "working", "--stage", "Review");
+  await cli("ticker", "set", "Checking the panel in Orca");
+  await cli("question", "ask", "Repo visibility", "Should the repo be public?", "--option", "A=Public | Others can install it", "--option", "B=Private | Only you", "--recommend", "A");
+
+  // The worker, as Orca runs it, with this one workspace on this computer.
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const row = { id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } };
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: [row] } : method === "agents.list" ? { agents: [] } : { sessions: [] }) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+
+  // The panel's `orca`, wired to that worker the way plugin.request is.
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: { request: async (name: string, input: unknown) => handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" }) },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+
+  const text = async () => {
+    for (let wait = 0; wait < 60 && !/Port Paseo Progress to Orca/.test(element.textContent ?? ""); wait++) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    }
+    return element.textContent ?? "";
+  };
+  const shown = await text();
+  assert.match(shown, /Port Paseo Progress to Orca/);
+  assert.match(shown, /Checking the panel in Orca/, "the now line");
+  assert.match(shown, /Ticket 02/);
+  assert.match(shown, /1 of 2 tickets done, 1 question waiting for you/, "the headline");
+  assert.match(shown, /Q1Should the repo be public\?Waiting for you/, "the open question");
+  assert.match(shown, /1 question/, "the attention pill in the strip");
+});

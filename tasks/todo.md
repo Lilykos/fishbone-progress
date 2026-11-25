@@ -95,9 +95,9 @@ Files: `adapter/host.tsx` (an implementation of `PluginClientContext`), `panel/i
 
 Consumes: 07, 08. Produces: `mountClient(contribute: (client) => cleanup, root: HTMLElement)`. It keeps the panel from `addWorkspacePanel` and renders it, with `openSettings(id)` opening the settings screen in a `Modal`. Pills from `contributePills` render as a strip above it (button content + popover). `addCommandCenterItem` maps to the Orca command, `addFilePanel` is kept for Task 12, and the timeline transformer/renderer are no-ops.
 
-- [ ] Run upstream `client/lifecycle.test.ts` and the other client tests against the harness: all pass.
-- [ ] `npm run build`; the build fails if any output file is over 1 MiB (Review Focus 5).
-- [ ] Verify in Orca: `orca plugin dev watch . --check --shot` shows the empty state, then a live dashboard after running `orca-progress start` + `ticket add` ×3 + `question ask` in this repo, matching upstream's `images/1-panel.png` and `3-question.png` layouts. Light and dark shots.
+- [x] Run upstream `client/lifecycle.test.ts` and the other client tests against the harness: all pass.
+- [x] `npm run build`; the build fails if any output file is over 1 MiB (Review Focus 5).
+- [x] Verify in Orca: `orca plugin dev watch . --check --shot` shows the empty state, then a live dashboard after running `orca-progress start` + `ticket add` ×3 + `question ask` in this repo, matching upstream's `images/1-panel.png` and `3-question.png` layouts. Light and dark shots.
 
 Dependencies: 04, 05, 07, 08.
 

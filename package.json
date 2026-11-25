@@ -38,7 +38,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./test-support/register-tsx.mjs --test \"*/*.test.ts\"",
+    "test": "node --import ./test-support/register-tsx.mjs --test --test-force-exit \"*/*.test.ts\"",
     "dev": "node ../scripts/dev.mjs",
     "check:install": "node ../scripts/check-install.mjs",
     "check:windows": "node scripts/windows-check.mjs",

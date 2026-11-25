@@ -73,7 +73,8 @@ function createServerContext(orca) {
           if ("unavailable" in workspace) throw new RequestError("unavailable", UNAVAILABLE[workspace.unavailable]);
           input2.workspaceDirectory = workspace.directory;
         }
-        return handler(input2, {});
+        const output2 = await handler(input2, {});
+        return output2 === void 0 ? null : JSON.parse(JSON.stringify(output2));
       });
     },
     registerSettings(definition) {
@@ -108,6 +109,18 @@ function registerOrcaRequests(orca) {
     const list = await orca.host.call("workspace.list", { includeStatus: true });
     const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
+  });
+  orca.panels.handle("adapter.workspaces", async () => {
+    const list = await orca.host.call("workspace.list", { includeStatus: true });
+    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
+  });
+  orca.panels.handle("adapter.open-agent", async (input2) => {
+    const { agentId } = input2 ?? {};
+    const live = await orca.host.call("agents.list", {}).catch(() => null);
+    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
+    if (!agentId || !terminalId) return { opened: false };
+    await orca.host.call("terminal.focus", { terminalId });
+    return { opened: true };
   });
   orca.panels.handle("adapter.agent", async (input2) => {
     const { workspaceId, agentId } = input2 ?? {};
@@ -22694,11 +22707,31 @@ function contribute(server) {
   return mirror.stop;
 }
 
+// src/open-panel.ts
+import { execFile as execFile2 } from "node:child_process";
+var runProgram2 = (command, args) => new Promise((resolve6, reject) => execFile2(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve6(stdout)));
+function pluginKey(root) {
+  return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.progress";
+}
+async function openPanel(root, run2 = runProgram2, platform = process.platform) {
+  const args = ["plugin", "open", pluginKey(root), "--panel", "progress", "--json"];
+  const commands2 = ["orca", ...platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : []];
+  for (const command of commands2) {
+    try {
+      await run2(command, args);
+      return "Opened Progress.";
+    } catch {
+    }
+  }
+  return "Couldn't reach Orca's command line. Open Progress from the sidebar instead.";
+}
+
 // src/worker.ts
 var stop;
 function activate(orca) {
   stop = contribute(createServerContext(orca));
   registerOrcaRequests(orca);
+  orca.commands?.register("progress.open", () => openPanel(pluginRoot()));
   orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
     const workspace = await resolveWorkspace(orca, event.workspaceId);

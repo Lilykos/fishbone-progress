@@ -85,15 +85,21 @@ export interface PluginFile {
 export interface PluginFilePanelProps extends PluginPanelProps<{ readonly path: string }> {
   file: PluginFile;
 }
-export type PluginTimelineItemProps = { item: unknown } & PluginHostProps;
-export type PluginTimelineTransformerContribution = unknown;
+export interface PluginTimelineItemProps<Data = unknown> extends PluginHostProps {
+  agentId: string;
+  item: { type: "plugin"; kind: string; version: number; data: Data };
+  timestamp: Date;
+}
+export type PluginTimelineTransformerContribution<Item = unknown> = { id: string; query: unknown; transform(item: any): Item | null | undefined };
 export type PluginIcon = string | { svg: string };
 
 // Upstream's composer pills (client/pills.tsx). The host draws them as a strip
 // at the top of the panel, since Orca has no message box to put them over.
-export interface PluginButtonIconProps {
+export interface PluginButtonIconProps extends PluginHostProps {
   size: number;
   color: string;
+  workspaceId: string;
+  agentId?: string;
 }
 export interface PluginButtonContentProps extends PluginHostProps {
   workspaceId: string;
@@ -101,8 +107,7 @@ export interface PluginButtonContentProps extends PluginHostProps {
   close(): void;
   openPanel(id: string, options?: { workspaceId?: string; location?: string }): void;
 }
-export type PluginButtonRegistration = {
-  id: string;
+export type PluginButton = {
   label: string;
   icon?: string | ComponentType<PluginButtonIconProps>;
   tone?: string;
@@ -110,6 +115,8 @@ export type PluginButtonRegistration = {
   onPress?(): void;
   [key: string]: unknown;
 };
+// What addComposerPill returns: a handle to change or remove the pill.
+export type PluginButtonRegistration = { update(button: Partial<PluginButton>): void; remove(): void };
 
 // The client context upstream's index.client.tsx contributes to; adapter/host.tsx implements it.
 export interface PluginClientContext {
@@ -124,8 +131,9 @@ export interface PluginClientContext {
   addFilePanel(contribution: { id: string; title: string; icon?: PluginIcon; files: { extensions: string[] }; Component: ComponentType<PluginFilePanelProps> }): () => void;
   addSettingsScreen(contribution: { id: string; title: string; icon?: PluginIcon; Component: ComponentType<PluginSurfaceProps> }): () => void;
   addTimelineTransformer(contribution: unknown): () => void;
-  addTimelineRenderer(contribution: { kind: string; version: number; schema: unknown; Component: ComponentType<PluginTimelineItemProps> }): () => void;
-  addComposerPill(contribution: { id: string; workspaceId: string; agentId?: string; button: PluginButtonRegistration }): { update(button: PluginButtonRegistration): void; remove(): void } | (() => void);
+  addTimelineRenderer(contribution: { kind: string; version: number; schema: unknown; Component: ComponentType<PluginTimelineItemProps<any>> }): () => void;
+  addComposerPill(contribution: { id: string; workspaceId: string; agentId?: string; button: PluginButton }): PluginButtonRegistration;
+  paseo: { agents: PaseoDirectory; workspaces: PaseoDirectory };
   openPanel(id: string, options: { workspaceId: string; location?: string }): void;
   openSettings(id?: string): void;
   rpc<C extends PluginRpcContract>(contract: C, input: unknown): Promise<any>;
@@ -194,4 +202,8 @@ export function useFileUrl(_file: PluginFile): { status: "loading" } | { status:
 
 // Types only: upstream's client/directory.ts derives Paseo's client types
 // from it. Nothing in Orca calls it.
-export declare function getPaseoClient(serverId: string): any;
+type PaseoDirectory = {
+  subscribe(handler: (update: any) => void): () => void;
+  list(options?: any): Promise<{ entries: any[]; pageInfo: { hasMore: boolean; nextCursor?: string | null }; subscription?: { subscribe(observer: { snapshot(snapshot: any): void; update(message: any): void; error?(error: unknown): void }): () => void; release(): Promise<void> } }>;
+};
+export declare function getPaseoClient(serverId: string): { agents: PaseoDirectory; workspaces: PaseoDirectory };

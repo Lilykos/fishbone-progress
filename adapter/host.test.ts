@@ -1,0 +1,126 @@
+import "../test-support/dom.ts";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { act, createElement as h } from "react";
+import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { mountClient } from "./host.tsx";
+
+type Listener = (payload: any) => void;
+
+// An Orca panel's global `orca`: the focused workspace, and the worker's answers.
+function stubOrca(context: { workspaceId: string } | null, answers: Record<string, (input: any) => unknown> = {}) {
+  const listeners = new Map<string, Listener[]>();
+  const requests: [string, unknown][] = [];
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: { request: async (name: string, input: unknown) => (requests.push([name, input]), answers[name]?.(input)) },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? context : method === "agents.list" ? { agents: [] } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: (event: string, handler: Listener) => (listeners.set(event, [...(listeners.get(event) ?? []), handler]), { dispose() {} }),
+  };
+  const emit = (event: string, payload: unknown) => listeners.get(event)?.forEach((handler) => handler(payload));
+  return { emit, requests };
+}
+
+async function mount(contribute: (client: PluginClientContext) => () => void) {
+  const root = document.createElement("div");
+  document.body.append(root);
+  let unmount!: () => void;
+  await act(async () => {
+    unmount = mountClient(contribute, root);
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  return { root, unmount: () => act(async () => unmount()) };
+}
+
+const panelSays = (text: string) => (client: PluginClientContext) =>
+  client.addWorkspacePanel({ id: "progress", title: "Progress", icon: "ListChecks", Component: (props) => h("p", null, `${text} ${props.workspaceId}`) });
+
+test("the panel draws for the workspace focused in Orca, and follows a switch", async () => {
+  const { emit } = stubOrca({ workspaceId: "w-1" });
+  const view = await mount(panelSays("progress of"));
+  assert.match(view.root.textContent ?? "", /progress of w-1/);
+  await act(async () => emit("workspace.changed", { context: { workspaceId: "w-2" } }));
+  assert.match(view.root.textContent ?? "", /progress of w-2/);
+  assert.doesNotMatch(view.root.textContent ?? "", /w-1/);
+  await view.unmount();
+});
+
+test("with no workspace focused, the panel says to open one", async () => {
+  stubOrca(null);
+  const view = await mount(panelSays("progress of"));
+  assert.match(view.root.textContent ?? "", /Open a workspace/);
+  await view.unmount();
+});
+
+test("openSettings shows the settings screen over the panel", async () => {
+  stubOrca({ workspaceId: "w-1" });
+  let open!: () => void;
+  const view = await mount((client) => {
+    open = () => client.openSettings("settings");
+    const stopPanel = panelSays("progress of")(client);
+    const stopSettings = client.addSettingsScreen({ id: "settings", title: "Settings", Component: () => h("p", null, "Question mode") });
+    return () => (stopPanel(), stopSettings());
+  });
+  assert.doesNotMatch(document.body.textContent ?? "", /Question mode/);
+  await act(async () => open());
+  assert.match(document.body.textContent ?? "", /Question mode/);
+  await view.unmount();
+});
+
+test("a composer pill for the focused workspace shows in the strip, and its popover opens on press", async () => {
+  stubOrca({ workspaceId: "w-1" });
+  const view = await mount((client) => {
+    const stopPanel = panelSays("progress of")(client);
+    const content = () => h("p", null, "Q1 waits for you");
+    client.addComposerPill({ id: "progress-attention", workspaceId: "w-1", agentId: "a", button: { title: "Needs you", label: "1 question", behavior: { kind: "popover", Content: content } } as never });
+    client.addComposerPill({ id: "progress-attention", workspaceId: "w-9", agentId: "b", button: { title: "Needs you", label: "4 questions", behavior: { kind: "popover", Content: content } } as never });
+    return stopPanel;
+  });
+  assert.match(view.root.textContent ?? "", /1 question/);
+  assert.doesNotMatch(view.root.textContent ?? "", /4 questions/, "another workspace's pill stays out");
+  const pill = [...view.root.querySelectorAll("[role=button]")].find((element) => /1 question/.test(element.textContent ?? "")) as HTMLElement;
+  await act(async () => void pill.click());
+  assert.match(document.body.textContent ?? "", /Q1 waits for you/);
+  await view.unmount();
+});
+
+test("client.paseo lists Orca's workspaces and agents the way upstream's directory observer reads them", async () => {
+  stubOrca({ workspaceId: "w-1" }, {
+    "adapter.workspaces": () => [{ id: "w-1", directory: "/r", projectRootPath: "/r", status: "running" }],
+  });
+  let client!: PluginClientContext;
+  const view = await mount((given) => ((client = given), () => {}));
+  const workspaces = await client.paseo.workspaces.list({ subscribe: {} });
+  const snapshots: unknown[] = [];
+  const stop = workspaces.subscription!.subscribe({ snapshot: (first: unknown) => snapshots.push(first), update() {} });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshots[0])), {
+    entries: [{ id: "w-1", workspaceDirectory: "/r", projectRootPath: "/r", status: "running" }],
+    pageInfo: { hasMore: false },
+  });
+  const agents = await client.paseo.agents.list({ subscribe: {} });
+  const agentSnapshots: { entries: { agent: { id: string; workspaceId: string } }[] }[] = [];
+  const stopAgents = agents.subscription!.subscribe({ snapshot: (first: (typeof agentSnapshots)[number]) => agentSnapshots.push(first), update() {} });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  assert.deepEqual(
+    agentSnapshots[0].entries.map((entry) => entry.agent),
+    [{ id: "panel:w-1", workspaceId: "w-1" }],
+    "one pill slot for the focused workspace, which the strip shows",
+  );
+  stop();
+  stopAgents();
+  await workspaces.subscription!.release();
+  await agents.subscription!.release();
+  await view.unmount();
+});
+
+test("chat-row contributions are accepted and draw nothing, since Orca has no chat timeline", async () => {
+  stubOrca({ workspaceId: "w-1" });
+  const view = await mount((client) => {
+    const a = client.addTimelineTransformer({ id: "tool-calls" });
+    const b = client.addTimelineRenderer({ kind: "row", version: 1, schema: {}, Component: () => h("p", null, "chat row") });
+    return () => (a(), b());
+  });
+  assert.doesNotMatch(view.root.textContent ?? "", /chat row/);
+  await view.unmount();
+});

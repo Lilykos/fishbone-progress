@@ -45,6 +45,21 @@
       {
         "event": "agent.launch.before"
       }
+    ],
+    "panels": [
+      {
+        "id": "progress",
+        "title": "Progress",
+        "icon": "check",
+        "entry": "panel/index.html",
+        "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "progress.open",
+        "title": "Open Progress"
+      }
     ]
   },
   "capabilities": [
@@ -62,6 +77,9 @@
     },
     {
       "kind": "history:read"
+    },
+    {
+      "kind": "workspace:write"
     }
   ]
 }

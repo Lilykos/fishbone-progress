@@ -1,0 +1,318 @@
+// The Orca panel host for upstream's index.client.tsx: an implementation of
+// Paseo's PluginClientContext that draws the Progress panel for the workspace
+// focused in Orca, its composer pills as a strip above it, and its settings
+// screen as a modal.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
+import { createRoot } from "react-dom/client";
+import { Pressable, Text, View } from "react-native";
+import { orcaTheme, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
+import { createFocusStore, orcaFrame } from "./client-core.ts";
+import { callPluginRpc } from "./plugin.ts";
+import { Modal, ToastHost } from "./ui.tsx";
+
+const colors = orcaTheme.colors;
+const DIRECTORY_POLL_MS = 5_000;
+
+type Pill = { key: number; workspaceId: string; agentId?: string; button: PluginButton };
+type Contributions = {
+  panel: { id: string; title: string; Component: ComponentType<PluginWorkspacePanelProps> } | null;
+  settings: Map<string, { title: string; Component: ComponentType<PluginSurfaceProps> }>;
+  files: { id: string; extensions: string[]; Component: ComponentType<any> }[];
+  pills: Map<number, Pill>;
+};
+
+function store<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next: T) {
+      value = next;
+      for (const listener of [...listeners]) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
+// Paseo's directory lists, as upstream's client/directory.ts observes them: a
+// subscription that delivers the first page as a snapshot. Orca has no
+// directory feed for panels, so the snapshot is delivered again every poll,
+// which upstream handles as it does a reconnect.
+function polledDirectory(load: () => Promise<unknown[]>) {
+  return async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let released = false;
+    const page = async () => ({ entries: await load(), pageInfo: { hasMore: false } });
+    const first = await page();
+    return {
+      ...first,
+      subscription: {
+        subscribe(observer: { snapshot(result: unknown): void; error?(error: unknown): void }) {
+          const tick = async () => {
+            if (released) return;
+            try {
+              observer.snapshot(await page());
+            } catch (error) {
+              observer.error?.(error);
+              return;
+            }
+            timer = setTimeout(tick, DIRECTORY_POLL_MS);
+          };
+          void tick();
+          return () => {
+            released = true;
+            if (timer) clearTimeout(timer);
+          };
+        },
+        async release() {
+          released = true;
+          if (timer) clearTimeout(timer);
+        },
+      },
+    };
+  };
+}
+
+export function mountClient(contribute: (client: PluginClientContext) => void | (() => void), root: HTMLElement): () => void {
+  const frame = orcaFrame();
+  const focus = createFocusStore(frame);
+  void focus.load();
+  const contributions = store<Contributions>({ panel: null, settings: new Map(), files: [], pills: new Map() });
+  const settingsOpen = store<string | null>(null);
+  const popover = store<number | null>(null);
+  let pillKeys = 1;
+  const change = (edit: (current: Contributions) => Partial<Contributions>) => contributions.set({ ...contributions.get(), ...edit(contributions.get()) });
+  const request = (name: string, input: unknown) => frame.plugin.request(name, input);
+
+  const client: PluginClientContext = {
+    addWorkspacePanel(contribution) {
+      change(() => ({ panel: contribution }));
+      return () => change(() => ({ panel: null }));
+    },
+    // The palette command lives in orca-plugin.json; the worker opens the panel.
+    addCommandCenterItem: () => () => {},
+    addFilePanel(contribution) {
+      change((current) => ({ files: [...current.files, { id: contribution.id, extensions: contribution.files.extensions, Component: contribution.Component }] }));
+      return () => change((current) => ({ files: current.files.filter((file) => file.id !== contribution.id) }));
+    },
+    addSettingsScreen(contribution) {
+      change((current) => ({ settings: new Map(current.settings).set(contribution.id, contribution) }));
+      return () =>
+        change((current) => {
+          const settings = new Map(current.settings);
+          settings.delete(contribution.id);
+          return { settings };
+        });
+    },
+    // Orca agents run in terminals: there is no chat timeline to draw rows in.
+    addTimelineTransformer: () => () => {},
+    addTimelineRenderer: () => () => {},
+    addComposerPill({ workspaceId, agentId, button }) {
+      const key = pillKeys++;
+      change((current) => ({ pills: new Map(current.pills).set(key, { key, workspaceId, agentId, button }) }));
+      return {
+        update(next: Partial<PluginButton>) {
+          change((current) => {
+            const pill = current.pills.get(key);
+            return pill ? { pills: new Map(current.pills).set(key, { ...pill, button: { ...pill.button, ...next } }) } : {};
+          });
+        },
+        remove() {
+          if (popover.get() === key) popover.set(null);
+          change((current) => {
+            const pills = new Map(current.pills);
+            pills.delete(key);
+            return { pills };
+          });
+        },
+      };
+    },
+    // The panel is what's showing: opening it closes whatever is over it.
+    openPanel() {
+      popover.set(null);
+      settingsOpen.set(null);
+    },
+    openSettings(id) {
+      settingsOpen.set(id ?? [...contributions.get().settings.keys()][0] ?? null);
+    },
+    rpc: (contract, input) => callPluginRpc(contract, request, input as never),
+    paseo: {
+      // Paseo's live feed; Orca's is the polled snapshot list() returns.
+      workspaces: {
+        subscribe: () => () => {},
+        list: polledDirectory(async () =>
+          ((await request("adapter.workspaces", {})) as { id: string; directory: string; projectRootPath: string; status: string }[] | null ?? []).map((workspace) => ({
+            id: workspace.id,
+            workspaceDirectory: workspace.directory,
+            projectRootPath: workspace.projectRootPath,
+            status: workspace.status,
+          })),
+        ),
+      },
+      // One pill slot for the focused workspace: the strip only shows that one.
+      agents: { subscribe: () => () => {}, list: polledDirectory(async () => (focus.get() ? [{ agent: { id: `panel:${focus.get()}`, workspaceId: focus.get() } }] : [])) },
+    },
+  };
+
+  const stop = contribute(client);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
+  const react = createRoot(root);
+  react.render(
+    <QueryClientProvider client={queryClient}>
+      <PanelHost focus={focus} contributions={contributions} settingsOpen={settingsOpen} popover={popover} request={request} />
+    </QueryClientProvider>,
+  );
+  return () => {
+    stop?.();
+    react.unmount();
+    queryClient.clear();
+  };
+}
+
+type Store<T> = { get(): T; subscribe(listener: () => void): () => void };
+
+function useStore<T>(source: Store<T>): T {
+  return useSyncExternalStore(source.subscribe, source.get);
+}
+
+function useLayout() {
+  const read = () => ({ width: window.innerWidth, height: window.innerHeight });
+  const [size, setSize] = useState(read);
+  useEffect(() => {
+    const onResize = () => setSize(read());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return { compact: size.width < 420, platform: "web" as const, ...size };
+}
+
+function PanelHost({
+  focus,
+  contributions,
+  settingsOpen,
+  popover,
+  request,
+}: {
+  focus: Store<string | null>;
+  contributions: Store<Contributions>;
+  settingsOpen: Store<string | null> & { set(id: string | null): void };
+  popover: Store<number | null> & { set(key: number | null): void };
+  request(name: string, input: unknown): Promise<unknown>;
+}) {
+  const workspaceId = useStore(focus);
+  const { panel, settings, pills } = useStore(contributions);
+  const openSettingsId = useStore(settingsOpen);
+  const layout = useLayout();
+  const [tabState, setTabState] = useState<unknown>(undefined);
+  const surface = useMemo(
+    () => ({
+      theme: orcaTheme,
+      host: { id: "local", label: "This computer" },
+      layout,
+      navigation: {
+        // Paseo opens the agent's chat; Orca shows the agent's terminal.
+        openAgent: ({ agentId }: { agentId: string }) => void request("adapter.open-agent", { agentId }).catch(() => {}),
+        openWorkspace: () => {},
+      },
+    }),
+    [layout.width, layout.height],
+  );
+  const screen = openSettingsId ? settings.get(openSettingsId) : undefined;
+  const shownPills = [...pills.values()].filter((pill) => pill.workspaceId === workspaceId);
+  return (
+    <View style={{ flex: 1, minHeight: "100%", backgroundColor: colors.surface0 }}>
+      {workspaceId ? (
+        <>
+          <PillStrip pills={shownPills} workspaceId={workspaceId} surface={surface} popover={popover} />
+          {panel ? (
+            <panel.Component
+              key={workspaceId}
+              {...surface}
+              workspaceId={workspaceId}
+              params={{}}
+              revision={0}
+              context="workspace"
+              tab={{ state: tabState, setState: setTabState, setModified: () => {} }}
+            />
+          ) : null}
+        </>
+      ) : (
+        <View style={{ padding: 16 }}>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>Open a workspace to see its progress.</Text>
+        </View>
+      )}
+      <Modal title={screen?.title ?? ""} open={Boolean(screen)} onOpenChange={(open) => !open && settingsOpen.set(null)}>
+        {screen ? (
+          <Modal.Content>
+            <screen.Component {...surface} />
+          </Modal.Content>
+        ) : null}
+      </Modal>
+      <ToastHost />
+    </View>
+  );
+}
+
+function PillStrip({
+  pills,
+  workspaceId,
+  surface,
+  popover,
+}: {
+  pills: Pill[];
+  workspaceId: string;
+  surface: Omit<PluginSurfaceProps, "navigation">;
+  popover: Store<number | null> & { set(key: number | null): void };
+}) {
+  const open = useStore(popover);
+  if (!pills.length) return null;
+  const opened = pills.find((pill) => pill.key === open);
+  const behavior = opened?.button.behavior as { kind: "popover"; Content: ComponentType<any> } | undefined;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingTop: 10 }}>
+      {pills.map((pill) => {
+        const PillIcon = typeof pill.button.icon === "function" ? (pill.button.icon as ComponentType<any>) : null;
+        const action = pill.button.behavior as { kind: "action"; onPress(): void } | { kind: "popover" } | undefined;
+        return (
+          <Pressable
+            key={pill.key}
+            accessibilityRole="button"
+            accessibilityLabel={String(pill.button.title ?? pill.button.label)}
+            onPress={() => (action?.kind === "action" ? action.onPress() : popover.set(pill.key))}
+            style={({ pressed }: { pressed: boolean }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface1,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            {PillIcon ? <PillIcon {...surface} size={14} color={colors.foreground} workspaceId={workspaceId} agentId={pill.agentId} /> : null}
+            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{pill.button.label}</Text>
+          </Pressable>
+        );
+      })}
+      <Modal title={String(opened?.button.title ?? "")} open={Boolean(behavior)} onOpenChange={(next) => !next && popover.set(null)}>
+        {opened && behavior ? (
+          <behavior.Content
+            {...surface}
+            workspaceId={workspaceId}
+            agentId={opened.agentId}
+            close={() => popover.set(null)}
+            openPanel={() => popover.set(null)}
+            openScreen={() => {}}
+          />
+        ) : null}
+      </Modal>
+    </View>
+  );
+}

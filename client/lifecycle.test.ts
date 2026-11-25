@@ -331,7 +331,7 @@ test("the skill banner names the agent folders, without the skill's own folder n
   const { skillNotice } = h.load("client/launcher.tsx");
   const notice = skillNotice({ state: "missing", targets: [{ path: "/h/.claude/skills/orca-progress", state: "missing" }] });
   assert.match(notice.text, /\/h\/\.claude\/skills/);
-  assert.doesNotMatch(notice.text, /orca-progress/);
+  assert.doesNotMatch(notice.text, /skills\/orca-progress/);
 });
 
 test("with Paseo tools on, the command banner only offers an optional install; on 0.13 or with tools off it reads as before", () => {

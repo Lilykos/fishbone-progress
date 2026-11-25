@@ -1,15 +1,19 @@
 // The Orca plugin worker: runs upstream's index.server.ts through the adapter.
 import { createServerContext, registerOrcaRequests, resolveWorkspace, type OrcaServerApi, type PluginCleanup } from "@getpaseo/plugin/server";
 import contribute from "../index.server.ts";
+import { pluginRoot } from "../server/launcher.ts";
+import { openPanel } from "./open-panel.ts";
 
 type LaunchEvent = { workspaceId: string | null; env: Record<string, string> };
 type Hooks = { on(name: "agent.launch.before", handler: (event: LaunchEvent, next: (event?: LaunchEvent) => unknown) => unknown): { dispose(): void } };
 
 let stop: PluginCleanup | void;
 
-export default function activate(orca: OrcaServerApi & { hooks?: Hooks }): void {
+export default function activate(orca: OrcaServerApi & { hooks?: Hooks; commands?: { register(id: string, handler: () => unknown): unknown } }): void {
   stop = contribute(createServerContext(orca));
   registerOrcaRequests(orca);
+  // Upstream's Command Center item, "Open Progress".
+  orca.commands?.register("progress.open", () => openPanel(pluginRoot()));
   // Paseo names an agent's workspace in PASEO_AGENT_CWD; this does the same for
   // agents Orca starts, so a subagent in its own checkout still records on its
   // agent's dashboard (server/paths.ts, progressRoot).

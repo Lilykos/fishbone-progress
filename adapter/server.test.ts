@@ -174,3 +174,37 @@ test("adapter.agent finds a live agent by its session id, else its title in Orca
   });
   assert.equal(await request("adapter.agent", { workspaceId: "w", agentId: "nobody" }), null);
 });
+
+test("adapter.workspaces lists this computer's workspaces for the pills, leaving out remote ones", async () => {
+  const request = fakeHost({
+    "workspace.list": () => ({
+      workspaces: [
+        { id: "a", kind: "worktree", name: "a", path: "/a", branch: "a", hostId: "local", status: { state: "working" } },
+        { id: "b", kind: "folder", name: "b", path: "/b", branch: null, hostId: null },
+        { id: "c", kind: "worktree", name: "c", path: "/srv/c", branch: "c", hostId: "ssh:box" },
+      ],
+    }),
+  });
+  const rows = (await request("adapter.workspaces", {})) as { id: string; status: string }[];
+  assert.deepEqual(rows.map((row) => [row.id, row.status]), [["a", "running"], ["b", "done"]]);
+});
+
+test("adapter.open-agent shows the terminal of the live agent with that session id", async () => {
+  const focused: unknown[] = [];
+  const request = fakeHost({
+    "agents.list": () => ({ agents: [{ terminalId: "t7", title: "x", state: "working", stateStartedAt: 0, sessionId: "s-7" }] }),
+    "terminal.focus": (params) => (focused.push(params), { focused: true }),
+  });
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: true });
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "gone" }), { opened: false });
+  assert.deepEqual(focused, [{ terminalId: "t7" }]);
+});
+
+test("an answer reaches the panel as the JSON Paseo's transport would send: dates as text, undefined fields dropped", async () => {
+  const { orca, request } = fakeOrca([]);
+  const answer = defineRpc({ name: "answer", input: z.object({}), output: z.any() });
+  createServerContext(orca).handle(answer, () => ({ at: new Date(0), gone: undefined, nested: [{ n: Number.NaN }] }));
+  const result = await request("answer", {});
+  assert.deepEqual(result, { at: "1970-01-01T00:00:00.000Z", nested: [{ n: null }] });
+  assert.equal(Object.getPrototypeOf(result), Object.prototype);
+});
