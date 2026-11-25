@@ -1,7 +1,7 @@
 // Added for Orca: next to upstream's Copy button on a question's option, Send
-// types the same reply into the agent's terminal and presses Enter. It shows
-// only when the worker finds exactly one live agent in this workspace, since
-// a question doesn't say which agent asked it.
+// types the same reply into the terminal of the agent that asked, and presses
+// Enter. It shows only while that agent is live. The worker finds the agent
+// and builds the reply from the log; the panel only names the option.
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { orcaFrame, type PluginTheme } from "@getpaseo/plugin/client";
 import { useOrcaWorkspaceId } from "./orca-workspace";
@@ -11,7 +11,6 @@ import { Text } from "react-native";
 import type { Question } from "../shared/dashboard";
 import { useProgressLanguage } from "./language";
 import { PressScale } from "./motion";
-import { replyWithChoice } from "./questions";
 import { raised } from "./surfaces";
 
 type Colors = PluginTheme["colors"];
@@ -50,12 +49,12 @@ function SendChoiceIn({ question, letter, colors, button = { rest: colors.surfac
   const words = WORDS[locale === "zh-CN" ? "zh-CN" : "en"];
   const toast = useToast();
   const target = useQuery({
-    queryKey: ["adapter", "answer-target", workspaceId],
-    queryFn: async () => (await orcaFrame().plugin.request("adapter.answer-target", { workspaceId })) as { terminalId: string; title: string | null } | null,
+    queryKey: ["adapter", "answer-target", workspaceId, question.id],
+    queryFn: async () => (await orcaFrame().plugin.request("adapter.answer-target", { workspaceId, questionId: question.id })) as { terminalId: string; title: string | null } | null,
     refetchInterval: 5_000,
   });
   const send = useMutation({
-    mutationFn: async () => (await orcaFrame().plugin.request("adapter.send-answer", { workspaceId, text: replyWithChoice(question, letter) })) as { sent: boolean },
+    mutationFn: async () => (await orcaFrame().plugin.request("adapter.send-answer", { workspaceId, questionId: question.id, letter })) as { sent: boolean },
     onSuccess: (result) => (result.sent ? toast.show(words.sent(question.id, letter), { variant: "success" }) : toast.error(words.failed)),
     onError: () => toast.error(words.failed),
   });

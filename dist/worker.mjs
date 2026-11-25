@@ -12,8 +12,8 @@ __export(server_exports, {
   registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
-import { readFile, realpath, stat } from "node:fs/promises";
-import { basename as basename2, isAbsolute as isAbsolute2, relative, resolve as resolve2 } from "node:path";
+import { readFile as readFile2, realpath as realpath2, stat as stat4 } from "node:fs/promises";
+import { basename as basename3, isAbsolute as isAbsolute3, relative, resolve as resolve3 } from "node:path";
 
 // server/paths.ts
 import { existsSync } from "node:fs";
@@ -43,173 +43,9 @@ function progressRoot(cwd, agentCwd) {
   return agentCwd && subagentCheckout ? findRoot(agentCwd) : root;
 }
 
-// adapter/client-core.ts
-function workspaceSnapshot(row) {
-  const state = row.status?.state;
-  return {
-    id: row.id,
-    projectId: row.projectId ?? "",
-    projectDisplayName: row.project ?? row.name,
-    projectRootPath: row.path,
-    directory: row.path,
-    projectKind: row.kind === "worktree" ? "git" : "directory",
-    kind: row.kind === "worktree" ? "worktree" : "directory",
-    name: row.name,
-    title: null,
-    status: state === "working" ? "running" : state === "permission" ? "needs_input" : "done"
-  };
-}
-function agentSnapshot(agent) {
-  const blocked = agent.state === "blocked";
-  return {
-    title: agent.title,
-    requiresAttention: blocked,
-    attentionReason: blocked ? "permission" : null,
-    status: agent.state === "working" || blocked ? "running" : "idle"
-  };
-}
-
-// adapter/server.ts
-var RequestError = class extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-};
-async function resolveWorkspace(orca, workspaceId) {
-  const list = await orca.host.call("workspace.list", {});
-  const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
-  if (!row) return { unavailable: "unknown" };
-  if (row.hostId !== null && row.hostId !== "local") return { unavailable: "remote" };
-  return { directory: row.path };
-}
-var UNAVAILABLE = {
-  unknown: "This isn't a workspace Orca knows on this computer.",
-  remote: "Progress isn't available for remote workspaces yet."
-};
-function createServerContext(orca) {
-  return {
-    before: () => () => {
-    },
-    after: () => () => {
-    },
-    handle(contract, handler) {
-      orca.panels.handle(contract.name, async (raw) => {
-        const parsed = await contract.input.safeParseAsync(raw ?? {});
-        if (!parsed.success) throw new RequestError("invalid_params", parsed.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`).join("; "));
-        const input2 = parsed.data;
-        if (typeof input2.workspaceId === "string") {
-          const workspace = await resolveWorkspace(orca, input2.workspaceId);
-          if ("unavailable" in workspace) throw new RequestError("unavailable", UNAVAILABLE[workspace.unavailable]);
-          input2.workspaceDirectory = workspace.directory;
-        }
-        const output2 = await handler(input2, {});
-        return output2 === void 0 ? null : JSON.parse(JSON.stringify(output2));
-      });
-    },
-    registerSettings(definition) {
-      const fields = Object.keys(definition.schema.shape ?? {});
-      const prefix = `${definition.id}.`;
-      const read = async () => {
-        const stored = {};
-        for (const field of fields) {
-          const value = await orca.settings.get(prefix + field);
-          if (value !== void 0) stored[field] = value;
-        }
-        const revision = JSON.stringify(stored);
-        const parsed = definition.schema.safeParse(stored);
-        if (!parsed.success) return { status: "invalid", revision, error: parsed.error.message };
-        return { status: "ready", revision: JSON.stringify(parsed.data), values: parsed.data };
-      };
-      return {
-        read,
-        subscribe(listener) {
-          const subscription = orca.settings.onDidChange(({ key }) => {
-            if (key.startsWith(prefix)) void read().then(listener);
-          });
-          return () => subscription.dispose();
-        }
-      };
-    }
-  };
-}
-var MAX_PAGE_BYTES = 900 * 1024;
-function registerOrcaRequests(orca) {
-  orca.panels.handle("adapter.workspace", async (input2) => {
-    const { workspaceId } = input2 ?? {};
-    const list = await orca.host.call("workspace.list", { includeStatus: true });
-    const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
-    return row ? workspaceSnapshot(row) : null;
-  });
-  orca.panels.handle("adapter.workspaces", async () => {
-    const list = await orca.host.call("workspace.list", { includeStatus: true });
-    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
-  });
-  orca.panels.handle("adapter.open-agent", async (input2) => {
-    const { agentId } = input2 ?? {};
-    const live = await orca.host.call("agents.list", {}).catch(() => null);
-    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
-    if (!agentId || !terminalId) return { opened: false };
-    await orca.host.call("terminal.focus", { terminalId });
-    return { opened: true };
-  });
-  const answerTarget = async (workspaceId) => {
-    if (!workspaceId) return null;
-    const live = await orca.host.call("agents.list", { workspaceId }).catch(() => null);
-    const agents = (live?.agents ?? []).filter((agent) => agent.terminalId);
-    return agents.length === 1 ? { terminalId: agents[0].terminalId, title: agents[0].title } : null;
-  };
-  orca.panels.handle("adapter.answer-target", async (input2) => answerTarget(input2?.workspaceId));
-  orca.panels.handle("adapter.send-answer", async (input2) => {
-    const { workspaceId, text: text2 } = input2 ?? {};
-    const target = await answerTarget(workspaceId);
-    if (!target || typeof text2 !== "string" || !text2.trim()) return { sent: false };
-    const line = text2.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
-    const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: line, enter: true });
-    return { sent: Boolean(result?.accepted) };
-  });
-  const insideFocused = async (path) => {
-    if (typeof path !== "string" || !isAbsolute2(path)) return null;
-    const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
-    if (!context?.workspaceId) return null;
-    const workspace = await resolveWorkspace(orca, context.workspaceId);
-    if ("unavailable" in workspace) return null;
-    const [root, file2] = await Promise.all([realpath(workspace.directory), realpath(resolve2(path)).catch(() => null)]);
-    if (!file2) return null;
-    const inside = relative(root, file2);
-    if (!inside || outside(inside)) return null;
-    return { workspaceId: context.workspaceId, file: file2, inside };
-  };
-  orca.panels.handle("adapter.open-file", async (input2) => {
-    const target = await insideFocused(input2?.path);
-    if (!target) return { opened: false };
-    try {
-      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
-    } catch {
-      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.file });
-    }
-    return { opened: true };
-  });
-  orca.panels.handle("adapter.read-page", async (input2) => {
-    const target = await insideFocused(input2?.path);
-    if (!target || (await stat(target.file)).size > MAX_PAGE_BYTES) return null;
-    return { html: await readFile(target.file, "utf8"), name: basename2(target.file) };
-  });
-  orca.panels.handle("adapter.agent", async (input2) => {
-    const { workspaceId, agentId } = input2 ?? {};
-    if (!agentId) return null;
-    const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null);
-    const agent = live?.agents?.find((each) => each.sessionId === agentId);
-    if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };
-    const history = await orca.host.call("agent.listSessions", { ...workspaceId ? { workspaceId } : {}, limit: 200 }).catch(() => null);
-    const session = history?.sessions?.find((each) => each.sessionId === agentId);
-    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
-  });
-}
-
-// server/dashboard.ts
-import { createHash as createHash2 } from "node:crypto";
-import { join as join6 } from "node:path";
+// server/progress-file.ts
+import { access, readFile, stat as stat2 } from "node:fs/promises";
+import { join as join4 } from "node:path";
 
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
@@ -20415,19 +20251,15 @@ var EMPTY_DASHBOARD = {
   issues: []
 };
 
-// server/progress-file.ts
-import { access, readFile as readFile2, stat as stat3 } from "node:fs/promises";
-import { join as join4 } from "node:path";
-
 // server/lock.ts
-import { stat as stat2 } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { join as join3 } from "node:path";
 
 // server/system.ts
 import { exec, execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFile, chmod, lstat, mkdir, open as open2, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
-import { dirname as dirname2, isAbsolute as isAbsolute3, join as join2, sep as sep2 } from "node:path";
+import { dirname as dirname2, isAbsolute as isAbsolute2, join as join2, sep as sep2 } from "node:path";
 import { promisify } from "node:util";
 var LAUNCH_FOLDER = dirname2(process.execPath);
 function runProgram(program, args, { cwd = LAUNCH_FOLDER, ...options } = {}) {
@@ -20437,7 +20269,7 @@ function openToRead(path) {
   return open2(path, "r");
 }
 function stepsOf(folder, name) {
-  if (isAbsolute3(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
+  if (isAbsolute2(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
   return name.split(sep2);
 }
 async function placeIn(folder, name) {
@@ -20509,7 +20341,7 @@ async function withLock(folder, name, work) {
       break;
     } catch (error62) {
       if (error62.code !== "EEXIST") throw error62;
-      const since = await stat2(lockPath).then(
+      const since = await stat(lockPath).then(
         (info) => Date.now() - info.mtimeMs,
         () => 0
       );
@@ -20574,14 +20406,14 @@ async function markPanelOpened(directory) {
 }
 async function readText(directory) {
   try {
-    return await readFile2(join4(directory, PROGRESS_FILE_NAME), "utf8");
+    return await readFile(join4(directory, PROGRESS_FILE_NAME), "utf8");
   } catch (error62) {
     if (error62.code === "ENOENT") return null;
     throw error62;
   }
 }
 async function readParsed(directory) {
-  const info = await stat3(join4(directory, PROGRESS_FILE_NAME)).catch((error62) => {
+  const info = await stat2(join4(directory, PROGRESS_FILE_NAME)).catch((error62) => {
     if (error62.code === "ENOENT") return null;
     throw error62;
   });
@@ -20615,13 +20447,13 @@ function withoutUndefined(value) {
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readdir, realpath as realpath2, stat as stat4 } from "node:fs/promises";
+import { readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename as basename3, join as join5, normalize, resolve as resolve3 } from "node:path";
+import { basename as basename2, join as join5, normalize, resolve as resolve2 } from "node:path";
 var SAVE_RUNS_KEY = "orca-progress.saveRuns";
 async function git(root, args) {
   try {
-    const { stdout } = await runProgram("git", ["-C", resolve3(root), ...args]);
+    const { stdout } = await runProgram("git", ["-C", resolve2(root), ...args]);
     return { code: 0, stdout };
   } catch (error62) {
     const failed = error62;
@@ -20638,7 +20470,7 @@ function outsideDirectory(root, home = homedir()) {
   } catch {
   }
   const hash2 = createHash("sha1").update(real).digest("hex").slice(0, 8);
-  return join5(stateRoot(home), `${basename3(real)}-${hash2}`);
+  return join5(stateRoot(home), `${basename2(real)}-${hash2}`);
 }
 function findStore(root, home = homedir()) {
   const directory = outsideDirectory(root, home);
@@ -20651,7 +20483,7 @@ async function configFile(root) {
   if (!configFiles.has(root)) {
     const { code, stdout } = await git(root, ["rev-parse", "--git-common-dir"]);
     if (code !== 0) return null;
-    configFiles.set(root, join5(resolve3(root, stdout.trim()), "config"));
+    configFiles.set(root, join5(resolve2(root, stdout.trim()), "config"));
   }
   return configFiles.get(root);
 }
@@ -20661,7 +20493,7 @@ async function inGitRepo(root) {
 async function historyFolder(root) {
   const file2 = await configFile(root);
   if (file2 === null) return null;
-  const mtimeMs = (await stat4(file2).catch(() => null))?.mtimeMs ?? 0;
+  const mtimeMs = (await stat3(file2).catch(() => null))?.mtimeMs ?? 0;
   const cached2 = savedFolders.get(file2);
   if (cached2 && cached2.mtimeMs === mtimeMs) return cached2.folder;
   const { stdout } = await git(root, ["config", "--get", SAVE_RUNS_KEY]);
@@ -20701,7 +20533,7 @@ async function saveRunCopy(root, text2) {
   const [start] = latestRun(parseProgress(text2).events);
   if (start?.event.type !== "run.start") return;
   const lines = text2.split("\n").slice(start.line - 1).filter((line) => line.trim());
-  const directory = await makeFoldersIn(await realpath2(root), folder);
+  const directory = await makeFoldersIn(await realpath(root), folder);
   if (!directory) return;
   await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
 `, { atomic: true });
@@ -20717,7 +20549,189 @@ async function listFolders(root, folder) {
   return { folder: checked.folder, folders: folders.toSorted((a, b) => a.localeCompare(b)) };
 }
 
+// adapter/client-core.ts
+function workspaceSnapshot(row) {
+  const state = row.status?.state;
+  return {
+    id: row.id,
+    projectId: row.projectId ?? "",
+    projectDisplayName: row.project ?? row.name,
+    projectRootPath: row.path,
+    directory: row.path,
+    projectKind: row.kind === "worktree" ? "git" : "directory",
+    kind: row.kind === "worktree" ? "worktree" : "directory",
+    name: row.name,
+    title: null,
+    status: state === "working" ? "running" : state === "permission" ? "needs_input" : "done"
+  };
+}
+function agentSnapshot(agent) {
+  const blocked = agent.state === "blocked";
+  return {
+    title: agent.title,
+    requiresAttention: blocked,
+    attentionReason: blocked ? "permission" : null,
+    status: agent.state === "working" || blocked ? "running" : "idle"
+  };
+}
+
+// adapter/server.ts
+var RequestError = class extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+};
+async function resolveWorkspace(orca, workspaceId) {
+  const list = await orca.host.call("workspace.list", {});
+  const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+  if (!row) return { unavailable: "unknown" };
+  if (row.hostId !== null && row.hostId !== "local") return { unavailable: "remote" };
+  return { directory: row.path };
+}
+var UNAVAILABLE = {
+  unknown: "This isn't a workspace Orca knows on this computer.",
+  remote: "Progress isn't available for remote workspaces yet."
+};
+function createServerContext(orca) {
+  return {
+    before: () => () => {
+    },
+    after: () => () => {
+    },
+    handle(contract, handler) {
+      orca.panels.handle(contract.name, async (raw) => {
+        const parsed = await contract.input.safeParseAsync(raw ?? {});
+        if (!parsed.success) throw new RequestError("invalid_params", parsed.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`).join("; "));
+        const input2 = parsed.data;
+        if (typeof input2.workspaceId === "string") {
+          const workspace = await resolveWorkspace(orca, input2.workspaceId);
+          if ("unavailable" in workspace) throw new RequestError("unavailable", UNAVAILABLE[workspace.unavailable]);
+          input2.workspaceDirectory = workspace.directory;
+        }
+        const output2 = await handler(input2, {});
+        return output2 === void 0 ? null : JSON.parse(JSON.stringify(output2));
+      });
+    },
+    registerSettings(definition) {
+      const fields = Object.keys(definition.schema.shape ?? {});
+      const prefix = `${definition.id}.`;
+      const read = async () => {
+        const stored = {};
+        for (const field of fields) {
+          const value = await orca.settings.get(prefix + field);
+          if (value !== void 0) stored[field] = value;
+        }
+        const revision = JSON.stringify(stored);
+        const parsed = definition.schema.safeParse(stored);
+        if (!parsed.success) return { status: "invalid", revision, error: parsed.error.message };
+        return { status: "ready", revision: JSON.stringify(parsed.data), values: parsed.data };
+      };
+      return {
+        read,
+        subscribe(listener) {
+          const subscription = orca.settings.onDidChange(({ key }) => {
+            if (key.startsWith(prefix)) void read().then(listener);
+          });
+          return () => subscription.dispose();
+        }
+      };
+    }
+  };
+}
+var MAX_PAGE_BYTES = 900 * 1024;
+function registerOrcaRequests(orca) {
+  orca.panels.handle("adapter.workspace", async (input2) => {
+    const { workspaceId } = input2 ?? {};
+    const list = await orca.host.call("workspace.list", { includeStatus: true });
+    const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+    return row ? workspaceSnapshot(row) : null;
+  });
+  orca.panels.handle("adapter.workspaces", async () => {
+    const list = await orca.host.call("workspace.list", { includeStatus: true });
+    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
+  });
+  orca.panels.handle("adapter.open-agent", async (input2) => {
+    const { agentId } = input2 ?? {};
+    const live = await orca.host.call("agents.list", {}).catch(() => null);
+    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
+    if (!agentId || !terminalId) return { opened: false };
+    await orca.host.call("terminal.focus", { terminalId });
+    return { opened: true };
+  });
+  const answerTarget = async (workspaceId, questionId) => {
+    if (typeof workspaceId !== "string" || typeof questionId !== "string") return null;
+    const workspace = await resolveWorkspace(orca, workspaceId);
+    if ("unavailable" in workspace) return null;
+    const store = findStore(findRoot(workspace.directory)).directory;
+    const asked = (await readLatestRun(store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
+    const open3 = (await readProgress(store)).dashboard.questions.open.find((question) => question.id === questionId);
+    if (!asked?.by || !open3) return null;
+    const live = await orca.host.call("agents.list", { workspaceId }).catch(() => null);
+    const agent = live?.agents?.find((each) => each.sessionId === asked.by && each.terminalId);
+    return agent ? { terminalId: agent.terminalId, title: agent.title, question: open3 } : null;
+  };
+  orca.panels.handle("adapter.answer-target", async (input2) => {
+    const { workspaceId, questionId } = input2 ?? {};
+    const target = await answerTarget(workspaceId, questionId);
+    return target ? { terminalId: target.terminalId, title: target.title } : null;
+  });
+  orca.panels.handle("adapter.send-answer", async (input2) => {
+    const { workspaceId, questionId, letter } = input2 ?? {};
+    const target = await answerTarget(workspaceId, questionId);
+    if (!target || typeof letter !== "string" || !target.question.options.some((option) => option.letter === letter)) return { sent: false };
+    const title = target.question.title.replace(/[\u0000-\u001f\u007f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
+    const reply = `${target.question.id} (${title}): ${letter}`;
+    const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
+    return { sent: Boolean(result?.accepted) };
+  });
+  const insideFocused = async (path) => {
+    if (typeof path !== "string" || !isAbsolute3(path)) return null;
+    const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
+    if (!context?.workspaceId) return null;
+    const workspace = await resolveWorkspace(orca, context.workspaceId);
+    if ("unavailable" in workspace) return null;
+    const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve3(path)).catch(() => null)]);
+    if (!file2) return null;
+    const inside = relative(root, file2);
+    if (!inside || outside(inside)) return null;
+    return { workspaceId: context.workspaceId, file: file2, inside };
+  };
+  orca.panels.handle("adapter.open-file", async (input2) => {
+    const target = await insideFocused(input2?.path);
+    if (!target) return { opened: false };
+    try {
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+    } catch {
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.file });
+    }
+    return { opened: true };
+  });
+  orca.panels.handle("adapter.read-page", async (input2) => {
+    const target = await insideFocused(input2?.path);
+    if (!target) return { error: "outside" };
+    const info = await stat4(target.file).catch(() => null);
+    if (!info?.isFile()) return { error: "missing" };
+    if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
+    const html = await readFile2(target.file, "utf8");
+    if (JSON.stringify(html).length > MAX_PAGE_BYTES) return { error: "too_large" };
+    return { html, name: basename3(target.file) };
+  });
+  orca.panels.handle("adapter.agent", async (input2) => {
+    const { workspaceId, agentId } = input2 ?? {};
+    if (!agentId) return null;
+    const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null);
+    const agent = live?.agents?.find((each) => each.sessionId === agentId);
+    if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };
+    const history = await orca.host.call("agent.listSessions", { ...workspaceId ? { workspaceId } : {}, limit: 200 }).catch(() => null);
+    const session = history?.sessions?.find((each) => each.sessionId === agentId);
+    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
+  });
+}
+
 // server/dashboard.ts
+import { createHash as createHash2 } from "node:crypto";
+import { join as join6 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
   await markPanelOpened((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -23366,8 +23380,8 @@ function activate(orca) {
   }
   orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
-    const workspace = await resolveWorkspace(orca, event.workspaceId);
-    if ("unavailable" in workspace) return next();
+    const workspace = await resolveWorkspace(orca, event.workspaceId).catch(() => null);
+    if (!workspace || "unavailable" in workspace) return next();
     return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
   });
 }

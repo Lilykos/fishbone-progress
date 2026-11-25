@@ -30,13 +30,14 @@ async function show(target: unknown) {
   return { element, requests, unmount: () => act(async () => root.unmount()) };
 }
 
-test("with one agent live in the workspace, Send types the reply Copy would copy", async () => {
+test("while the agent that asked is live, Send asks the worker to type that option's reply", async () => {
   const view = await show({ terminalId: "t1", title: "Porting" });
   const button = view.element.querySelector("[role=button]") as HTMLElement;
   assert.match(button.textContent ?? "", /Send Q1 A/);
   await act(async () => void button.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-  assert.deepEqual(view.requests.at(-1), ["adapter.send-answer", { workspaceId: "w", text: "Q1 (Ship it): A" }]);
+  assert.deepEqual(view.requests[0], ["adapter.answer-target", { workspaceId: "w", questionId: "Q1" }]);
+  assert.deepEqual(view.requests.at(-1), ["adapter.send-answer", { workspaceId: "w", questionId: "Q1", letter: "A" }], "the worker builds the reply");
   await view.unmount();
 });
 

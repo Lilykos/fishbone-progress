@@ -51,11 +51,11 @@ test("the worker starts upstream's server and answers every upstream RPC", async
 });
 
 // The hook Orca runs before it starts an agent CLI, as the worker registers it.
-async function launchHook(workspaces: { id: string; path: string; hostId: string | null }[]) {
+async function launchHook(workspaces: { id: string; path: string; hostId: string | null }[] | Error) {
   let hook: ((event: unknown, next: (event?: unknown) => unknown) => unknown) | undefined;
   activate({
     panels: { handle: () => ({ dispose() {} }) },
-    host: { call: async () => ({ workspaces }) },
+    host: { call: async () => (workspaces instanceof Error ? Promise.reject(workspaces) : { workspaces }) },
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     hooks: { on: (name: string, handler: typeof hook) => (name === "agent.launch.before" && (hook = handler), { dispose() {} }) },
     log: () => {},
@@ -115,4 +115,9 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
     "statusBar.update",
     { id: "progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Progress needs you" },
   ]);
+});
+
+test("if Orca can't list workspaces, an agent still starts, unchanged", async () => {
+  const fire = await launchHook(new Error("workspace.list failed"));
+  assert.deepEqual(await fire({ ...launch, workspaceId: "w1" }), { kind: "continue", event: { ...launch, workspaceId: "w1" } });
 });

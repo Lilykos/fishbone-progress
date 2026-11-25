@@ -67,8 +67,9 @@ export default function activate(
   // agent's dashboard (server/paths.ts, progressRoot).
   orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
-    const workspace = await resolveWorkspace(orca, event.workspaceId);
-    if ("unavailable" in workspace) return next();
+    // Never in an agent's way: any failure here starts it unchanged.
+    const workspace = await resolveWorkspace(orca, event.workspaceId).catch(() => null);
+    if (!workspace || "unavailable" in workspace) return next();
     return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
   });
 }

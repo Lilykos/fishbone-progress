@@ -209,24 +209,42 @@ test("an answer reaches the panel as the JSON Paseo's transport would send: date
   assert.equal(Object.getPrototypeOf(result), Object.prototype);
 });
 
-test("adapter.answer-target is the workspace's one live agent terminal, else nothing", async () => {
-  let agents = [{ terminalId: "t1", title: "Porting", state: "working", stateStartedAt: 0, sessionId: "s1" }];
-  const request = fakeHost({ "agents.list": () => ({ agents }) });
-  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w" }), { terminalId: "t1", title: "Porting" });
-  agents = [...agents, { terminalId: "t2", title: "Other", state: "working", stateStartedAt: 0, sessionId: "s2" }];
-  assert.equal(await request("adapter.answer-target", { workspaceId: "w" }), null, "two agents: which one asked is unknown");
-  agents = [];
-  assert.equal(await request("adapter.answer-target", { workspaceId: "w" }), null);
+// A workspace whose run has Q1, asked by agent session s1, with options A and B.
+async function askedRun(t: test.TestContext, title = "Ship it") {
+  const { root } = await gitDir(t);
+  const as = (agentId: string, ...argv: string[]) => runCli(argv, { cwd: root, out: () => {}, agentId });
+  await as("s1", "start", "Run");
+  await as("s1", "question", "ask", title, "Ship it now?", "--option", "A=Yes | ship", "--option", "B=No | wait", "--recommend", "A");
+  return root;
+}
+
+test("adapter.answer-target is the live terminal of the agent that asked, else nothing", async (t) => {
+  const root = await askedRun(t);
+  let agents = [
+    { terminalId: "t2", title: "Other", state: "working", stateStartedAt: 0, sessionId: "s2" },
+    { terminalId: "t1", title: "Asker", state: "waiting", stateStartedAt: 0, sessionId: "s1" },
+  ];
+  const request = fakeHost({
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+    "agents.list": () => ({ agents }),
+  });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { terminalId: "t1", title: "Asker" });
+  agents = agents.filter((agent) => agent.sessionId !== "s1");
+  assert.equal(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), null, "the asker is gone: no other agent gets its answer");
+  assert.equal(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q9" }), null);
 });
 
-test("adapter.send-answer types the reply into that terminal on one line, then presses Enter", async () => {
+test("adapter.send-answer builds the reply from the log, as Copy would, and types it into the asker's terminal", async (t) => {
+  const root = await askedRun(t, "Ship\u001b[2J it");
   const sent: unknown[] = [];
   const request = fakeHost({
-    "agents.list": () => ({ agents: [{ terminalId: "t1", title: "x", state: "waiting", stateStartedAt: 0, sessionId: "s1" }] }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+    "agents.list": () => ({ agents: [{ terminalId: "t1", title: "Asker", state: "waiting", stateStartedAt: 0, sessionId: "s1" }] }),
     "terminal.sendText": (params) => (sent.push(params), { accepted: true }),
   });
-  assert.deepEqual(await request("adapter.send-answer", { workspaceId: "w", text: "Q1 (Ship\nit): A\r\nrm -rf ~" }), { sent: true });
-  assert.deepEqual(sent, [{ terminalId: "t1", text: "Q1 (Ship it): A rm -rf ~", enter: true }]);
+  assert.deepEqual(await request("adapter.send-answer", { workspaceId: "w", questionId: "Q1", letter: "C" }), { sent: false }, "not one of its options");
+  assert.deepEqual(await request("adapter.send-answer", { workspaceId: "w", questionId: "Q1", letter: "B", text: "rm -rf ~" }), { sent: true });
+  assert.deepEqual(sent, [{ terminalId: "t1", text: "Q1 (Ship[2J it): B", enter: true }], "the panel's text is ignored; control characters are dropped");
 });
 
 test("adapter.open-file opens a file of the focused workspace in an Orca tab, and nothing outside it", async (t) => {
@@ -254,7 +272,10 @@ test("adapter.read-page reads an HTML deliverable of the focused workspace for t
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
   });
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "report.html") }), { html: "<h1>Report</h1>", name: "report.html" });
-  assert.equal(await request("adapter.read-page", { path: "/etc/hosts" }), null);
+  assert.deepEqual(await request("adapter.read-page", { path: "/etc/hosts" }), { error: "outside" });
+  // Under 900 KB on disk, but quotes double in JSON: past what Orca sends back.
+  await write(join(root, "big.html"), '"'.repeat(600 * 1024));
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "big.html") }), { error: "too_large" });
 });
 
 test("adapter.open-file falls back to the absolute path if Orca wants one", async (t) => {

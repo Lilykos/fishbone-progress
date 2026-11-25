@@ -165,3 +165,15 @@ test("a PDF opened in Orca draws in upstream's file panel, from the bytes Orca h
   assert.equal(created[0]?.type, "application/pdf");
   await act(async () => unmount());
 });
+
+test("a page the preview can't show opens in an Orca tab instead, and says why", async () => {
+  const { requests } = stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ error: "too_large" }) });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  await act(async () => openPage("/repo/big.html"));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.equal(document.querySelector("iframe"), null);
+  assert.deepEqual(requests.at(-1), ["adapter.open-file", { path: "/repo/big.html" }]);
+  assert.match(view.root.textContent ?? "", /too large to preview/);
+  await view.unmount();
+});

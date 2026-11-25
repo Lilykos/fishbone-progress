@@ -10,7 +10,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, registerFileBytes, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { Modal, setPageOpener, ToastHost } from "./ui.tsx";
+import { Modal, setPageOpener, toastApi, ToastHost } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 const DIRECTORY_POLL_MS = 5_000;
@@ -88,9 +88,21 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   // An HTML deliverable, shown in Paseo's way: a sandboxed frame that runs the
   // page's own scripts and gives it no storage, dialogs or network origin.
   const page = store<{ name: string; html: string } | null>(null);
+  // A page the preview can't show opens in an Orca tab instead, with a note why.
+  const PAGE_PROBLEM: Record<string, string> = {
+    too_large: "This page is too large to preview here, so it opened in a tab.",
+    missing: "This page couldn't be read, so Progress tried opening it in a tab.",
+    outside: "This page isn't in the focused workspace, so it can't be previewed.",
+  };
   setPageOpener((path) => {
     void request("adapter.read-page", { path })
-      .then((result) => page.set((result as { name: string; html: string } | null) ?? null))
+      .then((result) => {
+        const answer = result as { name: string; html: string } | { error: string } | null;
+        if (answer && "html" in answer) return page.set(answer);
+        page.set(null);
+        toastApi.show(PAGE_PROBLEM[(answer as { error?: string } | null)?.error ?? "missing"] ?? PAGE_PROBLEM.missing, { variant: "warning" });
+        if ((answer as { error?: string } | null)?.error !== "outside") void request("adapter.open-file", { path }).catch(() => {});
+      })
       .catch(() => page.set(null));
   });
   let pillKeys = 1;

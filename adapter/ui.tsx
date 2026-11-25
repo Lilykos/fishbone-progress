@@ -113,7 +113,8 @@ function showToast(message: string, options: ToastOptions = {}) {
   publishToasts([...toasts, toast].slice(-3));
   setTimeout(() => publishToasts(toasts.filter((each) => each.id !== toast.id)), options.durationMs ?? 3_500);
 }
-const toastApi = { show: showToast, error: (message: string) => showToast(message, { variant: "error" }) };
+// For code outside a component; useToast below is the same thing for components.
+export const toastApi = { show: showToast, error: (message: string) => showToast(message, { variant: "error" }) };
 
 export function useToast() {
   return toastApi;

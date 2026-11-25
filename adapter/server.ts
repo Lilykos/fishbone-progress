@@ -7,7 +7,9 @@
 // tools to agents. Agents use the `orca-progress` command instead.
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve } from "node:path";
-import { outside } from "../server/paths.ts";
+import { findRoot, outside } from "../server/paths.ts";
+import { readLatestRun, readProgress } from "../server/progress-file.ts";
+import { findStore } from "../server/store.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
 import { agentSnapshot, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
@@ -157,23 +159,37 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     await orca.host.call("terminal.focus", { terminalId });
     return { opened: true };
   });
-  // Orca's improvement on Copy: where a question's answer can be typed. Only
-  // when exactly one agent is live in the workspace, since a question doesn't
-  // say which agent asked it.
-  const answerTarget = async (workspaceId: string | undefined) => {
-    if (!workspaceId) return null;
-    const live = (await orca.host.call("agents.list", { workspaceId }).catch(() => null)) as { agents?: { terminalId: string | null; title: string | null }[] } | null;
-    const agents = (live?.agents ?? []).filter((agent) => agent.terminalId);
-    return agents.length === 1 ? { terminalId: agents[0].terminalId!, title: agents[0].title } : null;
+  // Orca's improvement on Copy: Send types the reply into the terminal of the
+  // agent that asked. The log records who asked (each event's `by`, the
+  // agent's Orca session); Send shows only while that agent is live.
+  const answerTarget = async (workspaceId: unknown, questionId: unknown) => {
+    if (typeof workspaceId !== "string" || typeof questionId !== "string") return null;
+    const workspace = await resolveWorkspace(orca, workspaceId);
+    if ("unavailable" in workspace) return null;
+    const store = findStore(findRoot(workspace.directory)).directory;
+    const asked = (await readLatestRun(store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
+    const open = (await readProgress(store)).dashboard.questions.open.find((question) => question.id === questionId);
+    if (!asked?.by || !open) return null;
+    const live = (await orca.host.call("agents.list", { workspaceId }).catch(() => null)) as {
+      agents?: { terminalId: string | null; title: string | null; sessionId?: string | null }[];
+    } | null;
+    const agent = live?.agents?.find((each) => each.sessionId === asked.by && each.terminalId);
+    return agent ? { terminalId: agent.terminalId!, title: agent.title, question: open } : null;
   };
-  orca.panels.handle("adapter.answer-target", async (input) => answerTarget((input as { workspaceId?: string } | undefined)?.workspaceId));
+  orca.panels.handle("adapter.answer-target", async (input) => {
+    const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
+    const target = await answerTarget(workspaceId, questionId);
+    return target ? { terminalId: target.terminalId, title: target.title } : null;
+  });
   orca.panels.handle("adapter.send-answer", async (input) => {
-    const { workspaceId, text } = (input ?? {}) as { workspaceId?: string; text?: string };
-    const target = await answerTarget(workspaceId);
-    if (!target || typeof text !== "string" || !text.trim()) return { sent: false };
-    // One line: a reply never carries its own Enter or a second command.
-    const line = text.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
-    const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: line, enter: true })) as { accepted?: boolean } | null;
+    const { workspaceId, questionId, letter } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown; letter?: unknown };
+    const target = await answerTarget(workspaceId, questionId);
+    if (!target || typeof letter !== "string" || !target.question.options.some((option) => option.letter === letter)) return { sent: false };
+    // Upstream's reply (client/questions.tsx, replyWithChoice), on one line,
+    // with nothing that a terminal would read as a key.
+    const title = target.question.title.replace(/[\u0000-\u001f\u007f]+/g, (run) => (/[\r\n\t]/.test(run) ? " " : "")).replace(/ +/g, " ").trim();
+    const reply = `${target.question.id} (${title}): ${letter}`;
+    const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
     return { sent: Boolean(result?.accepted) };
   });
   // A path a panel names, if it is inside the focused workspace on this
@@ -203,11 +219,18 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     }
     return { opened: true };
   });
-  // An HTML deliverable, for the panel's sandboxed preview.
+  // An HTML deliverable, for the panel's sandboxed preview, or why it can't
+  // be shown there (the panel then opens it in an Orca tab).
   orca.panels.handle("adapter.read-page", async (input) => {
     const target = await insideFocused((input as { path?: unknown } | undefined)?.path);
-    if (!target || (await stat(target.file)).size > MAX_PAGE_BYTES) return null;
-    return { html: await readFile(target.file, "utf8"), name: basename(target.file) };
+    if (!target) return { error: "outside" };
+    const info = await stat(target.file).catch(() => null);
+    if (!info?.isFile()) return { error: "missing" };
+    if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
+    const html = await readFile(target.file, "utf8");
+    // What Orca sends back is the JSON, where quotes and newlines take more room.
+    if (JSON.stringify(html).length > MAX_PAGE_BYTES) return { error: "too_large" };
+    return { html, name: basename(target.file) };
   });
   orca.panels.handle("adapter.agent", async (input) => {
     const { workspaceId, agentId } = (input ?? {}) as { workspaceId?: string; agentId?: string };
