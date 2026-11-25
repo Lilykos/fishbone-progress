@@ -1,0 +1,197 @@
+// Orca stand-in for `@getpaseo/plugin/client`: the hooks and types upstream's
+// client imports, over an Orca HTML panel's global `orca`. The React-free
+// parts live in client-core.ts.
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore, type ComponentType } from "react";
+import type { ZodType } from "zod";
+import { callPluginRpc, type PluginRpcContract, type SettingsDefinition } from "./plugin.ts";
+import {
+  createFocusStore,
+  createSettingsStore,
+  orcaFrame,
+  type AgentSnapshot,
+  type SettingsState,
+  type WorkspaceSnapshot,
+} from "./client-core.ts";
+
+export type { SettingsState } from "./client-core.ts";
+
+// Upstream's theme colors, as Orca's theme variables. Each has the value
+// Orca's dark theme would give as a fallback, in case Orca renames one.
+export interface PluginTheme {
+  readonly colors: {
+    readonly surface0: string;
+    readonly surface1: string;
+    readonly surface2: string;
+    readonly border: string;
+    readonly foreground: string;
+    readonly foregroundMuted: string;
+    readonly accent: string;
+    readonly accentForeground: string;
+    readonly statusSuccess: string;
+    readonly statusWarning: string;
+    readonly statusDanger: string;
+  };
+}
+export const orcaTheme: PluginTheme = {
+  colors: {
+    surface0: "var(--orca-background)",
+    surface1: "var(--orca-card, var(--orca-background))",
+    surface2: "var(--orca-muted, var(--orca-card))",
+    border: "var(--orca-border)",
+    foreground: "var(--orca-foreground)",
+    foregroundMuted: "var(--orca-muted-foreground)",
+    accent: "var(--orca-primary)",
+    accentForeground: "var(--orca-primary-foreground)",
+    statusSuccess: "var(--orca-success, #30a46c)",
+    statusWarning: "var(--orca-warning, #e2a336)",
+    statusDanger: "var(--orca-destructive, #e5484d)",
+  },
+};
+
+export interface PluginHostProps {
+  theme: PluginTheme;
+  host: { id: string; label: string };
+  layout: { compact: boolean; platform: "ios" | "android" | "web"; width?: number; height?: number };
+}
+export interface PluginNavigation {
+  readonly openBrowser?: (input: { readonly url: string; readonly workspaceId: string; readonly serverId?: string }) => void;
+  readonly openAgent: (input: { readonly agentId: string; readonly serverId?: string }) => void;
+  readonly openWorkspace: (input: { readonly workspaceId: string; readonly serverId?: string }) => void;
+}
+export interface PluginSurfaceProps extends PluginHostProps {
+  readonly navigation?: PluginNavigation;
+}
+export interface PluginTab {
+  setModified(modified: boolean): void;
+  readonly state: unknown;
+  setState(state: unknown): void;
+}
+export interface PluginPanelProps<Params> extends PluginSurfaceProps {
+  workspaceId: string;
+  readonly params: Readonly<Params>;
+  revision: number;
+  tab: PluginTab;
+}
+export type PluginWorkspacePanelParams = Record<string, never>;
+export interface PluginWorkspacePanelProps extends PluginPanelProps<PluginWorkspacePanelParams> {
+  context: "workspace";
+}
+export interface PluginFile {
+  readonly path: string;
+  readonly workspaceId: string;
+  readonly size: number;
+}
+export interface PluginFilePanelProps extends PluginPanelProps<{ readonly path: string }> {
+  file: PluginFile;
+}
+export type PluginTimelineItemProps = { item: unknown } & PluginHostProps;
+export type PluginTimelineTransformerContribution = unknown;
+export type PluginIcon = string | { svg: string };
+
+// Upstream's composer pills (client/pills.tsx). The host draws them as a strip
+// at the top of the panel, since Orca has no message box to put them over.
+export interface PluginButtonIconProps {
+  size: number;
+  color: string;
+}
+export interface PluginButtonContentProps extends PluginHostProps {
+  workspaceId: string;
+  agentId?: string;
+  close(): void;
+  openPanel(id: string, options?: { workspaceId?: string; location?: string }): void;
+}
+export type PluginButtonRegistration = {
+  id: string;
+  label: string;
+  icon?: string | ComponentType<PluginButtonIconProps>;
+  tone?: string;
+  content?: ComponentType<PluginButtonContentProps>;
+  onPress?(): void;
+  [key: string]: unknown;
+};
+
+// The client context upstream's index.client.tsx contributes to; adapter/host.tsx implements it.
+export interface PluginClientContext {
+  addWorkspacePanel(contribution: {
+    id: string;
+    title: string;
+    icon: PluginIcon;
+    locations?: readonly string[];
+    Component: ComponentType<PluginWorkspacePanelProps>;
+  }): () => void;
+  addCommandCenterItem(contribution: { id: string; title: string; icon?: PluginIcon; keywords?: string[]; context?: string; onSelect(input: { openPanel(id: string, options?: object): void }): void }): () => void;
+  addFilePanel(contribution: { id: string; title: string; icon?: PluginIcon; files: { extensions: string[] }; Component: ComponentType<PluginFilePanelProps> }): () => void;
+  addSettingsScreen(contribution: { id: string; title: string; icon?: PluginIcon; Component: ComponentType<PluginSurfaceProps> }): () => void;
+  addTimelineTransformer(contribution: unknown): () => void;
+  addTimelineRenderer(contribution: { kind: string; version: number; schema: unknown; Component: ComponentType<PluginTimelineItemProps> }): () => void;
+  addComposerPill(contribution: { id: string; workspaceId: string; agentId?: string; button: PluginButtonRegistration }): { update(button: PluginButtonRegistration): void; remove(): void } | (() => void);
+  openPanel(id: string, options: { workspaceId: string; location?: string }): void;
+  openSettings(id?: string): void;
+  rpc<C extends PluginRpcContract>(contract: C, input: unknown): Promise<any>;
+  [key: string]: any;
+}
+
+function request(name: string, input: unknown): Promise<unknown> {
+  return orcaFrame().plugin.request(name, input);
+}
+
+export function useRpc<InputSchema extends ZodType, OutputSchema extends ZodType>(contract: PluginRpcContract<InputSchema, OutputSchema>) {
+  return useCallback((input: Parameters<typeof callPluginRpc<InputSchema, OutputSchema>>[2]) => callPluginRpc(contract, request, input), [contract]);
+}
+
+const settingsStores = new Map<string, ReturnType<typeof createSettingsStore<any>>>();
+
+export function useSettings<Schema extends ZodType>(definition: SettingsDefinition<Schema>): SettingsState<Schema> {
+  let store = settingsStores.get(definition.id);
+  if (!store) {
+    store = createSettingsStore(orcaFrame(), definition);
+    settingsStores.set(definition.id, store);
+    void store.load();
+  }
+  return useSyncExternalStore(store.subscribe, store.get) as SettingsState<Schema>;
+}
+
+let focusStore: ReturnType<typeof createFocusStore> | undefined;
+
+// The workspace focused in Orca, by id; the panel host shows its progress.
+export function useFocusedWorkspace(): string | null {
+  if (!focusStore) {
+    focusStore = createFocusStore(orcaFrame());
+    void focusStore.load();
+  }
+  return useSyncExternalStore(focusStore.subscribe, focusStore.get);
+}
+
+const SNAPSHOT_POLL_MS = 3_000;
+
+export function useWorkspace<T>(workspaceId: string, select: (workspace: WorkspaceSnapshot) => T): T | null {
+  const query = useQuery({
+    queryKey: ["adapter", "workspace", workspaceId],
+    queryFn: async () => (await request("adapter.workspace", { workspaceId })) as WorkspaceSnapshot | null,
+    refetchInterval: SNAPSHOT_POLL_MS,
+  });
+  return query.data ? select(query.data) : null;
+}
+
+export function useAgent<T>(agentId: string, select: (agent: AgentSnapshot) => T): T | null {
+  const query = useQuery({
+    queryKey: ["adapter", "agent", agentId],
+    queryFn: async () => (await request("adapter.agent", { agentId })) as AgentSnapshot | null,
+    refetchInterval: SNAPSHOT_POLL_MS * 2,
+  });
+  return query.data ? select(query.data) : null;
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  await orcaFrame().host.call("shell.openExternal", { url });
+}
+
+// File panels (the PDF viewer) arrive with Task 12's custom editor.
+export function useFileUrl(_file: PluginFile): { status: "loading" } | { status: "error"; error: Error } | { status: "ready"; url: string } {
+  return { status: "error", error: new Error("Opening files in a panel isn't available in Orca yet.") };
+}
+
+// Types only: upstream's client/directory.ts derives Paseo's client types
+// from it. Nothing in Orca calls it.
+export declare function getPaseoClient(serverId: string): any;

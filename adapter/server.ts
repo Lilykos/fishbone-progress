@@ -7,6 +7,7 @@
 // tools to agents. Agents use the `orca-progress` command instead.
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
+import { agentSnapshot, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
 
 type Disposable = { dispose(): void };
 
@@ -22,7 +23,7 @@ export type PluginCleanup = () => void | Promise<void>;
 // Upstream reads `paseo` only to ask whether Paseo's agent tools are on. There
 // is no Paseo in Orca, so it is always undefined.
 export interface PluginHandlerContext {
-  paseo?: undefined;
+  paseo?: any;
 }
 export type PluginSettingsState<Schema extends ZodType> =
   | { status: "ready"; revision: string; values: ZodOutput<Schema> }
@@ -117,4 +118,29 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
       };
     },
   };
+}
+
+// What panels need from the worker for upstream's useWorkspace and useAgent:
+// Orca lets only workers list workspaces and past agent sessions.
+export function registerOrcaRequests(orca: OrcaServerApi): void {
+  orca.panels.handle("adapter.workspace", async (input) => {
+    const { workspaceId } = (input ?? {}) as { workspaceId?: string };
+    const list = (await orca.host.call("workspace.list", { includeStatus: true })) as { workspaces?: OrcaWorkspaceRow[] } | undefined;
+    const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+    return row ? workspaceSnapshot(row) : null;
+  });
+  orca.panels.handle("adapter.agent", async (input) => {
+    const { workspaceId, agentId } = (input ?? {}) as { workspaceId?: string; agentId?: string };
+    if (!agentId) return null;
+    const live = (await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null)) as {
+      agents?: { terminalId: string | null; title: string | null; state: "working" | "blocked" | "waiting" | "done"; sessionId?: string | null }[];
+    } | null;
+    const agent = live?.agents?.find((each) => each.sessionId === agentId);
+    if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };
+    const history = (await orca.host.call("agent.listSessions", { ...(workspaceId ? { workspaceId } : {}), limit: 200 }).catch(() => null)) as {
+      sessions?: { sessionId: string; title: string }[];
+    } | null;
+    const session = history?.sessions?.find((each) => each.sessionId === agentId);
+    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
+  });
 }

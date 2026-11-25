@@ -9,8 +9,37 @@ var server_exports = {};
 __export(server_exports, {
   RequestError: () => RequestError,
   createServerContext: () => createServerContext,
+  registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
+
+// adapter/client-core.ts
+function workspaceSnapshot(row) {
+  const state = row.status?.state;
+  return {
+    id: row.id,
+    projectId: row.projectId ?? "",
+    projectDisplayName: row.project ?? row.name,
+    projectRootPath: row.path,
+    directory: row.path,
+    projectKind: row.kind === "worktree" ? "git" : "directory",
+    kind: row.kind === "worktree" ? "worktree" : "directory",
+    name: row.name,
+    title: null,
+    status: state === "working" ? "running" : state === "permission" ? "needs_input" : "done"
+  };
+}
+function agentSnapshot(agent) {
+  const blocked = agent.state === "blocked";
+  return {
+    title: agent.title,
+    requiresAttention: blocked,
+    attentionReason: blocked ? "permission" : null,
+    status: agent.state === "working" || blocked ? "running" : "idle"
+  };
+}
+
+// adapter/server.ts
 var RequestError = class extends Error {
   constructor(code, message) {
     super(message);
@@ -72,6 +101,24 @@ function createServerContext(orca) {
       };
     }
   };
+}
+function registerOrcaRequests(orca) {
+  orca.panels.handle("adapter.workspace", async (input2) => {
+    const { workspaceId } = input2 ?? {};
+    const list = await orca.host.call("workspace.list", { includeStatus: true });
+    const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+    return row ? workspaceSnapshot(row) : null;
+  });
+  orca.panels.handle("adapter.agent", async (input2) => {
+    const { workspaceId, agentId } = input2 ?? {};
+    if (!agentId) return null;
+    const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null);
+    const agent = live?.agents?.find((each) => each.sessionId === agentId);
+    if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };
+    const history = await orca.host.call("agent.listSessions", { ...workspaceId ? { workspaceId } : {}, limit: 200 }).catch(() => null);
+    const session = history?.sessions?.find((each) => each.sessionId === agentId);
+    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
+  });
 }
 
 // server/dashboard.ts
@@ -22651,6 +22698,7 @@ function contribute(server) {
 var stop;
 function activate(orca) {
   stop = contribute(createServerContext(orca));
+  registerOrcaRequests(orca);
   orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
     const workspace = await resolveWorkspace(orca, event.workspaceId);

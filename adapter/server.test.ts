@@ -125,3 +125,52 @@ test("an invalid stored value reads as invalid, so upstream falls back to its de
   const state = await createServerContext(orca).registerSettings(questionSettings).read();
   assert.equal(state.status, "invalid");
 });
+
+// The worker side of useWorkspace and useAgent: panels can't list workspaces or sessions.
+import { registerOrcaRequests } from "@getpaseo/plugin/server";
+
+function fakeHost(calls: Record<string, (params: any) => unknown>) {
+  const handlers = new Map<string, (input: unknown) => unknown>();
+  const orca = {
+    panels: { handle: (name: string, handler: (input: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: async (method: string, params: unknown) => calls[method]?.(params) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  } as unknown as OrcaServerApi;
+  registerOrcaRequests(orca);
+  return (name: string, input: unknown) => handlers.get(name)!(input);
+}
+
+test("adapter.workspace answers the snapshot of the workspace the id names, with its agent status", async () => {
+  const listed: unknown[] = [];
+  const request = fakeHost({
+    "workspace.list": (params) => (listed.push(params), { workspaces: [{ id: "w", kind: "worktree", name: "feat", path: "/r", branch: "feat", hostId: "local", status: { state: "working" } }] }),
+  });
+  const snapshot = (await request("adapter.workspace", { workspaceId: "w" })) as { directory: string; status: string };
+  assert.equal(snapshot.directory, "/r");
+  assert.equal(snapshot.status, "running");
+  assert.deepEqual(listed, [{ includeStatus: true }]);
+  assert.equal(await request("adapter.workspace", { workspaceId: "gone" }), null);
+});
+
+test("adapter.agent finds a live agent by its session id, else its title in Orca's history, else nothing", async () => {
+  const request = fakeHost({
+    "agents.list": () => ({ agents: [{ terminalId: "t1", title: "Live one", agent: "claude", state: "blocked", stateStartedAt: 0, sessionId: "s-live" }] }),
+    "agent.listSessions": () => ({ sessions: [{ sessionId: "s-old", title: "Old one", running: false }], truncated: false }),
+  });
+  assert.deepEqual(await request("adapter.agent", { workspaceId: "w", agentId: "s-live" }), {
+    title: "Live one",
+    requiresAttention: true,
+    attentionReason: "permission",
+    status: "running",
+    terminalId: "t1",
+  });
+  assert.deepEqual(await request("adapter.agent", { workspaceId: "w", agentId: "s-old" }), {
+    title: "Old one",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "idle",
+    terminalId: null,
+  });
+  assert.equal(await request("adapter.agent", { workspaceId: "w", agentId: "nobody" }), null);
+});

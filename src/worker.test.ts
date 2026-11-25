@@ -12,13 +12,15 @@ test("the worker starts upstream's server and answers every upstream RPC", async
   t.after(() => (process.env.HOME = previous));
   const handled: string[] = [];
   activate({
-    panels: { handle: (name) => (handled.push(name), { dispose() {} }) },
+    panels: { handle: (name: string) => (handled.push(name), { dispose() {} }) },
     host: { call: async () => ({ workspaces: [] }) },
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
   await deactivate();
   assert.deepEqual(handled.sort(), [
+    "adapter.agent",
+    "adapter.workspace",
     "progress.attention",
     "progress.deliverable.open",
     "progress.deliverable.piece",

@@ -73,8 +73,8 @@ Files: `adapter/client.tsx`, `adapter/client.test.tsx`.
 
 Produces: `useRpc(contract)` → `(input) => orca.plugin.request(contract.name, input)` with `callPluginRpc`; `useSettings(def)` → `{ value, update, status }` over `orca.settings` + `onDidChange`; `useWorkspace(id)` → `PluginWorkspaceSnapshot` built from `workspace.changed` + `workspace.list` (`directory`, `name`, `kind`); `useAgent(id)` → `{ title }` from `agent.listSessions` (`history:read`), else null; `openExternalUrl` → `shell.openExternal`; `usePaseo`/theme → `PluginTheme` whose colors are `var(--orca-*)` (map: surface0/1/2 → background/card/muted, foreground, foregroundMuted → muted-foreground, accent → primary, accentForeground → primary-foreground, statusSuccess/Warning/Danger → Orca status vars or upstream defaults).
 
-- [ ] Tests: focus switch A → none → B renders B's id and never A's after the switch (Review Focus 2); a removed workspace → null snapshot; `useSettings` reflects a Settings change without reload.
-- [ ] Implement. Verify `npm test` and `npx tsc -p .`.
+- [x] Tests: focus switch A → none → B renders B's id and never A's after the switch (Review Focus 2); a removed workspace → null snapshot; `useSettings` reflects a Settings change without reload.
+- [x] Implement. Verify `npm test` and `npx tsc -p .`.
 
 Dependencies: 02, 03.
 

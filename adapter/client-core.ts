@@ -1,0 +1,199 @@
+// The parts of the client adapter that need no React: settings and focus
+// stores over an Orca panel's global `orca`, and the mappings from Orca's
+// workspace and agent rows to the snapshots upstream's client reads.
+import type { output as ZodOutput, ZodType } from "zod";
+import type { SettingsDefinition } from "./plugin.ts";
+
+type Disposable = { dispose(): void };
+
+// The slice of an Orca HTML panel's global `orca` the adapter calls.
+export interface OrcaFrame {
+  plugin: { request(name: string, input?: unknown, options?: { timeoutMs?: number }): Promise<unknown> };
+  settings: {
+    get(key: string): Promise<unknown>;
+    set(key: string, value: unknown): Promise<void>;
+    onDidChange(listener: (change: { key: string }) => void): Disposable;
+  };
+  host: { call(method: string, params?: unknown): Promise<unknown> };
+  on(event: string, handler: (payload: any) => void): Disposable | void;
+}
+
+export function orcaFrame(): OrcaFrame {
+  const frame = (globalThis as { orca?: OrcaFrame }).orca;
+  if (!frame) throw new Error("Orca's panel API is missing: this page must run in an Orca panel.");
+  return frame;
+}
+
+type Store<T> = { get(): T; subscribe(listener: () => void): () => void };
+
+function emitter() {
+  const listeners = new Set<() => void>();
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    emit() {
+      for (const listener of [...listeners]) listener();
+    },
+  };
+}
+
+// Upstream's SettingsState, over Orca's plugin settings, one key per field:
+// `<definition id>.<field>`, as orca-plugin.json declares them.
+export type SettingsState<Schema extends ZodType> = (
+  | { status: "loading" }
+  | { status: "error"; error: string }
+  | { status: "invalid"; error: string; revision: string }
+  | { status: "ready"; values: ZodOutput<Schema>; revision: string }
+) & {
+  saving: boolean;
+  saveError: string | null;
+  save(values: ZodOutput<Schema>, revision: string): Promise<boolean>;
+  reset(): Promise<boolean>;
+  reload(): Promise<void>;
+};
+
+export function createSettingsStore<Schema extends ZodType>(frame: OrcaFrame, definition: SettingsDefinition<Schema>) {
+  const fields = Object.keys((definition.schema as unknown as { shape?: object }).shape ?? {});
+  const prefix = `${definition.id}.`;
+  const changes = emitter();
+  type Base = { status: "loading" } | { status: "error"; error: string } | { status: "invalid"; error: string; revision: string } | { status: "ready"; values: ZodOutput<Schema>; revision: string };
+  let base: Base = { status: "loading" };
+  let saving = false;
+  let saveError: string | null = null;
+  let state: SettingsState<Schema>;
+
+  const publish = () => {
+    state = { ...base, saving, saveError, save, reset, reload } as SettingsState<Schema>;
+    changes.emit();
+  };
+
+  const read = async (): Promise<Base> => {
+    const stored: Record<string, unknown> = {};
+    for (const field of fields) {
+      const value = await frame.settings.get(prefix + field);
+      if (value !== undefined) stored[field] = value;
+    }
+    const parsed = definition.schema.safeParse(stored);
+    if (!parsed.success) return { status: "invalid", error: parsed.error.issues.map((issue) => issue.message).join("; "), revision: JSON.stringify(stored) };
+    return { status: "ready", values: parsed.data, revision: JSON.stringify(parsed.data) };
+  };
+
+  async function reload() {
+    try {
+      base = await read();
+    } catch (error) {
+      base = { status: "error", error: error instanceof Error ? error.message : String(error) };
+    }
+    publish();
+  }
+
+  async function write(values: Record<string, unknown>): Promise<boolean> {
+    saving = true;
+    publish();
+    try {
+      for (const field of fields) await frame.settings.set(prefix + field, values[field]);
+      saveError = null;
+      return true;
+    } catch (error) {
+      saveError = error instanceof Error ? error.message : String(error);
+      return false;
+    } finally {
+      saving = false;
+      await reload();
+    }
+  }
+
+  async function save(values: ZodOutput<Schema>, revision: string): Promise<boolean> {
+    const current = await read().catch(() => null);
+    if (!current || !("revision" in current) || current.revision !== revision) {
+      saveError = "These settings changed somewhere else. Check them and try again.";
+      if (current) base = current;
+      publish();
+      return false;
+    }
+    return write(values as Record<string, unknown>);
+  }
+
+  async function reset(): Promise<boolean> {
+    return write(definition.schema.parse({}) as Record<string, unknown>);
+  }
+
+  frame.settings.onDidChange(({ key }) => {
+    if (key.startsWith(prefix)) void reload();
+  });
+  publish();
+  return { get: () => state, subscribe: changes.subscribe, load: reload };
+}
+
+// The workspace focused in Orca's window, by id, or null when none is.
+export function createFocusStore(frame: OrcaFrame): Store<string | null> & { load(): Promise<void> } {
+  const changes = emitter();
+  let current: string | null | undefined;
+  const set = (context: { workspaceId?: string } | null | undefined) => {
+    const next = context?.workspaceId ?? null;
+    if (next === current) return;
+    current = next;
+    changes.emit();
+  };
+  let heard = false;
+  frame.on("workspace.changed", (payload: { context: { workspaceId?: string } | null }) => {
+    heard = true;
+    set(payload?.context);
+  });
+  return {
+    get: () => current ?? null,
+    subscribe: changes.subscribe,
+    async load() {
+      const context = (await frame.host.call("workspace.readContext", {}).catch(() => null)) as { workspaceId?: string } | null;
+      // An event heard while reading is newer than the read.
+      if (!heard) set(context);
+    },
+  };
+}
+
+// Orca's workspace.list row, with includeStatus.
+export type OrcaWorkspaceRow = {
+  id: string;
+  kind: "worktree" | "folder";
+  name: string;
+  project?: string | null;
+  projectId?: string | null;
+  path: string;
+  branch: string | null;
+  hostId: string | null;
+  status?: { state: "working" | "permission" | "done" | "active" | "inactive" };
+};
+
+// Paseo's workspace snapshot, as far as Orca can say. Upstream reads its
+// `directory` and whether its `status` is "running".
+export function workspaceSnapshot(row: OrcaWorkspaceRow) {
+  const state = row.status?.state;
+  return {
+    id: row.id,
+    projectId: row.projectId ?? "",
+    projectDisplayName: row.project ?? row.name,
+    projectRootPath: row.path,
+    directory: row.path,
+    projectKind: row.kind === "worktree" ? ("git" as const) : ("directory" as const),
+    kind: row.kind === "worktree" ? ("worktree" as const) : ("directory" as const),
+    name: row.name,
+    title: null,
+    status: state === "working" ? ("running" as const) : state === "permission" ? ("needs_input" as const) : ("done" as const),
+  };
+}
+export type WorkspaceSnapshot = ReturnType<typeof workspaceSnapshot>;
+
+// Paseo's agent snapshot, as far as Orca can say: its title, and whether it
+// waits on the user. Orca shows an agent waiting for permission as blocked.
+export function agentSnapshot(agent: { title: string | null; state: "working" | "blocked" | "waiting" | "done" | null }) {
+  const blocked = agent.state === "blocked";
+  return {
+    title: agent.title,
+    requiresAttention: blocked,
+    attentionReason: blocked ? ("permission" as const) : null,
+    status: (agent.state === "working" || blocked ? "running" : "idle") as "running" | "idle" | "error",
+  };
+}
+export type AgentSnapshot = ReturnType<typeof agentSnapshot>;
