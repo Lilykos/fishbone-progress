@@ -12,6 +12,36 @@ __export(server_exports, {
   registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
+import { readFile, realpath, stat } from "node:fs/promises";
+import { basename as basename2, isAbsolute as isAbsolute2, relative, resolve as resolve2 } from "node:path";
+
+// server/paths.ts
+import { existsSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+function outside(inside) {
+  return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
+}
+function inGitFolder(inside) {
+  return inside.split(/[\\/]/).some((name) => name.toLowerCase() === ".git");
+}
+function hasGitEntry(directory) {
+  return existsSync(join(directory, ".git"));
+}
+function findRoot(cwd) {
+  let directory = resolve(cwd);
+  while (true) {
+    if (hasGitEntry(directory)) return directory;
+    const parent = dirname(directory);
+    if (parent === directory) return resolve(cwd);
+    directory = parent;
+  }
+}
+function progressRoot(cwd, agentCwd) {
+  const root = findRoot(cwd);
+  const folder = dirname(root);
+  const subagentCheckout = basename(folder) === "worktrees" && basename(dirname(folder)) === ".claude";
+  return agentCwd && subagentCheckout ? findRoot(agentCwd) : root;
+}
 
 // adapter/client-core.ts
 function workspaceSnapshot(row) {
@@ -103,6 +133,7 @@ function createServerContext(orca) {
     }
   };
 }
+var MAX_PAGE_BYTES = 900 * 1024;
 function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.workspace", async (input2) => {
     const { workspaceId } = input2 ?? {};
@@ -136,6 +167,33 @@ function registerOrcaRequests(orca) {
     const line = text2.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
     const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: line, enter: true });
     return { sent: Boolean(result?.accepted) };
+  });
+  const insideFocused = async (path) => {
+    if (typeof path !== "string" || !isAbsolute2(path)) return null;
+    const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
+    if (!context?.workspaceId) return null;
+    const workspace = await resolveWorkspace(orca, context.workspaceId);
+    if ("unavailable" in workspace) return null;
+    const [root, file2] = await Promise.all([realpath(workspace.directory), realpath(resolve2(path)).catch(() => null)]);
+    if (!file2) return null;
+    const inside = relative(root, file2);
+    if (!inside || outside(inside)) return null;
+    return { workspaceId: context.workspaceId, file: file2, inside };
+  };
+  orca.panels.handle("adapter.open-file", async (input2) => {
+    const target = await insideFocused(input2?.path);
+    if (!target) return { opened: false };
+    try {
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+    } catch {
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.file });
+    }
+    return { opened: true };
+  });
+  orca.panels.handle("adapter.read-page", async (input2) => {
+    const target = await insideFocused(input2?.path);
+    if (!target || (await stat(target.file)).size > MAX_PAGE_BYTES) return null;
+    return { html: await readFile(target.file, "utf8"), name: basename2(target.file) };
   });
   orca.panels.handle("adapter.agent", async (input2) => {
     const { workspaceId, agentId } = input2 ?? {};
@@ -5220,7 +5278,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve6) {
+function isRecursive(inst, stack, resolve7) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -5230,7 +5288,7 @@ function isRecursive(inst, stack, resolve6) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve6);
+      const answer = isRecursive(child, stack, resolve7);
       if (answer > result)
         result = answer;
     }
@@ -5241,7 +5299,7 @@ function isRecursive(inst, stack, resolve6) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve6) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve7) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -5305,7 +5363,7 @@ function isRecursive(inst, stack, resolve6) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve6 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve7 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -20358,20 +20416,20 @@ var EMPTY_DASHBOARD = {
 };
 
 // server/progress-file.ts
-import { access, readFile, stat as stat2 } from "node:fs/promises";
-import { join as join3 } from "node:path";
+import { access, readFile as readFile2, stat as stat3 } from "node:fs/promises";
+import { join as join4 } from "node:path";
 
 // server/lock.ts
-import { stat } from "node:fs/promises";
-import { join as join2 } from "node:path";
+import { stat as stat2 } from "node:fs/promises";
+import { join as join3 } from "node:path";
 
 // server/system.ts
 import { exec, execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFile, chmod, lstat, mkdir, open as open2, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, sep } from "node:path";
+import { dirname as dirname2, isAbsolute as isAbsolute3, join as join2, sep as sep2 } from "node:path";
 import { promisify } from "node:util";
-var LAUNCH_FOLDER = dirname(process.execPath);
+var LAUNCH_FOLDER = dirname2(process.execPath);
 function runProgram(program, args, { cwd = LAUNCH_FOLDER, ...options } = {}) {
   return promisify(execFile)(program, args, { ...options, cwd, encoding: "utf8" });
 }
@@ -20379,21 +20437,21 @@ function openToRead(path) {
   return open2(path, "r");
 }
 function stepsOf(folder, name) {
-  if (isAbsolute(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
-  return name.split(sep);
+  if (isAbsolute3(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
+  return name.split(sep2);
 }
 async function placeIn(folder, name) {
   const steps = stepsOf(folder, name);
   let step = folder;
   for (const part of steps.slice(0, -1)) {
-    step = join(step, part);
+    step = join2(step, part);
     if ((await lstat(step).catch(() => null))?.isSymbolicLink()) throw new Error(`${step} is a link, so nothing was written through it.`);
   }
-  return join(folder, name);
+  return join2(folder, name);
 }
 async function writeFileIn(folder, name, text2, { atomic = false, executable = false } = {}) {
   const path = await placeIn(folder, name);
-  await mkdir(dirname(path), { recursive: true });
+  await mkdir(dirname2(path), { recursive: true });
   if (!atomic) {
     await writeFile(path, text2);
   } else {
@@ -20419,7 +20477,7 @@ async function createFolderIn(folder, name) {
 async function makeFoldersIn(folder, name) {
   let directory = folder;
   for (const part of stepsOf(folder, name)) {
-    directory = join(directory, part);
+    directory = join2(directory, part);
     const info = await lstat(directory).catch(() => null);
     if (!info) await mkdir(directory);
     else if (!info.isDirectory()) return null;
@@ -20431,7 +20489,7 @@ async function removeIn(folder, name, { recursive: recursive2 = false } = {}) {
 }
 async function linkFolderIn(folder, name, target) {
   const path = await placeIn(folder, name);
-  await mkdir(dirname(path), { recursive: true });
+  await mkdir(dirname2(path), { recursive: true });
   await symlink(target, path, "junction");
 }
 async function removeLinkIn(folder, name) {
@@ -20443,7 +20501,7 @@ var RETRY_MS = 25;
 var WAIT_MS = 1e4;
 var STALE_MS = 3e4;
 async function withLock(folder, name, work) {
-  const lockPath = join2(folder, name);
+  const lockPath = join3(folder, name);
   const started = Date.now();
   while (true) {
     try {
@@ -20451,7 +20509,7 @@ async function withLock(folder, name, work) {
       break;
     } catch (error62) {
       if (error62.code !== "EEXIST") throw error62;
-      const since = await stat(lockPath).then(
+      const since = await stat2(lockPath).then(
         (info) => Date.now() - info.mtimeMs,
         () => 0
       );
@@ -20461,7 +20519,7 @@ async function withLock(folder, name, work) {
       }
       if (Date.now() - started > WAIT_MS)
         throw new Error(`Timed out waiting for ${lockPath}. If no other progress command is running, delete it.`, { cause: error62 });
-      await new Promise((resolve6) => setTimeout(resolve6, RETRY_MS + Math.random() * RETRY_MS));
+      await new Promise((resolve7) => setTimeout(resolve7, RETRY_MS + Math.random() * RETRY_MS));
     }
   }
   try {
@@ -20479,7 +20537,7 @@ var parsedFiles = /* @__PURE__ */ new Map();
 var dashboards = /* @__PURE__ */ new WeakMap();
 async function readProgress(directory, now = /* @__PURE__ */ new Date()) {
   const parsed = await readParsed(directory);
-  const panelOpened = await exists(join3(directory, PANEL_OPENED_NAME));
+  const panelOpened = await exists(join4(directory, PANEL_OPENED_NAME));
   if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened };
   let cached2 = dashboards.get(parsed);
   if (!cached2 || now.getTime() < cached2.from || now.getTime() >= cached2.until) {
@@ -20516,14 +20574,14 @@ async function markPanelOpened(directory) {
 }
 async function readText(directory) {
   try {
-    return await readFile(join3(directory, PROGRESS_FILE_NAME), "utf8");
+    return await readFile2(join4(directory, PROGRESS_FILE_NAME), "utf8");
   } catch (error62) {
     if (error62.code === "ENOENT") return null;
     throw error62;
   }
 }
 async function readParsed(directory) {
-  const info = await stat2(join3(directory, PROGRESS_FILE_NAME)).catch((error62) => {
+  const info = await stat3(join4(directory, PROGRESS_FILE_NAME)).catch((error62) => {
     if (error62.code === "ENOENT") return null;
     throw error62;
   });
@@ -20554,44 +20612,16 @@ function withoutUndefined(value) {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== void 0));
 }
 
-// server/paths.ts
-import { existsSync } from "node:fs";
-import { basename, dirname as dirname2, isAbsolute as isAbsolute2, join as join4, resolve, sep as sep2 } from "node:path";
-function outside(inside) {
-  return inside === ".." || inside.startsWith(`..${sep2}`) || isAbsolute2(inside);
-}
-function inGitFolder(inside) {
-  return inside.split(/[\\/]/).some((name) => name.toLowerCase() === ".git");
-}
-function hasGitEntry(directory) {
-  return existsSync(join4(directory, ".git"));
-}
-function findRoot(cwd) {
-  let directory = resolve(cwd);
-  while (true) {
-    if (hasGitEntry(directory)) return directory;
-    const parent = dirname2(directory);
-    if (parent === directory) return resolve(cwd);
-    directory = parent;
-  }
-}
-function progressRoot(cwd, agentCwd) {
-  const root = findRoot(cwd);
-  const folder = dirname2(root);
-  const subagentCheckout = basename(folder) === "worktrees" && basename(dirname2(folder)) === ".claude";
-  return agentCwd && subagentCheckout ? findRoot(agentCwd) : root;
-}
-
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { readdir, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename as basename2, join as join5, normalize, resolve as resolve2 } from "node:path";
+import { basename as basename3, join as join5, normalize, resolve as resolve3 } from "node:path";
 var SAVE_RUNS_KEY = "orca-progress.saveRuns";
 async function git(root, args) {
   try {
-    const { stdout } = await runProgram("git", ["-C", resolve2(root), ...args]);
+    const { stdout } = await runProgram("git", ["-C", resolve3(root), ...args]);
     return { code: 0, stdout };
   } catch (error62) {
     const failed = error62;
@@ -20608,7 +20638,7 @@ function outsideDirectory(root, home = homedir()) {
   } catch {
   }
   const hash2 = createHash("sha1").update(real).digest("hex").slice(0, 8);
-  return join5(stateRoot(home), `${basename2(real)}-${hash2}`);
+  return join5(stateRoot(home), `${basename3(real)}-${hash2}`);
 }
 function findStore(root, home = homedir()) {
   const directory = outsideDirectory(root, home);
@@ -20621,7 +20651,7 @@ async function configFile(root) {
   if (!configFiles.has(root)) {
     const { code, stdout } = await git(root, ["rev-parse", "--git-common-dir"]);
     if (code !== 0) return null;
-    configFiles.set(root, join5(resolve2(root, stdout.trim()), "config"));
+    configFiles.set(root, join5(resolve3(root, stdout.trim()), "config"));
   }
   return configFiles.get(root);
 }
@@ -20631,7 +20661,7 @@ async function inGitRepo(root) {
 async function historyFolder(root) {
   const file2 = await configFile(root);
   if (file2 === null) return null;
-  const mtimeMs = (await stat3(file2).catch(() => null))?.mtimeMs ?? 0;
+  const mtimeMs = (await stat4(file2).catch(() => null))?.mtimeMs ?? 0;
   const cached2 = savedFolders.get(file2);
   if (cached2 && cached2.mtimeMs === mtimeMs) return cached2.folder;
   const { stdout } = await git(root, ["config", "--get", SAVE_RUNS_KEY]);
@@ -20671,7 +20701,7 @@ async function saveRunCopy(root, text2) {
   const [start] = latestRun(parseProgress(text2).events);
   if (start?.event.type !== "run.start") return;
   const lines = text2.split("\n").slice(start.line - 1).filter((line) => line.trim());
-  const directory = await makeFoldersIn(await realpath(root), folder);
+  const directory = await makeFoldersIn(await realpath2(root), folder);
   if (!directory) return;
   await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
 `, { atomic: true });
@@ -20735,9 +20765,9 @@ async function handleSetHistoryFolder(input2, _context) {
 
 // server/launcher.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { readFile as readFile2 } from "node:fs/promises";
+import { readFile as readFile3 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
-import { basename as basename3, dirname as dirname3, join as join7, posix, win32 } from "node:path";
+import { basename as basename4, dirname as dirname3, join as join7, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "progress";
 function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
@@ -20790,9 +20820,9 @@ function launcherFiles(path, platform) {
     files.push({
       path: `${path}.cmd`,
       content: `@echo off\r
-rem ${MARKER}. Lets PowerShell and cmd run ${basename3(path)}.\r
+rem ${MARKER}. Lets PowerShell and cmd run ${basename4(path)}.\r
 setlocal\r
-${asNode}"${node2}" "%~dp0${basename3(path)}" %*\r
+${asNode}"${node2}" "%~dp0${basename4(path)}" %*\r
 exit /b %errorlevel%\r
 `
     });
@@ -20800,7 +20830,7 @@ exit /b %errorlevel%\r
   return files;
 }
 async function fileState(file2) {
-  const current = await readFile2(file2.path, "utf8").catch(() => null);
+  const current = await readFile3(file2.path, "utf8").catch(() => null);
   if (current === null) return "missing";
   if (current === file2.content) return "current";
   return current.includes(MARKER) ? "outdated" : "foreign";
@@ -20817,7 +20847,7 @@ async function installLauncher(path, platform = process.platform) {
   let wrote = false;
   for (const file2 of files) {
     if (file2.state === "current") continue;
-    await writeFileIn(dirname3(file2.path), basename3(file2.path), file2.content, { executable: true });
+    await writeFileIn(dirname3(file2.path), basename4(file2.path), file2.content, { executable: true });
     wrote = true;
   }
   return wrote;
@@ -20846,9 +20876,9 @@ async function handleInstallLauncher() {
 
 // server/open.ts
 import { existsSync as existsSync3 } from "node:fs";
-import { readdir as readdir2, readFile as readFile3, realpath as realpath2, stat as stat4 } from "node:fs/promises";
+import { readdir as readdir2, readFile as readFile4, realpath as realpath3, stat as stat5 } from "node:fs/promises";
 import { homedir as homedir3, hostname as hostname3 } from "node:os";
-import nodePath, { delimiter, dirname as dirname4, join as join8, relative, resolve as resolve3 } from "node:path";
+import nodePath, { delimiter, dirname as dirname4, join as join8, relative as relative2, resolve as resolve4 } from "node:path";
 
 // shared/attachments.ts
 function deliverableAttachment(deliverable) {
@@ -21221,11 +21251,11 @@ function localTarget(written, where, image) {
   if (!path) return null;
   const hash2 = written.indexOf("#");
   const fragment = image || hash2 < 0 ? "" : written.slice(hash2 + 1);
-  const { resolve: resolve6, relative: relative3, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
+  const { resolve: resolve7, relative: relative4, isAbsolute: isAbsolute4, sep: sep3 } = where.path;
   const decoded = decode3(path);
-  const absolute = resolve6(where.folder, decoded);
-  const inside = relative3(where.root, absolute);
-  if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute3(inside)) return null;
+  const absolute = resolve7(where.folder, decoded);
+  const inside = relative4(where.root, absolute);
+  if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute4(inside)) return null;
   const folder = decoded.endsWith("/") || decoded.endsWith(sep3);
   const slashed = absolute.split(sep3).join("/") + (folder && !absolute.endsWith(sep3) ? "/" : "");
   if (slashed.startsWith("//")) return null;
@@ -21288,17 +21318,17 @@ async function resolveAttachment(directory, ref, verb) {
   const folder = findAttachment(dashboard, base2)?.path;
   if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
   const path = inner ? join8(folder, inner) : folder;
-  if (outside(relative(resolve3(worktree, folder), resolve3(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
-  const realRoot = await realpath2(worktree);
-  const realTarget = await realpath2(resolve3(realRoot, path)).catch(() => null);
+  if (outside(relative2(resolve4(worktree, folder), resolve4(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  const realRoot = await realpath3(worktree);
+  const realTarget = await realpath3(resolve4(realRoot, path)).catch(() => null);
   if (!realTarget) throw new Error(`${path} no longer exists.`);
-  const inside = relative(realRoot, realTarget);
+  const inside = relative2(realRoot, realTarget);
   if (outside(inside)) throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
   return { path, realTarget, worktree };
 }
 async function openDeliverable(directory, id, opener) {
   const { path, realTarget } = await resolveAttachment(directory, id, "opened");
-  if (!(await stat4(realTarget)).isFile() || !opensOnHost(realTarget))
+  if (!(await stat5(realTarget)).isFile() || !opensOnHost(realTarget))
     throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
   await opener(realTarget);
   return { opened: realTarget };
@@ -21313,7 +21343,7 @@ var PIECE_BYTES = 4 * 1024 * 1024;
 var MAX_FOLDER_ENTRIES = 500;
 async function previewDeliverable(directory, id) {
   const { path, realTarget, worktree } = await resolveAttachment(directory, id, "previewed");
-  const stats = await stat4(realTarget);
+  const stats = await stat5(realTarget);
   if (stats.isDirectory()) return { kind: "folder", ...await listFolder(realTarget) };
   const kind = previewKind(realTarget);
   if (!kind || kind === "html") throw new Error(`${path} isn't an image, video, PDF or text file, so it can't be previewed.`);
@@ -21329,21 +21359,21 @@ async function previewDeliverable(directory, id) {
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
       if (textFormat(realTarget) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
-      const where = { root: worktree, folder: dirname4(resolve3(worktree, path)), path: nodePath };
+      const where = { root: worktree, folder: dirname4(resolve4(worktree, path)), path: nodePath };
       return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
     } finally {
       await file2.close();
     }
   }
   if (size > MAX_PREVIEW_BYTES) throw new Error(tooLarge(path, size));
-  const data = await readFile3(realTarget);
+  const data = await readFile4(realTarget);
   return { kind, dataUri: `data:${imageMimeType(realTarget)};base64,${data.toString("base64")}`, bytes: size };
 }
 async function listFolder(target) {
   const entries = [];
   for (const entry of await readdir2(target, { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
-    const linkedFolder = entry.isSymbolicLink() && (await stat4(join8(target, entry.name)).catch(() => null))?.isDirectory();
+    const linkedFolder = entry.isSymbolicLink() && (await stat5(join8(target, entry.name)).catch(() => null))?.isDirectory();
     entries.push({ name: entry.name, folder: entry.isDirectory() || Boolean(linkedFolder) });
   }
   entries.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
@@ -21382,7 +21412,7 @@ async function handleCanOpenOnHost(_input, _context) {
 }
 
 // server/question-mode.ts
-import { readFile as readFile4 } from "node:fs/promises";
+import { readFile as readFile5 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
 import { join as join9 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
@@ -21392,7 +21422,7 @@ function questionModePath(home = homedir4()) {
 }
 async function readQuestionMode(home = homedir4()) {
   try {
-    return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
+    return mirrorSchema.parse(JSON.parse(await readFile5(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }
@@ -21427,9 +21457,9 @@ function mirrorQuestionMode(settings, home = homedir4()) {
 }
 
 // server/skill.ts
-import { lstat as lstat2, readFile as readFile5, readlink } from "node:fs/promises";
+import { lstat as lstat2, readFile as readFile6, readlink } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
-import { basename as basename4, dirname as dirname5, join as join10, resolve as resolve4 } from "node:path";
+import { basename as basename5, dirname as dirname5, join as join10, resolve as resolve5 } from "node:path";
 var SKILL_NAME = "orca-progress";
 function defaultSkillPaths(home = homedir5()) {
   return [".agents", ".claude", ".codex"].map((folder) => join10(home, folder, "skills", SKILL_NAME));
@@ -21441,15 +21471,15 @@ async function skillState(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats) return "missing";
   if (!stats.isSymbolicLink()) return "foreign";
-  const target = resolve4(dirname5(path), await readlink(path));
+  const target = resolve5(dirname5(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  return basename4(target) === SKILL_NAME && basename4(dirname5(target)) === "skills" ? "outdated" : "foreign";
+  return basename5(target) === SKILL_NAME && basename5(dirname5(target)) === "skills" ? "outdated" : "foreign";
 }
 async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
   for (const path of paths) {
     if (await skillState(path, pluginDirectory) !== "outdated") continue;
-    await removeLinkIn(dirname5(path), basename4(path));
+    await removeLinkIn(dirname5(path), basename5(path));
     await link(path, pluginDirectory);
     wrote = true;
   }
@@ -21467,7 +21497,7 @@ async function installSkill(paths, pluginDirectory) {
   return wrote;
 }
 async function link(path, pluginDirectory) {
-  await linkFolderIn(dirname5(path), basename4(path), skillSource(pluginDirectory));
+  await linkFolderIn(dirname5(path), basename5(path), skillSource(pluginDirectory));
 }
 async function skillStatus(paths, pluginDirectory) {
   const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState(path, pluginDirectory) })));
@@ -21494,7 +21524,7 @@ function skillDocument(text2) {
   return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }
 async function handleReadSkill() {
-  return skillDocument(await readFile5(join10(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
+  return skillDocument(await readFile6(join10(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
 }
 async function handleInstallSkill() {
   await repairSkill();
@@ -21520,7 +21550,7 @@ var PROGRESS_TOOL_NAMES = [
 
 // server/cli.ts
 import { realpathSync as realpathSync2, statSync } from "node:fs";
-import { relative as relative2, resolve as resolve5 } from "node:path";
+import { relative as relative3, resolve as resolve6 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -21952,7 +21982,7 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). An HTML deliverable opens in Paseo's sandboxed preview, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
+    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
@@ -22059,15 +22089,15 @@ ${modeLine(mode)}`
   }
 };
 function rootRelative(target, cwd, root) {
-  const absolute = resolve5(cwd, target);
-  const inside = relative2(root, absolute);
+  const absolute = resolve6(cwd, target);
+  const inside = relative3(root, absolute);
   const suffix = target.endsWith("/") || statSync(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync(resolve5(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync(resolve6(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -22122,7 +22152,7 @@ ${modeLine(await readQuestionMode())}
 ${dashboardText(dashboard, now().getTime())}${added}`);
       return 0;
     }
-    const target = resolve5(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir6()));
+    const target = resolve6(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir6()));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
@@ -22389,7 +22419,7 @@ async function handleToolsStatus(_input, { paseo }) {
 }
 
 // server/whats-new.ts
-import { readdir as readdir3, readFile as readFile6 } from "node:fs/promises";
+import { readdir as readdir3, readFile as readFile7 } from "node:fs/promises";
 import { homedir as homedir7 } from "node:os";
 import { join as join11 } from "node:path";
 
@@ -22477,7 +22507,7 @@ function headline2(note) {
 }
 async function readSeen(home) {
   try {
-    return seenSchema.parse(JSON.parse(await readFile6(whatsNewPath(home), "utf8"))).seen;
+    return seenSchema.parse(JSON.parse(await readFile7(whatsNewPath(home), "utf8"))).seen;
   } catch {
     return null;
   }
@@ -22507,8 +22537,8 @@ async function whatsNew({ version: version2, readme }, home = homedir7()) {
 var release = null;
 function currentRelease() {
   release ??= findPluginDirectory().then(async (directory) => ({
-    version: packageSchema.parse(JSON.parse(await readFile6(join11(directory, "package.json"), "utf8"))).version,
-    readme: await readFile6(join11(directory, "README.md"), "utf8").catch(() => null)
+    version: packageSchema.parse(JSON.parse(await readFile7(join11(directory, "package.json"), "utf8"))).version,
+    readme: await readFile7(join11(directory, "README.md"), "utf8").catch(() => null)
   }));
   release.catch(() => {
     release = null;
@@ -22724,7 +22754,7 @@ function contribute(server) {
 
 // src/open-panel.ts
 import { execFile as execFile2 } from "node:child_process";
-var runProgram2 = (command, args) => new Promise((resolve6, reject) => execFile2(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve6(stdout)));
+var runProgram2 = (command, args) => new Promise((resolve7, reject) => execFile2(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve7(stdout)));
 function pluginKey(root) {
   return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.progress";
 }

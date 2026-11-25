@@ -228,3 +228,49 @@ test("adapter.send-answer types the reply into that terminal on one line, then p
   assert.deepEqual(await request("adapter.send-answer", { workspaceId: "w", text: "Q1 (Ship\nit): A\r\nrm -rf ~" }), { sent: true });
   assert.deepEqual(sent, [{ terminalId: "t1", text: "Q1 (Ship it): A rm -rf ~", enter: true }]);
 });
+
+test("adapter.open-file opens a file of the focused workspace in an Orca tab, and nothing outside it", async (t) => {
+  const { root } = await gitDir(t);
+  const { writeFile: write } = await import("node:fs/promises");
+  await write(join(root, "report.pdf"), "%PDF");
+  const opened: unknown[] = [];
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+    "editor.open": (params) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.open-file", { path: join(root, "report.pdf") }), { opened: true });
+  assert.deepEqual(await request("adapter.open-file", { path: "/etc/hosts" }), { opened: false });
+  assert.deepEqual(await request("adapter.open-file", { path: join(root, "..", "elsewhere.pdf") }), { opened: false });
+  assert.deepEqual(opened, [{ workspaceId: "w", path: "report.pdf" }]);
+});
+
+test("adapter.read-page reads an HTML deliverable of the focused workspace for the preview, and nothing outside it", async (t) => {
+  const { root } = await gitDir(t);
+  const { writeFile: write } = await import("node:fs/promises");
+  await write(join(root, "report.html"), "<h1>Report</h1>");
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+  });
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "report.html") }), { html: "<h1>Report</h1>", name: "report.html" });
+  assert.equal(await request("adapter.read-page", { path: "/etc/hosts" }), null);
+});
+
+test("adapter.open-file falls back to the absolute path if Orca wants one", async (t) => {
+  const { root } = await gitDir(t);
+  const { writeFile: write } = await import("node:fs/promises");
+  await write(join(root, "notes.md"), "# Notes");
+  const opened: unknown[] = [];
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+    "editor.open": (params: { path: string }) => {
+      if (!params.path.startsWith("/")) throw new Error("invalid_params: path must be absolute");
+      opened.push(params);
+      return { opened: true };
+    },
+  });
+  assert.deepEqual(await request("adapter.open-file", { path: join(root, "notes.md") }), { opened: true });
+  assert.deepEqual(opened, [{ workspaceId: "w", path: join(root, "notes.md") }]);
+});

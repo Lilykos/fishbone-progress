@@ -5,6 +5,9 @@
 // No `defineAgentTool` export: upstream's server/tool.ts checks for it and
 // leaves the Progress agent tools off, because Orca plugins can't contribute
 // tools to agents. Agents use the `orca-progress` command instead.
+import { readFile, realpath, stat } from "node:fs/promises";
+import { basename, isAbsolute, relative, resolve } from "node:path";
+import { outside } from "../server/paths.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
 import { agentSnapshot, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
@@ -129,6 +132,9 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
   };
 }
 
+// Orca answers a request with at most 1 MiB, the preview's limit.
+const MAX_PAGE_BYTES = 900 * 1024;
+
 // What panels need from the worker for upstream's useWorkspace and useAgent:
 // Orca lets only workers list workspaces and past agent sessions.
 export function registerOrcaRequests(orca: OrcaServerApi): void {
@@ -169,6 +175,39 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const line = text.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
     const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: line, enter: true })) as { accepted?: boolean } | null;
     return { sent: Boolean(result?.accepted) };
+  });
+  // A path a panel names, if it is inside the focused workspace on this
+  // computer: the workspace and the path relative to it. Links resolved, so a
+  // symlink can't lead out.
+  const insideFocused = async (path: unknown) => {
+    if (typeof path !== "string" || !isAbsolute(path)) return null;
+    const context = (await orca.host.call("workspace.readContext", {}).catch(() => null)) as { workspaceId?: string } | null;
+    if (!context?.workspaceId) return null;
+    const workspace = await resolveWorkspace(orca, context.workspaceId);
+    if ("unavailable" in workspace) return null;
+    const [root, file] = await Promise.all([realpath(workspace.directory), realpath(resolve(path)).catch(() => null)]);
+    if (!file) return null;
+    const inside = relative(root, file);
+    if (!inside || outside(inside)) return null;
+    return { workspaceId: context.workspaceId, file, inside };
+  };
+  // Paseo opens a local Markdown link in a tab; Orca opens it in an editor tab.
+  orca.panels.handle("adapter.open-file", async (input) => {
+    const target = await insideFocused((input as { path?: unknown } | undefined)?.path);
+    if (!target) return { opened: false };
+    // "A path inside it": relative to the workspace first, else the full path.
+    try {
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+    } catch {
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.file });
+    }
+    return { opened: true };
+  });
+  // An HTML deliverable, for the panel's sandboxed preview.
+  orca.panels.handle("adapter.read-page", async (input) => {
+    const target = await insideFocused((input as { path?: unknown } | undefined)?.path);
+    if (!target || (await stat(target.file)).size > MAX_PAGE_BYTES) return null;
+    return { html: await readFile(target.file, "utf8"), name: basename(target.file) };
   });
   orca.panels.handle("adapter.agent", async (input) => {
     const { workspaceId, agentId } = (input ?? {}) as { workspaceId?: string; agentId?: string };

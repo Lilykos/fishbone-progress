@@ -124,3 +124,17 @@ test("chat-row contributions are accepted and draw nothing, since Orca has no ch
   assert.doesNotMatch(view.root.textContent ?? "", /chat row/);
   await view.unmount();
 });
+
+test("an HTML page opens in a sandboxed preview over the panel, scripts on and nothing else", async () => {
+  stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ html: "<h1>Report</h1>", name: "report.html" }) });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  await act(async () => openPage("/repo/report.html"));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  const frame = document.querySelector("iframe") as HTMLIFrameElement;
+  assert.ok(frame, "the preview is open");
+  assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
+  assert.equal(frame.getAttribute("srcdoc"), "<h1>Report</h1>");
+  assert.match(document.body.textContent ?? "", /report\.html/);
+  await view.unmount();
+});

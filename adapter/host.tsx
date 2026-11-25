@@ -10,7 +10,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { Modal, ToastHost } from "./ui.tsx";
+import { Modal, setPageOpener, ToastHost } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 const DIRECTORY_POLL_MS = 5_000;
@@ -85,6 +85,14 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   const contributions = store<Contributions>({ panel: null, settings: new Map(), files: [], pills: new Map() });
   const settingsOpen = store<string | null>(null);
   const popover = store<number | null>(null);
+  // An HTML deliverable, shown in Paseo's way: a sandboxed frame that runs the
+  // page's own scripts and gives it no storage, dialogs or network origin.
+  const page = store<{ name: string; html: string } | null>(null);
+  setPageOpener((path) => {
+    void request("adapter.read-page", { path })
+      .then((result) => page.set((result as { name: string; html: string } | null) ?? null))
+      .catch(() => page.set(null));
+  });
   let pillKeys = 1;
   const change = (edit: (current: Contributions) => Partial<Contributions>) => contributions.set({ ...contributions.get(), ...edit(contributions.get()) });
   const request = (name: string, input: unknown) => frame.plugin.request(name, input);
@@ -164,11 +172,12 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   const react = createRoot(root);
   react.render(
     <QueryClientProvider client={queryClient}>
-      <PanelHost focus={focus} contributions={contributions} settingsOpen={settingsOpen} popover={popover} request={request} />
+      <PanelHost focus={focus} contributions={contributions} settingsOpen={settingsOpen} popover={popover} page={page} request={request} />
     </QueryClientProvider>,
   );
   return () => {
     stop?.();
+    setPageOpener(null);
     react.unmount();
     queryClient.clear();
   };
@@ -196,9 +205,11 @@ function PanelHost({
   contributions,
   settingsOpen,
   popover,
+  page,
   request,
 }: {
   focus: Store<string | null>;
+  page: Store<{ name: string; html: string } | null> & { set(next: { name: string; html: string } | null): void };
   contributions: Store<Contributions>;
   settingsOpen: Store<string | null> & { set(id: string | null): void };
   popover: Store<number | null> & { set(key: number | null): void };
@@ -207,6 +218,7 @@ function PanelHost({
   const workspaceId = useStore(focus);
   const { panel, settings, pills } = useStore(contributions);
   const openSettingsId = useStore(settingsOpen);
+  const shownPage = useStore(page);
   const layout = useLayout();
   const [tabState, setTabState] = useState<unknown>(undefined);
   const surface = useMemo(
@@ -251,6 +263,11 @@ function PanelHost({
           <Modal.Content>
             <screen.Component {...surface} />
           </Modal.Content>
+        ) : null}
+      </Modal>
+      <Modal title={shownPage?.name ?? ""} open={Boolean(shownPage)} onOpenChange={(open) => !open && page.set(null)}>
+        {shownPage ? (
+          <iframe title={shownPage.name} sandbox="allow-scripts" srcDoc={shownPage.html} style={{ width: "100%", height: "70vh", border: 0, background: "#fff" }} />
         ) : null}
       </Modal>
       <ToastHost />

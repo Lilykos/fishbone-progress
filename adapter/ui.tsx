@@ -188,12 +188,25 @@ function ensureMarkdownStyle() {
 }
 
 const WEB_LINK = /^(https?:|mailto:)/i;
+const PAGE = /\.html?$/i;
+
+// Where an HTML page opens: the panel host's sandboxed preview. Without a
+// host (a test), a page opens like any other file.
+let pageOpener: ((path: string) => void) | null = null;
+export function setPageOpener(opener: ((path: string) => void) | null) {
+  pageOpener = opener;
+}
+export function openPage(path: string) {
+  if (pageOpener) pageOpener(path);
+  else void orcaFrame().plugin.request("adapter.open-file", { path }).catch(() => {});
+}
 
 // A link press: the web opens through Orca, a local file in an Orca tab (the
 // worker checks it is inside the workspace), as Paseo's Markdown does.
 function openLink(href: string) {
   if (WEB_LINK.test(href)) return orcaFrame().host.call("shell.openExternal", { url: href });
   const path = href.startsWith("file:") ? decodeURIComponent(new URL(href).pathname) : decodeURI(href);
+  if (PAGE.test(path)) return openPage(path);
   return orcaFrame().plugin.request("adapter.open-file", { path });
 }
 

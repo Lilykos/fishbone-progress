@@ -26,7 +26,8 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `server/launcher.ts` | The launcher names the plugin folder it was installed from (Orca's `current` copy for installs) instead of asking `paseo plugin ls` | Orca's CLI doesn't report plugin folders |
 | `server/skill.ts` | The plugin folder is its own (`current` for installs) instead of asking Paseo; skill renamed `orca-progress` | As above; the shared name let upstream's relinking repoint Paseo's own `paseo-progress` skill links |
 | `skills/paseo-progress/` → `skills/orca-progress/` | Renamed | As above |
-| `server/paths.ts`, `shared/events.ts`, `shared/question-modes.ts` | Comments only | Orca names |
+| `server/paths.ts`, `shared/events.ts`, `shared/question-modes.ts`, `server/open.ts`, `shared/attachments.ts` | Comments only | Orca names |
+| `server/cli.ts` (`deliverable add` help) | HTML deliverables open in the Progress panel's sandboxed preview in Orca | Where they open now |
 | `server/tool.test.ts` | Command-name renames; the SDK test asserts tools are `unsupported` in Orca | `server/tool.ts` itself is unchanged: its own `"defineAgentTool" in sdk` check keeps the tools off |
 | `client/launcher.tsx`, `client/panel.tsx` | `paseo-progress` → `orca-progress` in the empty state's example and the skill banner's folder names | Orca names |
 | `client/locales/en.ts`, `client/locales/zh-CN.ts` | Setup and language copy: `paseo-progress` → `orca-progress`, Paseo → Orca (the Paseo-tools strings, which Orca never shows, are unchanged) | Orca names |
@@ -56,5 +57,6 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `adapter/e2e.test.ts` | Headless end to end: the command writes a run, the bundled worker serves it, upstream's client draws it |
 | `src/attention.ts` | Paseo's composer pills outside the panel: a status bar item for the focused workspace and a desktop notification per new question, in upstream's words |
 | `client/send-answer.tsx`, `client/orca-workspace.ts` | **Send** types an option's reply into the workspace's agent terminal (when exactly one agent is live there) and presses Enter; the worker picks the terminal and keeps the reply on one line |
+| Worker `adapter.open-file`, `adapter.read-page` | A local Markdown link opens in an Orca editor tab; an HTML page opens in the panel's preview, a frame sandboxed to `allow-scripts` (scripts run; no storage, dialogs, popups, forms or network), as Paseo's preview does. Both only for files inside the focused workspace, links resolved |
 | `src/worker.ts` hook | `agent.launch.before` sets `ORCA_PROGRESS_AGENT_CWD` to the workspace an agent starts in | Paseo sets `PASEO_AGENT_CWD` itself |
 | `scripts/build.mjs` | Builds `dist/` (committed, since Orca installs from Git without a build) |

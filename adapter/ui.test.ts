@@ -86,3 +86,15 @@ test("a toast shows its message in the toast host", async () => {
   await act(async () => void view.container.querySelector("button")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   assert.match(view.container.textContent ?? "", /Installed the command/);
 });
+
+test("a Markdown link to an HTML page opens the panel's preview instead of a tab", async () => {
+  const calls = stubOrca();
+  const { setPageOpener } = await import("@getpaseo/plugin/client/ui");
+  const pages: string[] = [];
+  setPageOpener((path) => pages.push(path));
+  const view = await render(h(Markdown, null, "[report](/repo/out/report.html)"));
+  await act(async () => void view.container.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  assert.deepEqual(pages, ["/repo/out/report.html"]);
+  assert.deepEqual(calls, []);
+  setPageOpener(null);
+});

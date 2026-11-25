@@ -114,9 +114,9 @@ Dependencies: 09.
 
 Files: `server/open.ts`, `client/preview.tsx`, `client/attachments.tsx` (minimal edits), skill preview rules.
 
-- [ ] "Open" keeps upstream's host-app opener, and adds "Open in Orca" for text files via `editor.open`.
-- [ ] The HTML preview uses the iframe approach the spike proved; if blocked, it falls back to Open (Review Focus 5). The skill's preview rules (no web assets, storage throws, alert no-op…) are re-checked against Orca's actual frame and corrected.
-- [ ] Verify: upstream `preview.test.ts`, `deliverables.test.ts`, `write-up.test.ts` pass; a manual image, Markdown, HTML and folder deliverable each preview in Orca.
+- [x] "Open" keeps upstream's host-app opener, and adds "Open in Orca" for text files via `editor.open`.
+- [x] The HTML preview uses the iframe approach the spike proved; if blocked, it falls back to Open (Review Focus 5). The skill's preview rules (no web assets, storage throws, alert no-op…) are re-checked against Orca's actual frame and corrected.
+- [x] Verify: upstream `preview.test.ts`, `deliverables.test.ts`, `write-up.test.ts` pass; a manual image, Markdown, HTML and folder deliverable each preview in Orca.
 
 Dependencies: 09.
 

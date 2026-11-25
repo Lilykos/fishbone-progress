@@ -202,7 +202,7 @@ export function attachmentIcon(attachment: Attachment): string {
   return kind ? PREVIEW_ICON[kind] : attachment.path.endsWith("/") ? "Folder" : "File";
 }
 
-// An HTML page opens in a Paseo tab, in Paseo's own preview, which runs the
+// An HTML page opens in the panel's sandboxed preview (Paseo: a tab), which runs the
 // page's scripts and blocks everything it would load from the web.
 export function isPage(attachment: Attachment): boolean {
   return !isFolder(attachment) && previewKind(attachment.path ?? "") === "html";

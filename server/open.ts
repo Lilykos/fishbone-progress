@@ -118,7 +118,7 @@ export async function previewDeliverable(directory: string, id: string): Promise
   const { path, realTarget, worktree } = await resolveAttachment(directory, id, "previewed");
   const stats = await stat(realTarget);
   if (stats.isDirectory()) return { kind: "folder", ...(await listFolder(realTarget)) };
-  // A page opens in Paseo's own preview, in a tab.
+  // A page opens in the panel's own sandboxed preview.
   const kind = previewKind(realTarget);
   if (!kind || kind === "html") throw new Error(`${path} isn't an image, video, PDF or text file, so it can't be previewed.`);
   const { size } = stats;
