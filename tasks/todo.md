@@ -84,8 +84,8 @@ Files: `adapter/ui.tsx`, `adapter/icons.ts`, `adapter/markdown.tsx`, `adapter/ui
 
 Produces exactly the upstream-used members: `Icon` (the 23 lucide names upstream uses: Ban, Bot, Check, ChevronRight, CircleCheck, CircleSlash, Clock, Copy, ExternalLink, FileWarning, Folder, FolderOpen, FolderPlus, Gift, History, ListChecks, MessageCircleQuestion, OctagonAlert, Package, Settings, Sparkles, TriangleAlert, X; unknown → null), `Modal` + `Modal.Content`, `ScrollView`, `FlatList`, `TextInput`, `Markdown` (renders sanitized HTML; no remote images), `useToast` (`show`, `error`), `copyText` (the method Task 02 proved), `SettingsCard/Row/Select/Action/Section`.
 
-- [ ] Tests: unknown icon renders nothing; `Modal` closes on Escape and backdrop press; `Markdown` strips `<script>` and `on*` attributes; `copyText` rejects when copying fails.
-- [ ] Implement with upstream's props from `@getpaseo/plugin@0.14.0` `dist/client/ui.d.ts`.
+- [x] Tests: unknown icon renders nothing; `Modal` closes on Escape and backdrop press; `Markdown` strips `<script>` and `on*` attributes; `copyText` rejects when copying fails.
+- [x] Implement with upstream's props from `@getpaseo/plugin@0.14.0` `dist/client/ui.d.ts`.
 
 Dependencies: 02.
 

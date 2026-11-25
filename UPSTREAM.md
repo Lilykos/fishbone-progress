@@ -46,5 +46,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `adapter/` | A local package named `@getpaseo/plugin`: Orca stand-ins for the SDK members upstream imports. Written for Orca, not copied from Paseo's SDK |
 | `src/worker.ts` | Orca worker entry: runs upstream `index.server.ts` through `adapter/server.ts` |
 | `adapter/client.tsx`, `adapter/client-core.ts` | Client hooks and types over an Orca panel's `orca`: RPCs, settings, the focused workspace, workspace and agent snapshots (answered by the worker's `adapter.workspace` / `adapter.agent`), theme colors as `--orca-*` variables |
+| `adapter/ui.tsx`, `adapter/icons.ts` | The UI kit upstream imports (Icon, Modal, Markdown, ScrollView, toasts, copyText, settings rows, Loading, DocumentFrame) in react-native-web with Orca colors. Markdown is rendered with `marked` and sanitized with DOMPurify; link presses open the web through Orca and local files through the worker |
+| `test-support/tsx-hooks.mjs`, `register-tsx.mjs`, `dom.ts` | Lets `node --test` load `.tsx` and react-native-web under jsdom for the adapter's UI tests |
 | `src/worker.ts` hook | `agent.launch.before` sets `ORCA_PROGRESS_AGENT_CWD` to the workspace an agent starts in | Paseo sets `PASEO_AGENT_CWD` itself |
 | `scripts/build.mjs` | Builds `dist/` (committed, since Orca installs from Git without a build) |
