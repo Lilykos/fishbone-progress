@@ -3,7 +3,7 @@ import test from "node:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { clientHarness } from "../../test-support/client-harness.mjs";
+import { clientHarness } from "../test-support/client-harness.mjs";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 

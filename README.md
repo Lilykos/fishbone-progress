@@ -1,3 +1,5 @@
+> **Orca Progress** is a port of [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda) to [Orca](https://github.com/stablyai/orca), reusing its code under the MIT license. See [UPSTREAM.md](UPSTREAM.md) for the exact source and every change. _The text below is still upstream's README and is rewritten for Orca in a later task._
+
 <img src="https://raw.githubusercontent.com/stevecastaneda/paseo-plugins/main/progress/icon.png" alt="" width="64" height="64">
 
 # Progress

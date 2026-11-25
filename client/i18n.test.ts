@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
-import { clientHarness } from "../../test-support/client-harness.mjs";
+import { clientHarness } from "../test-support/client-harness.mjs";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 import type { TimelineStep } from "../shared/ticket-story.ts";
 import type { ProgressLocale } from "./i18n.ts";
