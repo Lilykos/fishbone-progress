@@ -1,79 +1,55 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, posix, win32 } from "node:path";
+import { fileURLToPath } from "node:url";
 import { writeFileIn } from "./system.ts";
 
 export const PLUGIN_ID = "progress";
 
-// Where Paseo's command may be, in the order tried: an override, the one
-// Paseo names for the agents and plugins it starts, PATH, then the app's
-// default install. The launcher script below carries the same list.
-export function paseoCommands(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string[] {
-  const installed =
-    platform === "win32"
-      ? env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, "Programs", "Paseo", "resources", "bin", "paseo.cmd")
-      : "/Applications/Paseo.app/Contents/Resources/bin/paseo";
-  return [env.PASEO_BIN, env.PASEO_CLI, "paseo", installed].filter((cli): cli is string => Boolean(cli));
+// The plugin folder this code runs from: the nearest folder above it with an
+// orca-plugin.json. The worker runs from dist/worker.mjs, the bundled command
+// from dist/server/cli.js, and tests from server/.
+export function pluginRoot(from = dirname(fileURLToPath(import.meta.url))): string {
+  let directory = from;
+  while (!existsSync(join(directory, "orca-plugin.json"))) {
+    const parent = dirname(directory);
+    if (parent === directory) return dirname(from);
+    directory = parent;
+  }
+  return directory;
 }
 
-// The launcher never names a plugin folder. Each run asks Paseo which copy of
-// the plugin it is running, so updates and `npm run dev` switches keep working.
-export function launcherScript(): string {
+// Orca installs each version of a plugin in its own folder, named by a content
+// hash, beside a `current` that always names the one Orca runs. The launcher
+// names `current`, so updates keep working. A development folder is named as is.
+export function launcherPluginDirectory(root: string): string {
+  return root.replace(/([\\/]plugins[\\/][^\\/]+[\\/])[0-9a-f]{64}$/, "$1current");
+}
+
+// Orca's CLI doesn't say where a plugin lives, so unlike Paseo's launcher this
+// one names the plugin folder, from when it was installed. If the folder moves
+// (a development folder, or an install from another source), the panel shows
+// the launcher as out of date and Install writes it again.
+export function launcherScript(directory = launcherPluginDirectory(pluginRoot())): string {
   return `#!/usr/bin/env node
-// Written by the ${PLUGIN_ID} Paseo plugin. Runs the progress command from the
-// copy of the plugin Paseo is running now.
+// Written by the ${PLUGIN_ID} Orca plugin. Runs the progress command from the
+// copy of the plugin Orca runs.
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) {
-  console.error("paseo-progress needs Node.js 22.18 or later; this is " + process.version + ".");
+  console.error("orca-progress needs Node.js 22.18 or later; this is " + process.version + ".");
   process.exit(1);
 }
 // Not require: a package.json with "type": "module" above this folder makes Node load it as ESM.
 const { spawnSync } = process.getBuiltinModule("node:child_process");
 const { existsSync } = process.getBuiltinModule("node:fs");
-const { dirname, join } = process.getBuiltinModule("node:path");
+const { join } = process.getBuiltinModule("node:path");
 
-const windows = process.platform === "win32";
-
-function paseoCommands() {
-  const env = process.env;
-  const installed = windows
-    ? env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Programs", "Paseo", "resources", "bin", "paseo.cmd")
-    : "/Applications/Paseo.app/Contents/Resources/bin/paseo";
-  return [env.PASEO_BIN, env.PASEO_CLI, "paseo", installed].filter(Boolean);
-}
-
-// On Windows Paseo's command is paseo.cmd, which Node can start, or find on
-// PATH, only through cmd.exe. cmd.exe looks in the folder it starts in before
-// PATH, so it starts in Node's folder, not the agent's, where a repo could
-// have put its own paseo.cmd.
-function askPaseo(cli) {
-  const options = { cwd: dirname(process.execPath), encoding: "utf8" };
-  return windows
-    ? spawnSync('"' + cli + '" plugin ls ${PLUGIN_ID} --json', { ...options, shell: true })
-    : spawnSync(cli, ["plugin", "ls", "${PLUGIN_ID}", "--json"], options);
-}
-
-function pluginDirectory() {
-  if (process.env.PASEO_PROGRESS_PLUGIN_DIR) return process.env.PASEO_PROGRESS_PLUGIN_DIR;
-  for (const cli of paseoCommands()) {
-    const result = askPaseo(cli);
-    if (result.error || result.status !== 0) continue;
-    try {
-      const plugin = JSON.parse(result.stdout).find((entry) => entry.id === "${PLUGIN_ID}");
-      return plugin && plugin.path;
-    } catch {
-      return undefined;
-    }
-  }
-  return undefined;
-}
-
-// An npm install puts the plugin under node_modules, where Node won't run
-// TypeScript, so the npm package carries the command compiled to dist/.
-const directory = pluginDirectory();
-const entry = directory && [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
+const directory = process.env.ORCA_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
+// Orca installs plugins from Git with the command already built in dist/.
+const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
-  console.error("The ${PLUGIN_ID} plugin is not installed in Paseo, or Paseo is not reachable. Check with: paseo plugin ls");
+  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Progress panel in Orca.");
   process.exit(1);
 }
 const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });
@@ -81,10 +57,10 @@ process.exit(run.status === null ? 1 : run.status);
 `;
 }
 
-const MARKER = `Written by the ${PLUGIN_ID} Paseo plugin`;
+const MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
 
 export function defaultLauncherPath(home = homedir()): string {
-  return join(home, ".local", "bin", "paseo-progress");
+  return join(home, ".local", "bin", "orca-progress");
 }
 
 export type LauncherState = "missing" | "current" | "outdated" | "foreign";
@@ -94,8 +70,8 @@ type LauncherFile = { path: string; content: string };
 // PowerShell and cmd run only files with an extension like .cmd, so on
 // Windows a .cmd file beside the launcher runs it with Node. It names the Node
 // that installed it: cmd.exe would look for a bare "node" in the agent's
-// folder first, where a repo could have put its own. Paseo Desktop runs
-// plugins on its own app in Node mode, which the variable turns on. A % in the
+// folder first, where a repo could have put its own. Orca runs plugin
+// workers on its own app in Node mode, which the variable turns on. A % in the
 // path is doubled so cmd.exe reads it as written.
 function launcherFiles(path: string, platform: NodeJS.Platform): LauncherFile[] {
   const files = [{ path, content: launcherScript() }];
@@ -138,7 +114,7 @@ export async function installLauncher(path: string, platform: NodeJS.Platform = 
   return wrote;
 }
 
-// For the panel: whether agents on the daemon host can run `paseo-progress`.
+// For the panel: whether agents on this computer can run `orca-progress`.
 // When something else is in the way, path names that file.
 export async function launcherStatus(path = defaultLauncherPath(), pathEnv = process.env.PATH ?? "", platform: NodeJS.Platform = process.platform) {
   const files = await fileStates(path, platform);

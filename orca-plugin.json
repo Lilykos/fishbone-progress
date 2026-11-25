@@ -4,22 +4,58 @@
   "name": "Progress",
   "version": "0.1.0",
   "description": "A live progress dashboard per worktree for long agent jobs: tickets, stages, questions for you and finished work. A port of Paseo Progress by Steve Castaneda.",
-  "author": { "name": "Lilykos", "url": "https://github.com/Lilykos" },
+  "author": {
+    "name": "Lilykos",
+    "url": "https://github.com/Lilykos"
+  },
   "license": "MIT",
   "repository": "https://github.com/Lilykos/orca-progress",
-  "engines": { "orca": ">=1.4.274" },
+  "engines": {
+    "orca": ">=1.4.274"
+  },
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "dist/worker.mjs",
   "contributes": {
     "settings": [
-      { "key": "questions.mode", "title": "While a question waits", "type": "string", "enum": ["stop", "work-around", "keep-building"], "default": "work-around" },
-      { "key": "display.language", "title": "Language", "type": "string", "enum": ["system", "en", "zh-CN"], "default": "system" }
+      {
+        "key": "questions.mode",
+        "title": "While a question waits",
+        "type": "string",
+        "enum": [
+          "stop",
+          "work-around",
+          "keep-building"
+        ],
+        "default": "work-around"
+      },
+      {
+        "key": "display.language",
+        "title": "Language",
+        "type": "string",
+        "enum": [
+          "system",
+          "en",
+          "zh-CN"
+        ],
+        "default": "system"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.launch.before"
+      }
     ]
   },
   "capabilities": [
-    { "kind": "workspace:read" },
-    { "kind": "storage:own" },
-    { "kind": "settings:own" }
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    }
   ]
 }

@@ -36,8 +36,8 @@ export function findRoot(cwd: string): string {
 // The worktree a command records progress for. Claude Code gives an isolated
 // subagent its own checkout at .claude/worktrees/<name>, in the repo's main
 // checkout unless a WorktreeCreate hook moves it. The user watches the
-// dashboard of the Paseo agent's workspace, which Paseo names in
-// PASEO_AGENT_CWD, so progress from a subagent's checkout goes there.
+// dashboard of the Orca agent's workspace, which the plugin names in
+// ORCA_PROGRESS_AGENT_CWD, so progress from a subagent's checkout goes there.
 export function progressRoot(cwd: string, agentCwd: string | undefined): string {
   const root = findRoot(cwd);
   const folder = dirname(root);

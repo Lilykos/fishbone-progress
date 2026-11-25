@@ -51,10 +51,10 @@ Dependencies: 03.
 
 Files: `server/cli.ts`, `server/store.ts`, `server/paths.ts`, `server/launcher.ts`, `shared/show.ts`, CLI help strings; `dist/cli.js`.
 
-- [ ] Test first: `progressRoot` resolves a `.claude/worktrees/x` checkout to `ORCA_PROGRESS_AGENT_CWD`'s root (Review Focus 4); events carry `by` from `ORCA_PROGRESS_AGENT_ID` ?? `ORCA_AGENT_SESSION_ID`; `stateRoot()` is `~/.local/state/orca-progress`.
-- [ ] Apply D1/D2/D5: rename usage `paseo-progress` → `orca-progress`, state root, env names; "Paseo's Settings" → "Orca's Settings"; the deliverable help describes Orca's preview (from Task 02 findings).
-- [ ] Launcher (`~/.local/bin/orca-progress`): resolve the plugin folder via `ORCA_PROGRESS_PLUGIN_DIR`, then `orca plugin list --json` (`pluginKey: lilykos.progress`), else the absolute path written at install. Keep upstream's Node version check and its Windows `cmd.exe` cwd rule.
-- [ ] Verify: upstream `server/progress.test.ts` and `system.test.ts` pass with only string edits; `node dist/cli.js start "Demo"` then `show` round-trips in a temp worktree.
+- [x] Test first: `progressRoot` resolves a `.claude/worktrees/x` checkout to `ORCA_PROGRESS_AGENT_CWD`'s root (Review Focus 4); events carry `by` from `ORCA_PROGRESS_AGENT_ID` ?? `ORCA_AGENT_SESSION_ID`; `stateRoot()` is `~/.local/state/orca-progress`.
+- [x] Apply D1/D2/D5: rename usage `paseo-progress` → `orca-progress`, state root, env names; "Paseo's Settings" → "Orca's Settings"; the deliverable help describes Orca's preview (from Task 02 findings).
+- [x] Launcher (`~/.local/bin/orca-progress`): resolve the plugin folder via `ORCA_PROGRESS_PLUGIN_DIR`, then `orca plugin list --json` (`pluginKey: lilykos.progress`), else the absolute path written at install. Keep upstream's Node version check and its Windows `cmd.exe` cwd rule.
+- [x] Verify: upstream `server/progress.test.ts` and `system.test.ts` pass with only string edits; `node dist/cli.js start "Demo"` then `show` round-trips in a temp worktree.
 
 Dependencies: 01.
 

@@ -1,4 +1,4 @@
-// What an agent does when it asks the user a question, picked in Paseo's
+// What an agent does when it asks the user a question, picked in Orca's
 // Settings. The command, the settings page, and the dashboard all read this
 // table. No Paseo imports: the command's bundle includes this file.
 export const QUESTION_MODES = ["stop", "work-around", "keep-building"] as const;

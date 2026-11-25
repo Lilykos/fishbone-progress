@@ -11,7 +11,7 @@ import { latestRun, parseProgress } from "../shared/dashboard.ts";
 import { hasGitEntry, inGitFolder, outside } from "./paths.ts";
 import { makeFoldersIn, runProgram, writeFileIn } from "./system.ts";
 
-const SAVE_RUNS_KEY = "paseo-progress.saveRuns";
+const SAVE_RUNS_KEY = "orca-progress.saveRuns";
 
 // `directory` holds the working files. `shown` names it for people.
 export type Store = { directory: string; shown: string };
@@ -29,7 +29,7 @@ export async function git(root: string, args: string[]): Promise<{ code: number;
 
 // The plugin's per-user folder on this computer.
 export function stateRoot(home = homedir()): string {
-  return join(home, ".local", "state", "paseo-progress");
+  return join(home, ".local", "state", "orca-progress");
 }
 
 // One folder per worktree on this computer, named so a person can tell which
@@ -73,7 +73,7 @@ export async function inGitRepo(root: string): Promise<boolean> {
 }
 
 // The folder runs are saved to, relative to the worktree root, or null. A
-// folder set outside Paseo gets the same check as one picked in it.
+// folder set outside Orca gets the same check as one picked in it.
 export async function historyFolder(root: string): Promise<string | null> {
   const file = await configFile(root);
   if (file === null) return null;

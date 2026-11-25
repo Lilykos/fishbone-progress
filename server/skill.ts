@@ -1,10 +1,10 @@
 import { lstat, readFile, readlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { paseoCommands, PLUGIN_ID } from "./launcher.ts";
-import { linkFolderIn, removeLinkIn, runCommandLine, runProgram } from "./system.ts";
+import { launcherPluginDirectory, pluginRoot } from "./launcher.ts";
+import { linkFolderIn, removeLinkIn } from "./system.ts";
 
-export const SKILL_NAME = "paseo-progress";
+export const SKILL_NAME = "orca-progress";
 
 // The same three folders Paseo installs its own skills into: the shared
 // ~/.agents folder plus Claude Code's and Codex's own.
@@ -76,28 +76,10 @@ export async function skillStatus(paths: string[], pluginDirectory: string) {
   return { state, targets };
 }
 
-// The server bundle doesn't know its own folder, so ask Paseo, the same way
-// the launcher does.
+// The copy of the plugin Orca runs. An installed copy is named by Orca's
+// `current` folder, which follows updates, so links made once stay current.
 export async function findPluginDirectory(): Promise<string> {
-  for (const cli of paseoCommands()) {
-    try {
-      const { stdout } = await askPaseo(cli);
-      const plugin = (JSON.parse(stdout) as Array<{ id: string; path?: string }>).find((entry) => entry.id === PLUGIN_ID);
-      if (plugin?.path) return plugin.path;
-    } catch {
-      // Try the next place the paseo CLI might be.
-    }
-  }
-  throw new Error("Could not ask Paseo where this plugin is installed.");
-}
-
-// On Windows Paseo's command is paseo.cmd, which Node can start, or find on
-// PATH, only through cmd.exe. A hung CLI must fail so the next one is tried.
-function askPaseo(cli: string) {
-  const options = { timeout: 10_000 };
-  return process.platform === "win32"
-    ? runCommandLine(`"${cli}" plugin ls ${PLUGIN_ID} --json`, options)
-    : runProgram(cli, ["plugin", "ls", PLUGIN_ID, "--json"], options);
+  return launcherPluginDirectory(pluginRoot());
 }
 
 // Runs once per load, when the server starts: an update reloads the bundle.

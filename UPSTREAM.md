@@ -21,6 +21,13 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | File | Change | Why |
 |---|---|---|
 | `client/*.test.ts` | `../../test-support/` → `../test-support/` | Upstream sits one folder deeper in its monorepo |
+| `server/cli.ts`, `shared/show.ts` | Command `paseo-progress` → `orca-progress`; "Paseo's Settings" → "Orca's Settings"; agent id from `ORCA_PROGRESS_AGENT_ID` or `ORCA_AGENT_SESSION_ID`, workspace from `ORCA_PROGRESS_AGENT_CWD` | Orca names; Orca gives every agent session an id |
+| `server/store.ts` | State root `~/.local/state/orca-progress/`; git config key `orca-progress.saveRuns` | Paseo and Orca keep separate logs and settings |
+| `server/launcher.ts` | The launcher names the plugin folder it was installed from (Orca's `current` copy for installs) instead of asking `paseo plugin ls` | Orca's CLI doesn't report plugin folders |
+| `server/skill.ts` | The plugin folder is its own (`current` for installs) instead of asking Paseo; skill renamed `orca-progress` | As above; the shared name let upstream's relinking repoint Paseo's own `paseo-progress` skill links |
+| `skills/paseo-progress/` → `skills/orca-progress/` | Renamed | As above |
+| `server/paths.ts`, `shared/events.ts`, `shared/question-modes.ts` | Comments only | Orca names |
+| `server/progress.test.ts` | The same renames; the env, launcher and skill tests rewritten for Orca's lookups; new tests for the session-id fallback, `ORCA_PROGRESS_AGENT_CWD`, `current`, and leaving Paseo's skill links alone | Follows the changes above |
 
 ## Upstream files left out
 
@@ -34,4 +41,5 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `orca-plugin.json` | Orca manifest: worker, settings (`questions.mode`, `display.language`), capabilities |
 | `adapter/` | A local package named `@getpaseo/plugin`: Orca stand-ins for the SDK members upstream imports. Written for Orca, not copied from Paseo's SDK |
 | `src/worker.ts` | Orca worker entry: runs upstream `index.server.ts` through `adapter/server.ts` |
+| `src/worker.ts` hook | `agent.launch.before` sets `ORCA_PROGRESS_AGENT_CWD` to the workspace an agent starts in | Paseo sets `PASEO_AGENT_CWD` itself |
 | `scripts/build.mjs` | Builds `dist/` (committed, since Orca installs from Git without a build) |

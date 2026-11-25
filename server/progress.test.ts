@@ -14,7 +14,7 @@ import { handleGetAttention, handleGetDashboard, handleListFolders, handleMarkPa
 import { markPanelOpened, readProgress } from "./progress-file.ts";
 import { formatMinutes, formatTimeOfDay, formatWorkDone } from "../shared/format.ts";
 import { finishedToFold, headlineText, livenessOf, statusLineState, type Ticket } from "../shared/dashboard.ts";
-import { defaultLauncherPath, installLauncher, launcherStatus, paseoCommands } from "./launcher.ts";
+import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus } from "./launcher.ts";
 import { defaultSkillPaths, installSkill, relinkSkill, skillDocument, skillSource, skillStatus } from "./skill.ts";
 import {
   canOpenFiles,
@@ -57,7 +57,7 @@ test.after(() => rm(HOME, { recursive: true, force: true }));
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd })).stdout;
 
-const WORK_AROUND_LINE = `Question mode: Work around, set by the user in Paseo's Settings. For each question, do what "question ask" prints.`;
+const WORK_AROUND_LINE = `Question mode: Work around, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
 const HOLD_RULE =
   "Build no option before the answer, not even your recommendation. Work on everything the question doesn't affect. If nothing else is left, end your turn, tell the user in chat which questions you're waiting on, and leave the run open.";
 const STOP_RULE =
@@ -114,7 +114,7 @@ test("bad values get a usage message, not a schema dump", async (t) => {
   await w.run("ticket", "add", "Ticket 01", "--estimate", "30");
   const result = await w.run("ticket", "update", "T01", "--title", "");
   assert.equal(result.code, 1);
-  assert.match(result.text, /Usage: paseo-progress ticket update/);
+  assert.match(result.text, /Usage: orca-progress ticket update/);
 });
 
 test("a ticket can't wait for one that already waits for it", async (t) => {
@@ -166,7 +166,7 @@ test("finish closes the run only once everything is settled, and keeps it on the
 
   const after = await w.run("ticket", "add", "Ticket 02", "--estimate", "10");
   assert.equal(after.code, 1);
-  assert.match(after.text, /The run "Export" is finished\. Start new work with: paseo-progress start/);
+  assert.match(after.text, /The run "Export" is finished\. Start new work with: orca-progress start/);
   assert.equal((await w.run("start", "Next job")).code, 0);
   assert.equal((await w.dashboard()).dashboard.run?.finished, undefined, "a new run starts open");
 });
@@ -638,12 +638,13 @@ test("the command runs as a script and stamps the real time", async (t) => {
   assert.ok(updatedAt >= before - 1000 && updatedAt <= Date.now() + 1000);
 });
 
-test("each event records the Paseo agent that wrote it, from PASEO_AGENT_ID", async (t) => {
+test("each event records the Orca agent that wrote it, from ORCA_PROGRESS_AGENT_ID, else ORCA_AGENT_SESSION_ID", async (t) => {
   const w = await worktree(t);
   const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
   const run = (env: NodeJS.ProcessEnv, ...argv: string[]) => promisify(execFile)(process.execPath, [cli, ...argv], { cwd: w.directory, env });
-  const { PASEO_AGENT_ID: _, ...outside } = process.env;
-  await run({ ...process.env, PASEO_AGENT_ID: "agent-a" }, "start", "Run");
+  const { ORCA_PROGRESS_AGENT_ID: _, ORCA_AGENT_SESSION_ID: __, ...outside } = process.env;
+  await run({ ...outside, ORCA_PROGRESS_AGENT_ID: "agent-a", ORCA_AGENT_SESSION_ID: "session-a" }, "start", "Run");
+  await run({ ...outside, ORCA_AGENT_SESSION_ID: "session-b" }, "ticker", "set", "From a session");
   await run(outside, "ticker", "set", "From a terminal");
   const lines = (await readFile(join(w.store, "progress.jsonl"), "utf8"))
     .trim()
@@ -651,8 +652,17 @@ test("each event records the Paseo agent that wrote it, from PASEO_AGENT_ID", as
     .map((line) => JSON.parse(line));
   assert.deepEqual(
     lines.map((line) => line.by),
-    ["agent-a", undefined],
+    ["agent-a", "session-b", undefined],
   );
+});
+
+test("the command records a subagent's checkout on the workspace ORCA_PROGRESS_AGENT_CWD names", async (t) => {
+  const w = await worktree(t);
+  const inWorkspace = await checkout(w.directory, ".claude", "worktrees", "agent-9");
+  const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
+  const { ORCA_PROGRESS_AGENT_CWD: _, ...env } = process.env;
+  await promisify(execFile)(process.execPath, [cli, "start", "From a subagent"], { cwd: inWorkspace, env: { ...env, ORCA_PROGRESS_AGENT_CWD: w.directory } });
+  assert.equal((await w.dashboard()).dashboard.run?.title, "From a subagent");
 });
 
 test("an agent hears about tickets another session added, once, on its next command", async (t) => {
@@ -1077,7 +1087,7 @@ test("in Stop mode the agent asks what it has, then stops all work until an answ
   const w = await screenshotRun(t);
   assert.equal(
     (await w.run("start", "Next")).text,
-    `Started run: Next\nQuestion mode: Stop, set by the user in Paseo's Settings. For each question, do what "question ask" prints.`,
+    `Started run: Next\nQuestion mode: Stop, set by the user in Orca's Settings. For each question, do what "question ask" prints.`,
   );
   const ask = await w.run("question", "ask", "Spacing", "Even it out?", "--option", "A=Yes", "--option", "B=No", "--recommend", "A");
   assert.equal(ask.text, `Asked Q1 (Spacing). You recommend A. Mode: Stop. ${STOP_RULE}`);
@@ -1131,7 +1141,7 @@ test("with no question mode set, the agent works around questions", async (t) =>
 test("in Keep building mode the agent builds its recommendation, and changes course when the answer differs", async (t) => {
   await questionMode(t, "keep-building");
   const w = await screenshotRun(t);
-  assert.match((await w.run("start", "Next")).text, /^Started run: Next\nQuestion mode: Keep building, set by the user in Paseo's Settings\./);
+  assert.match((await w.run("start", "Next")).text, /^Started run: Next\nQuestion mode: Keep building, set by the user in Orca's Settings\./);
   const ask = await w.run("question", "ask", "Row spacing", "Even out the spacing?", "--option", "A=Even it out", "--option", "B=Leave it", "--recommend", "A");
   assert.equal(
     ask.text,
@@ -1295,14 +1305,14 @@ test("the server mirrors the question mode for the command, falling back to Work
   await listeners[0]({ status: "ready", revision: "3", values: { mode: "keep-building" } });
   await listeners[0]({ status: "invalid", revision: "4", error: "bad" });
   assert.equal(await readQuestionMode(home), "work-around", "invalid settings work around");
-  assert.deepEqual(await readdir(join(home, ".local", "state", "paseo-progress")), ["settings.json"], "no temp files left");
+  assert.deepEqual(await readdir(join(home, ".local", "state", "orca-progress")), ["settings.json"], "no temp files left");
   await writeFile(questionModePath(home), "{ not json");
   assert.equal(await readQuestionMode(home), "work-around", "a damaged mirror works around");
 
   void listeners[0]({ status: "ready", revision: "5", values: { mode: "stop" } });
   await mirror.stop();
   assert.equal(listeners.length, 0);
-  assert.deepEqual(await readdir(join(home, ".local", "state", "paseo-progress")), [], "a write pending at cleanup doesn't bring the mirror back");
+  assert.deepEqual(await readdir(join(home, ".local", "state", "orca-progress")), [], "a write pending at cleanup doesn't bring the mirror back");
   assert.equal(await readQuestionMode(home), "work-around", "agents fall back to the default while the plugin is off");
 
   const restarted = mirrorQuestionMode(settings, home);
@@ -1535,60 +1545,46 @@ async function runShow(w: Awaited<ReturnType<typeof worktree>>, minute: number) 
   return { code, text: output.join("\n") };
 }
 
-test("the launcher runs the command from the plugin folder Paseo reports", async (t) => {
+test("the launcher runs the command from the plugin folder it was installed from", async (t) => {
   const w = await worktree(t);
-  const target = join(w.directory, "bin", "paseo-progress");
+  const target = join(w.directory, "bin", "orca-progress");
   assert.equal(await runCli(["install-launcher", target], { cwd: w.directory, out: () => {} }), 0);
   const output: string[] = [];
   await runCli(["install-launcher", target], { cwd: w.directory, out: (line) => output.push(line) });
   assert.match(output[0], /already current/);
-  const pluginDir = fileURLToPath(new URL("..", import.meta.url));
-  const { stdout } = await promisify(execFile)(target, ["start", "Via launcher"], {
-    cwd: w.directory,
-    env: { ...process.env, PASEO_PROGRESS_PLUGIN_DIR: pluginDir },
-  });
+  const { ORCA_PROGRESS_PLUGIN_DIR: _, ...env } = process.env;
+  const { stdout } = await promisify(execFile)(target, ["start", "Via launcher"], { cwd: w.directory, env });
   assert.equal(stdout.trim(), `Started run: Via launcher\n${WORK_AROUND_LINE}`);
   await assert.rejects(
-    promisify(execFile)(target, ["show"], { cwd: w.directory, env: { ...process.env, PASEO_PROGRESS_PLUGIN_DIR: join(w.directory, "nowhere") } }),
-    /not installed in Paseo/,
+    promisify(execFile)(target, ["show"], { cwd: w.directory, env: { ...env, ORCA_PROGRESS_PLUGIN_DIR: join(w.directory, "nowhere") } }),
+    /isn't installed in Orca any more/,
   );
 });
 
-// A Paseo command that reports the plugin at `pluginDirectory`.
-const standInPaseo = (pluginDirectory: string) => `#!/bin/sh\necho '${JSON.stringify([{ id: "progress", path: pluginDirectory }])}'\n`;
-
-test("the launcher asks Paseo from Node's folder, so a command name never resolves in the agent's folder", async (t) => {
-  const w = await worktree(t);
-  const work = await mkdtemp(join(tmpdir(), "progress-lookup-"));
-  t.after(() => rm(work, { recursive: true, force: true }));
-  const target = join(work, "bin", "paseo-progress");
-  assert.equal(await installLauncher(target), true);
-  const plugin = async (name: string) => {
-    const directory = join(work, name);
-    await mkdir(join(directory, "server"), { recursive: true });
-    await writeFile(join(directory, "server", "cli.ts"), `console.log(${JSON.stringify(name)});\n`);
-    return directory;
-  };
-  await writeFile(join(w.directory, "planted-paseo"), standInPaseo(await plugin("planted")), { mode: 0o755 });
-  const real = join(work, "paseo");
-  await writeFile(real, standInPaseo(await plugin("reported")), { mode: 0o755 });
-  const env: NodeJS.ProcessEnv = { ...process.env, PASEO_BIN: "./planted-paseo", PASEO_CLI: real };
-  delete env.PASEO_PROGRESS_PLUGIN_DIR;
-  const { stdout } = await promisify(execFile)(target, ["show"], { cwd: w.directory, env });
-  assert.equal(stdout.trim(), "reported");
+test("an installed copy's launcher follows Orca's current copy, and a development folder is used as is", () => {
+  const hash = "a".repeat(64);
+  assert.equal(
+    launcherPluginDirectory(`/Users/j/Library/Application Support/orca/plugins/lilykos.progress/${hash}`),
+    "/Users/j/Library/Application Support/orca/plugins/lilykos.progress/current",
+  );
+  assert.equal(launcherPluginDirectory("/Users/j/code/orca-progress"), "/Users/j/code/orca-progress");
+  assert.equal(
+    launcherPluginDirectory(`C:\\Users\\j\\AppData\\Roaming\\orca\\plugins\\lilykos.progress\\${hash}`),
+    "C:\\Users\\j\\AppData\\Roaming\\orca\\plugins\\lilykos.progress\\current",
+  );
 });
 
 test("the launcher is installed only on request, updated when stale, and never replaces another file", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "progress-home-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const path = defaultLauncherPath(home);
-  assert.equal(path, join(home, ".local", "bin", "paseo-progress"));
+  assert.equal(path, join(home, ".local", "bin", "orca-progress"));
   const bin = join(home, ".local", "bin");
   assert.deepEqual(await launcherStatus(path, `/usr/bin:${bin}/`), { path, state: "missing", onPath: true });
   assert.equal(await installLauncher(path), true);
   assert.deepEqual(await launcherStatus(path, "/usr/bin"), { path, state: "current", onPath: false });
   assert.equal(await installLauncher(path), false, "a current launcher is left as is");
-  await writeFile(path, `#!/usr/bin/env node\n// Written by the progress Paseo plugin. old\n`);
+  await writeFile(path, `#!/usr/bin/env node\n// Written by the progress Orca plugin. old\n`);
   assert.equal((await launcherStatus(path)).state, "outdated");
   assert.equal(await installLauncher(path), true);
   const other = join(bin, "other");
@@ -1598,37 +1594,30 @@ test("the launcher is installed only on request, updated when stale, and never r
   assert.equal(await readFile(other, "utf8"), "#!/bin/sh\necho mine\n");
 });
 
-test("on Windows the launcher gets a .cmd beside it, and Paseo is looked for where it installs", async (t) => {
+test("on Windows the launcher gets a .cmd beside it", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "progress-windows-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const path = defaultLauncherPath(home);
   await mkdir(dirname(path), { recursive: true });
-  const before = `@echo off\r\nrem Written by the progress Paseo plugin. Lets PowerShell and cmd run paseo-progress.\r\nnode "%~dp0paseo-progress" %*\r\nexit /b %errorlevel%\r\n`;
+  const before = `@echo off\r\nrem Written by the progress Orca plugin. Lets PowerShell and cmd run orca-progress.\r\nnode "%~dp0orca-progress" %*\r\nexit /b %errorlevel%\r\n`;
   await writeFile(`${path}.cmd`, before);
   assert.equal((await launcherStatus(path, "", "win32")).state, "outdated", "a .cmd that runs whatever node the folder has needs an update");
   assert.equal(await installLauncher(path, "win32"), true);
   const cmd = await readFile(`${path}.cmd`, "utf8");
   assert.ok(
-    cmd.includes(`\r\n"${process.execPath}" "%~dp0paseo-progress" %*\r\n`),
+    cmd.includes(`\r\n"${process.execPath}" "%~dp0orca-progress" %*\r\n`),
     `the .cmd names the Node that installed it, so cmd.exe never looks in the agent's folder for one:\n${cmd}`,
   );
   assert.doesNotMatch(cmd, /^node /m);
   assert.equal(await installLauncher(path, "win32"), false, "both files are current");
   await rm(`${path}.cmd`);
   assert.equal((await launcherStatus(path, "", "win32")).state, "outdated", "a launcher from before the .cmd needs an update");
-  await writeFile(`${path}.cmd`, `@node "%~dp0paseo-progress" %*\r\n`);
+  await writeFile(`${path}.cmd`, `@node "%~dp0orca-progress" %*\r\n`);
   assert.deepEqual(await launcherStatus(path, "", "win32"), { path: `${path}.cmd`, state: "foreign", onPath: false }, "names the file in the way");
-  await assert.rejects(installLauncher(path, "win32"), /paseo-progress\.cmd already exists/);
+  await assert.rejects(installLauncher(path, "win32"), /orca-progress\.cmd already exists/);
 
-  const windowsPath = "C:\\Users\\Jane Doe\\.local\\bin\\paseo-progress";
+  const windowsPath = "C:\\Users\\Jane Doe\\.local\\bin\\orca-progress";
   assert.equal((await launcherStatus(windowsPath, "C:\\Windows;c:\\users\\jane doe\\.local\\bin\\", "win32")).onPath, true);
-  assert.deepEqual(paseoCommands({ PASEO_BIN: "bin", PASEO_CLI: "cli", LOCALAPPDATA: "C:\\Users\\J\\AppData\\Local" }, "win32"), [
-    "bin",
-    "cli",
-    "paseo",
-    "C:\\Users\\J\\AppData\\Local\\Programs\\Paseo\\resources\\bin\\paseo.cmd",
-  ]);
-  assert.deepEqual(paseoCommands({}, "darwin"), ["paseo", "/Applications/Paseo.app/Contents/Resources/bin/paseo"]);
 });
 
 test("a local deliverable opens on the daemon host by id, only inside the worktree", async (t) => {
@@ -2061,7 +2050,7 @@ test("the skill is linked for every agent only on request, follows the copy Pase
   const paths = defaultSkillPaths(home);
   assert.deepEqual(
     paths.map((path) => path.slice(home.length)),
-    ["/.agents/skills/paseo-progress", "/.claude/skills/paseo-progress", "/.codex/skills/paseo-progress"],
+    ["/.agents/skills/orca-progress", "/.claude/skills/orca-progress", "/.codex/skills/orca-progress"],
   );
   const plugin = join(home, "plugin");
   assert.equal((await skillStatus(paths, plugin)).state, "missing");
@@ -2172,7 +2161,7 @@ test("progress lives outside the repo: no setup, nothing for git to see", async 
   const result = await handleGetDashboard({ workspaceId: "ws-1", workspaceDirectory: repo.directory }, context);
   assert.ok("dashboard" in result);
   assert.equal(result.dashboard.run?.title, "Run");
-  assert.match(result.file, /^~\/\.local\/state\/paseo-progress\/progress-repo-[^/]+-[0-9a-f]{8}\/progress\.jsonl$/);
+  assert.match(result.file, /^~\/\.local\/state\/orca-progress\/progress-repo-[^/]+-[0-9a-f]{8}\/progress\.jsonl$/);
   assert.equal(result.savedTo, null);
   assert.equal(result.inRepo, true);
 });
@@ -2208,7 +2197,7 @@ test("a repo's .scratch, committed or not, is left alone and never read", async 
       await handleMarkPanelOpened({ workspaceId: "ws-1", workspaceDirectory: repo.directory }, context);
       const result = await handleGetDashboard({ workspaceId: "ws-1", workspaceDirectory: repo.directory }, context);
       assert.ok("dashboard" in result);
-      assert.match(result.file, /^~\/\.local\/state\/paseo-progress\//, "from the store outside the repo");
+      assert.match(result.file, /^~\/\.local\/state\/orca-progress\//, "from the store outside the repo");
       assert.deepEqual([result.dashboard.run?.title, result.panelOpened], ["Mine", true]);
       assert.deepEqual(result.dashboard.deliverables, [], "nothing the .scratch file lists shows");
       assert.doesNotMatch(await readFile(join(outsideDirectory(repo.directory), "progress.jsonl"), "utf8"), /Planted/, "and none of it is copied out");
@@ -2287,7 +2276,7 @@ test("a repo's .scratch can't lead Progress to write, truncate or delete anythin
         assert.ok("dashboard" in result);
         assert.deepEqual(await snapshot(outsideDir), before, "nothing outside the repo changed");
         assert.deepEqual([result.dashboard.run?.title, result.panelOpened], ["hello", true], "the panel still works");
-        assert.match(result.file, /^~\/\.local\/state\/paseo-progress\//, "from the store outside the repo");
+        assert.match(result.file, /^~\/\.local\/state\/orca-progress\//, "from the store outside the repo");
       });
 });
 
@@ -2362,7 +2351,7 @@ test("a run start the dashboard can't read never names a saved run's file", asyn
   await writeFile(join(repo.directory, ".scratch", "progress.jsonl"), crafted);
   await git(repo.directory, "add", "-A");
   await git(repo.directory, "commit", "-qm", "a cloned repo with a crafted run");
-  await git(repo.directory, "config", "--local", "paseo-progress.saveRuns", "docs/runs");
+  await git(repo.directory, "config", "--local", "orca-progress.saveRuns", "docs/runs");
   const runs = () => readdir(join(repo.directory, "docs", "runs")).catch(() => []);
 
   assert.equal((await repo.run(repo.directory, "activity", "add", "hello")).code, 0);
@@ -2383,7 +2372,7 @@ test("a saved-runs folder set outside Paseo is checked before each save", async 
   t.after(() => rm(outsideDir, { recursive: true, force: true }));
   for (const folder of [`../${basename(outsideDir)}`, ".git/runs", ".GIT/runs"]) {
     const repo = await newRepo(t);
-    await git(repo.directory, "config", "--local", "paseo-progress.saveRuns", folder);
+    await git(repo.directory, "config", "--local", "orca-progress.saveRuns", folder);
     assert.equal((await repo.run(repo.directory, "start", "Run")).code, 0);
     assert.deepEqual(await readdir(outsideDir), [], `nothing saved for "${folder}"`);
     assert.equal(
@@ -2396,7 +2385,7 @@ test("a saved-runs folder set outside Paseo is checked before each save", async 
     );
   }
   const repo = await newRepo(t);
-  await git(repo.directory, "config", "--local", "paseo-progress.saveRuns", "nested/.git/runs");
+  await git(repo.directory, "config", "--local", "orca-progress.saveRuns", "nested/.git/runs");
   assert.equal((await repo.run(repo.directory, "start", "Run")).code, 0);
   assert.equal(
     await readdir(join(repo.directory, "nested")).then(
@@ -2448,7 +2437,7 @@ test("saving a run never writes through a link, to the run's file or a folder ab
     );
     await git(repo.directory, "add", "-A");
     await git(repo.directory, "commit", "-qm", "a cloned repo with links");
-    await git(repo.directory, "config", "--local", "paseo-progress.saveRuns", folder);
+    await git(repo.directory, "config", "--local", "orca-progress.saveRuns", folder);
     assert.equal((await repo.run(repo.directory, "activity", "add", "hello")).code, 0, `${name}: the update still goes in`);
     assert.equal(await readFile(victim, "utf8"), "mine\n", `${name}: the file outside is unchanged`);
     assert.deepEqual(await readdir(outsideDir), ["victim.txt"], `${name}: nothing made outside the repo`);
@@ -2503,4 +2492,19 @@ test("when git fails in a repo, the panel doesn't offer saving, and git is asked
   };
   assert.equal(await withPathFirst(broken, inRepo), false, "git can't answer, so the panel doesn't offer saving");
   assert.equal(await inRepo(), true, "git answers once it works again");
+});
+
+test("Paseo's own paseo-progress skill links are never touched, even when they look outdated", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "progress-paseo-skill-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const paseoCopy = join(home, ".paseo", "plugins", "progress", "x", "skills", "paseo-progress");
+  await mkdir(paseoCopy, { recursive: true });
+  const paseoLink = join(home, ".claude", "skills", "paseo-progress");
+  await mkdir(dirname(paseoLink), { recursive: true });
+  await symlink(paseoCopy, paseoLink);
+  const plugin = fileURLToPath(new URL("..", import.meta.url));
+  await relinkSkill(defaultSkillPaths(home), plugin);
+  await installSkill(defaultSkillPaths(home), plugin);
+  assert.equal(await readlink(paseoLink), paseoCopy);
+  assert.equal(await readlink(join(home, ".claude", "skills", "orca-progress")), join(plugin, "skills", "orca-progress"));
 });

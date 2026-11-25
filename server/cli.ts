@@ -21,7 +21,7 @@ export interface CliOptions {
   cwd: string;
   now?: () => Date;
   out?: (line: string) => void;
-  // The Paseo agent running the command, recorded on each event it writes.
+  // The Orca agent running the command, recorded on each event it writes.
   agentId?: string;
   agentCwd?: string;
 }
@@ -47,10 +47,10 @@ interface Command {
   }): { event: EventDraft; message: string };
 }
 
-const USAGE_NAME = "paseo-progress";
+const USAGE_NAME = "orca-progress";
 
 function modeLine(mode: QuestionMode): string {
-  return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Paseo's Settings. For each question, do what "question ask" prints.`;
+  return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
 }
 
 function required(value: string | undefined, name: string): string {
@@ -293,7 +293,7 @@ const commands: Record<string, Command> = {
   "question ask": {
     usage: `question ask "<short title>" "<question>" [--option "A=<label> | <consequence>" ...] --recommend <letter or word> [--big "<why, in a few plain words>"] [--background <text>] [--file <path or http(s) URL>[=<label>] ...] [--raised-by <text>] [--ticket <id>]`,
     summary:
-      "Ask the user a question. Prints its reference (Q1, Q2, ...) and what to do until the answer, which depends on the question mode the user picks in Paseo's Settings: Stop (stop all work until an answer), Work around (build nothing the question affects, work on the rest), or Keep building (build your recommendation now, change course if the user picks another). --recommend is the option you would pick. Add --big with the reason when the question is big; it only changes what you do in Keep building, where a big question holds like Work around. A question is big when one of these holds, and only then: (1) building your recommendation before the answer would mean something leaves this computer: pushing, publishing, deploying, changing live data, sending messages, spending money; (2) the answer sets something people or programs outside this repo will rely on: a saved data format, a database schema, a public API, command or setting name, or removing or renaming something people already use; (3) most of the tickets or steps still ahead would be built on the answer. Every other question is small, large code changes included. When you can't name the test it meets, it's small. Name the test in the --big reason.",
+      "Ask the user a question. Prints its reference (Q1, Q2, ...) and what to do until the answer, which depends on the question mode the user picks in Orca's Settings: Stop (stop all work until an answer), Work around (build nothing the question affects, work on the rest), or Keep building (build your recommendation now, change course if the user picks another). --recommend is the option you would pick. Add --big with the reason when the question is big; it only changes what you do in Keep building, where a big question holds like Work around. A question is big when one of these holds, and only then: (1) building your recommendation before the answer would mean something leaves this computer: pushing, publishing, deploying, changing live data, sending messages, spending money; (2) the answer sets something people or programs outside this repo will rely on: a saved data format, a database schema, a public API, command or setting name, or removing or renaming something people already use; (3) most of the tickets or steps still ahead would be built on the answer. Every other question is small, large code changes included. When you can't name the test it meets, it's small. Name the test in the --big reason.",
     options: {
       option: { type: "string", multiple: true },
       recommend: { type: "string" },
@@ -535,8 +535,8 @@ function guessKind(target: string, isUrl: boolean, cwd: string): (typeof DELIVER
 
 const SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
 const INSTALL_SUMMARY =
-  "Write the paseo-progress launcher (default ~/.local/bin/paseo-progress). It runs this command from whichever copy of the plugin Paseo is running.";
-const DEFAULT_LAUNCHER = "~/.local/bin/paseo-progress";
+  "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
+const DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
 
 // The agent tools describe themselves with the summaries agents see in --help.
 export function commandSummary(name: string): string {
@@ -550,7 +550,7 @@ function help(): string {
   return [
     `Usage: ${USAGE_NAME} <command>`,
     "",
-    `Records progress for this worktree, shown by the Progress panel in Paseo. The file lives outside the repo, so git never sees it.`,
+    `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
@@ -644,8 +644,10 @@ function isMain(): boolean {
 if (isMain()) {
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
-    agentId: process.env.PASEO_AGENT_ID || undefined,
-    agentCwd: process.env.PASEO_AGENT_CWD || undefined,
+    // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
+    // agent-launch hook sets the workspace for subagents in their own checkouts.
+    agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
+    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
   }).then(
     (code) => {
       process.exitCode = code;

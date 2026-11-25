@@ -20300,9 +20300,6 @@ var LAUNCH_FOLDER = dirname(process.execPath);
 function runProgram(program, args, { cwd = LAUNCH_FOLDER, ...options } = {}) {
   return promisify(execFile)(program, args, { ...options, cwd, encoding: "utf8" });
 }
-function runCommandLine(line, { cwd = LAUNCH_FOLDER, ...options } = {}) {
-  return promisify(exec)(line, { ...options, cwd, encoding: "utf8" });
-}
 function openToRead(path) {
   return open2(path, "r");
 }
@@ -20516,7 +20513,7 @@ import { realpathSync } from "node:fs";
 import { readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename as basename2, join as join5, normalize, resolve as resolve2 } from "node:path";
-var SAVE_RUNS_KEY = "paseo-progress.saveRuns";
+var SAVE_RUNS_KEY = "orca-progress.saveRuns";
 async function git(root, args) {
   try {
     const { stdout } = await runProgram("git", ["-C", resolve2(root), ...args]);
@@ -20527,7 +20524,7 @@ async function git(root, args) {
   }
 }
 function stateRoot(home = homedir()) {
-  return join5(home, ".local", "state", "paseo-progress");
+  return join5(home, ".local", "state", "orca-progress");
 }
 function outsideDirectory(root, home = homedir()) {
   let real = root;
@@ -20662,79 +20659,52 @@ async function handleSetHistoryFolder(input2, _context) {
 }
 
 // server/launcher.ts
+import { existsSync as existsSync2 } from "node:fs";
 import { readFile as readFile2 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename3, dirname as dirname3, join as join7, posix, win32 } from "node:path";
+import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "progress";
-function paseoCommands(env = process.env, platform = process.platform) {
-  const installed = platform === "win32" ? env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, "Programs", "Paseo", "resources", "bin", "paseo.cmd") : "/Applications/Paseo.app/Contents/Resources/bin/paseo";
-  return [env.PASEO_BIN, env.PASEO_CLI, "paseo", installed].filter((cli) => Boolean(cli));
+function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
+  let directory = from;
+  while (!existsSync2(join7(directory, "orca-plugin.json"))) {
+    const parent = dirname3(directory);
+    if (parent === directory) return dirname3(from);
+    directory = parent;
+  }
+  return directory;
 }
-function launcherScript() {
+function launcherPluginDirectory(root) {
+  return root.replace(/([\\/]plugins[\\/][^\\/]+[\\/])[0-9a-f]{64}$/, "$1current");
+}
+function launcherScript(directory = launcherPluginDirectory(pluginRoot())) {
   return `#!/usr/bin/env node
-// Written by the ${PLUGIN_ID} Paseo plugin. Runs the progress command from the
-// copy of the plugin Paseo is running now.
+// Written by the ${PLUGIN_ID} Orca plugin. Runs the progress command from the
+// copy of the plugin Orca runs.
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) {
-  console.error("paseo-progress needs Node.js 22.18 or later; this is " + process.version + ".");
+  console.error("orca-progress needs Node.js 22.18 or later; this is " + process.version + ".");
   process.exit(1);
 }
 // Not require: a package.json with "type": "module" above this folder makes Node load it as ESM.
 const { spawnSync } = process.getBuiltinModule("node:child_process");
 const { existsSync } = process.getBuiltinModule("node:fs");
-const { dirname, join } = process.getBuiltinModule("node:path");
+const { join } = process.getBuiltinModule("node:path");
 
-const windows = process.platform === "win32";
-
-function paseoCommands() {
-  const env = process.env;
-  const installed = windows
-    ? env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Programs", "Paseo", "resources", "bin", "paseo.cmd")
-    : "/Applications/Paseo.app/Contents/Resources/bin/paseo";
-  return [env.PASEO_BIN, env.PASEO_CLI, "paseo", installed].filter(Boolean);
-}
-
-// On Windows Paseo's command is paseo.cmd, which Node can start, or find on
-// PATH, only through cmd.exe. cmd.exe looks in the folder it starts in before
-// PATH, so it starts in Node's folder, not the agent's, where a repo could
-// have put its own paseo.cmd.
-function askPaseo(cli) {
-  const options = { cwd: dirname(process.execPath), encoding: "utf8" };
-  return windows
-    ? spawnSync('"' + cli + '" plugin ls ${PLUGIN_ID} --json', { ...options, shell: true })
-    : spawnSync(cli, ["plugin", "ls", "${PLUGIN_ID}", "--json"], options);
-}
-
-function pluginDirectory() {
-  if (process.env.PASEO_PROGRESS_PLUGIN_DIR) return process.env.PASEO_PROGRESS_PLUGIN_DIR;
-  for (const cli of paseoCommands()) {
-    const result = askPaseo(cli);
-    if (result.error || result.status !== 0) continue;
-    try {
-      const plugin = JSON.parse(result.stdout).find((entry) => entry.id === "${PLUGIN_ID}");
-      return plugin && plugin.path;
-    } catch {
-      return undefined;
-    }
-  }
-  return undefined;
-}
-
-// An npm install puts the plugin under node_modules, where Node won't run
-// TypeScript, so the npm package carries the command compiled to dist/.
-const directory = pluginDirectory();
-const entry = directory && [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
+const directory = process.env.ORCA_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
+// Orca installs plugins from Git with the command already built in dist/.
+const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
-  console.error("The ${PLUGIN_ID} plugin is not installed in Paseo, or Paseo is not reachable. Check with: paseo plugin ls");
+  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Progress panel in Orca.");
   process.exit(1);
 }
 const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });
 process.exit(run.status === null ? 1 : run.status);
 `;
 }
-var MARKER = `Written by the ${PLUGIN_ID} Paseo plugin`;
+var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
 function defaultLauncherPath(home = homedir2()) {
-  return join7(home, ".local", "bin", "paseo-progress");
+  return join7(home, ".local", "bin", "orca-progress");
 }
 function launcherFiles(path, platform) {
   const files = [{ path, content: launcherScript() }];
@@ -20800,7 +20770,7 @@ async function handleInstallLauncher() {
 }
 
 // server/open.ts
-import { existsSync as existsSync2 } from "node:fs";
+import { existsSync as existsSync3 } from "node:fs";
 import { readdir as readdir2, readFile as readFile3, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { homedir as homedir3, hostname as hostname3 } from "node:os";
 import nodePath, { delimiter, dirname as dirname4, join as join8, relative, resolve as resolve3 } from "node:path";
@@ -21226,7 +21196,7 @@ async function defaultBrowser() {
 function canOpenFiles(platform, env) {
   if (platform === "darwin" || platform === "win32") return true;
   if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
-  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync2(join8(directory, "xdg-open")));
+  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync3(join8(directory, "xdg-open")));
 }
 function hostOpener(platform, env) {
   return async (path) => {
@@ -21385,7 +21355,7 @@ function mirrorQuestionMode(settings, home = homedir4()) {
 import { lstat as lstat2, readFile as readFile5, readlink } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
 import { basename as basename4, dirname as dirname5, join as join10, resolve as resolve4 } from "node:path";
-var SKILL_NAME = "paseo-progress";
+var SKILL_NAME = "orca-progress";
 function defaultSkillPaths(home = homedir5()) {
   return [".agents", ".claude", ".codex"].map((folder) => join10(home, folder, "skills", SKILL_NAME));
 }
@@ -21431,19 +21401,7 @@ async function skillStatus(paths, pluginDirectory) {
   return { state, targets };
 }
 async function findPluginDirectory() {
-  for (const cli of paseoCommands()) {
-    try {
-      const { stdout } = await askPaseo(cli);
-      const plugin = JSON.parse(stdout).find((entry) => entry.id === PLUGIN_ID);
-      if (plugin?.path) return plugin.path;
-    } catch {
-    }
-  }
-  throw new Error("Could not ask Paseo where this plugin is installed.");
-}
-function askPaseo(cli) {
-  const options = { timeout: 1e4 };
-  return process.platform === "win32" ? runCommandLine(`"${cli}" plugin ls ${PLUGIN_ID} --json`, options) : runProgram(cli, ["plugin", "ls", PLUGIN_ID, "--json"], options);
+  return launcherPluginDirectory(pluginRoot());
 }
 var repair = null;
 function repairSkill() {
@@ -21488,7 +21446,7 @@ var PROGRESS_TOOL_NAMES = [
 // server/cli.ts
 import { realpathSync as realpathSync2, statSync } from "node:fs";
 import { relative as relative2, resolve as resolve5 } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
 // shared/format.ts
@@ -21527,7 +21485,7 @@ var QUESTION_STATE = {
   building: "building with it"
 };
 function dashboardText(dashboard, nowMs) {
-  if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: paseo-progress start "<title>"';
+  if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
   const lines = [];
   const when = (iso) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
   lines.push(dashboard.run?.title ?? "Progress");
@@ -21535,7 +21493,7 @@ function dashboardText(dashboard, nowMs) {
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
-    lines.push(`This run is closed. Start new work with: paseo-progress start "<title>"`);
+    lines.push(`This run is closed. Start new work with: orca-progress start "<title>"`);
   }
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.updatedAt) lines.push(`Last updated ${when(dashboard.updatedAt)}`);
@@ -21596,9 +21554,9 @@ function dashboardText(dashboard, nowMs) {
 import { homedir as homedir6 } from "node:os";
 var UsageError = class extends Error {
 };
-var USAGE_NAME = "paseo-progress";
+var USAGE_NAME = "orca-progress";
 function modeLine(mode) {
-  return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Paseo's Settings. For each question, do what "question ask" prints.`;
+  return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
 }
 function required2(value, name) {
   if (!value?.trim()) throw new UsageError(`Missing ${name}.`);
@@ -21810,7 +21768,7 @@ ${modeLine(mode)}`
   },
   "question ask": {
     usage: `question ask "<short title>" "<question>" [--option "A=<label> | <consequence>" ...] --recommend <letter or word> [--big "<why, in a few plain words>"] [--background <text>] [--file <path or http(s) URL>[=<label>] ...] [--raised-by <text>] [--ticket <id>]`,
-    summary: "Ask the user a question. Prints its reference (Q1, Q2, ...) and what to do until the answer, which depends on the question mode the user picks in Paseo's Settings: Stop (stop all work until an answer), Work around (build nothing the question affects, work on the rest), or Keep building (build your recommendation now, change course if the user picks another). --recommend is the option you would pick. Add --big with the reason when the question is big; it only changes what you do in Keep building, where a big question holds like Work around. A question is big when one of these holds, and only then: (1) building your recommendation before the answer would mean something leaves this computer: pushing, publishing, deploying, changing live data, sending messages, spending money; (2) the answer sets something people or programs outside this repo will rely on: a saved data format, a database schema, a public API, command or setting name, or removing or renaming something people already use; (3) most of the tickets or steps still ahead would be built on the answer. Every other question is small, large code changes included. When you can't name the test it meets, it's small. Name the test in the --big reason.",
+    summary: "Ask the user a question. Prints its reference (Q1, Q2, ...) and what to do until the answer, which depends on the question mode the user picks in Orca's Settings: Stop (stop all work until an answer), Work around (build nothing the question affects, work on the rest), or Keep building (build your recommendation now, change course if the user picks another). --recommend is the option you would pick. Add --big with the reason when the question is big; it only changes what you do in Keep building, where a big question holds like Work around. A question is big when one of these holds, and only then: (1) building your recommendation before the answer would mean something leaves this computer: pushing, publishing, deploying, changing live data, sending messages, spending money; (2) the answer sets something people or programs outside this repo will rely on: a saved data format, a database schema, a public API, command or setting name, or removing or renaming something people already use; (3) most of the tickets or steps still ahead would be built on the answer. Every other question is small, large code changes included. When you can't name the test it meets, it's small. Name the test in the --big reason.",
     options: {
       option: { type: "string", multiple: true },
       recommend: { type: "string" },
@@ -22039,8 +21997,8 @@ function guessKind(target, isUrl, cwd) {
   return "file";
 }
 var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
-var INSTALL_SUMMARY = "Write the paseo-progress launcher (default ~/.local/bin/paseo-progress). It runs this command from whichever copy of the plugin Paseo is running.";
-var DEFAULT_LAUNCHER = "~/.local/bin/paseo-progress";
+var INSTALL_SUMMARY = "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
+var DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
 function commandSummary(name) {
   if (name === "show") return SHOW_SUMMARY;
   const command = commands[name];
@@ -22051,7 +22009,7 @@ function help() {
   return [
     `Usage: ${USAGE_NAME} <command>`,
     "",
-    `Records progress for this worktree, shown by the Progress panel in Paseo. The file lives outside the repo, so git never sees it.`,
+    `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
@@ -22146,7 +22104,7 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync2(process.argv[1]) === realpathSync2(fileURLToPath(import.meta.url));
+    return realpathSync2(process.argv[1]) === realpathSync2(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }
@@ -22154,8 +22112,10 @@ function isMain() {
 if (isMain()) {
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
-    agentId: process.env.PASEO_AGENT_ID || void 0,
-    agentCwd: process.env.PASEO_AGENT_CWD || void 0
+    // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
+    // agent-launch hook sets the workspace for subagents in their own checkouts.
+    agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
+    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0
   }).then(
     (code) => {
       process.exitCode = code;
@@ -22691,6 +22651,12 @@ function contribute(server) {
 var stop;
 function activate(orca) {
   stop = contribute(createServerContext(orca));
+  orca.hooks?.on("agent.launch.before", async (event, next) => {
+    if (!event.workspaceId) return next();
+    const workspace = await resolveWorkspace(orca, event.workspaceId);
+    if ("unavailable" in workspace) return next();
+    return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
+  });
 }
 async function deactivate() {
   await stop?.();
