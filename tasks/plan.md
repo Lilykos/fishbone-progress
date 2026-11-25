@@ -12,7 +12,7 @@
 
 ## Status
 
-Planned 2026-11-25. Task 01 done (237/237 upstream tests green). Task 02 spike done 2026-11-25: **go** (findings below).
+Planned 2026-11-25; all 15 tasks done and 1.0.0 merged to `main` on 2026-11-26. Remaining work: the **1.0 stable** GitHub milestone, in the order of the pinned roadmap (https://github.com/Lilykos/orca-progress/issues/25). How to continue: [CLAUDE.md](../CLAUDE.md).
 
 ## Spike findings (Task 02, Orca 1.4.274, Electron 43 / Chrome 150)
 

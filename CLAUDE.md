@@ -1,0 +1,57 @@
+# Orca Progress: how to continue
+
+A port of Paseo Progress (Steve Castaneda, MIT, upstream commit `5929e52`, v1.14.7) to Orca. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
+
+## Where things stand
+
+- 1.0.0 is built and on `main`; the repo is private.
+- **What's next is on GitHub:** the pinned [Roadmap: 1.0 stable](https://github.com/Lilykos/orca-progress/issues/25) issue lists the open issues in the order to do them, milestone **1.0 stable**. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
+- The original plan and its decisions (D1–D8, spike findings) are in [tasks/plan.md](tasks/plan.md); the 15 build tasks, all done, in [tasks/todo.md](tasks/todo.md).
+
+Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick it in #25.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `client/`, `server/`, `shared/`, `index.client.tsx`, `index.server.ts` | Upstream's code. Change as little as possible, and list every change in UPSTREAM.md |
+| `adapter/` | Local package named `@getpaseo/plugin`: Orca stand-ins for the Paseo SDK members upstream imports (`plugin.ts`, `server.ts`, `client.tsx`, `client-core.ts`, `ui.tsx`, `host.tsx`) |
+| `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Open Progress (`open-panel.ts`) |
+| `panel/`, `editor/` | The HTML panel and the PDF editor; `app.js` in each is a committed bundle |
+| `dist/` | Committed worker and CLI bundles (Orca installs from Git with no build step) |
+| `skills/orca-progress/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
+| `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture |
+
+## Commands
+
+```sh
+npm install
+npm test            # builds first; all tests must pass (303 at 1.0.0)
+npm run typecheck   # must be 0 errors
+npm run build       # regenerates dist/, panel/app.js, editor/app.js: commit them with the source
+```
+
+In Orca (dev copy, key `local.progress`):
+
+```sh
+orca plugin dev load .            # first time; prints the access it asks for
+orca plugin dev reload            # after a build
+orca plugin dev request local.progress progress.get --data '{"workspaceId":"<id>","workspaceDirectory":"x"}'
+orca plugin logs local.progress --json
+orca plugin shot local.progress --panel progress --out /tmp/p.png   # needs a workspace showing; shoot twice, the first catches the load
+orca plugin validate . --json && orca plugin check . --json
+```
+
+`node dist/server/cli.js <command>` runs the `orca-progress` command from this checkout.
+
+## Rules that matter
+
+- **Approval:** loading or enabling the plugin with new access needs an approval fingerprint. Show the owner the access list; approve only this repo's own plugin.
+- **Don't take over the owner's Orca window** (switching workspaces, opening tabs) to verify something; use headless tests (`adapter/e2e.test.ts` runs the command, the bundled worker and upstream's client together) or ask.
+- **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. This plugin uses `orca-progress` everywhere. Upstream's skill relinking once repointed Paseo's links during development (fixed by the rename; see #9 for the remaining risk).
+- **Don't install into global folders** (`~/.local/bin`, `~/.claude/skills`, …) without asking; the panel's Install buttons are the owner's call.
+- **Test first:** write the failing test, watch it fail, then fix. Upstream's tests stay green, edited only for Paseo → Orca names.
+- **The worker trusts nothing the panel sends:** it resolves workspaces itself (`resolveWorkspace`), checks paths stay inside the focused workspace (`insideFocused`), and builds anything it types into a terminal from the log.
+- **Answers must be plain JSON** (Orca refuses anything else); `createServerContext` already round-trips them.
+- **Publishing** (making the repo public, tagging, the catalog) only when the owner asks (#22).
+- Commit messages end with the `Co-Authored-By` line if an agent wrote them.

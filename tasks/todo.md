@@ -154,3 +154,13 @@ Dependencies: 09–13.
 - [ ] Only when the user asks: make the repo public, add the `orca-plugin` topic, tag `v1.0.0`, `orca plugin release-entry`.
 
 Dependencies: all.
+
+## Next — 1.0 stable (tracked on GitHub)
+
+The 15 tasks above are done (1.0.0 on `main`, 303 tests). Everything left is a GitHub issue in the **1.0 stable** milestone; the pinned roadmap gives the order:
+
+- Roadmap: https://github.com/Lilykos/orca-progress/issues/25
+- Milestone: https://github.com/Lilykos/orca-progress/milestone/1
+- How to work on the repo: [CLAUDE.md](../CLAUDE.md)
+
+Order: (1) check it in a real Orca: #2 #3 #4 #5 #8 #6 · (2) skillshare: #9 then #1 · (3) review fixes: #10 #11 #12 #13 #14 #16 · (4) keep it stable: #20 #17 #7 #18 · (5) release: #19 #21 #22 (publish only on the owner's word). Later: #15 #23 #24.
