@@ -30,6 +30,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `server/tool.test.ts` | Command-name renames; the SDK test asserts tools are `unsupported` in Orca | `server/tool.ts` itself is unchanged: its own `"defineAgentTool" in sdk` check keeps the tools off |
 | `client/launcher.tsx`, `client/panel.tsx` | `paseo-progress` → `orca-progress` in the empty state's example and the skill banner's folder names | Orca names |
 | `client/locales/en.ts`, `client/locales/zh-CN.ts` | Setup and language copy: `paseo-progress` → `orca-progress`, Paseo → Orca (the Paseo-tools strings, which Orca never shows, are unchanged) | Orca names |
+| `client/questions.tsx` | One line: a **Send** button (`client/send-answer.tsx`) beside each option's Copy button | Orca can type the reply into the agent's terminal |
 | `client/lifecycle.test.ts` | New test for the skill banner's folder names | Follows the change above |
 | `server/progress.test.ts` | The same renames; the env, launcher and skill tests rewritten for Orca's lookups; new tests for the session-id fallback, `ORCA_PROGRESS_AGENT_CWD`, `current`, and leaving Paseo's skill links alone | Follows the changes above |
 
@@ -53,5 +54,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `panel/index.html`, `panel/main.tsx`, `panel/app.js` | The Orca HTML panel and its committed bundle (React, react-native-web) |
 | `src/open-panel.ts` | "Open Progress" in Orca's palette: asks Orca's CLI to show the panel (workers can't open panels) |
 | `adapter/e2e.test.ts` | Headless end to end: the command writes a run, the bundled worker serves it, upstream's client draws it |
+| `src/attention.ts` | Paseo's composer pills outside the panel: a status bar item for the focused workspace and a desktop notification per new question, in upstream's words |
+| `client/send-answer.tsx`, `client/orca-workspace.ts` | **Send** types an option's reply into the workspace's agent terminal (when exactly one agent is live there) and presses Enter; the worker picks the terminal and keeps the reply on one line |
 | `src/worker.ts` hook | `agent.launch.before` sets `ORCA_PROGRESS_AGENT_CWD` to the workspace an agent starts in | Paseo sets `PASEO_AGENT_CWD` itself |
 | `scripts/build.mjs` | Builds `dist/` (committed, since Orca installs from Git without a build) |

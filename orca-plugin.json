@@ -39,11 +39,12 @@
           "zh-CN"
         ],
         "default": "system"
-      }
-    ],
-    "hooks": [
+      },
       {
-        "event": "agent.launch.before"
+        "key": "notifications.questions",
+        "title": "Notify me when an agent asks a question",
+        "type": "boolean",
+        "default": true
       }
     ],
     "panels": [
@@ -59,6 +60,25 @@
       {
         "id": "progress.open",
         "title": "Open Progress"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "progress",
+        "icon": "check",
+        "text": "Progress",
+        "tooltip": "Open Progress",
+        "command": "progress.open"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.launch.before"
       }
     ]
   },
@@ -80,6 +100,12 @@
     },
     {
       "kind": "workspace:write"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "terminal:send"
     }
   ]
 }

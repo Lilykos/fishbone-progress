@@ -15,6 +15,8 @@ import {
 } from "./client-core.ts";
 
 export type { SettingsState } from "./client-core.ts";
+export { orcaFrame } from "./client-core.ts";
+
 
 // Upstream's theme colors, as Orca's theme variables. Each has the value
 // Orca's dark theme would give as a fallback, in case Orca renames one.

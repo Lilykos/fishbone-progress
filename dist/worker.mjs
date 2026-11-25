@@ -122,6 +122,21 @@ function registerOrcaRequests(orca) {
     await orca.host.call("terminal.focus", { terminalId });
     return { opened: true };
   });
+  const answerTarget = async (workspaceId) => {
+    if (!workspaceId) return null;
+    const live = await orca.host.call("agents.list", { workspaceId }).catch(() => null);
+    const agents = (live?.agents ?? []).filter((agent) => agent.terminalId);
+    return agents.length === 1 ? { terminalId: agents[0].terminalId, title: agents[0].title } : null;
+  };
+  orca.panels.handle("adapter.answer-target", async (input2) => answerTarget(input2?.workspaceId));
+  orca.panels.handle("adapter.send-answer", async (input2) => {
+    const { workspaceId, text: text2 } = input2 ?? {};
+    const target = await answerTarget(workspaceId);
+    if (!target || typeof text2 !== "string" || !text2.trim()) return { sent: false };
+    const line = text2.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+    const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: line, enter: true });
+    return { sent: Boolean(result?.accepted) };
+  });
   orca.panels.handle("adapter.agent", async (input2) => {
     const { workspaceId, agentId } = input2 ?? {};
     if (!agentId) return null;
@@ -22726,12 +22741,599 @@ async function openPanel(root, run2 = runProgram2, platform = process.platform) 
   return "Couldn't reach Orca's command line. Open Progress from the sidebar instead.";
 }
 
+// client/locales/en.ts
+var messages = {
+  status: {
+    not_started: "Not started",
+    working: "Working",
+    blocked: "Blocked",
+    done: "Done",
+    skipped: "Skipped"
+  },
+  questionModes: {
+    stop: {
+      label: "Stop",
+      hint: "Agents stop all work when they ask, until you answer."
+    },
+    "work-around": {
+      label: "Work around",
+      hint: "Agents hold what your answer affects and keep working on the rest."
+    },
+    "keep-building": {
+      label: "Keep building",
+      hint: "Agents build their recommended option while you decide, and change course if you pick another. Big questions still wait."
+    }
+  },
+  noteKinds: {
+    new: "New",
+    improved: "Improved",
+    fixed: "Fixed"
+  },
+  loading: "Loading\u2026",
+  loadingProgress: "Loading progress",
+  unknownError: "something went wrong",
+  openSettings: "Open Progress settings",
+  noProgress: "No progress recorded yet",
+  emptyIntro: ["An agent working in this worktree records progress with the ", " command. It shows up here as soon as the first run starts."],
+  emptyIntroTools: "An agent working in this worktree records progress with the Progress tools Paseo gives it. It shows up here as soon as the first run starts.",
+  toolsOn: "Agents record progress with Paseo tools. The paseo-progress command is a fallback for agents without them.",
+  toolsNote: [
+    "Let agents record progress without the command.",
+    "Paseo can hand agents the Progress tools directly. Nothing to install, and every update shows which agent sent it. Turning this on also lets agents start, message and stop other agents. To turn it on, open Settings \u2192 your host \u2192 Agents \u2192 Enable Paseo tools, then start a new chat or reload one."
+  ],
+  agentTools: "Agent tools",
+  paseoTools: "Paseo tools",
+  toolsStateOn: "On",
+  toolsStateOff: "Off",
+  toolRow: {
+    progress_show: { running: "Reading the dashboard\u2026", name: "Read the dashboard" },
+    progress_start: { running: "Starting run\u2026", name: "Start run" },
+    progress_ticket_add: { running: "Adding ticket\u2026", name: "Add ticket" },
+    progress_ticket_update: { running: "Updating ticket\u2026", name: "Update ticket" },
+    progress_question_ask: { running: "Asking question\u2026", name: "Ask question" },
+    progress_question_answer: { running: "Recording answer\u2026", name: "Record answer" },
+    progress_deliverable_add: { running: "Adding deliverable\u2026", name: "Add deliverable" },
+    progress_activity_add: { running: "Logging activity\u2026", name: "Log activity" },
+    progress_ticker: { running: "Updating the now line\u2026", name: "Update the now line" },
+    progress_finish: { running: "Finishing run\u2026", name: "Finish run" },
+    paseo_progress: { running: "Recording progress\u2026", name: "Record progress" }
+  },
+  toolRowCanceled: (name) => `${name}: canceled`,
+  toolRowFailed: (name) => `${name}: failed`,
+  finished: "Finished",
+  lastUpdated: "Last updated ",
+  activity: "Activity",
+  answered: "Answered",
+  deliverables: "Deliverables",
+  noActivity: "No activity yet.",
+  noAnswers: "No answered questions yet.",
+  noDeliverables: "No deliverables yet.",
+  workDoneShort: "done",
+  workDoneLong: "of estimated work done",
+  stuck: "Stuck",
+  possiblyStalled: "Possibly stalled",
+  paused: "Paused",
+  waiting: "Waiting",
+  workingSince: "Working since ",
+  startedWorking: "Started working ",
+  flagged: "Flagged ",
+  questions: "Questions",
+  copyFailure: "Could not copy. Select the text and use Copy.",
+  changedCourse: " The agent had already built another option, so work changed course.",
+  answerRecorded: "Answer recorded ",
+  buildingWith: "Building with ",
+  recommended: "Recommended",
+  agentStopped: "Agent stopped until you answer",
+  waitingForYou: "Waiting for you",
+  big: "Big",
+  colon: ": ",
+  parenthetical: (text2) => ` (${text2})`,
+  listSeparator: ", ",
+  sentenceBreak: ". ",
+  yourAnswer: "Your answer",
+  asked: "Asked ",
+  openProgress: "Open Progress",
+  needsYou: "Progress needs you",
+  nothingNeedsYou: "Nothing needs you right now.",
+  questionPosition: (total) => ["Question ", ` of ${total}`],
+  previousQuestion: "Previous question",
+  nextQuestion: "Next question",
+  overdueAside: " (no update past its estimate)",
+  writeUp: "Write-up",
+  timeline: "Timeline",
+  untitledAgent: "Untitled agent",
+  permissionNeeded: "Needs your permission",
+  agentError: "Stopped with an error",
+  openChat: "Open chat",
+  byTime: "  by time",
+  added: "Added",
+  resetStatus: "Back to not started",
+  copyPathDone: "Copied path",
+  copyPathFailure: "Could not copy. Select the path and use Copy.",
+  openFailure: "Could not open it",
+  openRefused: "Progress opens only images, video, audio, PDFs and text files",
+  linkFailure: "Could not open this link.",
+  showLess: "Show less",
+  readMore: "Read more",
+  showFewer: "Show fewer",
+  seeWhatsNew: "See what\u2019s new",
+  dismissWhatsNew: "Dismiss what's new",
+  whatsNewAll: "What\u2019s new in Progress",
+  gotIt: "Got it",
+  loadingPreview: "Loading preview",
+  truncatedText: "Showing the first 256 KB.",
+  openRest: " Press Open to see the rest in its default app.",
+  open: "Open",
+  openDefault: "Open in its default app",
+  back: "Back",
+  previousFile: "Previous file",
+  nextFile: "Next file",
+  fullScreen: "Full screen",
+  exitFullScreen: "Exit full screen",
+  fitToWidth: "Fit to width",
+  fitToScreen: "Fit to screen",
+  fileChanged: "the file changed while it was loading. Try again.",
+  openInTab: (title) => `Open ${title} in a tab`,
+  localHistory: "Run history stays on this computer.",
+  historyStopped: "Runs will stay on this computer. Files already saved stay in the repo.",
+  historyFailure: "Could not change where runs are saved.",
+  changeFolder: "Change\u2026",
+  saving: "Saving\u2026",
+  stopSaving: "Stop saving",
+  stopping: "Stopping\u2026",
+  saveToRepo: "Save to repo\u2026",
+  historyFolderTitle: "Save run history to a folder",
+  historyFolderHint: "Each run becomes its own file in this folder, in every worktree of this repo. Commit them like any other file.",
+  repoTop: "Top of the repo",
+  loadingFolders: "Loading folders",
+  noFolders: "No folders in here.",
+  listFoldersFailure: "Could not list the folders.",
+  newFolder: "New folder",
+  newFolderName: "New folder name",
+  useNewFolder: "Use new folder",
+  pickFolderHint: "Open a folder to use it, or make a new one.",
+  cancel: "Cancel",
+  useFolder: "Use folder",
+  installCommand: "Install command",
+  updateCommand: "Update command",
+  installCommandFailure: "Could not install the command.",
+  installSkill: "Install skill",
+  updateSkill: "Update skill",
+  skillForeign: "Something else already exists at every orca-progress skill path, so the plugin won't install the skill.",
+  skillInstalled: "Installed the orca-progress skill. New agent sessions will use it.",
+  installSkillFailure: "Could not install the skill.",
+  agentSkill: "Agent Skills",
+  skillName: "orca-progress skill",
+  viewSkill: "View skill",
+  skillNotInstalled: "Not installed",
+  skillLinkOutdated: "Link out of date",
+  installing: "Installing\u2026",
+  loadingSettings: "Loading settings\u2026",
+  tryAgain: "Try again",
+  reload: "Reload",
+  reset: "Reset",
+  questionMode: "When an agent asks you a question",
+  display: "Display",
+  language: "Language",
+  languageHint: "Applies to Progress on this computer. System follows your computer\u2019s language, not Orca\u2019s.",
+  systemLanguage: "System",
+  readProgressError: (error62) => `Could not read progress: ${error62}`,
+  savedOutside: ["Progress is saved outside the repo, in ", ", so git never sees it."],
+  staleWarning: (duration3) => `Possibly stale. No update for ${duration3}. The work may have stopped, so working items show a warning until the next update.`,
+  itemHeading: (label) => `${label}s`,
+  noItems: (label) => `No ${label.toLowerCase()}s yet.`,
+  skippedLines: (count, file2) => `Skipped ${count} ${count === 1 ? "line" : "lines"} in ${file2}: `,
+  issueLine: (line, reason) => `line ${line} (${reason})`,
+  issueList: (items, more) => `${items.join(", ")}${more ? `, and ${more} more` : ""}.`,
+  overdueUpdate: (duration3) => `No update for longer than its ${duration3} estimate. Last update `,
+  blockedSince: (note, narrow) => `Blocked${note ? `: ${note}` : ""}${narrow ? ", " : ". Since "}`,
+  doneCount: (count) => `${count} done`,
+  skippedCount: (count) => `${count} skipped`,
+  toggleFinished: (shown2, label) => `${shown2 ? "Hide" : "Show"} ${label}`,
+  details: (id) => `${id} details`,
+  stageStarted: (stage) => `${stage} stage started `,
+  waitsFor: (title) => `Waits for ${title}`,
+  hasDeliverables: (count) => count === 1 ? "Has a deliverable" : `Has ${count} deliverables`,
+  questionCount: (count) => `${count} ${count === 1 ? "question" : "questions"}`,
+  shortQuestions: (count) => `${count}Q`,
+  stuckCount: (count) => `${count} stuck`,
+  waitingCount: (count) => `${count} waiting`,
+  questionsWaiting: (count) => `${count} ${count === 1 ? "question" : "questions"} waiting for you`,
+  headlineDone: (done, total, label) => `${done} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} done`,
+  copiedChoice: (id, letter) => `Copied "${id} ${letter}". Paste it to your agent.`,
+  copiedQuestion: (id) => `Copied ${id} for your reply`,
+  copyQuestion: (id) => `Copy ${id} for your reply`,
+  questionChoices: (id) => `${id} choices`,
+  raisedBy: (name) => `, raised by ${name}`,
+  copyChoice: (id, letter) => `Copy ${id} ${letter}`,
+  copyChoiceForAgent: (id, letter) => `Copy ${id} ${letter} for your agent`,
+  blockedAside: (note) => ` (blocked${note ? `: ${note}` : ""})`,
+  waitingDetail: (id, title) => `for ${id}: ${title}`,
+  waitingForTicket: (id) => `Waiting for ${id}`,
+  openItem: (title) => `Open ${title}`,
+  workedEstimate: (worked, estimate2) => `Worked ${worked} of a ${estimate2} estimate`,
+  byTimeHint: (id, label) => `Items marked \u201Cby time\u201D weren't tagged to ${id}; they happened while it was the ${label.toLowerCase()} being worked on.`,
+  openAgentChat: (title) => `Open the chat with ${title}`,
+  stageLabel: (stage) => `${stage} stage`,
+  soFar: (duration3) => `${duration3} so far`,
+  opened: (title) => `Opened ${title}`,
+  copyItemPath: (title) => `Copy the path of ${title}`,
+  readError: (error62) => `Couldn't read it here: ${error62}`,
+  showOlder: (count) => `Show ${count} older`,
+  newVersion: (version2) => `New in ${version2}:`,
+  updatedTo: (version2) => `Updated to ${version2}:`,
+  whatsNewTitle: (version2) => `What\u2019s new in Progress ${version2}`,
+  loadingPieces: (kind, percent) => `Loading ${kind === "pdf" ? "PDF" : "video"}, ${percent}%`,
+  pdfTooLarge: (megabytes) => `This PDF is ${megabytes} MB, too large to show here.`,
+  previewError: (error62) => `Could not preview it: ${error62}`,
+  emptyFolder: (title) => `Nothing in ${title} yet.`,
+  firstEntries: (count) => `Showing the first ${count}.`,
+  galleryPosition: (index, count) => `${index} of ${count}`,
+  historySaved: (path) => `Each run will be saved to ${path}.`,
+  historyInRepo: ["Each run is saved to ", " in this repo."],
+  useNamedFolder: (name) => `Use ${name}`,
+  launcherMissing: (path) => `Agents record progress with the orca-progress command, which isn't installed yet. Installing adds it at ${path}`,
+  launcherOutdated: (path) => `An older orca-progress command is installed at ${path}.`,
+  launcherForeign: (path) => `Something else already exists at ${path}, so the plugin won't install there. The README shows how to install it elsewhere.`,
+  launcherOffPath: (path) => `orca-progress is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
+  launcherInstalled: (path) => `Installed orca-progress at ${path}`,
+  skillSkipped: (paths) => ` Something else is already at ${paths}, so the plugin leaves it alone.`,
+  skillMissing: (paths, skipped) => `Agents learn when to record progress from the orca-progress skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
+  skillOutdated: (paths, skipped) => `The orca-progress skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
+  resetTo: (label) => `Go back to ${label}`,
+  ago: (duration3) => `${duration3} ago`,
+  workDone: (done, total) => `${done} of ${total}`,
+  justNow: "just now",
+  lessThanMinute: "<1m",
+  zeroMinutes: "0m",
+  minutes: (minutes2) => `${minutes2}m`,
+  hours: (hours) => `${hours}h`,
+  hoursMinutes: (hours, minutes2) => `${hours}h ${minutes2}m`
+};
+
+// client/locales/zh-CN.ts
+var messages2 = {
+  status: {
+    not_started: "\u672A\u5F00\u59CB",
+    working: "\u8FDB\u884C\u4E2D",
+    blocked: "\u53D7\u963B",
+    done: "\u5DF2\u5B8C\u6210",
+    skipped: "\u5DF2\u8DF3\u8FC7"
+  },
+  questionModes: {
+    stop: {
+      label: "\u505C\u6B62",
+      hint: "\u667A\u80FD\u4F53\u63D0\u95EE\u540E\u4F1A\u505C\u6B62\u6240\u6709\u5DE5\u4F5C\uFF0C\u76F4\u5230\u4F60\u56DE\u7B54\u3002"
+    },
+    "work-around": {
+      label: "\u7EE7\u7EED\u5176\u4ED6\u5DE5\u4F5C",
+      hint: "\u667A\u80FD\u4F53\u6682\u505C\u53D7\u56DE\u7B54\u5F71\u54CD\u7684\u5DE5\u4F5C\uFF0C\u7EE7\u7EED\u5904\u7406\u5176\u4F59\u4E8B\u9879\u3002"
+    },
+    "keep-building": {
+      label: "\u7EE7\u7EED\u6784\u5EFA",
+      hint: "\u4F60\u505A\u51B3\u5B9A\u671F\u95F4\uFF0C\u667A\u80FD\u4F53\u4F1A\u5148\u6309\u63A8\u8350\u65B9\u6848\u6784\u5EFA\uFF1B\u82E5\u4F60\u9009\u62E9\u5176\u4ED6\u65B9\u6848\uFF0C\u5219\u8C03\u6574\u65B9\u5411\u3002\u91CD\u5927\u95EE\u9898\u4ECD\u4F1A\u7B49\u5F85\u56DE\u7B54\u3002"
+    }
+  },
+  noteKinds: {
+    new: "\u65B0\u589E",
+    improved: "\u6539\u8FDB",
+    fixed: "\u4FEE\u590D"
+  },
+  loading: "\u52A0\u8F7D\u4E2D\u2026",
+  loadingProgress: "\u6B63\u5728\u52A0\u8F7D\u8FDB\u5EA6",
+  unknownError: "\u53D1\u751F\u4E86\u9519\u8BEF",
+  openSettings: "\u6253\u5F00 Progress \u8BBE\u7F6E",
+  noProgress: "\u5C1A\u672A\u8BB0\u5F55\u8FDB\u5EA6",
+  emptyIntro: ["\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u5DE5\u4F5C\u7684\u667A\u80FD\u4F53\u4F1A\u901A\u8FC7 ", " \u547D\u4EE4\u8BB0\u5F55\u8FDB\u5EA6\u3002\u9996\u6B21\u8FD0\u884C\u5F00\u59CB\u540E\uFF0C\u8FDB\u5EA6\u5C31\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002"],
+  emptyIntroTools: "\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u5DE5\u4F5C\u7684\u667A\u80FD\u4F53\u4F1A\u901A\u8FC7 Paseo \u63D0\u4F9B\u7684 Progress \u5DE5\u5177\u8BB0\u5F55\u8FDB\u5EA6\u3002\u9996\u6B21\u8FD0\u884C\u5F00\u59CB\u540E\uFF0C\u8FDB\u5EA6\u5C31\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002",
+  toolsOn: "\u667A\u80FD\u4F53\u901A\u8FC7 Paseo tools \u8BB0\u5F55\u8FDB\u5EA6\u3002\u6CA1\u6709\u8FD9\u4E9B\u5DE5\u5177\u7684\u667A\u80FD\u4F53\u4F1A\u6539\u7528 paseo-progress \u547D\u4EE4\u3002",
+  toolsNote: [
+    "\u8BA9\u667A\u80FD\u4F53\u65E0\u9700\u547D\u4EE4\u5373\u53EF\u8BB0\u5F55\u8FDB\u5EA6\u3002",
+    "Paseo \u53EF\u4EE5\u76F4\u63A5\u628A Progress \u5DE5\u5177\u4EA4\u7ED9\u667A\u80FD\u4F53\u3002\u65E0\u9700\u5B89\u88C5\uFF0C\u6BCF\u6761\u66F4\u65B0\u90FD\u4F1A\u663E\u793A\u662F\u54EA\u4E2A\u667A\u80FD\u4F53\u53D1\u9001\u7684\u3002\u5F00\u542F\u540E\uFF0C\u667A\u80FD\u4F53\u8FD8\u80FD\u542F\u52A8\u5176\u4ED6\u667A\u80FD\u4F53\u3001\u7ED9\u5B83\u4EEC\u53D1\u6D88\u606F\uFF0C\u6216\u505C\u6B62\u5B83\u4EEC\u3002\u5F00\u542F\u65B9\u6CD5\uFF1A\u6253\u5F00 \u8BBE\u7F6E \u2192 \u4F60\u7684\u4E3B\u673A \u2192 Agents \u2192 \u542F\u7528 Paseo tools\uFF0C\u7136\u540E\u65B0\u5EFA\u5BF9\u8BDD\u6216\u91CD\u65B0\u52A0\u8F7D\u4E00\u4E2A\u5BF9\u8BDD\u3002"
+  ],
+  agentTools: "\u667A\u80FD\u4F53\u5DE5\u5177",
+  paseoTools: "Paseo tools",
+  toolsStateOn: "\u5DF2\u5F00\u542F",
+  toolsStateOff: "\u5DF2\u5173\u95ED",
+  toolRow: {
+    progress_show: { running: "\u6B63\u5728\u8BFB\u53D6\u8FDB\u5EA6\u9762\u677F\u2026", name: "\u8BFB\u53D6\u8FDB\u5EA6\u9762\u677F" },
+    progress_start: { running: "\u6B63\u5728\u5F00\u59CB\u8FD0\u884C\u2026", name: "\u5F00\u59CB\u8FD0\u884C" },
+    progress_ticket_add: { running: "\u6B63\u5728\u6DFB\u52A0\u5DE5\u5355\u2026", name: "\u6DFB\u52A0\u5DE5\u5355" },
+    progress_ticket_update: { running: "\u6B63\u5728\u66F4\u65B0\u5DE5\u5355\u2026", name: "\u66F4\u65B0\u5DE5\u5355" },
+    progress_question_ask: { running: "\u6B63\u5728\u63D0\u95EE\u2026", name: "\u63D0\u95EE" },
+    progress_question_answer: { running: "\u6B63\u5728\u8BB0\u5F55\u56DE\u7B54\u2026", name: "\u8BB0\u5F55\u56DE\u7B54" },
+    progress_deliverable_add: { running: "\u6B63\u5728\u6DFB\u52A0\u4EA4\u4ED8\u7269\u2026", name: "\u6DFB\u52A0\u4EA4\u4ED8\u7269" },
+    progress_activity_add: { running: "\u6B63\u5728\u8BB0\u5F55\u52A8\u6001\u2026", name: "\u8BB0\u5F55\u52A8\u6001" },
+    progress_ticker: { running: "\u6B63\u5728\u66F4\u65B0\u5F53\u524D\u52A8\u6001\u2026", name: "\u66F4\u65B0\u5F53\u524D\u52A8\u6001" },
+    progress_finish: { running: "\u6B63\u5728\u7ED3\u675F\u8FD0\u884C\u2026", name: "\u7ED3\u675F\u8FD0\u884C" },
+    paseo_progress: { running: "\u6B63\u5728\u8BB0\u5F55\u8FDB\u5EA6\u2026", name: "\u8BB0\u5F55\u8FDB\u5EA6" }
+  },
+  toolRowCanceled: (name) => `${name}\uFF1A\u5DF2\u53D6\u6D88`,
+  toolRowFailed: (name) => `${name}\uFF1A\u5931\u8D25`,
+  finished: "\u5DF2\u7ED3\u675F",
+  lastUpdated: "\u6700\u540E\u66F4\u65B0\u4E8E ",
+  activity: "\u52A8\u6001",
+  answered: "\u5DF2\u56DE\u7B54",
+  deliverables: "\u4EA4\u4ED8\u7269",
+  noActivity: "\u6682\u65E0\u52A8\u6001\u3002",
+  noAnswers: "\u6682\u65E0\u5DF2\u56DE\u7B54\u7684\u95EE\u9898\u3002",
+  noDeliverables: "\u6682\u65E0\u4EA4\u4ED8\u7269\u3002",
+  workDoneShort: "\u5DF2\u5B8C\u6210",
+  workDoneLong: "\u7684\u9884\u8BA1\u5DE5\u4F5C\u5DF2\u5B8C\u6210",
+  stuck: "\u5361\u4F4F",
+  possiblyStalled: "\u53EF\u80FD\u5DF2\u505C\u6EDE",
+  paused: "\u5DF2\u6682\u505C",
+  waiting: "\u7B49\u5F85\u4E2D",
+  workingSince: "\u5F00\u59CB\u5DE5\u4F5C\u4E8E ",
+  startedWorking: "\u5F00\u59CB\u5DE5\u4F5C\u4E8E ",
+  flagged: "\u6807\u8BB0\u4E8E ",
+  questions: "\u95EE\u9898",
+  copyFailure: "\u65E0\u6CD5\u590D\u5236\u3002\u8BF7\u9009\u4E2D\u6587\u672C\u540E\u4F7F\u7528\u590D\u5236\u529F\u80FD\u3002",
+  changedCourse: "\u667A\u80FD\u4F53\u5DF2\u5B9E\u73B0\u4E86\u53E6\u4E00\u4E2A\u65B9\u6848\uFF0C\u56E0\u6B64\u8C03\u6574\u4E86\u5DE5\u4F5C\u65B9\u5411\u3002",
+  answerRecorded: "\u56DE\u7B54\u8BB0\u5F55\u4E8E ",
+  buildingWith: "\u6B63\u5728\u6309\u4EE5\u4E0B\u65B9\u6848\u6784\u5EFA ",
+  recommended: "\u63A8\u8350",
+  agentStopped: "\u667A\u80FD\u4F53\u5DF2\u505C\u6B62\uFF0C\u7B49\u5F85\u4F60\u56DE\u7B54",
+  waitingForYou: "\u7B49\u5F85\u4F60\u7684\u56DE\u7B54",
+  big: "\u91CD\u5927\u95EE\u9898",
+  colon: "\uFF1A",
+  parenthetical: (text2) => `\uFF08${text2}\uFF09`,
+  listSeparator: "\uFF0C",
+  sentenceBreak: "\u3002",
+  yourAnswer: "\u4F60\u7684\u56DE\u7B54",
+  asked: "\u63D0\u51FA\u4E8E ",
+  openProgress: "\u6253\u5F00 Progress",
+  needsYou: "Progress \u9700\u8981\u4F60\u5904\u7406",
+  nothingNeedsYou: "\u76EE\u524D\u6CA1\u6709\u9700\u8981\u4F60\u5904\u7406\u7684\u4E8B\u9879\u3002",
+  questionPosition: (total) => ["\u7B2C ", ` \u4E2A\u95EE\u9898\uFF0C\u5171 ${total} \u4E2A`],
+  previousQuestion: "\u4E0A\u4E00\u4E2A\u95EE\u9898",
+  nextQuestion: "\u4E0B\u4E00\u4E2A\u95EE\u9898",
+  overdueAside: "\uFF08\u8D85\u8FC7\u9884\u8BA1\u65F6\u957F\u672A\u66F4\u65B0\uFF09",
+  writeUp: "\u603B\u7ED3",
+  timeline: "\u65F6\u95F4\u7EBF",
+  untitledAgent: "\u672A\u547D\u540D\u7684\u667A\u80FD\u4F53",
+  permissionNeeded: "\u9700\u8981\u4F60\u7684\u6388\u6743",
+  agentError: "\u56E0\u9519\u8BEF\u505C\u6B62",
+  openChat: "\u6253\u5F00\u5BF9\u8BDD",
+  byTime: "  \u6309\u65F6\u95F4\u5173\u8054",
+  added: "\u5DF2\u6DFB\u52A0",
+  resetStatus: "\u6062\u590D\u4E3A\u672A\u5F00\u59CB",
+  copyPathDone: "\u5DF2\u590D\u5236\u8DEF\u5F84",
+  copyPathFailure: "\u65E0\u6CD5\u590D\u5236\u3002\u8BF7\u9009\u4E2D\u8DEF\u5F84\u540E\u4F7F\u7528\u590D\u5236\u529F\u80FD\u3002",
+  openFailure: "\u65E0\u6CD5\u6253\u5F00",
+  openRefused: "Progress \u53EA\u6253\u5F00\u56FE\u7247\u3001\u89C6\u9891\u3001\u97F3\u9891\u3001PDF \u548C\u6587\u672C\u6587\u4EF6",
+  linkFailure: "\u65E0\u6CD5\u6253\u5F00\u6B64\u94FE\u63A5\u3002",
+  showLess: "\u6536\u8D77",
+  readMore: "\u5C55\u5F00\u9605\u8BFB",
+  showFewer: "\u6536\u8D77",
+  seeWhatsNew: "\u67E5\u770B\u66F4\u65B0",
+  dismissWhatsNew: "\u5173\u95ED\u66F4\u65B0\u63D0\u793A",
+  whatsNewAll: "Progress \u66F4\u65B0\u5185\u5BB9",
+  gotIt: "\u77E5\u9053\u4E86",
+  loadingPreview: "\u6B63\u5728\u52A0\u8F7D\u9884\u89C8",
+  truncatedText: "\u4EC5\u663E\u793A\u524D 256 KB\u3002",
+  openRest: "\u70B9\u51FB\u201C\u6253\u5F00\u201D\uFF0C\u5728\u9ED8\u8BA4\u5E94\u7528\u4E2D\u67E5\u770B\u5B8C\u6574\u5185\u5BB9\u3002",
+  open: "\u6253\u5F00",
+  openDefault: "\u5728\u9ED8\u8BA4\u5E94\u7528\u4E2D\u6253\u5F00",
+  back: "\u8FD4\u56DE",
+  previousFile: "\u4E0A\u4E00\u4E2A\u6587\u4EF6",
+  nextFile: "\u4E0B\u4E00\u4E2A\u6587\u4EF6",
+  fullScreen: "\u5168\u5C4F",
+  exitFullScreen: "\u9000\u51FA\u5168\u5C4F",
+  fitToWidth: "\u9002\u5E94\u5BBD\u5EA6",
+  fitToScreen: "\u9002\u5E94\u5C4F\u5E55",
+  fileChanged: "\u6587\u4EF6\u5728\u52A0\u8F7D\u8FC7\u7A0B\u4E2D\u53D1\u751F\u4E86\u53D8\u5316\u3002\u8BF7\u91CD\u8BD5\u3002",
+  openInTab: (title) => `\u5728\u6807\u7B7E\u9875\u4E2D\u6253\u5F00 ${title}`,
+  localHistory: "\u8FD0\u884C\u8BB0\u5F55\u4FDD\u5B58\u5728\u8FD9\u53F0\u7535\u8111\u4E0A\u3002",
+  historyStopped: "\u8FD0\u884C\u8BB0\u5F55\u5C06\u4FDD\u5B58\u5728\u8FD9\u53F0\u7535\u8111\u4E0A\u3002\u5DF2\u4FDD\u5B58\u7684\u6587\u4EF6\u4F1A\u4FDD\u7559\u5728\u4ED3\u5E93\u4E2D\u3002",
+  historyFailure: "\u65E0\u6CD5\u66F4\u6539\u8FD0\u884C\u8BB0\u5F55\u7684\u4FDD\u5B58\u4F4D\u7F6E\u3002",
+  changeFolder: "\u66F4\u6539\u2026",
+  saving: "\u4FDD\u5B58\u4E2D\u2026",
+  stopSaving: "\u505C\u6B62\u4FDD\u5B58",
+  stopping: "\u505C\u6B62\u4E2D\u2026",
+  saveToRepo: "\u4FDD\u5B58\u5230\u4ED3\u5E93\u2026",
+  historyFolderTitle: "\u5C06\u8FD0\u884C\u8BB0\u5F55\u4FDD\u5B58\u5230\u6587\u4EF6\u5939",
+  historyFolderHint: "\u6B64\u4ED3\u5E93\u5404\u5DE5\u4F5C\u6811\u7684\u6BCF\u6B21\u8FD0\u884C\u90FD\u4F1A\u5728\u6B64\u6587\u4EF6\u5939\u4E2D\u4FDD\u5B58\u4E3A\u5355\u72EC\u7684\u6587\u4EF6\u3002\u4F60\u53EF\u4EE5\u50CF\u5176\u4ED6\u6587\u4EF6\u4E00\u6837\u63D0\u4EA4\u5B83\u4EEC\u3002",
+  repoTop: "\u4ED3\u5E93\u6839\u76EE\u5F55",
+  loadingFolders: "\u6B63\u5728\u52A0\u8F7D\u6587\u4EF6\u5939",
+  noFolders: "\u8FD9\u91CC\u6CA1\u6709\u6587\u4EF6\u5939\u3002",
+  listFoldersFailure: "\u65E0\u6CD5\u5217\u51FA\u6587\u4EF6\u5939\u3002",
+  newFolder: "\u65B0\u5EFA\u6587\u4EF6\u5939",
+  newFolderName: "\u65B0\u6587\u4EF6\u5939\u540D\u79F0",
+  useNewFolder: "\u4F7F\u7528\u65B0\u6587\u4EF6\u5939",
+  pickFolderHint: "\u6253\u5F00\u4E00\u4E2A\u6587\u4EF6\u5939\u4EE5\u4F7F\u7528\u5B83\uFF0C\u6216\u65B0\u5EFA\u6587\u4EF6\u5939\u3002",
+  cancel: "\u53D6\u6D88",
+  useFolder: "\u4F7F\u7528\u6587\u4EF6\u5939",
+  installCommand: "\u5B89\u88C5\u547D\u4EE4",
+  updateCommand: "\u66F4\u65B0\u547D\u4EE4",
+  installCommandFailure: "\u65E0\u6CD5\u5B89\u88C5\u547D\u4EE4\u3002",
+  installSkill: "\u5B89\u88C5\u6280\u80FD",
+  updateSkill: "\u66F4\u65B0\u6280\u80FD",
+  skillForeign: "\u6240\u6709 orca-progress \u6280\u80FD\u8DEF\u5F84\u90FD\u5DF2\u88AB\u5176\u4ED6\u5185\u5BB9\u5360\u7528\uFF0C\u63D2\u4EF6\u65E0\u6CD5\u5B89\u88C5\u6280\u80FD\u3002",
+  skillInstalled: "\u5DF2\u5B89\u88C5 orca-progress \u6280\u80FD\u3002\u65B0\u7684\u667A\u80FD\u4F53\u4F1A\u8BDD\u5C06\u4F7F\u7528\u6B64\u6280\u80FD\u3002",
+  installSkillFailure: "\u65E0\u6CD5\u5B89\u88C5\u6280\u80FD\u3002",
+  agentSkill: "\u667A\u80FD\u4F53\u6280\u80FD",
+  skillName: "orca-progress \u6280\u80FD",
+  viewSkill: "\u67E5\u770B\u6280\u80FD",
+  skillNotInstalled: "\u672A\u5B89\u88C5",
+  skillLinkOutdated: "\u94FE\u63A5\u5DF2\u8FC7\u671F",
+  installing: "\u5B89\u88C5\u4E2D\u2026",
+  loadingSettings: "\u6B63\u5728\u52A0\u8F7D\u8BBE\u7F6E\u2026",
+  tryAgain: "\u91CD\u8BD5",
+  reload: "\u91CD\u65B0\u52A0\u8F7D",
+  reset: "\u91CD\u7F6E",
+  questionMode: "\u5F53\u667A\u80FD\u4F53\u5411\u4F60\u63D0\u95EE\u65F6",
+  display: "\u663E\u793A",
+  language: "\u8BED\u8A00",
+  languageHint: "\u5E94\u7528\u4E8E\u6B64\u7535\u8111\u4E0A\u7684 Progress\u3002\u201C\u8DDF\u968F\u7CFB\u7EDF\u201D\u4F7F\u7528\u7535\u8111\u7684\u7CFB\u7EDF\u8BED\u8A00\uFF0C\u4E0D\u8DDF\u968F Orca \u7684\u754C\u9762\u8BED\u8A00\u3002",
+  systemLanguage: "\u8DDF\u968F\u7CFB\u7EDF",
+  readProgressError: (error62) => `\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u5EA6\uFF1A${error62}`,
+  savedOutside: ["\u8FDB\u5EA6\u4FDD\u5B58\u5728\u4ED3\u5E93\u4E4B\u5916\u7684 ", "\uFF0C\u4E0D\u4F1A\u88AB git \u8DDF\u8E2A\u3002"],
+  staleWarning: (duration3) => `\u8FDB\u5EA6\u53EF\u80FD\u5DF2\u8FC7\u65F6\u3002\u5DF2\u6709 ${duration3} \u672A\u66F4\u65B0\u3002\u5DE5\u4F5C\u53EF\u80FD\u5DF2\u505C\u6B62\uFF0C\u6B63\u5728\u5904\u7406\u7684\u4E8B\u9879\u4F1A\u663E\u793A\u8B66\u544A\uFF0C\u76F4\u5230\u4E0B\u6B21\u66F4\u65B0\u3002`,
+  itemHeading: (label) => label,
+  noItems: (label) => `\u6682\u65E0 ${label}\u3002`,
+  skippedLines: (count, file2) => `\u5DF2\u8DF3\u8FC7 ${file2} \u4E2D\u7684 ${count} \u884C\uFF1A`,
+  issueLine: (line, reason) => `\u7B2C ${line} \u884C\uFF08${reason}\uFF09`,
+  issueList: (items, more) => `${items.join("\uFF0C")}${more ? `\uFF0C\u53E6\u6709 ${more} \u5904` : ""}\u3002`,
+  overdueUpdate: (duration3) => `\u8D85\u8FC7\u9884\u8BA1\u7684 ${duration3} \u672A\u66F4\u65B0\u3002\u6700\u540E\u66F4\u65B0\u4E8E `,
+  blockedSince: (note, _narrow) => `\u53D7\u963B${note ? `\uFF1A${note}` : ""}\uFF0C\u59CB\u4E8E `,
+  doneCount: (count) => `${count} \u9879\u5DF2\u5B8C\u6210`,
+  skippedCount: (count) => `${count} \u9879\u5DF2\u8DF3\u8FC7`,
+  toggleFinished: (shown2, label) => `${shown2 ? "\u6536\u8D77" : "\u663E\u793A"} ${label}`,
+  details: (id) => `${id} \u8BE6\u60C5`,
+  stageStarted: (stage) => `${stage} \u9636\u6BB5\u5F00\u59CB\u4E8E `,
+  waitsFor: (title) => `\u7B49\u5F85 ${title}`,
+  hasDeliverables: (count) => `\u6709 ${count} \u4E2A\u4EA4\u4ED8\u7269`,
+  questionCount: (count) => `${count} \u4E2A\u95EE\u9898`,
+  shortQuestions: (count) => `${count} \u95EE`,
+  stuckCount: (count) => `${count} \u9879\u5361\u4F4F`,
+  waitingCount: (count) => `${count} \u4E2A\u5F85\u56DE\u7B54`,
+  questionsWaiting: (count) => `${count} \u4E2A\u95EE\u9898\u7B49\u5F85\u4F60\u7684\u56DE\u7B54`,
+  headlineDone: (done, total, label) => `${label} \u5DF2\u5B8C\u6210 ${done}/${total}`,
+  copiedChoice: (id, letter) => `\u5DF2\u590D\u5236\u201C${id} ${letter}\u201D\u3002\u8BF7\u7C98\u8D34\u7ED9\u667A\u80FD\u4F53\u3002`,
+  copiedQuestion: (id) => `\u5DF2\u590D\u5236 ${id}\uFF0C\u53EF\u7528\u4E8E\u56DE\u590D`,
+  copyQuestion: (id) => `\u590D\u5236 ${id} \u4EE5\u56DE\u590D`,
+  questionChoices: (id) => `${id} \u9009\u9879`,
+  raisedBy: (name) => `\uFF0C\u63D0\u95EE\u8005\uFF1A${name}`,
+  copyChoice: (id, letter) => `\u590D\u5236 ${id} ${letter}`,
+  copyChoiceForAgent: (id, letter) => `\u590D\u5236 ${id} ${letter} \u7ED9\u667A\u80FD\u4F53`,
+  blockedAside: (note) => `\uFF08\u53D7\u963B${note ? `\uFF1A${note}` : ""}\uFF09`,
+  waitingDetail: (id, title) => `\u7B49\u5F85 ${id}\uFF1A${title}`,
+  waitingForTicket: (id) => `\u7B49\u5F85 ${id}`,
+  openItem: (title) => `\u6253\u5F00 ${title}`,
+  workedEstimate: (worked, estimate2) => `\u5DF2\u5DE5\u4F5C ${worked}\uFF0C\u9884\u8BA1 ${estimate2}`,
+  byTimeHint: (id, label) => `\u6807\u8BB0\u4E3A\u201C\u6309\u65F6\u95F4\u5173\u8054\u201D\u7684\u4E8B\u9879\u672A\u6807\u6CE8\u4E3A ${id}\uFF0C\u800C\u662F\u53D1\u751F\u5728\u8FD9\u4E2A ${label} \u6B63\u5728\u5904\u7406\u671F\u95F4\u3002`,
+  openAgentChat: (title) => `\u6253\u5F00\u4E0E ${title} \u7684\u5BF9\u8BDD`,
+  stageLabel: (stage) => `${stage} \u9636\u6BB5`,
+  soFar: (duration3) => `\u5DF2\u7528 ${duration3}`,
+  opened: (title) => `\u5DF2\u6253\u5F00 ${title}`,
+  copyItemPath: (title) => `\u590D\u5236 ${title} \u7684\u8DEF\u5F84`,
+  readError: (error62) => `\u65E0\u6CD5\u5728\u6B64\u8BFB\u53D6\uFF1A${error62}`,
+  showOlder: (count) => `\u663E\u793A\u66F4\u65E9\u7684 ${count} \u9879`,
+  newVersion: (version2) => `${version2} \u7684\u66F4\u65B0\uFF1A`,
+  updatedTo: (version2) => `\u5DF2\u66F4\u65B0\u5230 ${version2}\uFF1A`,
+  whatsNewTitle: (version2) => `Progress ${version2} \u66F4\u65B0\u5185\u5BB9`,
+  loadingPieces: (kind, percent) => `\u6B63\u5728\u52A0\u8F7D${kind === "pdf" ? " PDF" : "\u89C6\u9891"}\uFF0C${percent}%`,
+  pdfTooLarge: (megabytes) => `\u6B64 PDF \u6709 ${megabytes} MB\uFF0C\u592A\u5927\uFF0C\u65E0\u6CD5\u5728\u8FD9\u91CC\u663E\u793A\u3002`,
+  previewError: (error62) => `\u65E0\u6CD5\u9884\u89C8\uFF1A${error62}`,
+  emptyFolder: (title) => `${title} \u4E2D\u6682\u65E0\u5185\u5BB9\u3002`,
+  firstEntries: (count) => `\u4EC5\u663E\u793A\u524D ${count} \u9879\u3002`,
+  galleryPosition: (index, count) => `${index} / ${count}`,
+  historySaved: (path) => `\u6BCF\u6B21\u8FD0\u884C\u90FD\u5C06\u4FDD\u5B58\u5230 ${path}\u3002`,
+  historyInRepo: ["\u6BCF\u6B21\u8FD0\u884C\u90FD\u4FDD\u5B58\u5728\u6B64\u4ED3\u5E93\u7684 ", " \u4E2D\u3002"],
+  useNamedFolder: (name) => `\u4F7F\u7528 ${name}`,
+  launcherMissing: (path) => `\u667A\u80FD\u4F53\u901A\u8FC7 orca-progress \u547D\u4EE4\u8BB0\u5F55\u8FDB\u5EA6\uFF0C\u6B64\u547D\u4EE4\u5C1A\u672A\u5B89\u88C5\u3002\u5B89\u88C5\u540E\u5C06\u6DFB\u52A0\u5230 ${path}`,
+  launcherOutdated: (path) => `${path} \u4E2D\u5B89\u88C5\u4E86\u65E7\u7248 orca-progress \u547D\u4EE4\u3002`,
+  launcherForeign: (path) => `${path} \u5DF2\u88AB\u5176\u4ED6\u5185\u5BB9\u5360\u7528\uFF0C\u63D2\u4EF6\u65E0\u6CD5\u5728\u6B64\u5B89\u88C5\u3002\u8BF7\u53C2\u7167 README \u5B89\u88C5\u5230\u5176\u4ED6\u4F4D\u7F6E\u3002`,
+  launcherOffPath: (path) => `orca-progress \u5DF2\u5B89\u88C5\uFF0C\u4F46\u5176\u6587\u4EF6\u5939\u4E0D\u5728 Orca \u4F7F\u7528\u7684 PATH \u4E2D\uFF0C\u667A\u80FD\u4F53\u9700\u8981\u4F7F\u7528\u5B8C\u6574\u8DEF\u5F84\uFF1A${path}`,
+  launcherInstalled: (path) => `\u5DF2\u5C06 orca-progress \u5B89\u88C5\u5230 ${path}`,
+  skillSkipped: (paths) => `${paths} \u5DF2\u88AB\u5176\u4ED6\u5185\u5BB9\u5360\u7528\uFF0C\u63D2\u4EF6\u5C06\u4FDD\u7559\u539F\u6709\u5185\u5BB9\u3002`,
+  skillMissing: (paths, skipped) => `\u667A\u80FD\u4F53\u901A\u8FC7 orca-progress \u6280\u80FD\u4E86\u89E3\u4F55\u65F6\u8BB0\u5F55\u8FDB\u5EA6\uFF0C\u6B64\u6280\u80FD\u5C1A\u672A\u5B89\u88C5\u3002\u5B89\u88C5\u4F1A\u5728 ${paths} \u4E2D\u6DFB\u52A0\u94FE\u63A5\u3002${skipped}`,
+  skillOutdated: (paths, skipped) => `${paths} \u4E2D\u7684 orca-progress \u6280\u80FD\u6307\u5411 Orca \u5DF2\u4E0D\u518D\u4F7F\u7528\u7684\u63D2\u4EF6\u526F\u672C\u3002${skipped}`,
+  resetTo: (label) => `\u6062\u590D\u4E3A\u201C${label}\u201D`,
+  ago: (duration3) => `${duration3}\u524D`,
+  workDone: (done, total) => `${done} / ${total}`,
+  justNow: "\u521A\u521A",
+  lessThanMinute: "<1 \u5206\u949F",
+  zeroMinutes: "0 \u5206\u949F",
+  minutes: (minutes2) => `${minutes2} \u5206\u949F`,
+  hours: (hours) => `${hours} \u5C0F\u65F6`,
+  hoursMinutes: (hours, minutes2) => `${hours} \u5C0F\u65F6 ${minutes2} \u5206\u949F`
+};
+
+// client/i18n.ts
+function messagesFor(locale) {
+  return locale === "zh-CN" ? messages2 : messages;
+}
+
+// src/attention.ts
+function statusItem(report, m = messagesFor("en")) {
+  if (!report?.configured) return { visible: false };
+  const questions = report.questions.length;
+  if (!questions && !report.stuck && report.run === "closed") return { visible: false };
+  const parts = ["Progress"];
+  if (questions) parts.push(m.questionCount(questions));
+  if (report.stuck) parts.push(m.stuckCount(report.stuck));
+  const needsYou = Boolean(questions || report.stuck);
+  return {
+    visible: true,
+    text: parts.join(" \xB7 "),
+    tone: report.stuck ? "danger" : questions ? "warning" : "neutral",
+    tooltip: needsYou ? m.needsYou : m.openProgress
+  };
+}
+var SEEN_KEY = "attention.seenQuestions";
+function createAttentionWatcher(deps) {
+  let seen = null;
+  return {
+    async tick() {
+      if (!seen) {
+        const stored = await deps.storage.get(SEEN_KEY);
+        seen = Array.isArray(stored) ? new Set(stored) : null;
+      }
+      const baseline = seen === null;
+      const next = /* @__PURE__ */ new Set();
+      const notifyOn = await deps.setting("notifications.questions") !== false;
+      const focused = await deps.focused();
+      let focusedReport = null;
+      for (const workspace of await deps.workspaces()) {
+        const report = await deps.read(workspace.directory).catch(() => null);
+        if (workspace.id === focused) focusedReport = report;
+        for (const question of report?.questions ?? []) {
+          const key = `${workspace.id} ${question.id}`;
+          next.add(key);
+          if (!baseline && !seen.has(key) && notifyOn) {
+            await deps.notify({ title: `Question for you in ${workspace.name}`, body: `${question.id}: ${question.question}` }).catch(() => {
+            });
+          }
+        }
+      }
+      await deps.status(statusItem(focusedReport)).catch(() => {
+      });
+      seen = next;
+      await deps.storage.set(SEEN_KEY, [...next]).catch(() => {
+      });
+    }
+  };
+}
+
 // src/worker.ts
 var stop;
+var attentionTimer;
+var ATTENTION_POLL_MS = 3e3;
+async function attentionOf(directory) {
+  const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
+  if (!report.configured) return null;
+  const { dashboard } = await readProgress(findStore(findRoot(directory)).directory);
+  return { configured: true, run: report.run, stuck: report.stuck, questions: dashboard.questions.open.map(({ id, question }) => ({ id, question })) };
+}
 function activate(orca) {
   stop = contribute(createServerContext(orca));
   registerOrcaRequests(orca);
   orca.commands?.register("progress.open", () => openPanel(pluginRoot()));
+  if (orca.storage) {
+    const watcher = createAttentionWatcher({
+      focused: async () => (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null,
+      workspaces: async () => {
+        const list = await orca.host.call("workspace.list", {});
+        return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map((row) => ({ id: row.id, name: row.name, directory: row.path }));
+      },
+      read: attentionOf,
+      notify: async (notification) => void await orca.host.call("notifications.show", notification),
+      status: async (item) => void await orca.host.call("statusBar.update", { id: "progress", ...item }),
+      setting: (key) => orca.settings.get(key),
+      storage: orca.storage
+    });
+    let running = false;
+    const look = () => {
+      if (running) return;
+      running = true;
+      void watcher.tick().catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => running = false);
+    };
+    look();
+    attentionTimer = setInterval(look, ATTENTION_POLL_MS);
+    orca.events?.on("workspace.changed", look);
+  }
   orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
     const workspace = await resolveWorkspace(orca, event.workspaceId);
@@ -22740,6 +23342,8 @@ function activate(orca) {
   });
 }
 async function deactivate() {
+  if (attentionTimer) clearInterval(attentionTimer);
+  attentionTimer = void 0;
   await stop?.();
 }
 export {

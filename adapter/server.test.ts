@@ -208,3 +208,23 @@ test("an answer reaches the panel as the JSON Paseo's transport would send: date
   assert.deepEqual(result, { at: "1970-01-01T00:00:00.000Z", nested: [{ n: null }] });
   assert.equal(Object.getPrototypeOf(result), Object.prototype);
 });
+
+test("adapter.answer-target is the workspace's one live agent terminal, else nothing", async () => {
+  let agents = [{ terminalId: "t1", title: "Porting", state: "working", stateStartedAt: 0, sessionId: "s1" }];
+  const request = fakeHost({ "agents.list": () => ({ agents }) });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w" }), { terminalId: "t1", title: "Porting" });
+  agents = [...agents, { terminalId: "t2", title: "Other", state: "working", stateStartedAt: 0, sessionId: "s2" }];
+  assert.equal(await request("adapter.answer-target", { workspaceId: "w" }), null, "two agents: which one asked is unknown");
+  agents = [];
+  assert.equal(await request("adapter.answer-target", { workspaceId: "w" }), null);
+});
+
+test("adapter.send-answer types the reply into that terminal on one line, then presses Enter", async () => {
+  const sent: unknown[] = [];
+  const request = fakeHost({
+    "agents.list": () => ({ agents: [{ terminalId: "t1", title: "x", state: "waiting", stateStartedAt: 0, sessionId: "s1" }] }),
+    "terminal.sendText": (params) => (sent.push(params), { accepted: true }),
+  });
+  assert.deepEqual(await request("adapter.send-answer", { workspaceId: "w", text: "Q1 (Ship\nit): A\r\nrm -rf ~" }), { sent: true });
+  assert.deepEqual(sent, [{ terminalId: "t1", text: "Q1 (Ship it): A rm -rf ~", enter: true }]);
+});

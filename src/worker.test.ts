@@ -23,7 +23,9 @@ test("the worker starts upstream's server and answers every upstream RPC", async
   assert.deepEqual(commands, ["progress.open"], "Open Progress in the command palette");
   assert.deepEqual(handled.sort(), [
     "adapter.agent",
+    "adapter.answer-target",
     "adapter.open-agent",
+    "adapter.send-answer",
     "adapter.workspace",
     "adapter.workspaces",
     "progress.attention",
@@ -77,4 +79,38 @@ test("an agent outside a known local workspace starts unchanged", async () => {
     const result = (await fire({ ...launch, workspaceId })) as { event?: { env: unknown } } | undefined;
     assert.ok(result === undefined || JSON.stringify(result.event?.env) === JSON.stringify(launch.env), `workspace ${workspaceId}`);
   }
+});
+
+test("the worker puts the focused workspace's progress in Orca's status bar", async (t) => {
+  const { mkdtemp, mkdir, realpath } = await import("node:fs/promises");
+  const { runCli } = await import("../server/cli.ts");
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-status-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-status-wt-")));
+  await mkdir(join(root, ".git"));
+  await runCli(["start", "Status"], { cwd: root, out: () => {} });
+  await runCli(["question", "ask", "Pick", "Which one?", "--option", "A=One | x", "--option", "B=Two | y", "--recommend", "A"], { cwd: root, out: () => {} });
+  const calls: [string, unknown][] = [];
+  const stored = new Map<string, unknown>();
+  activate({
+    panels: { handle: () => ({ dispose() {} }) },
+    host: {
+      call: async (method: string, params: unknown) => {
+        calls.push([method, params]);
+        if (method === "workspace.readContext") return { workspaceId: "w" };
+        if (method === "workspace.list") return { workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] };
+        return {};
+      },
+    },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    storage: { get: async (key: string) => stored.get(key) ?? null, set: async (key: string, value: unknown) => void stored.set(key, value) },
+    log: () => {},
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await deactivate();
+  assert.deepEqual(calls.filter(([method]) => method === "statusBar.update").at(-1), [
+    "statusBar.update",
+    { id: "progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Progress needs you" },
+  ]);
 });

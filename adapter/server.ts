@@ -151,6 +151,25 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     await orca.host.call("terminal.focus", { terminalId });
     return { opened: true };
   });
+  // Orca's improvement on Copy: where a question's answer can be typed. Only
+  // when exactly one agent is live in the workspace, since a question doesn't
+  // say which agent asked it.
+  const answerTarget = async (workspaceId: string | undefined) => {
+    if (!workspaceId) return null;
+    const live = (await orca.host.call("agents.list", { workspaceId }).catch(() => null)) as { agents?: { terminalId: string | null; title: string | null }[] } | null;
+    const agents = (live?.agents ?? []).filter((agent) => agent.terminalId);
+    return agents.length === 1 ? { terminalId: agents[0].terminalId!, title: agents[0].title } : null;
+  };
+  orca.panels.handle("adapter.answer-target", async (input) => answerTarget((input as { workspaceId?: string } | undefined)?.workspaceId));
+  orca.panels.handle("adapter.send-answer", async (input) => {
+    const { workspaceId, text } = (input ?? {}) as { workspaceId?: string; text?: string };
+    const target = await answerTarget(workspaceId);
+    if (!target || typeof text !== "string" || !text.trim()) return { sent: false };
+    // One line: a reply never carries its own Enter or a second command.
+    const line = text.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+    const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: line, enter: true })) as { accepted?: boolean } | null;
+    return { sent: Boolean(result?.accepted) };
+  });
   orca.panels.handle("adapter.agent", async (input) => {
     const { workspaceId, agentId } = (input ?? {}) as { workspaceId?: string; agentId?: string };
     if (!agentId) return null;

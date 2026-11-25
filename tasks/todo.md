@@ -105,8 +105,8 @@ Dependencies: 04, 05, 07, 08.
 
 Files: `src/attention.ts`, `src/attention.test.ts`, `src/worker.ts`, `orca-plugin.json`.
 
-- [ ] Tests: the worker polls `progress.attention` for the focused workspace every 3 s (upstream `POLL_MS`) and sets the status item to `Progress · 2 questions · 1 stuck`, hidden when the run is closed and nothing is open; a newly opened question raises one `notifications.show` (setting `notifications.questions`, default on), not one per poll.
-- [ ] Improvement over upstream: an option's **Send** button, next to upstream's Copy, types `Q7 A` into the asking agent's terminal (`terminal.sendText`, found via `agents.list` by session id). It is hidden when no terminal matches. Behind `terminal:send`; skip this item if the user declines that capability.
+- [x] Tests: the worker polls `progress.attention` for the focused workspace every 3 s (upstream `POLL_MS`) and sets the status item to `Progress · 2 questions · 1 stuck`, hidden when the run is closed and nothing is open; a newly opened question raises one `notifications.show` (setting `notifications.questions`, default on), not one per poll.
+- [x] Improvement over upstream: an option's **Send** button, next to upstream's Copy, types `Q7 A` into the asking agent's terminal (`terminal.sendText`, found via `agents.list` by session id). It is hidden when no terminal matches. Behind `terminal:send`; skip this item if the user declines that capability.
 
 Dependencies: 09.
 

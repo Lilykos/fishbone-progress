@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { Pressable, Text, View } from "react-native";
+import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
@@ -226,7 +227,7 @@ function PanelHost({
   return (
     <View style={{ flex: 1, minHeight: "100%", backgroundColor: colors.surface0 }}>
       {workspaceId ? (
-        <>
+        <WorkspaceIdContext.Provider value={workspaceId}>
           <PillStrip pills={shownPills} workspaceId={workspaceId} surface={surface} popover={popover} />
           {panel ? (
             <panel.Component
@@ -239,7 +240,7 @@ function PanelHost({
               tab={{ state: tabState, setState: setTabState, setModified: () => {} }}
             />
           ) : null}
-        </>
+        </WorkspaceIdContext.Provider>
       ) : (
         <View style={{ padding: 16 }}>
           <Text style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>Open a workspace to see its progress.</Text>

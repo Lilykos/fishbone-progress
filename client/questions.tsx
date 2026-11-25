@@ -1,5 +1,6 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { copyText, Icon, Markdown, useToast } from "@getpaseo/plugin/client/ui";
+import { SendChoice } from "./send-answer";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
 import type { Question } from "../shared/dashboard";
@@ -372,6 +373,8 @@ export function QuestionDetail({
                 <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{m.copyChoice(question.id, option.letter)}</Text>
               </PressScale>
             ) : null}
+            {/* Orca: type the same reply into the agent's terminal. */}
+            {!question.answer ? <SendChoice question={question} letter={option.letter} colors={colors} button={button} /> : null}
           </View>
         );
       })}
