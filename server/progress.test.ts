@@ -2104,8 +2104,8 @@ test("after an update, links the user made follow the new copy without touching 
 
 test("Settings shows the skill as agents read it, without its frontmatter", async () => {
   const shipped = skillDocument(await readFile(join(skillSource(fileURLToPath(new URL("..", import.meta.url))), "SKILL.md"), "utf8"));
-  assert.match(shipped.description, /^Keep the Paseo Progress dashboard live/);
-  assert.match(shipped.markdown, /^# Paseo progress\n/);
+  assert.match(shipped.description, /^Keep the Orca Progress dashboard live/);
+  assert.match(shipped.markdown, /^# Orca progress\n/);
   assert.deepEqual(skillDocument('---\r\nname: x\r\ndescription: "Quoted: yes"\r\n---\r\n\nBody'), { markdown: "Body", description: "Quoted: yes" });
   assert.deepEqual(skillDocument("# No frontmatter"), { markdown: "# No frontmatter", description: "" });
 });
@@ -2507,4 +2507,34 @@ test("Paseo's own paseo-progress skill links are never touched, even when they l
   await installSkill(defaultSkillPaths(home), plugin);
   assert.equal(await readlink(paseoLink), paseoCopy);
   assert.equal(await readlink(join(home, ".claude", "skills", "orca-progress")), join(plugin, "skills", "orca-progress"));
+});
+
+test("the shipped skill teaches the orca-progress command only, with no Paseo tools or names left", async () => {
+  const text = await readFile(new URL("../skills/orca-progress/SKILL.md", import.meta.url), "utf8");
+  assert.match(text, /^name: orca-progress$/m);
+  assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);
+  assert.match(text, /orca-progress --help/);
+  assert.match(text, /orca-progress ticket update T03 --stage <stage>/, "the subagent prompt");
+});
+
+test("every command and flag the skill teaches is one orca-progress accepts", async () => {
+  const commands: [string[], string[]][] = [
+    [["show"], []],
+    [["start"], ["--item-label"]],
+    [["ticket", "add"], ["--estimate", "--waits-for", "--source"]],
+    [["ticket", "update"], ["--status", "--stage", "--estimate"]],
+    [["deliverable", "add"], ["--ticket"]],
+    [["activity", "add"], ["--ticket"]],
+    [["ticker", "set"], []],
+    [["stuck", "set"], []],
+    [["question", "ask"], ["--option", "--recommend", "--big", "--file"]],
+    [["question", "answer"], ["--words"]],
+    [["question", "update"], ["--background", "--recommend"]],
+    [["finish"], []],
+  ];
+  for (const [command, flags] of commands) {
+    const output: string[] = [];
+    assert.equal(await runCli([...command, "--help"], { cwd: process.cwd(), out: (line) => output.push(line) }), 0, command.join(" "));
+    for (const flag of flags) assert.match(output.join("\n"), new RegExp(`${flag}\\b`), `${command.join(" ")} ${flag}`);
+  }
 });

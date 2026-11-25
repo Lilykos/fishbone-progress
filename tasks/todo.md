@@ -132,9 +132,9 @@ Dependencies: 09.
 
 Files: `skills/orca-progress/SKILL.md`, `server/skill.ts`.
 
-- [ ] Start from upstream `skills/paseo-progress/SKILL.md` byte-for-byte, then change only: the name/description; the whole "Use the Progress tools…ToolSearch…" block → "run the `orca-progress` command from inside the worktree"; tool/flag mapping paragraph removed; "Paseo" → "Orca"; the preview rules from Task 11; the subagent prompt gets the command-only lines. Improvement: a line for Orca orchestration workers, which use the same command from their own worktree.
-- [ ] `skill.ts` links it into `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills` as `orca-progress`, keeping upstream's never-replace-your-file rule.
-- [ ] Verify: a fresh Claude Code agent in an Orca worktree, given only "work through these 3 tickets", keeps the dashboard live end to end (start → stages → a question → finish).
+- [x] Start from upstream `skills/paseo-progress/SKILL.md` byte-for-byte, then change only: the name/description; the whole "Use the Progress tools…ToolSearch…" block → "run the `orca-progress` command from inside the worktree"; tool/flag mapping paragraph removed; "Paseo" → "Orca"; the preview rules from Task 11; the subagent prompt gets the command-only lines. Improvement: a line for Orca orchestration workers, which use the same command from their own worktree.
+- [x] `skill.ts` links it into `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills` as `orca-progress`, keeping upstream's never-replace-your-file rule.
+- [x] Verify: a fresh Claude Code agent in an Orca worktree, given only "work through these 3 tickets", keeps the dashboard live end to end (start → stages → a question → finish).
 
 Dependencies: 05, 09.
 

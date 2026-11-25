@@ -25,7 +25,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `server/store.ts` | State root `~/.local/state/orca-progress/`; git config key `orca-progress.saveRuns` | Paseo and Orca keep separate logs and settings |
 | `server/launcher.ts` | The launcher names the plugin folder it was installed from (Orca's `current` copy for installs) instead of asking `paseo plugin ls` | Orca's CLI doesn't report plugin folders |
 | `server/skill.ts` | The plugin folder is its own (`current` for installs) instead of asking Paseo; skill renamed `orca-progress` | As above; the shared name let upstream's relinking repoint Paseo's own `paseo-progress` skill links |
-| `skills/paseo-progress/` → `skills/orca-progress/` | Renamed | As above |
+| `skills/paseo-progress/` → `skills/orca-progress/SKILL.md` | Renamed. Kept word for word except: name, description and title; the Progress-tools block (ToolSearch, MCP tool names, tool/flag mapping) replaced by one line on the command; the subagent prompt uses the command only; a line for Orca workers in other worktrees; "Paseo" → "Orca" | Orca agents have only the command; the shared name let upstream's relinking repoint Paseo's own skill links |
 | `server/paths.ts`, `shared/events.ts`, `shared/question-modes.ts`, `server/open.ts`, `shared/attachments.ts` | Comments only | Orca names |
 | `server/cli.ts` (`deliverable add` help) | HTML deliverables open in the Progress panel's sandboxed preview in Orca | Where they open now |
 | `server/tool.test.ts` | Command-name renames; the SDK test asserts tools are `unsupported` in Orca | `server/tool.ts` itself is unchanged: its own `"defineAgentTool" in sdk` check keeps the tools off |
