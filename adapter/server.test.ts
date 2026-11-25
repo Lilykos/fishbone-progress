@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { z } from "zod";
+import { defineRpc } from "@getpaseo/plugin";
+import { createServerContext, type OrcaServerApi } from "@getpaseo/plugin/server";
+import { getDashboard } from "../shared/rpc.ts";
+import { handleGetDashboard } from "../server/dashboard.ts";
+import { runCli } from "../server/cli.ts";
+import { questionSettings } from "../shared/settings.ts";
+import { stateRoot } from "../server/store.ts";
+
+type Row = { id: string; kind: "worktree" | "folder"; path: string; hostId: string | null };
+
+// A stand-in for the slice of Orca's worker API the adapter calls.
+function fakeOrca(workspaces: Row[], settings: Record<string, unknown> = {}) {
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const listeners: ((change: { key: string }) => void)[] = [];
+  const orca: OrcaServerApi = {
+    panels: { handle: (name, handler) => (handlers.set(name, handler), { dispose: () => handlers.delete(name) }) },
+    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces, truncated: false } : undefined) },
+    settings: {
+      get: async (key: string) => settings[key],
+      onDidChange: (listener) => (listeners.push(listener), { dispose: () => listeners.splice(listeners.indexOf(listener), 1) }),
+    },
+    log: () => {},
+  };
+  const request = (name: string, input: unknown) => {
+    const handler = handlers.get(name);
+    if (!handler) throw new Error(`no handler ${name}`);
+    return handler(input, { panel: "p" });
+  };
+  const change = (key: string, value: unknown) => {
+    settings[key] = value;
+    for (const listener of [...listeners]) listener({ key });
+  };
+  return { orca, request, change };
+}
+
+async function gitDir(t: test.TestContext) {
+  const home = await mkdtemp(join(tmpdir(), "orca-progress-home-"));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-wt-")));
+  await mkdir(join(root, ".git"));
+  const previous = process.env.HOME;
+  process.env.HOME = home;
+  t.after(() => (process.env.HOME = previous));
+  return { home, root };
+}
+
+test("progress.get reads the dashboard of the workspace the id names", async (t) => {
+  const { root } = await gitDir(t);
+  assert.equal(await runCli(["start", "Port to Orca"], { cwd: root, out: () => {} }), 0);
+  const { orca, request } = fakeOrca([{ id: "identity:wt2:local:a", kind: "worktree", path: root, hostId: "local" }]);
+  createServerContext(orca).handle(getDashboard, handleGetDashboard);
+  const result = (await request("progress.get", { workspaceId: "identity:wt2:local:a", workspaceDirectory: "/ignored" })) as {
+    configured: boolean;
+    root: string;
+    dashboard: { run: { title: string } | null };
+  };
+  assert.equal(result.configured, true);
+  assert.equal(result.dashboard.run?.title, "Port to Orca");
+  assert.equal(result.root, root, "the worker's directory wins over the panel's");
+});
+
+test("a workspace Orca doesn't list is refused, and nothing is read or made", async (t) => {
+  const { home } = await gitDir(t);
+  const { orca, request } = fakeOrca([]);
+  createServerContext(orca).handle(getDashboard, handleGetDashboard);
+  await assert.rejects(async () => request("progress.get", { workspaceId: "identity:nope", workspaceDirectory: "/etc" }), (error: Error & { code?: string }) => {
+    assert.equal(error.code, "unavailable");
+    assert.match(error.message, /isn't a workspace Orca knows/);
+    return true;
+  });
+  assert.equal(existsSync(stateRoot(home)) ? (await readdir(stateRoot(home))).length : 0, 0);
+});
+
+test("a workspace on another host is refused with a message saying so", async (t) => {
+  await gitDir(t);
+  const { orca, request } = fakeOrca([{ id: "identity:wt2:ssh:b", kind: "worktree", path: "/srv/repo", hostId: "ssh:box" }]);
+  createServerContext(orca).handle(getDashboard, handleGetDashboard);
+  await assert.rejects(async () => request("progress.get", { workspaceId: "identity:wt2:ssh:b", workspaceDirectory: "/srv/repo" }), /remote workspaces/);
+});
+
+test("input that breaks the contract is refused with the schema's message", async () => {
+  const { orca, request } = fakeOrca([]);
+  const echo = defineRpc({ name: "echo", input: z.object({ n: z.number() }), output: z.object({ n: z.number() }) });
+  createServerContext(orca).handle(echo, (input) => input);
+  await assert.rejects(async () => request("echo", { n: "x" }), (error: Error & { code?: string }) => {
+    assert.equal(error.code, "invalid_params");
+    assert.match(error.message, /n/);
+    return true;
+  });
+  assert.deepEqual(await request("echo", { n: 1 }), { n: 1 });
+});
+
+test("registered settings read Orca's values, with the schema's defaults for unset ones", async () => {
+  const { orca, change } = fakeOrca([]);
+  const settings = createServerContext(orca).registerSettings(questionSettings);
+  assert.deepEqual(await settings.read(), { status: "ready", revision: '{"mode":"work-around"}', values: { mode: "work-around" } });
+  change("questions.mode", "stop");
+  const state = await settings.read();
+  assert.equal(state.status === "ready" && state.values.mode, "stop");
+});
+
+test("a settings subscriber hears its own settings change, not other ones", async () => {
+  const { orca, change } = fakeOrca([]);
+  const heard: unknown[] = [];
+  const settings = createServerContext(orca).registerSettings(questionSettings);
+  const stop = settings.subscribe((state) => void heard.push(state));
+  change("display.language", "en");
+  change("questions.mode", "keep-building");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(heard, [{ status: "ready", revision: '{"mode":"keep-building"}', values: { mode: "keep-building" } }]);
+  await stop();
+  change("questions.mode", "stop");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(heard.length, 1);
+});
+
+test("an invalid stored value reads as invalid, so upstream falls back to its default", async () => {
+  const { orca } = fakeOrca([], { "questions.mode": "sometimes" });
+  const state = await createServerContext(orca).registerSettings(questionSettings).read();
+  assert.equal(state.status, "invalid");
+});

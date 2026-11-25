@@ -5,6 +5,7 @@
   "description": "Orca stand-in for the parts of Paseo's plugin SDK that Paseo Progress imports.",
   "type": "module",
   "exports": {
-    ".": "./plugin.ts"
+    ".": "./plugin.ts",
+    "./server": "./server.ts"
   }
 }

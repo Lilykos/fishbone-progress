@@ -41,9 +41,9 @@ Files: `adapter/server.ts`, `src/worker.ts` (`export default function activate(o
 
 Consumes: Task 03. Produces: `createServerContext(orca: OrcaWorkerApi): PluginServerContext` with `handle(contract, handler)` → `orca.panels.handle(contract.name, …)`, `registerSettings(def)` → `{ read(), subscribe(fn) }` over `orca.settings` keys `<def.id>.<field>`; `resolveWorkspace(orca, workspaceId): Promise<{ directory: string } | { unavailable: 'remote' | 'unknown' }>`.
 
-- [ ] Tests (`mountWorker` from `orca/testing`): `progress.get` for a known local workspace returns upstream's `DashboardResult` for a fixture log; an unknown id → `configured: false` and no folder created (Review Focus 1); a `hostId: 'ssh:…'` workspace → `unavailable: 'remote'` (Review Focus 3); a handler throwing zod errors surfaces as a request error with its message.
-- [ ] Implement. The adapter overrides the panel-supplied `workspaceDirectory` with `resolveWorkspace` before calling upstream handlers (D6). Upstream handler files stay unchanged.
-- [ ] Verify: `orca plugin dev request . progress.get --data '{"workspaceId":"<real id>","workspaceDirectory":"x"}'` prints the dashboard for this repo.
+- [x] Tests (`mountWorker` from `orca/testing`): `progress.get` for a known local workspace returns upstream's `DashboardResult` for a fixture log; an unknown id → `configured: false` and no folder created (Review Focus 1); a `hostId: 'ssh:…'` workspace → `unavailable: 'remote'` (Review Focus 3); a handler throwing zod errors surfaces as a request error with its message.
+- [x] Implement. The adapter overrides the panel-supplied `workspaceDirectory` with `resolveWorkspace` before calling upstream handlers (D6). Upstream handler files stay unchanged.
+- [x] Verify: `orca plugin dev request . progress.get --data '{"workspaceId":"<real id>","workspaceDirectory":"x"}'` prints the dashboard for this repo.
 
 Dependencies: 03.
 

@@ -31,3 +31,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 
 | File | What |
 |---|---|
+| `orca-plugin.json` | Orca manifest: worker, settings (`questions.mode`, `display.language`), capabilities |
+| `adapter/` | A local package named `@getpaseo/plugin`: Orca stand-ins for the SDK members upstream imports. Written for Orca, not copied from Paseo's SDK |
+| `src/worker.ts` | Orca worker entry: runs upstream `index.server.ts` through `adapter/server.ts` |
+| `scripts/build.mjs` | Builds `dist/` (committed, since Orca installs from Git without a build) |
