@@ -142,7 +142,7 @@ Dependencies: 05, 09.
 
 Files: `README.md`, `OVERVIEW.md`, `server/whats-new.ts` + `shared/whats-new.ts` (reset to an Orca 1.0 entry), `orca-plugin.json` (`icon`, `cover`, `screenshots`), `docs/images/`.
 
-- [ ] README: credit first, then install, how it works, capabilities and why each is needed, what's left out (agent tools, chat rows) and why.
+- [x] README: credit first, then install, how it works, capabilities and why each is needed, what's left out (agent tools, chat rows) and why.
 - [ ] Screenshots via `orca plugin shot` matching upstream's 7 images where a counterpart exists.
 
 Dependencies: 09–13.

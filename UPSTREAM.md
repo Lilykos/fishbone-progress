@@ -32,6 +32,9 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `client/launcher.tsx`, `client/panel.tsx` | `paseo-progress` → `orca-progress` in the empty state's example and the skill banner's folder names | Orca names |
 | `client/locales/en.ts`, `client/locales/zh-CN.ts` | Setup and language copy: `paseo-progress` → `orca-progress`, Paseo → Orca (the Paseo-tools strings, which Orca never shows, are unchanged) | Orca names |
 | `client/questions.tsx` | One line: a **Send** button (`client/send-answer.tsx`) beside each option's Copy button | Orca can type the reply into the agent's terminal |
+| `README.md`, `OVERVIEW.md` | Rewritten for Orca, keeping upstream's description of the dashboard; the changelog starts at the port's 1.0.0 | What's New reads the changelog |
+| `package.json` | Name `orca-progress`, version 1.0.0, Orca scripts and dev dependencies | The port's own package |
+| `server/whats-new.test.ts` | Its two release-history tests read upstream's README, kept verbatim as `test-support/upstream-README.md` | The port's README has its own changelog |
 | `client/lifecycle.test.ts` | New test for the skill banner's folder names | Follows the change above |
 | `server/progress.test.ts` | The same renames; the env, launcher and skill tests rewritten for Orca's lookups; new tests for the session-id fallback, `ORCA_PROGRESS_AGENT_CWD`, `current`, and leaving Paseo's skill links alone | Follows the changes above |
 
@@ -39,6 +42,9 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 
 | File | Why |
 |---|---|
+| `paseo-plugin.json` | Paseo's manifest; `orca-plugin.json` replaces it |
+| `images/` | Screenshots of Paseo's UI |
+| `scripts/windows-check.mjs` | Checks how the launcher finds Paseo's `.cmd` on Windows; the Orca launcher names its folder instead |
 | `server/tool.test.ts`: "the skill loads every tool in one search" | Tests the skill's ToolSearch block for Paseo's agent tools, which Orca can't provide (the Orca skill drops that block) |
 
 ## Added for Orca

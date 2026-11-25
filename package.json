@@ -1,51 +1,25 @@
 {
-  "name": "@stevecastaneda/paseo-progress",
-  "version": "1.14.7",
-  "description": "A live progress dashboard per worktree for Paseo, drawn from a file agents write with the Progress tools or the paseo-progress command.",
+  "name": "orca-progress",
+  "version": "1.0.0",
+  "description": "A live progress dashboard per worktree for Orca: a port of Paseo Progress by Steve Castaneda.",
   "keywords": [
+    "orca",
+    "orca-plugin",
     "coding-agents",
     "dashboard",
-    "paseo",
-    "paseo-plugin",
     "progress"
   ],
-  "homepage": "https://github.com/stevecastaneda/paseo-plugins/tree/main/progress#readme",
+  "homepage": "https://github.com/Lilykos/orca-progress#readme",
   "license": "MIT",
-  "author": "Steve Castaneda",
+  "author": "Steve Castaneda (Paseo Progress); Lilykos (Orca port)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/stevecastaneda/paseo-plugins.git",
-    "directory": "progress"
+    "url": "git+https://github.com/Lilykos/orca-progress.git"
   },
-  "files": [
-    "paseo-plugin.json",
-    "OVERVIEW.md",
-    "dist/",
-    "index.client.tsx",
-    "index.server.ts",
-    "client/",
-    "server/",
-    "shared/",
-    "skills/",
-    "images/",
-    "icon.png",
-    "tsconfig.json",
-    "!**/*.test.ts"
-  ],
   "type": "module",
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --import ./test-support/register-tsx.mjs --test --test-force-exit \"*/*.test.ts\"",
-    "dev": "node ../scripts/dev.mjs",
-    "check:install": "node ../scripts/check-install.mjs",
-    "check:windows": "node scripts/windows-check.mjs",
-    "build:cli": "rm -rf dist && esbuild server/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/cli.js --log-level=warning",
-    "prepack": "npm run build:cli",
-    "postpack": "rm -rf dist",
-    "security-review": "node ../scripts/security-review.mjs",
     "build": "node scripts/build.mjs",
     "pretest": "node scripts/build.mjs"
   },
@@ -71,5 +45,6 @@
   },
   "engines": {
     "node": "^22.18.0 || >=23.6.0"
-  }
+  },
+  "private": true
 }

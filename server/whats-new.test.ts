@@ -61,6 +61,12 @@ async function seenFile(home: string): Promise<unknown> {
   return JSON.parse(await readFile(whatsNewPath(home), "utf8"));
 }
 
+// Upstream's README at the vendored commit: its changelog is the release
+// history these tests replay. The port's own README starts at 1.0.0.
+async function upstreamReadme(): Promise<{ readme: string }> {
+  return { readme: await readFile(fileURLToPath(new URL("../test-support/upstream-README.md", import.meta.url)), "utf8") };
+}
+
 async function ownReadme(): Promise<{ readme: string; version: string }> {
   const directory = fileURLToPath(new URL("..", import.meta.url));
   const readme = await readFile(join(directory, "README.md"), "utf8");
@@ -83,7 +89,7 @@ test("the current version has a changelog entry ready for What's new", async () 
 });
 
 test("the 1.4.0 entry leads with the question modes", async () => {
-  const { readme } = await ownReadme();
+  const { readme } = await upstreamReadme();
   const notes = changelogNotes(readme, "1.4.0");
   assert.ok(notes && notes.length >= 4);
   assert.equal(headline(notes[0]), "Choose what agents do while a question waits.");
@@ -172,7 +178,7 @@ test("skipping updates shows every version missed, newest first", async (t) => {
 
 test("going from 1.4.0 to 1.5.1 shows 1.5.1 and 1.5.0", async (t) => {
   const home = await fakeHome(t);
-  const { readme } = await ownReadme();
+  const { readme } = await upstreamReadme();
   await markWhatsNewSeen("1.4.0", home);
   const shown = await whatsNew({ version: "1.5.1", readme }, home);
   assert.deepEqual(
