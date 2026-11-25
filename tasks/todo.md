@@ -6,7 +6,7 @@ Scope, decisions (D1–D8), constraints and Review Focus: [plan.md](plan.md). Ch
 
 Files: `LICENSE`, `UPSTREAM.md`, `README.md` (credit stub), `.gitignore`, `package.json`, upstream `client/ server/ shared/ skills/ images/ icon.* index.client.tsx index.server.ts OVERVIEW.md tsconfig.json` + all `*.test.ts`, `test-support/client-harness.mjs` (+ `.d.mts`).
 
-- [ ] Rename branch `master` → `main`; create private GitHub repo `Lilykos/orca-progress`; push.
+- [x] Rename branch `master` → `main`; create private GitHub repo `Lilykos/orca-progress`; push.
 - [ ] Copy upstream files byte-for-byte; commit alone as `vendor: paseo-progress 1.14.7 verbatim (5929e52)`. Record this commit hash in `UPSTREAM.md`.
 - [ ] `npm install` with upstream's devDependencies (`@getpaseo/plugin@0.14.0` etc.) and fix only import paths for `test-support/`. Verify: `npm test` passes all 16 upstream test files. This is the baseline every later task must keep green.
 
