@@ -49,7 +49,7 @@
   },
   "devDependencies": {
     "@getpaseo/client": "0.14.0",
-    "@getpaseo/plugin": "0.14.0",
+    "@getpaseo/plugin": "file:adapter",
     "@tanstack/react-query": "^5.90.11",
     "@types/node": "^20.9.0",
     "@types/react": "~19.2.0",

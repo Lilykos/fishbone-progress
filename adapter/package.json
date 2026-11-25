@@ -1,0 +1,10 @@
+{
+  "name": "@getpaseo/plugin",
+  "version": "0.14.0-orca",
+  "private": true,
+  "description": "Orca stand-in for the parts of Paseo's plugin SDK that Paseo Progress imports.",
+  "type": "module",
+  "exports": {
+    ".": "./plugin.ts"
+  }
+}

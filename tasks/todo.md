@@ -30,8 +30,8 @@ Files: `adapter/plugin.ts`, `adapter/plugin.test.ts`.
 
 Produces: `defineRpc({ name, input, output })` returning `{ name, input, output }`; `callPluginRpc(contract, invoke, input)` (parses input, invokes `name`, parses output); types `RpcOutput<C>`, `PluginRpcContract`; `defineSettings({ id, scope, version, schema })` returning the definition unchanged.
 
-- [ ] Tests: `callPluginRpc` rejects invalid input before invoking; returns parsed output; `defineSettings` keeps `schema` defaults (`questions` → `{ mode: DEFAULT_QUESTION_MODE }`).
-- [ ] Implement; alias `@getpaseo/plugin` → `adapter/plugin.ts` in `scripts/build.mjs` and `tsconfig.json` `paths`. `npm test` stays green.
+- [x] Tests: `callPluginRpc` rejects invalid input before invoking; returns parsed output; `defineSettings` keeps `schema` defaults (`questions` → `{ mode: DEFAULT_QUESTION_MODE }`).
+- [x] Implement; alias `@getpaseo/plugin` → `adapter/plugin.ts` in `scripts/build.mjs` and `tsconfig.json` `paths`. `npm test` stays green.
 
 Dependencies: 01.
 
