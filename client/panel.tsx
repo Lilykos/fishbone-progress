@@ -16,6 +16,7 @@ import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-or
 import { Drawer, IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
+import { RunIdentity } from "./run-identity";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
@@ -339,6 +340,9 @@ function DashboardView({
   // or a return to this workspace shows them again; a new run starts over, since
   // its tickets are a different set and reuse the same ids.
   const view = useTicketView(workspaceId, dashboard.run?.startedAt ?? null);
+  // #55: the focused workspace's own name and branch, stated under the run
+  // title. The Needs you view names every other workspace, never this one.
+  const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name, branch: workspace.branch ?? null }));
   return (
     <StaggerRoot>
       {/* Polling may change the elapsed time, but only a change of state is
@@ -354,6 +358,8 @@ function DashboardView({
             <CopyRecapButton colors={colors} dashboard={dashboard} workspace={workspaceDirectory} />
             <SettingsButton colors={colors} onPress={openSettings} />
           </View>
+          {/* #55: where this run is worked and when it started, once. */}
+          <RunIdentity colors={colors} workspace={place} startedAt={dashboard.run?.startedAt ?? null} />
           {dashboard.run?.subtitle ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{dashboard.run.subtitle}</Text> : null}
           {headline.length ? <RunHeadline colors={colors} parts={headline} separator={m.listSeparator} /> : null}
           {dashboard.run?.finished || dashboard.ticker ? (
@@ -1087,14 +1093,14 @@ export function TicketRow({
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.waitsFor(shortTitle(ticket.waitingFor.title))}</Text>
         ) : null}
       </View>
-      {/* Fixed slots so the Package icon and estimates line up down the list, whether or not a row has deliverables; they're listed in its dialog. The estimate slot fits "45m" up to "9h 45m"; longer ones grow rather than clip. */}
+      {/* Fixed slots so the Package icon and estimates line up down the list, whether or not a row has deliverables; they're listed in its dialog. The estimate slot fits "45m" up to "9h 45m"; longer ones grow rather than clip. #55: a working or done row's one meta line already carries the estimate ("30m of est 1h", "took 1h, estimated 1h"), so only a row without one draws it here; the width stays. */}
       <View accessibilityLabel={deliverables ? m.hasDeliverables(deliverables) : undefined} style={{ width: 12, height: 18, justifyContent: "center" }}>
         {deliverables ? <Icon name="Package" size={12} color={colors.foregroundMuted} /> : null}
       </View>
       <Text
         style={{ minWidth: 44, flexShrink: 0, textAlign: "right", color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}
       >
-        {ticket.estimateMin > 0 ? formatClientMinutes(ticket.estimateMin) : ""}
+        {!working && ticket.status !== "done" && ticket.estimateMin > 0 ? formatClientMinutes(ticket.estimateMin) : ""}
       </Text>
       {narrow ? null : (
         <View style={{ paddingTop: 2 }}>

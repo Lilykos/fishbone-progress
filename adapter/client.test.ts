@@ -115,6 +115,7 @@ test("a workspace row becomes upstream's snapshot: its directory, and running wh
     projectKind: "git",
     kind: "worktree",
     name: "feat",
+    branch: "feat",
     title: null,
     status: "running",
   });

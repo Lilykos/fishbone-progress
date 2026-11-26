@@ -573,3 +573,20 @@ test("the status column is centered against one-, two- and three-line rows", () 
     assert.equal(estimate?.props.style.textAlign, "right", "the estimate stays right-aligned");
   }
 });
+
+// #55: a working or done row's meta line already carries the estimate ("30m of
+// est 1h", "took 1h, estimated 1h"), so the right-hand slot draws it only when
+// no meta line does. The slot keeps its width, so the column still lines up.
+test("the estimate slot is drawn only when the row's one meta line has no estimate to carry (#55)", () => {
+  const h = harness();
+  const slot = (tree: unknown) => findAll(tree, (props) => props.style?.minWidth === 44)[0];
+  const working = render(h, ticket({ owner: undefined }));
+  assert.match(working.text, /30m of est 1h/, "the working row's meta line carries the estimate");
+  assert.equal(text(slot(working.tree)?.props.children), "", "and the slot does not repeat it");
+  const done = render(h, ticket({ status: "done", workingSince: undefined, lastUpdateAt: undefined }));
+  assert.match(done.text, /took 0m, estimated 1h/, "the done row says what it took against the estimate");
+  assert.equal(text(slot(done.tree)?.props.children), "", "and the slot does not repeat it either");
+  const waiting = render(h, ticket({ status: "not_started", workingSince: undefined, lastUpdateAt: undefined }));
+  assert.equal(text(slot(waiting.tree)?.props.children), "1h", "a row with no meta line still shows its estimate");
+  assert.equal(slot(waiting.tree)?.props.style.minWidth, 44, "the slot keeps its width, so the list still lines up");
+});

@@ -22617,6 +22617,8 @@ function workspaceSnapshot(row) {
     projectKind: row.kind === "worktree" ? "git" : "directory",
     kind: row.kind === "worktree" ? "worktree" : "directory",
     name: row.name,
+    // #55: the panel names the focused workspace's branch in its run header.
+    branch: row.branch,
     title: null,
     status: state === "working" ? "running" : state === "permission" ? "needs_input" : "done"
   };
@@ -24576,7 +24578,10 @@ var messages = {
   readFailedCount: (count) => `${count} read failed`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "Needs you",
-  needsYouChecking: "Checking every local workspace\u2026",
+  // #55: what the stacked section covers. It lists the *other* local
+  // workspaces; the focused one's own questions are shown in its dashboard.
+  needsYouScope: "Other local workspaces on this computer",
+  needsYouChecking: "Checking your other local workspaces\u2026",
   needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
   needsYouReadError: "Couldn't read this workspace's progress.",
   needsYouTruncated: "Some workspaces weren't checked",
@@ -24586,7 +24591,6 @@ var messages = {
   workContinuing: "work continuing",
   workStopped: "work stopped",
   waitingCount: (count) => `${count} waiting`,
-  questionsWaiting: (count) => `${count} ${count === 1 ? "question" : "questions"} waiting for you`,
   headlineDone: (done, total, label) => `${done} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} done`,
   copiedChoice: (id, letter) => `Copied "${id} ${letter}". Paste it to your agent.`,
   copiedQuestion: (id) => `Copied ${id} for your reply`,

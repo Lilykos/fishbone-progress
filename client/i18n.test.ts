@@ -133,7 +133,7 @@ function ticket(status: Ticket["status"]): Ticket {
   };
 }
 
-test("headlines derive from structured counts while preserving server copy and custom item labels", () => {
+test("headlines derive from structured counts while preserving server copy and custom item labels, without repeating the questions count", () => {
   const h = clientHarness(directory);
   const { clientHeadline } = h.load("client/i18n.ts");
   const { EMPTY_DASHBOARD } = h.load("shared/dashboard.ts");
@@ -148,9 +148,10 @@ test("headlines derive from structured counts while preserving server copy and c
     },
     stuck: [{ kind: "manual", key: "manual:S1", id: "S1", title: "Authored blocker", reason: "Authored reason", since: "2026-10-21T00:00:00Z" }],
   };
+  // #55: the open-question count lives on the questions section, not here, so
+  // the same number is not stated twice inside the panel.
   assert.deepEqual(plain(clientHeadline(dashboard)), [
     { text: "1 of 2 api tasks done", tone: "normal" },
-    { text: "1 question waiting for you", tone: "normal" },
     { text: "1 stuck", tone: "danger" },
   ]);
   assert.equal(dashboard.headline[0].text, "Server copy");

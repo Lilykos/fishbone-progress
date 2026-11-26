@@ -12,6 +12,7 @@ import { StackedDialog } from "./dialog-stack";
 import { raised } from "./surfaces";
 import { When } from "./when";
 import { useProgressLanguage } from "./language";
+import { useNarrow } from "./narrow";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -324,6 +325,9 @@ export function QuestionDetail({
   onSurface1?: boolean;
 }) {
   const { messages: m } = useProgressLanguage();
+  // #55: at a narrow width the option label needs the room the Copy words took.
+  // The press stays, with its name for a screen reader and its icon.
+  const narrow = useNarrow();
   const button = onSurface1 ? { rest: colors.surface2, pressed: colors.surface1 } : { rest: colors.surface1, pressed: colors.surface2 };
   // What the user is about to record (#47): an option, or their own words.
   const [selected, setSelected] = useState<string | null>(null);
@@ -386,8 +390,8 @@ export function QuestionDetail({
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 4,
-                  paddingLeft: 6,
-                  paddingRight: 8,
+                  paddingLeft: narrow ? 4 : 6,
+                  paddingRight: narrow ? 6 : 8,
                   paddingVertical: 3,
                   borderRadius: 4,
                   ...raised(colors),
@@ -395,7 +399,7 @@ export function QuestionDetail({
                 })}
               >
                 <Icon name="Copy" size={12} color={colors.foreground} />
-                <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{m.copyChoice(question.id, option.letter)}</Text>
+                {narrow ? null : <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{m.copyChoice(question.id, option.letter)}</Text>}
               </PressScale>
             ) : null}
           </View>
