@@ -1,7 +1,17 @@
-import type { Dashboard } from "./dashboard.ts";
-import { headlineText, shortTitle } from "./dashboard.ts";
+import type { Dashboard, Deliverable, Question, Ticket } from "./dashboard.ts";
+import { headlineText, isSettled, shortTitle } from "./dashboard.ts";
 import { formatAgo, formatClock, formatMinutes, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
+
+// A handoff recap is small on purpose: the next agent reads it as one prompt,
+// so each section names how much it left out instead of repeating a long log.
+const RECAP_MAX_TICKETS = 8;
+const RECAP_MAX_QUESTIONS = 3;
+const RECAP_MAX_ANSWERS = 3;
+const RECAP_MAX_BLOCKERS = 4;
+const RECAP_MAX_DELIVERABLES = 5;
+const RECAP_MAX_REPORTING = 3;
+const RECAP_NOTE_CHARS = 100;
 
 const STATUS: Record<string, string> = { not_started: "Not started", working: "Working", blocked: "Blocked", done: "Done", skipped: "Skipped" };
 const QUESTION_STATE: Record<QuestionState, string> = {
@@ -17,6 +27,197 @@ function pasteable(choice: string): string {
   if (/^[A-Z]$/.test(choice)) return choice;
   const escaped = choice.replace(/[\\"$`]/g, (character) => `\\${character}`).replace(/\s*\r?\n\s*/g, " ");
   return `"${escaped}"`;
+}
+
+// Where a recorded deliverable's file is now, as the worker checked it for an
+// archived run (#50). Structurally `RunFileState`, kept local so this file
+// needs nothing from the RPC layer.
+export interface RecapFileState {
+  id: string;
+  state: "present" | "missing" | "outside" | "url";
+}
+
+export interface RecapOptions {
+  dashboard: Dashboard;
+  nowMs: number;
+  // The workspace the run was recorded in, as the user sees it.
+  workspace: string;
+  // True for a run opened from run history: it is read-only and no longer updated.
+  historical?: boolean;
+  // What the run browser found at each deliverable's path, when it checked.
+  files?: readonly RecapFileState[];
+  // The command that prints this recap, so its hints can be pasted as they are.
+  command?: string;
+}
+
+function clipped(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+// The option a letter or the user's own words name, when it is one of the options.
+function choiceLabel(question: Question, choice: string): string {
+  const option = question.options.find((entry) => entry.letter === choice);
+  return option ? `${choice} (${option.label})` : choice;
+}
+
+// Lowercase, because a recap line reads as a sentence ("T01 done").
+const RECAP_STATUS: Record<string, string> = { not_started: "not started", working: "working", blocked: "blocked", done: "done", skipped: "skipped" };
+
+function ticketStatusLine(ticket: Ticket): string {
+  if (ticket.waitingFor) return `waiting for ${ticket.waitingFor.id}`;
+  if (ticket.status === "working" && ticket.stage) return `working, ${ticket.stage} stage`;
+  return RECAP_STATUS[ticket.status] ?? ticket.status;
+}
+
+function ticketRecapLine(ticket: Ticket): string {
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (estimate ${formatMinutes(ticket.estimateMin)})`, ticket.title];
+  if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
+  if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
+  return parts.join(" — ");
+}
+
+function deliverableStateLine(state: string): string {
+  if (state === "missing") return "no file at that path any more";
+  if (state === "outside") return "that path now leads outside the workspace";
+  return "";
+}
+
+function deliverableRecapLine(deliverable: Deliverable, files: readonly RecapFileState[]): string {
+  const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
+  const parts = [`- ${deliverable.id} ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`];
+  const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
+  if (state) parts.push(state);
+  return parts.join(" — ");
+}
+
+function moreLine(shown: number, total: number, noun: string): string | null {
+  return total > shown ? `(+${total - shown} more ${noun} not shown; open the dashboard for the rest.)` : null;
+}
+
+// The handoff recap (#52): what another agent needs to continue this run, in
+// plain Markdown, built only from the same derived dashboard the panel and
+// `show` use. No file contents, no environment, no model call, no side effects.
+export function recapText(options: RecapOptions): string {
+  const { dashboard, nowMs, workspace, historical = false, files = [] } = options;
+  const command = options.command ?? "orca-progress";
+  const lines: string[] = [];
+  const run = dashboard.run;
+  if (!run) {
+    lines.push("# Handoff recap", `Workspace: ${workspace}`, "", `No run recorded in this workspace yet. Start one with: ${command} start "<title>"`);
+    return lines.join("\n");
+  }
+  const label = run.itemLabel;
+  const settled = dashboard.tickets.filter((ticket) => ticket.status === "done" || ticket.status === "skipped").length;
+  lines.push(`# Handoff recap: ${run.title}`, `Workspace: ${workspace}`, `Run: ${run.title} (${label}s)${run.subtitle ? ` — ${run.subtitle}` : ""} — started ${formatClock(run.startedAt)} (${formatAgo(run.startedAt, nowMs)})`);
+  if (run.finished) {
+    lines.push(`Status: finished ${formatClock(run.finished.at)} — ${run.finished.outcome}`);
+  } else {
+    const working = dashboard.tickets.some((ticket) => ticket.status === "working");
+    const progress = dashboard.progress.totalMin ? `, ${dashboard.progress.percent}% of estimated work` : "";
+    lines.push(`Status: ${working ? "Working" : "Open"}, ${settled} of ${dashboard.tickets.length} ${label.toLowerCase()}${dashboard.tickets.length === 1 ? "" : "s"} done or skipped${progress}`);
+  }
+  if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
+  lines.push("", `Everything below comes from the progress log only: no file contents, no environment, no AI. Minutes are estimates, not measurements.`, `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`);
+  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
+  if (dashboard.reporting.length) {
+    const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (estimate ${formatMinutes(gap.estimateMin)}, last update ${formatAgo(gap.since, nowMs)})`);
+    lines.push(`No recent Progress update: ${gaps.join("; ")}`);
+  }
+
+  if (dashboard.tickets.length) {
+    lines.push("", `${label}s (${dashboard.tickets.length})`);
+    if (dashboard.tickets.length <= RECAP_MAX_TICKETS) {
+      lines.push(...dashboard.tickets.map(ticketRecapLine));
+    } else {
+      // A long run: the work still ahead is what a handoff needs, so the
+      // settled tickets become one line of ids instead of eating the budget.
+      const remaining = dashboard.tickets.filter((ticket) => !isSettled(ticket));
+      const finished = dashboard.tickets.filter(isSettled);
+      if (remaining.length) {
+        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map(ticketRecapLine));
+        const more = moreLine(RECAP_MAX_TICKETS, remaining.length, `${label.toLowerCase()}s`);
+        if (more) lines.push(more);
+      } else {
+        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map(ticketRecapLine));
+      }
+      if (finished.length) {
+        const ids = finished.slice(0, 8).map((ticket) => ticket.id);
+        lines.push(`Done or skipped (${finished.length}): ${ids.join(", ")}${finished.length > ids.length ? ` and ${finished.length - ids.length} more` : ""}.`);
+      }
+    }
+  }
+
+  if (dashboard.questions.open.length) {
+    lines.push("", `Open questions (${dashboard.questions.open.length})`);
+    for (const question of dashboard.questions.open.slice(0, RECAP_MAX_QUESTIONS)) {
+      const ticket = question.ticketId ? ` [${question.ticketId}]` : "";
+      const recommended = question.options.find((option) => option.letter === question.recommended);
+      const big = question.big ? `. Big: ${question.big}` : "";
+      lines.push(`- ${question.id} (${question.title})${ticket}: ${question.question} You recommend ${question.recommended}${recommended ? ` (${recommended.label})` : ""}, ${QUESTION_STATE[question.state]}${big}`);
+      for (const option of question.options) lines.push(`  ${option.letter}) ${option.label}${option.consequence ? `: ${option.consequence}` : ""}`);
+    }
+    const more = moreLine(RECAP_MAX_QUESTIONS, dashboard.questions.open.length, "open questions");
+    if (more) lines.push(more);
+  }
+
+  if (dashboard.questions.answered.length) {
+    lines.push("", `Answers recorded (${dashboard.questions.answered.length})`);
+    for (const question of dashboard.questions.answered.slice(0, RECAP_MAX_ANSWERS)) {
+      const answer = question.answer!;
+      const parts = [`- ${question.id} (${question.title}): ${choiceLabel(question, answer.choice)}`];
+      if (answer.words) parts.push(`words: "${clipped(answer.words, RECAP_NOTE_CHARS)}"`);
+      if (answer.changedCourse) parts.push("changed course");
+      if (answer.source === "panel" && !answer.acknowledgedAt) parts.push("recorded in the panel, not yet confirmed by the agent");
+      lines.push(parts.join(" — "));
+    }
+    const more = moreLine(RECAP_MAX_ANSWERS, dashboard.questions.answered.length, "answers");
+    if (more) lines.push(more);
+  }
+
+  if (dashboard.stuck.length) {
+    lines.push("", `Blockers (${dashboard.stuck.length})`);
+    for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
+      if (item.kind === "blocked") lines.push(`- ${item.ticketId} ${item.title} — blocked${item.note ? `: ${item.note}` : ""} (since ${formatClock(item.since)})`);
+      else lines.push(`- ${item.id} ${item.reason}${item.ticketId ? ` (${item.ticketId})` : ""} (since ${formatClock(item.since)})`);
+    }
+    const more = moreLine(RECAP_MAX_BLOCKERS, dashboard.stuck.length, "blockers");
+    if (more) lines.push(more);
+  }
+
+  if (dashboard.deliverables.length) {
+    lines.push("", `Deliverables (${dashboard.deliverables.length})`);
+    for (const deliverable of dashboard.deliverables.slice(0, RECAP_MAX_DELIVERABLES)) lines.push(deliverableRecapLine(deliverable, files));
+    const more = moreLine(RECAP_MAX_DELIVERABLES, dashboard.deliverables.length, "deliverables");
+    if (more) lines.push(more);
+  }
+
+  lines.push("", "What to do next");
+  const next: string[] = [];
+  if (run.finished) {
+    next.push(`- The run is finished. Start new work with: ${command} start "<title>".`);
+  } else {
+    if (dashboard.questions.open.length) next.push(`- Ask the owner to answer ${dashboard.questions.open.map((question) => question.id).join(", ")}: the questions and their options are above.`);
+    const blocked = dashboard.stuck.flatMap((item) => (item.kind === "blocked" ? [item.ticketId] : []));
+    if (blocked.length) next.push(`- Unblock ${[...new Set(blocked)].join(", ")}.`);
+    for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
+      if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
+    }
+    const working = dashboard.tickets.filter((ticket) => ticket.status === "working");
+    if (working.length) {
+      const named = working.slice(0, 3).map((ticket) => (ticket.stage ? `${ticket.id} (${ticket.stage} stage)` : ticket.id));
+      next.push(`- Continue ${named.join(", ")}${working.length > 3 ? ` and ${working.length - 3} more` : ""}.`);
+    }
+    const unstarted = dashboard.tickets.filter((ticket) => ticket.status === "not_started" && !ticket.waitingFor);
+    if (unstarted.length) next.push(`- Start ${unstarted.slice(0, 3).map((ticket) => ticket.id).join(", ")}${unstarted.length > 3 ? ` and ${unstarted.length - 3} more` : ""}.`);
+    const held = dashboard.tickets.filter((ticket) => ticket.waitingFor);
+    if (held.length) next.push(`- ${held.map((ticket) => ticket.id).join(", ")} start${held.length === 1 ? "s" : ""} after ${[...new Set(held.flatMap((ticket) => (ticket.waitingFor ? [ticket.waitingFor.id] : [])))].join(", ")}."`.replace(/^"/, ""));
+    if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ${label === "Ticket" ? "ticket" : "ticket"} add "<title>" --estimate <minutes>.`);
+    if (dashboard.tickets.length && settled === dashboard.tickets.length) next.push(`- Every ${label.toLowerCase()} is done or skipped: close the run with ${command} finish "<outcome>".`);
+    next.push(`- Record updates as you work with ${command} ticket update <id> --status working --stage <stage>; this recap is a snapshot of the log.`);
+  }
+  lines.push(...next);
+  return lines.join("\n");
 }
 
 // The dashboard as plain text, so an agent can check what the user sees.

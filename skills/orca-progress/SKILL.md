@@ -66,3 +66,5 @@ The user can also answer in the Progress panel. That records the answer before t
 The job is over when every ticket is done or skipped and every question is answered. While questions wait on the user, leave the run open and tell the user in chat which ones. Then `finish` with a one-line outcome, and settle whatever it lists if it refuses.
 
 Done when `show` says Finished with the right outcome.
+
+To hand the work to another agent, copy the recap the panel's **Copy recap** button copies: `orca-progress recap` prints it, and `orca-progress recap --run "<title>"` prints an earlier run's.

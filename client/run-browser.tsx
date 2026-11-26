@@ -15,6 +15,7 @@ import { errorText } from "./errors";
 import { formatClientClock, formatClientMinutes } from "./i18n";
 import { ProgressLanguageProvider, useProgressLanguage } from "./language";
 import { PressScale } from "./motion";
+import { CopyRecapButton } from "./recap";
 import { PressableRow } from "./row";
 import { SectionTitle } from "./section-title";
 import { ShowMoreRow, usePaged } from "./show-more";
@@ -127,7 +128,16 @@ export function RunBrowser({
               onChoose={setChosen}
             />
           ) : (
-            <RunDetail colors={colors} result={detail.data ?? null} isPending={detail.isPending} error={detail.error} onBack={() => setChosen(null)} />
+            <RunDetail
+              colors={colors}
+              directory={directory}
+              // #52: the recap says "archived" only for a run that is not the live one.
+              historical={detail.data ? detail.data.run.startedAt !== currentStartedAt : true}
+              result={detail.data ?? null}
+              isPending={detail.isPending}
+              error={detail.error}
+              onBack={() => setChosen(null)}
+            />
           )}
         </ProgressLanguageProvider>
       </Modal.Content>
@@ -205,12 +215,18 @@ export function RunList({
 // a deliverable whose file is gone says so instead of offering to open it.
 export function RunDetail({
   colors,
+  directory,
+  historical,
   result,
   isPending,
   error,
   onBack,
 }: {
   colors: Colors;
+  // The workspace the run was recorded in, named in the copied recap (#52).
+  directory: string;
+  // True when the run is not the live one, so its recap says it is archived.
+  historical: boolean;
   result: RunResult | null;
   isPending: boolean;
   error: unknown;
@@ -266,6 +282,10 @@ export function RunDetail({
               {m.runTickets(run.unfinished, run.tickets, run.itemLabel)}
             </Text>
             <Text style={muted(colors)}>{m.runReadOnlyNote}</Text>
+            {/* #52: the recap of this archived run, copied for another agent. */}
+            <View style={{ flexDirection: "row", paddingTop: 2 }}>
+              <CopyRecapButton colors={colors} dashboard={dashboard} workspace={directory} historical={historical} files={files} />
+            </View>
           </View>
 
           <Card colors={colors} icon="ListChecks" title={m.itemHeading(run.itemLabel)}>

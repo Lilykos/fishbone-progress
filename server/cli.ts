@@ -7,12 +7,12 @@ import { parseArgs } from "node:util";
 import { isSettled, type Dashboard, type NextIds, type Question, type Ticket } from "../shared/dashboard.ts";
 import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
-import { appendProgress, InvalidEvent, readLatestRun, readProgress, type EventDraft } from "./progress-file.ts";
+import { appendProgress, InvalidEvent, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
 import { outside, progressRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
 import { readQuestionMode } from "./question-mode.ts";
-import { dashboardText } from "../shared/show.ts";
+import { dashboardText, recapText } from "../shared/show.ts";
 import { formatMinutes } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
@@ -622,6 +622,9 @@ function guessKind(target: string, isUrl: boolean, cwd: string): (typeof DELIVER
 }
 
 const SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
+const RECAP_USAGE = "recap [--run <title>]";
+const RECAP_SUMMARY =
+  "Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run takes a run title (or part of one) to recap an earlier run from this worktree's history.";
 const INSTALL_SUMMARY =
   "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 const DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
@@ -644,6 +647,8 @@ function help(): string {
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
     `  show`,
     `      ${SHOW_SUMMARY}`,
+    `  ${RECAP_USAGE}`,
+    `      ${RECAP_SUMMARY}`,
     `  install-launcher [path]`,
     `      ${INSTALL_SUMMARY}`,
   ].join("\n");
@@ -657,9 +662,49 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     out(help());
     return first ? 0 : 1;
   }
-  if (first === "show" || first === "install-launcher") {
-    if (argv.slice(1).includes("--help") || argv.slice(1).includes("-h")) {
-      out(first === "show" ? `Usage: ${USAGE_NAME} show\n\n${SHOW_SUMMARY}` : `Usage: ${USAGE_NAME} install-launcher [path]\n\n${INSTALL_SUMMARY}`);
+  if (first === "show" || first === "install-launcher" || first === "recap") {
+    const requested = argv.slice(1);
+    if (requested.includes("--help") || requested.includes("-h")) {
+      if (first === "show") out(`Usage: ${USAGE_NAME} show\n\n${SHOW_SUMMARY}`);
+      else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}\n\n${RECAP_SUMMARY}`);
+      else out(`Usage: ${USAGE_NAME} install-launcher [path]\n\n${INSTALL_SUMMARY}`);
+      return 0;
+    }
+    if (first === "recap") {
+      let wanted: string | undefined;
+      try {
+        // A title, not an internal id: the user reads run titles in the panel.
+        wanted = stringOption(parseArgs({ args: requested, options: { run: { type: "string" } }, allowPositionals: false, strict: true }).values.run);
+      } catch (error) {
+        out(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      const root = progressRoot(options.cwd, options.agentCwd);
+      const store = await findStore(root);
+      const recapAt = now();
+      const { runs } = await readRuns(store.directory, recapAt);
+      const title = wanted?.trim();
+      if (!title) {
+        const { dashboard } = await readProgress(store.directory, recapAt);
+        out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root }));
+        return 0;
+      }
+      const folded = title.toLowerCase();
+      const matches = runs.filter((run) => run.title.toLowerCase().includes(folded));
+      const exact = matches.filter((run) => run.title.toLowerCase() === folded);
+      const match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : undefined;
+      if (!match) {
+        const known = runs.map((run) => run.title).join(", ") || "none yet";
+        const why = matches.length > 1 ? `More than one run matches "${title}": ${matches.map((run) => run.title).join(", ")}.` : `No run matching "${title}" in this worktree. Runs: ${known}.`;
+        out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      const run = await readRun(store.directory, match.id, recapAt);
+      if (!run) {
+        out(`The run "${match.title}" is no longer in this worktree's progress file.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      out(recapText({ dashboard: run.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id }));
       return 0;
     }
     if (first === "show") {

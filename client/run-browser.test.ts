@@ -290,7 +290,7 @@ test("a run opens read-only with its own tickets, questions and deliverables, an
     assert.ok(body.includes(expected), `the archived run shows "${expected}"`);
   assert.ok(!body.includes("Ticket 01: Current work"), "nothing from the current run leaks in");
 
-  // Read-only: the way back is the only action the detail offers.
+  // Read-only: back, and copying the handoff recap (#52). Nothing that changes the run.
   assert.deepEqual(
     elements(detailTree)
       .filter((element) => element.props?.accessibilityRole === "button")
@@ -298,6 +298,7 @@ test("a run opens read-only with its own tickets, questions and deliverables, an
     [m.allRuns],
     "no Send, answer or open button exists on an archived run",
   );
+  assert.equal(elements(detailTree).filter((element) => element.props?.historical === true).length, 1, "the run's recap is copied as archived (#52)");
   button(detailTree, m.allRuns)!.props.onPress();
   await settle();
   assert.ok(texts(listOf(open())).join("").includes("First job"), "the list is back");
@@ -352,7 +353,7 @@ test("a deliverable that was removed, moved outside, or is a URL is explained in
     { id: "D2", state: "outside" },
     { id: "D1", state: "missing" },
   ]);
-  const tree = RunDetail({ colors: {}, result, isPending: false, error: null, onBack: () => {} });
+  const tree = RunDetail({ colors: {}, directory: "/repo", historical: true, result, isPending: false, error: null, onBack: () => {} });
   const body = texts(tree).join("");
   assert.ok(body.includes(m.runFileMissing("reports/a.md")), "a removed file says so, with its path");
   assert.ok(body.includes(m.runFileOutside("reports/b.md")), "a file that left the worktree says so");
@@ -375,7 +376,7 @@ test("a long run's activity is trimmed with a note, and still pages", () => {
   const result = fixture(lines.join("\n") + "\n", [], 80);
   const { ActivityRows } = harness.h.load("client/run-browser.tsx");
   // The run view hands the activity to its own paging component.
-  const view = RunDetail({ colors: {}, result, isPending: false, error: null, onBack: () => {} });
+  const view = RunDetail({ colors: {}, directory: "/repo", historical: true, result, isPending: false, error: null, onBack: () => {} });
   const handed = elements(view).find((element) => Array.isArray(element.props?.activity) && typeof element.props.shownTotal === "number");
   assert.deepEqual(plain({ shown: handed?.props.activity.length, total: handed?.props.shownTotal }), { shown: 12, total: 80 });
 
@@ -401,7 +402,7 @@ test("an unanswered question in an archived run reads as not answered, not as wa
     line(at(1), "question.ask", { id: "Q1", title: "Format", question: "CSV or JSON?", options: [{ letter: "A", label: "CSV" }], recommend: "A" }),
     line(at(2), "run.finish", { outcome: "Stopped" }),
   ].join("\n") + "\n";
-  const tree = RunDetail({ colors: {}, result: fixture(text, []), isPending: false, error: null, onBack: () => {} });
+  const tree = RunDetail({ colors: {}, directory: "/repo", historical: true, result: fixture(text, []), isPending: false, error: null, onBack: () => {} });
   const body = texts(tree).join("");
   assert.ok(body.includes("CSV or JSON?"), "the decision that was left open is still shown");
   assert.ok(body.includes(m.runNoAnswer), "it reads as unanswered");
@@ -414,7 +415,7 @@ test("a run whose ticket updates were trimmed says so", () => {
   const m = harness.messages;
   const text = [line(at(0), "run.start", { title: "Long histories" }), line(at(1), "ticket.add", { id: "T01", title: "Ticket 01: Work", estimateMin: 30 })].join("\n") + "\n";
   const result = { ...fixture(text, []), trimmed: { history: { shown: 12, total: 1806 } } };
-  const body = texts(RunDetail({ colors: {}, result, isPending: false, error: null, onBack: () => {} })).join("");
+  const body = texts(RunDetail({ colors: {}, directory: "/repo", historical: true, result, isPending: false, error: null, onBack: () => {} })).join("");
   assert.ok(body.includes(m.runHistoryTrimmed(12, 1806)), "the run view says how much of the ticket history it holds");
 });
 

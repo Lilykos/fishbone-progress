@@ -339,6 +339,10 @@ export const messages: ProgressMessages = {
   // Orca (#50): browsing earlier runs.
   runsHint: "此工作区记录过的每次运行都仍保存在这里。",
   browseRuns: "浏览运行",
+  // Orca (#52)：复制用于交接给其他智能体的运行摘要。
+  copyRecap: "复制摘要",
+  recapCopied: "已复制摘要，请粘贴给另一个智能体。",
+  recapCopyFailed: "无法复制摘要。",
   runsTitle: "运行记录",
   runsIntro: "历史运行以只读方式打开，仪表盘始终显示当前运行。",
   noRuns: "此工作区还没有记录任何运行。",

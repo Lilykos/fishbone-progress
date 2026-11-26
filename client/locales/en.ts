@@ -346,6 +346,10 @@ export const messages: ProgressMessages = {
   // Orca (#50): browsing earlier runs.
   runsHint: "Every run this worktree recorded is still here.",
   browseRuns: "Browse runs",
+  // Orca (#52): copying a handoff recap for another agent.
+  copyRecap: "Copy recap",
+  recapCopied: "Copied the recap. Paste it to another agent.",
+  recapCopyFailed: "Couldn't copy the recap.",
   runsTitle: "Runs",
   runsIntro: "Past runs open read-only, so the dashboard keeps showing the current one.",
   noRuns: "No runs recorded in this worktree yet.",
