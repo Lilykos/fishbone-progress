@@ -23419,7 +23419,11 @@ function createAttentionWatcher(deps) {
       const focused = await deps.focused();
       let focusedReport = null;
       for (const workspace of await deps.workspaces()) {
-        const report = await deps.read(workspace.directory).catch(() => null);
+        const report = await deps.read(workspace.directory).catch(() => void 0);
+        if (report === void 0) {
+          for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
+          continue;
+        }
         if (workspace.id === focused) focusedReport = report;
         for (const question of report?.questions ?? []) {
           const key = `${workspace.id} ${question.id}`;

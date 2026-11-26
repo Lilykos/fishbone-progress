@@ -56,7 +56,13 @@ export function createAttentionWatcher(deps: AttentionDeps) {
       const focused = await deps.focused();
       let focusedReport: WorkspaceAttention | null = null;
       for (const workspace of await deps.workspaces()) {
-        const report = await deps.read(workspace.directory).catch(() => null);
+        const report = await deps.read(workspace.directory).catch(() => undefined);
+        // A read that failed (a lock, a half-written line) keeps what this
+        // workspace had, so its questions don't notify again next look.
+        if (report === undefined) {
+          for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
+          continue;
+        }
         if (workspace.id === focused) focusedReport = report;
         for (const question of report?.questions ?? []) {
           const key = `${workspace.id} ${question.id}`;
