@@ -467,6 +467,14 @@ export function reduceProgress(
       case "run.start":
         run = { title: event.title, subtitle: event.subtitle, itemLabel: event.itemLabel ?? "Ticket", startedAt: event.ts };
         break;
+      case "run.update":
+        // #90: a coordinator can fix a stale subtitle or title without
+        // replacing the run. An empty subtitle clears it.
+        if (run) {
+          if (event.title !== undefined) run.title = event.title;
+          if (event.subtitle !== undefined) run.subtitle = event.subtitle || undefined;
+        }
+        break;
       case "run.finish":
         if (run) run.finished = { at: event.ts, outcome: event.outcome };
         ticker = null;
