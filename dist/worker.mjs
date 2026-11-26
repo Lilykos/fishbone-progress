@@ -22572,7 +22572,7 @@ function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.open-agent", async (input2) => {
     const { agentId } = input2 ?? {};
     if (!agentId) return { opened: false };
-    const found = liveAgent(await currentScan(), agentId);
+    const found = liveAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
       if (!hostOffers(orca, "terminal.focus")) return { opened: false };
@@ -22750,6 +22750,7 @@ function registerOrcaRequests(orca) {
     return reply;
   });
   const AGENT_SCAN_TTL_MS = 5e3;
+  const OPEN_AGENT_SCAN_MS = 1e3;
   const AGENT_SCAN_LIMIT = 64;
   const AGENT_SCAN_CONCURRENCY = 6;
   const AGENT_CALL_TIMEOUT_MS = 2e3;
@@ -22824,8 +22825,8 @@ function registerOrcaRequests(orca) {
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
     return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
   };
-  const currentScan = async () => {
-    if (scan && Date.now() - scan.at < AGENT_SCAN_TTL_MS) return scan;
+  const currentScan = async (maxAgeMs = AGENT_SCAN_TTL_MS) => {
+    if (scan && Date.now() - scan.at < maxAgeMs) return scan;
     if (!scanInFlight) {
       scanInFlight = runScan().then((result) => {
         scan = result;
@@ -24232,7 +24233,9 @@ var messages = {
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
     not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
-    chat_unsupported: "The agent that asked is a native chat.",
+    // #54 F1: an inference from the row, not a promise in Orca's types, so the
+    // line says what Orca lists rather than asserting a fact it cannot prove.
+    chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal."
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
@@ -24667,7 +24670,7 @@ var messages2 = {
     asker_gone: "\u63D0\u95EE\u7684\u667A\u80FD\u4F53\u6CA1\u6709\u5728\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD0\u884C\u3002",
     not_answered: "\u8FD8\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u56DE\u7B54\u3002",
     not_panel: "\u8FD9\u4E2A\u56DE\u7B54\u662F\u667A\u80FD\u4F53\u81EA\u5DF1\u8BB0\u5F55\u7684\uFF0C\u9762\u677F\u4E0D\u4F1A\u518D\u8F93\u5165\u4E00\u6B21\u3002",
-    chat_unsupported: "The agent that asked is a native chat.",
+    chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal."
   },
   chooseAnswer: (id, letter) => `\u4E3A ${id} \u9009\u62E9 ${letter}`,

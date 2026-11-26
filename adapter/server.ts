@@ -187,7 +187,10 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   orca.panels.handle("adapter.open-agent", async (input) => {
     const { agentId } = (input ?? {}) as { agentId?: string };
     if (!agentId) return { opened: false };
-    const found = liveAgent(await currentScan(), agentId);
+    // #54 F4: a press must not act on a row the panel's polls read minutes ago,
+    // and must not pay for a scan they read a moment ago: a click reuses a scan
+    // only while it is younger than OPEN_AGENT_SCAN_MS.
+    const found = liveAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
       if (!hostOffers(orca, "terminal.focus")) return { opened: false };
@@ -248,9 +251,21 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     } | null;
     const agent = live?.agents?.find((each) => each.sessionId === found.asked!.by);
     if (!agent) return { available: false, reason: "asker_gone" };
-    // A native chat is a live agent row with no terminal (#54). Orca's plugin
-    // host API has no method that puts text in a chat, so the panel is told that
-    // plainly rather than told the agent is gone, and never sends anywhere else.
+    // No terminal on a live row, so there is nothing a plugin could type into
+    // (#54). Orca's plugin host API has no method that puts text in a chat, and
+    // no method that focuses one, at any minor ≤ 1.10 (`orca-host.d.ts`,
+    // `terminal.focus` and `terminal.sendText` are the only ones that name an
+    // agent, and both take a `terminalId`). The panel is told this plainly
+    // rather than told the agent is gone, and never sends anywhere else.
+    //
+    // The "null terminal means a native chat" reading is an inference, not a
+    // promise in the types: `agents.list` types `terminalId: string | null` and
+    // says nothing about what null means. It is the reading the running worker
+    // showed on Orca 1.4.277 (2026-11-27): every chat row `agents.list` returned
+    // had `terminalId: null` and `title: null`, while `orca agent list` marks the
+    // same sessions `kind: "chat"`. The terminal path is therefore taken only
+    // when a `terminalId` is actually present, so a row with no terminal is
+    // never typed into, whatever the reason for the missing terminal.
     if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
     // An Orca that says it has no such method is answered without a call (#54).
     if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
@@ -473,6 +488,10 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     past: Map<string, string>;
   };
   const AGENT_SCAN_TTL_MS = 5_000;
+  // How old a shared scan a person's press may act on (#54 F4): a click is worth
+  // re-reading the agents for, but not worth a second scan the panel's own poll
+  // made a moment earlier.
+  const OPEN_AGENT_SCAN_MS = 1_000;
   // One call per workspace per scan, so a very large install is read up to this
   // many: the workspaces with an agent busy in them first, then Orca's order.
   // The rest are named in the log rather than answered "unknown" in silence.
@@ -585,8 +604,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
 
   // The scan to answer from: the last one while it is fresh, else the one in
   // flight, else a new one. Every request that arrives meanwhile shares it.
-  const currentScan = async (): Promise<AgentScan> => {
-    if (scan && Date.now() - scan.at < AGENT_SCAN_TTL_MS) return scan;
+  const currentScan = async (maxAgeMs = AGENT_SCAN_TTL_MS): Promise<AgentScan> => {
+    if (scan && Date.now() - scan.at < maxAgeMs) return scan;
     if (!scanInFlight) {
       scanInFlight = runScan()
         .then((result) => {

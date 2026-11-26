@@ -143,7 +143,9 @@ export const messages: ProgressMessages = {
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
     not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
-    chat_unsupported: "The agent that asked is a native chat.",
+    // #54 F1: an inference from the row, not a promise in Orca's types, so the
+    // line says what Orca lists rather than asserting a fact it cannot prove.
+    chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,

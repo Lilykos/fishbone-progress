@@ -132,9 +132,12 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
 
   const busy = record.isPending;
   const answer = question.answer;
-  // The asking agent is a native chat: saved here, and copied into the chat by
-  // the user, since nothing in Orca's plugin API can send it (#54).
+  // Nothing supported can type this answer anywhere: the asking agent is a
+  // native chat, or this Orca has no plugin route that types into a terminal at
+  // all (#54). Either way the answer is saved here and copied by the user, so
+  // the chat wording is kept apart from the neutral one.
   const chatOnly = target.data?.available === false && target.data.reason === "chat_unsupported";
+  const copyOnly = target.data?.available === false && (target.data.reason === "chat_unsupported" || target.data.reason === "no_host_route");
   const copyAnswer = async () => {
     if (!answer) return;
     try {
@@ -149,7 +152,12 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
     // An answer the agent recorded needs no delivery line: the summary says it.
     if (answer.source !== "panel" && !delivery) return null;
     const failed = delivery?.state === "failed" ? delivery.reason : problem;
-    const unavailable = !chatOnly && !delivery && target.data && !target.data.available ? `${m.answerNoTarget[target.data.reason]} ${m.answerCopyInstead}` : null;
+    // Why the saved answer can't be typed anywhere, in the words for that reason.
+    const unavailable = !delivery && target.data && !target.data.available
+      ? chatOnly
+        ? `${m.answerNoTarget.chat_unsupported} ${m.answerChatNoSend}`
+        : `${m.answerNoTarget[target.data.reason]} ${m.answerCopyInstead}`
+      : null;
     return (
       <View style={{ gap: 4 }}>
         <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>
@@ -158,9 +166,6 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
             <Text style={{ color: colors.foregroundMuted }}>{` ${m.answerNotDelivered}`}</Text>
           )}
         </Text>
-        {chatOnly ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{`${m.answerNoTarget.chat_unsupported} ${m.answerChatNoSend}`}</Text>
-        ) : null}
         {answer.acknowledgedAt ? (
           <Text style={{ color: colors.statusSuccess, fontSize: 12, lineHeight: 17 }}>
             {m.answerAcknowledged}
@@ -171,7 +176,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
         ) : null}
         {unavailable ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{unavailable}</Text> : null}
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          {chatOnly ? (
+          {copyOnly ? (
             <PressScale
               accessibilityRole="button"
               onPress={() => void copyAnswer()}

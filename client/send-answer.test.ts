@@ -179,12 +179,31 @@ test("a recorded chat answer reads as saved and copies the reply for the chat", 
   const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   assert.match(text(view.container), /Saved here\./);
   assert.match(text(view.container), /native chat/);
-  assert.doesNotMatch(text(view.container), /terminal/, "a chat's wording never talks about a terminal");
+  assert.doesNotMatch(text(view.container), /isn't in the agent's terminal yet/, "the terminal-delivery line is not used for a chat");
   const copy = byText(view.container, /Copy answer/);
   assert.ok(copy, "the reply is offered as copy instead of a terminal button");
   await act(async () => void copy.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   assert.deepEqual(copied, ["Q1 (Visibility): A"], "the copied line is the one the worker would have typed");
+  await view.unmount();
+});
+
+// #54 F3: the same copy the chat gets, for the other reason no send is possible:
+// an Orca whose plugin API has no terminal route at all.
+test("an Orca with no terminal route also offers the saved answer as copy", async () => {
+  const copied: string[] = [];
+  Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
+  await panel((name) => (name === "adapter.answer-target" ? { available: false, reason: "no_host_route" } : null));
+  const saved = { ...question, answer: { choice: "B", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /no way for a plugin to type into a terminal/);
+  assert.match(text(view.container), /Copy it instead\./);
+  assert.doesNotMatch(text(view.container), /native chat/, "the host's gap is not blamed on the agent's surface");
+  const copy = byText(view.container, /Copy answer/);
+  assert.ok(copy, "the saved answer can be copied here too");
+  await act(async () => void copy.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(copied, ["Q1 (Visibility): B"]);
   await view.unmount();
 });
 

@@ -643,6 +643,30 @@ test("adapter.open-agent focuses a terminal agent's pane and shows a chat's work
   assert.deepEqual(await request("adapter.open-agent", {}), { opened: false });
 });
 
+// #54 F4: the shared scan is up to five seconds old, and a person's press must
+// not move the window to a row the agent has already left.
+test("adapter.open-agent re-reads the agents when its scan is older than a press", async (t) => {
+  const clock = fakeClock(t);
+  const opened: unknown[] = [];
+  const focused: unknown[] = [];
+  let agents: unknown[] = [terminalAgent, chatAgent];
+  const request = fakeHost({
+    "workspace.list": openScan([])["workspace.list"],
+    "agents.list": () => ({ agents }),
+    "terminal.focus": (params) => (focused.push(params), { focused: true }),
+    "workspace.open": (params) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-chat" }), { opened: true });
+  assert.deepEqual(opened, [{ workspaceId: "w" }]);
+  // The chat leaves, and no poll gets in between.
+  agents = [];
+  clock(1_500);
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-chat" }), { opened: false }, "a stale row never moves the window again");
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: false }, "nor does any other stale row");
+  assert.deepEqual(opened, [{ workspaceId: "w" }]);
+  assert.deepEqual(focused, []);
+});
+
 test("adapter.open-agent claims no navigation its host can't do", async () => {
   const focused: unknown[] = [];
   const request = fakeHost({ ...openScan([terminalAgent, chatAgent]), "terminal.focus": (params) => (focused.push(params), { focused: true }) }, [], (method) => method !== "workspace.open");
