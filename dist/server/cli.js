@@ -19808,6 +19808,17 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     // Empty clears it.
     source: external_exports.union([fileLinkSchema, external_exports.literal("")]).optional()
   }),
+  // The session working on the ticket, recorded by that session itself (#74).
+  // `workspaceId` is the Orca workspace it works in; `path` is its worktree,
+  // for a session outside Orca or a workspace Orca no longer lists. Later
+  // updates never move it; only another claim does.
+  external_exports.object({
+    ...base,
+    type: external_exports.literal("ticket.claim"),
+    id: text,
+    workspaceId: text.optional(),
+    path: text.optional()
+  }),
   external_exports.object({ ...base, type: external_exports.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
   external_exports.object({ ...base, type: external_exports.literal("stuck.set"), id: text, reason: text, ticket: text.optional() }),
@@ -19949,6 +19960,8 @@ function reduceProgress(parsed, now) {
     if (ticker && at > ticker.since) ticker = null;
   };
   const manualStuck = /* @__PURE__ */ new Map();
+  const claims = /* @__PURE__ */ new Map();
+  const workingBy = /* @__PURE__ */ new Map();
   let updatedAt = null;
   for (const { line, event } of events) {
     updatedAt = event.ts;
@@ -19977,6 +19990,7 @@ function reduceProgress(parsed, now) {
           source: event.source,
           agentId: event.by
         });
+        if (event.by && (event.status ?? "not_started") === "working") workingBy.set(event.id, event.by);
         break;
       case "ticket.update": {
         const ticket = tickets.get(event.id);
@@ -19996,7 +20010,10 @@ function reduceProgress(parsed, now) {
         if (event.status !== void 0 && event.status !== ticket.status) {
           ticket.status = event.status;
           ticket.statusSince = event.ts;
-          if (event.status === "working") ticket.workingSince = event.ts;
+          if (event.status === "working") {
+            ticket.workingSince = event.ts;
+            if (event.by) workingBy.set(ticket.id, event.by);
+          }
         }
         if (event.stage !== void 0 && event.stage !== (ticket.stage ?? "")) {
           ticket.stage = event.stage || void 0;
@@ -20006,6 +20023,22 @@ function reduceProgress(parsed, now) {
         if (event.waitsFor !== void 0) ticket.waitsFor = event.waitsFor || void 0;
         if (event.source !== void 0) ticket.source = event.source || void 0;
         if (event.by) ticket.agentId = event.by;
+        break;
+      }
+      // Only the session that works the ticket claims it, and its claim stands
+      // until someone claims it again (#74).
+      case "ticket.claim": {
+        const ticket = tickets.get(event.id);
+        if (!ticket) {
+          issues.push({ line, reason: `unknown ticket ${event.id}` });
+          break;
+        }
+        if (!event.by) {
+          issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
+          break;
+        }
+        claims.set(ticket.id, { agentId: event.by, workspaceId: event.workspaceId, path: event.path });
+        ticket.lastUpdateAt = event.ts;
         break;
       }
       case "ticket.remove":
@@ -20118,6 +20151,11 @@ function reduceProgress(parsed, now) {
   for (const ticket of list) {
     const other = ticket.waitsFor ? tickets.get(ticket.waitsFor) : void 0;
     ticket.waitingFor = other && !isSettled(other) && !isSettled(ticket) ? { id: other.id, title: other.title } : void 0;
+    if (isSettled(ticket)) continue;
+    const claim2 = claims.get(ticket.id);
+    const setWorking = workingBy.get(ticket.id);
+    if (claim2) ticket.owner = { ...claim2, claimed: true };
+    else if (setWorking) ticket.owner = { agentId: setWorking, claimed: false };
   }
   const itemLabel = run?.itemLabel ?? "Ticket";
   const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
@@ -21070,6 +21108,24 @@ ${modeLine(mode)}`
       return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}` };
     }
   },
+  // #74: the session that works a ticket says so, so the dashboard can show
+  // which agent and workspace are on it, and a coordinator's bookkeeping stops
+  // taking the ticket over.
+  "ticket claim": {
+    usage: `ticket claim <id>`,
+    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    run({ positionals, state, root, session, workspace }) {
+      const ticket = existingTicket(state, positionals[0]);
+      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
+      if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
+      const workspaceId = workspace?.id;
+      const path = workspace?.path ?? (workspaceId ? void 0 : root);
+      return {
+        event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
+        message: `Claimed ${ticket.id}: this session is working on it`
+      };
+    }
+  },
   "ticket remove": {
     usage: `ticket remove <id>`,
     summary: "Remove a ticket from the dashboard.",
@@ -21392,7 +21448,17 @@ ${command.summary}`);
         if (finished && command !== commands.start) {
           throw new UsageError(`The run "${state.dashboard.run.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
-        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode, from });
+        const { event, message: summary } = command.run({
+          positionals: parsed.positionals,
+          values: parsed.values,
+          state,
+          cwd: options.cwd,
+          root,
+          mode,
+          from,
+          session: options.agentId,
+          workspace: options.workspace
+        });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
         return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
       },
@@ -21423,7 +21489,13 @@ if (isMain()) {
     // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
-    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0
+    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
+    // The workspace Orca opened the session's terminal in, which is where the
+    // work happens even when the command runs in the coordinator's checkout.
+    workspace: {
+      id: process.env.ORCA_WORKSPACE_ID || void 0,
+      path: process.env.ORCA_WORKSPACE_ROOT || process.env.ORCA_WORKTREE_PATH || void 0
+    }
   }).then(
     (code) => {
       process.exitCode = code;

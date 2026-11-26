@@ -1,4 +1,4 @@
-import { type PluginWorkspacePanelProps, useAgent } from "@getpaseo/plugin/client";
+import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
@@ -6,7 +6,9 @@ import type { Dashboard, Liveness, Ticket } from "../shared/dashboard";
 import { formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone, timelineLabel } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
+import { AgentMark, useOwnerPresence } from "./agent-mark";
 import { StackedDialog } from "./dialog-stack";
+import { TicketWhere, useOwnerPlace } from "./ticket-origin";
 import { IconSwap } from "./motion";
 import { QuestionState } from "./questions";
 import { PressableRow } from "./row";
@@ -94,12 +96,17 @@ export function TicketStoryView({
   const over = story.workedMin - ticket.estimateMin >= 1;
   const byTime = [...story.questions, ...story.activity].some((item) => item.link === "by-time");
   const source = ticketSourceAttachment(ticket);
+  // Where it is worked, resolved once for the Where line (#74).
+  const place = useOwnerPlace(ticket);
+  // Who is on the ticket: its claimed owner where there is one, else whoever
+  // last wrote it (#74, #48).
+  const who = ticket.owner?.agentId ?? ticket.agentId;
   // The ticker is run-wide: it's about this ticket when this ticket's agent set
   // it, or, without agents to go by, when this is the only ticket working.
   const ticker =
     dashboard.ticker &&
     ticket.status === "working" &&
-    (dashboard.ticker.by ? dashboard.ticker.by === ticket.agentId : dashboard.tickets.filter((candidate) => candidate.status === "working").length === 1)
+    (dashboard.ticker.by ? dashboard.ticker.by === who : dashboard.tickets.filter((candidate) => candidate.status === "working").length === 1)
       ? dashboard.ticker.text
       : null;
   // What the badge doesn't say: the stage it's in, or what it waits for.
@@ -257,7 +264,10 @@ export function TicketStoryView({
           </Text>
         ) : null}
         {ticket.note ? <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 19 }}>{ticket.note}</Text> : null}
-        {ticket.agentId ? <AgentRow colors={colors} agentId={ticket.agentId} onOpen={onOpenAgent} /> : null}
+        {who ? <AgentRow colors={colors} agentId={who} onOpen={onOpenAgent} /> : null}
+        {/* Where it is worked, with the full path, and a way to show that
+            workspace only when a person presses it (#74). */}
+        <TicketWhere colors={colors} ticket={ticket} place={place} />
       </View>
 
       <View style={{ gap: 12 }}>
@@ -286,17 +296,19 @@ function agentTitle(raw: string | null, fallback: string): string {
   return title.length === PASEO_TITLE_CUT ? `${title.trimEnd()}…` : title;
 }
 
-// The agent on a ticket, by its chat title. Pressing it
-// opens that chat. Shown only while Paseo knows the agent; an archived one
-// leaves nothing to open. Its state shows only when it needs the user.
+// The agent on a ticket, by its chat title, with the same kind mark the row
+// draws (#74). Pressing it opens that chat. Shown only while Orca knows the
+// agent; an archived one leaves nothing to open. Its state shows only when it
+// needs the user.
 function AgentRow({ colors, agentId, onOpen }: { colors: Colors; agentId: string; onOpen?(agentId: string): void }) {
   const { messages: m } = useProgressLanguage();
-  const agent = useAgent(agentId, (snapshot) => ({
+  const { presence, snapshot } = useOwnerPresence(agentId);
+  if (!snapshot) return null;
+  const agent = {
     title: snapshot.title,
     needsPermission: snapshot.requiresAttention && snapshot.attentionReason === "permission",
     hasError: snapshot.status === "error",
-  }));
-  if (!agent) return null;
+  };
   const title = agentTitle(agent.title, m.untitledAgent);
   const alert = agent.needsPermission ? { text: m.permissionNeeded, danger: false } : agent.hasError ? { text: m.agentError, danger: true } : null;
   const open = onOpen ? () => onOpen(agentId) : undefined;
@@ -311,7 +323,7 @@ function AgentRow({ colors, agentId, onOpen }: { colors: Colors; agentId: string
       onPress={open}
       style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 4 }}
     >
-      <Icon name="Bot" size={12} color={colors.foregroundMuted} />
+      <AgentMark kind={snapshot.agent} color={colors.foregroundMuted} size={11} />
       <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
         {title}
       </Text>

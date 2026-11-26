@@ -1,11 +1,16 @@
-import { type PluginWorkspacePanelProps, useAgentQueries, useAgentQuery, useRpc, useWorkspace } from "@getpaseo/plugin/client";
+import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useWorkspace } from "@getpaseo/plugin/client";
 import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { useAttachmentOpener } from "./attachments";
+import { ticketSourceAttachment } from "../shared/attachments";
 import { DeliverablesList } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
-import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
+import { AgentActivityIcon, agentActivityLabel, HollowDot, StillDot, WorkingIcon } from "./spinner";
+import { agentNameOf, ownerHasMark, ownerIndicator, ownerWords, ThinkingDots, useOwnerPresence } from "./agent-mark";
+import type { ProgressMessages } from "./messages";
+import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-origin";
 import { IconSwap, PressScale, Presence, StaggerRoot, nativeDriver } from "./motion";
 import { SectionTitle } from "./section-title";
 import { raised } from "./surfaces";
@@ -25,10 +30,10 @@ import {
   type StuckItem,
   type Ticket,
 } from "../shared/dashboard";
-import { agentActivityOf, anyOwnerRunning, type AgentActivity } from "../adapter/client-core";
+import { anyOwnerRunning, type AgentPresence } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, formatClientWorkDone } from "./i18n";
+import { clientHeadline, formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
@@ -258,7 +263,16 @@ function DashboardView({
   // Run-level liveness follows the run's own owners, not any agent in the
   // workspace: a stale run whose ticket agent still runs is working, and one
   // whose owners all stopped (or none is recorded) is possibly stalled (#48).
-  const ownerIds = [...new Set(dashboard.tickets.flatMap((ticket) => (ticket.status === "working" && ticket.agentId ? [ticket.agentId] : [])))];
+  // The claimed owner where there is one, else the session that last set the
+  // ticket working (#74), so a coordinator's bookkeeping no longer speaks for it.
+  const ownerIds = [
+    ...new Set(
+      dashboard.tickets.flatMap((ticket) => {
+        const owner = ticket.owner?.agentId ?? ticket.agentId;
+        return ticket.status === "working" && owner ? [owner] : [];
+      }),
+    ),
+  ];
   const owners = useAgentQueries(ownerIds);
   // A ticket agent whose first poll has not answered is no evidence of a stall
   // either, so the run holds still instead of claiming one (#48).
@@ -401,7 +415,16 @@ function DashboardView({
                   {m.noItems(dashboard.run?.itemLabel ?? "Ticket")}
                 </Text>
               ) : (
-                <TicketList colors={colors} dashboard={dashboard} liveness={liveness} now={now} workspaceId={workspaceId} view={view} />
+                <TicketList
+                  colors={colors}
+                  dashboard={dashboard}
+                  liveness={liveness}
+                  now={now}
+                  workspaceId={workspaceId}
+                  workspaceDirectory={workspaceDirectory}
+                  navigation={navigation}
+                  view={view}
+                />
               )}
               <TicketDialogs
                 colors={colors}
@@ -665,6 +688,8 @@ export function TicketList({
   liveness,
   now,
   workspaceId,
+  workspaceDirectory,
+  navigation,
   view,
 }: {
   colors: Colors;
@@ -672,10 +697,18 @@ export function TicketList({
   liveness: Liveness;
   now: number;
   workspaceId: string;
+  workspaceDirectory: string;
+  navigation: PluginWorkspacePanelProps["navigation"];
   view: TicketViewState;
 }) {
   const { messages: m } = useProgressLanguage();
   const label = dashboard.run?.itemLabel ?? "Ticket";
+  // A ticket's write-up opens from its row the same way it opens in the dialog (#74).
+  const opener = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation });
+  const openSource = (ticket: Ticket) => {
+    const attachment = ticketSourceAttachment(ticket);
+    if (attachment) void opener.open(attachment);
+  };
   const [shown, setShown] = useState(() => finishedShown.get(workspaceId) ?? false);
   const toggle = () => {
     finishedShown.set(workspaceId, !shown);
@@ -693,6 +726,8 @@ export function TicketList({
       liveness={liveness}
       now={now}
       onOpen={() => view.setOpen(ticket.id)}
+      onOpenSource={() => openSource(ticket)}
+      ownRoot={workspaceDirectory}
       deliverables={dashboard.deliverables.filter((deliverable) => deliverable.ticketId === ticket.id).length}
       reporting={reporting.get(ticket.id)}
     />
@@ -783,6 +818,8 @@ export function TicketRow({
   liveness,
   now,
   onOpen,
+  onOpenSource,
+  ownRoot,
   deliverables,
   reporting,
 }: {
@@ -791,24 +828,49 @@ export function TicketRow({
   liveness: Liveness;
   now: number;
   onOpen(): void;
+  // Opens the ticket's source link, not the ticket (#74).
+  onOpenSource?(): void;
+  // The worktree this dashboard is read from, so a ticket elsewhere says so.
+  ownRoot?: string;
   deliverables: number;
   reporting?: ReportingGap;
 }) {
   const { messages: m, locale } = useProgressLanguage();
-  // The agent recorded on this ticket, not whoever else runs in the workspace.
-  // Until the first poll answers, there is no agent line and the neutral
-  // spinner stands in: a pending answer is not "unavailable" (#48).
-  const agent = useAgentQuery(ticket.agentId ?? "");
-  const activity: AgentActivity | null = ticket.agentId && !agent.pending ? agentActivityOf(agent.snapshot) : null;
+  // The ticket's owner (#74): the session that claimed it, else the last one to
+  // set it working, never whoever merely noted something on it (#48). A session
+  // Orca can't place is unknown, which says nothing about the agent.
+  const { presence, snapshot } = useOwnerPresence(ticket.owner?.agentId);
+  const agent = snapshot ? agentNameOf(m, snapshot.agent) : m.agentNames.other;
   const muted = ticket.status === "skipped";
   const working = ticket.status === "working";
   // "Working" only when this ticket's own agent is; an unrelated agent's work
   // must not make it look like its owner is progressing (#48).
   const statusLabel = ticket.waitingFor
     ? m.waiting
-    : working && activity
-      ? agentActivityLabel(m, activity)
+    : working && presence
+      ? (ownerWords(m, presence, agent, ticket.title) ?? m.status[ticket.status])
       : m.status[ticket.status];
+  // Where the ticket is worked, and the row's three lines (extra 3): the title,
+  // one meta line of durations, and the owner's mark with its worktree and
+  // write-up. Everything the lines say is in the row's spoken label, in order.
+  const place = useOwnerPlace(ticket);
+  const worktree = elsewhere(place, ownRoot ?? "");
+  const meta = working ? ticketMetaParts({ m, locale, ticket, now, reporting }) : { visible: [], spoken: [] };
+  const mark = ownerHasMark(presence) ? snapshot?.agent : null;
+  // The note moves to the dialog once the row names where the ticket is worked
+  // or where it is written up; the owner's mark alone is not a place (extra 3).
+  const named = Boolean(worktree || ticket.source);
+  const rowLabel = [
+    m.details(ticket.id),
+    statusLabel,
+    ...meta.spoken,
+    ...(worktree ? [m.workingIn(worktree.name)] : []),
+    ...(ticket.source ? [m.openSource(sourceShort(ticket.source) ?? m.sourceLink)] : []),
+    ...(ticket.waitingFor ? [m.waitsFor(shortTitle(ticket.waitingFor.title))] : []),
+    ...(!named && ticket.note ? [ticket.note] : []),
+  ]
+    .filter(Boolean)
+    .join(", ");
   // Narrow: tighter gaps and no chevron (the whole row still presses), so the title keeps its width.
   const narrow = useNarrow();
   return (
@@ -817,7 +879,7 @@ export function TicketRow({
       onSurface1={working}
       transparentAtRest={!working}
       accessibilityRole="button"
-      accessibilityLabel={m.details(ticket.id)}
+      accessibilityLabel={rowLabel}
       onPress={onOpen}
       style={{
         flexDirection: "row",
@@ -829,17 +891,30 @@ export function TicketRow({
         borderTopColor: colors.border,
       }}
     >
-      {/* The icon is the only status mark on the row; the ticket dialog spells it out in a badge. */}
+      {/* The only state mark on the row: dots, a clock, or a dot. The owner's
+          own mark sits on line 3, beside where it works (#74, extra 3). */}
       <View
         accessible
         accessibilityLabel={statusLabel}
         style={{ width: 16, paddingTop: 2, alignItems: "center", marginRight: narrow ? 2 : 0 }}
       >
         <IconSwap
-          swapKey={ticket.waitingFor || ticket.status === "not_started" ? "waiting" : ticket.status === "working" ? `working-${activity ?? liveness}` : ticket.status}
+          swapKey={
+            ticket.waitingFor || ticket.status === "not_started"
+              ? "waiting"
+              : ticket.status === "working"
+                ? `working-${presence ?? liveness}`
+                : ticket.status
+          }
           size={14}
         >
-          <StatusIcon colors={colors} status={ticket.status} liveness={liveness} waiting={Boolean(ticket.waitingFor)} activity={activity} />
+          <StatusIcon
+            colors={colors}
+            status={ticket.status}
+            liveness={liveness}
+            waiting={Boolean(ticket.waitingFor)}
+            presence={presence}
+          />
         </IconSwap>
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -853,35 +928,18 @@ export function TicketRow({
         >
           {ticket.title}
         </Text>
-        {ticket.status === "working" && ticket.stage && ticket.stageSince ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {m.stageStarted(ticket.stage)}
-            <When colors={colors} iso={ticket.stageSince} now={now} />
-          </Text>
-        ) : null}
-        {ticket.status === "working" && ticket.workingSince ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {narrow ? m.startedWorking : m.workingSince}
-            <When colors={colors} iso={ticket.workingSince} now={now} />
-          </Text>
-        ) : null}
-        {/* What the ticket's own agent is doing, apart from what Progress heard (#48). */}
-        {working && activity ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{agentActivityLabel(m, activity)}</Text> : null}
-        {working && reporting ? (
-          // Inactivity is uncertainty about the reporting, so it never reads as a blocker.
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {m.noRecentUpdate(unbroken(formatClientMinutes(locale, minutesSince(reporting.since, now))))}
-          </Text>
-        ) : working && ticket.lastUpdateAt ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {m.lastProgressUpdate}
-            <When colors={colors} iso={ticket.lastUpdateAt} now={now} />
+        <TicketMeta colors={colors} parts={meta.visible} />
+        {/* Where it is worked and where it's written up, when either says something (#74, extra 3). */}
+        <TicketOrigin colors={colors} ticket={ticket} place={place} ownRoot={ownRoot ?? ""} onOpenSource={onOpenSource} agentKind={mark} />
+        {/* The note lives in the dialog once the row has a place or a write-up to name. */}
+        {!named && ticket.note ? (
+          <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {ticket.note}
           </Text>
         ) : null}
         {ticket.waitingFor ? (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.waitsFor(shortTitle(ticket.waitingFor.title))}</Text>
         ) : null}
-        {ticket.note ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{ticket.note}</Text> : null}
       </View>
       {/* Fixed slots so the Package icon and estimates line up down the list, whether or not a row has deliverables; they're listed in its dialog. The estimate slot fits "45m" up to "9h 45m"; longer ones grow rather than clip. */}
       <View accessibilityLabel={deliverables ? m.hasDeliverables(deliverables) : undefined} style={{ width: 12, height: 18, justifyContent: "center" }}>
@@ -901,32 +959,106 @@ export function TicketRow({
   );
 }
 
+// Line 2 of a working row (extra 3): the stage and how long it has been in it,
+// how long it has been working, and when Progress last heard about it — or, past
+// its estimate, how long the silence is (#48). The same facts with exact clock
+// times go to screen readers, and the dialog keeps the full timeline.
+export function ticketMetaParts({
+  m,
+  locale,
+  ticket,
+  now,
+  reporting,
+}: {
+  m: ProgressMessages;
+  locale: Parameters<typeof formatClientMinutes>[0];
+  ticket: Ticket;
+  now: number;
+  reporting?: ReportingGap;
+}): { visible: string[]; spoken: string[] } {
+  const duration = (iso: string) => unbroken(formatClientMinutes(locale, minutesSince(iso, now)));
+  const clock = (iso: string) => formatClientTimeOfDay(locale, iso, now);
+  const visible: string[] = [];
+  const spoken: string[] = [];
+  if (ticket.stage && ticket.stageSince) {
+    visible.push(m.stageFor(ticket.stage, duration(ticket.stageSince)));
+    spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
+  }
+  if (ticket.workingSince) {
+    visible.push(m.workingFor(duration(ticket.workingSince)));
+    spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
+  }
+  if (reporting) {
+    visible.push(m.noUpdateFor(duration(reporting.since)));
+    spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));
+  } else if (ticket.lastUpdateAt) {
+    visible.push(m.updatedAgo(duration(ticket.lastUpdateAt)));
+    spoken.push(m.updateClock(clock(ticket.lastUpdateAt), duration(ticket.lastUpdateAt)));
+  }
+  return { visible, spoken };
+}
+
+// One muted line that wraps only when the panel is narrow.
+function TicketMeta({ colors, parts }: { colors: Colors; parts: string[] }) {
+  const { messages: m } = useProgressLanguage();
+  const narrow = useNarrow();
+  if (!parts.length) return null;
+  return (
+    <Text numberOfLines={narrow ? 2 : 1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+      {parts.join(m.metaSeparator)}
+    </Text>
+  );
+}
+
+// What the owner is doing, beside its mark (#74). The words are on the row's
+// status column, so the animation is never the only signal.
+function OwnerState({ presence, colors }: { presence: AgentPresence; colors: Colors }) {
+  const { messages: m } = useProgressLanguage();
+  switch (ownerIndicator(presence)) {
+    case "dots":
+      return <ThinkingDots color={colors.accent} size={16} />;
+    case "clock":
+      return (
+        <View aria-hidden style={{ width: 14, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="Clock" size={12} color={colors.statusWarning} />
+        </View>
+      );
+    default:
+      return <HollowDot color={colors.foregroundMuted} label={m.agentIdle} size={14} />;
+  }
+}
+
 function StatusIcon({
   colors,
   status,
   liveness,
   waiting,
-  activity,
+  presence,
 }: {
   colors: Colors;
   status: TicketStatus;
   liveness: Liveness;
   waiting: boolean;
-  activity: AgentActivity | null;
+  // What the ticket's owner is doing, when it has one (#74).
+  presence: AgentPresence | null;
 }) {
   const { messages: m } = useProgressLanguage();
   if (waiting) return <StillDot color={colors.foregroundMuted} label={m.waiting} size={14} />;
   switch (status) {
     case "done":
       return <Icon name="Check" size={14} color={colors.statusSuccess} />;
-    case "working":
-      // Only this ticket's own agent spins; without one, the workspace's activity
-      // is all there is to go by.
-      return activity ? (
-        <AgentActivityIcon activity={activity} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />
-      ) : (
-        <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />
-      );
+    case "working": {
+      // A live owner: only what it is doing here. Its own mark belongs on the
+      // row's third line, beside where it works (#74, extra 3).
+      if (presence && ownerHasMark(presence)) return <OwnerState presence={presence} colors={colors} />;
+      // A session Orca has lost keeps its own treatment, without the dots.
+      if (presence === "unavailable") {
+        return <AgentActivityIcon activity={presence} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />;
+      }
+      // Nothing known about an agent (none recorded, or one Orca can't place):
+      // the run's own activity is all there is to go by.
+      return <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />;
+    }
     case "blocked":
       return <Icon name="Ban" size={14} color={colors.statusDanger} />;
     case "skipped":

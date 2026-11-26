@@ -187,10 +187,13 @@ export type WorkspaceSnapshot = ReturnType<typeof workspaceSnapshot>;
 
 // Paseo's agent snapshot, as far as Orca can say: its title, and whether it
 // waits on the user. Orca shows an agent waiting for permission as blocked.
-export function agentSnapshot(agent: { title: string | null; state: "working" | "blocked" | "waiting" | "done" | null }) {
+// `agent` is Orca's agent kind (`claude`, `codex`, `pi`, ...), which the ticket
+// rows draw a mark for (#74); a session Orca only remembers from history has none.
+export function agentSnapshot(agent: { title: string | null; state: "working" | "blocked" | "waiting" | "done" | null; agent?: string | null }) {
   const blocked = agent.state === "blocked";
   return {
     title: agent.title,
+    agent: agent.agent ?? null,
     requiresAttention: blocked,
     attentionReason: blocked ? ("permission" as const) : null,
     status: (agent.state === "working" || blocked ? "running" : "idle") as "running" | "idle" | "error",
@@ -202,6 +205,20 @@ export type AgentSnapshot = ReturnType<typeof agentSnapshot>;
 // "unavailable" is a ticket whose recorded agent Orca no longer lists: a live
 // or archived session should exist for one it does.
 export type AgentActivity = "working" | "permission" | "idle" | "unavailable";
+
+// What a panel can honestly say about a recorded session (#74). Orca answers
+// null for a session it never knew, such as a structured chat with no agent
+// terminal, as much as for one that ended, so "unavailable" is kept for a
+// session this panel has already seen and which has since gone. `seen` is the
+// panel's own memory of the sessions it has seen; anything else is "unknown",
+// which shows nothing about the agent.
+export type AgentPresence = AgentActivity | "unknown";
+
+export function presenceOf(agentId: string, query: { pending: boolean; snapshot: AgentSnapshot | null }, seen: Set<string>): AgentPresence {
+  if (!query.snapshot) return !query.pending && seen.has(agentId) ? "unavailable" : "unknown";
+  seen.add(agentId);
+  return agentActivityOf(query.snapshot);
+}
 
 export function agentActivityOf(snapshot: AgentSnapshot | null): AgentActivity {
   if (!snapshot) return "unavailable";

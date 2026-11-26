@@ -101,6 +101,28 @@ export interface ProgressMessages {
   agentIdle: string;
   agentUnavailable: string;
   waitingForPermission: string;
+  // The names of Orca's agent kinds, for the mark and its spoken label (#74).
+  agentNames: { claude: string; codex: string; pi: string; opencode: string; other: string };
+  // What the owner is doing, in words, with the ticket it is doing it on.
+  ownerWorkingOn: (agent: string, title: string) => string;
+  ownerWaitingPermissionOn: (agent: string, title: string) => string;
+  ownerIdleOn: (agent: string, title: string) => string;
+  // A working ticket's one meta line and the same facts with clock times (#74).
+  metaSeparator: string;
+  stageFor: (stage: string, duration: string) => string;
+  workingFor: (duration: string) => string;
+  updatedAgo: (duration: string) => string;
+  noUpdateFor: (duration: string) => string;
+  stageClock: (stage: string, clock: string, duration: string) => string;
+  workingClock: (clock: string, duration: string) => string;
+  updateClock: (clock: string, duration: string) => string;
+  // Where a ticket is worked (#74).
+  workingIn: (workspace: string) => string;
+  whereHeading: string;
+  openWorkspace: string;
+  workspaceGone: string;
+  sourceLink: string;
+  openSource: (label: string) => string;
   lastProgressUpdate: string;
   noRecentUpdate: (duration: string) => string;
   writeUp: string;

@@ -64,8 +64,11 @@ function harness() {
       // Only drawn by the panel's shimmer, which a list render never reaches.
       Animated: { Value: class {}, View: "AnimatedView", loop: () => ({ start() {}, stop() {} }), sequence: () => ({}), timing: () => ({}) },
     },
-    "@getpaseo/plugin/client": {},
-    "@getpaseo/plugin/client/ui": { Icon: () => null },
+    // The list asks the worker for the claimed worktree's name and opens a
+    // ticket's write-up from its row (#74); neither is reached here.
+    "@getpaseo/plugin/client": { useRpc: () => async () => null, useWorkspace: () => null },
+    // The list opens a ticket's write-up from its row (#74), which needs a toast.
+    "@getpaseo/plugin/client/ui": { Icon: () => null, useToast: () => ({ show() {}, error() {}, success() {} }) },
   });
   messages = h.load("client/i18n.ts").messagesFor("en");
   return {

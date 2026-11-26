@@ -32,7 +32,20 @@ function text(node: unknown): string {
 // The row is composed of components, so draw the ones that carry its state marks
 // and times (hooks are stubbed above). The rest are left as elements: their
 // children are already plain.
-const DRAWN = new Set(["Spinner", "StillDot", "HollowDot", "StalledPulse", "AgentActivityIcon", "StatusIcon", "When"]);
+const DRAWN = new Set([
+  "Spinner",
+  "StillDot",
+  "HollowDot",
+  "StalledPulse",
+  "AgentActivityIcon",
+  "StatusIcon",
+  "OwnerState",
+  "ThinkingDots",
+  "AgentMark",
+  "TicketOrigin",
+  "TicketMeta",
+  "When",
+]);
 function expand(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(expand);
   if (!node || typeof node !== "object") return node;
@@ -67,6 +80,9 @@ function harness() {
     useAgentQuery: () => answer,
     useAgentQueries: () => [],
     useAgent: () => null,
+    // The claim's workspace, as Orca names it now (#74).
+    useWorkspace: (_id: string, select: (workspace: { name: string; directory: string }) => unknown) =>
+      select({ name: "ticket-search-filters", directory: "/repo/worktrees/ticket-search-filters" }),
   };
   const h = clientHarness(directory, {
     react: {
@@ -98,7 +114,8 @@ function harness() {
       Text: "Text",
       Pressable: "Pressable",
       ActivityIndicator: "ActivityIndicator",
-      Animated: { Value: class {}, View: "AnimatedView", loop: () => ({ start() {}, stop() {} }), sequence: () => ({}), timing: () => ({}) },
+      Animated: { Value: class {}, View: "AnimatedView", loop: () => ({ start() {}, stop() {} }), sequence: () => ({}), timing: () => ({}), delay: () => ({}) },
+      AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
     },
     "@getpaseo/plugin/client": pluginClient,
     "@getpaseo/plugin/client/ui": { Icon: () => null },
@@ -136,99 +153,138 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
 
 const now = Date.parse("2026-11-26T12:00:00.000Z");
 
-function render(h: ReturnType<typeof harness>, value: Ticket, reporting?: { ticketId: string; title: string; since: string; estimateMin: number }) {
+function render(
+  h: ReturnType<typeof harness>,
+  value: Ticket,
+  reporting?: { ticketId: string; title: string; since: string; estimateMin: number },
+  extra: { onOpen?(): void; onOpenSource?(): void; ownRoot?: string } = {},
+) {
   const { TicketRow } = h.h.load("client/panel.tsx");
   h.remount();
-  const tree = expand(TicketRow({ colors, ticket: value, liveness: "running", now, onOpen() {}, deliverables: 0, reporting }));
+  const tree = expand(
+    TicketRow({ colors, ticket: value, liveness: "running", now, onOpen() {}, deliverables: 0, reporting, ownRoot: "/repo/main", ...extra }),
+  );
   return {
     text: text(tree),
     spinners: findAll(tree, (props) => props.accessibilityLabel === "Working").length,
+    // #74: a live working owner draws the three thinking dots instead of a spinner.
+    dots: findAll(tree, (props) => props.testID === "thinking-dots").length,
     // A hollow ring: a border with no fill, unlike the working dot's fill.
     rings: findAll(tree, (props) => Number(props.style?.borderWidth) > 0 && props.style?.backgroundColor === "transparent").length,
     labels: findAll(tree, (props) => typeof props.accessibilityLabel === "string").map((element) => element.props.accessibilityLabel),
+    links: findAll(tree, (props) => props.accessibilityRole === "link"),
   };
 }
 
 test("Orca's agent states become what the ticket can honestly say", () => {
   const { agentActivityOf } = harness().core;
-  assert.equal(agentActivityOf({ title: "Pi", requiresAttention: false, attentionReason: null, status: "running" }), "working");
-  assert.equal(agentActivityOf({ title: "Pi", requiresAttention: true, attentionReason: "permission", status: "running" }), "permission");
-  assert.equal(agentActivityOf({ title: "Pi", requiresAttention: false, attentionReason: null, status: "idle" }), "idle");
-  assert.equal(agentActivityOf({ title: "Pi", requiresAttention: false, attentionReason: null, status: "error" }), "idle");
+  assert.equal(agentActivityOf({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" }), "working");
+  assert.equal(agentActivityOf({ title: "Pi", agent: "pi", requiresAttention: true, attentionReason: "permission", status: "running" }), "permission");
+  assert.equal(agentActivityOf({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "idle" }), "idle");
+  assert.equal(agentActivityOf({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "error" }), "idle");
   assert.equal(agentActivityOf(null), "unavailable", "Orca has no live or recorded session for it");
 });
 
 test("a ticket's first poll is not a claim that its agent is gone", () => {
   const h = harness();
   h.setPending();
-  const row = render(h, ticket({ agentId: "agent-a" }));
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 1, "the neutral spinner until Orca answers");
   assert.doesNotMatch(row.text, /Agent unavailable|Agent working|Agent idle/, "no agent line before there is an answer");
   // The same row once the poll answers still tells the truth.
-  h.setAgent({ title: "Pi", requiresAttention: false, attentionReason: null, status: "running" });
-  assert.match(render(h, ticket({ agentId: "agent-a" })).text, /Agent working/);
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  assert.ok(render(h, ticket({ owner: { agentId: "agent-a", claimed: false } })).labels.some((label) => /Pi is working on /.test(String(label))));
 });
 
 test("the run reads as working only while one of its own ticket agents runs", () => {
   const { anyOwnerRunning } = harness().core;
-  const agent = (status: "running" | "idle"): AgentSnapshot => ({ title: "Pi", requiresAttention: false, attentionReason: null, status });
+  const agent = (status: "running" | "idle"): AgentSnapshot => ({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status });
   assert.equal(anyOwnerRunning([agent("running")]), true);
   assert.equal(anyOwnerRunning([agent("idle"), agent("idle")]), false, "every owner stopped");
   assert.equal(anyOwnerRunning([null]), false, "a pending or missing agent is no evidence of work");
   assert.equal(anyOwnerRunning([]), false, "no recorded agent at all");
 });
 
-test("a ticket whose own agent works shows the agent and the last Progress update apart", () => {
+test("a working ticket's meta line carries its stage, working time and last update, and names its agent in words", () => {
   const h = harness();
-  h.setAgent({ title: "Pi", requiresAttention: false, attentionReason: null, status: "running" });
-  const row = render(h, ticket({ agentId: "agent-a" }));
-  assert.equal(row.spinners, 1, "a spinner while its own agent works");
-  assert.match(row.text, /Agent working/);
-  assert.match(row.text, /Last Progress update /);
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  const row = render(
+    h,
+    ticket({ owner: { agentId: "agent-a", claimed: false }, stage: "Build", stageSince: "2026-11-26T10:00:00.000Z" }),
+  );
+  assert.equal(row.dots, 1, "the thinking dots while its own agent works");
+  assert.equal(row.spinners, 0, "the dots replace the spinner");
+  assert.match(row.text, /Build 2h · working 3h · updated 3h ago/, "one meta line, joined (extra 3)");
+  // The agent's state is in words on the row's label, with the exact times.
+  assert.ok(
+    row.labels.some((label) => /^T01 details, Pi is working on T01: Signed URLs, Build stage since .*2h so far/.test(String(label))),
+    "the spoken label keeps what the one line compresses",
+  );
 });
 
 test("an unrelated active agent does not imply the ticket's owner is working", () => {
   const h = harness();
   // The workspace snapshot says an agent is running (liveness "running"), but
   // the agent recorded on this ticket is idle: the first worker was reassigned.
-  h.setAgent({ title: "Pi", requiresAttention: false, attentionReason: null, status: "idle" });
-  const row = render(h, ticket({ agentId: "agent-a" }));
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "idle" });
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0, "no spinner for an agent that is not working");
-  assert.match(row.text, /Agent idle/);
-  assert.doesNotMatch(row.text, /Agent working/);
+  assert.equal(row.dots, 0, "no thinking dots either");
+  assert.ok(row.labels.some((label) => /^Pi is idle on /.test(String(label))), "the row says the owner is idle");
+  assert.ok(row.labels.every((label) => !/is working on /.test(String(label))));
 });
 
 test("an idle agent gets a hollow ring, visibly not the working mark", () => {
   const h = harness();
-  h.setAgent({ title: "Pi", requiresAttention: false, attentionReason: null, status: "idle" });
-  const row = render(h, ticket({ agentId: "agent-a" }));
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "idle" });
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0);
   assert.equal(row.rings, 1, "the idle glyph is a ring, not the filled working dot");
-  assert.match(row.text, /Agent idle/);
+  assert.ok(row.labels.some((label) => /^Pi is idle on /.test(String(label))));
 });
 
 test("waiting for permission reads as a user wait, not as a blocked ticket", () => {
   const h = harness();
-  h.setAgent({ title: "Pi", requiresAttention: true, attentionReason: "permission", status: "running" });
-  const row = render(h, ticket({ agentId: "agent-a" }));
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: true, attentionReason: "permission", status: "running" });
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0);
-  assert.match(row.text, /Waiting for your permission/);
-  assert.ok(row.labels.includes("Waiting for your permission"));
+  assert.equal(row.dots, 0, "no thinking dots while it waits on the user");
+  assert.ok(
+    row.labels.some((label) => /^Pi is waiting for your permission on /.test(String(label))),
+    "the wait is in words, with the ticket it is on",
+  );
   assert.doesNotMatch(row.text, /Blocked/);
 });
 
-test("a recorded agent Orca no longer knows says so instead of guessing", () => {
+// #74: Orca answers null for a session it never knew (a structured chat has no
+// agent terminal) as much as for one that ended, so an unanswered session says
+// nothing rather than "unavailable".
+test("a session Orca cannot place says nothing about the agent", () => {
   const h = harness();
   h.setAgent(null);
-  const row = render(h, ticket({ agentId: "gone-agent" }));
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
+  assert.equal(row.spinners, 1, "the run's own activity still shows");
+  assert.equal(row.dots, 0);
+  assert.doesNotMatch(row.text, /Agent unavailable|Agent working|Agent idle/);
+  assert.doesNotMatch(row.labels.join(" "), /Agent unavailable/, "no bot glyph and no unavailable label");
+  assert.doesNotMatch(row.labels.join(" "), /is working on /, "and nothing made up about the agent");
+});
+
+test("a session this panel saw live and which has since gone reads as unavailable", () => {
+  const h = harness();
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  assert.equal(render(h, ticket({ owner: { agentId: "agent-a", claimed: false } })).dots, 1);
+  // Orca stops listing it: the panel remembers it was here, so it is gone, not unknown.
+  h.setAgent(null);
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0);
-  assert.match(row.text, /Agent unavailable/);
-  assert.doesNotMatch(row.text, /Agent working/);
+  assert.equal(row.dots, 0);
+  assert.ok(row.labels.includes("Agent unavailable"));
 });
 
 test("a ticket with no recorded agent falls back to the workspace and invents nothing", () => {
   const h = harness();
-  h.setAgent({ title: "Pi", requiresAttention: false, attentionReason: null, status: "running" });
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   const row = render(h, ticket());
   assert.equal(row.spinners, 1, "no agent to go by: the workspace's activity still shows");
   assert.doesNotMatch(row.text, /Agent working|Agent idle|Agent unavailable/);
@@ -236,10 +292,72 @@ test("a ticket with no recorded agent falls back to the workspace and invents no
 
 test("a quiet ticket is phrased as uncertainty, next to the agent's own activity", () => {
   const h = harness();
-  h.setAgent({ title: "Pi", requiresAttention: false, attentionReason: null, status: "running" });
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   const gap = { ticketId: "T01", title: "T01: Signed URLs", since: "2026-11-26T09:00:00.000Z", estimateMin: 60 };
-  const row = render(h, ticket({ agentId: "agent-a" }), gap);
-  assert.match(row.text, /No Progress update for 3h/);
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }), gap);
+  assert.match(row.text, /no update for 3h/, "the quiet is on the meta line, in lower case");
   assert.doesNotMatch(row.text, /stuck|blocked|overdue/i);
-  assert.match(row.text, /Agent working/, "the agent can be working while Progress is quiet");
+  assert.ok(row.labels.some((label) => /Pi is working on /), "the agent can be working while Progress is quiet");
+});
+
+// #74: the row itself carries the owner's mark, the thinking dots, the worktree
+// it is worked in and its write-up link.
+test("a live working owner shows its mark and thinking dots in the row's status slot", () => {
+  const h = harness();
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: true } }));
+  assert.equal(row.dots, 1);
+  assert.ok(row.text.includes("π"), "the Pi mark is on the row's origin line");
+  assert.ok(
+    row.labels.some((label) => /^Pi is working on T01: Signed URLs$/.test(String(label))),
+    "the state is in words, with the ticket, so the animation is never the only signal",
+  );
+  // Another kind says its own name.
+  h.setAgent({ title: "Claude", agent: "claude", requiresAttention: false, attentionReason: null, status: "running" });
+  const claude = render(h, ticket({ owner: { agentId: "agent-a", claimed: true } }));
+  assert.ok(claude.text.includes("C"));
+  assert.ok(claude.labels.some((label) => /^Claude is working on /.test(String(label))));
+  // A session Orca can't place draws no mark and no dots.
+  h.setAgent(null);
+  const unknown = render(h, ticket({ owner: { agentId: "never-seen", claimed: true } }));
+  assert.equal(unknown.dots, 0);
+  assert.equal(unknown.text.includes("π"), false);
+  assert.ok(unknown.labels.every((label) => !/is working on /.test(String(label))), "nothing invented about a session Orca lost");
+});
+
+test("a ticket worked elsewhere names its worktree and its source, and the source opens itself", () => {
+  const h = harness();
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  let opened = 0;
+  const row = render(
+    h,
+    ticket({
+      owner: { agentId: "agent-a", workspaceId: "w-2", claimed: true },
+      source: { url: "https://github.com/Lilykos/orca-progress/issues/47" },
+    }),
+    undefined,
+    { onOpenSource: () => void opened++ },
+  );
+  assert.match(row.text, /ticket-search-filters/, "the worktree it is worked in");
+  assert.match(row.text, /#47/, "its GitHub issue");
+  assert.equal(row.links.length, 1);
+  assert.equal(row.links[0].props.accessibilityLabel, "Open #47");
+  row.links[0].props.onPress({ stopPropagation() {} });
+  assert.equal(opened, 1, "the row's source opens the write-up");
+});
+
+test("a note stays on the row only while line 3 has no worktree or write-up to name", () => {
+  const h = harness();
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  // Line 3 names the worktree: the note moves to the dialog.
+  const named = render(h, ticket({ owner: { agentId: "agent-a", workspaceId: "w-2", claimed: true }, note: "Long note" }));
+  assert.match(named.text, /ticket-search-filters/);
+  assert.doesNotMatch(named.text, /Long note/);
+  // No workspace and no source: the note is the only thing left to say.
+  const bare = render(h, ticket({ owner: { agentId: "agent-a", claimed: true }, note: "Long note" }));
+  assert.match(bare.text, /Long note/);
+  // A source counts: the note still moves.
+  const sourced = render(h, ticket({ owner: { agentId: "agent-a", claimed: true }, note: "Long note", source: { url: "https://github.com/o/r/issues/9" } }));
+  assert.match(sourced.text, /#9/);
+  assert.doesNotMatch(sourced.text, /Long note/);
 });
