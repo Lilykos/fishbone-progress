@@ -39,7 +39,7 @@ const cases = [
 for (const [mode, behaviour] of cases) {
   test(`a Chrome that ${behaviour} fails the browser checks within the timeout`, async (t) => {
     if (process.platform === "win32") {
-      t.skip("The fake Chrome fixture is a shebang script; this check runs on POSIX only (Windows/Linux coverage stays #18).");
+      t.skip("The fake Chrome fixture is a shebang script; this check runs on POSIX only.");
       return;
     }
     const dir = await mkdtemp(join(tmpdir(), "orca-progress-fake-chrome-"));

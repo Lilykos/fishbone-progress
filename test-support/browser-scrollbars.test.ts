@@ -101,5 +101,5 @@ test("the panel hides scrollbars while wheel, keyboard, horizontal and dialog sc
     await page.wheel(view.dialog!.x, view.dialog!.y, 0, 160);
     await page.waitFor(() => reading(page), (next) => (next.dialog?.top ?? 0) > 0, "the wheel to scroll the dialog");
   });
-  if (!ran) t.skip("Chrome/Chromium is not installed; the scrollbar browser checks were skipped (Windows/Linux manual coverage stays #18).");
+  if (!ran) t.skip("Chrome/Chromium is not installed; the scrollbar browser checks were skipped.");
 });

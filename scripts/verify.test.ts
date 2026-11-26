@@ -106,5 +106,6 @@ test("--help documents every step and the platform limits", () => {
   const result = spawnSync(process.execPath, [script, "--help"], { encoding: "utf8", timeout: 30_000 });
   assert.equal(result.status, 0);
   for (const step of ["typecheck", "build", "test", "diff", "manifest"]) assert.match(result.stdout, new RegExp(`\\b${step}\\b`));
-  assert.match(result.stdout, /#18|Windows\/Linux|living/);
+  assert.match(result.stdout, /Linux.*#18/s);
+  assert.doesNotMatch(result.stdout, /Windows/i);
 });

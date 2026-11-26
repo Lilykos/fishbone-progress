@@ -89,5 +89,5 @@ test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless br
       assert.equal(current.id, "opener", "focus returns to the page opener");
     },
   );
-  if (!ran) t.skip("Chrome/Chromium is not installed; browser focus checks were skipped (Windows/Linux manual coverage stays #18).");
+  if (!ran) t.skip("Chrome/Chromium is not installed; browser focus checks were skipped.");
 });
