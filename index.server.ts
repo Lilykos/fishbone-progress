@@ -1,5 +1,13 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { handleGetAttention, handleGetDashboard, handleListFolders, handleMarkPanelOpened, handleSetHistoryFolder } from "./server/dashboard";
+import {
+  handleGetAttention,
+  handleGetDashboard,
+  handleGetRun,
+  handleListFolders,
+  handleListRuns,
+  handleMarkPanelOpened,
+  handleSetHistoryFolder,
+} from "./server/dashboard";
 import { handleInstallLauncher, handleLauncherStatus } from "./server/launcher";
 import { handleCanOpenOnHost, handleOpenDeliverable, handlePreviewDeliverable, handleReadDeliverablePiece } from "./server/open";
 import { mirrorQuestionMode } from "./server/question-mode";
@@ -12,12 +20,14 @@ import {
   getAttention,
   getDashboard,
   getLauncherStatus,
+  getRun,
   getSkillStatus,
   getToolsStatus,
   getWhatsNew,
   installLauncher,
   installSkill,
   listFolders,
+  listRuns,
   readSkill,
   markPanelOpened,
   openDeliverable,
@@ -42,6 +52,9 @@ export default function contribute(server: PluginServerContext) {
   server.handle(readSkill, handleReadSkill);
   server.handle(listFolders, handleListFolders);
   server.handle(setHistoryFolder, handleSetHistoryFolder);
+  // Orca (#50): browsing earlier runs, read-only.
+  server.handle(listRuns, handleListRuns);
+  server.handle(getRun, handleGetRun);
   server.handle(getToolsStatus, handleToolsStatus);
   server.handle(getWhatsNew, handleGetWhatsNew);
   server.handle(dismissWhatsNew, handleDismissWhatsNew);

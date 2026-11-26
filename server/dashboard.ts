@@ -1,12 +1,12 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { hasTicketsAndAllSettled, type Dashboard } from "../shared/dashboard.ts";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { join, relative, resolve } from "node:path";
+import { hasTicketsAndAllSettled, type Dashboard, type Deliverable } from "../shared/dashboard.ts";
 import { PROGRESS_FILE_NAME } from "../shared/events.ts";
-import type { AttentionResult, DashboardResult, RunState } from "../shared/rpc.ts";
-import { markPanelOpened, readProgress } from "./progress-file.ts";
-import { findRoot } from "./paths.ts";
+import type { AttentionResult, DashboardResult, RunFileState, RunResult, RunState, RunsResult } from "../shared/rpc.ts";
+import { RUN_ACTIVITY_LIMIT, RUN_REPLY_BYTES, markPanelOpened, readProgress, readRun, readRuns } from "./progress-file.ts";
+import { findRoot, outside } from "./paths.ts";
 import { findStore, historyFolder, inGitRepo, lastSaveStatus, listFolders, saveRunCopy, setHistoryFolder } from "./store.ts";
 
 const versions = new WeakMap<Dashboard, { key: string; version: string }>();
@@ -43,6 +43,70 @@ export async function handleGetDashboard(
   }
   const { version } = cached;
   return input.since === version ? { unchanged: true, version } : { ...result, file, savedTo, inRepo, lastSave, root, version };
+}
+
+// Orca (#50): every run in the worktree's file, as summaries. Only asked for
+// while the run browser is open.
+export async function handleListRuns(
+  input: { workspaceId: string; workspaceDirectory: string },
+  _context: PluginHandlerContext,
+): Promise<RunsResult> {
+  return readRuns((await findStore(findRoot(input.workspaceDirectory))).directory);
+}
+
+// Orca (#50): one earlier run, read-only. Its dashboard comes from the same
+// derivation the current run uses, and each deliverable carries where its file is
+// now, checked the way the worker opens files: links resolved, inside the
+// worktree. A long activity list is trimmed until the whole reply fits.
+export async function handleGetRun(
+  input: { workspaceId: string; workspaceDirectory: string; runId: number },
+  _context: PluginHandlerContext,
+): Promise<RunResult> {
+  const root = findRoot(input.workspaceDirectory);
+  const found = await readRun((await findStore(root)).directory, input.runId);
+  if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
+  const files = await runFileStates(root, found.dashboard.deliverables);
+  const activityTotal = found.dashboard.activity.length;
+  for (let limit = RUN_ACTIVITY_LIMIT; ; limit = Math.floor(limit / 2)) {
+    const result: RunResult = {
+      run: found.summary,
+      dashboard: limit >= activityTotal ? found.dashboard : { ...found.dashboard, activity: found.dashboard.activity.slice(0, limit) },
+      files,
+      activityTotal,
+    };
+    if (limit === 0 || limit >= activityTotal || replyBytes(result) <= RUN_REPLY_BYTES) return result;
+  }
+}
+
+// The whole reply as Orca's transport would encode it.
+function replyBytes(result: RunResult): number {
+  return Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
+}
+
+// Where each archived deliverable's file is now. A path that no longer resolves
+// is `missing` rather than an error: the panel explains it with the recorded path.
+async function runFileStates(root: string, deliverables: Deliverable[]): Promise<RunFileState[]> {
+  // A worktree that went away (a removed checkout) has no files left to check.
+  const realRoot = await realpath(root).catch(() => null);
+  const states: RunFileState[] = [];
+  for (const deliverable of deliverables) {
+    if (!deliverable.path) {
+      states.push({ id: deliverable.id, state: "url" });
+      continue;
+    }
+    const realTarget = realRoot ? await realpath(resolve(realRoot, deliverable.path)).catch(() => null) : null;
+    if (!realRoot || !realTarget) {
+      states.push({ id: deliverable.id, state: "missing" });
+      continue;
+    }
+    if (outside(relative(realRoot, realTarget))) {
+      states.push({ id: deliverable.id, state: "outside" });
+      continue;
+    }
+    const info = await stat(realTarget).catch(() => null);
+    states.push({ id: deliverable.id, state: "present", ...(info?.isDirectory() ? { folder: true } : {}) });
+  }
+  return states;
 }
 
 // Just what a message-box pill needs, so polling every workspace stays small.
