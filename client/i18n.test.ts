@@ -73,7 +73,7 @@ test("client duration boundaries localize while shared CLI formatters remain Eng
     assert.equal(formatMinutes(minutes), en);
   }
   assert.equal(formatClientWorkDone("zh-CN", 0, 90), "0 分钟 / 1 小时 30 分钟");
-  assert.equal(formatClientWorkDone("zh-CN", 30, 90, 62), "1 小时 2 分钟");
+  assert.equal(formatClientWorkDone("zh-CN", 30, 90, 62), "took 1 小时 2 分钟, estimated 1 小时 30 分钟", "the done summary keeps the estimate beside the time it took (#85)");
   assert.equal(formatWorkDone(0, 90), "0m of 1h 30m");
   const now = Date.parse("2026-10-21T12:00:00Z");
   assert.equal(formatClientAgo("zh-CN", new Date(now - 59_999).toISOString(), now), "刚刚");

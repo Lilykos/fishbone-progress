@@ -3,7 +3,7 @@ import { createServerContext, registerOrcaRequests, resolveWorkspace, type OrcaS
 import contribute from "../index.server.ts";
 import { pluginRoot } from "../server/launcher.ts";
 import { openPanel } from "./open-panel.ts";
-import { createAttentionWatcher, look, type AttentionWorkspace, type WorkspaceAttention, type WorkspaceList } from "./attention.ts";
+import { createAttentionWatcher, look, statusFor, RefusedHostCall, type AttentionWorkspace, type Look, type WorkspaceAttention, type WorkspaceList } from "./attention.ts";
 import { getNeedsYou, type NeedsYouReport } from "../shared/rpc.ts";
 import { handleGetAttention } from "../server/dashboard.ts";
 import { readProgress } from "../server/progress-file.ts";
@@ -18,6 +18,13 @@ let attentionTimer: ReturnType<typeof setInterval> | undefined;
 // The last report a panel request built, so several panels don't multiply the
 // same scan. Short: a couple of seconds old is stale enough to look again.
 const NEEDS_YOU_CACHE_MS = 2_000;
+// #97 round 2: the panel request keeps the status bar current even while the
+// timer's own host calls are refused, at most once every few seconds.
+const STATUS_UPDATE_MS = 3_000;
+let statusAt = 0;
+// #97 round 3: the panel's direct statusBar.update is not the watcher's host
+// wrapper, so name its refusal once here as well.
+const statusRefused = new Set<string>();
 let needsYou: { at: number; report: NeedsYouReport } | null = null;
 // A look already running, so panels that poll together share it rather than
 // each scanning every workspace.
@@ -32,6 +39,9 @@ function keep(registration: unknown) {
 }
 
 const ATTENTION_POLL_MS = 3_000;
+// #97 round 2: a refused timer look retries after ten minutes, not every poll.
+const ATTENTION_BACKOFF_MS = 10 * 60_000;
+let attentionRetryAt = 0;
 
 type Storage = { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
 type Events = { on(event: "workspace.changed", handler: () => void): { dispose(): void } };
@@ -67,6 +77,32 @@ async function workspacesOf(orca: OrcaServerApi): Promise<WorkspaceList> {
   };
 }
 
+// The focused workspace, or null when none is focused. The panel's request and
+// the timer use the same host call; the timer's is logged when refused.
+async function focusedOf(orca: OrcaServerApi): Promise<string | null> {
+  return ((await orca.host.call("workspace.readContext", {})) as { workspaceId?: string } | null)?.workspaceId ?? null;
+}
+
+// #97 round 2: the panel's request updates the status bar from the same look.
+// It runs inside the request, where Orca accepts the worker's host calls; the
+// throttle keeps several panels and a fast poll from calling it repeatedly.
+async function updateStatus(orca: OrcaServerApi, result: Look): Promise<void> {
+  const now = Date.now();
+  if (now - statusAt < STATUS_UPDATE_MS) return;
+  statusAt = now;
+  try {
+    await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+    // #97 round 4: a success resets the dedupe, so a later refusal logs again.
+    statusRefused.clear();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const key = `statusBar.update\u0000${message}`;
+    if (statusRefused.has(key)) return;
+    statusRefused.add(key);
+    orca.log(`attention: statusBar.update refused: ${message}`);
+  }
+}
+
 // One workspace's open questions, blockers and run state, as upstream's pills read them.
 async function attentionOf(directory: string): Promise<WorkspaceAttention | null> {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
@@ -87,6 +123,9 @@ export default function activate(
 ): void {
   stopping = false;
   needsYou = null;
+  statusAt = 0;
+  statusRefused.clear();
+  attentionRetryAt = 0;
   const server = createServerContext(orca);
   stop = contribute(server);
   registerOrcaRequests(orca);
@@ -97,10 +136,29 @@ export default function activate(
   server.handle(getNeedsYou, async () => {
     if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
     if (!needsYouLook) {
-      const running = look({ workspaces: () => workspacesOf(orca), read: attentionOf })
-        .then(({ report }) => {
-          if (!stopping) needsYou = { at: Date.now(), report };
-          return report;
+      // #97 round 3: a refused focused-workspace read keeps the last good
+      // status bar text; the report still goes out with the elsewhere counts.
+      let focusedFailed = false;
+      const running = look({
+        focused: async () => {
+          try {
+            return await focusedOf(orca);
+          } catch {
+            focusedFailed = true;
+            return null;
+          }
+        },
+        workspaces: () => workspacesOf(orca),
+        read: attentionOf,
+      })
+        .then((result) => {
+          if (!stopping) {
+            needsYou = { at: Date.now(), report: result.report };
+            // Fire-and-forget: the panel's reply never waits for (or fails
+            // with) the status bar host call.
+            if (!focusedFailed) void updateStatus(orca, result).catch(() => {});
+          }
+          return result.report;
         })
         .finally(() => {
           if (needsYouLook === running) needsYouLook = null;
@@ -114,20 +172,31 @@ export default function activate(
   // Paseo's composer pills, outside the panel: the status bar and notifications.
   if (orca.storage) {
     const looked = createAttentionWatcher({
-      focused: async () => ((await orca.host.call("workspace.readContext", {})) as { workspaceId?: string } | null)?.workspaceId ?? null,
+      focused: () => focusedOf(orca),
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void (await orca.host.call("notifications.show", notification)),
       status: async (item) => void (await orca.host.call("statusBar.update", { id: "progress", ...item })),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
+      log: (message) => orca.log(message),
     });
     const poll = () => {
-      if (looking || stopping) return;
+      if (looking || stopping || Date.now() < attentionRetryAt) return;
       looking = looked
         .tick()
-        .then(() => undefined)
-        .catch((error) => orca.log(`attention: ${error instanceof Error ? error.message : error}`))
+        .then(() => {
+          attentionRetryAt = 0;
+        })
+        .catch((error) => {
+          if (error instanceof RefusedHostCall) {
+            // #97 round 2: the host refused the timer's calls. The watcher
+            // named the call once; try again in ten minutes, not every poll.
+            attentionRetryAt = Date.now() + ATTENTION_BACKOFF_MS;
+            return;
+          }
+          orca.log(`attention: ${error instanceof Error ? error.message : error}`);
+        })
         .finally(() => (looking = null));
     };
     poll();

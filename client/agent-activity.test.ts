@@ -299,7 +299,9 @@ test("a working ticket's meta line carries its stage, working time and last upda
   );
   assert.deepEqual(row.working, ["working-indicator-spinner"], "the working indicator while its own agent works");
   assert.equal(row.spinners, 0, "the working indicator replaces the run-level spinner");
-  assert.match(row.text, /Build 2h · working 3h · updated 3h ago/, "one meta line, joined (extra 3)");
+  // #85 fix round 1: a live owner cannot credit the silence since the last
+  // update, so the active time stops at the limit and elapsed keeps the 3h.
+  assert.match(row.text, /Build 2h · 30m of est 1h \(3h elapsed\) · updated 3h ago/, "one meta line, joined (extra 3), with the real active time beside its estimate");
   // The agent's state is in words on the row's label, with the exact times.
   assert.ok(
     row.labels.some((label) => /^T01 details, Pi is working on T01: Signed URLs, Build stage since .*2h so far/.test(String(label))),
@@ -539,7 +541,8 @@ test("the owner's chosen working style draws only while its owner works", () => 
 // the title, meta and owner lines stay left-aligned and the estimate stays right.
 test("the status column is centered against one-, two- and three-line rows", () => {
   const h = harness();
-  const rows = render(h, ticket({ owner: undefined, workingSince: undefined, lastUpdateAt: undefined }));
+  // Not started: a working ticket always carries #85's meta line, so the one-line row is one that hasn't started.
+  const rows = render(h, ticket({ owner: undefined, status: "not_started", workingSince: undefined, lastUpdateAt: undefined }));
   const columnOf = (tree: unknown) => {
     const [column] = findAll(tree, (props) => props.style?.width === 16 && typeof props.accessibilityLabel === "string");
     assert.ok(column, "the row has its fixed-width state column");
