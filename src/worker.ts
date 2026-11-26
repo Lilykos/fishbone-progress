@@ -14,6 +14,14 @@ type Hooks = { on(name: "agent.launch.before", handler: (event: LaunchEvent, nex
 
 let stop: PluginCleanup | void;
 let attentionTimer: ReturnType<typeof setInterval> | undefined;
+// What deactivate undoes (#14): Orca's subscriptions, and a look in flight.
+let disposables: { dispose(): void }[] = [];
+let looking: Promise<void> | null = null;
+let stopping = false;
+
+function keep(registration: unknown) {
+  if (registration && typeof (registration as { dispose?: unknown }).dispose === "function") disposables.push(registration as { dispose(): void });
+}
 
 const ATTENTION_POLL_MS = 3_000;
 
@@ -31,10 +39,11 @@ async function attentionOf(directory: string): Promise<WorkspaceAttention | null
 export default function activate(
   orca: OrcaServerApi & { hooks?: Hooks; commands?: { register(id: string, handler: () => unknown): unknown }; storage?: Storage; events?: Events },
 ): void {
+  stopping = false;
   stop = contribute(createServerContext(orca));
   registerOrcaRequests(orca);
   // Upstream's Command Center item, "Open Progress".
-  orca.commands?.register("progress.open", () => openPanel(pluginRoot()));
+  keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   // Paseo's composer pills, outside the panel: the status bar and notifications.
   if (orca.storage) {
     const watcher = createAttentionWatcher({
@@ -49,33 +58,40 @@ export default function activate(
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
     });
-    let running = false;
     const look = () => {
-      if (running) return;
-      running = true;
-      void watcher
+      if (looking || stopping) return;
+      looking = watcher
         .tick()
         .catch((error) => orca.log(`attention: ${error instanceof Error ? error.message : error}`))
-        .finally(() => (running = false));
+        .finally(() => (looking = null));
     };
     look();
     attentionTimer = setInterval(look, ATTENTION_POLL_MS);
-    orca.events?.on("workspace.changed", look);
+    keep(orca.events?.on("workspace.changed", look));
   }
   // Paseo names an agent's workspace in PASEO_AGENT_CWD; this does the same for
   // agents Orca starts, so a subagent in its own checkout still records on its
   // agent's dashboard (server/paths.ts, progressRoot).
-  orca.hooks?.on("agent.launch.before", async (event, next) => {
+  keep(orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
     // Never in an agent's way: any failure here starts it unchanged.
     const workspace = await resolveWorkspace(orca, event.workspaceId).catch(() => null);
     if (!workspace || "unavailable" in workspace) return next();
     return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
-  });
+  }));
 }
 
 export async function deactivate(): Promise<void> {
+  stopping = true;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = undefined;
+  for (const registration of disposables.splice(0)) {
+    try {
+      registration.dispose();
+    } catch {
+      // Orca may have dropped it already.
+    }
+  }
+  await looking;
   await stop?.();
 }

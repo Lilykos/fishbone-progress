@@ -23447,6 +23447,12 @@ function createAttentionWatcher(deps) {
 // src/worker.ts
 var stop;
 var attentionTimer;
+var disposables = [];
+var looking = null;
+var stopping = false;
+function keep(registration) {
+  if (registration && typeof registration.dispose === "function") disposables.push(registration);
+}
 var ATTENTION_POLL_MS = 3e3;
 async function attentionOf(directory) {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
@@ -23455,9 +23461,10 @@ async function attentionOf(directory) {
   return { configured: true, run: report.run, stuck: report.stuck, questions: dashboard.questions.open.map(({ id, question }) => ({ id, question })) };
 }
 function activate(orca) {
+  stopping = false;
   stop = contribute(createServerContext(orca));
   registerOrcaRequests(orca);
-  orca.commands?.register("progress.open", () => openPanel(pluginRoot()));
+  keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
     const watcher = createAttentionWatcher({
       focused: async () => (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null,
@@ -23471,26 +23478,32 @@ function activate(orca) {
       setting: (key) => orca.settings.get(key),
       storage: orca.storage
     });
-    let running = false;
     const look = () => {
-      if (running) return;
-      running = true;
-      void watcher.tick().catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => running = false);
+      if (looking || stopping) return;
+      looking = watcher.tick().catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
     };
     look();
     attentionTimer = setInterval(look, ATTENTION_POLL_MS);
-    orca.events?.on("workspace.changed", look);
+    keep(orca.events?.on("workspace.changed", look));
   }
-  orca.hooks?.on("agent.launch.before", async (event, next) => {
+  keep(orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
     const workspace = await resolveWorkspace(orca, event.workspaceId).catch(() => null);
     if (!workspace || "unavailable" in workspace) return next();
     return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
-  });
+  }));
 }
 async function deactivate() {
+  stopping = true;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = void 0;
+  for (const registration of disposables.splice(0)) {
+    try {
+      registration.dispose();
+    } catch {
+    }
+  }
+  await looking;
   await stop?.();
 }
 export {
