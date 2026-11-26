@@ -94,6 +94,16 @@ function stubOrca(options: { tickets: unknown[]; agent: unknown; run: unknown })
   return { writes };
 }
 
+// Every colour a mark paints inside its box: a ring's border, a dot's fill, a
+// glyph's ink. The spinner's gap is transparent, which is not paint.
+function ink(mark: Element | null): string[] {
+  return mark
+    ? [...mark.querySelectorAll<HTMLElement>("*")]
+        .flatMap((node) => (["color", "backgroundColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"] as const).map((name) => node.style[name]))
+        .filter((value) => Boolean(value) && value !== "transparent" && value !== "rgba(0, 0, 0, 0)")
+    : [];
+}
+
 async function settle(predicate: () => boolean) {
   for (let wait = 0; wait < 80 && !predicate(); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
 }
@@ -170,6 +180,23 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
     "each card draws its own style beside the label",
   );
 
+  // #111: the previews are drawn in the panel's ink — the sparkle too — and never
+  // in the theme's accent, so a theme whose accent sinks into its background can't
+  // hide the mark in Settings either; the preview and the row decide the same way.
+  const previews = cards.map((card) => card.querySelector("[data-testid]"));
+  for (const [index, mark] of previews.entries()) {
+    assert.ok(ink(mark).length > 0, "every preview paints its mark");
+    assert.ok(
+      ink(mark).every((value) => value === "var(--orca-foreground)"),
+      `${cards[index].getAttribute("aria-label")} previews the panel's ink and nothing else: ${ink(mark).join(", ")}`,
+    );
+  }
+  assert.deepEqual(
+    ink(element.querySelector('[data-testid="working-indicator-spinner"]')),
+    ink(previews[0]),
+    "the Settings preview and the row draw the same ink",
+  );
+
   // Picking braille writes Orca's own setting, and the mounted row changes mark
   // without a reload (the panel reads the same store).
   await act(async () => void cards[2].click());
@@ -190,4 +217,70 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   assert.ok(element.querySelector('[data-testid="thinking-dots"]'), "dots is the old mark, now a choice");
   assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "dots"));
   await act(async () => void unmount());
+});
+
+// Luna's review of #111: the ink is a concrete black or white, chosen from the
+// background the panel paints, so a mounted panel has to notice Orca switching the
+// theme's CSS variables. The row used to keep the previous mode's ink until an
+// unrelated poll repainted it.
+test("a mounted panel's working ink follows Orca switching the theme's variables", async () => {
+  const root = document.documentElement;
+  stubOrca({
+    run: {
+      title: "Theme run",
+      itemLabel: "Ticket",
+      startedAt: "2026-11-27T09:00:00.000Z",
+      finished: { at: "2026-11-27T12:00:00.000Z", outcome: "Done" },
+    },
+    tickets: [
+      {
+        id: "T01",
+        title: "T01: Signed URLs",
+        estimateMin: 60,
+        status: "working",
+        statusSince: "2026-11-27T09:00:00.000Z",
+        workingSince: "2026-11-27T09:00:00.000Z",
+        lastUpdateAt: "2026-11-27T11:55:00.000Z",
+        owner: { agentId: "agent-live", claimed: true },
+        history: [],
+      },
+    ],
+    agent: { title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" },
+  });
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  try {
+    // Orca's real theme: the variables live on the root, and they change under a
+    // mounted panel when someone picks the other theme.
+    root.style.setProperty("--orca-background", "#101014");
+    await act(async () => void (unmount = mountClient(contribute, element)));
+    // Whatever style the panel's own store last saved (the test above leaves one
+    // behind) draws the same ink; the three dots paint it three times.
+    const rowMark = () => element.querySelector('[data-testid^="working-indicator-"]') ?? element.querySelector('[data-testid="thinking-dots"]');
+    const painted = () => [...new Set(ink(rowMark()))];
+    await settle(() => Boolean(rowMark()));
+    assert.ok(rowMark(), "the row draws its working mark");
+    assert.deepEqual(painted(), ["rgb(255, 255, 255)"], "a dark panel paints the row's mark white");
+
+    await act(async () => {
+      root.style.setProperty("--orca-background", "#ffffff");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle(() => painted()[0] === "rgb(0, 0, 0)");
+    assert.deepEqual(painted(), ["rgb(0, 0, 0)"], "the same mounted row turns black with the panel");
+
+    // A theme that paints its background instead of naming a variable counts too.
+    await act(async () => {
+      root.style.removeProperty("--orca-background");
+      root.style.backgroundColor = "#0b0b0d";
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle(() => painted()[0] === "rgb(255, 255, 255)");
+    assert.deepEqual(painted(), ["rgb(255, 255, 255)"], "a painted dark theme turns it white again");
+  } finally {
+    root.removeAttribute("style");
+    await act(async () => void unmount());
+    element.remove();
+  }
 });

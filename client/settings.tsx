@@ -124,7 +124,7 @@ function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
                 value: style,
                 label: m.workingIndicators[style].label,
                 description: m.workingIndicators[style].hint,
-                preview: <WorkingIndicator style={style} color={colors.accent} />,
+                preview: <WorkingIndicator style={style} colors={colors} />,
               }))}
               disabled={settings.saving}
               onValueChange={(workingIndicator) => void settings.save({ ...settings.values, workingIndicator }, settings.revision)}

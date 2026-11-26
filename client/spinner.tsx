@@ -1,11 +1,15 @@
+import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, View } from "react-native";
 import { useProgressLanguage } from "./language";
 import { nativeDriver, useReducedMotion } from "./motion";
 import type { ProgressMessages } from "./messages";
+import { useWorkingInk } from "./theme-ink";
 import type { Liveness } from "../shared/dashboard";
 import type { AgentActivity } from "../adapter/client-core";
+
+type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // The system spinner, sized to sit beside a line of text. iOS draws it only
 // at 20pt, so it's scaled into the slot there.
@@ -75,15 +79,21 @@ export function HollowDot({ color, label, size = 12 }: { color: string; label: s
   );
 }
 
-export function WorkingIcon({ liveness, accent, warning, size = 12 }: { liveness: Liveness; accent: string; warning: string; size?: number }) {
+// A working mark is drawn in the panel's own ink (#111): black on a light panel
+// and white on a dark one, never the accent, which a theme can sink into its
+// background. The warning a stalled run shows stays the warning colour.
+export function WorkingIcon({ liveness, colors, size = 12 }: { liveness: Liveness; colors: Colors; size?: number }) {
   const { messages: m } = useProgressLanguage();
+  // Read before the switch, so every branch that draws the mark reads the same
+  // value and the hook runs on every render (#111).
+  const ink = useWorkingInk(colors);
   switch (liveness) {
     case "running":
-      return <Spinner color={accent} size={size} />;
+      return <Spinner color={ink} size={size} />;
     case "paused":
-      return <StillDot color={accent} label={m.paused} size={size} />;
+      return <StillDot color={ink} label={m.paused} size={size} />;
     case "stalled":
-      return <StalledPulse color={warning} size={size} />;
+      return <StalledPulse color={colors.statusWarning} size={size} />;
   }
 }
 
@@ -103,37 +113,26 @@ export function agentActivityLabel(m: ProgressMessages, activity: AgentActivity)
   }
 }
 
-export function AgentActivityIcon({
-  activity,
-  accent,
-  warning,
-  muted,
-  size = 12,
-}: {
-  activity: AgentActivity;
-  accent: string;
-  warning: string;
-  muted: string;
-  size?: number;
-}) {
+export function AgentActivityIcon({ activity, colors, size = 12 }: { activity: AgentActivity; colors: Colors; size?: number }) {
   const { messages: m } = useProgressLanguage();
   const label = agentActivityLabel(m, activity);
+  const ink = useWorkingInk(colors);
   switch (activity) {
     case "working":
-      return <Spinner color={accent} size={size} />;
+      return <Spinner color={ink} size={size} />;
     case "permission":
       // A user wait: the warning color, but never the blocked icon.
       return (
         <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="Clock" size={size} color={warning} />
+          <Icon name="Clock" size={size} color={colors.statusWarning} />
         </View>
       );
     case "idle":
-      return <HollowDot color={muted} label={label} size={size} />;
+      return <HollowDot color={colors.foregroundMuted} label={label} size={size} />;
     case "unavailable":
       return (
         <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="Bot" size={size} color={muted} />
+          <Icon name="Bot" size={size} color={colors.foregroundMuted} />
         </View>
       );
   }

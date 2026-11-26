@@ -1,6 +1,9 @@
 // #103: the owner picks how a working ticket's row draws its agent at work.
 // These are the marks themselves: each style, their fixed boxes and colours, the
 // still frame under reduced motion, and how "Agent's own" follows the brand.
+// #111: the colour is the panel's ink — black on a light panel, white on a dark
+// one — for every style, the sparkle included, so a theme whose accent sinks into
+// its background still shows the mark.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -16,6 +19,65 @@ const directory = fileURLToPath(new URL("..", import.meta.url));
 
 function marks() {
   return clientHarness(directory).load("client/agent-mark.tsx");
+}
+
+// Where the mark's colours are decided, beside the panel's other state colours.
+function tokens() {
+  return clientHarness(directory).load("client/ticket-colors.ts");
+}
+
+// The panel in a light theme, and the same panel in Orca's dark one.
+const LIGHT = {
+  surface0: "#ffffff",
+  surface1: "#f4f4f5",
+  surface2: "#e4e4e7",
+  border: "#d4d4d8",
+  foreground: "#18181b",
+  foregroundMuted: "#71717a",
+  accent: "#2563eb",
+  accentForeground: "#ffffff",
+  statusSuccess: "#15803d",
+  statusWarning: "#b45309",
+  statusDanger: "#b91c1c",
+};
+const DARK = {
+  ...LIGHT,
+  surface0: "#101014",
+  surface1: "#17171c",
+  surface2: "#222228",
+  border: "#33333b",
+  foreground: "#ededf0",
+  foregroundMuted: "#a1a1aa",
+};
+
+// The real panel's theme: Orca hands the plugin CSS variables (adapter/client.tsx),
+// which no style prop can read as a colour (#93).
+const THEMED = {
+  surface0: "var(--orca-background)",
+  surface1: "var(--orca-card, var(--orca-background))",
+  surface2: "var(--orca-muted, var(--orca-card))",
+  border: "var(--orca-border)",
+  foreground: "var(--orca-foreground)",
+  foregroundMuted: "var(--orca-muted-foreground)",
+  accent: "var(--orca-primary)",
+  accentForeground: "var(--orca-primary-foreground)",
+  statusSuccess: "var(--orca-success, #30a46c)",
+  statusWarning: "var(--orca-warning, #e2a336)",
+  statusDanger: "var(--orca-destructive, #e5484d)",
+};
+
+// A page whose theme variables resolve the way a browser resolves Orca's: what
+// getComputedStyle answers, which the test realm has no document to ask.
+function page(vars: Record<string, string> = {}, painted: Record<string, string> = {}, scheme = "", bodyVars: Record<string, string> = vars) {
+  return {
+    documentElement: "html",
+    body: "body",
+    getComputedStyle: (element: string) => ({
+      getPropertyValue: (name: string) => (element === "body" ? bodyVars : vars)[name] ?? "",
+      backgroundColor: painted[element],
+      colorScheme: scheme,
+    }),
+  };
 }
 
 async function mount(element: React.ReactElement) {
@@ -41,6 +103,34 @@ const rgb = (hex: string) => {
   return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
 };
 
+// Every colour a mark paints inside its box: a ring's border, a dot's fill, a
+// glyph's ink. The spinner's gap is transparent, which is not paint.
+function painted(container: HTMLElement): string[] {
+  const colours = new Set<string>();
+  const properties = ["color", "backgroundColor", "borderColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"] as const;
+  for (const node of [container, ...container.querySelectorAll<HTMLElement>("*")]) {
+    for (const property of properties) {
+      const value = node.style?.[property];
+      if (value && value !== "transparent" && value !== "rgba(0, 0, 0, 0)") colours.add(value);
+    }
+  }
+  return [...colours];
+}
+
+// WCAG relative luminance and contrast, for a mark's non-text contrast (1.4.11
+// asks 3:1; the ink clears body-text contrast as well).
+function contrastRatio(a: string, b: string): number {
+  const luminance = (color: string) => {
+    const [r, g, bl] = [1, 3, 5].map((at) => {
+      const channel = parseInt(color.slice(at, at + 2), 16) / 255;
+      return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
 test("every working style draws its own mark, and the dots stay the three dots (#103)", async () => {
   const expected: Record<string, string> = {
     spinner: "working-indicator-spinner",
@@ -50,7 +140,7 @@ test("every working style draws its own mark, and the dots stay the three dots (
     dots: "thinking-dots",
   };
   for (const style of WORKING_INDICATORS.filter((value) => value !== "agent")) {
-    const view = await mount(h(WorkingIndicator, { style, color: "#71717a", reduced: false }));
+    const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: false }));
     assert.ok(view.container.querySelector(`[data-testid="${expected[style]}"]`), `${style} draws its own mark`);
     await view.stop();
   }
@@ -59,30 +149,33 @@ test("every working style draws its own mark, and the dots stay the three dots (
   assert.equal(DEFAULT_WORKING_INDICATOR, "spinner", "the default is the spinner");
 });
 
-test("glyph styles cycle a concrete warm sparkle and the braille frames (no CSS functions, #93)", async () => {
-  const { SPARKLE_FRAMES, BRAILLE_FRAMES, SPARKLE_COLOR } = marks();
+test("glyph styles cycle the sparkle and braille frames in the panel's ink (no CSS functions, #93)", async () => {
+  const { SPARKLE_FRAMES, BRAILLE_FRAMES } = marks();
   assert.deepEqual([...SPARKLE_FRAMES], ["·", "✢", "✳", "✶", "✻", "✽"], "the sparkle frames the issue names");
   assert.deepEqual([...BRAILLE_FRAMES], ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], "the classic terminal spinner");
-  assert.match(SPARKLE_COLOR, /^#[0-9a-fA-F]{6}$/, "sparkle uses a concrete hex, never light-dark()");
-  assert.doesNotMatch(SPARKLE_COLOR, /var\(|light-dark|color-mix/);
 
-  const sparkle = await mount(h(WorkingIndicator, { style: "sparkle", color: "#71717a", reduced: true }));
+  const sparkle = await mount(h(WorkingIndicator, { style: "sparkle", colors: DARK, reduced: true }));
   assert.equal(sparkle.text(), SPARKLE_FRAMES[0], "the first sparkle frame");
   const sparkleGlyph = sparkle.box()?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
-  assert.equal(sparkleGlyph?.style.color, rgb(SPARKLE_COLOR), "sparkle keeps its own warm accent, not the row colour");
+  assert.equal(sparkleGlyph?.style.color, rgb("#ffffff"), "the sparkle is the panel's ink too, not a warm accent of its own");
   await sparkle.stop();
 
-  const braille = await mount(h(WorkingIndicator, { style: "braille", color: "#2563eb", reduced: true }));
+  const braille = await mount(h(WorkingIndicator, { style: "braille", colors: DARK, reduced: true }));
   assert.equal(braille.text(), BRAILLE_FRAMES[0], "the first braille frame");
   const brailleGlyph = braille.box()?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
-  assert.equal(brailleGlyph?.style.color, rgb("#2563eb"), "braille follows the row's accent");
+  assert.equal(brailleGlyph?.style.color, rgb("#ffffff"), "braille follows the panel's own ink, not the accent");
   await braille.stop();
+
+  const lightBraille = await mount(h(WorkingIndicator, { style: "braille", colors: LIGHT, reduced: true }));
+  const lightGlyph = lightBraille.box()?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
+  assert.equal(lightGlyph?.style.color, rgb("#000000"), "and black on a light panel");
+  await lightBraille.stop();
 });
 
 test("glyph styles sit in a fixed box at the row's size, so text never shifts", async () => {
   for (const style of ["sparkle", "braille"] as const) {
     for (const size of [14, 20]) {
-      const view = await mount(h(WorkingIndicator, { style, color: "#71717a", size, reduced: false }));
+      const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, size, reduced: false }));
       const box = view.box();
       assert.ok(box, `${style} at ${size} draws`);
       assert.equal(box?.style.width, `${size}px`, `${style} keeps a fixed width`);
@@ -97,12 +190,12 @@ test("glyph styles sit in a fixed box at the row's size, so text never shifts", 
 
 test("reduced motion shows a still frame for every style (#59)", async () => {
   for (const style of WORKING_INDICATORS) {
-    const moving = await mount(h(WorkingIndicator, { style, color: "#71717a", agentKind: "claude", reduced: false }));
+    const moving = await mount(h(WorkingIndicator, { style, colors: LIGHT, agentKind: "claude", reduced: false }));
     const movingIds = [...moving.container.querySelectorAll<HTMLElement>("[data-testid]")].map((node) => node.dataset.testid ?? "");
     assert.ok(movingIds.some((id) => !id.endsWith("-still")), `${style} animates while motion is allowed`);
     await moving.stop();
 
-    const still = await mount(h(WorkingIndicator, { style, color: "#71717a", agentKind: "claude", reduced: true }));
+    const still = await mount(h(WorkingIndicator, { style, colors: LIGHT, agentKind: "claude", reduced: true }));
     const stillIds = [...still.container.querySelectorAll<HTMLElement>("[data-testid]")].map((node) => node.dataset.testid ?? "");
     assert.ok(stillIds.length > 0 && stillIds.every((id) => id.endsWith("-still")), `${style} holds a still frame under reduced motion`);
     await still.stop();
@@ -130,13 +223,151 @@ test("Agent's own follows the brand: sparkle for Claude, braille for Codex and P
 });
 
 test("Agent's own renders the agent's mark for the row's agent kind", async () => {
-  const claude = await mount(h(WorkingIndicator, { style: "agent", color: "#71717a", agentKind: "claude", reduced: true }));
+  const claude = await mount(h(WorkingIndicator, { style: "agent", colors: LIGHT, agentKind: "claude", reduced: true }));
   assert.ok(claude.container.querySelector('[data-testid="working-indicator-sparkle-still"]'), "Claude gets the sparkle");
   await claude.stop();
-  const pi = await mount(h(WorkingIndicator, { style: "agent", color: "#71717a", agentKind: "pi", reduced: true }));
+  const pi = await mount(h(WorkingIndicator, { style: "agent", colors: LIGHT, agentKind: "pi", reduced: true }));
   assert.ok(pi.container.querySelector('[data-testid="working-indicator-braille-still"]'), "Pi gets braille");
   await pi.stop();
-  const unknown = await mount(h(WorkingIndicator, { style: "agent", color: "#71717a", agentKind: null, reduced: true }));
+  const unknown = await mount(h(WorkingIndicator, { style: "agent", colors: LIGHT, agentKind: null, reduced: true }));
   assert.ok(unknown.container.querySelector('[data-testid="working-indicator-spinner-still"]'), "an unknown brand gets the spinner");
   await unknown.stop();
+});
+
+// #111: the owner reported working indicators disappearing against the panel.
+// Every working mark, the sparkle and Agent's own included, is drawn in the
+// panel's ink: black on a light panel and white on a dark one, whatever the
+// theme's accent is, and never a warm colour of the sparkle's own.
+test("every working mark is drawn in the panel's ink: black on a light panel, white on a dark one", async () => {
+  for (const [name, colors, ink] of [
+    ["light", LIGHT, "#000000"],
+    ["dark", DARK, "#ffffff"],
+  ] as const) {
+    for (const style of ["spinner", "sparkle", "braille", "pulse", "dots"] as const) {
+      const view = await mount(h(WorkingIndicator, { style, colors, reduced: true }));
+      assert.deepEqual(painted(view.container), [rgb(ink)], `${style} on the ${name} panel paints only the panel's ink`);
+      await view.stop();
+    }
+    // Agent's own resolves to a brand mark, and both brands are the same ink.
+    for (const agentKind of ["claude", "pi", "opencode"] as const) {
+      const agent = await mount(h(WorkingIndicator, { style: "agent", colors, agentKind, reduced: true }));
+      assert.deepEqual(painted(agent.container), [rgb(ink)], `Agent's own (${agentKind}) on the ${name} panel paints the ink`);
+      await agent.stop();
+    }
+    const contrast = contrastRatio(ink, colors.surface0);
+    assert.ok(contrast >= 4.5, `the ${name} panel's ink has ${contrast.toFixed(2)}:1 against its background`);
+  }
+
+  // The reported case: a theme whose accent sinks into its own background. The
+  // mark must not be drawn in it.
+  const sunk = { ...DARK, accent: "#0b0b0d" };
+  const view = await mount(h(WorkingIndicator, { style: "spinner", colors: sunk, reduced: true }));
+  assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a black accent on a dark panel never takes the working mark with it");
+  await view.stop();
+  assert.equal(contrastRatio(sunk.accent, sunk.surface0) < 1.2, true, "the accent really is invisible on that panel");
+});
+
+// #111: the sparkle used to keep #103's warm amber, which was only 2.2:1 on a
+// light panel and is not what the owner asked for. It keeps its frames and draws
+// in the panel's ink like every other style; no style paints a warm colour now.
+test("the sparkle keeps its frames and draws in the panel's ink, with no warm accent left", async () => {
+  const { SPARKLE_FRAMES } = marks();
+  assert.equal(Object.keys(tokens()).includes("SPARKLE_COLOR"), false, "no sparkle colour of its own is left to reach a mark");
+  assert.equal(Object.keys(tokens()).includes("SPARKLE_ON_LIGHT"), false);
+  for (const [name, colors, ink] of [
+    ["light", LIGHT, "#000000"],
+    ["dark", DARK, "#ffffff"],
+  ] as const) {
+    const view = await mount(h(WorkingIndicator, { style: "sparkle", colors, reduced: true }));
+    assert.equal(view.text(), SPARKLE_FRAMES[0], `${name}: the first sparkle frame`);
+    assert.deepEqual(painted(view.container), [rgb(ink)], `${name}: the sparkle paints the panel's ink and nothing else`);
+    await view.stop();
+    assert.ok(contrastRatio(ink, colors.surface0) >= 3, `${name}: the sparkle clears a mark's 3:1`);
+  }
+  // And the amber that used to be drawn is gone from every working style.
+  for (const style of WORKING_INDICATORS.filter((value) => value !== "agent")) {
+    const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: true }));
+    assert.equal(painted(view.container).includes(rgb("#f59e0b")), false, `${style} paints no warm amber`);
+    await view.stop();
+  }
+});
+
+// The review of T37 found two holes in the concrete ink: a mid-gray panel was
+// classified by `isLight`'s 0.4 cutoff and got white at 2.6:1, and a mounted panel
+// kept the old ink after Orca swapped its theme variables.
+test("a mid-gray panel gets the ink that actually reads on it, not a light-or-dark cutoff", async () => {
+  const { workingIndicatorColor } = tokens();
+  // #a0a0a0 is the pane: luminance about 0.35, so a 0.4 cutoff called it dark and
+  // painted white at 2.6:1, under the 3:1 a graphical mark needs (WCAG 1.4.11).
+  const cases: [string, string][] = [
+    ["#ffffff", "#000000"],
+    ["#f4f4f5", "#000000"],
+    ["#d4d4d8", "#000000"],
+    ["#a0a0a0", "#000000"],
+    ["#808080", "#000000"],
+    ["#3f3f46", "#ffffff"],
+    ["#101014", "#ffffff"],
+    ["#000000", "#ffffff"],
+  ];
+  for (const [background, ink] of cases) {
+    assert.equal(workingIndicatorColor({ ...LIGHT, surface0: background }, null), ink, `${background} takes ${ink}`);
+  }
+  assert.ok(contrastRatio("#ffffff", "#a0a0a0") < 3, "the white this used to draw is under 3:1");
+  // Every gray clears a mark's contrast with the ink it gets, from black to white.
+  for (let channel = 0; channel <= 255; channel += 3) {
+    const gray = `#${[channel, channel, channel].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+    const ink = workingIndicatorColor({ ...LIGHT, surface0: gray }, null);
+    assert.ok(contrastRatio(ink, gray) >= 4.5, `${gray} takes ${ink} at ${contrastRatio(ink, gray).toFixed(2)}:1`);
+  }
+  const mid = await mount(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0" }, reduced: true }));
+  assert.deepEqual(painted(mid.container), [rgb("#000000")], "on #a0a0a0 the mark is black");
+  await mid.stop();
+});
+
+test("a mounted mark follows Orca changing the theme's variables, without remounting", async () => {
+  const root = document.documentElement;
+  const wrote = () => root.hasAttribute("style");
+  try {
+    root.style.setProperty("--orca-background", "#101014");
+    const view = await mount(h(WorkingIndicator, { style: "spinner", colors: THEMED, reduced: true }));
+    assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a dark panel opens white");
+    // Orca switches the panel to a light theme under the mounted row.
+    await act(async () => {
+      root.style.setProperty("--orca-background", "#ffffff");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.deepEqual(painted(view.container), [rgb("#000000")], "the same mounted mark turns black with the panel");
+    // A mid-gray theme gets the ink that reads on it.
+    await act(async () => {
+      root.style.setProperty("--orca-background", "#a0a0a0");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.deepEqual(painted(view.container), [rgb("#000000")], "a mid-gray panel takes black");
+    // A theme that paints its background instead of naming a variable counts too.
+    await act(async () => {
+      root.style.removeProperty("--orca-background");
+      root.style.backgroundColor = "#0b0b0d";
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a painted dark theme turns it white again");
+    await view.stop();
+  } finally {
+    if (wrote()) root.removeAttribute("style");
+  }
+});
+
+// #93: in the real panel the theme is CSS variables, so the mark's colour is
+// chosen from the background the browser resolves, never passed as a CSS function.
+test("a CSS-variable theme still gets a real ink, from the background the panel resolves", () => {
+  const { workingIndicatorColor } = tokens();
+  const dark = page({ "--orca-background": "#0b0b0d" });
+  const light = page({ "--orca-background": "#ffffff" });
+  assert.equal(workingIndicatorColor(THEMED, dark), "#ffffff", "a dark panel gets white");
+  assert.equal(workingIndicatorColor(THEMED, light), "#000000", "a light panel gets black");
+  assert.equal(workingIndicatorColor(THEMED, page({}, { html: "rgb(12, 12, 14)" })), "#ffffff", "a painted dark background counts when the variable is unset");
+  assert.equal(workingIndicatorColor(THEMED, page({}, {}, "dark")), "#ffffff", "and Orca's color-scheme when nothing paints");
+  assert.equal(workingIndicatorColor(THEMED, null), THEMED.foreground, "with no document to ask, the theme's own foreground");
+  assert.equal(workingIndicatorColor(LIGHT, dark), "#000000", "a hex theme is read on its own, whatever the page paints");
+  assert.equal(workingIndicatorColor(DARK, light), "#ffffff");
+  assert.equal(workingIndicatorColor(LIGHT, null), "#000000");
 });
