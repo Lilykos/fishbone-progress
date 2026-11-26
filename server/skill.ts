@@ -27,7 +27,22 @@ export async function skillState(path: string, pluginDirectory: string): Promise
   if (!stats.isSymbolicLink()) return "foreign";
   const target = resolve(dirname(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  return basename(target) === SKILL_NAME && basename(dirname(target)) === "skills" ? "outdated" : "foreign";
+  if (basename(target) !== SKILL_NAME || basename(dirname(target)) !== "skills") return "foreign";
+  return (await isCopyOfThisPlugin(dirname(dirname(target)), pluginDirectory)) ? "outdated" : "foreign";
+}
+
+// Orca: a link is this plugin's only when it leads into a copy of it: a folder
+// whose manifest is Progress's, or an earlier version beside Orca's `current`
+// copy (Orca deletes those, so their manifest may be gone). Another tool's
+// skills/orca-progress folder, a skill manager's say, is never taken over.
+async function isCopyOfThisPlugin(root: string, pluginDirectory: string): Promise<boolean> {
+  if (basename(pluginDirectory) === "current" && dirname(root) === dirname(pluginDirectory)) return true;
+  const manifest = await readFile(join(root, "orca-plugin.json"), "utf8").catch(() => null);
+  try {
+    return manifest !== null && (JSON.parse(manifest) as { id?: unknown }).id === "progress";
+  } catch {
+    return false;
+  }
 }
 
 // Repoints each link this plugin made to an old copy at the copy Paseo runs

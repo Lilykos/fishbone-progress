@@ -21490,7 +21490,17 @@ async function skillState(path, pluginDirectory) {
   if (!stats.isSymbolicLink()) return "foreign";
   const target = resolve5(dirname5(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  return basename5(target) === SKILL_NAME && basename5(dirname5(target)) === "skills" ? "outdated" : "foreign";
+  if (basename5(target) !== SKILL_NAME || basename5(dirname5(target)) !== "skills") return "foreign";
+  return await isCopyOfThisPlugin(dirname5(dirname5(target)), pluginDirectory) ? "outdated" : "foreign";
+}
+async function isCopyOfThisPlugin(root, pluginDirectory) {
+  if (basename5(pluginDirectory) === "current" && dirname5(root) === dirname5(pluginDirectory)) return true;
+  const manifest = await readFile7(join10(root, "orca-plugin.json"), "utf8").catch(() => null);
+  try {
+    return manifest !== null && JSON.parse(manifest).id === "progress";
+  } catch {
+    return false;
+  }
 }
 async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
