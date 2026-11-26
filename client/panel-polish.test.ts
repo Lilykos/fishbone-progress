@@ -213,3 +213,33 @@ test("the activity card tightens its header at narrow widths", () => {
   assert.equal(strip.props.narrow, true, "the tab strip knows it is narrow");
   assert.equal(strip.props.style?.paddingHorizontal, 8, "the header uses the narrow spacing");
 });
+
+test("the chevron names the selected tab and has a 28px target", () => {
+  const h = harness();
+  const { HistoryCard } = h.h.load("client/panel.tsx");
+  let tree: Element = h.render(() => HistoryCard(history("w5", [2, 1, 0])));
+  let chevron = findAll(tree, (props) => props.accessibilityRole === "button" && "aria-expanded" in props)[0];
+  assert.equal(chevron.props.accessibilityLabel, "Show Activity", "the closed chevron names the selected tab");
+  const style = chevron.props.style({ pressed: false });
+  assert.equal(style.minWidth, 28, "the chevron target is at least 28px wide");
+  assert.equal(style.minHeight, 28, "the chevron target is at least 28px tall");
+
+  // Choosing the Answered tab while closed opens the drawer and the label follows.
+  const strip = findAll(tree, (props) => props.narrow !== undefined)[0];
+  strip.props.onSelect("answered");
+  tree = h.render(() => HistoryCard(history("w5", [2, 1, 0])));
+  chevron = findAll(tree, (props) => props.accessibilityRole === "button" && "aria-expanded" in props)[0];
+  assert.equal(chevron.props.accessibilityLabel, "Hide Answered", "the open chevron names the tab it closes");
+});
+
+test("a different workspace with the same run does not inherit the open drawer", () => {
+  const h = harness();
+  const { HistoryCard } = h.h.load("client/panel.tsx");
+  let tree: Element = h.render(() => HistoryCard(history("w6", [2, 1, 0], "run-a")));
+  const chevron = findAll(tree, (props) => props.accessibilityRole === "button" && "aria-expanded" in props)[0];
+  chevron.props.onPress();
+  tree = h.render(() => HistoryCard(history("w6", [2, 1, 0], "run-a")));
+  assert.equal(findAll(tree, (props) => props.open !== undefined)[0].props.open, true, "the first workspace stays open");
+  tree = h.render(() => HistoryCard(history("w7", [2, 1, 0], "run-a")));
+  assert.equal(findAll(tree, (props) => props.open !== undefined)[0].props.open, false, "a different workspace starts closed");
+});

@@ -560,6 +560,7 @@ const historyTabs = new Map<string, HistoryTab>();
 // The drawer's open state and how much of the card was last seen, per workspace
 // and run. A poll keeps the state; a new run starts closed with nothing unseen.
 interface HistoryDrawerState {
+  workspace: string;
   run: string | null;
   open: boolean;
   seen: number;
@@ -569,7 +570,7 @@ const historyDrawers = new Map<string, HistoryDrawerState>();
 
 function historyDrawer(workspaceId: string, run: string | null, total: number): HistoryDrawerState {
   const held = historyDrawers.get(workspaceId);
-  if (!held || held.run !== run) return { run, open: false, seen: total };
+  if (!held || held.run !== run) return { workspace: workspaceId, run, open: false, seen: total };
   return held;
 }
 
@@ -577,7 +578,8 @@ function useHistoryDrawer(workspaceId: string, run: string | null, total: number
   const held = historyDrawer(workspaceId, run, total);
   const [state, setState] = useState<HistoryDrawerState>(() => ({ ...held }));
   // The store is the truth across polls; the state only tells React to draw.
-  const drawn = state.run === held.run ? state : held;
+  // A different workspace with the same run must not inherit the old state.
+  const drawn = state.workspace === workspaceId && state.run === held.run ? state : held;
   // Opening acknowledges everything shown; while it stays open, a poll's new
   // items are already in view, so closing it starts from the latest total.
   if (drawn.open && drawn.seen !== total) {
@@ -586,7 +588,7 @@ function useHistoryDrawer(workspaceId: string, run: string | null, total: number
     setState(next);
   }
   const set = (open: boolean) => {
-    const next = { run: held.run, open, seen: total };
+    const next = { workspace: workspaceId, run: held.run, open, seen: total };
     historyDrawers.set(workspaceId, next);
     setState(next);
   };
@@ -630,9 +632,9 @@ export function HistoryCard({ colors, workspaceId, run = null, tabs }: { colors:
           selected={current.id}
           onSelect={choose}
           idBase={idBase}
-          style={{ paddingHorizontal: narrow ? 8 : 10, paddingRight: 34 }}
+          style={{ paddingHorizontal: narrow ? 8 : 10, paddingRight: 38 }}
         />
-        <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 8 }}>
+        <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 6 }}>
           {drawer.unseen > 0 ? (
             <View
               accessibilityLabel={`${drawer.unseen} ${m.noteKinds.new}`}
@@ -643,11 +645,11 @@ export function HistoryCard({ colors, workspaceId, run = null, tabs }: { colors:
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={m.toggleFinished(drawer.open, m.activity)}
+            accessibilityLabel={m.toggleFinished(drawer.open, current.label)}
             aria-expanded={drawer.open}
             onPress={drawer.toggle}
             hitSlop={8}
-            style={({ pressed }) => ({ padding: 4, borderRadius: 4, backgroundColor: pressed ? colors.surface1 : "transparent" })}
+            style={({ pressed }) => ({ minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center", borderRadius: 4, backgroundColor: pressed ? colors.surface1 : "transparent" })}
           >
             <Icon name={drawer.open ? "ChevronUp" : "ChevronDown"} size={14} color={colors.foregroundMuted} />
           </Pressable>

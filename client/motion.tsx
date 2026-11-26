@@ -231,35 +231,51 @@ export function LoadingMark({ color, label, style, dot = 10 }: { color: string; 
 
 // A height drawer for a section's detail: closed, it takes no room and its
 // contents are hidden from the accessibility tree and the tab order; open, it
-// eases to the measured height. Reduced motion changes it at once (#84).
+// eases to the measured height. A remount or a poll restores the remembered
+// height at once and only a user toggle animates; reduced motion changes it at
+// once too (#84 Q1).
 const DRAWER_MS = 220;
 
 export function Drawer({ open, children, style }: { open: boolean; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion();
   const [height, setHeight] = useState(0);
-  const node = useRef<View>(null);
   const value = useRef(new Animated.Value(0)).current;
+  // The open state last drawn and whether the next change is a user toggle.
+  // Mounting with `open` already true must not replay the opening animation.
+  const lastOpen = useRef(open);
+  const animate = useRef(false);
   useEffect(() => {
-    const element = node.current as unknown as HTMLElement | null;
-    if (element) {
-      if (open) element.removeAttribute?.("inert");
-      else element.setAttribute?.("inert", "");
+    if (lastOpen.current !== open) {
+      lastOpen.current = open;
+      animate.current = true;
     }
+    const target = open ? height : 0;
     if (reduced) {
-      value.setValue(open ? height : 0);
+      value.setValue(target);
+      animate.current = false;
       return;
     }
-    const animation = Animated.timing(value, {
-      toValue: open ? height : 0,
-      duration: DRAWER_MS,
-      easing: easeOut(),
-      useNativeDriver: false,
-    });
-    animation.start();
-    return () => animation.stop();
+    if (animate.current) {
+      // Opening before the first measurement has nothing to animate yet; the
+      // measurement effect will animate when the height arrives.
+      if (open && height === 0) return;
+      const animation = Animated.timing(value, {
+        toValue: target,
+        duration: DRAWER_MS,
+        easing: easeOut(),
+        useNativeDriver: false,
+      });
+      animation.start();
+      animate.current = false;
+      return () => animation.stop();
+    }
+    value.setValue(target);
   }, [open, height, reduced, value]);
+  // `inert` is rendered with the closed state, so the content cannot take
+  // focus on the first paint; React Native Web forwards the prop to the DOM.
+  const inert = { inert: !open } as unknown as React.ComponentProps<typeof Animated.View>;
   return (
-    <Animated.View ref={node} aria-hidden={!open} style={[{ overflow: "hidden", height: value }, style]}>
+    <Animated.View {...inert} aria-hidden={!open} style={[{ overflow: "hidden", height: value }, style]}>
       <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
     </Animated.View>
   );

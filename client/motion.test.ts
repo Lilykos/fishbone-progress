@@ -205,49 +205,64 @@ test("a loading mark keeps its named progress role with and without reduced moti
   assert.equal(spinner.props.accessibilityLabel, "Loading preview", "the name is back on the indicator, not a roleless wrapper");
 });
 
-// #84: the activity drawer's height eases from nothing to its measured content,
-// and changes at once when motion is reduced.
-test("the activity drawer eases to its measured height and is instant under reduced motion", async () => {
+// #84: the activity drawer restores its remembered height without replaying the
+// opening animation, animates only on a user toggle, and is instant under
+// reduced motion.
+test("the activity drawer restores its remembered height and animates only on a user toggle", async () => {
   const h = harness(false);
   const { Drawer } = h.h.load("client/motion.tsx");
-  const attributes: Record<string, string> = {};
-  const node = {
-    setAttribute: (name: string, value: string) => void (attributes[name] = value),
-    removeAttribute: (name: string) => void delete attributes[name],
-  };
   let element: Element = h.render(() => Drawer({ open: false, children: "body" }));
-  element.props.ref.current = node;
   await h.settle();
+  assert.equal(element.props.inert, true, "a closed drawer is inert on the first paint");
   assert.equal(element.props["aria-hidden"], true, "a closed drawer is hidden from the accessibility tree");
-  assert.equal(attributes.inert, "", "a closed drawer is inert, so its contents cannot take focus");
-  assert.deepEqual(h.timings.map((timing) => timing.toValue), [0], "a closed drawer rests at zero height");
+  assert.equal(h.timings.length, 0, "mounting closed does not animate");
+  assert.equal(element.props.style[0].height.value, 0, "a closed drawer rests at zero height");
 
-  h.timings.length = 0;
+  // Measuring the closed drawer does not open or animate it.
   element = h.render(() => Drawer({ open: false, children: "body" }));
   element.props.children.props.onLayout({ nativeEvent: { layout: { height: 120 } } });
   element = h.render(() => Drawer({ open: false, children: "body" }));
   await h.settle();
-  assert.ok(h.timings.every((timing) => timing.toValue === 0), "measuring the closed drawer does not open it");
+  assert.equal(h.timings.length, 0, "measuring a closed drawer does not animate");
 
-  h.timings.length = 0;
+  // A user opens it: one animation to the measured height.
   element = h.render(() => Drawer({ open: true, children: "body" }));
   await h.settle();
+  assert.equal(element.props.inert, false, "an open drawer leaves the tab order alone");
   assert.equal(element.props["aria-hidden"], false, "an open drawer is exposed");
-  assert.equal(attributes.inert, undefined, "an open drawer leaves the tab order alone");
   assert.deepEqual(h.timings.map((timing) => timing.toValue), [120], "opening eases to the measured height");
   assert.ok((h.timings[0]?.duration ?? 0) > 0, "the height change is animated");
 
+  // A poll with the same open state restores the height without replaying it.
+  h.timings.length = 0;
+  element = h.render(() => Drawer({ open: true, children: "body" }));
+  await h.settle();
+  assert.equal(h.timings.length, 0, "a poll restores the open height without animating");
+
+  // A user closes it: one animation to zero.
+  h.timings.length = 0;
+  element = h.render(() => Drawer({ open: false, children: "body" }));
+  await h.settle();
+  assert.deepEqual(h.timings.map((timing) => timing.toValue), [0], "closing eases to zero");
+
+  // A remount that is already open restores the height on the first measure.
+  const remount = harness(false);
+  const { Drawer: RemountDrawer } = remount.h.load("client/motion.tsx");
+  let mounted: Element = remount.render(() => RemountDrawer({ open: true, children: "body" }));
+  await remount.settle();
+  assert.deepEqual(remount.timings, [], "mounting open does not replay the opening animation");
+  mounted = remount.render(() => RemountDrawer({ open: true, children: "body" }));
+  mounted.props.children.props.onLayout({ nativeEvent: { layout: { height: 120 } } });
+  mounted = remount.render(() => RemountDrawer({ open: true, children: "body" }));
+  await remount.settle();
+  assert.deepEqual(remount.timings, [], "the first measurement restores the open height instantly");
+  assert.equal(mounted.props.style[0].height.value, 120, "the remounted drawer is already open at its measured height");
+
+  // Reduced motion changes the height without animating.
   const still = harness(true);
   const { Drawer: StillDrawer } = still.h.load("client/motion.tsx");
-  const stillAttributes: Record<string, string> = {};
-  const stillNode = {
-    setAttribute: (name: string, value: string) => void (stillAttributes[name] = value),
-    removeAttribute: (name: string) => void delete stillAttributes[name],
-  };
   let stillElement: Element = still.render(() => StillDrawer({ open: false, children: "body" }));
-  stillElement.props.ref.current = stillNode;
   await still.settle();
-  still.timings.length = 0;
   stillElement = still.render(() => StillDrawer({ open: false, children: "body" }));
   stillElement.props.children.props.onLayout({ nativeEvent: { layout: { height: 120 } } });
   stillElement = still.render(() => StillDrawer({ open: true, children: "body" }));
