@@ -23183,7 +23183,18 @@ var messages = {
   zeroMinutes: "0m",
   minutes: (minutes2) => `${minutes2}m`,
   hours: (hours) => `${hours}h`,
-  hoursMinutes: (hours, minutes2) => `${hours}h ${minutes2}m`
+  hoursMinutes: (hours, minutes2) => `${hours}h ${minutes2}m`,
+  searchItems: (label) => `Search ${label.toLowerCase()}s by title or ID`,
+  allItems: "All",
+  clear: "Clear",
+  clearFilters: "Clear search and filters",
+  noFilteredItems: (query, filter, label) => {
+    const items = `${label.toLowerCase()}s`;
+    if (query && filter) return `No ${items} match \u201C${query}\u201D in ${filter}.`;
+    if (query) return `No ${items} match \u201C${query}\u201D.`;
+    if (filter) return `No ${items} ${filter.toLowerCase()} right now.`;
+    return `No ${items}.`;
+  }
 };
 
 // client/locales/zh-CN.ts
@@ -23438,7 +23449,17 @@ var messages2 = {
   zeroMinutes: "0 \u5206\u949F",
   minutes: (minutes2) => `${minutes2} \u5206\u949F`,
   hours: (hours) => `${hours} \u5C0F\u65F6`,
-  hoursMinutes: (hours, minutes2) => `${hours} \u5C0F\u65F6 ${minutes2} \u5206\u949F`
+  hoursMinutes: (hours, minutes2) => `${hours} \u5C0F\u65F6 ${minutes2} \u5206\u949F`,
+  searchItems: (label) => `\u6309\u6807\u9898\u6216\u7F16\u53F7\u641C\u7D22${label}`,
+  allItems: "\u5168\u90E8",
+  clear: "\u6E05\u9664",
+  clearFilters: "\u6E05\u9664\u641C\u7D22\u548C\u7B5B\u9009",
+  noFilteredItems: (query, filter, label) => {
+    if (query && filter) return `\u6CA1\u6709\u4E0E\u201C${query}\u201D\u5339\u914D\u4E14${filter}\u7684${label}\u3002`;
+    if (query) return `\u6CA1\u6709\u4E0E\u201C${query}\u201D\u5339\u914D\u7684${label}\u3002`;
+    if (filter) return `\u5F53\u524D\u6CA1\u6709${filter}\u7684${label}\u3002`;
+    return `\u6CA1\u6709${label}\u3002`;
+  }
 };
 
 // client/i18n.ts

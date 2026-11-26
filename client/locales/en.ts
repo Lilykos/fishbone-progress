@@ -258,4 +258,15 @@ export const messages: ProgressMessages = {
   minutes: (minutes: number) => `${minutes}m`,
   hours: (hours: number) => `${hours}h`,
   hoursMinutes: (hours: number, minutes: number) => `${hours}h ${minutes}m`,
+  searchItems: (label: string) => `Search ${label.toLowerCase()}s by title or ID`,
+  allItems: "All",
+  clear: "Clear",
+  clearFilters: "Clear search and filters",
+  noFilteredItems: (query: string, filter: string, label: string) => {
+    const items = `${label.toLowerCase()}s`;
+    if (query && filter) return `No ${items} match “${query}” in ${filter}.`;
+    if (query) return `No ${items} match “${query}”.`;
+    if (filter) return `No ${items} ${filter.toLowerCase()} right now.`;
+    return `No ${items}.`;
+  },
 };

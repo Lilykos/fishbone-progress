@@ -252,4 +252,14 @@ export const messages: ProgressMessages = {
   minutes: (minutes: number) => `${minutes} 分钟`,
   hours: (hours: number) => `${hours} 小时`,
   hoursMinutes: (hours: number, minutes: number) => `${hours} 小时 ${minutes} 分钟`,
+  searchItems: (label: string) => `按标题或编号搜索${label}`,
+  allItems: "全部",
+  clear: "清除",
+  clearFilters: "清除搜索和筛选",
+  noFilteredItems: (query: string, filter: string, label: string) => {
+    if (query && filter) return `没有与“${query}”匹配且${filter}的${label}。`;
+    if (query) return `没有与“${query}”匹配的${label}。`;
+    if (filter) return `当前没有${filter}的${label}。`;
+    return `没有${label}。`;
+  },
 };
