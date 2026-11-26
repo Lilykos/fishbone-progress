@@ -269,6 +269,11 @@ export function RunDetail({
           </View>
 
           <Card colors={colors} icon="ListChecks" title={m.itemHeading(run.itemLabel)}>
+            {result?.trimmed?.history ? (
+              <Text style={{ ...muted(colors), paddingHorizontal: 10, paddingVertical: 6 }}>
+                {m.runHistoryTrimmed(result.trimmed.history.shown, result.trimmed.history.total)}
+              </Text>
+            ) : null}
             {dashboard.tickets.length === 0 ? (
               <EmptyRow colors={colors} text={m.noItems(run.itemLabel)} />
             ) : (
@@ -306,7 +311,8 @@ export function RunDetail({
                       {question.answer.words ? ` (“${question.answer.words}”)` : ""}
                     </Text>
                   ) : (
-                    <Text style={muted(colors)}>{m.waitingForYou}</Text>
+                    // Nobody can answer a closed run here, so it is a record, not a wait.
+                    <Text style={muted(colors)}>{m.runNoAnswer}</Text>
                   )}
                 </View>
               ))}

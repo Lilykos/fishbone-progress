@@ -301,6 +301,34 @@ test("a run with a long history is trimmed to its newest activity and stays insi
   assert.deepEqual(orcaReply(JSON.parse(JSON.stringify(result))), JSON.parse(JSON.stringify(result)), "plain JSON Orca can carry");
 });
 
+test("a run whose ticket histories alone are too long keeps the newest updates and says what it left out", async (t) => {
+  const w = await worktree(t);
+  const note = "y".repeat(1024);
+  const lines = [event(minutes(0).toISOString(), "run.start", { title: "Long histories" })];
+  for (let index = 1; index <= 6; index++) {
+    const id = `T${String(index).padStart(2, "0")}`;
+    lines.push(event(minutes(0).toISOString(), "ticket.add", { id, title: `${id}: Work`, estimateMin: 30 }));
+    for (let update = 1; update <= 300; update++) lines.push(event(minutes(update % 60).toISOString(), "ticket.update", { id, note: `${id} update ${update} ${note}` }));
+  }
+  await writeEvents(w, lines);
+
+  const runId = (await readRuns(w.store)).runs[0].id;
+  const result = await handleGetRun({ workspaceId: "ws-1", workspaceDirectory: w.directory, runId }, context);
+  const bytes = Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
+  assert.ok(bytes <= RUN_REPLY_BYTES, `the reply is ${bytes} bytes, under the ${RUN_REPLY_BYTES}-byte budget`);
+  assert.ok(result.trimmed?.history, "the reply says what it left out");
+  const shown = result.dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+  assert.equal(result.trimmed!.history.shown, shown, "the counts match what was sent");
+  assert.equal(result.trimmed!.history.total, 6 * 301, "and what the run has: each ticket's add plus its 300 updates");
+  assert.ok(shown < 6 * 301, "histories were trimmed");
+  for (const ticket of result.dashboard.tickets) {
+    assert.ok(ticket.history.length > 0, `${ticket.id} keeps at least its latest change`);
+    assert.match(ticket.history.at(-1)!.note ?? "", /update 300 /, "the newest change first to go is kept");
+  }
+  assert.equal(result.dashboard.tickets[0].history[0].note?.includes("update 1 "), false, "the oldest updates are the ones left out");
+  assert.deepEqual(orcaReply(JSON.parse(JSON.stringify(result))).trimmed, JSON.parse(JSON.stringify(result)).trimmed, "plain JSON Orca can carry");
+});
+
 test(`only the newest ${MAX_RUNS} runs are listed, with a flag that older ones exist`, async (t) => {
   const w = await worktree(t);
   const lines: string[] = [];

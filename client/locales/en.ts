@@ -299,4 +299,6 @@ export const messages: ProgressMessages = {
   runActivityShown: (shown: number, total: number) => `Showing the newest ${shown} of ${total} updates.`,
   runFileMissing: (path: string) => `No file at ${path} any more: it was moved or deleted.`,
   runFileOutside: (path: string) => `${path} now points outside this worktree, so it can't be opened from here.`,
+  runNoAnswer: "Not answered",
+  runHistoryTrimmed: (shown: number, total: number) => `Showing the newest ${shown} of ${total} ticket updates.`,
 };

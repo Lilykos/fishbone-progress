@@ -292,4 +292,6 @@ export const messages: ProgressMessages = {
   runActivityShown: (shown: number, total: number) => `仅显示最新 ${shown} 条动态，共 ${total} 条。`,
   runFileMissing: (path: string) => `${path} 已不存在：文件已被移动或删除。`,
   runFileOutside: (path: string) => `${path} 现在指向此工作区之外，无法从这里打开。`,
+  runNoAnswer: "未回答",
+  runHistoryTrimmed: (shown: number, total: number) => `仅显示最新 ${shown} 条工单记录，共 ${total} 条。`,
 };

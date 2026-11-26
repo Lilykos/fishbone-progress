@@ -20862,15 +20862,29 @@ async function handleGetRun(input2, _context) {
   if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
   const files = await runFileStates(root, found.dashboard.deliverables);
   const activityTotal = found.dashboard.activity.length;
-  for (let limit = RUN_ACTIVITY_LIMIT; ; limit = Math.floor(limit / 2)) {
+  const historyTotal = found.dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+  const longestHistory = found.dashboard.tickets.reduce((longest, ticket) => Math.max(longest, ticket.history.length), 0);
+  let activityLimit = Math.min(RUN_ACTIVITY_LIMIT, activityTotal);
+  let historyLimit = longestHistory;
+  for (; ; ) {
+    let dashboard = activityLimit >= activityTotal ? found.dashboard : { ...found.dashboard, activity: found.dashboard.activity.slice(0, activityLimit) };
+    if (historyLimit < longestHistory) dashboard = { ...dashboard, tickets: trimHistories(dashboard.tickets, historyLimit) };
+    const shownHistory = dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
     const result = {
       run: found.summary,
-      dashboard: limit >= activityTotal ? found.dashboard : { ...found.dashboard, activity: found.dashboard.activity.slice(0, limit) },
+      dashboard,
       files,
-      activityTotal
+      activityTotal,
+      ...shownHistory < historyTotal ? { trimmed: { history: { shown: shownHistory, total: historyTotal } } } : {}
     };
-    if (limit === 0 || limit >= activityTotal || replyBytes(result) <= RUN_REPLY_BYTES) return result;
+    if (replyBytes(result) <= RUN_REPLY_BYTES) return result;
+    if (activityLimit > 0) activityLimit = Math.floor(activityLimit / 2);
+    else if (historyLimit > 1) historyLimit = Math.max(1, Math.floor(historyLimit / 2));
+    else return result;
   }
+}
+function trimHistories(tickets, limit) {
+  return tickets.map((ticket) => ticket.history.length > limit ? { ...ticket, history: ticket.history.slice(-limit) } : ticket);
 }
 function replyBytes(result) {
   return Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
@@ -23399,7 +23413,9 @@ var messages = {
   runFailure: "Couldn't open that run.",
   runActivityShown: (shown2, total) => `Showing the newest ${shown2} of ${total} updates.`,
   runFileMissing: (path) => `No file at ${path} any more: it was moved or deleted.`,
-  runFileOutside: (path) => `${path} now points outside this worktree, so it can't be opened from here.`
+  runFileOutside: (path) => `${path} now points outside this worktree, so it can't be opened from here.`,
+  runNoAnswer: "Not answered",
+  runHistoryTrimmed: (shown2, total) => `Showing the newest ${shown2} of ${total} ticket updates.`
 };
 
 // client/locales/zh-CN.ts
@@ -23694,7 +23710,9 @@ var messages2 = {
   runFailure: "\u65E0\u6CD5\u6253\u5F00\u8BE5\u8FD0\u884C\u3002",
   runActivityShown: (shown2, total) => `\u4EC5\u663E\u793A\u6700\u65B0 ${shown2} \u6761\u52A8\u6001\uFF0C\u5171 ${total} \u6761\u3002`,
   runFileMissing: (path) => `${path} \u5DF2\u4E0D\u5B58\u5728\uFF1A\u6587\u4EF6\u5DF2\u88AB\u79FB\u52A8\u6216\u5220\u9664\u3002`,
-  runFileOutside: (path) => `${path} \u73B0\u5728\u6307\u5411\u6B64\u5DE5\u4F5C\u533A\u4E4B\u5916\uFF0C\u65E0\u6CD5\u4ECE\u8FD9\u91CC\u6253\u5F00\u3002`
+  runFileOutside: (path) => `${path} \u73B0\u5728\u6307\u5411\u6B64\u5DE5\u4F5C\u533A\u4E4B\u5916\uFF0C\u65E0\u6CD5\u4ECE\u8FD9\u91CC\u6253\u5F00\u3002`,
+  runNoAnswer: "\u672A\u56DE\u7B54",
+  runHistoryTrimmed: (shown2, total) => `\u4EC5\u663E\u793A\u6700\u65B0 ${shown2} \u6761\u5DE5\u5355\u8BB0\u5F55\uFF0C\u5171 ${total} \u6761\u3002`
 };
 
 // client/i18n.ts

@@ -392,6 +392,32 @@ test("a long run's activity is trimmed with a note, and still pages", () => {
   assert.equal(shown().length, 12, "the rest is one press away");
 });
 
+test("an unanswered question in an archived run reads as not answered, not as waiting for you", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const text = [
+    line(at(0), "run.start", { title: "First job" }),
+    line(at(1), "question.ask", { id: "Q1", title: "Format", question: "CSV or JSON?", options: [{ letter: "A", label: "CSV" }], recommend: "A" }),
+    line(at(2), "run.finish", { outcome: "Stopped" }),
+  ].join("\n") + "\n";
+  const tree = RunDetail({ colors: {}, result: fixture(text, []), isPending: false, error: null, onBack: () => {} });
+  const body = texts(tree).join("");
+  assert.ok(body.includes("CSV or JSON?"), "the decision that was left open is still shown");
+  assert.ok(body.includes(m.runNoAnswer), "it reads as unanswered");
+  assert.ok(!body.includes(m.waitingForYou), "nobody can answer it here, so it doesn't wait for the reader");
+});
+
+test("a run whose ticket updates were trimmed says so", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const text = [line(at(0), "run.start", { title: "Long histories" }), line(at(1), "ticket.add", { id: "T01", title: "Ticket 01: Work", estimateMin: 30 })].join("\n") + "\n";
+  const result = { ...fixture(text, []), trimmed: { history: { shown: 12, total: 1806 } } };
+  const body = texts(RunDetail({ colors: {}, result, isPending: false, error: null, onBack: () => {} })).join("");
+  assert.ok(body.includes(m.runHistoryTrimmed(12, 1806)), "the run view says how much of the ticket history it holds");
+});
+
 test("an empty file lists no runs, and a truncated list says how many it shows", () => {
   const harness = runHarness();
   const { RunList } = harness.h.load("client/run-browser.tsx");

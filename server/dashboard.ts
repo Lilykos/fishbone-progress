@@ -67,15 +67,36 @@ export async function handleGetRun(
   if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
   const files = await runFileStates(root, found.dashboard.deliverables);
   const activityTotal = found.dashboard.activity.length;
-  for (let limit = RUN_ACTIVITY_LIMIT; ; limit = Math.floor(limit / 2)) {
+  // Activity goes first; then, for a run whose tickets alone are too big, each
+  // ticket's oldest changes. Every ticket keeps its latest change, and `trimmed`
+  // tells the panel what it isn't seeing.
+  const historyTotal = found.dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+  const longestHistory = found.dashboard.tickets.reduce((longest, ticket) => Math.max(longest, ticket.history.length), 0);
+  let activityLimit = Math.min(RUN_ACTIVITY_LIMIT, activityTotal);
+  let historyLimit = longestHistory;
+  for (;;) {
+    let dashboard = activityLimit >= activityTotal ? found.dashboard : { ...found.dashboard, activity: found.dashboard.activity.slice(0, activityLimit) };
+    if (historyLimit < longestHistory) dashboard = { ...dashboard, tickets: trimHistories(dashboard.tickets, historyLimit) };
+    const shownHistory = dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
     const result: RunResult = {
       run: found.summary,
-      dashboard: limit >= activityTotal ? found.dashboard : { ...found.dashboard, activity: found.dashboard.activity.slice(0, limit) },
+      dashboard,
       files,
       activityTotal,
+      ...(shownHistory < historyTotal ? { trimmed: { history: { shown: shownHistory, total: historyTotal } } } : {}),
     };
-    if (limit === 0 || limit >= activityTotal || replyBytes(result) <= RUN_REPLY_BYTES) return result;
+    if (replyBytes(result) <= RUN_REPLY_BYTES) return result;
+    if (activityLimit > 0) activityLimit = Math.floor(activityLimit / 2);
+    else if (historyLimit > 1) historyLimit = Math.max(1, Math.floor(historyLimit / 2));
+    // Nothing left to trim: the transport refuses the reply rather than the
+    // worker pretending a partial run is the whole record.
+    else return result;
   }
+}
+
+// The newest `limit` changes of each ticket, oldest first out.
+function trimHistories(tickets: Dashboard["tickets"], limit: number): Dashboard["tickets"] {
+  return tickets.map((ticket) => (ticket.history.length > limit ? { ...ticket, history: ticket.history.slice(-limit) } : ticket));
 }
 
 // The whole reply as Orca's transport would encode it.

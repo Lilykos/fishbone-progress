@@ -183,12 +183,14 @@ export type RunFileState = { id: string; state: "present" | "missing" | "outside
 // One run loaded on demand: its own dashboard, built the way the current run's is,
 // and the file state of each deliverable. A long activity list is trimmed to the
 // newest updates that fit the panel's reply budget; `activityTotal` says how many
-// the run has.
+// the run has. `trimmed` names anything else the reply had to leave out, so the
+// run view never shows a partial record as if it were whole.
 export type RunResult = {
   run: RunSummary;
   dashboard: Dashboard;
   files: RunFileState[];
   activityTotal: number;
+  trimmed?: { history: { shown: number; total: number } };
 };
 
 // Lists the runs in the worktree's progress file, newest first.

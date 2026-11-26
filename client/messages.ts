@@ -262,4 +262,7 @@ export interface ProgressMessages {
   runActivityShown: (shown: number, total: number) => string;
   runFileMissing: (path: string) => string;
   runFileOutside: (path: string) => string;
+  // A question the run left open: a record here, not something to answer.
+  runNoAnswer: string;
+  runHistoryTrimmed: (shown: number, total: number) => string;
 }
