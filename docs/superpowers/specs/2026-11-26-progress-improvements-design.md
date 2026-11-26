@@ -2,7 +2,7 @@
 
 The owner approved the 2026-11-26 plugin review and requested GitHub issues plus implementation through Orca workers: Luna high for code, Terra medium for review. This document records that approved direction; it does not request another approval cycle.
 
-The owner later requested parallel isolated workers, then selected Pi with DeepSeek 4.1 through OpenRouter for all new implementation after the assigned Luna tasks finish. Pi's installed model catalog lists `openrouter/deepseek/deepseek-v4.1-flash`; this is the selected model, with high thinking. Existing Luna assignments (#41, #42, #43, #45), including their review corrections, finish on Luna. Terra medium remains the reviewer.
+The owner later requested parallel isolated workers, then selected Pi with DeepSeek 4.1 through OpenRouter for all new implementation after the assigned Luna tasks finish. Pi's installed model catalog lists `openrouter/deepseek/deepseek-v4.1-flash-1017`; this is the selected model, with high thinking. Existing Luna assignments (#41, #42, #43, #45), including their review corrections, finish on Luna. Terra medium remains the reviewer.
 
 ## Intent
 
@@ -45,7 +45,7 @@ Existing #5, #6, #7, #18, #21, #23, and #24 retain their manual/platform follow-
 
 ## Binding constraints
 
-- Use Orca orchestration workers, not another subagent mechanism. Existing Luna assignments (#41, #42, #43, #45) finish with `codex`, model `gpt-6-luna`, effort `high`. After those tasks finish, new implementation uses `pi`, model `openrouter/deepseek/deepseek-v4.1-flash`, effort `high`. Reviewers use `codex`, model `gpt-6.1-terra`, effort `medium`.
+- Use Orca orchestration workers, not another subagent mechanism. Existing Luna assignments (#41, #42, #43, #45) finish with `codex`, model `gpt-6-luna`, effort `high`. After those tasks finish, new implementation uses `pi`, model `openrouter/deepseek/deepseek-v4.1-flash-1017`, effort `high`. Reviewers use `codex`, model `gpt-6.1-terra`, effort `medium`.
 - One implementation issue per branch. Use an isolated Orca-managed worktree for code; do not code on the coordinator's main checkout. A fresh reviewer checks each issue before integration.
 - No CI, GitHub Actions, paid infrastructure, framework rewrite, or new runtime dependency for these reliability fixes.
 - Do not operate the owner's Orca window, switch its focused workspace, open real test files/apps, submit prompts to unrelated agents, change global installations, or publish without separate approval. Starting the explicitly requested background Orca workers is authorized.
