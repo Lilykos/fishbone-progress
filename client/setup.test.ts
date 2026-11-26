@@ -157,6 +157,7 @@ test("first use: one setup checklist, a starter prompt, and details behind a pre
   assert.match(copied, /--status working --stage/);
   assert.match(copied, /question ask/);
   assert.match(copied, /deliverable add/);
+  assert.match(copied, /ticket add .*--source/, "it tells the agent to attach a step's issue as --source");
   assert.match(copied, /orca-progress finish/);
   assert.match(copied, /workspace/i, "it tells the agent to name its workspace in ticket notes");
   assert.match(copied, /refuses while an earlier run is unfinished/i);
@@ -284,6 +285,25 @@ test("a setup health read that fails in Settings says so and offers Reload", asy
   for (let wait = 0; wait < 160 && /Could not read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   assert.doesNotMatch(body(), /Could not read setup health/);
   assert.match(body(), /The orca-progress command, the agent skill and its sync are up to date/, "the reloaded read shows the healthy setup");
+  await view.unmount();
+});
+
+test("the panel says when setup couldn't be checked, and Reload recovers", async () => {
+  let failing = true;
+  stubOrca({
+    launcher: { path: "/tmp/home/.local/bin/orca-progress", state: "missing", onPath: false },
+    failLauncher: () => failing,
+  });
+  const view = await mount();
+  assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
+  for (let wait = 0; wait < 160 && !/Couldn't check setup/.test(view.text()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  assert.match(view.text(), /Couldn't check setup/, "a failed status read is not silent in the panel");
+  assert.match(view.text(), /Could not read setup health: Connection unavailable/);
+  assert.equal(view.button("Install command"), undefined, "no repair is offered before the read succeeds");
+  failing = false;
+  await view.press("Reload");
+  assert.match(await view.waitFor(/Agent command/), /Agent command/, "the recovered read shows the real command row");
+  assert.doesNotMatch(view.text(), /Couldn't check setup/);
   await view.unmount();
 });
 

@@ -23247,6 +23247,7 @@ var messages = {
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: "Setup",
   setupHealthy: "The orca-progress command, the agent skill and its sync are up to date.",
+  setupUnreachable: "Couldn't check setup",
   setupUnreadable: (error62) => `Could not read setup health: ${error62}`,
   commandRow: "Agent command",
   skillRow: "Agent skill",
@@ -23260,11 +23261,11 @@ var messages = {
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
   starterPrompt: (workspace) => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree:
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Add each step with orca-progress ticket add "<step>" --estimate <minutes>, then move the one you are on with orca-progress ticket update <id> --status working --stage <name>.
+- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then move the one you are on with orca-progress ticket update <id> --status working --stage <name>.
 - Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter>.
 - When something is ready to review: orca-progress deliverable add "<title>" <path>.
 - Close it with orca-progress finish "<outcome>".
-Name this workspace${workspace ? ` (${workspace})` : ""} in each ticket note: orca-progress ticket update <id> --note "<workspace>".`,
+Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifications: "Notifications",
@@ -23550,6 +23551,7 @@ var messages2 = {
   // Orca (#57)：命令、技能来源及同步状态的统一设置清单。
   setup: "\u8BBE\u7F6E",
   setupHealthy: "orca-progress \u547D\u4EE4\u3001\u667A\u80FD\u4F53\u6280\u80FD\u53CA\u5176\u540C\u6B65\u5747\u6B63\u5E38\u3002",
+  setupUnreachable: "\u65E0\u6CD5\u68C0\u67E5\u8BBE\u7F6E",
   setupUnreadable: (error62) => `\u65E0\u6CD5\u8BFB\u53D6\u8BBE\u7F6E\u72B6\u6001\uFF1A${error62}`,
   commandRow: "\u667A\u80FD\u4F53\u547D\u4EE4",
   skillRow: "\u667A\u80FD\u4F53\u6280\u80FD",
@@ -23563,11 +23565,11 @@ var messages2 = {
   starterCopyFailed: "\u65E0\u6CD5\u590D\u5236\u542F\u52A8\u63D0\u793A\u3002\u8BF7\u6253\u5F00\u201C\u547D\u4EE4\u4E0E\u8DEF\u5F84\u201D\u5E76\u624B\u52A8\u590D\u5236\u547D\u4EE4\u3002",
   starterPrompt: (workspace) => `\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u4F7F\u7528 orca-progress \u6280\u80FD\uFF08\u6216 orca-progress \u547D\u4EE4\uFF09\u8BB0\u5F55\u672C\u6B21\u5DE5\u4F5C\uFF1A
 - orca-progress start "<\u4F60\u5728\u505A\u4EC0\u4E48>" \u5F00\u59CB\u8FD0\u884C\u3002\u5982\u679C\u4E0A\u4E00\u6B21\u8FD0\u884C\u5C1A\u672A\u5B8C\u6210\uFF0C\u666E\u901A\u7684 start \u4F1A\u88AB\u62D2\u7EDD\uFF1A\u8BF7\u7EE7\u7EED\u8BE5\u8FD0\u884C\uFF0C\u6216\u4EC5\u5728\u6211\u8981\u6C42\u65F6\u4F7F\u7528 --replace\u3002
-- \u7528 orca-progress ticket add "<\u6B65\u9AA4>" --estimate <\u5206\u949F> \u6DFB\u52A0\u6BCF\u4E2A\u6B65\u9AA4\uFF0C\u7136\u540E\u7528 orca-progress ticket update <id> --status working --stage <\u540D\u79F0> \u63A8\u8FDB\u5F53\u524D\u6B65\u9AA4\u3002
+- \u7528 orca-progress ticket add "<\u6B65\u9AA4>" --estimate <\u5206\u949F> \u6DFB\u52A0\u6BCF\u4E2A\u6B65\u9AA4\uFF1B\u5982\u679C\u8BE5\u6B65\u9AA4\u6709\u5BF9\u5E94 issue\uFF0C\u8BF7\u52A0\u4E0A --source <issue \u94FE\u63A5>\u3002\u7136\u540E\u7528 orca-progress ticket update <id> --status working --stage <\u540D\u79F0> \u63A8\u8FDB\u5F53\u524D\u6B65\u9AA4\u3002
 - \u4E0D\u8981\u731C\u6D4B\uFF0C\u76F4\u63A5\u95EE\u6211\uFF1Aorca-progress question ask "<\u6807\u9898>" "<\u95EE\u9898>" --option "A=<\u9009\u9879> | <\u542B\u4E49>" --recommend <\u5B57\u6BCD>\u3002
 - \u6709\u53EF\u5BA1\u9605\u7684\u6210\u679C\u65F6\uFF1Aorca-progress deliverable add "<\u6807\u9898>" <\u8DEF\u5F84>\u3002
 - \u7528 orca-progress finish "<\u7ED3\u679C>" \u7ED3\u675F\u3002
-\u8BF7\u5728\u6BCF\u6761 ticket \u5907\u6CE8\u4E2D\u5199\u660E\u6B64\u5DE5\u4F5C\u533A${workspace ? `\uFF08${workspace}\uFF09` : ""}\uFF1Aorca-progress ticket update <id> --note "<\u5DE5\u4F5C\u533A>"\u3002`,
+\u8BF7\u5728\u6BCF\u4E2A ticket \u7684\u5907\u6CE8\u4E2D\u5199\u4E00\u6B21\u6B64\u5DE5\u4F5C\u533A\u540D\u79F0${workspace ? `\uFF08${workspace}\uFF09` : ""}\uFF0C\u65B9\u4FBF\u6211\u533A\u5206\u4E0D\u540C\u5DE5\u4F5C\u6811\uFF1Aorca-progress ticket update <id> --note "<\u5DE5\u4F5C\u533A>"\u3002`,
   setupDetails: "\u547D\u4EE4\u4E0E\u8DEF\u5F84",
   // Orca (#57)：面板中的通知设置，读写 Orca 自己的 notifications.questions。
   notifications: "\u901A\u77E5",

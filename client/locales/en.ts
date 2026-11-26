@@ -252,6 +252,7 @@ export const messages: ProgressMessages = {
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: "Setup",
   setupHealthy: "The orca-progress command, the agent skill and its sync are up to date.",
+  setupUnreachable: "Couldn't check setup",
   setupUnreadable: (error) => `Could not read setup health: ${error}`,
   commandRow: "Agent command",
   skillRow: "Agent skill",
@@ -266,11 +267,11 @@ export const messages: ProgressMessages = {
   starterPrompt: (workspace) =>
     `Record this work with the orca-progress skill (or the orca-progress command) in this worktree:\n` +
     `- orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
-    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes>, then move the one you are on with orca-progress ticket update <id> --status working --stage <name>.\n` +
+    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then move the one you are on with orca-progress ticket update <id> --status working --stage <name>.\n` +
     `- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter>.\n` +
     `- When something is ready to review: orca-progress deliverable add "<title>" <path>.\n` +
     `- Close it with orca-progress finish "<outcome>".\n` +
-    `Name this workspace${workspace ? ` (${workspace})` : ""} in each ticket note: orca-progress ticket update <id> --note "<workspace>".`,
+    `Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifications: "Notifications",

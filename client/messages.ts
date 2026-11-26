@@ -221,6 +221,7 @@ export interface ProgressMessages {
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: string;
   setupHealthy: string;
+  setupUnreachable: string;
   setupUnreadable: (error: string) => string;
   commandRow: string;
   skillRow: string;

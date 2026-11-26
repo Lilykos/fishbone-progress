@@ -83,11 +83,11 @@ export function skillNotice(status: SkillStatus, m: ProgressMessages = messagesF
   }
 }
 
-export type SetupRowKind = "command" | "skill" | "sync";
+export type SetupRowKind = "command" | "skill" | "sync" | "read";
 
 // One row of the setup checklist: what is wrong, and the repair that fixes it.
 // A row without an action (a foreign file) is reported but never replaced.
-export type SetupRow = { id: SetupRowKind; icon: string; title: string; text: string; action?: string; repair?: "command" | "skill" };
+export type SetupRow = { id: SetupRowKind; icon: string; title: string; text: string; action?: string; repair?: "command" | "skill" | "reload" };
 
 function folderOf(path: string) {
   return path.replace(/[\\/]orca-progress$/, "");
@@ -171,6 +171,7 @@ export function useSkill(hostId: string) {
   const toast = useToast();
   const status = useQuery({ queryKey: skillQueryKey(hostId), queryFn: () => fetchStatus({}), staleTime: 60_000 });
   const mutation = useMutation({
+    // The same repair RPC: only the toast differs between installing and syncing.
     mutationFn: (sync: boolean) => install({}),
     onSuccess: (next, sync) => {
       queryClient.setQueryData(skillQueryKey(hostId), next);
@@ -195,6 +196,12 @@ export function SetupChecklist({ colors, hostId }: { colors: Colors; hostId: str
   const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
   const rows = setupRows(launcher.status, tools, skill.status, m);
+  const failed = launcher.error ?? skill.error;
+  const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
+  // #57: a read that failed is not a healthy setup. Say so, with a way back.
+  if (!rows.length && failed) {
+    rows.push({ id: "read", icon: "TriangleAlert", title: m.setupUnreachable, text: m.setupUnreadable(errorText(failed, m.unknownError)), action: m.reload, repair: "reload" });
+  }
   if (!rows.length) return null;
   return (
     <View style={{ margin: 12, marginBottom: 0, padding: 10, gap: 10, borderRadius: 12, ...raised(colors), backgroundColor: colors.surface1 }}>
@@ -208,7 +215,7 @@ export function SetupChecklist({ colors, hostId }: { colors: Colors; hostId: str
           colors={colors}
           row={row}
           pending={row.repair === "command" ? launcher.pending : row.repair === "skill" ? skill.pending : false}
-          onPress={() => (row.repair === "command" ? launcher.install() : skill.install(row.id === "sync"))}
+          onPress={() => (row.repair === "command" ? launcher.install() : row.repair === "reload" ? reload() : skill.install(row.id === "sync"))}
         />
       ))}
     </View>
