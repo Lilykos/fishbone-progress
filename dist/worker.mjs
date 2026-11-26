@@ -19896,7 +19896,18 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     files: external_exports.array(fileLinkSchema).optional(),
     raisedBy: text.optional(),
     // The ticket this question came up on.
-    ticket: text.optional()
+    ticket: text.optional(),
+    // #54 fix 2: who asked, recorded the way `ticket claim` records an owner
+    // (#96) — Orca's workspace id and its path, the agent kind, and the agent's
+    // own resumable session id when its environment publishes one. `by` alone is
+    // Orca's session id, which `agents.list` never reports, so a question written
+    // before these fields has no way to find its asker. Additive and optional:
+    // an older Progress loads a newer log, and the panel reads a question without
+    // them as one it can't place rather than guessing another agent.
+    byWorkspaceId: text.optional(),
+    byPath: text.optional(),
+    byAgentKind: text.optional(),
+    byNativeAgentId: text.optional()
   }),
   external_exports.object({
     ...base,
@@ -21474,6 +21485,13 @@ function nativeAgentIdOf(agentKind, env = process.env) {
   if (!name) return void 0;
   return env[name]?.trim() || void 0;
 }
+function ownerOf(input2) {
+  const workspaceId = input2.workspace?.id ?? input2.agentPlace?.workspaceId;
+  const sameWorkspace = Boolean(input2.agentPlace?.workspaceId) && input2.agentPlace?.workspaceId === workspaceId;
+  const path = input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? (workspaceId ? void 0 : input2.root);
+  const agentKind = input2.agentPlace?.agentKind;
+  return { workspaceId, path, agentKind, nativeAgentId: nativeAgentIdOf(agentKind) };
+}
 function placementOf(shown2) {
   const places = shown2?.result?.places;
   if (!Array.isArray(places) || !places.length) return null;
@@ -21785,11 +21803,7 @@ ${modeLine(mode)}`
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
-      const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
-      const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
-      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : void 0) ?? (workspaceId ? void 0 : root);
-      const agentKind = agentPlace?.agentKind;
-      const nativeAgentId = nativeAgentIdOf(agentKind);
+      const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
       const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
       const started = ticket.status === "not_started";
       return {
@@ -21818,7 +21832,7 @@ ${modeLine(mode)}`
       "raised-by": { type: "string" },
       ticket: { type: "string" }
     },
-    run({ positionals, values, state, cwd, root, mode }) {
+    run({ positionals, values, state, cwd, root, mode, session, workspace, agentCwd, agentPlace }) {
       const title = required2(positionals[0], "short title");
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
       const question = required2(positionals[1], "question");
@@ -21831,9 +21845,14 @@ ${modeLine(mode)}`
       const big = values.big === void 0 ? void 0 : required2(stringOption(values.big), "--big reason (why the question is big)");
       const rules = QUESTION_MODE_RULES[mode];
       const rule = `Mode: ${rules.label}. ${rules.askRule({ recommend, big: Boolean(big) })}`;
+      const asked = session ? ownerOf({ cwd, root, agentCwd, workspace, agentPlace }) : null;
       return {
         event: {
           type: "question.ask",
+          byWorkspaceId: asked?.workspaceId,
+          byPath: asked?.path,
+          byAgentKind: asked?.agentKind,
+          byNativeAgentId: asked?.nativeAgentId,
           id,
           title,
           question,
@@ -22168,7 +22187,7 @@ ${command.summary}`);
       throw new UsageError(error62.message);
     }
     let agentPlace = null;
-    if (command === commands["ticket claim"] && options.agentId && options.agentShow) {
+    if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
       try {
         agentPlace = await options.agentShow(options.agentId);
       } catch {
@@ -22593,7 +22612,9 @@ function registerOrcaRequests(orca) {
   const answerQuestion = async (workspaceId, questionId) => {
     const place = await runStore(workspaceId);
     if (!place) return null;
-    const asked = (await readLatestRun(place.store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
+    const asked = (await readLatestRun(place.store)).findLast(
+      (event) => event.type === "question.ask" && event.id === questionId
+    );
     const { dashboard } = await readProgress(place.store);
     const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
     return { ...place, asked, question };
@@ -22603,10 +22624,24 @@ function registerOrcaRequests(orca) {
     const found = await answerQuestion(workspaceId, questionId);
     if (!found) return { available: false, reason: "unknown" };
     if (!found.question) return { available: false, reason: "not_open" };
-    if (!found.asked?.by) return { available: false, reason: "no_session" };
-    const live = await orca.host.call("agents.list", { workspaceId }).catch(() => null);
-    const agent = live?.agents?.find((each) => each.sessionId === found.asked.by);
-    if (!agent) return { available: false, reason: "asker_gone" };
+    const asked = found.asked;
+    if (!asked || !asked.by) return { available: false, reason: "no_session" };
+    const by = asked.by;
+    const snapshot = await currentScan();
+    const named = Boolean(asked.byNativeAgentId || asked.byWorkspaceId && asked.byAgentKind);
+    let placed;
+    if (asked.byNativeAgentId) {
+      const row = liveAgent(snapshot, asked.byNativeAgentId);
+      placed = row ? { row } : null;
+    } else if (asked.byWorkspaceId && asked.byAgentKind) {
+      placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
+    } else {
+      const row = liveAgent(snapshot, by);
+      placed = row ? { row } : null;
+    }
+    if (placed && "ambiguous" in placed) return { available: false, reason: "ambiguous" };
+    if (!placed) return { available: false, reason: named ? "asker_gone" : "no_session" };
+    const agent = placed.row.agent;
     if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
     if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
     return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
@@ -24253,7 +24288,8 @@ var messages = {
     // #54 F1: an inference from the row, not a promise in Orca's types, so the
     // line says what Orca lists rather than asserting a fact it cannot prove.
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
-    no_host_route: "This Orca has no way for a plugin to type into a terminal."
+    no_host_route: "This Orca has no way for a plugin to type into a terminal.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked."
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
@@ -24699,7 +24735,8 @@ var messages2 = {
     not_answered: "\u8FD8\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u56DE\u7B54\u3002",
     not_panel: "\u8FD9\u4E2A\u56DE\u7B54\u662F\u667A\u80FD\u4F53\u81EA\u5DF1\u8BB0\u5F55\u7684\uFF0C\u9762\u677F\u4E0D\u4F1A\u518D\u8F93\u5165\u4E00\u6B21\u3002",
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
-    no_host_route: "This Orca has no way for a plugin to type into a terminal."
+    no_host_route: "This Orca has no way for a plugin to type into a terminal.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked."
   },
   chooseAnswer: (id, letter) => `\u4E3A ${id} \u9009\u62E9 ${letter}`,
   agent: "\u667A\u80FD\u4F53",

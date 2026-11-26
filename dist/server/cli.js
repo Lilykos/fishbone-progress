@@ -19859,7 +19859,18 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     files: external_exports.array(fileLinkSchema).optional(),
     raisedBy: text.optional(),
     // The ticket this question came up on.
-    ticket: text.optional()
+    ticket: text.optional(),
+    // #54 fix 2: who asked, recorded the way `ticket claim` records an owner
+    // (#96) — Orca's workspace id and its path, the agent kind, and the agent's
+    // own resumable session id when its environment publishes one. `by` alone is
+    // Orca's session id, which `agents.list` never reports, so a question written
+    // before these fields has no way to find its asker. Additive and optional:
+    // an older Progress loads a newer log, and the panel reads a question without
+    // them as one it can't place rather than guessing another agent.
+    byWorkspaceId: text.optional(),
+    byPath: text.optional(),
+    byAgentKind: text.optional(),
+    byNativeAgentId: text.optional()
   }),
   external_exports.object({
     ...base,
@@ -21270,6 +21281,13 @@ function nativeAgentIdOf(agentKind, env = process.env) {
   if (!name) return void 0;
   return env[name]?.trim() || void 0;
 }
+function ownerOf(input2) {
+  const workspaceId = input2.workspace?.id ?? input2.agentPlace?.workspaceId;
+  const sameWorkspace = Boolean(input2.agentPlace?.workspaceId) && input2.agentPlace?.workspaceId === workspaceId;
+  const path = input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? (workspaceId ? void 0 : input2.root);
+  const agentKind = input2.agentPlace?.agentKind;
+  return { workspaceId, path, agentKind, nativeAgentId: nativeAgentIdOf(agentKind) };
+}
 function placementOf(shown2) {
   const places = shown2?.result?.places;
   if (!Array.isArray(places) || !places.length) return null;
@@ -21581,11 +21599,7 @@ ${modeLine(mode)}`
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
-      const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
-      const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
-      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : void 0) ?? (workspaceId ? void 0 : root);
-      const agentKind = agentPlace?.agentKind;
-      const nativeAgentId = nativeAgentIdOf(agentKind);
+      const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
       const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
       const started = ticket.status === "not_started";
       return {
@@ -21614,7 +21628,7 @@ ${modeLine(mode)}`
       "raised-by": { type: "string" },
       ticket: { type: "string" }
     },
-    run({ positionals, values, state, cwd, root, mode }) {
+    run({ positionals, values, state, cwd, root, mode, session, workspace, agentCwd, agentPlace }) {
       const title = required2(positionals[0], "short title");
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
       const question = required2(positionals[1], "question");
@@ -21627,9 +21641,14 @@ ${modeLine(mode)}`
       const big = values.big === void 0 ? void 0 : required2(stringOption(values.big), "--big reason (why the question is big)");
       const rules = QUESTION_MODE_RULES[mode];
       const rule = `Mode: ${rules.label}. ${rules.askRule({ recommend, big: Boolean(big) })}`;
+      const asked = session ? ownerOf({ cwd, root, agentCwd, workspace, agentPlace }) : null;
       return {
         event: {
           type: "question.ask",
+          byWorkspaceId: asked?.workspaceId,
+          byPath: asked?.path,
+          byAgentKind: asked?.agentKind,
+          byNativeAgentId: asked?.nativeAgentId,
           id,
           title,
           question,
@@ -21964,7 +21983,7 @@ ${command.summary}`);
       throw new UsageError(error62.message);
     }
     let agentPlace = null;
-    if (command === commands["ticket claim"] && options.agentId && options.agentShow) {
+    if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
       try {
         agentPlace = await options.agentShow(options.agentId);
       } catch {

@@ -136,6 +136,17 @@ export const eventSchema = z.discriminatedUnion("type", [
     raisedBy: text.optional(),
     // The ticket this question came up on.
     ticket: text.optional(),
+    // #54 fix 2: who asked, recorded the way `ticket claim` records an owner
+    // (#96) — Orca's workspace id and its path, the agent kind, and the agent's
+    // own resumable session id when its environment publishes one. `by` alone is
+    // Orca's session id, which `agents.list` never reports, so a question written
+    // before these fields has no way to find its asker. Additive and optional:
+    // an older Progress loads a newer log, and the panel reads a question without
+    // them as one it can't place rather than guessing another agent.
+    byWorkspaceId: text.optional(),
+    byPath: text.optional(),
+    byAgentKind: text.optional(),
+    byNativeAgentId: text.optional(),
   }),
   z.object({
     ...base,

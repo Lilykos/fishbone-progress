@@ -53,6 +53,38 @@ function nativeAgentIdOf(agentKind: string | undefined, env: NodeJS.ProcessEnv =
   return env[name]?.trim() || undefined;
 }
 
+// Who a session is, recorded the way both `ticket claim` (#96) and `question ask`
+// (#54 fix 2) need it: Orca's workspace id and path, the agent kind, and the
+// agent's own resumable session id when its environment publishes one. Orca's
+// plugin API reports agents by that last id, never by the Orca session id, so
+// this record is what lets the panel find the agent at all.
+function ownerOf(input: {
+  cwd: string;
+  root: string;
+  agentCwd?: string;
+  workspace?: { id?: string; path?: string };
+  agentPlace?: AgentPlacement | null;
+}): { workspaceId?: string; path?: string; agentKind?: string; nativeAgentId?: string } {
+  // The session's own workspace, which is not the checkout it ran the command in
+  // when the log belongs to another worktree. When Orca names the workspace but
+  // no path, the directory the command ran in counts only if it is inside that
+  // workspace; outside Orca the log's own worktree is the honest answer.
+  //
+  // Orca's environment usually names no workspace at all for an agent chat, so
+  // where its CLI answers, that answer is the workspace (#96). Its path counts
+  // only for that same workspace: naming another worktree's path would be worse
+  // than naming none.
+  const workspaceId = input.workspace?.id ?? input.agentPlace?.workspaceId;
+  const sameWorkspace = Boolean(input.agentPlace?.workspaceId) && input.agentPlace?.workspaceId === workspaceId;
+  const path =
+    input.workspace?.path ??
+    sessionWorkspace(input.cwd, input.agentCwd) ??
+    (sameWorkspace ? input.agentPlace?.path : undefined) ??
+    (workspaceId ? undefined : input.root);
+  const agentKind = input.agentPlace?.agentKind;
+  return { workspaceId, path, agentKind, nativeAgentId: nativeAgentIdOf(agentKind) };
+}
+
 // What `orca agent show <session> --json` says about a session, in the shape the
 // claim records. A worktree's id carries its path after "::"; a folder's does
 // not, and Orca's workspace list names its path instead.
@@ -491,24 +523,9 @@ const commands: Record<string, Command> = {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
-      // The session's own workspace, which is not the checkout it ran the
-      // command in when the ticket lives in the coordinator's log. When Orca
-      // names the workspace but no path, the directory the command ran in counts
-      // only if it is inside that workspace (M7); outside Orca the log's own
-      // worktree is the honest answer.
-      //
-      // Orca's environment usually names no workspace at all for an agent chat,
-      // so where its CLI answers, that answer is the workspace (#96). Its path
-      // counts only for that same workspace: naming another worktree's path
-      // would be worse than naming none.
-      const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
-      const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
-      const path =
-        workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : undefined) ?? (workspaceId ? undefined : root);
       // Which agent and which of its own session ids work this ticket: the panel
       // asks Orca's plugin API by those, never by the Orca session id (#96).
-      const agentKind = agentPlace?.agentKind;
-      const nativeAgentId = nativeAgentIdOf(agentKind);
+      const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
       const claim = { type: "ticket.claim" as const, id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
       // Claiming says this session is working the ticket now, so a ticket that
       // hasn't started is started here (#89): the panel's working count follows
@@ -547,7 +564,7 @@ const commands: Record<string, Command> = {
       "raised-by": { type: "string" },
       ticket: { type: "string" },
     },
-    run({ positionals, values, state, cwd, root, mode }) {
+    run({ positionals, values, state, cwd, root, mode, session, workspace, agentCwd, agentPlace }) {
       const title = required(positionals[0], "short title");
       const ticket = values.ticket === undefined ? undefined : existingTicket(state, stringOption(values.ticket));
       const question = required(positionals[1], "question");
@@ -560,9 +577,19 @@ const commands: Record<string, Command> = {
       const big = values.big === undefined ? undefined : required(stringOption(values.big), "--big reason (why the question is big)");
       const rules = QUESTION_MODE_RULES[mode];
       const rule = `Mode: ${rules.label}. ${rules.askRule({ recommend, big: Boolean(big) })}`;
+      // #54 fix 2: who asked, recorded the way a claim records its owner (#96).
+      // `by` (added centrally) is Orca's session id, which `agents.list` never
+      // reports, so without this the panel could never find the agent — and a
+      // question asked outside Orca has no session to record at all, so it keeps
+      // `by` alone and reads as one the panel can't place.
+      const asked = session ? ownerOf({ cwd, root, agentCwd, workspace, agentPlace }) : null;
       return {
         event: {
           type: "question.ask",
+          byWorkspaceId: asked?.workspaceId,
+          byPath: asked?.path,
+          byAgentKind: asked?.agentKind,
+          byNativeAgentId: asked?.nativeAgentId,
           id,
           title,
           question,
@@ -900,12 +927,12 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     } catch (error) {
       throw new UsageError((error as Error).message);
     }
-    // #96: a claim is the one command that has to say where its session is, and
-    // Orca's CLI is the only thing that can. One bounded lookup, before the lock,
-    // silent when it can't answer: whatever went wrong, the claim still records
-    // what it recorded before.
+    // #96, #54 fix 2: a claim and a question ask are the commands that have to say
+    // where their session is, and Orca's CLI is the only thing that can. One
+    // bounded lookup, before the lock, silent when it can't answer: whatever went
+    // wrong, the command still records what it recorded before.
     let agentPlace: AgentPlacement | null = null;
-    if (command === commands["ticket claim"] && options.agentId && options.agentShow) {
+    if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
       try {
         agentPlace = await options.agentShow(options.agentId);
       } catch {

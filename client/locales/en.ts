@@ -156,6 +156,7 @@ export const messages: ProgressMessages = {
     // line says what Orca lists rather than asserting a fact it cannot prove.
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",

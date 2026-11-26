@@ -152,6 +152,7 @@ export const messages: ProgressMessages = {
     not_panel: "这个回答是智能体自己记录的，面板不会再输入一次。",
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
   },
   chooseAnswer: (id, letter) => `为 ${id} 选择 ${letter}`,
   agent: "智能体",

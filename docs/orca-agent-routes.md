@@ -39,10 +39,21 @@ is a chat-shaped explanation for an agent that has no terminal yet.
 ## What Progress does with that
 
 - **Answering a question** (`adapter.answer-target`, `adapter.deliver-answer`,
-  `client/send-answer.tsx`): the asking session is the `by` of the run's
-  `question.ask` event — the Orca session id the agent's own command recorded —
-  matched against `agents.list`'s `sessionId`. Never a title, never an agent kind,
-  never another agent in the workspace.
+  `client/send-answer.tsx`): the `question.ask` event records who asked the way
+  `ticket claim` records an owner (#96). `by` is still Orca's session id, but
+  `agents.list` never reports that id, so the event also carries `byWorkspaceId`,
+  `byPath`, `byAgentKind` and (when its environment publishes one) `byNativeAgentId`,
+  from one bounded `orca agent show "$ORCA_AGENT_SESSION_ID" --json` at `question ask`
+  time. The worker finds the asker in its shared scan across every workspace,
+  because an asker usually runs in its own worktree:
+  - a recorded native id is an exact identity; a miss is `asker_gone`, and the
+    workspace and kind are never a substitute (#96 F1);
+  - otherwise the recorded workspace and kind, used only when exactly one agent of
+    that kind is listed there; several live ones is `ambiguous`, never a pick
+    (#96 N1);
+  - a question written before these fields records `by` alone, so only an exact
+    Orca id can find it, and a miss reads `no_session` (can't place it), not
+    `asker_gone`.
   - Live terminal agent and a host with `terminal.sendText` → the record's one-line
     reply is typed into that terminal, and the delivery (`accepted`/`failed`) is
     recorded against the very answer that was typed.
@@ -50,7 +61,7 @@ is a chat-shaped explanation for an agent that has no terminal yet.
     answered `chat_unsupported` / `no_host_route`. The answer is still saved
     durably, nothing is sent anywhere, no delivery is recorded, and the panel shows
     **Copy answer** with the same line the worker would have typed.
-  - The agent is not live → `asker_gone`, as before.
+  - An identified agent that is no longer live → `asker_gone`.
 - **Opening an agent** (`adapter.open-agent`: "Open the chat with …"): the session
   is found by its Orca session id in the worker's shared agent scan. A terminal
   agent's pane is focused (`terminal.focus`); a chat's workspace is shown
@@ -82,10 +93,11 @@ action.
 Nothing in this note was exercised against a real agent: tests use fake hosts, and
 no message was sent to any agent. Still open for an owner-run check in Orca:
 
-- Whether a chat's own environment really carries `ORCA_AGENT_SESSION_ID` (what makes
-  `question.ask`'s `by` match `agents.list`'s `sessionId`). It is pre-existing (#47,
-  #96) and unverified; if the two id spaces differ, a chat answer would read
-  `no_session`/`asker_gone` — honest, but the feature would be inert there.
+- Whether a chat's own environment really carries `ORCA_AGENT_SESSION_ID`, and
+  whether `orca agent show` answers for a chat session in every Orca build. The
+  answer routes no longer depend on the id spaces matching (the recorded workspace,
+  kind and native id do the work), but a chat with none of them recorded would
+  answer `no_session` — honest, and inert there.
 - That a chat row is always `terminalId: null` (the inference above rests on one
   observation on 1.4.277) and that `title: null` is what the panel should expect for
   chats.

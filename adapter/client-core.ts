@@ -259,7 +259,18 @@ export function agentActivityOf(snapshot: AgentSnapshot | null): AgentActivity {
 // as both the worker and the panel name it. #54 added the last two: Orca's
 // plugin host API has no method that puts text in a native chat, and an Orca
 // older than the route it needs can't be asked at all.
-export type AnswerUnavailable = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel" | "chat_unsupported" | "no_host_route";
+export type AnswerUnavailable =
+  | "unknown"
+  | "not_open"
+  | "no_session"
+  | "asker_gone"
+  | "not_answered"
+  | "not_panel"
+  | "chat_unsupported"
+  | "no_host_route"
+  // #54 fix 2: the question records a workspace and kind, and several live
+  // agents of that kind are there, so which one asked can't be told (#96 N1).
+  | "ambiguous";
 
 // An answer as one line for an agent: `Q1 (Visibility): A`, with control
 // characters dropped so nothing in it is a key press. The worker types this into
