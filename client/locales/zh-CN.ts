@@ -131,6 +131,9 @@ export const messages: ProgressMessages = {
   answerConflict: (id, choice) => `${id} 已经记录了 ${choice}。再记录一个回答会与它冲突。`,
   answerReplace: (choice) => `改为记录 ${choice}`,
   answerCopyInstead: "请改用复制。",
+  // #54: English until #91 deletes this catalog, like every key added after #83.
+  answerChatNoSend: "Orca's plugin API can't send text to a chat yet, so copy the answer and send it in the chat.",
+  answerCopy: "Copy answer",
   answerNoTarget: {
     unknown: "这台电脑上没有这个工作区。",
     not_open: "这个问题在这次运行中已经不再开放。",
@@ -138,6 +141,8 @@ export const messages: ProgressMessages = {
     asker_gone: "提问的智能体没有在这个工作区运行。",
     not_answered: "还没有可以输入的回答。",
     not_panel: "这个回答是智能体自己记录的，面板不会再输入一次。",
+    chat_unsupported: "The agent that asked is a native chat.",
+    no_host_route: "This Orca has no way for a plugin to type into a terminal.",
   },
   chooseAnswer: (id, letter) => `为 ${id} 选择 ${letter}`,
   agent: "智能体",

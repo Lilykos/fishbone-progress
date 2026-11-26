@@ -1,3 +1,4 @@
+import type { AnswerUnavailable } from "../adapter/client-core";
 import type { PiecedKind } from "../shared/attachments";
 import type { TicketStatus } from "../shared/events";
 import type { QuestionMode } from "../shared/question-modes";
@@ -108,8 +109,11 @@ export interface ProgressMessages {
   answerConflict: (id: string, choice: string) => string;
   answerReplace: (choice: string) => string;
   answerCopyInstead: string;
+  // #54: a native chat answer is saved here and copied, not typed anywhere.
+  answerChatNoSend: string;
+  answerCopy: string;
   // Why there is no terminal to type the answer into.
-  answerNoTarget: Record<"unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel", string>;
+  answerNoTarget: Record<AnswerUnavailable, string>;
   chooseAnswer: (id: string, letter: string) => string;
   agent: string;
   asked: string;

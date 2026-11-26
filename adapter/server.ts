@@ -8,7 +8,6 @@
 import { realpathSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
-import { oneLine } from "../shared/format.ts";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
@@ -17,14 +16,20 @@ import type { Question } from "../shared/dashboard.ts";
 import { planReview, reviewRequest, type ReviewReply } from "../shared/rpc.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
-import { agentSnapshot, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
+import { agentSnapshot, answerReply, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
 
 type Disposable = { dispose(): void };
 
 // The slice of Orca's worker API (`orca` in `activate(orca)`) the adapter calls.
 export interface OrcaServerApi {
   panels: { handle(name: string, handler: (input: unknown, context: unknown) => unknown): Disposable };
-  host: { call(method: string, params?: unknown): Promise<unknown> };
+  host: {
+    call(method: string, params?: unknown): Promise<unknown>;
+    // Orca's own feature detection (host API 1.2): whether this Orca offers a
+    // method on this surface. Missing on an older Orca, where a call is the only
+    // way to find out.
+    has?(method: string): boolean;
+  };
   settings: { get(key: string): Promise<unknown>; onDidChange(listener: (change: { key: string }) => void): Disposable };
   log(message: string): void;
 }
@@ -143,11 +148,11 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
 // bytes of the complete JSON, with headroom for the transport's envelope.
 const MAX_PAGE_BYTES = 900 * 1024;
 
-// An answer's reply, as upstream's Copy button writes it (replyWithChoice), on
-// one line with nothing a terminal would take as a key (see `oneLine`).
-function answerReply(question: { id: string; title: string }, choice: string): string {
-  return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
-}
+// Whether this Orca offers a host method (#54). `has` arrived with host API 1.2,
+// so an Orca older than that has no `has`: the route is then treated as present
+// and the call itself tells the worker what happened, which is the fallback #47
+// already had. Nothing here is called without either the answer or a reason.
+const hostOffers = (orca: OrcaServerApi, method: string): boolean => (typeof orca.host.has === "function" ? orca.host.has(method) : true);
 
 // What panels need from the worker for upstream's useWorkspace and useAgent:
 // Orca lets only workers list workspaces and past agent sessions.
@@ -173,20 +178,32 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     await orca.host.call("workspace.open", { workspaceId });
     return { opened: true };
   });
-  // Paseo opens the agent's chat; Orca shows the agent's terminal.
+  // Paseo opens the agent's chat. Orca's plugin host API can focus a terminal
+  // pane but has no method that focuses a native chat (#54), so a terminal
+  // agent's pane is focused and, for a chat, the workspace Orca found it in is
+  // shown: that is where its tab lives. The session is found by its Orca session
+  // id in the shared scan (#89, #96), never by title or agent kind, and nothing
+  // moves unless a person pressed.
   orca.panels.handle("adapter.open-agent", async (input) => {
     const { agentId } = (input ?? {}) as { agentId?: string };
-    const live = (await orca.host.call("agents.list", {}).catch(() => null)) as { agents?: { terminalId: string | null; sessionId?: string | null }[] } | null;
-    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
-    if (!agentId || !terminalId) return { opened: false };
-    await orca.host.call("terminal.focus", { terminalId });
+    if (!agentId) return { opened: false };
+    const found = liveAgent(await currentScan(), agentId);
+    if (!found) return { opened: false };
+    if (found.agent.terminalId) {
+      if (!hostOffers(orca, "terminal.focus")) return { opened: false };
+      await orca.host.call("terminal.focus", { terminalId: found.agent.terminalId });
+      return { opened: true };
+    }
+    // A chat has no terminal, so its workspace is the nearest supported route.
+    if (!hostOffers(orca, "workspace.open")) return { opened: false };
+    await orca.host.call("workspace.open", { workspaceId: found.place.id });
     return { opened: true };
   });
   // Orca's improvement on Copy: the panel records the user's answer and types
   // it into the terminal of the agent that asked (#47). The log records who
   // asked (each event's `by`, the agent's Orca session). When no such terminal
   // is live the panel is told why, and never sends the answer elsewhere.
-  type AnswerReason = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel";
+  type AnswerReason = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel" | "chat_unsupported" | "no_host_route";
   type AnswerRecordResult =
     | { state: "recorded"; answer: { choice: string; source: "panel" } }
     | { state: "unchanged" }
@@ -229,9 +246,15 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const live = (await orca.host.call("agents.list", { workspaceId }).catch(() => null)) as {
       agents?: { terminalId: string | null; title: string | null; sessionId?: string | null }[];
     } | null;
-    const agent = live?.agents?.find((each) => each.sessionId === found.asked!.by && each.terminalId);
+    const agent = live?.agents?.find((each) => each.sessionId === found.asked!.by);
     if (!agent) return { available: false, reason: "asker_gone" };
-    return { available: true, terminalId: agent.terminalId!, title: agent.title, question: found.question, root: found.root, store: found.store };
+    // A native chat is a live agent row with no terminal (#54). Orca's plugin
+    // host API has no method that puts text in a chat, so the panel is told that
+    // plainly rather than told the agent is gone, and never sends anywhere else.
+    if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
+    // An Orca that says it has no such method is answered without a call (#54).
+    if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
+    return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
   };
   orca.panels.handle("adapter.answer-target", async (input) => {
     const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };

@@ -146,6 +146,48 @@ test("with no agent to type it into, the panel says why and still records the an
   await view.unmount();
 });
 
+// #54: the agent that asked is a native chat, and no Orca plugin route puts text
+// in a chat. The panel says so plainly and still records the answer, instead of
+// offering a terminal button that could never work.
+const chatTarget = { available: false, reason: "chat_unsupported" };
+
+test("a question from a native chat is explained plainly, and the answer is still saved", async () => {
+  const requests = await panel((name) => {
+    if (name === "adapter.answer-target") return chatTarget;
+    if (name === "adapter.record-answer") return { state: "recorded", answer: { choice: "B", source: "panel" } };
+    return null;
+  });
+  const view = await mount(chosen(question, "B"));
+  assert.match(text(view.container), /native chat/);
+  assert.match(text(view.container), /copy the answer and send it in the chat/);
+  assert.equal(byText(view.container, /Type it into the terminal/), undefined, "a chat is offered no terminal route");
+  await act(async () => void byText(view.container, /Record answer/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(
+    requests.filter(([name]) => name !== "adapter.answer-target").map(([name]) => name),
+    ["adapter.record-answer"],
+    "a chat is never asked to deliver",
+  );
+  await view.unmount();
+});
+
+test("a recorded chat answer reads as saved and copies the reply for the chat", async () => {
+  const copied: string[] = [];
+  Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
+  await panel((name) => (name === "adapter.answer-target" ? chatTarget : null));
+  const saved = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /Saved here\./);
+  assert.match(text(view.container), /native chat/);
+  assert.doesNotMatch(text(view.container), /terminal/, "a chat's wording never talks about a terminal");
+  const copy = byText(view.container, /Copy answer/);
+  assert.ok(copy, "the reply is offered as copy instead of a terminal button");
+  await act(async () => void copy.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(copied, ["Q1 (Visibility): A"], "the copied line is the one the worker would have typed");
+  await view.unmount();
+});
+
 test("a second click while the first is in flight records nothing twice", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
