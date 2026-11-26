@@ -2,7 +2,7 @@
 // client imports, drawn with react-native-web in Orca's theme colors.
 import createDOMPurify from "dompurify";
 import { marked } from "marked";
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { orcaTheme } from "./client.tsx";
@@ -209,20 +209,67 @@ export function openPage(path: string) {
 // A relative link is resolved by the worker against the focused workspace.
 async function openLink(href: string) {
   if (WEB_LINK.test(href)) return orcaFrame().host.call("shell.openExternal", { url: href });
-  const path = href.startsWith("file:") ? decodeURIComponent(new URL(href).pathname) : decodeURI(href);
-  if (PAGE.test(path)) return openPage(path);
+  if (href.startsWith("#")) return;
+  let rawPath = href;
+  let fragment = "";
+  if (href.startsWith("file:")) {
+    const url = new URL(href);
+    if (url.host && url.host !== "localhost") throw new Error("remote file URL");
+    rawPath = url.pathname;
+    fragment = url.hash.slice(1);
+  } else {
+    const suffix = href.search(/[?#]/);
+    if (suffix >= 0) {
+      const delimiter = href[suffix];
+      rawPath = href.slice(0, suffix);
+      if (delimiter === "#") fragment = href.slice(suffix + 1).split("?")[0];
+      else {
+        const hash = href.indexOf("#", suffix);
+        if (hash >= 0) fragment = href.slice(hash + 1).split("?")[0];
+      }
+    }
+  }
+  const path = decodeURIComponent(rawPath);
+  if (PAGE.test(path)) {
+    openPage(path);
+    if (/^L\d+(?:-L?\d+)?$/i.test(fragment)) toastApi.show("Orca can't jump to a line in HTML pages.");
+    return;
+  }
   const answer = (await orcaFrame().plugin.request("adapter.open-file", { path })) as { opened?: boolean } | null;
   if (answer?.opened === false) throw new Error("refused");
+  if (/^L\d+(?:-L?\d+)?$/i.test(fragment)) toastApi.show("The file opened, but Orca can't jump to a line yet.");
+}
+
+function headingSlug(text: string): string {
+  return text.trim().toLowerCase().replace(/<[^>]*>/g, "").replace(/[^\p{L}\p{N}_ -]/gu, "").replace(/\s+/g, "-");
 }
 
 export function Markdown({ children }: { children: string }) {
+  const container = useRef<HTMLDivElement>(null);
   const html = useMemo(() => {
     const purify = createDOMPurify(window as unknown as Parameters<typeof createDOMPurify>[0]);
-    return purify.sanitize(marked.parse(children ?? "", { async: false, gfm: true }) as string, { FORBID_TAGS: ["style", "form", "input"] });
+    return purify.sanitize(marked.parse(children ?? "", { async: false, gfm: true }) as string, {
+      FORBID_TAGS: ["style", "form", "input"],
+      ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|file):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+    });
   }, [children]);
   useEffect(ensureMarkdownStyle, []);
+  useLayoutEffect(() => {
+    const root = container.current;
+    if (!root) return;
+    const used = new Set<string>();
+    for (const heading of root.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6")) {
+      const base = heading.id || headingSlug(heading.textContent ?? "") || "heading";
+      let id = base;
+      let suffix = 1;
+      while (used.has(id)) id = `${base}-${suffix++}`;
+      heading.id = id;
+      used.add(id);
+    }
+  }, [html]);
   return (
     <div
+      ref={container}
       className="orca-md"
       dangerouslySetInnerHTML={{ __html: html }}
       onClick={(event) => {
@@ -230,6 +277,13 @@ export function Markdown({ children }: { children: string }) {
         const href = link?.getAttribute("href");
         if (!href) return;
         event.preventDefault();
+        if (href.startsWith("#")) {
+          let id = href.slice(1);
+          try { id = decodeURIComponent(id); } catch { /* keep the literal fragment */ }
+          const target = [...event.currentTarget.querySelectorAll<HTMLElement>("[id]")].find((element) => element.id === id);
+          target?.scrollIntoView?.({ block: "start" });
+          return;
+        }
         // A malformed link throws while decoding; say so either way (#12).
         void Promise.resolve()
           .then(() => openLink(href))

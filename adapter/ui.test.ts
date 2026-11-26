@@ -67,6 +67,71 @@ test("a Markdown link opens on the web through Orca, and a local file through th
   ]);
 });
 
+test("Markdown line and range fragments open only the file and explain that line jumps are unsupported", async () => {
+  const calls = stubOrca();
+  const view = await render(h("div", null, h(Markdown, null, "[line](notes.md#L12) [range](notes.md#L12-L18)"), h(ToastHost)));
+  const [line, range] = [...view.container.querySelectorAll("a")];
+  await act(async () => void line.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await act(async () => void range.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  assert.deepEqual(calls, [
+    ["request", "adapter.open-file", { path: "notes.md" }],
+    ["request", "adapter.open-file", { path: "notes.md" }],
+  ]);
+  assert.match(view.container.textContent ?? "", /can't jump to a line/i);
+  assert.match(view.container.textContent ?? "", /The file opened, but Orca can't jump to a line yet/i);
+});
+
+test("Markdown paths decode encoded hashes, spaces and Unicode after splitting fragments", async () => {
+  const calls = stubOrca();
+  const view = await render(h(Markdown, null, "[hash](hash%23name.md#L4) [space](a%20b.md) [unicode](caf%C3%A9.md) [query](notes.md?view=raw#L9)"));
+  for (const link of view.container.querySelectorAll("a")) {
+    await act(async () => void link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  }
+  assert.deepEqual(calls, [
+    ["request", "adapter.open-file", { path: "hash#name.md" }],
+    ["request", "adapter.open-file", { path: "a b.md" }],
+    ["request", "adapter.open-file", { path: "café.md" }],
+    ["request", "adapter.open-file", { path: "notes.md" }],
+  ]);
+});
+
+test("file URLs and HTML fragments identify their file without passing fragments", async () => {
+  const calls = stubOrca();
+  const { setPageOpener } = await import("@getpaseo/plugin/client/ui");
+  const pages: string[] = [];
+  setPageOpener((path) => pages.push(path));
+  const view = await render(h(Markdown, null, "[file](file:///repo/notes%20%C3%A9.md#L7) [page](file:///repo/out/report.html#section)"));
+  const [file, page] = [...view.container.querySelectorAll("a")];
+  await act(async () => void file.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await act(async () => void page.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  assert.deepEqual(calls, [["request", "adapter.open-file", { path: "/repo/notes é.md" }]]);
+  assert.deepEqual(pages, ["/repo/out/report.html"]);
+  setPageOpener(null);
+});
+
+test("web links keep their query and fragment, while same-document anchors stay in their Markdown container", async () => {
+  const calls = stubOrca();
+  const view = await render(h("div", null,
+    h(Markdown, null, "[web](https://example.com/a?mode=1#part) [jump](#same-heading)\n\n## Same heading\n\n## Same heading"),
+    h(Markdown, null, "[jump](#same-heading)\n\n## Same heading"),
+    h(Markdown, null, "[jump](#plain)\n\n<h2>Plain</h2><h2>Plain</h2>"),
+  ));
+  const headings = [...view.container.querySelectorAll(".orca-md h2")];
+  assert.equal(new Set(headings.slice(0, 2).map((heading) => heading.id)).size, 2);
+  assert.deepEqual(headings.slice(3).map((heading) => heading.id), ["plain", "plain-1"]);
+  const scrolled: Element[] = [];
+  for (const heading of headings) (heading as HTMLElement).scrollIntoView = () => scrolled.push(heading);
+  const [web, firstJump] = [...view.container.querySelectorAll(".orca-md a")].slice(0, 2);
+  const secondJump = [...view.container.querySelectorAll(".orca-md a")][2];
+  const thirdJump = [...view.container.querySelectorAll(".orca-md a")][3];
+  await act(async () => void web.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await act(async () => void firstJump.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await act(async () => void secondJump.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await act(async () => void thirdJump.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  assert.deepEqual(calls, [["host", "shell.openExternal", { url: "https://example.com/a?mode=1#part" }]]);
+  assert.deepEqual(scrolled, [headings[0], headings[2], headings[3]]);
+});
+
 test("copyText uses the clipboard, falls back to a selected textarea, and rejects when both fail", async () => {
   const clipboard = { writeText: async () => Promise.reject(new Error("Document is not focused")) };
   Object.defineProperty(globalThis.navigator, "clipboard", { value: clipboard, configurable: true });
