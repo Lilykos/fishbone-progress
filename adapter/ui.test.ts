@@ -78,6 +78,7 @@ test("Markdown line and range fragments open only the file and explain that line
     ["request", "adapter.open-file", { path: "notes.md" }],
   ]);
   assert.match(view.container.textContent ?? "", /can't jump to a line/i);
+  assert.match(view.container.textContent ?? "", /The file opened, but Orca can't jump to a line yet/i);
 });
 
 test("Markdown paths decode encoded hashes, spaces and Unicode after splitting fragments", async () => {

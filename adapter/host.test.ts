@@ -145,6 +145,74 @@ test("an HTML page opens in a sandboxed preview over the panel, scripts on and n
   await view.unmount();
 });
 
+test("HTML line links don't claim the file opened while reading is pending or after refusal", async () => {
+  let answer!: (value: unknown) => void;
+  const { requests } = stubOrca({ workspaceId: "w-1" }, {
+    "adapter.read-page": () => new Promise((resolve) => (answer = resolve)),
+  });
+  const { Markdown } = await import("./ui.tsx");
+  const view = await mount((client) => client.addWorkspacePanel({
+    id: "progress",
+    title: "Progress",
+    icon: "ListChecks",
+    Component: () => h(Markdown, null, "[line](report.html#L12)"),
+  }));
+  const link = view.root.querySelector("a")!;
+  try {
+    await act(async () => void link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    assert.deepEqual(requests.filter(([name]) => name === "adapter.read-page"), [["adapter.read-page", { path: "report.html" }]]);
+    assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
+    await act(async () => (answer({ error: "outside" }), new Promise((resolve) => setTimeout(resolve, 10))));
+    assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
+    assert.match(view.root.textContent ?? "", /isn't in the focused workspace/i);
+  } finally {
+    answer({ error: "outside" });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    await view.unmount();
+  }
+});
+
+test("HTML line links don't claim a successful open when the preview request rejects", async () => {
+  stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => Promise.reject(new Error("read failed")) });
+  const { Markdown } = await import("./ui.tsx");
+  const view = await mount((client) => client.addWorkspacePanel({
+    id: "progress",
+    title: "Progress",
+    icon: "ListChecks",
+    Component: () => h(Markdown, null, "[line](report.html#L12)"),
+  }));
+  try {
+    await act(async () => void view.root.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
+    assert.equal(view.root.querySelector("iframe"), null);
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("a successful HTML line link opens its preview and gives only neutral line-jump feedback", async () => {
+  const { requests } = stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ html: "<h1>Report</h1>", name: "report.html" }) });
+  const { Markdown } = await import("./ui.tsx");
+  const view = await mount((client) => client.addWorkspacePanel({
+    id: "progress",
+    title: "Progress",
+    icon: "ListChecks",
+    Component: () => h(Markdown, null, "[line](report.html#L12)"),
+  }));
+  try {
+    await act(async () => void view.root.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    assert.deepEqual(requests.filter(([name]) => name === "adapter.read-page"), [["adapter.read-page", { path: "report.html" }]]);
+    assert.ok(document.querySelector("iframe"));
+    assert.match(view.root.textContent ?? "", /can't jump to a line in HTML pages/i);
+    assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
+  } finally {
+    await view.unmount();
+  }
+});
+
 // #11: a preview belongs to the workspace it was opened in.
 test("switching workspace closes the page preview, and a page that loads after the switch stays closed", async () => {
   let answer!: (value: unknown) => void;

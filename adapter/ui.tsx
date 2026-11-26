@@ -232,7 +232,7 @@ async function openLink(href: string) {
   const path = decodeURIComponent(rawPath);
   if (PAGE.test(path)) {
     openPage(path);
-    if (/^L\d+(?:-L?\d+)?$/i.test(fragment)) toastApi.show("The file opened, but Orca can't jump to a line yet.");
+    if (/^L\d+(?:-L?\d+)?$/i.test(fragment)) toastApi.show("Orca can't jump to a line in HTML pages.");
     return;
   }
   const answer = (await orcaFrame().plugin.request("adapter.open-file", { path })) as { opened?: boolean } | null;
