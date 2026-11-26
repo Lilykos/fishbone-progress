@@ -6,8 +6,8 @@ var __export = (target, all) => {
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync3, realpathSync as realpathSync3, statSync as statSync2 } from "node:fs";
-import { relative as relative2, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync3 } from "node:fs";
+import { relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -5078,7 +5078,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve4) {
+function isRecursive(inst, stack, resolve5) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -5088,7 +5088,7 @@ function isRecursive(inst, stack, resolve4) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve4);
+      const answer = isRecursive(child, stack, resolve5);
       if (answer > result)
         result = answer;
     }
@@ -5099,7 +5099,7 @@ function isRecursive(inst, stack, resolve4) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve4) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve5) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -5163,7 +5163,7 @@ function isRecursive(inst, stack, resolve4) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve4 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve5 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -19910,7 +19910,9 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     delivery: external_exports.object({ state: external_exports.enum(["accepted", "failed"]), reason: text.optional() }).optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("question.remove"), id: text }),
-  // `path` is relative to the worktree root, or absolute when outside it.
+  // `path` is relative to the worktree root, or absolute: a file recorded from
+  // outside that worktree is copied into the dashboard's own attachments and
+  // recorded by the copy's path.
   external_exports.object({
     ...base,
     type: external_exports.literal("deliverable.add"),
@@ -19935,6 +19937,12 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     // Changes requested (#53 fix round 1, F5).
     comment: external_exports.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional()
   }),
+  // Where a recorded deliverable lives now: a report recorded from
+  // another worktree is copied into the dashboard's own attachments, and a log
+  // written before that keeps its own path until `deliverable import` copies
+  // it. Additive: an older reader reports one line it can't use while loading
+  // the rest, and nothing else in the run changes.
+  external_exports.object({ ...base, type: external_exports.literal("deliverable.update"), id: text, path: text.optional(), title: text.optional() }).refine((event) => event.path !== void 0 || event.title !== void 0, "A deliverable update changes its path or title"),
   external_exports.object({ ...base, type: external_exports.literal("deliverable.remove"), id: text }),
   external_exports.object({ ...base, type: external_exports.literal("activity.add"), id: text, text, ticket: text.optional() }),
   external_exports.object({ ...base, type: external_exports.literal("activity.update"), id: text, text }),
@@ -20252,6 +20260,16 @@ function reduceProgress(parsed, now) {
         deliverable.review = { state: event.state, ...event.comment ? { comment: event.comment } : {}, at: event.ts, ...event.by ? { by: event.by } : {} };
         break;
       }
+      case "deliverable.update": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        if (event.path !== void 0) deliverable.path = event.path;
+        if (event.title !== void 0) deliverable.title = event.title;
+        break;
+      }
       case "deliverable.remove":
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;
@@ -20528,7 +20546,7 @@ async function withLock(folder, name, work) {
       }
       if (Date.now() - started > WAIT_MS)
         throw new Error(`Timed out waiting for ${lockPath}. If no other progress command is running, delete it.`, { cause: error62 });
-      await new Promise((resolve4) => setTimeout(resolve4, RETRY_MS + Math.random() * RETRY_MS));
+      await new Promise((resolve5) => setTimeout(resolve5, RETRY_MS + Math.random() * RETRY_MS));
     }
   }
   try {
@@ -20613,7 +20631,7 @@ async function appendProgress(directory, now, write, after) {
     const text2 = await readText(directory) ?? "";
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
-    const { event, result } = write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
+    const { event, result } = await write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
     const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
     if (!drafts.length) return result;
     const at = now().toISOString();
@@ -20915,14 +20933,86 @@ async function recordSave(root, status) {
   }
 }
 
+// server/snapshot.ts
+import { createHash as createHash2 } from "node:crypto";
+import { copyFileSync, mkdirSync, realpathSync as realpathSync3, renameSync, statSync as statSync2 } from "node:fs";
+import { basename as basename4, extname, join as join7, relative as relative2, resolve as resolve3 } from "node:path";
+var SNAPSHOT_FOLDER = "attachments";
+var MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024;
+function snapshotFolder(worktree) {
+  return join7(findStore(worktree).directory, SNAPSHOT_FOLDER);
+}
+function snapshotName(recorded) {
+  const hash2 = createHash2("sha1").update(recorded).digest("hex").slice(0, 8);
+  const extension2 = extname(recorded).replace(/[^A-Za-z0-9.]/g, "").slice(0, 12);
+  const stem = basename4(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
+  return `${stem}-${hash2}${extension2}`;
+}
+function copyIntoAttachments(worktree, source, name = snapshotName(source)) {
+  let real;
+  try {
+    real = realpathSync3(source);
+  } catch {
+    return { state: "missing" };
+  }
+  const info = statSync2(real, { throwIfNoEntry: false });
+  if (!info) return { state: "missing" };
+  if (info.isDirectory()) return { state: "folder" };
+  if (!info.isFile()) return { state: "missing" };
+  const folder = snapshotFolder(worktree);
+  const already = realAttachmentFolder(worktree);
+  if (already && !outside(relative2(already, real))) return { state: "inside", path: real };
+  if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
+  mkdirSync(folder, { recursive: true, mode: 448 });
+  const target = join7(folder, name);
+  const temporary = join7(folder, `.${name}.${process.pid}.tmp`);
+  copyFileSync(real, temporary);
+  renameSync(temporary, target);
+  return { state: "copied", path: target, bytes: info.size };
+}
+function realAttachmentFolder(worktree) {
+  try {
+    return realpathSync3(snapshotFolder(worktree));
+  } catch {
+    return null;
+  }
+}
+function resolveRecordedFile(worktree, recorded) {
+  let realWorktree;
+  try {
+    realWorktree = realpathSync3(worktree);
+  } catch {
+    return { state: "missing" };
+  }
+  let realTarget = null;
+  try {
+    realTarget = realpathSync3(resolve3(worktree, recorded));
+  } catch {
+    realTarget = null;
+  }
+  if (realTarget && !outside(relative2(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
+  const folder = realAttachmentFolder(worktree);
+  if (realTarget && folder && !outside(relative2(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
+  let repaired = null;
+  if (folder) {
+    try {
+      repaired = realpathSync3(join7(folder, snapshotName(recorded)));
+    } catch {
+      repaired = null;
+    }
+  }
+  if (folder && repaired && !outside(relative2(folder, repaired))) return { state: "present", real: repaired, root: folder, copy: true, repaired: true };
+  return realTarget ? { state: "outside" } : { state: "missing" };
+}
+
 // server/question-mode.ts
 import { readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
-import { join as join7 } from "node:path";
+import { join as join8 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
 var SETTINGS_NAME = "settings.json";
 function questionModePath(home = homedir3()) {
-  return join7(stateRoot(home), SETTINGS_NAME);
+  return join8(stateRoot(home), SETTINGS_NAME);
 }
 async function readQuestionMode(home = homedir3()) {
   try {
@@ -21442,7 +21532,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative2(workspace, resolve3(cwd))) ? void 0 : workspace;
+  return outside(relative3(workspace, resolve4(cwd))) ? void 0 : workspace;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -21823,7 +21913,7 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
+    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
@@ -21836,16 +21926,78 @@ ${modeLine(mode)}`
       const isUrl = URL_PATTERN.test(target);
       if (isUrl && !/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
       const id = state.nextIds.deliverable;
+      const recorded = isUrl ? { path: void 0, note: "" } : recordPath(target, cwd, root, id);
       return {
         event: {
           type: "deliverable.add",
           id,
           title,
-          ...isUrl ? { url: target } : { path: rootRelative(target, cwd, root) },
+          ...isUrl ? { url: target } : { path: recorded.path },
           ticket: ticket?.id,
           kind: kind ?? guessKind(target, isUrl, cwd)
         },
-        message: `Added ${id}: ${title}`
+        message: `Added ${id}: ${title}${recorded.note}`
+      };
+    }
+  },
+  // a report recorded from another worktree (or before recording copied
+  // one) is repaired by copying the file it names into the dashboard's own
+  // attachments, which the panel reads — in this run or by looking it up by
+  // name in an earlier one, whose record is left exactly as written. The
+  // deliverable itself stays: its title, ticket and the owner's review are
+  // untouched.
+  "deliverable import": {
+    usage: `deliverable import <id>`,
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree): the file has to still be there, and only the file is copied, never a link. Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy by name.",
+    allowedWhenFinished: true,
+    async run({ positionals, state, root }) {
+      const wanted = required2(positionals[0], "deliverable id").toUpperCase();
+      const current = state.dashboard.deliverables.find((candidate) => candidate.id === wanted);
+      let deliverable = current;
+      let earlier = "";
+      if (!deliverable) {
+        const { directory } = findStore(root);
+        const { runs } = await readRuns(directory);
+        for (const summary of runs) {
+          const found2 = await readRun(directory, summary.id);
+          const candidate = found2?.dashboard.deliverables.find((entry) => entry.id === wanted);
+          if (!candidate) continue;
+          deliverable = candidate;
+          earlier = summary.title;
+          break;
+        }
+      }
+      if (!deliverable) {
+        const known = state.dashboard.deliverables.map((candidate) => candidate.id).join(", ") || "none";
+        throw new UsageError(`No deliverable ${wanted} in this run or an earlier one. This run's deliverables: ${known}.`);
+      }
+      if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
+      const found = resolveRecordedFile(root, deliverable.path);
+      if (found.state === "present" && !found.repaired) {
+        throw new UsageError(
+          found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
+        );
+      }
+      const copied = copyOrExplain(root, resolve4(root, deliverable.path), snapshotName(deliverable.path));
+      if (copied.state === "missing") {
+        if (found.state === "present")
+          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
+        throw new UsageError(
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add "${deliverable.title}" <path>`
+        );
+      }
+      if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
+      if (copied.state === "tooLarge")
+        throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
+      const panelShowsThisRun = current !== void 0 && !state.dashboard.run?.finished;
+      if (!panelShowsThisRun)
+        return {
+          event: null,
+          message: `Copied ${deliverable.path} into this dashboard's attachments${earlier ? `, for the run "${earlier}"` : ""}. Its record keeps the path it was given, and the panel reads the copy by name.`
+        };
+      return {
+        event: { type: "deliverable.update", id: deliverable.id, path: copied.path },
+        message: `Imported ${deliverable.id}: ${deliverable.title} (copied ${deliverable.path} into this dashboard's attachments)`
       };
     }
   },
@@ -21930,15 +22082,43 @@ ${modeLine(mode)}`
   }
 };
 function rootRelative(target, cwd, root) {
-  const absolute = resolve3(cwd, target);
-  const inside = relative2(root, absolute);
-  const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  const absolute = resolve4(cwd, target);
+  const inside = relative3(root, absolute);
+  const suffix = target.endsWith("/") || statSync3(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
+function recordPath(target, cwd, root, id) {
+  const absolute = resolve4(cwd, target);
+  if (!outside(relative3(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
+  const copied = copyOrExplain(root, absolute);
+  if (copied.state === "copied")
+    return { path: copied.path, note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree)` };
+  if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
+  if (copied.state === "folder")
+    throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
+  if (copied.state === "tooLarge")
+    throw new UsageError(
+      `${absolute} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`
+    );
+  return {
+    path: rootRelative(target, cwd, root),
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${id})`
+  };
+}
+function copyOrExplain(worktree, source, name) {
+  try {
+    return copyIntoAttachments(worktree, source, name);
+  } catch (error62) {
+    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${error62.message}. Record it from inside this worktree instead.`);
+  }
+}
+function mib(bytes) {
+  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+}
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync2(resolve3(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync3(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -22086,7 +22266,7 @@ ${modeLine(await readQuestionMode())}
 ${dashboardText(dashboard, now().getTime())}${added}`);
       return 0;
     }
-    const target = resolve3(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir4()));
+    const target = resolve4(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir4()));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
@@ -22127,12 +22307,12 @@ ${command.summary}`);
     const message = await appendProgress(
       store.directory,
       now,
-      (state) => {
+      async (state) => {
         const finished = state.dashboard.run?.finished;
-        if (finished && command !== commands.start) {
+        if (finished && command !== commands.start && !command.allowedWhenFinished) {
           throw new UsageError(`The run "${state.dashboard.run.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
-        const { event, message: summary } = command.run({
+        const { event, message: summary } = await command.run({
           positionals: parsed.positionals,
           values: parsed.values,
           state,
@@ -22166,7 +22346,7 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync3(process.argv[1]) === realpathSync3(fileURLToPath2(import.meta.url));
+    return realpathSync4(process.argv[1]) === realpathSync4(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }

@@ -1,6 +1,6 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { existsSync } from "node:fs";
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import nodePath, { delimiter, dirname, join, relative, resolve } from "node:path";
 import {
@@ -18,6 +18,7 @@ import {
 import { prepareMarkdown, previewText } from "../shared/markdown.ts";
 import { readProgress } from "./progress-file.ts";
 import { findRoot, outside } from "./paths.ts";
+import { resolveRecordedFile } from "./snapshot.ts";
 import { findStore } from "./store.ts";
 import { openToRead, runProgram } from "./system.ts";
 
@@ -63,7 +64,8 @@ export function hostOpener(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): O
 
 // A deliverable or question attachment the agent recorded, found by reference,
 // so the panel can never reach an arbitrary path. Only files inside the
-// worktree resolve.
+// worktree, or the dashboard's own copy of one recorded from elsewhere,
+// resolve.
 async function resolveAttachment(directory: string, ref: string, verb: string): Promise<{ path: string; realTarget: string; worktree: string }> {
   const { base, inner } = splitRef(ref);
   const worktree = findRoot(directory);
@@ -72,12 +74,10 @@ async function resolveAttachment(directory: string, ref: string, verb: string): 
   if (!folder) throw new Error(`No local ${base.startsWith("Q") ? "attachment" : "deliverable"} ${base} in this worktree.`);
   const path = inner ? join(folder, inner) : folder;
   if (outside(relative(resolve(worktree, folder), resolve(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
-  const realRoot = await realpath(worktree);
-  const realTarget = await realpath(resolve(realRoot, path)).catch(() => null);
-  if (!realTarget) throw new Error(`${path} no longer exists.`);
-  const inside = relative(realRoot, realTarget);
-  if (outside(inside)) throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget, worktree };
+  const found = resolveRecordedFile(worktree, path);
+  if (found.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
+  return { path, realTarget: found.real, worktree: found.root };
 }
 
 // The real file is checked, not the name the agent recorded, so a link named

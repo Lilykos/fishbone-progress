@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { messages } from "../client/locales/en.ts";
 import { readProgress } from "./progress-file.ts";
 import { dashboardFromEnv, dashboardRoot, runCli, type CliOptions } from "./cli.ts";
+import { previewDeliverable } from "./open.ts";
 import { findStore } from "./store.ts";
 
 // Every dashboard these tests create lives under a throwaway HOME, so the real
@@ -73,6 +74,27 @@ test("a worker in another worktree records on the named dashboard, and its claim
   const target = dashboardRoot(workerDirectory, plannerDirectory);
   assert.equal(target, await realpath(plannerDirectory), "the path resolves from where the command runs");
   assert.equal(dashboardRoot(workerDirectory, undefined), undefined);
+});
+
+test("a report a worker records from its own worktree is copied into the dashboard, so the coordinator can preview it", async (t) => {
+  const coordinator = await planner(t);
+  const worker = await temp(t);
+  await mkdir(join(worker, "reports"));
+  await writeFile(join(worker, "reports", "review.md"), "# Review of PR #870\n\nShip it.\n");
+  const added = await run(worker, ["deliverable", "add", "Review of PR #870", "reports/review.md", "--ticket", "T01", "--dashboard", coordinator]);
+  assert.equal(added.code, 0, added.text);
+  assert.match(added.text, /copied into this dashboard's attachments/);
+  const dashboard = await dashboardOf(coordinator);
+  const recorded = dashboard.deliverables[0].path!;
+  assert.ok(recorded.startsWith(join(findStore(coordinator).directory, "attachments")), recorded);
+  assert.ok(!recorded.startsWith(worker), "the panel reads the copy, never the worker's path");
+  assert.equal(existsSync(findStore(worker).directory), false, "nothing is copied into the worker's own dashboard");
+  const preview = await previewDeliverable(coordinator, "D1");
+  assert.equal(preview.kind, "markdown");
+  assert.match((preview as { markdown: string }).markdown, /Ship it\./);
+  // Orca removes a worker's worktree when it finishes; the review must outlive it.
+  await rm(worker, { recursive: true, force: true });
+  assert.match(((await previewDeliverable(coordinator, "D1")) as { markdown: string }).markdown, /Ship it\./);
 });
 
 test("ORCA_PROGRESS_DASHBOARD is the second way to name the dashboard, and the flag wins", () => {
@@ -299,7 +321,7 @@ function substitute(command: string, dashboard: string): string {
     "<outcome>": "Shipped the workflow",
     "<workspace>": "workflow",
   };
-  const named: Record<string, string> = { ...values, "<path>": dashboard, "<my worktree>": dashboard, "<this worktree>": dashboard, "<the dashboard's path>": dashboard };
+  const named: Record<string, string> = { ...values, "<my worktree>": dashboard, "<this worktree>": dashboard, "<the dashboard's path>": dashboard };
   return command.replace(/<[^>]+>/g, (token) => named[token] ?? "value");
 }
 

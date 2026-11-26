@@ -1129,6 +1129,52 @@ test("adapter.read-page budgets the complete reply in UTF-8 bytes", async (t) =>
   assert.deepEqual(orcaReply(await request("adapter.read-page", { path: join(root, "edge.html") })), { error: "too_large" }, "one byte over is refused");
 });
 
+// The page preview's second root: this workspace's own Progress attachments,
+// where a page recorded from another worktree is copied. Nothing else outside
+// the workspace is readable, and the panel's workspace pin still decides which
+// workspace's copies count.
+test("adapter.read-page reads a page copied into the workspace's Progress attachments, and nothing else outside it", async (t) => {
+  const { root } = await gitDir(t);
+  const { mkdir: makeDir, symlink: link, writeFile: write } = await import("node:fs/promises");
+  const store = findStore(root).directory;
+  const copies = join(store, "attachments");
+  await makeDir(copies, { recursive: true });
+  await write(join(copies, "review-1a2b3c4d.html"), "<h1>Review</h1>");
+  await write(join(store, "progress.jsonl"), "{}\n");
+  await link("/etc/hosts", join(copies, "escape.html"));
+  const other = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-other-")));
+  await makeDir(join(other, ".git"));
+  const otherCopies = join(findStore(other).directory, "attachments");
+  await makeDir(otherCopies, { recursive: true });
+  await write(join(otherCopies, "theirs-1a2b3c4d.html"), "<h1>Theirs</h1>");
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({
+      workspaces: [
+        { id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" },
+        { id: "other", kind: "worktree", name: "other", path: other, branch: "main", hostId: "local" },
+      ],
+    }),
+  });
+  assert.deepEqual(await request("adapter.read-page", { path: join(copies, "review-1a2b3c4d.html") }), {
+    html: "<h1>Review</h1>",
+    name: "review-1a2b3c4d.html",
+  });
+  assert.deepEqual(await request("adapter.read-page", { workspaceId: "w", path: join(copies, "review-1a2b3c4d.html") }), {
+    html: "<h1>Review</h1>",
+    name: "review-1a2b3c4d.html",
+  });
+  assert.deepEqual(await request("adapter.read-page", { path: join(store, "progress.jsonl") }), { error: "outside" }, "one step up from the copies is not readable");
+  assert.deepEqual(await request("adapter.read-page", { path: join(copies, "escape.html") }), { error: "outside" }, "a link in the copies can't lead out");
+  assert.deepEqual(await request("adapter.read-page", { path: join(otherCopies, "theirs-1a2b3c4d.html") }), { error: "outside" }, "another workspace's copies are not this one's");
+  assert.deepEqual(
+    await request("adapter.read-page", { workspaceId: "other", path: join(copies, "review-1a2b3c4d.html") }),
+    { error: "outside" },
+    "the pin still decides which workspace's copies count",
+  );
+  assert.deepEqual(await request("adapter.read-page", { path: join(copies, "review-1a2b3c4d.html"), workspaceId: "other" }), { error: "outside" });
+});
+
 // #46: a request that outlived a focus switch is refused, so it can neither
 // read nor open a page in the workspace that replaced the one it named.
 test("adapter.read-page and adapter.open-file refuse a workspace whose focus moved on", async (t) => {

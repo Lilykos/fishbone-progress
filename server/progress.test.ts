@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { placementOf, runCli } from "./cli.ts";
-import { handleGetAttention, handleGetDashboard, handleListFolders, handleMarkPanelOpened, handleSetHistoryFolder } from "./dashboard.ts";
-import { markPanelOpened, readProgress } from "./progress-file.ts";
+import { handleGetAttention, handleGetDashboard, handleGetRun, handleListFolders, handleMarkPanelOpened, handleSetHistoryFolder } from "./dashboard.ts";
+import { markPanelOpened, readProgress, readRuns } from "./progress-file.ts";
 import { formatMinutes, formatTimeOfDay, formatWorkDone } from "../shared/format.ts";
 import { finishedToFold, headlineText, livenessOf, statusLineState, type Ticket } from "../shared/dashboard.ts";
 import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus } from "./launcher.ts";
@@ -42,6 +42,7 @@ import {
   opensOnHost,
 } from "../shared/attachments.ts";
 import { findStore, outsideDirectory, runFileName } from "./store.ts";
+import { MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName } from "./snapshot.ts";
 import { mirrorQuestionMode, questionModePath, readQuestionMode, writeQuestionMode } from "./question-mode.ts";
 import type { QuestionMode } from "../shared/question-modes.ts";
 import { ticketStory } from "../shared/ticket-story.ts";
@@ -2095,7 +2096,14 @@ test("a local deliverable opens on the daemon host by id, only inside the worktr
   await writeFile(join(w.directory, "reports", "review.pdf"), "%PDF");
   await w.run("deliverable", "add", "Review", "reports/review.pdf");
   await w.run("deliverable", "add", "Gone", "reports/missing.pdf");
-  await w.run("deliverable", "add", "Outside", tmpdir());
+  // A log written before recording copied outside files, or by hand.
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  await writeFile(join(away, "outside.pdf"), "%PDF");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(5).toISOString(), type: "deliverable.add", id: "D3", title: "Outside", path: join(away, "outside.pdf"), kind: "file" })}\n`,
+  );
   await w.run("deliverable", "add", "Preview", "https://example.com");
   const opened: string[] = [];
   const opener = async (path: string) => {
@@ -2109,6 +2117,180 @@ test("a local deliverable opens on the daemon host by id, only inside the worktr
   await assert.rejects(openDeliverable(w.directory, "D4", opener), /No local deliverable D4/, "web links are not opened on the host");
   await assert.rejects(openDeliverable(w.directory, "D9", opener), /No local deliverable D9/);
   assert.equal(opened.length, 1);
+});
+
+test("a report recorded from outside the worktree is copied into the dashboard's own attachments, and previews", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await w.run("ticket", "add", "Ticket 01: Rename links", "--estimate", "30");
+  // A reviewer's own scratchpad, the way an agent working in another worktree
+  // records one: an absolute path that is not in this dashboard's worktree.
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  await writeFile(join(scratch, "t03-review.md"), "# Review of PR #870\n\nNo blockers.\n");
+  const added = await w.run("deliverable", "add", "Review of PR #870", join(scratch, "t03-review.md"), "--ticket", "T01");
+  assert.equal(added.code, 0, added.text);
+  assert.match(added.text, /copied into this dashboard's attachments/);
+  const { dashboard } = await readProgress(w.store);
+  const recorded = dashboard.deliverables[0].path!;
+  assert.equal(dirname(recorded), join(w.store, "attachments"), "the copy lives in the dashboard's own folder, outside the repo");
+  assert.match(basename(recorded), /^t03-review-[0-9a-f]{8}\.md$/, "the name keeps the file's, and the source path so two reports never collide");
+  assert.ok(!recorded.startsWith(scratch), "the recorded path is the copy, not the agent's scratchpad");
+  const preview = await previewDeliverable(w.directory, "D1");
+  assert.equal(preview.kind, "markdown");
+  assert.match((preview as { markdown: string }).markdown, /No blockers\./);
+  assert.equal(dashboard.deliverables[0].kind, "file", "the kind is still guessed from the recorded name");
+  // The copy is what the panel reads, so the worker's scratchpad going away
+  // (or being cleaned up) doesn't take the review with it.
+  await rm(scratch, { recursive: true, force: true });
+  assert.match(((await previewDeliverable(w.directory, "D1")) as { markdown: string }).markdown, /No blockers\./);
+  const { files } = await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: (await readRuns(w.store)).runs[0].id }, {} as PluginHandlerContext);
+  assert.deepEqual(files, [{ id: "D1", state: "present" }], "the run browser sees the copy as a file the panel can open");
+});
+
+test("recording outside the worktree refuses a folder and an oversized file, and warns about one that isn't there yet", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  await mkdir(join(away, "shots"));
+  const folder = await w.run("deliverable", "add", "Shots", join(away, "shots"));
+  assert.equal(folder.code, 1, folder.text);
+  assert.match(folder.text, /is a folder outside this worktree/);
+  assert.match(folder.text, /Record the files instead/);
+  await writeFile(join(away, "huge.pdf"), "%PDF");
+  await truncate(join(away, "huge.pdf"), MAX_SNAPSHOT_BYTES + 1);
+  const huge = await w.run("deliverable", "add", "Huge", join(away, "huge.pdf"));
+  assert.equal(huge.code, 1, huge.text);
+  assert.match(huge.text, /too large to copy into this dashboard/);
+  const missing = await w.run("deliverable", "add", "Later", join(away, "not-written.md"));
+  assert.equal(missing.code, 0, missing.text);
+  assert.match(missing.text, /doesn't exist yet/);
+  assert.match(missing.text, /deliverable import D1/);
+  const { dashboard } = await readProgress(w.store);
+  assert.equal(dashboard.deliverables[0].path, join(away, "not-written.md"), "recorded as written, so the row still names it");
+  await assert.rejects(previewDeliverable(w.directory, "D1"), /no longer exists/);
+});
+
+test("deliverable import copies a report recorded before the fix, and keeps its review", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await w.run("ticket", "add", "Ticket 03: Review", "--estimate", "30");
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  await writeFile(join(scratch, "t03-review.md"), "# Review\n\nTwo nits.\n");
+  // Exactly what the Verbatim dashboard holds: recorded from a worker's own
+  // worktree, pointed at a scratchpad outside the dashboard's worktree.
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${[
+      { v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Review of PR #870", path: join(scratch, "t03-review.md"), ticket: "T01", kind: "file" },
+      { v: 1, ts: minutes(3).toISOString(), type: "deliverable.review", id: "D1", state: "reviewed" },
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n")}\n`,
+  );
+  await assert.rejects(previewDeliverable(w.directory, "D1"), /is outside this worktree/);
+  const imported = await w.run("deliverable", "import", "D1");
+  assert.equal(imported.code, 0, imported.text);
+  assert.match(imported.text, /Imported D1: .*copied .* into this dashboard's attachments/);
+  const { dashboard } = await readProgress(w.store);
+  const deliverable = dashboard.deliverables.find((entry) => entry.id === "D1")!;
+  assert.equal(dirname(deliverable.path!), join(w.store, "attachments"));
+  assert.equal(deliverable.review?.state, "reviewed", "the owner's review stays on the deliverable");
+  assert.equal(deliverable.title, "Review of PR #870");
+  assert.match(((await previewDeliverable(w.directory, "D1")) as { markdown: string }).markdown, /Two nits\./);
+  const opener = async () => {};
+  await openDeliverable(w.directory, "D1", opener);
+});
+
+test("a report recorded in a finished run is repaired too, and that run's record is left as written", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "t03-review.md");
+  await writeFile(report, "# Review\n\nShips as it is.\n");
+  await w.run("start", "Phase 1: rename");
+  await w.run("ticket", "add", "Ticket 03: Review", "--estimate", "30", "--status", "done");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Review of PR #870", path: report, ticket: "T01", kind: "file" })}\n`,
+  );
+  await w.run("finish", "The rename is in");
+  await w.run("start", "Phase 2: verify");
+  const runs = (await readRuns(w.store)).runs;
+  const recorded = join(w.store, "progress.jsonl");
+  const before = await readFile(recorded, "utf8");
+  const finishedRun = runs.find((run) => run.title.startsWith("Phase 1"))!;
+  assert.deepEqual(
+    (await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: finishedRun.id }, {} as PluginHandlerContext)).files,
+    [{ id: "D1", state: "outside" }],
+    "an earlier run's report is outside the worktree, as recorded",
+  );
+  const imported = await w.run("deliverable", "import", "D1");
+  assert.equal(imported.code, 0, imported.text);
+  assert.match(imported.text, /Copied .* into this dashboard's attachments, for the run "Phase 1: rename"/);
+  assert.equal(await readFile(recorded, "utf8"), before, "a finished run's log is left exactly as written");
+  assert.deepEqual(
+    (await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: finishedRun.id }, {} as PluginHandlerContext)).files,
+    [{ id: "D1", state: "present" }],
+    "the run browser reads the copy by the name the run recorded",
+  );
+  const copy = join(w.store, "attachments", snapshotName(report));
+  assert.equal(await readFile(copy, "utf8"), "# Review\n\nShips as it is.\n", "the report is safe in the dashboard's own folder");
+  // The copy answers for that one path only: another path outside is still
+  // refused, so a copied report never becomes a way to read anything else.
+  const other = join(scratch, "other.md");
+  await writeFile(other, "# Other\n");
+  assert.deepEqual(resolveRecordedFile(w.directory, other), { state: "outside" });
+  assert.deepEqual(resolveRecordedFile(w.directory, join(scratch, "gone.md")), { state: "missing" });
+});
+
+test("deliverable import refuses a link, a file that is already readable, and one that is gone", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await mkdir(join(w.directory, "reports"));
+  await writeFile(join(w.directory, "reports", "kept.md"), "# Kept\n");
+  await w.run("deliverable", "add", "Kept", "reports/kept.md");
+  await w.run("deliverable", "add", "Site", "https://example.com/pr/870");
+  const quote = await w.run("deliverable", "import", "D1");
+  assert.equal(quote.code, 1, quote.text);
+  assert.match(quote.text, /D1 already points inside this worktree/);
+  const link = await w.run("deliverable", "import", "D2");
+  assert.equal(link.code, 1, link.text);
+  assert.match(link.text, /D2 is a link, so it has no file to copy/);
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(4).toISOString(), type: "deliverable.add", id: "D3", title: "Gone", path: join(away, "gone.md"), kind: "file" })}\n`,
+  );
+  const gone = await w.run("deliverable", "import", "D3");
+  assert.equal(gone.code, 1, gone.text);
+  assert.match(gone.text, /no longer exists, so there is nothing to copy/);
+  assert.match(gone.text, /deliverable add/);
+  const { dashboard } = await readProgress(w.store);
+  assert.equal(dashboard.deliverables.find((entry) => entry.id === "D1")!.path, "reports/kept.md", "nothing changed");
+});
+
+test("the panel reads only inside the worktree or the dashboard's own attachments folder", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  await writeFile(join(away, "secret.md"), "# Secret\n");
+  await mkdir(join(w.store, "attachments"), { recursive: true });
+  await symlink(join(away, "secret.md"), join(w.store, "attachments", "link.md"));
+  const record = (id: string, path: string) =>
+    appendFile(join(w.store, "progress.jsonl"), `${JSON.stringify({ v: 1, ts: minutes(5).toISOString(), type: "deliverable.add", id, title: id, path, kind: "file" })}\n`);
+  await record("D1", join(away, "secret.md"));
+  await record("D2", join(w.store, "progress.jsonl"));
+  await record("D3", join(w.store, "attachments", "link.md"));
+  await record("D4", join(w.store, "attachments", "..", "progress.jsonl"));
+  for (const id of ["D1", "D2", "D3", "D4"]) {
+    await assert.rejects(previewDeliverable(w.directory, id), /is outside this worktree, so it was not previewed/, `${id} is refused`);
+    await assert.rejects(openDeliverable(w.directory, id, async () => {}), /is outside this worktree, so it was not opened/, `${id} never opens`);
+  }
 });
 
 test("only files whose default app shows them open on the host, and the panel offers Open for exactly those", async (t) => {

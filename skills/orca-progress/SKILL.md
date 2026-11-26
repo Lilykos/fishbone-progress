@@ -14,7 +14,7 @@ The user watches a live dashboard in Orca for this worktree. Keep it live: recor
 The workflow is stated once here and in `docs/workflow.md`; the starter prompt, the dispatch template and `--help` quote it.
 
 - **Coordinator:** one ticket per unit of work, with an honest `--estimate` and `--source <issue URL>`; dispatch workers with the ticket id and the dashboard path; never claim; update status and stage only at handoffs.
-- **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it also starts the ticket); record each stage Build → Verify → Review; `activity add --ticket` at milestones; re-estimate with `ticket update --estimate` when you learn more; `deliverable add` for reports. Record from your own worktree with `--dashboard`, never `cd`.
+- **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it also starts the ticket); record each stage Build → Verify → Review; `activity add --ticket` at milestones; re-estimate with `ticket update --estimate` when you learn more; `deliverable add` for reports (one recorded from your own worktree is copied into the dashboard's attachments, so it previews there; `deliverable import <id>` copies the file of one recorded before that). Record from your own worktree with `--dashboard`, never `cd`.
 - **Reviewer:** claim the ticket when review starts, and record findings as activity or a deliverable.
 
 ## 1. Set up

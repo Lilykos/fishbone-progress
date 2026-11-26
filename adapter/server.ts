@@ -10,6 +10,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
+import { snapshotFolder } from "../server/snapshot.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
 import type { Question } from "../shared/dashboard.ts";
@@ -467,18 +468,41 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // request that outlived a focus switch is refused instead of acting in the
   // workspace that replaced it (#46); the worker still resolves the workspace
   // itself, and a relative path is relative to it (#12).
-  const insideFocused = async (path: unknown, pinned: unknown) => {
-    if (typeof path !== "string" || !path) return null;
+  const focusedWorkspace = async (pinned: unknown) => {
     const context = (await orca.host.call("workspace.readContext", {}).catch(() => null)) as { workspaceId?: string } | null;
     if (!context?.workspaceId) return null;
     if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
     const workspace = await resolveWorkspace(orca, context.workspaceId);
     if ("unavailable" in workspace) return null;
-    const [root, file] = await Promise.all([realpath(workspace.directory), realpath(resolve(workspace.directory, path)).catch(() => null)]);
+    return { workspaceId: context.workspaceId, directory: workspace.directory };
+  };
+  const insideFocused = async (path: unknown, pinned: unknown) => {
+    if (typeof path !== "string" || !path) return null;
+    const focused = await focusedWorkspace(pinned);
+    if (!focused) return null;
+    const [root, file] = await Promise.all([realpath(focused.directory), realpath(resolve(focused.directory, path)).catch(() => null)]);
     if (!file) return null;
     const inside = relative(root, file);
     if (!inside || outside(inside)) return null;
-    return { workspaceId: context.workspaceId, file, inside };
+    return { workspaceId: focused.workspaceId, file, inside };
+  };
+  // The page preview reads the focused workspace, and the one place outside it
+  // the panel may read: this workspace's own Progress attachments, where a page
+  // recorded from another worktree is copied (#112). The workspace still comes
+  // from Orca and the panel's pin still holds, so a page of the workspace that
+  // replaced it is refused like any other.
+  const insideFocusedPage = async (path: unknown, pinned: unknown) => {
+    if (typeof path !== "string" || !path) return null;
+    const focused = await focusedWorkspace(pinned);
+    if (!focused) return null;
+    const file = await realpath(resolve(focused.directory, path)).catch(() => null);
+    if (!file) return null;
+    const root = await realpath(focused.directory).catch(() => null);
+    if (!root) return null;
+    if (!outside(relative(root, file))) return file;
+    const copies = await realpath(snapshotFolder(focused.directory)).catch(() => null);
+    if (copies && !outside(relative(copies, file))) return file;
+    return null;
   };
   // Paseo opens a local Markdown link in a tab; Orca opens it in an editor tab.
   orca.panels.handle("adapter.open-file", async (input) => {
@@ -493,16 +517,16 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // be shown there (the panel then opens it in an Orca tab).
   orca.panels.handle("adapter.read-page", async (input) => {
     const { path, workspaceId } = (input ?? {}) as { path?: unknown; workspaceId?: unknown };
-    const target = await insideFocused(path, workspaceId);
-    if (!target) return { error: "outside" };
+    const file = await insideFocusedPage(path, workspaceId);
+    if (!file) return { error: "outside" };
     // Web pages only, judged by the real file after links (#13).
-    if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
-    const info = await stat(target.file).catch(() => null);
+    if (!/\.html?$/i.test(file)) return { error: "not_page" };
+    const info = await stat(file).catch(() => null);
     if (!info?.isFile()) return { error: "missing" };
     // A file over the budget can't come back under it: JSON only adds bytes.
     if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
-    const html = await readFile(target.file, "utf8");
-    const reply = { html, name: basename(target.file) };
+    const html = await readFile(file, "utf8");
+    const reply = { html, name: basename(file) };
     // Orca carries the whole reply as UTF-8 JSON, where non-ASCII characters
     // and escaped quotes take more than one byte (#46).
     if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };

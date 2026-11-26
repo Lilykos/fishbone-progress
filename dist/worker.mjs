@@ -12,9 +12,9 @@ __export(server_exports, {
   registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
-import { realpathSync as realpathSync4 } from "node:fs";
+import { realpathSync as realpathSync5 } from "node:fs";
 import { readFile as readFile5, realpath as realpath2, stat as stat4 } from "node:fs/promises";
-import { basename as basename4, relative as relative3, resolve as resolve4 } from "node:path";
+import { basename as basename5, relative as relative4, resolve as resolve5 } from "node:path";
 
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
@@ -19972,7 +19972,9 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     delivery: external_exports.object({ state: external_exports.enum(["accepted", "failed"]), reason: text.optional() }).optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("question.remove"), id: text }),
-  // `path` is relative to the worktree root, or absolute when outside it.
+  // `path` is relative to the worktree root, or absolute: a file recorded from
+  // outside that worktree is copied into the dashboard's own attachments and
+  // recorded by the copy's path.
   external_exports.object({
     ...base,
     type: external_exports.literal("deliverable.add"),
@@ -19997,6 +19999,12 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     // Changes requested (#53 fix round 1, F5).
     comment: external_exports.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional()
   }),
+  // Where a recorded deliverable lives now: a report recorded from
+  // another worktree is copied into the dashboard's own attachments, and a log
+  // written before that keeps its own path until `deliverable import` copies
+  // it. Additive: an older reader reports one line it can't use while loading
+  // the rest, and nothing else in the run changes.
+  external_exports.object({ ...base, type: external_exports.literal("deliverable.update"), id: text, path: text.optional(), title: text.optional() }).refine((event) => event.path !== void 0 || event.title !== void 0, "A deliverable update changes its path or title"),
   external_exports.object({ ...base, type: external_exports.literal("deliverable.remove"), id: text }),
   external_exports.object({ ...base, type: external_exports.literal("activity.add"), id: text, text, ticket: text.optional() }),
   external_exports.object({ ...base, type: external_exports.literal("activity.update"), id: text, text }),
@@ -20312,6 +20320,16 @@ function reduceProgress(parsed, now) {
           break;
         }
         deliverable.review = { state: event.state, ...event.comment ? { comment: event.comment } : {}, at: event.ts, ...event.by ? { by: event.by } : {} };
+        break;
+      }
+      case "deliverable.update": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        if (event.path !== void 0) deliverable.path = event.path;
+        if (event.title !== void 0) deliverable.title = event.title;
         break;
       }
       case "deliverable.remove":
@@ -20683,7 +20701,7 @@ async function appendProgress(directory, now, write, after) {
     const text2 = await readText(directory) ?? "";
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
-    const { event, result } = write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
+    const { event, result } = await write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
     const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
     if (!drafts.length) return result;
     const at = now().toISOString();
@@ -20744,6 +20762,11 @@ async function exists(path) {
 function withoutUndefined(value) {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== void 0));
 }
+
+// server/snapshot.ts
+import { createHash as createHash2 } from "node:crypto";
+import { copyFileSync, mkdirSync, realpathSync as realpathSync3, renameSync, statSync as statSync2 } from "node:fs";
+import { basename as basename3, extname, join as join6, relative as relative2, resolve as resolve3 } from "node:path";
 
 // server/store.ts
 import { createHash } from "node:crypto";
@@ -20895,10 +20918,79 @@ async function listFolders(root, folder) {
   return { folder: checked.folder, folders: folders.toSorted((a, b) => a.localeCompare(b)) };
 }
 
+// server/snapshot.ts
+var SNAPSHOT_FOLDER = "attachments";
+var MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024;
+function snapshotFolder(worktree) {
+  return join6(findStore(worktree).directory, SNAPSHOT_FOLDER);
+}
+function snapshotName(recorded) {
+  const hash2 = createHash2("sha1").update(recorded).digest("hex").slice(0, 8);
+  const extension2 = extname(recorded).replace(/[^A-Za-z0-9.]/g, "").slice(0, 12);
+  const stem = basename3(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
+  return `${stem}-${hash2}${extension2}`;
+}
+function copyIntoAttachments(worktree, source, name = snapshotName(source)) {
+  let real;
+  try {
+    real = realpathSync3(source);
+  } catch {
+    return { state: "missing" };
+  }
+  const info = statSync2(real, { throwIfNoEntry: false });
+  if (!info) return { state: "missing" };
+  if (info.isDirectory()) return { state: "folder" };
+  if (!info.isFile()) return { state: "missing" };
+  const folder = snapshotFolder(worktree);
+  const already = realAttachmentFolder(worktree);
+  if (already && !outside(relative2(already, real))) return { state: "inside", path: real };
+  if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
+  mkdirSync(folder, { recursive: true, mode: 448 });
+  const target = join6(folder, name);
+  const temporary = join6(folder, `.${name}.${process.pid}.tmp`);
+  copyFileSync(real, temporary);
+  renameSync(temporary, target);
+  return { state: "copied", path: target, bytes: info.size };
+}
+function realAttachmentFolder(worktree) {
+  try {
+    return realpathSync3(snapshotFolder(worktree));
+  } catch {
+    return null;
+  }
+}
+function resolveRecordedFile(worktree, recorded) {
+  let realWorktree;
+  try {
+    realWorktree = realpathSync3(worktree);
+  } catch {
+    return { state: "missing" };
+  }
+  let realTarget = null;
+  try {
+    realTarget = realpathSync3(resolve3(worktree, recorded));
+  } catch {
+    realTarget = null;
+  }
+  if (realTarget && !outside(relative2(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
+  const folder = realAttachmentFolder(worktree);
+  if (realTarget && folder && !outside(relative2(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
+  let repaired = null;
+  if (folder) {
+    try {
+      repaired = realpathSync3(join6(folder, snapshotName(recorded)));
+    } catch {
+      repaired = null;
+    }
+  }
+  if (folder && repaired && !outside(relative2(folder, repaired))) return { state: "present", real: repaired, root: folder, copy: true, repaired: true };
+  return realTarget ? { state: "outside" } : { state: "missing" };
+}
+
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync3, realpathSync as realpathSync3, statSync as statSync2 } from "node:fs";
-import { relative as relative2, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync3 } from "node:fs";
+import { relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -20906,12 +20998,12 @@ import { parseArgs } from "node:util";
 import { existsSync as existsSync2 } from "node:fs";
 import { readFile as readFile3 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename3, dirname as dirname3, join as join6, posix, win32 } from "node:path";
+import { basename as basename4, dirname as dirname3, join as join7, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "progress";
 function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
   let directory = from;
-  while (!existsSync2(join6(directory, "orca-plugin.json"))) {
+  while (!existsSync2(join7(directory, "orca-plugin.json"))) {
     const parent = dirname3(directory);
     if (parent === directory) return dirname3(from);
     directory = parent;
@@ -20948,7 +21040,7 @@ process.exit(run.status === null ? 1 : run.status);
 }
 var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
 function defaultLauncherPath(home = homedir3()) {
-  return join6(home, ".local", "bin", "orca-progress");
+  return join7(home, ".local", "bin", "orca-progress");
 }
 function launcherFiles(path, platform) {
   const files = [{ path, content: launcherScript() }];
@@ -20959,9 +21051,9 @@ function launcherFiles(path, platform) {
     files.push({
       path: `${path}.cmd`,
       content: `@echo off\r
-rem ${MARKER}. Lets PowerShell and cmd run ${basename3(path)}.\r
+rem ${MARKER}. Lets PowerShell and cmd run ${basename4(path)}.\r
 setlocal\r
-${asNode}"${node2}" "%~dp0${basename3(path)}" %*\r
+${asNode}"${node2}" "%~dp0${basename4(path)}" %*\r
 exit /b %errorlevel%\r
 `
     });
@@ -20986,7 +21078,7 @@ async function installLauncher(path, platform = process.platform) {
   let wrote = false;
   for (const file2 of files) {
     if (file2.state === "current") continue;
-    await writeFileIn(dirname3(file2.path), basename3(file2.path), file2.content, { executable: true });
+    await writeFileIn(dirname3(file2.path), basename4(file2.path), file2.content, { executable: true });
     wrote = true;
   }
   return wrote;
@@ -21016,11 +21108,11 @@ async function handleInstallLauncher() {
 // server/question-mode.ts
 import { readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
-import { join as join7 } from "node:path";
+import { join as join8 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
 var SETTINGS_NAME = "settings.json";
 function questionModePath(home = homedir4()) {
-  return join7(stateRoot(home), SETTINGS_NAME);
+  return join8(stateRoot(home), SETTINGS_NAME);
 }
 async function readQuestionMode(home = homedir4()) {
   try {
@@ -21646,7 +21738,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative2(workspace, resolve3(cwd))) ? void 0 : workspace;
+  return outside(relative3(workspace, resolve4(cwd))) ? void 0 : workspace;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -22027,7 +22119,7 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
+    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
@@ -22040,16 +22132,78 @@ ${modeLine(mode)}`
       const isUrl = URL_PATTERN.test(target);
       if (isUrl && !/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
       const id = state.nextIds.deliverable;
+      const recorded = isUrl ? { path: void 0, note: "" } : recordPath(target, cwd, root, id);
       return {
         event: {
           type: "deliverable.add",
           id,
           title,
-          ...isUrl ? { url: target } : { path: rootRelative(target, cwd, root) },
+          ...isUrl ? { url: target } : { path: recorded.path },
           ticket: ticket?.id,
           kind: kind ?? guessKind(target, isUrl, cwd)
         },
-        message: `Added ${id}: ${title}`
+        message: `Added ${id}: ${title}${recorded.note}`
+      };
+    }
+  },
+  // a report recorded from another worktree (or before recording copied
+  // one) is repaired by copying the file it names into the dashboard's own
+  // attachments, which the panel reads — in this run or by looking it up by
+  // name in an earlier one, whose record is left exactly as written. The
+  // deliverable itself stays: its title, ticket and the owner's review are
+  // untouched.
+  "deliverable import": {
+    usage: `deliverable import <id>`,
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree): the file has to still be there, and only the file is copied, never a link. Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy by name.",
+    allowedWhenFinished: true,
+    async run({ positionals, state, root }) {
+      const wanted = required2(positionals[0], "deliverable id").toUpperCase();
+      const current = state.dashboard.deliverables.find((candidate) => candidate.id === wanted);
+      let deliverable = current;
+      let earlier = "";
+      if (!deliverable) {
+        const { directory } = findStore(root);
+        const { runs } = await readRuns(directory);
+        for (const summary of runs) {
+          const found2 = await readRun(directory, summary.id);
+          const candidate = found2?.dashboard.deliverables.find((entry) => entry.id === wanted);
+          if (!candidate) continue;
+          deliverable = candidate;
+          earlier = summary.title;
+          break;
+        }
+      }
+      if (!deliverable) {
+        const known = state.dashboard.deliverables.map((candidate) => candidate.id).join(", ") || "none";
+        throw new UsageError(`No deliverable ${wanted} in this run or an earlier one. This run's deliverables: ${known}.`);
+      }
+      if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
+      const found = resolveRecordedFile(root, deliverable.path);
+      if (found.state === "present" && !found.repaired) {
+        throw new UsageError(
+          found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
+        );
+      }
+      const copied = copyOrExplain(root, resolve4(root, deliverable.path), snapshotName(deliverable.path));
+      if (copied.state === "missing") {
+        if (found.state === "present")
+          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
+        throw new UsageError(
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add "${deliverable.title}" <path>`
+        );
+      }
+      if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
+      if (copied.state === "tooLarge")
+        throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
+      const panelShowsThisRun = current !== void 0 && !state.dashboard.run?.finished;
+      if (!panelShowsThisRun)
+        return {
+          event: null,
+          message: `Copied ${deliverable.path} into this dashboard's attachments${earlier ? `, for the run "${earlier}"` : ""}. Its record keeps the path it was given, and the panel reads the copy by name.`
+        };
+      return {
+        event: { type: "deliverable.update", id: deliverable.id, path: copied.path },
+        message: `Imported ${deliverable.id}: ${deliverable.title} (copied ${deliverable.path} into this dashboard's attachments)`
       };
     }
   },
@@ -22134,15 +22288,43 @@ ${modeLine(mode)}`
   }
 };
 function rootRelative(target, cwd, root) {
-  const absolute = resolve3(cwd, target);
-  const inside = relative2(root, absolute);
-  const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  const absolute = resolve4(cwd, target);
+  const inside = relative3(root, absolute);
+  const suffix = target.endsWith("/") || statSync3(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
+function recordPath(target, cwd, root, id) {
+  const absolute = resolve4(cwd, target);
+  if (!outside(relative3(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
+  const copied = copyOrExplain(root, absolute);
+  if (copied.state === "copied")
+    return { path: copied.path, note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree)` };
+  if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
+  if (copied.state === "folder")
+    throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
+  if (copied.state === "tooLarge")
+    throw new UsageError(
+      `${absolute} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`
+    );
+  return {
+    path: rootRelative(target, cwd, root),
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${id})`
+  };
+}
+function copyOrExplain(worktree, source, name) {
+  try {
+    return copyIntoAttachments(worktree, source, name);
+  } catch (error62) {
+    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${error62.message}. Record it from inside this worktree instead.`);
+  }
+}
+function mib(bytes) {
+  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+}
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync2(resolve3(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync3(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -22290,7 +22472,7 @@ ${modeLine(await readQuestionMode())}
 ${dashboardText(dashboard, now().getTime())}${added}`);
       return 0;
     }
-    const target = resolve3(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir5()));
+    const target = resolve4(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir5()));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
@@ -22331,12 +22513,12 @@ ${command.summary}`);
     const message = await appendProgress(
       store.directory,
       now,
-      (state) => {
+      async (state) => {
         const finished = state.dashboard.run?.finished;
-        if (finished && command !== commands.start) {
+        if (finished && command !== commands.start && !command.allowedWhenFinished) {
           throw new UsageError(`The run "${state.dashboard.run.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
-        const { event, message: summary } = command.run({
+        const { event, message: summary } = await command.run({
           positionals: parsed.positionals,
           values: parsed.values,
           state,
@@ -22370,7 +22552,7 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync3(process.argv[1]) === realpathSync3(fileURLToPath2(import.meta.url));
+    return realpathSync4(process.argv[1]) === realpathSync4(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }
@@ -22888,18 +23070,36 @@ function registerOrcaRequests(orca) {
       delivering.delete(key);
     }
   });
-  const insideFocused = async (path, pinned) => {
-    if (typeof path !== "string" || !path) return null;
+  const focusedWorkspace = async (pinned) => {
     const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
     if (!context?.workspaceId) return null;
     if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
     const workspace = await resolveWorkspace(orca, context.workspaceId);
     if ("unavailable" in workspace) return null;
-    const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve4(workspace.directory, path)).catch(() => null)]);
+    return { workspaceId: context.workspaceId, directory: workspace.directory };
+  };
+  const insideFocused = async (path, pinned) => {
+    if (typeof path !== "string" || !path) return null;
+    const focused = await focusedWorkspace(pinned);
+    if (!focused) return null;
+    const [root, file2] = await Promise.all([realpath2(focused.directory), realpath2(resolve5(focused.directory, path)).catch(() => null)]);
     if (!file2) return null;
-    const inside = relative3(root, file2);
+    const inside = relative4(root, file2);
     if (!inside || outside(inside)) return null;
-    return { workspaceId: context.workspaceId, file: file2, inside };
+    return { workspaceId: focused.workspaceId, file: file2, inside };
+  };
+  const insideFocusedPage = async (path, pinned) => {
+    if (typeof path !== "string" || !path) return null;
+    const focused = await focusedWorkspace(pinned);
+    if (!focused) return null;
+    const file2 = await realpath2(resolve5(focused.directory, path)).catch(() => null);
+    if (!file2) return null;
+    const root = await realpath2(focused.directory).catch(() => null);
+    if (!root) return null;
+    if (!outside(relative4(root, file2))) return file2;
+    const copies = await realpath2(snapshotFolder(focused.directory)).catch(() => null);
+    if (copies && !outside(relative4(copies, file2))) return file2;
+    return null;
   };
   orca.panels.handle("adapter.open-file", async (input2) => {
     const { path, workspaceId } = input2 ?? {};
@@ -22910,14 +23110,14 @@ function registerOrcaRequests(orca) {
   });
   orca.panels.handle("adapter.read-page", async (input2) => {
     const { path, workspaceId } = input2 ?? {};
-    const target = await insideFocused(path, workspaceId);
-    if (!target) return { error: "outside" };
-    if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
-    const info = await stat4(target.file).catch(() => null);
+    const file2 = await insideFocusedPage(path, workspaceId);
+    if (!file2) return { error: "outside" };
+    if (!/\.html?$/i.test(file2)) return { error: "not_page" };
+    const info = await stat4(file2).catch(() => null);
     if (!info?.isFile()) return { error: "missing" };
     if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
-    const html = await readFile5(target.file, "utf8");
-    const reply = { html, name: basename4(target.file) };
+    const html = await readFile5(file2, "utf8");
+    const reply = { html, name: basename5(file2) };
     if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
     return reply;
   });
@@ -23032,7 +23232,7 @@ function registerOrcaRequests(orca) {
     if (cached2 !== void 0) return cached2;
     let resolved = trimmed;
     try {
-      resolved = realpathSync4(trimmed).replace(/[\\/]+$/, "");
+      resolved = realpathSync5(trimmed).replace(/[\\/]+$/, "");
     } catch {
     }
     if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
@@ -23091,9 +23291,9 @@ function registerOrcaRequests(orca) {
 }
 
 // server/dashboard.ts
-import { createHash as createHash2 } from "node:crypto";
-import { readFile as readFile6, realpath as realpath3, stat as stat5 } from "node:fs/promises";
-import { join as join8, relative as relative4, resolve as resolve5 } from "node:path";
+import { createHash as createHash3 } from "node:crypto";
+import { readFile as readFile6, stat as stat5 } from "node:fs/promises";
+import { join as join9 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
   await markPanelOpened((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -23103,7 +23303,7 @@ async function handleGetDashboard(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const store = await findStore(root);
   const result = await readProgress(store.directory);
-  const file2 = join8(store.shown, PROGRESS_FILE_NAME);
+  const file2 = join9(store.shown, PROGRESS_FILE_NAME);
   const savedTo = await historyFolder(root);
   const inRepo = await inGitRepo(root);
   const lastSave = savedTo ? await lastSaveStatus(root) : null;
@@ -23112,7 +23312,7 @@ async function handleGetDashboard(input2, _context) {
   if (!cached2 || cached2.key !== key) {
     cached2 = {
       key,
-      version: createHash2("sha1").update(JSON.stringify(result) + key).digest("base64url")
+      version: createHash3("sha1").update(JSON.stringify(result) + key).digest("base64url")
     };
     versions.set(result.dashboard, cached2);
   }
@@ -23156,24 +23356,23 @@ function replyBytes(result) {
   return Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
 }
 async function runFileStates(root, deliverables) {
-  const realRoot = await realpath3(root).catch(() => null);
   const states = [];
   for (const deliverable of deliverables) {
     if (!deliverable.path) {
       states.push({ id: deliverable.id, state: "url" });
       continue;
     }
-    const realTarget = realRoot ? await realpath3(resolve5(realRoot, deliverable.path)).catch(() => null) : null;
-    if (!realRoot || !realTarget) {
+    const found = resolveRecordedFile(root, deliverable.path);
+    if (found.state !== "present") {
+      states.push({ id: deliverable.id, state: found.state });
+      continue;
+    }
+    const info = await stat5(found.real).catch(() => null);
+    if (!info) {
       states.push({ id: deliverable.id, state: "missing" });
       continue;
     }
-    if (outside(relative4(realRoot, realTarget))) {
-      states.push({ id: deliverable.id, state: "outside" });
-      continue;
-    }
-    const info = await stat5(realTarget).catch(() => null);
-    states.push({ id: deliverable.id, state: "present", ...info?.isDirectory() ? { folder: true } : {} });
+    states.push({ id: deliverable.id, state: "present", ...info.isDirectory() ? { folder: true } : {} });
   }
   return states;
 }
@@ -23198,7 +23397,7 @@ async function handleSetHistoryFolder(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const savedTo = await setHistoryFolder(root, input2.folder);
   if (savedTo) {
-    const text2 = await readFile6(join8(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    const text2 = await readFile6(join9(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
     if (text2) await saveRunCopy(root, text2);
   }
   return { savedTo };
@@ -23206,9 +23405,9 @@ async function handleSetHistoryFolder(input2, _context) {
 
 // server/open.ts
 import { existsSync as existsSync4 } from "node:fs";
-import { readdir as readdir2, readFile as readFile7, realpath as realpath4, stat as stat6 } from "node:fs/promises";
+import { readdir as readdir2, readFile as readFile7, stat as stat6 } from "node:fs/promises";
 import { homedir as homedir6, hostname as hostname3 } from "node:os";
-import nodePath, { delimiter, dirname as dirname4, join as join9, relative as relative5, resolve as resolve6 } from "node:path";
+import nodePath, { delimiter, dirname as dirname4, join as join10, relative as relative5, resolve as resolve6 } from "node:path";
 
 // shared/markdown.ts
 var LINE_SEARCH_BYTES = 8 * 1024;
@@ -23526,7 +23725,7 @@ function openCommand(path, platform, browser) {
 }
 async function defaultBrowser() {
   try {
-    const plist = join9(homedir6(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
+    const plist = join10(homedir6(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
     const { stdout } = await runProgram("plutil", ["-convert", "json", "-o", "-", plist]);
     const handlers = JSON.parse(stdout).LSHandlers ?? [];
     return handlers.find((handler) => handler.LSHandlerURLScheme === "https")?.LSHandlerRoleAll ?? null;
@@ -23537,7 +23736,7 @@ async function defaultBrowser() {
 function canOpenFiles(platform, env) {
   if (platform === "darwin" || platform === "win32") return true;
   if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
-  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync4(join9(directory, "xdg-open")));
+  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync4(join10(directory, "xdg-open")));
 }
 function hostOpener(platform, env) {
   return async (path) => {
@@ -23553,14 +23752,12 @@ async function resolveAttachment(directory, ref, verb) {
   const { dashboard } = await readProgress((await findStore(worktree)).directory);
   const folder = findAttachment(dashboard, base2)?.path;
   if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
-  const path = inner ? join9(folder, inner) : folder;
+  const path = inner ? join10(folder, inner) : folder;
   if (outside(relative5(resolve6(worktree, folder), resolve6(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
-  const realRoot = await realpath4(worktree);
-  const realTarget = await realpath4(resolve6(realRoot, path)).catch(() => null);
-  if (!realTarget) throw new Error(`${path} no longer exists.`);
-  const inside = relative5(realRoot, realTarget);
-  if (outside(inside)) throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget, worktree };
+  const found = resolveRecordedFile(worktree, path);
+  if (found.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
+  return { path, realTarget: found.real, worktree: found.root };
 }
 async function openDeliverable2(directory, id, opener) {
   const { path, realTarget } = await resolveAttachment(directory, id, "opened");
@@ -23609,7 +23806,7 @@ async function listFolder(target) {
   const entries = [];
   for (const entry of await readdir2(target, { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
-    const linkedFolder = entry.isSymbolicLink() && (await stat6(join9(target, entry.name)).catch(() => null))?.isDirectory();
+    const linkedFolder = entry.isSymbolicLink() && (await stat6(join10(target, entry.name)).catch(() => null))?.isDirectory();
     entries.push({ name: entry.name, folder: entry.isDirectory() || Boolean(linkedFolder) });
   }
   entries.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
@@ -23653,11 +23850,11 @@ async function handleCanOpenOnHost(_input, _context) {
 // server/skill.ts
 import { lstat as lstat2, readFile as readFile9, readlink } from "node:fs/promises";
 import { homedir as homedir7 } from "node:os";
-import { basename as basename5, dirname as dirname6, join as join11, resolve as resolve7 } from "node:path";
+import { basename as basename6, dirname as dirname6, join as join12, resolve as resolve7 } from "node:path";
 
 // server/skillshare.ts
 import { readFile as readFile8 } from "node:fs/promises";
-import { dirname as dirname5, join as join10 } from "node:path";
+import { dirname as dirname5, join as join11 } from "node:path";
 var runSkillshare = async (args) => {
   try {
     const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
@@ -23688,7 +23885,7 @@ async function recordedSource(run2) {
   return entry ? typeof entry.source === "string" ? entry.source : "" : null;
 }
 async function sameSkill(a, b) {
-  const [left, right] = await Promise.all([a, b].map((folder) => readFile8(join10(folder, "SKILL.md"), "utf8").catch(() => null)));
+  const [left, right] = await Promise.all([a, b].map((folder) => readFile8(join11(folder, "SKILL.md"), "utf8").catch(() => null)));
   return left !== null && left === right;
 }
 async function syncDiff(run2) {
@@ -23720,12 +23917,12 @@ async function syncDiff(run2) {
 async function skillshareStatus(pluginDirectory, run2 = runSkillshare) {
   const source = await sourceFolder(run2);
   if (!source) return null;
-  const path = join10(source, SKILL_NAME);
+  const path = join11(source, SKILL_NAME);
   const recorded = await recordedSource(run2);
   const result = (state) => ({ state, targets: [{ path, state }], manager: "skillshare" });
   if (recorded === void 0) return null;
   if (recorded === null) {
-    const there = await readFile8(join10(path, "SKILL.md")).then(
+    const there = await readFile8(join11(path, "SKILL.md")).then(
       () => true,
       () => false
     );
@@ -23775,10 +23972,10 @@ async function refreshSkillshare(pluginDirectory, run2 = runSkillshare) {
 // server/skill.ts
 var SKILL_NAME = "orca-progress";
 function defaultSkillPaths(home = homedir7()) {
-  return [".agents", ".claude", ".codex"].map((folder) => join11(home, folder, "skills", SKILL_NAME));
+  return [".agents", ".claude", ".codex"].map((folder) => join12(home, folder, "skills", SKILL_NAME));
 }
 function skillSource(pluginDirectory) {
-  return join11(pluginDirectory, "skills", SKILL_NAME);
+  return join12(pluginDirectory, "skills", SKILL_NAME);
 }
 async function skillState2(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
@@ -23786,12 +23983,12 @@ async function skillState2(path, pluginDirectory) {
   if (!stats.isSymbolicLink()) return "foreign";
   const target = resolve7(dirname6(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  if (basename5(target) !== SKILL_NAME || basename5(dirname6(target)) !== "skills") return "foreign";
+  if (basename6(target) !== SKILL_NAME || basename6(dirname6(target)) !== "skills") return "foreign";
   return await isCopyOfThisPlugin(dirname6(dirname6(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (basename5(pluginDirectory) === "current" && dirname6(root) === dirname6(pluginDirectory)) return true;
-  const manifest = await readFile9(join11(root, "orca-plugin.json"), "utf8").catch(() => null);
+  if (basename6(pluginDirectory) === "current" && dirname6(root) === dirname6(pluginDirectory)) return true;
+  const manifest = await readFile9(join12(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && JSON.parse(manifest).id === "progress";
   } catch {
@@ -23802,7 +23999,7 @@ async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
   for (const path of paths) {
     if (await skillState2(path, pluginDirectory) !== "outdated") continue;
-    await removeLinkIn(dirname6(path), basename5(path));
+    await removeLinkIn(dirname6(path), basename6(path));
     await link(path, pluginDirectory);
     wrote = true;
   }
@@ -23820,7 +24017,7 @@ async function installSkill2(paths, pluginDirectory) {
   return wrote;
 }
 async function link(path, pluginDirectory) {
-  await linkFolderIn(dirname6(path), basename5(path), skillSource(pluginDirectory));
+  await linkFolderIn(dirname6(path), basename6(path), skillSource(pluginDirectory));
 }
 async function skillStatus2(paths, pluginDirectory) {
   const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState2(path, pluginDirectory) })));
@@ -23848,7 +24045,7 @@ function skillDocument(text2) {
   return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }
 async function handleReadSkill() {
-  return skillDocument(await readFile9(join11(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
+  return skillDocument(await readFile9(join12(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
 }
 async function handleInstallSkill() {
   await repairSkill();
@@ -24062,7 +24259,7 @@ async function handleToolsStatus(_input, { paseo }) {
 // server/whats-new.ts
 import { readdir as readdir3, readFile as readFile10 } from "node:fs/promises";
 import { homedir as homedir8 } from "node:os";
-import { join as join12 } from "node:path";
+import { join as join13 } from "node:path";
 
 // shared/whats-new.ts
 var NOTE_KINDS = {
@@ -24095,7 +24292,7 @@ var seenSchema = external_exports.object({ seen: external_exports.string().regex
 var packageSchema = external_exports.object({ version: external_exports.string() });
 var WHATS_NEW_NAME = "whats-new.json";
 function whatsNewPath(home = homedir8()) {
-  return join12(stateRoot(home), WHATS_NEW_NAME);
+  return join13(stateRoot(home), WHATS_NEW_NAME);
 }
 function changelog(readme) {
   const releases = [];
@@ -24178,8 +24375,8 @@ async function whatsNew({ version: version2, readme }, home = homedir8()) {
 var release = null;
 function currentRelease() {
   release ??= findPluginDirectory().then(async (directory) => ({
-    version: packageSchema.parse(JSON.parse(await readFile10(join12(directory, "package.json"), "utf8"))).version,
-    readme: await readFile10(join12(directory, "README.md"), "utf8").catch(() => null)
+    version: packageSchema.parse(JSON.parse(await readFile10(join13(directory, "package.json"), "utf8"))).version,
+    readme: await readFile10(join13(directory, "README.md"), "utf8").catch(() => null)
   }));
   release.catch(() => {
     release = null;
