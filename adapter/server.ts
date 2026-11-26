@@ -7,11 +7,13 @@
 // tools to agents. Agents use the `orca-progress` command instead.
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
+import { oneLine } from "../shared/format.ts";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
 import type { Question } from "../shared/dashboard.ts";
+import { planReview, reviewRequest, type ReviewReply } from "../shared/rpc.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
 import { agentSnapshot, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
@@ -140,15 +142,9 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
 // bytes of the complete JSON, with headroom for the transport's envelope.
 const MAX_PAGE_BYTES = 900 * 1024;
 
-// An answer's reply, as upstream's Copy button writes it (replyWithChoice),
-// on one line, with nothing that a terminal would take as a key: C0 controls,
-// DEL and the C1 controls (8-bit escapes such as U+009B) go.
+// An answer's reply, as upstream's Copy button writes it (replyWithChoice), on
+// one line with nothing a terminal would take as a key (see `oneLine`).
 function answerReply(question: { id: string; title: string }, choice: string): string {
-  const oneLine = (value: string) =>
-    value
-      .replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => (/[\r\n\t]/.test(run) ? " " : ""))
-      .replace(/ +/g, " ")
-      .trim();
   return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
 }
 
@@ -204,9 +200,9 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // Kept in memory, not on disk: the progress-file lock must not be held across
   // a host call, which would block the agent's own `question answer`.
   const delivering = new Set<string>();
-  // Where a panel's question lives: the workspace's own worktree, and the log
-  // the command writes. The panel's path is never used.
-  const answerStore = async (workspaceId: string) => {
+  // Where a panel's question or review lives: the workspace's own worktree, and
+  // the log the command writes. The panel's path is never used.
+  const runStore = async (workspaceId: string) => {
     const workspace = await resolveWorkspace(orca, workspaceId);
     if ("unavailable" in workspace) return null;
     const root = findRoot(workspace.directory);
@@ -214,7 +210,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   };
   // The question a panel names, as the resolved workspace's latest run has it.
   const answerQuestion = async (workspaceId: string, questionId: string) => {
-    const place = await answerStore(workspaceId);
+    const place = await runStore(workspaceId);
     if (!place) return null;
     const asked = (await readLatestRun(place.store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
     const { dashboard } = await readProgress(place.store);
@@ -260,7 +256,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // The option letter the panel shows, or the user's own words. Neither is
     // trusted until the question in the log agrees; an empty one is refused.
     const choice = typeof option === "string" && option ? option : typeof text === "string" ? text : "";
-    const place = await answerStore(workspaceId);
+    const place = await runStore(workspaceId);
     if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
     const { root, store } = place;
     return appendProgress(
@@ -282,6 +278,43 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
         };
       },
       (text) => saveRunCopy(root, text),
+    );
+  });
+  // The owner's review of one deliverable (#53), recorded like an answer: the
+  // panel names the deliverable and the verdict, and the worker proves the
+  // deliverable is in the run it resolved before appending the event. It never
+  // messages an agent, starts one, opens a file or settles a ticket: a review is
+  // the owner's record, not work.
+  orca.panels.handle("adapter.record-review", async (input) => {
+    const parsed = reviewRequest.safeParse(input ?? {});
+    if (!parsed.success) {
+      return { state: "invalid", message: parsed.error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ") } satisfies ReviewReply;
+    }
+    const { workspaceId, deliverableId, state, expectAddedAt, comment } = parsed.data;
+    const place = await runStore(workspaceId);
+    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown } satisfies ReviewReply;
+    // One clock reading for the event and the reply, so the panel is told the
+    // time its line actually carries.
+    const at = new Date();
+    return appendProgress(
+      place.store,
+      () => at,
+      ({ dashboard }): { event: EventDraft | null; result: ReviewReply } => {
+        const plan = planReview(
+          dashboard.deliverables.find((deliverable) => deliverable.id === deliverableId),
+          deliverableId,
+          state,
+          expectAddedAt,
+          comment,
+        );
+        if (plan.kind === "invalid") return { event: null, result: { state: "invalid", message: plan.message } };
+        return {
+          // No `by`: the panel recorded it, so the log says the owner reviewed it.
+          event: { type: "deliverable.review" as const, id: deliverableId, state, comment: plan.comment },
+          result: { state: "recorded", review: { state, ...(plan.comment ? { comment: plan.comment } : {}), at: at.toISOString() } },
+        };
+      },
+      (text) => saveRunCopy(place.root, text),
     );
   });
   // Types the answer the log holds into the asking agent's terminal. Nothing

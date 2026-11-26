@@ -2,7 +2,7 @@ import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useWorkspace }
 import { Announcer, copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useAttachmentOpener } from "./attachments";
 import { ticketSourceAttachment } from "../shared/attachments";
-import { DeliverablesList } from "./deliverables";
+import { DeliverablesList, ReviewableOutputs } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
@@ -394,6 +394,16 @@ function DashboardView({
       <Presence show={Boolean(dashboard.progress.totalMin > 0)} order={2}>
         {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} liveness={liveness} /> : null}
       </Presence>
+      {/* #53: outputs waiting for the owner are at the top, not behind the
+          history card's Deliverables tab (#84 collapses that card, not this). */}
+      <ReviewableOutputs
+        colors={colors}
+        deliverables={dashboard.deliverables}
+        now={now}
+        workspaceId={workspaceId}
+        workspaceDirectory={workspaceDirectory}
+        navigation={navigation}
+      />
       <View
         onLayout={(event) => setWide(event.nativeEvent.layout.width >= WIDE_MIN)}
         style={{ flexDirection: wide ? "row" : "column", alignItems: "flex-start" }}

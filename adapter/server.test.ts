@@ -8,6 +8,7 @@ import { z } from "zod";
 import { defineRpc } from "@getpaseo/plugin";
 import { createServerContext, type OrcaServerApi } from "@getpaseo/plugin/server";
 import { getDashboard } from "../shared/rpc.ts";
+import { MAX_REVIEW_COMMENT_CHARS } from "../shared/events.ts";
 import { handleGetDashboard } from "../server/dashboard.ts";
 import { runCli } from "../server/cli.ts";
 import { questionSettings } from "../shared/settings.ts";
@@ -900,4 +901,209 @@ test("a later run that asks Q1 again while the text is in flight records no deli
   const { dashboard } = await readProgress(findStore(root).directory);
   assert.equal(dashboard.questions.answered[0].answer?.at, later(2), "the new run's Q1 is the one on the dashboard");
   assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "and it is not marked delivered");
+});
+
+// #53: the owner's review of a deliverable. The panel names the state and a
+// short comment; the worker resolves the workspace, proves the deliverable is in
+// its current run, and appends the event itself.
+async function deliverableRun(t: test.TestContext) {
+  const { root } = await gitDir(t);
+  const as = (agentId: string, ...argv: string[]) => runCli(argv, { cwd: root, out: () => {}, agentId });
+  await as("s1", "start", "Review run");
+  assert.equal(await as("s1", "ticket", "add", "Panel work", "--estimate", "60", "--status", "working"), 0);
+  assert.equal(await as("s1", "deliverable", "add", "Panel screenshot", "shots/panel.png", "--ticket", "T01"), 0);
+  // What the panel saw: the deliverable's own add time, echoed back with a review
+  // so a stale dashboard can't review a new run's reused id (F2, fix round 1).
+  return { root, addedAt: await deliverableAddedAt(root, "D1") };
+}
+
+// When the log added a deliverable: the expectation a panel sends with a review.
+async function deliverableAddedAt(root: string, id: string) {
+  const text = await readFile(join(findStore(root).directory, "progress.jsonl"), "utf8");
+  const events = text.trim().split("\n").map((line) => JSON.parse(line));
+  return events.filter((event) => event.type === "deliverable.add" && event.id === id).at(-1).ts as string;
+}
+
+// The host calls a review must never make: a review is the owner's record, not a
+// message, a start, or a completion.
+function reviewHost(root: string, calls: string[] = []) {
+  const track = (name: string, answer?: unknown) => (params: unknown) => {
+    calls.push(`${name}:${JSON.stringify(params ?? {})}`);
+    return answer;
+  };
+  return fakeHost({
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+    "agents.list": track("agents.list", { agents: [] }),
+    "terminal.sendText": track("terminal.sendText", { accepted: true }),
+    "terminal.focus": track("terminal.focus", { focused: true }),
+    "editor.open": track("editor.open", { opened: true }),
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+  });
+}
+
+// The log's review lines, oldest first.
+async function reviewEvents(root: string) {
+  const text = await readFile(join(findStore(root).directory, "progress.jsonl"), "utf8");
+  return text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((event) => event.type === "deliverable.review");
+}
+
+test("adapter.record-review records Ready to review becoming Reviewed, attributed to the panel, and durable", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const calls: string[] = [];
+  const request = reviewHost(root, calls);
+  const at = (await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt })) as {
+    state: string;
+    review: { state: string; at: string };
+  };
+  assert.equal(at.state, "recorded");
+  assert.equal(at.review.state, "reviewed");
+  const events = await reviewEvents(root);
+  assert.equal(events.length, 1);
+  assert.deepEqual(
+    { type: events[0].type, id: events[0].id, state: events[0].state, comment: events[0].comment, by: events[0].by },
+    { type: "deliverable.review", id: "D1", state: "reviewed", comment: undefined, by: undefined },
+    "the user recorded it, not an agent session",
+  );
+  assert.equal(events[0].ts, at.review.at, "the reply names the time the line carries");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.deliverables[0].review?.state, "reviewed", "the selected run shows it");
+  assert.deepEqual(calls, [], "recording a review messages no agent and opens nothing");
+});
+
+test("adapter.record-review keeps Changes requested with its short comment, and a later Reviewed replaces it", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "  Use the Orca mark  ", expectAddedAt: addedAt });
+  let { dashboard } = await readProgress(findStore(root).directory);
+  assert.deepEqual(dashboard.deliverables[0].review?.comment, "Use the Orca mark", "the comment is trimmed, not stored with padding");
+  assert.equal(dashboard.deliverables[0].review?.state, "changes_requested");
+  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt });
+  ({ dashboard } = await readProgress(findStore(root).directory));
+  assert.deepEqual(dashboard.deliverables[0].review, { state: "reviewed", at: dashboard.deliverables[0].review!.at }, "Reviewed drops the older request");
+  assert.equal((await reviewEvents(root)).length, 2, "both reviews stay in the log");
+});
+
+test("adapter.record-review refuses a deliverable that isn't in the run, an unknown state and a comment past its limit", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  for (const input of [
+    { deliverableId: "D9", state: "reviewed" },
+    { deliverableId: "D1", state: "approved" },
+    { deliverableId: "D1", state: "changes_requested" },
+    { deliverableId: "D1", state: "changes_requested", comment: "   " },
+    { deliverableId: "D1", state: "changes_requested", comment: "x".repeat(MAX_REVIEW_COMMENT_CHARS + 1) },
+    { deliverableId: "D1", state: "reviewed", comment: "x".repeat(MAX_REVIEW_COMMENT_CHARS + 1) },
+    { state: "reviewed" },
+    // F2, fix round 1: without the expectation the worker can't tell this run's
+    // D1 from a newer run's.
+    { deliverableId: "D1", state: "reviewed", expectAddedAt: "" },
+  ]) {
+    const result = (await request("adapter.record-review", { workspaceId: "w", expectAddedAt: addedAt, ...input })) as { state: string; message: string };
+    assert.equal(result.state, "invalid", JSON.stringify(input));
+    assert.ok(result.message.length > 0);
+  }
+  assert.deepEqual(await reviewEvents(root), [], "nothing invalid reaches the log");
+});
+
+test("adapter.record-review takes a comment at its limit and refuses a workspace Orca doesn't list", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  const comment = "y".repeat(MAX_REVIEW_COMMENT_CHARS);
+  assert.equal(
+    ((await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment, expectAddedAt: addedAt })) as { state: string }).state,
+    "recorded",
+  );
+  assert.equal((await reviewEvents(root))[0].comment.length, MAX_REVIEW_COMMENT_CHARS);
+  const elsewhere = (await request("adapter.record-review", { workspaceId: "nope", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt })) as { state: string; message: string };
+  assert.equal(elsewhere.state, "invalid");
+  assert.match(elsewhere.message, /isn't a workspace Orca knows/);
+  assert.equal((await reviewEvents(root)).length, 1);
+});
+
+test("a review never completes a ticket or starts an agent", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const calls: string[] = [];
+  const request = reviewHost(root, calls);
+  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Rename the header", expectAddedAt: addedAt });
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.tickets[0].status, "working", "the ticket is the agent's to finish, not the review's");
+  assert.equal(dashboard.run?.finished, undefined, "the run stays open");
+  assert.deepEqual(calls, [], "no terminal was written to, no agent polled, no file opened");
+});
+
+test("a review only lands on a deliverable of the current run", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  await runCli(["start", "Another run", "--replace"], { cwd: root, out: () => {} });
+  const result = (await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt })) as { state: string; message: string };
+  assert.equal(result.state, "invalid", "an earlier run's deliverable is read-only history");
+  assert.match(result.message, /D1 isn't in this run/);
+  assert.deepEqual(await reviewEvents(root), []);
+});
+
+// F2 (fix round 1): ids restart with every run, so a panel still holding an old
+// run's D1 must not review the new run's D1. The panel echoes back the add time
+// it drew, and a different one is refused instead of silently landing.
+test("a review carries the deliverable it drew: a new run's reused D1 refuses the stale press", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  await runCli(["start", "Another run", "--replace"], { cwd: root, out: () => {} });
+  const as = (agentId: string, ...argv: string[]) => runCli(argv, { cwd: root, out: () => {}, agentId });
+  assert.equal(await as("s2", "deliverable", "add", "Fresh screenshot", "shots/fresh.png"), 0);
+  const fresh = await deliverableAddedAt(root, "D1");
+  assert.notEqual(fresh, addedAt, "the reused id was added in the new run");
+
+  const stale = (await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt })) as { state: string; message: string };
+  assert.equal(stale.state, "invalid");
+  assert.equal(stale.message, "This run has changed; reopen the deliverable.");
+  assert.deepEqual(await reviewEvents(root), [], "the stale press records nothing");
+
+  // The panel that drew the new run's D1 can review it.
+  assert.equal(((await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: fresh })) as { state: string }).state, "recorded");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.deliverables[0].review?.state, "reviewed");
+});
+
+// F6 (fix round 2): a review comment is printed into an agent's terminal by
+// `show` and the recap, so the worker records it without anything a terminal
+// would take as a key: C0, DEL and the C1 controls (8-bit escapes such as
+// U+009B), with a line break becoming a space.
+test("a review comment is recorded clean of control characters and line breaks", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  const dirty = "Fix \u001b[31mthe header\u001b[0m\u009b2J\r\nand the \tfooter";
+  const reply = (await request("adapter.record-review", {
+    workspaceId: "w",
+    deliverableId: "D1",
+    state: "changes_requested",
+    comment: dirty,
+    expectAddedAt: addedAt,
+  })) as { state: string; review: { comment: string } };
+  assert.equal(reply.state, "recorded");
+  const clean = "Fix [31mthe header[0m2J and the footer";
+  assert.equal(reply.review.comment, clean, "the reply names what was stored");
+  const [recorded] = await reviewEvents(root);
+  assert.equal(recorded.comment, clean);
+  assert.doesNotMatch(recorded.comment, /[\u0000-\u001f\u007f-\u009f]/, "no control character reaches the log");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.deliverables[0].review?.comment, clean);
+});
+
+test("a changes request made only of control characters is refused as empty", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  const result = (await request("adapter.record-review", {
+    workspaceId: "w",
+    deliverableId: "D1",
+    state: "changes_requested",
+    comment: " \u001b\r\n\u009b\t ",
+    expectAddedAt: addedAt,
+  })) as { state: string; message: string };
+  assert.equal(result.state, "invalid");
+  assert.match(result.message, /needs a short comment/);
+  assert.deepEqual(await reviewEvents(root), []);
 });
