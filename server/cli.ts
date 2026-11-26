@@ -8,7 +8,7 @@ import { isSettled, type Dashboard, type NextIds, type Question, type Ticket } f
 import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
-import { outside, progressRoot } from "./paths.ts";
+import { findRoot, outside, progressRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
 import { readQuestionMode } from "./question-mode.ts";
@@ -24,6 +24,9 @@ export interface CliOptions {
   // The Orca agent running the command, recorded on each event it writes.
   agentId?: string;
   agentCwd?: string;
+  // The Orca workspace that session works in, for `ticket claim` (#74): its id
+  // and, when Orca names it, its path.
+  workspace?: { id?: string; path?: string };
   // Who is answering, for the panel's worker (#47). An agent's command leaves
   // this out, and its answer is the agent's.
   answerFrom?: AnswerFrom;
@@ -49,6 +52,12 @@ interface Command {
     mode: QuestionMode;
     // "panel" only from the panel's worker; an agent's command is "agent".
     from: AnswerFrom;
+    // The Orca session running the command, when one is (#74).
+    session?: string;
+    // The workspace directory Orca started that session in, when it is known.
+    agentCwd?: string;
+    // The workspace that session works in, when Orca names it (#74).
+    workspace?: { id?: string; path?: string };
   }): { event: EventDraft | null; message: string };
 }
 
@@ -101,6 +110,16 @@ const URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 // "path/to/file.png=Before and after" → root-relative path and optional label.
 // "https://example.com/?q=1=Preview" → URL and label: an "=" right after a
 // query key belongs to the URL.
+// The worktree the command ran in, when it sits inside the workspace Orca says
+// the session works in: a session whose pane names no path still records where
+// the work happens, and a command run elsewhere records nothing rather than
+// naming someone else's checkout (#74, M7).
+function sessionWorkspace(cwd: string, agentCwd: string | undefined): string | undefined {
+  if (!agentCwd) return undefined;
+  const workspace = findRoot(agentCwd);
+  return outside(relative(workspace, resolve(cwd))) ? undefined : workspace;
+}
+
 function parseFile(raw: string, cwd: string, root: string) {
   const isUrl = URL_PATTERN.test(raw);
   let index = isUrl ? raw.lastIndexOf("=") : raw.indexOf("=");
@@ -376,6 +395,30 @@ const commands: Record<string, Command> = {
       const changes = Object.entries(event).filter(([key, value]) => key !== "type" && key !== "id" && value !== undefined);
       if (!changes.length) throw new UsageError("Nothing to change. Pass --status, --stage, --title, --estimate, --note, --waits-for, or --source.");
       return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}` };
+    },
+  },
+  // #74: the session that works a ticket says so, so the dashboard can show
+  // which agent and workspace are on it, and a coordinator's bookkeeping stops
+  // taking the ticket over.
+  "ticket claim": {
+    usage: `ticket claim <id>`,
+    summary:
+      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
+      const ticket = existingTicket(state, positionals[0]);
+      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
+      if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
+      // The session's own workspace, which is not the checkout it ran the
+      // command in when the ticket lives in the coordinator's log. When Orca
+      // names the workspace but no path, the directory the command ran in counts
+      // only if it is inside that workspace (M7); outside Orca the log's own
+      // worktree is the honest answer.
+      const workspaceId = workspace?.id;
+      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? undefined : root);
+      return {
+        event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
+        message: `Claimed ${ticket.id}: this session is working on it`,
+      };
     },
   },
   "ticket remove": {
@@ -764,7 +807,18 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         if (finished && command !== commands.start) {
           throw new UsageError(`The run "${state.dashboard.run!.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
-        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode, from });
+        const { event, message: summary } = command.run({
+          positionals: parsed.positionals,
+          values: parsed.values,
+          state,
+          cwd: options.cwd,
+          root,
+          mode,
+          from,
+          session: options.agentId,
+          agentCwd: options.agentCwd,
+          workspace: options.workspace,
+        });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
         return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
       },
@@ -797,6 +851,12 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
+    // The workspace Orca opened the session's terminal in, which is where the
+    // work happens even when the command runs in the coordinator's checkout.
+    workspace: {
+      id: process.env.ORCA_WORKSPACE_ID || undefined,
+      path: process.env.ORCA_WORKSPACE_ROOT || process.env.ORCA_WORKTREE_PATH || undefined,
+    },
   }).then(
     (code) => {
       process.exitCode = code;

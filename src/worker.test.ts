@@ -27,6 +27,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     "adapter.deliver-answer",
     "adapter.open-agent",
     "adapter.open-file",
+    "adapter.open-workspace",
     "adapter.read-page",
     "adapter.record-answer",
     "adapter.workspace",

@@ -126,9 +126,11 @@ test("a workspace row becomes upstream's snapshot: its directory, and running wh
 test("an agent becomes upstream's snapshot: its title, and needing permission while Orca shows it blocked", () => {
   assert.deepEqual(agentSnapshot({ title: "Port the panel", state: "blocked" }), {
     title: "Port the panel",
+    // Orca's agent kind, when it names one; a session it only remembers has none (#74).
+    agent: null,
     requiresAttention: true,
     attentionReason: "permission",
     status: "running",
   });
-  assert.deepEqual(agentSnapshot({ title: null, state: "done" }), { title: null, requiresAttention: false, attentionReason: null, status: "idle" });
+  assert.deepEqual(agentSnapshot({ title: null, state: "done" }), { title: null, agent: null, requiresAttention: false, attentionReason: null, status: "idle" });
 });

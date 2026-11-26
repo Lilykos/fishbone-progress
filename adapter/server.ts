@@ -165,6 +165,17 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const list = (await orca.host.call("workspace.list", { includeStatus: true })) as { workspaces?: OrcaWorkspaceRow[] } | undefined;
     return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
   });
+  // Shows another workspace in Orca, as clicking it in the sidebar does (#74).
+  // Only a deliberate press reaches this: nothing moves the owner's window by
+  // itself, and a workspace Orca no longer lists is refused.
+  orca.panels.handle("adapter.open-workspace", async (input) => {
+    const { workspaceId } = (input ?? {}) as { workspaceId?: unknown };
+    if (typeof workspaceId !== "string" || !workspaceId) return { opened: false };
+    const list = (await orca.host.call("workspace.list", {}).catch(() => null)) as { workspaces?: { id: string }[] } | null;
+    if (!list?.workspaces?.some((workspace) => workspace.id === workspaceId)) return { opened: false };
+    await orca.host.call("workspace.open", { workspaceId });
+    return { opened: true };
+  });
   // Paseo opens the agent's chat; Orca shows the agent's terminal.
   orca.panels.handle("adapter.open-agent", async (input) => {
     const { agentId } = (input ?? {}) as { agentId?: string };
@@ -376,7 +387,13 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const { workspaceId, agentId } = (input ?? {}) as { workspaceId?: string; agentId?: string };
     if (!agentId) return null;
     const live = (await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null)) as {
-      agents?: { terminalId: string | null; title: string | null; state: "working" | "blocked" | "waiting" | "done"; sessionId?: string | null }[];
+      agents?: {
+        terminalId: string | null;
+        title: string | null;
+        agent?: string | null;
+        state: "working" | "blocked" | "waiting" | "done";
+        sessionId?: string | null;
+      }[];
     } | null;
     const agent = live?.agents?.find((each) => each.sessionId === agentId);
     if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };

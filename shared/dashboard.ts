@@ -9,6 +9,17 @@ export interface TicketChange {
   note?: string;
 }
 
+export interface TicketOwner {
+  // The Orca agent session, which the panel asks Orca for its state and kind.
+  agentId: string;
+  // Where it works: Orca's workspace id when the claim knew it, and the
+  // worktree path, for a session outside Orca.
+  workspaceId?: string;
+  path?: string;
+  // True when the session claimed the ticket rather than having set it working.
+  claimed: boolean;
+}
+
 export interface Ticket {
   id: string;
   title: string;
@@ -29,6 +40,10 @@ export interface Ticket {
   source?: FileLink;
   // The Paseo agent that last added or updated it, when written from Paseo.
   agentId?: string;
+  // The agent working on it, as far as #74 can say: the session that claimed
+  // it, else the last one that set it working. Another session's notes, stages
+  // and status changes leave it alone, and a finished ticket has none.
+  owner?: TicketOwner;
   // When the last Progress event reported on this ticket: the add, any update
   // mentioning it (even one that sets the same values), or activity tagged to
   // it. The sign-of-life clock; `history` keeps only the changes.
@@ -287,6 +302,10 @@ export function reduceProgress(
     if (ticker && at > ticker.since) ticker = null;
   };
   const manualStuck = new Map<string, { id: string; reason: string; ticket?: string; since: string }>();
+  // Who is working each ticket (#74): an explicit claim, and the last session
+  // that set it working, which is the fallback for agents that never claim.
+  const claims = new Map<string, { agentId: string; workspaceId?: string; path?: string }>();
+  const workingBy = new Map<string, string>();
   let updatedAt: string | null = null;
 
   for (const { line, event } of events) {
@@ -316,6 +335,7 @@ export function reduceProgress(
           source: event.source,
           agentId: event.by,
         });
+        if (event.by && (event.status ?? "not_started") === "working") workingBy.set(event.id, event.by);
         break;
       case "ticket.update": {
         const ticket = tickets.get(event.id);
@@ -337,7 +357,10 @@ export function reduceProgress(
         if (event.status !== undefined && event.status !== ticket.status) {
           ticket.status = event.status;
           ticket.statusSince = event.ts;
-          if (event.status === "working") ticket.workingSince = event.ts;
+          if (event.status === "working") {
+            ticket.workingSince = event.ts;
+            if (event.by) workingBy.set(ticket.id, event.by);
+          }
         }
         if (event.stage !== undefined && event.stage !== (ticket.stage ?? "")) {
           ticket.stage = event.stage || undefined;
@@ -349,9 +372,29 @@ export function reduceProgress(
         if (event.by) ticket.agentId = event.by;
         break;
       }
+      // Only the session that works the ticket claims it, and its claim stands
+      // until someone claims it again (#74).
+      case "ticket.claim": {
+        const ticket = tickets.get(event.id);
+        if (!ticket) {
+          issues.push({ line, reason: `unknown ticket ${event.id}` });
+          break;
+        }
+        if (!event.by) {
+          issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
+          break;
+        }
+        claims.set(ticket.id, { agentId: event.by, workspaceId: event.workspaceId, path: event.path });
+        ticket.lastUpdateAt = event.ts;
+        break;
+      }
       case "ticket.remove":
         movedOn(event.ts);
         if (!tickets.delete(event.id)) issues.push({ line, reason: `unknown ticket ${event.id}` });
+        // The id is gone, and its claim with it: a ticket later added under the
+        // same id is a different piece of work (#74, M2).
+        claims.delete(event.id);
+        workingBy.delete(event.id);
         break;
       case "question.ask":
         questions.set(event.id, {
@@ -468,6 +511,12 @@ export function reduceProgress(
   for (const ticket of list) {
     const other = ticket.waitsFor ? tickets.get(ticket.waitsFor) : undefined;
     ticket.waitingFor = other && !isSettled(other) && !isSettled(ticket) ? { id: other.id, title: other.title } : undefined;
+    // A finished ticket is nobody's work any more, so it names no owner.
+    if (isSettled(ticket)) continue;
+    const claim = claims.get(ticket.id);
+    const setWorking = workingBy.get(ticket.id);
+    if (claim) ticket.owner = { ...claim, claimed: true };
+    else if (setWorking) ticket.owner = { agentId: setWorking, claimed: false };
   }
   const itemLabel = run?.itemLabel ?? "Ticket";
   // A finished run has nothing left to stall or report on, so it never goes

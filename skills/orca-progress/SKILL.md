@@ -43,6 +43,7 @@ Move each ticket through `--status working --stage Build`, then the stages `Revi
   - between stages:    orca-progress ticker set "<what you are doing now>"
   ```
 - An Orca worker you dispatch to another worktree records on this worktree's dashboard too: put this worktree's path in its prompt and have it run the command from there, as in `cd "<this worktree's path>" && orca-progress ticket update T03 --stage Build`.
+- Claim the ticket you are working on: `orca-progress ticket claim T03`, run from the same place you record that ticket. The dashboard then shows your agent and your workspace on the ticket while it isn't finished. Claim when you start the work and again when review starts, and note in your dispatch prompt that the worker claims its own ticket. If you only coordinate, don't claim: the ticket keeps its worker's owner through your status, stage and note updates, so the dashboard never says the coordinator is doing the work.
 
 ### Signs of life
 

@@ -77,6 +77,17 @@ export const eventSchema = z.discriminatedUnion("type", [
     // Empty clears it.
     source: z.union([fileLinkSchema, z.literal("")]).optional(),
   }),
+  // The session working on the ticket, recorded by that session itself (#74).
+  // `workspaceId` is the Orca workspace it works in; `path` is its worktree,
+  // for a session outside Orca or a workspace Orca no longer lists. Later
+  // updates never move it; only another claim does.
+  z.object({
+    ...base,
+    type: z.literal("ticket.claim"),
+    id: text,
+    workspaceId: text.optional(),
+    path: text.optional(),
+  }),
   z.object({ ...base, type: z.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
   z.object({ ...base, type: z.literal("stuck.set"), id: text, reason: text, ticket: text.optional() }),

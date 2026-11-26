@@ -162,6 +162,8 @@ test("adapter.agent finds a live agent by its session id, else its title in Orca
   });
   assert.deepEqual(await request("adapter.agent", { workspaceId: "w", agentId: "s-live" }), {
     title: "Live one",
+    // Orca's agent kind, which the ticket rows draw their mark from (#74).
+    agent: "claude",
     requiresAttention: true,
     attentionReason: "permission",
     status: "running",
@@ -169,6 +171,8 @@ test("adapter.agent finds a live agent by its session id, else its title in Orca
   });
   assert.deepEqual(await request("adapter.agent", { workspaceId: "w", agentId: "s-old" }), {
     title: "Old one",
+    // Orca's history has no kind for a past session, so no mark is claimed.
+    agent: null,
     requiresAttention: false,
     attentionReason: null,
     status: "idle",
@@ -200,6 +204,19 @@ test("adapter.open-agent shows the terminal of the live agent with that session 
   assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: true });
   assert.deepEqual(await request("adapter.open-agent", { agentId: "gone" }), { opened: false });
   assert.deepEqual(focused, [{ terminalId: "t7" }]);
+});
+
+test("adapter.open-workspace shows a workspace only when a person presses it, and refuses one Orca doesn't list", async () => {
+  const opened: unknown[] = [];
+  const request = fakeHost({
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "feat", path: "/r", branch: "feat", hostId: "local" }] }),
+    "workspace.open": (params) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.open-workspace", { workspaceId: "w" }), { opened: true });
+  assert.deepEqual(await request("adapter.open-workspace", { workspaceId: "gone" }), { opened: false });
+  assert.deepEqual(await request("adapter.open-workspace", { workspaceId: "" }), { opened: false });
+  assert.deepEqual(await request("adapter.open-workspace", {}), { opened: false });
+  assert.deepEqual(opened, [{ workspaceId: "w" }], "nothing else ever moves the owner's window");
 });
 
 test("an answer reaches the panel as the JSON Paseo's transport would send: dates as text, undefined fields dropped", async () => {
