@@ -7,13 +7,13 @@ import { parseArgs } from "node:util";
 import { isSettled, type Dashboard, type NextIds, type Question, type Ticket } from "../shared/dashboard.ts";
 import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
-import { appendProgress, InvalidEvent, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
+import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
 import { outside, progressRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
 import { readQuestionMode } from "./question-mode.ts";
 import { dashboardText, recapText } from "../shared/show.ts";
-import { formatMinutes } from "../shared/format.ts";
+import { formatClock, formatMinutes } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
 
@@ -624,7 +624,7 @@ function guessKind(target: string, isUrl: boolean, cwd: string): (typeof DELIVER
 const SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
 const RECAP_USAGE = "recap [--run <title>]";
 const RECAP_SUMMARY =
-  "Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run takes a run title (or part of one) to recap an earlier run from this worktree's history.";
+  `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, or a number counting back from the newest (2 is the run before the newest), among the newest ${MAX_RUNS} runs.`;
 const INSTALL_SUMMARY =
   "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 const DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
@@ -689,15 +689,30 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root }));
         return 0;
       }
-      const folded = title.toLowerCase();
-      const matches = runs.filter((run) => run.title.toLowerCase().includes(folded));
-      const exact = matches.filter((run) => run.title.toLowerCase() === folded);
-      const match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : undefined;
-      if (!match) {
-        const known = runs.map((run) => run.title).join(", ") || "none yet";
-        const why = matches.length > 1 ? `More than one run matches "${title}": ${matches.map((run) => run.title).join(", ")}.` : `No run matching "${title}" in this worktree. Runs: ${known}.`;
+      // `latest` and a number counting back from the newest disambiguate runs
+      // that share a title, without exposing the line-number id.
+      const listed = (run: (typeof runs)[number]) => `"${run.title}" (started ${formatClock(run.startedAt)})`;
+      const index = /^\d+$/.test(title) ? Number(title) : undefined;
+      let match = index === undefined ? undefined : runs[index - 1];
+      if (index !== undefined && (!match || index < 1)) {
+        const why = index < 1 ? `--run ${title} starts at 1 for the newest run.` : `This worktree has ${runs.length} run${runs.length === 1 ? "" : "s"} among the newest ${MAX_RUNS}.`;
         out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
+      }
+      if (!match) {
+        if (title.toLowerCase() === "latest") match = runs[0];
+        const folded = title.toLowerCase();
+        const matches = match ? [match] : runs.filter((run) => run.title.toLowerCase().includes(folded));
+        const exact = matches.filter((run) => run.title.toLowerCase() === folded);
+        match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : undefined;
+        if (!match) {
+          const why =
+            matches.length > 1
+              ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.`
+              : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
+          out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+          return 1;
+        }
       }
       const run = await readRun(store.directory, match.id, recapAt);
       if (!run) {

@@ -69,6 +69,7 @@ test("recap prints the handoff text for the current run and writes nothing", asy
     "A) CSV: Excel reads it",
     "Deliverables (1)",
     "drafts/recap.md",
+    "File presence not checked",
     "What to do next",
     "Ask the owner to answer Q1",
     "Continue T01 (Build stage).",
@@ -131,6 +132,52 @@ test("recap --run reads an earlier run and says it is archived", async (t) => {
   assert.match(missing.text, /No run matching "Nowhere"/);
   assert.match(missing.text, /First job/, "it says which runs it does have");
   assert.match(missing.text, /Usage: orca-progress recap/);
+});
+
+test("recap --run takes latest or a number from the newest, and names the runs and window it searched", async (t) => {
+  const w = await worktree(t);
+  const closed = async (title: string, outcome: string) => {
+    await w.run("start", title);
+    await w.run("ticket", "add", `${title} ticket`, "--estimate", "5", "--status", "done");
+    await w.run("finish", outcome);
+  };
+  w.at(0);
+  await closed("First job", "One");
+  w.at(30);
+  await closed("Second job", "Two");
+  w.at(60);
+  await closed("Second job", "Three");
+
+  w.at(90);
+  const latest = await w.run("recap", "--run", "latest");
+  assert.equal(latest.code, 0);
+  assert.match(latest.text, /Status: finished .*Three/, "latest is the newest run, even when a title repeats");
+  const second = await w.run("recap", "--run", "2");
+  assert.equal(second.code, 0);
+  assert.match(second.text, /Status: finished .*Two/, "2 is the run before the newest");
+  assert.match(second.text, /^Archived run:/m);
+  const first = await w.run("recap", "--run", "3");
+  assert.match(first.text, /Status: finished .*One/);
+
+  // Two runs share the title, so the title alone cannot name one.
+  const ambiguous = await w.run("recap", "--run", "Second job");
+  assert.equal(ambiguous.code, 1);
+  assert.match(ambiguous.text, /More than one run matches "Second job"/);
+  assert.match(ambiguous.text, /started /, "each match carries the time it started");
+  assert.match(ambiguous.text, /--run latest, --run <number>/);
+  assert.match(ambiguous.text, /Usage: orca-progress recap/);
+
+  const missing = await w.run("recap", "--run", "Nowhere");
+  assert.equal(missing.code, 1);
+  assert.match(missing.text, /No run matching "Nowhere" among the newest 50 runs/);
+
+  const tooHigh = await w.run("recap", "--run", "9");
+  assert.equal(tooHigh.code, 1);
+  assert.match(tooHigh.text, /This worktree has 3 runs among the newest 50/);
+
+  const zero = await w.run("recap", "--run", "0");
+  assert.equal(zero.code, 1);
+  assert.match(zero.text, /starts at 1 for the newest run/);
 });
 
 test("recap before any run says so instead of failing", async (t) => {

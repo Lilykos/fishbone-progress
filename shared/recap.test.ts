@@ -96,11 +96,11 @@ test("each ticket carries its status or stage, its source and its last note", ()
 test("open questions carry their options, the recommendation and any recorded answer", () => {
   const text = recap(run());
   assert.match(text, /^Open questions \(1\)$/m);
-  assert.match(text, /^- Q1 \(Format\) \[T02\]: CSV or JSON\? .*recommend A \(CSV\).*waiting for the answer/m);
+  assert.match(text, /^- Q1 \(Format\) \[T02\]: CSV or JSON\? Recommended: A \(CSV\), waiting for the answer/m);
   assert.match(text, /^ {2}A\) CSV: Excel reads it$/m);
   assert.match(text, /^ {2}B\) JSON$/m);
   assert.match(text, /^Answers recorded \(1\)$/m);
-  assert.match(text, /^- Q2 \(Scope\): B \(Later\).*words: "Later is fine".*changed course/m);
+  assert.match(text, /^- Q2 \(Scope\): B \(Later\) — words: "Later is fine" — changed course — recorded by the agent$/m);
   assert.doesNotMatch(text, /Q2 \(Scope\) \[/, "an answered question is not listed as open");
 });
 
@@ -121,6 +121,7 @@ test("what to do next follows the recorded state, and never invents work", () =>
   assert.match(text, /Ask the owner to answer Q1/, "the open question comes first");
   assert.match(text, /Continue T02 \(Build stage\)/, "the working ticket is what to continue");
   assert.match(text, /Clear S1 with orca-progress stuck clear S1/, "a flagged blocker says how to clear it");
+  assert.match(text, /^- T04 starts after T03\.$/m, "the held ticket's line ends cleanly, with no stray quote");
 });
 
 test("a settled run says how to close it; a finished run says how to start new work", () => {
@@ -200,8 +201,79 @@ test("a long run summarizes the tickets already finished instead of listing them
   assert.match(text, /^Remaining \(3\)$/m);
   assert.match(text, /^- T10 working, Verify stage \(estimate 10m\) .*last note: Note for T10$/m);
   assert.match(text, /^- T12 working, Verify stage /m);
-  assert.match(text, /^Done or skipped \(9\): T01, T02, T03, T04, T05, T06, T07, T08 and 1 more\.$/m);
+  assert.match(
+    text,
+    /^Done or skipped \(9\): T01 Ticket 01: Work; T02 Ticket 02: Work; T03 Ticket 03: Work; T04 Ticket 04: Work; T05 Ticket 05: Work; T06 Ticket 06: Work; T07 Ticket 07: Work; T08 Ticket 08: Work; T09\.$/m,
+    "completed work keeps its titles, and only the tail is ids",
+  );
   assert.doesNotMatch(text, /^- T01 done /m, "a finished ticket is one line of ids, not a row");
+});
+
+test("an answer says how far it actually got: saved, typed, failed, or acknowledged (#47)", () => {
+  const oneQuestion = (id: string): Line[] => [
+    event("run.start", at(0), { title: "Answers" }),
+    event("question.ask", at(0), { id: "Q1", title: id, question: "Ship it?", options: [{ letter: "A", label: "Yes" }], recommend: "A" }),
+  ];
+  const states: Array<[string, Line[], RegExp]> = [
+    ["saved in the panel", [event("question.answer", at(1), { id: "Q1", choice: "A", source: "panel" })], /^- Q1 \(saved in the panel\): A \(Yes\) — saved in the panel, not yet typed into the agent's terminal$/m],
+    [
+      "typed into the terminal",
+      [event("question.answer", at(1), { id: "Q1", choice: "A", source: "panel" }), event("question.update", at(2), { id: "Q1", delivery: { state: "accepted" } })],
+      /^\- Q1 \(typed into the terminal\): A \(Yes\) — typed into the agent's terminal \(accepted by Orca, not necessarily read\)$/m,
+    ],
+    [
+      "delivery failed",
+      [
+        event("question.answer", at(1), { id: "Q1", choice: "A", source: "panel" }),
+        event("question.update", at(2), { id: "Q1", delivery: { state: "failed", reason: "No terminal for that agent" } }),
+      ],
+      /^- Q1 \(delivery failed\): A \(Yes\) — delivery to the agent's terminal failed: No terminal for that agent, so the agent may not have it$/m,
+    ],
+    ["recorded by the agent", [event("question.answer", at(1), { id: "Q1", choice: "A", source: "agent" })], /^- Q1 \(recorded by the agent\): A \(Yes\) — recorded by the agent$/m],
+    [
+      "acknowledged",
+      [
+        event("question.answer", at(1), { id: "Q1", choice: "A", source: "panel" }),
+        event("question.update", at(2), { id: "Q1", delivery: { state: "accepted" } }),
+        event("question.answer", at(3), { id: "Q1", choice: "A", source: "agent" }),
+      ],
+      /^- Q1 \(acknowledged\): A \(Yes\) — acknowledged by the agent$/m,
+    ],
+    // A log from before #47 has no source, and reads as the agent's answer.
+    ["old log", [event("question.answer", at(1), { id: "Q1", choice: "A" })], /^- Q1 \(old log\): A \(Yes\) — recorded by the agent$/m],
+  ];
+  for (const [title, answers, expected] of states) {
+    const text = recap([...oneQuestion(title), ...answers]);
+    assert.match(text, expected, title);
+  }
+});
+
+test("a recap with unchecked deliverables says the file presence was not checked", () => {
+  const text = recap(run());
+  assert.match(text, /^File presence not checked: the deliverable paths are as the progress log recorded them\.$/m);
+  const checked = recap(run(), { files: [{ id: "D1", state: "present" }, { id: "D2", state: "url" }] });
+  assert.doesNotMatch(checked, /File presence not checked/);
+});
+
+test("long free text is clipped instead of blowing the recap's budget", () => {
+  const long = (label: string) => `${label} ${"detail ".repeat(60)}`.trim();
+  const lines: Line[] = [
+    event("run.start", at(0), { title: "Clipped", subtitle: long("Subtitle") }),
+    event("ticket.add", at(0), { id: "T01", title: long("Ticket title"), estimateMin: 30, status: "working" }),
+    event("question.ask", at(1), {
+      id: "Q1",
+      title: long("Question title"),
+      question: long("Question text"),
+      options: [{ letter: "A", label: long("Option label"), consequence: long("Consequence") }],
+      recommend: "A",
+    }),
+    event("deliverable.add", at(2), { id: "D1", title: long("Deliverable title"), path: "reports/a.md" }),
+  ];
+  const text = recap(lines);
+  for (const line of text.split("\n")) assert.ok(line.length < 400, `no line is unbounded (${line.length}): ${line}`);
+  for (const section of [/Ticket title detail .*…$/m, /^  A\) Option label detail .*…$/m, /Deliverable title detail .*…: reports\/a\.md$/m]) assert.match(text, section);
+  assert.match(text, /Subtitle detail .*…/, "the subtitle is clipped too");
+  assert.ok(text.includes("Question text detail") && /Question text detail .*… Recommended/.test(text), "the question itself is clipped");
 });
 
 test("no run yet says so instead of inventing one", () => {
