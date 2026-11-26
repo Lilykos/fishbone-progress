@@ -1,4 +1,4 @@
-import { orcaFrame, type PluginWorkspacePanelProps, useWorkspace } from "@getpaseo/plugin/client";
+import { orcaFrame, type PluginWorkspacePanelProps, useAgentQuery, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React from "react";
 import { Text, View } from "react-native";
@@ -9,7 +9,9 @@ import { useProgressLanguage } from "./language";
 import { PressableRow } from "./row";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
-type Place = { name: string; path: string };
+// Where a ticket is worked. `id` is the workspace Orca names it by now, when
+// Orca still lists it.
+type Place = { name: string; path: string; id?: string };
 
 // A GitHub issue or pull request URL reads as its number on the row (#47 for
 // issue 47); any other write-up or link keeps a link glyph (#74).
@@ -38,13 +40,20 @@ export function hasPlace(ticket: Ticket): boolean {
 // shows its new name. A workspace Orca no longer lists falls back to the path
 // the claim recorded, so a removed worktree still says where the work happened.
 // A ticket with no claim asks Orca for no workspace at all (#74).
+//
+// The live session wins (#89): a worker runs in its own worktree, and the claim
+// can name the coordinator's checkout, or no workspace at all, when the command
+// was run from there. Orca's answer about where the session actually is beats
+// both.
 export function useOwnerPlace(ticket: Ticket): Place | null {
+  const session = useAgentQuery(ticket.owner?.agentId ?? "").snapshot?.workspace;
   const workspaceId = ticket.owner?.workspaceId;
   const recorded = ticket.owner?.path;
-  const live = useWorkspace(workspaceId ?? "", (workspace) => ({ name: workspace.name, path: workspace.directory }), {
+  const claim = useWorkspace(workspaceId ?? "", (workspace) => ({ name: workspace.name, path: workspace.directory }), {
     enabled: Boolean(workspaceId),
   });
-  if (workspaceId) return live ?? (recorded ? { name: worktreeName(recorded), path: recorded } : null);
+  if (session) return { id: session.id, name: session.name, path: session.path };
+  if (workspaceId) return claim ? { id: workspaceId, name: claim.name, path: claim.path } : recorded ? { name: worktreeName(recorded), path: recorded } : null;
   return recorded ? { name: worktreeName(recorded), path: recorded } : null;
 }
 
@@ -129,6 +138,9 @@ export function TicketOrigin({
 export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket: Ticket; place: Place | null }) {
   const { messages: m } = useProgressLanguage();
   if (!place) return null;
+  // The live session's workspace is the one to show (#89); the claim's id is the
+  // fallback for a ticket whose owner Orca has no live agent for.
+  const openId = place.id ?? ticket.owner?.workspaceId;
   return (
     <View style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -137,7 +149,7 @@ export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket:
         <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontSize: 12, lineHeight: 17 }}>
           {place.name}
         </Text>
-        {ticket.owner?.workspaceId ? <OpenWorkspace colors={colors} workspaceId={ticket.owner.workspaceId} /> : null}
+        {openId ? <OpenWorkspace colors={colors} workspaceId={openId} /> : null}
       </View>
       <Text selectable style={{ paddingStart: 17, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
         {place.path}

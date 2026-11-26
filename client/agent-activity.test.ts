@@ -220,6 +220,26 @@ test("a ticket's first poll is not a claim that its agent is gone", () => {
   assert.ok(render(h, ticket({ owner: { agentId: "agent-a", claimed: false } })).labels.some((label) => /Pi is working on /.test(String(label))));
 });
 
+// #89: the owner's session runs in another worktree, so Orca finds it there and
+// says which. The row draws its live mark and thinking dots and names that
+// worktree, not the one the claim recorded.
+test("an owner in another worktree shows its live mark, dots and that worktree", () => {
+  const h = harness();
+  h.setAgent({
+    title: "Pi",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  });
+  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: true } }));
+  assert.equal(row.dots, 1, "the thinking dots for a live working owner");
+  assert.deepEqual(row.marks, ["Pi"], "the owner's own brand mark");
+  assert.match(row.text, /ticket-tabs/, "line 3 names the worktree Orca found it in");
+  assert.doesNotMatch(row.text, /ticket-search-filters/, "not the workspace the panel or its claim names");
+});
+
 test("an owner Orca cannot place holds the run neutral, and only answered owners decide", () => {
   const h = harness();
   const { ownerRunState } = h.h.load("client/agent-mark.tsx");

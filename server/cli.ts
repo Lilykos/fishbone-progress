@@ -58,7 +58,7 @@ interface Command {
     agentCwd?: string;
     // The workspace that session works in, when Orca names it (#74).
     workspace?: { id?: string; path?: string };
-  }): { event: EventDraft | null; message: string };
+  }): { event: EventDraft | EventDraft[] | null; message: string };
 }
 
 const USAGE_NAME = "orca-progress";
@@ -403,7 +403,7 @@ const commands: Record<string, Command> = {
   "ticket claim": {
     usage: `ticket claim <id>`,
     summary:
-      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
     run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
@@ -415,9 +415,20 @@ const commands: Record<string, Command> = {
       // worktree is the honest answer.
       const workspaceId = workspace?.id;
       const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? undefined : root);
+      const claim = { type: "ticket.claim" as const, id: ticket.id, workspaceId, path };
+      // Claiming says this session is working the ticket now, so a ticket that
+      // hasn't started is started here (#89): the panel's working count follows
+      // the workers that claimed one, without a second command to forget. A
+      // blocked ticket stays blocked, and an already working one is unchanged.
+      const started = ticket.status === "not_started";
       return {
-        event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
-        message: `Claimed ${ticket.id}: this session is working on it`,
+        event: started ? [claim, { type: "ticket.update" as const, id: ticket.id, status: "working" as const }] : claim,
+        message:
+          ticket.status === "blocked"
+            ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)`
+            : started
+              ? `Claimed ${ticket.id}: this session is working on it, and it is now working`
+              : `Claimed ${ticket.id}: this session is working on it`,
       };
     },
   },
@@ -820,7 +831,9 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
           workspace: options.workspace,
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
+        const by = <T extends EventDraft>(draft: T) => ({ ...draft, by: options.agentId });
+        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        return { event: drafted, result: `${summary}${added}` };
       },
       (text) => saveRunCopy(root, text),
     );
