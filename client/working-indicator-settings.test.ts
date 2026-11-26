@@ -170,21 +170,24 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
     "each card draws its own style beside the label",
   );
 
-  // #111: the previews are drawn in the panel's ink, never in its accent, so a
-  // theme whose accent sinks into its background can't hide the mark in Settings
-  // either — and the preview and the row decide the same way.
+  // #111: the previews are drawn in the panel's ink — the sparkle too — and never
+  // in the theme's accent, so a theme whose accent sinks into its background can't
+  // hide the mark in Settings either; the preview and the row decide the same way.
   const ink = (mark: Element | null): string[] =>
     mark
       ? [...mark.querySelectorAll<HTMLElement>("*")]
           .flatMap((node) =>
             (["color", "backgroundColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"] as const).map((name) => node.style[name]),
           )
-          .filter((value) => Boolean(value) && value !== "transparent")
+          .filter((value) => Boolean(value) && value !== "transparent" && value !== "rgba(0, 0, 0, 0)")
       : [];
   const previews = cards.map((card) => card.querySelector("[data-testid]"));
-  for (const mark of previews) {
+  for (const [index, mark] of previews.entries()) {
     assert.ok(ink(mark).length > 0, "every preview paints its mark");
-    assert.ok(ink(mark).every((value) => value !== "var(--orca-primary)"), "never the theme's accent");
+    assert.ok(
+      ink(mark).every((value) => value === "var(--orca-foreground)"),
+      `${cards[index].getAttribute("aria-label")} previews the panel's ink and nothing else: ${ink(mark).join(", ")}`,
+    );
   }
   assert.deepEqual(
     ink(element.querySelector('[data-testid="working-indicator-spinner"]')),

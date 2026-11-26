@@ -2,7 +2,8 @@
 // These are the marks themselves: each style, their fixed boxes and colours, the
 // still frame under reduced motion, and how "Agent's own" follows the brand.
 // #111: the colour is the panel's ink — black on a light panel, white on a dark
-// one — so a theme whose accent sinks into its background still shows the mark.
+// one — for every style, the sparkle included, so a theme whose accent sinks into
+// its background still shows the mark.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -148,20 +149,15 @@ test("every working style draws its own mark, and the dots stay the three dots (
   assert.equal(DEFAULT_WORKING_INDICATOR, "spinner", "the default is the spinner");
 });
 
-test("glyph styles cycle a concrete warm sparkle and the braille frames (no CSS functions, #93)", async () => {
+test("glyph styles cycle the sparkle and braille frames in the panel's ink (no CSS functions, #93)", async () => {
   const { SPARKLE_FRAMES, BRAILLE_FRAMES } = marks();
-  const { SPARKLE_COLOR, SPARKLE_ON_LIGHT } = tokens();
   assert.deepEqual([...SPARKLE_FRAMES], ["·", "✢", "✳", "✶", "✻", "✽"], "the sparkle frames the issue names");
   assert.deepEqual([...BRAILLE_FRAMES], ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], "the classic terminal spinner");
-  for (const colour of [SPARKLE_COLOR, SPARKLE_ON_LIGHT]) {
-    assert.match(colour, /^#[0-9a-fA-F]{6}$/, "the sparkle uses a concrete hex, never light-dark()");
-    assert.doesNotMatch(colour, /var\(|light-dark|color-mix/);
-  }
 
   const sparkle = await mount(h(WorkingIndicator, { style: "sparkle", colors: DARK, reduced: true }));
   assert.equal(sparkle.text(), SPARKLE_FRAMES[0], "the first sparkle frame");
   const sparkleGlyph = sparkle.box()?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
-  assert.equal(sparkleGlyph?.style.color, rgb(SPARKLE_COLOR), "the dark panel keeps the sparkle's own warm accent, not the ink");
+  assert.equal(sparkleGlyph?.style.color, rgb("#ffffff"), "the sparkle is the panel's ink too, not a warm accent of its own");
   await sparkle.stop();
 
   const braille = await mount(h(WorkingIndicator, { style: "braille", colors: DARK, reduced: true }));
@@ -239,22 +235,25 @@ test("Agent's own renders the agent's mark for the row's agent kind", async () =
 });
 
 // #111: the owner reported working indicators disappearing against the panel.
-// Every mark but the sparkle is drawn in the panel's ink, which is black on a
-// light panel and white on a dark one whatever the theme's accent is.
+// Every working mark, the sparkle and Agent's own included, is drawn in the
+// panel's ink: black on a light panel and white on a dark one, whatever the
+// theme's accent is, and never a warm colour of the sparkle's own.
 test("every working mark is drawn in the panel's ink: black on a light panel, white on a dark one", async () => {
   for (const [name, colors, ink] of [
     ["light", LIGHT, "#000000"],
     ["dark", DARK, "#ffffff"],
   ] as const) {
-    for (const style of ["spinner", "pulse", "braille", "dots"] as const) {
+    for (const style of ["spinner", "sparkle", "braille", "pulse", "dots"] as const) {
       const view = await mount(h(WorkingIndicator, { style, colors, reduced: true }));
       assert.deepEqual(painted(view.container), [rgb(ink)], `${style} on the ${name} panel paints only the panel's ink`);
       await view.stop();
     }
-    // "Agent's own" for a brand with no warm mark of its own is the spinner.
-    const agent = await mount(h(WorkingIndicator, { style: "agent", colors, agentKind: "opencode", reduced: true }));
-    assert.deepEqual(painted(agent.container), [rgb(ink)], `Agent's own on the ${name} panel paints the ink`);
-    await agent.stop();
+    // Agent's own resolves to a brand mark, and both brands are the same ink.
+    for (const agentKind of ["claude", "pi", "opencode"] as const) {
+      const agent = await mount(h(WorkingIndicator, { style: "agent", colors, agentKind, reduced: true }));
+      assert.deepEqual(painted(agent.container), [rgb(ink)], `Agent's own (${agentKind}) on the ${name} panel paints the ink`);
+      await agent.stop();
+    }
     const contrast = contrastRatio(ink, colors.surface0);
     assert.ok(contrast >= 4.5, `the ${name} panel's ink has ${contrast.toFixed(2)}:1 against its background`);
   }
@@ -268,25 +267,35 @@ test("every working mark is drawn in the panel's ink: black on a light panel, wh
   assert.equal(contrastRatio(sunk.accent, sunk.surface0) < 1.2, true, "the accent really is invisible on that panel");
 });
 
-// The sparkle keeps #103's warm, terminal look, but deepened on a light panel:
-// #f59e0b is only 2.2:1 on white, under the 3:1 a mark needs.
-test("the sparkle keeps its warm accent, deepened on a light panel so it still shows", async () => {
-  const { SPARKLE_COLOR, SPARKLE_ON_LIGHT } = tokens();
-  const dark = await mount(h(WorkingIndicator, { style: "sparkle", colors: DARK, reduced: true }));
-  assert.deepEqual(painted(dark.container), [rgb(SPARKLE_COLOR)], "the dark panel keeps the warm sparkle");
-  await dark.stop();
-  const light = await mount(h(WorkingIndicator, { style: "sparkle", colors: LIGHT, reduced: true }));
-  assert.deepEqual(painted(light.container), [rgb(SPARKLE_ON_LIGHT)], "the light panel gets the deepened warm one");
-  await light.stop();
-  assert.ok(contrastRatio(SPARKLE_ON_LIGHT, LIGHT.surface0) >= 3, "the light panel's sparkle clears a mark's 3:1");
-  assert.ok(contrastRatio(SPARKLE_COLOR, DARK.surface0) >= 3, "and the dark panel's clears it too");
-  assert.ok(contrastRatio(SPARKLE_COLOR, LIGHT.surface0) < 3, "the flat warm amber is what disappeared on a light panel");
+// #111: the sparkle used to keep #103's warm amber, which was only 2.2:1 on a
+// light panel and is not what the owner asked for. It keeps its frames and draws
+// in the panel's ink like every other style; no style paints a warm colour now.
+test("the sparkle keeps its frames and draws in the panel's ink, with no warm accent left", async () => {
+  const { SPARKLE_FRAMES } = marks();
+  assert.equal(Object.keys(tokens()).includes("SPARKLE_COLOR"), false, "no sparkle colour of its own is left to reach a mark");
+  assert.equal(Object.keys(tokens()).includes("SPARKLE_ON_LIGHT"), false);
+  for (const [name, colors, ink] of [
+    ["light", LIGHT, "#000000"],
+    ["dark", DARK, "#ffffff"],
+  ] as const) {
+    const view = await mount(h(WorkingIndicator, { style: "sparkle", colors, reduced: true }));
+    assert.equal(view.text(), SPARKLE_FRAMES[0], `${name}: the first sparkle frame`);
+    assert.deepEqual(painted(view.container), [rgb(ink)], `${name}: the sparkle paints the panel's ink and nothing else`);
+    await view.stop();
+    assert.ok(contrastRatio(ink, colors.surface0) >= 3, `${name}: the sparkle clears a mark's 3:1`);
+  }
+  // And the amber that used to be drawn is gone from every working style.
+  for (const style of WORKING_INDICATORS.filter((value) => value !== "agent")) {
+    const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: true }));
+    assert.equal(painted(view.container).includes(rgb("#f59e0b")), false, `${style} paints no warm amber`);
+    await view.stop();
+  }
 });
 
 // #93: in the real panel the theme is CSS variables, so the mark's colour is
 // chosen from the background the browser resolves, never passed as a CSS function.
 test("a CSS-variable theme still gets a real ink, from the background the panel resolves", () => {
-  const { workingIndicatorColor, sparkleColor } = tokens();
+  const { workingIndicatorColor } = tokens();
   const dark = page({ "--orca-background": "#0b0b0d" });
   const light = page({ "--orca-background": "#ffffff" });
   assert.equal(workingIndicatorColor(THEMED, dark), "#ffffff", "a dark panel gets white");
@@ -297,6 +306,4 @@ test("a CSS-variable theme still gets a real ink, from the background the panel 
   assert.equal(workingIndicatorColor(LIGHT, dark), "#000000", "a hex theme is read on its own, whatever the page paints");
   assert.equal(workingIndicatorColor(DARK, light), "#ffffff");
   assert.equal(workingIndicatorColor(LIGHT, null), "#000000");
-  assert.equal(sparkleColor(THEMED, light), "#b45309", "the deep warm sparkle on a light panel");
-  assert.equal(sparkleColor(THEMED, dark), "#f59e0b", "the warm sparkle on a dark one");
 });

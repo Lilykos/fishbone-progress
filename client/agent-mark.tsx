@@ -8,7 +8,7 @@ import { DEFAULT_WORKING_INDICATOR, type WorkingIndicatorStyle } from "../shared
 import { agentIconOf, type AgentIcon } from "./agent-icons";
 import type { ProgressMessages } from "./messages";
 import { nativeDriver, useReducedMotion } from "./motion";
-import { sparkleColor, workingIndicatorColor } from "./ticket-colors";
+import { workingIndicatorColor } from "./ticket-colors";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -169,8 +169,9 @@ export function ThinkingDots({ color, size = 16, reduced: known }: { color: stri
 // ---- #103: the working indicator ----
 // The owner's own choice of mark for an agent at work. Every style draws the same
 // fact; the words beside it carry the state, so none of them is the only signal.
-// Their colours come from the panel's theme (#111): the ink and the warm sparkle
-// are chosen in `client/ticket-colors.ts` beside the panel's other state colours.
+// Every style is drawn in the same ink, chosen in `client/ticket-colors.ts` beside
+// the panel's other state colours: black on a light panel, white on a dark one
+// (#111 — the sparkle keeps its frames but not a colour of its own).
 export const SPARKLE_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽"] as const;
 export const BRAILLE_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
 // One glyph every 120ms, the pace terminal agents use while thinking.
@@ -285,7 +286,7 @@ function CyclingGlyph({
 // #103: what a working ticket's row draws beside its owner's mark, in the style
 // the owner picked. The caller only mounts it while Orca reports the owner
 // working, so permission, idle and unknown keep clock, ring and plain dot.
-// It takes the panel's theme rather than one colour: the mark is drawn in the
+// It takes the panel's theme rather than one colour: every style is drawn in the
 // panel's own ink (black on a light panel, white on a dark one), so a theme whose
 // accent sinks into its background cannot lose it (#111).
 export function WorkingIndicator({
@@ -323,7 +324,7 @@ export function WorkingIndicator({
       ) : (
         <CyclingGlyph
           frames={resolved === "sparkle" ? SPARKLE_FRAMES : BRAILLE_FRAMES}
-          color={resolved === "sparkle" ? sparkleColor(colors) : ink}
+          color={ink}
           size={size}
           reduced={reduced}
         />
