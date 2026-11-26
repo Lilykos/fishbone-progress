@@ -91,7 +91,7 @@ export async function openDeliverable(directory: string, id: string, opener: Ope
 }
 
 // Large enough for full-page screenshots; the image travels over the socket.
-export const MAX_PREVIEW_BYTES = 10 * 1024 * 1024;
+export const MAX_PREVIEW_BYTES = 720 * 1024;
 
 // Text past this is cut off in the preview; the full file is a click away.
 export const MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
@@ -102,7 +102,7 @@ export const PIECED_LIMIT_BYTES: Record<PiecedKind, number> = {
 };
 
 // Small enough that one piece doesn't hold up the agent output sharing the socket.
-export const PIECE_BYTES = 4 * 1024 * 1024;
+export const PIECE_BYTES = 512 * 1024;
 
 export const MAX_FOLDER_ENTRIES = 500;
 
@@ -140,7 +140,7 @@ export async function previewDeliverable(directory: string, id: string): Promise
       await file.close();
     }
   }
-  if (size > MAX_PREVIEW_BYTES) throw new Error(tooLarge(path, size));
+  if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
   const data = await readFile(realTarget);
   return { kind, dataUri: `data:${imageMimeType(realTarget)};base64,${data.toString("base64")}`, bytes: size };
 }
@@ -157,7 +157,11 @@ async function listFolder(target: string): Promise<{ entries: FolderEntry[]; tru
 }
 
 function tooLarge(path: string, size: number): string {
-  return `${path} is ${Math.round(size / 1024 / 1024)} MB, too large to preview.`;
+  return `${path} is ${formatBytes(size)}, too large to preview.`;
+}
+
+function formatBytes(size: number): string {
+  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
 
 export async function readDeliverablePiece(directory: string, id: string, offset: number): Promise<{ data: string; bytes: number }> {

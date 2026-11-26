@@ -20,8 +20,10 @@ function renderPreview(
     window = { width: 1200, height: 800 },
     fullScreen = true,
     leftFullScreen = false,
-  }: { window?: Window; fullScreen?: boolean; leftFullScreen?: boolean } = {},
-): { preview: unknown; layer: Element | undefined; fullScreenCalls: boolean[] } {
+    canOpen = false,
+    path = "shot.png",
+  }: { window?: Window; fullScreen?: boolean; leftFullScreen?: boolean; canOpen?: boolean; path?: string } = {},
+): { preview: unknown; layer: Element | undefined; fullScreenCalls: boolean[]; openInOrcaCalls: number[] } {
   let messages: unknown;
   const h = clientHarness(directory, {
     react: {
@@ -33,14 +35,20 @@ function renderPreview(
       useContext: () => ({ locale: "en", messages }),
     },
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => window },
-    "@tanstack/react-query": { useQueryClient: () => ({}), useQuery: () => ({ isPending: false, isPlaceholderData: false, ...query }) },
+    "@tanstack/react-query": {
+      useQueryClient: () => ({}),
+      useQuery: ({ queryKey }: { queryKey: unknown[] }) => queryKey[1] === "can-open"
+        ? { data: { canOpen } }
+        : ({ isPending: false, isPlaceholderData: false, ...query }),
+    },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null, useToast: () => ({}), copyText: async () => {} },
   });
   messages = h.load("client/i18n.ts").messagesFor("en");
   const { PreviewContent } = h.load("client/preview.tsx");
-  const shot = { ref: "shot", title: "Shot", path: "shot.png" };
+  const shot = { ref: "shot", title: "Shot", path };
   const fullScreenCalls: boolean[] = [];
+  const openInOrcaCalls: number[] = [];
   const preview = PreviewContent({
     colors: { surface0: "#000000", surface1: "#000000" },
     attachment: shot,
@@ -53,10 +61,11 @@ function renderPreview(
     },
     onLong() {},
     onOpenOnHost() {},
+    onOpenInOrca() { openInOrcaCalls.push(1); },
     onCopyPath() {},
     onOpenEntry() {},
   });
-  return { preview, layer: findElement(preview, (props) => "onExit" in props), fullScreenCalls };
+  return { preview, layer: findElement(preview, (props) => "onExit" in props), fullScreenCalls, openInOrcaCalls };
 }
 
 const renderFullScreen = (query: Query) => renderPreview(query);
@@ -94,6 +103,25 @@ test("full screen ends when the image stepped onto fails to load", () => {
   const { layer, fullScreenCalls } = renderFullScreen({ error: new Error("too large to preview") });
   assert.equal(layer, undefined);
   assert.deepEqual(fullScreenCalls, [false]);
+});
+
+test("an image preview failure offers an explicit Open in Orca action even without a host opener", () => {
+  const { preview, openInOrcaCalls } = renderPreview({ error: new Error("shots/large.png is 721 KiB, too large to preview here (720 KiB inline image limit).") });
+  assert.match(JSON.stringify(preview), /too large to preview/);
+  const action = findElement(preview, (props) => props.accessibilityLabel === "Open in Orca");
+  assert.ok(action, "fallback is visible as a button");
+  assert.deepEqual(openInOrcaCalls, [], "a preview error does not auto-open a tab");
+  action!.props.onPress();
+  assert.deepEqual(openInOrcaCalls, [1], "the worker route is reached only by the click handler");
+});
+
+test("preview failures keep the default-app action available", () => {
+  const video = renderPreview({ error: new Error("too large to preview") }, { canOpen: true, path: "clip.mp4" });
+  assert.ok(findElement(video.preview, (props) => props.accessibilityLabel === "Open in its default app"));
+
+  const imageError = renderPreview({ error: new Error("too large to preview") }, { canOpen: true });
+  assert.ok(findElement(imageError.preview, (props) => props.accessibilityLabel === "Open in Orca"));
+  assert.ok(findElement(imageError.preview, (props) => props.accessibilityLabel === "Open in its default app"));
 });
 
 test("full screen stays on the last image while the next one loads", () => {
@@ -176,6 +204,7 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
       longCalls.push(long);
     },
     onOpenOnHost() {},
+    onOpenInOrca() {},
     onCopyPath() {},
     onOpenEntry() {},
   });
@@ -304,6 +333,7 @@ function renderPdf(query: Query & { isFetching?: boolean }, loading?: number) {
       longCalls.push(long);
     },
     onOpenOnHost() {},
+    onOpenInOrca() {},
     onCopyPath() {},
     onOpenEntry() {},
   });

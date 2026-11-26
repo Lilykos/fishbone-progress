@@ -8,6 +8,7 @@ import { errorText } from "./errors";
 import { PressableRow } from "./row";
 import { openDeliverable } from "../shared/rpc";
 import { useProgressLanguage } from "./language";
+import { orcaFrame } from "../adapter/client-core";
 
 export { type Attachment, attachmentIcon, deliverableAttachment, questionAttachments, shortName, ticketSourceAttachment } from "../shared/attachments";
 
@@ -63,6 +64,15 @@ export function useAttachmentOpener({
       await copyPath(attachment, `${errorText(error, m.openFailure)}. `);
     }
   }
+  async function openInOrca(attachment: Attachment) {
+    try {
+      const result = (await orcaFrame().plugin.request("adapter.open-file", { path: absolutePath(attachment.path!, workspaceDirectory) })) as { opened?: boolean } | null;
+      if (result?.opened !== true) throw new Error(m.openFailure);
+      toast.show(m.opened(attachment.title), { variant: "success" });
+    } catch {
+      toast.error(m.openFailure);
+    }
+  }
   async function open(attachment: Attachment) {
     if (attachment.url) {
       try {
@@ -82,7 +92,7 @@ export function useAttachmentOpener({
     if (isHostOpenable(attachment)) await openOnHost(attachment);
     else await copyPath(attachment, `${m.openRefused}. `);
   }
-  return { open, openOnHost, copyPath };
+  return { open, openOnHost, openInOrca, copyPath };
 }
 
 export const ATTACHMENT_ROW = { gap: 2, paddingVertical: 3, lineHeight: 17 };

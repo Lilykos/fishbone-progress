@@ -124,6 +124,7 @@ export const messages: ProgressMessages = {
   openRest: " Press Open to see the rest in its default app.",
   open: "Open",
   openDefault: "Open in its default app",
+  openInOrca: "Open in Orca",
   back: "Back",
   previousFile: "Previous file",
   nextFile: "Next file",

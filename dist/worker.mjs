@@ -21351,13 +21351,13 @@ async function openDeliverable(directory, id, opener) {
   await opener(realTarget);
   return { opened: realTarget };
 }
-var MAX_PREVIEW_BYTES = 10 * 1024 * 1024;
+var MAX_PREVIEW_BYTES = 720 * 1024;
 var MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
 var PIECED_LIMIT_BYTES = {
   video: 200 * 1024 * 1024,
   pdf: 100 * 1024 * 1024
 };
-var PIECE_BYTES = 4 * 1024 * 1024;
+var PIECE_BYTES = 512 * 1024;
 var MAX_FOLDER_ENTRIES = 500;
 async function previewDeliverable(directory, id) {
   const { path, realTarget, worktree } = await resolveAttachment(directory, id, "previewed");
@@ -21383,7 +21383,7 @@ async function previewDeliverable(directory, id) {
       await file2.close();
     }
   }
-  if (size > MAX_PREVIEW_BYTES) throw new Error(tooLarge(path, size));
+  if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
   const data = await readFile5(realTarget);
   return { kind, dataUri: `data:${imageMimeType(realTarget)};base64,${data.toString("base64")}`, bytes: size };
 }
@@ -21398,7 +21398,10 @@ async function listFolder(target) {
   return { entries: entries.slice(0, MAX_FOLDER_ENTRIES), truncated: entries.length > MAX_FOLDER_ENTRIES };
 }
 function tooLarge(path, size) {
-  return `${path} is ${Math.round(size / 1024 / 1024)} MB, too large to preview.`;
+  return `${path} is ${formatBytes(size)}, too large to preview.`;
+}
+function formatBytes(size) {
+  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
 async function readDeliverablePiece(directory, id, offset) {
   const { path, realTarget } = await resolveAttachment(directory, id, "previewed");
@@ -23052,6 +23055,7 @@ var messages = {
   openRest: " Press Open to see the rest in its default app.",
   open: "Open",
   openDefault: "Open in its default app",
+  openInOrca: "Open in Orca",
   back: "Back",
   previousFile: "Previous file",
   nextFile: "Next file",
@@ -23306,6 +23310,7 @@ var messages2 = {
   openRest: "\u70B9\u51FB\u201C\u6253\u5F00\u201D\uFF0C\u5728\u9ED8\u8BA4\u5E94\u7528\u4E2D\u67E5\u770B\u5B8C\u6574\u5185\u5BB9\u3002",
   open: "\u6253\u5F00",
   openDefault: "\u5728\u9ED8\u8BA4\u5E94\u7528\u4E2D\u6253\u5F00",
+  openInOrca: "\u5728 Orca \u4E2D\u6253\u5F00",
   back: "\u8FD4\u56DE",
   previousFile: "\u4E0A\u4E00\u4E2A\u6587\u4EF6",
   nextFile: "\u4E0B\u4E00\u4E2A\u6587\u4EF6",
