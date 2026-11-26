@@ -16,7 +16,8 @@ export interface ProgressMessages {
   unknownError: string;
   openSettings: string;
   noProgress: string;
-  emptyIntro: Around;
+  // Orca (#57): one line under the starter prompt before an agent's first run.
+  emptyIntroLead: string;
   // Paseo 0.14 can hand agents the Progress tools. The note offers it while the host's setting is off.
   toolsOn: string;
   emptyIntroTools: string;
@@ -217,6 +218,28 @@ export interface ProgressMessages {
   skillshareMissing: (source: string) => string;
   skillshareOutdated: (source: string) => string;
   skillshareForeign: (source: string) => string;
+  // Orca (#57): one setup checklist for the command, the skill source and its sync.
+  setup: string;
+  setupHealthy: string;
+  setupUnreadable: (error: string) => string;
+  commandRow: string;
+  skillRow: string;
+  syncRow: string;
+  skillshareUnsynced: (source: string, targets: string) => string;
+  syncSkill: string;
+  skillSynced: string;
+  // The empty state's starter prompt and the raw commands/paths behind it.
+  starterCopy: string;
+  starterCopied: string;
+  starterCopyFailed: string;
+  starterPrompt: (workspace: string | null) => string;
+  setupDetails: string;
+  // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
+  notifications: string;
+  notifyQuestions: string;
+  notifyQuestionsHint: string;
+  switchOn: string;
+  switchOff: string;
   resetTo: (label: string) => string;
   ago: (duration: string) => string;
   workDone: (done: string, total: string) => string;
