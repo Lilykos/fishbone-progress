@@ -32,8 +32,8 @@ palette.textContent = `
     --orca-primary: #7aa2ff; --orca-primary-foreground: #101014;
   }
   :root[data-theme="gray"] {
-    --orca-background: #a0a0a0; --orca-card: #505050; --orca-muted: #7a7a7a;
-    --orca-border: #8a8a8a; --orca-foreground: #18181b; --orca-muted-foreground: #2c2c2c;
+    --orca-background: #a0a0a0; --orca-card: #505050; --orca-muted: #eeeeee;
+    --orca-border: #ffffff; --orca-foreground: #18181b; --orca-muted-foreground: #2c2c2c;
     --orca-primary: #2563eb; --orca-primary-foreground: #ffffff;
   }
 `;

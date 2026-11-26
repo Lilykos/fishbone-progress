@@ -6,6 +6,7 @@
 // ink whenever the theme can have changed, so a mounted panel follows Orca's
 // theme both ways.
 import { useEffect, useState } from "react";
+import { useRowSurface } from "./row";
 import { type PanelSurface, workingIndicatorColor } from "./ticket-colors";
 
 type Colors = Parameters<typeof workingIndicatorColor>[0];
@@ -47,19 +48,21 @@ export function subscribeToPanelTheme(listener: () => void): () => void {
   };
 }
 
-// The ink for a working mark, kept current with the panel's theme. Reading the
-// background is cheap and happens once per mark per render, so the value is
-// always the one the browser would paint now. `surface` is the theme surface the
-// mark is drawn on — the panel body by default, a row's card when a caller says so
-// — because the ink is chosen against what is actually behind it.
+// The ink for a working mark. It is read on every render — cheap, and the value
+// the browser would paint right now — from the surface the mark is actually on:
+// inside a pressable row, whatever that row paints behind it in this render (its
+// card at rest, its hover and press tints under the pointer), else the `surface`
+// the caller names (the panel body by default, a dialog or a settings card when
+// they say so). A theme Orca swaps under the mounted panel forces a render, so the
+// ink follows it too, without a value cached from an older theme.
 export function useWorkingInk(colors: Colors, surface: PanelSurface = "surface0"): string {
-  const [ink, setInk] = useState(() => workingIndicatorColor(colors, undefined, surface));
+  const rowSurface = useRowSurface();
+  const [, setRevision] = useState(0);
   useEffect(() => {
-    // The first run also catches a theme that changed between render and mount;
-    // every later run is Orca switching the theme under a mounted panel.
-    const update = () => setInk(workingIndicatorColor(colors, undefined, surface));
-    update();
+    // Only a theme change has to re-render a mark: everything else it depends on
+    // (its own surface, the row's interaction) comes in as props or context.
+    const update = () => setRevision((revision) => revision + 1);
     return subscribeToPanelTheme(update);
-  }, [colors, surface]);
-  return ink;
+  }, [colors]);
+  return workingIndicatorColor(colors, undefined, rowSurface ?? surface);
 }

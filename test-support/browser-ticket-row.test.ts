@@ -9,6 +9,14 @@
 //    row's working background is surface1 (the card), not surface0 (the page), so
 //    a theme whose page is mid-gray and whose card is dark used to draw a black
 //    ring at 2.60:1 on the card (#111 chose the ink from surface0).
+// 3. …and against the tint the row takes while it is hovered and pressed: a
+//    working row's card is surface1 at rest, its hover is surface2 and its press
+//    the border colour, so ink fixed at the resting surface drew white on
+//    #eeeeee (1.16:1) and white on #ffffff (1:1).
+// 4. …and against the surface the browser actually paints, not the token it was
+//    told to prefer: a theme variable Orca sets on the body overrides the root's,
+//    so root card #505050 with a body card #ffffff painted a white card and drew
+//    white on it (1:1) because the root answered first.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -121,6 +129,19 @@ function contrast(ink: string, background: string): number {
 
 const viewport = (page: BrowserPage, width: number) => page.setViewport(width, 700).then(() => sleep(250));
 
+// Real pointer input: a working row is hovered and pressed like any other.
+async function pointer(page: BrowserPage, kind: "move" | "down" | "up", x: number, y: number) {
+  const type = kind === "move" ? "mouseMoved" : kind === "down" ? "mousePressed" : "mouseReleased";
+  await page.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, pointerType: "mouse" });
+  await sleep(200);
+}
+
+// A point inside the row, and one well outside it.
+async function rowPoint(page: BrowserPage, inside: boolean) {
+  const rect = await page.evaluate<{ x: number; y: number; width: number; height: number }>('(() => { const rect = document.querySelector("#host > *").getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; })()');
+  return inside ? { x: Math.round(rect.x + Math.min(60, rect.width / 2)), y: Math.round(rect.y + rect.height / 2) } : { x: 5, y: 400 };
+}
+
 test("a working row keeps its estimate visible under a long stage at 320, 430 and 900px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
     await page.waitFor(() => estimate(page), (drawn) => drawn.meta !== null, "the row's meta line to draw");
@@ -175,6 +196,63 @@ test("the working mark reads against the row's own surface, in every theme and a
     const back = await page.waitFor(() => mark(page), (state) => state.ink[0] === "rgb(0, 0, 0)", "the ink to follow the light theme back", 8_000);
     assert.deepEqual(back.background, "rgb(244, 244, 245)", "still on the row's own surface");
     assert.ok(contrast(back.ink[0], back.background!) >= 4.5, "and still readable");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+test("the mark keeps its contrast while the row is hovered and pressed", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    await page.waitFor(() => mark(page), (drawn) => drawn.found, "the working mark to draw");
+    await viewport(page, 430);
+    // The theme that broke: a dark card, a light muted step and a white border.
+    await page.evaluate('document.getElementById("theme").click(); document.getElementById("theme").click(); true');
+    const rest = await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the gray theme's card", 8_000);
+    const point = await rowPoint(page, true);
+
+    // Hover: the row tints to surface2 (#eeeeee) and the ink must follow it.
+    await pointer(page, "move", point.x, point.y);
+    const hovered = await page.waitFor(() => mark(page), (state) => state.background === "rgb(238, 238, 238)", "the row's hover tint", 8_000);
+    assert.equal(hovered.background, "rgb(238, 238, 238)", "the hovered working row paints surface2");
+    assert.deepEqual(hovered.ink, ["rgb(0, 0, 0)"], "and the mark turns black there");
+    assert.ok(contrast(hovered.ink[0], hovered.background!) >= 4.5, `the hovered mark reads (was white at 1.16:1, now ${contrast(hovered.ink[0], hovered.background!).toFixed(2)}:1)`);
+
+    // Press: the row tints to the border colour (#ffffff) under the pointer.
+    await pointer(page, "down", point.x, point.y);
+    const pressed = await page.waitFor(() => mark(page), (state) => state.background === "rgb(255, 255, 255)", "the row's press tint", 8_000);
+    assert.equal(pressed.background, "rgb(255, 255, 255)", "the pressed working row paints the border colour");
+    assert.deepEqual(pressed.ink, ["rgb(0, 0, 0)"], "and the mark is black there too");
+    assert.ok(contrast(pressed.ink[0], pressed.background!) >= 4.5, `the pressed mark reads (was white on white, now ${contrast(pressed.ink[0], pressed.background!).toFixed(2)}:1)`);
+
+    // Release and leave: back to the card and its white ink.
+    await pointer(page, "up", point.x, point.y);
+    await pointer(page, "move", 5, 400);
+    const back = await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the row's resting card", 8_000);
+    assert.deepEqual(back.ink, rest.ink, "the resting ink comes back with the resting card");
+    assert.ok(contrast(back.ink[0], back.background!) >= 4.5, "and still reads");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+test("a theme variable set on the body wins over the root, as the browser paints it", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    await page.waitFor(() => mark(page), (drawn) => drawn.found, "the working mark to draw");
+    await viewport(page, 430);
+    await page.evaluate('document.getElementById("theme").click(); document.getElementById("theme").click(); true');
+    await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the gray theme's card", 8_000);
+
+    // Orca moves the card variable onto the body, where it overrides the root's:
+    // the row is painted from the body's value, so the ink must be chosen there.
+    await page.evaluate('document.body.style.setProperty("--orca-card", "#ffffff"); true');
+    const overridden = await page.waitFor(() => mark(page), (state) => state.background === "rgb(255, 255, 255)", "the body's own card colour", 8_000);
+    assert.equal(overridden.background, "rgb(255, 255, 255)", "the row is painted with the body's card, not the root's");
+    assert.deepEqual(overridden.ink, ["rgb(0, 0, 0)"], "so the ink is chosen from it");
+    assert.ok(contrast(overridden.ink[0], overridden.background!) >= 4.5, `and reads (was white on white, now ${contrast(overridden.ink[0], overridden.background!).toFixed(2)}:1)`);
+
+    // Taking the override away puts the root's card back, and the ink with it.
+    await page.evaluate('document.body.style.removeProperty("--orca-card"); true');
+    const restored = await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the root's card to come back", 8_000);
+    assert.deepEqual(restored.ink, ["rgb(255, 255, 255)"], "the root's dark card takes white again");
+    assert.ok(contrast(restored.ink[0], restored.background!) >= 4.5, "and still reads");
   });
   if (!ran) return t.skip("no Chrome installed");
 });

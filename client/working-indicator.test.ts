@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import { clientHarness } from "../test-support/client-harness.mjs";
 // The real component, so the reduced-motion and glyph renders are the panel's.
 import { WorkingIndicator } from "./agent-mark.tsx";
+import { RowSurfaceContext, rowTintSurface } from "./row.tsx";
 import { DEFAULT_WORKING_INDICATOR, WORKING_INDICATORS } from "../shared/settings.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
@@ -341,10 +342,47 @@ test("the ink is chosen from the surface the mark is drawn on, not the page behi
   assert.equal(workingIndicatorColor(THEMED, page({ "--orca-muted": "#3f3f46" }), "surface2"), "#ffffff", "surface2's own variable is read too");
   assert.equal(workingIndicatorColor({ ...LIGHT, surface1: "#505050" }, null, "surface1"), "#ffffff", "a hex theme's surface1 is read as it is");
   assert.equal(workingIndicatorColor({ ...THEMED, surface1: "#505050" }, null, "surface1"), "#ffffff", "and a literal surface1 beside CSS variables");
+  // Orca can move a variable onto the body, where CSS lets it override the root;
+  // the browser paints the body's value, so the ink must be chosen from that one.
+  const overridden = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#a0a0a0", "--orca-card": "#ffffff" });
+  assert.equal(workingIndicatorColor(THEMED, overridden, "surface1"), "#000000", "the body's own card wins over the root's");
+  const inherited = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#a0a0a0" });
+  assert.equal(workingIndicatorColor(THEMED, inherited, "surface1"), "#ffffff", "a body that declares nothing keeps the root's card");
   // A mark mounted on a card is drawn in that card's ink, in every style.
   const card = await mount(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0", surface1: "#505050" }, surface: "surface1", reduced: true }));
   assert.deepEqual(painted(card.container), [rgb("#ffffff")], "on the dark card the mark is white");
   await card.stop();
+});
+
+test("a mark inside a pressable row follows the surface the row paints under the pointer", async () => {
+  // The rest of the row's tints: a plain row is transparent at rest, a working one
+  // (onSurface1) rests on its card, and both step up when the pointer arrives.
+  assert.deepEqual(
+    [rowTintSurface({ hovered: false, pressed: false }), rowTintSurface({ hovered: true, pressed: false }), rowTintSurface({ hovered: false, pressed: true })],
+    [null, "surface1", "surface2"],
+    "a transparent row rests on the panel, hovers to surface1 and presses surface2",
+  );
+  assert.deepEqual(
+    [
+      rowTintSurface({ hovered: false, pressed: false }, true),
+      rowTintSurface({ hovered: true, pressed: false }, true),
+      rowTintSurface({ hovered: false, pressed: true }, true),
+    ],
+    ["surface1", "surface2", "border"],
+    "a working row rests on surface1, hovers surface2 and presses the border colour",
+  );
+
+  // Sol's theme: card #505050, its hover step #eeeeee, its border #ffffff. Ink
+  // fixed at the resting surface was white on #eeeeee (1.16:1) and on #ffffff (1:1).
+  const colors = { ...LIGHT, surface1: "#505050", surface2: "#eeeeee", border: "#ffffff" };
+  const resting = await mount(h(WorkingIndicator, { style: "sparkle", colors, surface: "surface1", reduced: true }));
+  assert.deepEqual(painted(resting.container), [rgb("#ffffff")], "at rest on the dark card the mark is white");
+  await resting.stop();
+  for (const [surface, expected] of [["surface2", "#000000"], ["border", "#000000"]] as const) {
+    const view = await mount(h(RowSurfaceContext.Provider, { value: surface }, h(WorkingIndicator, { style: "sparkle", colors, surface: "surface1", reduced: true })));
+    assert.deepEqual(painted(view.container), [rgb(expected)], `on the row's ${surface} tint the mark is ${expected}`);
+    await view.stop();
+  }
 });
 
 test("a mounted mark follows Orca changing the theme's variables, without remounting", async () => {

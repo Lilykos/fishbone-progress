@@ -49,10 +49,10 @@ function readable(colors: Colors, candidate: string | undefined): string | null 
   return isLight({ ...colors, surface0: value }) === null ? null : value;
 }
 
-// The panel's own surfaces as the theme names them. A mark picks its ink from the
-// surface it is painted on, not from the page: the ticket rows a working agent's
-// mark sits on are cards (#111 review).
-export type PanelSurface = "surface0" | "surface1" | "surface2";
+// The theme tokens a background can be painted with, as the theme names them: the
+// panel's three surfaces plus the border colour a pressed row tints. A mark picks
+// its ink from the one it is painted on, not from the page (#111 review).
+export type PanelSurface = "surface0" | "surface1" | "surface2" | "border";
 
 // The style a theme element answers with, as the token resolver needs it.
 type PageStyle = ReturnType<PanelPage["getComputedStyle"]>;
@@ -69,15 +69,19 @@ function* tokenValues(value: string, root: PageStyle, body: PageStyle | null, de
     return;
   }
   const [, name, fallback] = match;
-  yield (root.getPropertyValue(name) ?? "").trim();
+  // The nearest declaration wins in CSS: Orca can set the variable on the body,
+  // which overrides the root, so the body is asked first. A body that declares
+  // nothing answers with the value it inherits, so the root is still covered.
   if (body) yield (body.getPropertyValue(name) ?? "").trim();
+  yield (root.getPropertyValue(name) ?? "").trim();
   if (fallback) yield* tokenValues(fallback.trim(), root, body, depth + 1);
 }
 
 // The colour a theme surface is painted as in the live page: the token's own value
-// when it is a colour, else what Orca's CSS variables resolve it to, else the
-// background the page paints. Orca's `color-scheme` answers when nothing paints.
-// Null when there is nothing readable, so the caller picks its fallback.
+// when it is a colour, else what Orca's CSS variables resolve it to (the body
+// before the root), else the background the page paints. Orca's `color-scheme`
+// answers when nothing paints. Null when there is nothing readable, so the caller
+// picks its fallback.
 export function surfaceBackground(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0"): string | null {
   const own = readable(colors, colors[surface]);
   if (own) return own;
