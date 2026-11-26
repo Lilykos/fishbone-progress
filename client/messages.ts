@@ -95,6 +95,7 @@ export interface ProgressMessages {
   openRest: string;
   open: string;
   openDefault: string;
+  openInOrca: string;
   back: string;
   previousFile: string;
   nextFile: string;

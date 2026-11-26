@@ -123,6 +123,7 @@ export const messages: ProgressMessages = {
   openRest: "点击“打开”，在默认应用中查看完整内容。",
   open: "打开",
   openDefault: "在默认应用中打开",
+  openInOrca: "在 Orca 中打开",
   back: "返回",
   previousFile: "上一个文件",
   nextFile: "下一个文件",

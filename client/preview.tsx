@@ -33,6 +33,7 @@ type PreviewProps = {
   workspaceId: string;
   workspaceDirectory: string;
   onOpenOnHost(): void;
+  onOpenInOrca(): void;
   onCopyPath(): void;
   onBack?(): void;
   gallery?: Gallery;
@@ -47,6 +48,7 @@ export function PreviewContent({
   workspaceId,
   workspaceDirectory,
   onOpenOnHost,
+  onOpenInOrca,
   onCopyPath,
   onBack,
   gallery,
@@ -299,7 +301,10 @@ export function PreviewContent({
             onBlur={() => setQuiet(false)}
           />
         ) : null}
-        {canOpen ? <DialogButton colors={colors} icon="ExternalLink" label={m.open} accessibilityLabel={m.openDefault} onPress={onOpenOnHost} /> : null}
+        {preview.error && fileKind === "image" && isHostOpenable(attachment) ? (
+          <DialogButton colors={colors} icon="ExternalLink" label={m.openInOrca} accessibilityLabel={m.openInOrca} onPress={onOpenInOrca} />
+        ) : null}
+        {canOpen && !preview.error ? <DialogButton colors={colors} icon="ExternalLink" label={m.open} accessibilityLabel={m.openDefault} onPress={onOpenOnHost} /> : null}
       </View>
     </View>
   );

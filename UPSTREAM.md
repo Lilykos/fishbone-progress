@@ -42,6 +42,9 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `server/whats-new.test.ts` | Its two release-history tests read upstream's README, kept verbatim as `test-support/upstream-README.md` | The port's README has its own changelog |
 | `client/lifecycle.test.ts` | New test for the skill banner's folder names | Follows the change above |
 | `server/progress.test.ts` | The same renames; the env, launcher and skill tests rewritten for Orca's lookups; new tests for the session-id fallback, `ORCA_PROGRESS_AGENT_CWD`, `current`, and leaving Paseo's skill links alone | Follows the changes above |
+| `server/open.ts` | Binary media pieces are 512 KiB and inline images stop at 720 KiB; sub-megabyte preview errors use KiB wording | Orca caps panel RPC replies at 1 MiB |
+| `client/attachments.tsx`, `client/preview.tsx`, `client/dialog-stack.tsx`, `client/messages.ts`, `client/locales/*.ts` | Oversized image errors offer an explicit, click-only **Open in Orca** action through the worker's validated `adapter.open-file` route | Large images remain reviewable without overrunning the panel transport |
+| `server/progress.test.ts`, `client/preview.test.ts`, `adapter/e2e.test.ts` | Verify media size bounds, explicit fallback behavior, and enforce the reply budget in the fake panel transport | Protects the actual JSON reply shape |
 
 ## Upstream files left out
 
@@ -66,6 +69,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `panel/index.html`, `panel/main.tsx`, `panel/app.js` | The Orca HTML panel and its committed bundle (React, react-native-web) |
 | `src/open-panel.ts` | "Open Progress" in Orca's palette: asks Orca's CLI to show the panel (workers can't open panels) |
 | `adapter/e2e.test.ts` | Headless end to end: the command writes a run, the bundled worker serves it, upstream's client draws it |
+| `test-support/orca-transport.ts` | Fake-panel JSON round trip that enforces Orca's 1 MiB `{ output: value }` reply budget |
 | `src/attention.ts` | Paseo's composer pills outside the panel: a status bar item for the focused workspace and a desktop notification per new question, in upstream's words |
 | `client/send-answer.tsx`, `client/orca-workspace.ts` | **Send** types an option's reply into the terminal of the agent that asked (the log's `by` on `question.ask`, matched to a live Orca session) and presses Enter. The panel only names the question and option; the worker checks the option and builds upstream's reply from the log, with control characters dropped |
 | Worker `adapter.open-file`, `adapter.read-page` | A local Markdown link opens in an Orca editor tab; an HTML page opens in the panel's preview, a frame sandboxed to `allow-scripts` (scripts run; no storage, dialogs, popups, forms or network), as Paseo's preview does. Both only for files inside the focused workspace, links resolved |

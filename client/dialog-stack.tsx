@@ -128,6 +128,10 @@ export function StackedDialog({
                   onClose();
                   void opener.openOnHost(preview.attachment);
                 }}
+                onOpenInOrca={() => {
+                  onClose();
+                  void opener.openInOrca(preview.attachment);
+                }}
                 onCopyPath={() => void opener.copyPath(preview.attachment)}
                 onBack={back}
                 gallery={{

@@ -1940,6 +1940,9 @@ test("a video previews as its type and size, then arrives in pieces", async (t) 
   assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "video", mimeType: "video/quicktime", bytes: clip.length });
   const first = await readDeliverablePiece(w.directory, "D1", 0);
   const second = await readDeliverablePiece(w.directory, "D1", PIECE_BYTES);
+  assert.equal(PIECE_BYTES, 512 * 1024);
+  assert.ok(Buffer.byteLength(JSON.stringify({ output: first }), "utf8") <= 1024 * 1024, "the first piece fits Orca's encoded reply budget");
+  assert.ok(Buffer.byteLength(JSON.stringify({ output: second }), "utf8") <= 1024 * 1024, "the final partial piece fits Orca's encoded reply budget");
   assert.equal(first.bytes, clip.length);
   assert.deepEqual(Buffer.concat([Buffer.from(first.data, "base64"), Buffer.from(second.data, "base64")]), clip);
   assert.deepEqual(await readDeliverablePiece(w.directory, "D1", clip.length), { data: "", bytes: clip.length }, "past the end is empty, not an error");
@@ -1947,6 +1950,17 @@ test("a video previews as its type and size, then arrives in pieces", async (t) 
   await assert.rejects(readDeliverablePiece(w.directory, "D2", 0), /too large to preview/);
   await assert.rejects(readDeliverablePiece(w.directory, "D3", 0), /isn't a video or PDF/, "pieces are only for videos and PDFs");
   await assert.rejects(readDeliverablePiece(w.directory, "D9", 0), /No local deliverable D9/);
+});
+
+test("inline images stop at 720 KiB", async (t) => {
+  const w = await screenshotRun(t);
+  await mkdir(join(w.directory, "shots"), { recursive: true });
+  await writeFile(join(w.directory, "shots", "limit.png"), Buffer.alloc(720 * 1024));
+  await writeFile(join(w.directory, "shots", "over.png"), Buffer.alloc(720 * 1024 + 1));
+  await w.run("deliverable", "add", "Limit", "shots/limit.png");
+  await w.run("deliverable", "add", "Over", "shots/over.png");
+  assert.equal((await previewDeliverable(w.directory, "D1")).kind, "image");
+  await assert.rejects(previewDeliverable(w.directory, "D2"), /720 KiB|too large to preview/);
 });
 
 // Orca: a PDF never previews in the panel; its row opens it in Orca's own viewer.

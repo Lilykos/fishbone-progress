@@ -12,6 +12,7 @@ import { runCli } from "../server/cli.ts";
 import activate, { deactivate } from "../dist/worker.mjs";
 import { mountClient } from "./host.tsx";
 import contribute from "../index.client.tsx";
+import { orcaReply } from "../test-support/orca-transport.ts";
 
 const WORKSPACE = "identity:wt2:local:e2e";
 
@@ -43,7 +44,7 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
 
   // The panel's `orca`, wired to that worker the way plugin.request is.
   (globalThis as Record<string, unknown>).orca = {
-    plugin: { request: async (name: string, input: unknown) => handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" }) },
+    plugin: { request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" })) },
     host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
@@ -111,7 +112,7 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
   });
   t.after(() => deactivate());
   (globalThis as Record<string, unknown>).orca = {
-    plugin: { request: async (name: string, input: unknown) => handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" }) },
+    plugin: { request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" })) },
     host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
