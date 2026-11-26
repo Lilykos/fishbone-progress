@@ -4,7 +4,7 @@ import test from "node:test";
 import { createElement as h } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { copyText, Icon, Markdown, Modal, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Loading, Markdown, Modal, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
 
 async function render(element: ReturnType<typeof h>) {
   const container = document.createElement("div");
@@ -67,6 +67,7 @@ test("a modal moves focus inside, marks the background inert, and restores its o
     assert.equal((document.activeElement as HTMLElement).getAttribute("aria-label"), "Close");
     assert.notEqual(document.activeElement, opener);
     assert.equal(dialog.getAttribute("aria-modal"), "true");
+    assert.equal(dialog.style.outline, "none", "the dialog container draws no focus ring of its own");
     assert.equal(background.hasAttribute("inert"), true);
     assert.equal(background.getAttribute("aria-hidden"), "true");
 
@@ -377,6 +378,108 @@ test("a toast shows its message in the toast host", async () => {
   const view = await render(h("div", null, h(Shows), h(ToastHost)));
   await act(async () => void view.container.querySelector("button")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   assert.match(view.container.textContent ?? "", /Installed the command/);
+});
+
+// #59: a routine toast is announced politely, a failure assertively, and the
+// visible bubble is hidden from the reader so a message is heard once.
+test("toasts announce routine feedback politely and failures assertively, once", async () => {
+  function Shows() {
+    const toast = useToast();
+    return h("div", null,
+      h("button", { id: "routine", onClick: () => toast.show("Copied the run recap", { variant: "success" }) }, "copy"),
+      h("button", { id: "failure", onClick: () => toast.error("Copying isn't available here") }, "fail"),
+    );
+  }
+  const view = await render(h("div", null, h(Shows), h(ToastHost)));
+  // The live regions sit in a body-level layer so #43's modal isolation cannot
+  // hide them; query the document, not the panel root.
+  const polite = () => document.querySelector('[aria-live="polite"]')!;
+  const assertive = () => document.querySelector('[aria-live="assertive"]')!;
+  assert.ok(polite(), "a polite live region is always mounted");
+  assert.ok(assertive(), "an assertive live region is always mounted");
+  assert.equal(polite().getAttribute("role"), "status");
+  assert.equal(assertive().getAttribute("role"), "alert");
+
+  await act(async () => void view.container.querySelector<HTMLElement>("#routine")!.click());
+  assert.match(polite().textContent ?? "", /Copied the run recap/);
+  assert.doesNotMatch(assertive().textContent ?? "", /Copied the run recap/);
+  const bubble = [...view.container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Copied the run recap/.test(node.textContent ?? ""));
+  assert.ok(bubble, "the visible bubble is hidden so the live region is the only announcement");
+
+  // A routine update must not slip into the assertive region, and a failure must.
+  await act(async () => void view.container.querySelector<HTMLElement>("#failure")!.click());
+  assert.match(assertive().textContent ?? "", /Copying isn't available here/);
+  assert.doesNotMatch(polite().textContent ?? "", /Copying isn't available here/);
+});
+
+// A poll re-renders the host with no new feedback: its live regions stay put.
+test("re-rendering the toast host announces nothing new", async () => {
+  const view = await render(h("div", null, h(ToastHost)));
+  const before = document.querySelector('[aria-live="polite"]')!.textContent;
+  await view.rerender(h("div", null, h(ToastHost)));
+  assert.equal(document.querySelector('[aria-live="polite"]')!.textContent, before);
+  await view.unmount();
+});
+
+// #59 fix round 1: the toast host sits in the panel root, which #43 makes inert
+// and aria-hidden while a dialog is open. Its live regions must live outside
+// that hidden subtree, or feedback raised inside the dialog is never announced.
+test("a toast raised with a dialog open announces from outside the hidden background", async () => {
+  function Shows() {
+    const toast = useToast();
+    return h("div", null,
+      h("button", { id: "under-dialog", onClick: () => toast.show("Copied from the dialog", { variant: "success" }) }, "copy"),
+      h(Modal, { title: "Story", open: true, onOpenChange: () => {}, children: h(Modal.Content, { children: h("button", { id: "dialog-action" }, "Dialog action") }) }),
+      h(ToastHost),
+    );
+  }
+  const view = await render(h(Shows));
+  try {
+    assert.equal(view.container.getAttribute("aria-hidden"), "true", "the panel behind the dialog is hidden");
+    await act(async () => void view.container.querySelector<HTMLElement>("#under-dialog")!.click());
+    const live = [...document.querySelectorAll<HTMLElement>('[aria-live="polite"]')].find((node) => /Copied from the dialog/.test(node.textContent ?? ""));
+    assert.ok(live, "the toast has a live region");
+    assert.equal(live.closest('[aria-hidden="true"], [inert]'), null, "the announcement is outside the hidden subtree");
+    assert.equal(document.getElementById("orca-progress-live-regions")?.hasAttribute("aria-hidden"), false);
+  } finally {
+    // Close the dialog before unmounting, so #43's background restoration runs
+    // on the normal path even when an assertion above failed.
+    await view.rerender(h("div", null, h(ToastHost)));
+    await view.unmount();
+  }
+});
+
+// The four raw loading spinners are gated too, and each keeps the same named
+// progressbar whether it spins or holds still (#59 fix round 2).
+test("the host loading view is a named progressbar with and without reduced motion", async () => {
+  const spinning = await render(h(Loading));
+  const spinningBar = spinning.container.querySelector('[role="progressbar"]');
+  assert.ok(spinningBar, "the spinning indicator is a progressbar");
+  assert.equal(spinningBar.getAttribute("aria-label"), "Loading");
+  await spinning.unmount();
+
+  const original = window.matchMedia;
+  (window as unknown as { matchMedia: typeof window.matchMedia }).matchMedia = (query: string) => ({
+    matches: /prefers-reduced-motion/.test(query),
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  });
+  let view: Awaited<ReturnType<typeof render>> | undefined;
+  try {
+    view = await render(h(Loading));
+    const still = view.container.querySelector('[role="progressbar"]');
+    assert.ok(still, "the still dot is still a progressbar");
+    assert.equal(still.getAttribute("aria-label"), "Loading");
+    assert.equal(still.querySelector("svg"), null, "but it does not spin");
+  } finally {
+    (window as unknown as { matchMedia: typeof window.matchMedia }).matchMedia = original;
+    await view?.unmount();
+  }
 });
 
 test("a Markdown link to an HTML page opens the panel's preview instead of a tab", async () => {

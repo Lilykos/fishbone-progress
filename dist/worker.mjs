@@ -5114,7 +5114,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve7) {
+function isRecursive(inst, stack, resolve8) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -5124,7 +5124,7 @@ function isRecursive(inst, stack, resolve7) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve7);
+      const answer = isRecursive(child, stack, resolve8);
       if (answer > result)
         result = answer;
     }
@@ -5135,7 +5135,7 @@ function isRecursive(inst, stack, resolve7) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve7) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve8) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -5199,7 +5199,7 @@ function isRecursive(inst, stack, resolve7) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve7 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve8 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -20430,7 +20430,7 @@ async function withLock(folder, name, work) {
       }
       if (Date.now() - started > WAIT_MS)
         throw new Error(`Timed out waiting for ${lockPath}. If no other progress command is running, delete it.`, { cause: error62 });
-      await new Promise((resolve7) => setTimeout(resolve7, RETRY_MS + Math.random() * RETRY_MS));
+      await new Promise((resolve8) => setTimeout(resolve8, RETRY_MS + Math.random() * RETRY_MS));
     }
   }
   try {
@@ -20442,6 +20442,9 @@ async function withLock(folder, name, work) {
 
 // server/progress-file.ts
 var LOCK_NAME = `${PROGRESS_FILE_NAME}.lock`;
+var MAX_RUNS = 50;
+var RUN_ACTIVITY_LIMIT = 40;
+var RUN_REPLY_BYTES = 900 * 1024;
 var InvalidEvent = class extends Error {
 };
 var parsedFiles = /* @__PURE__ */ new Map();
@@ -20460,6 +20463,52 @@ async function readProgress(directory, now = /* @__PURE__ */ new Date()) {
 }
 async function readLatestRun(directory) {
   return latestRun((await readParsed(directory))?.events ?? []).map(({ event }) => event);
+}
+function runSlices(parsed) {
+  const starts = parsed.events.filter(({ event }) => event.type === "run.start");
+  return starts.map((start, index) => {
+    const until = starts[index + 1]?.line ?? Infinity;
+    return {
+      id: start.line,
+      events: parsed.events.filter(({ line }) => line >= start.line && line < until),
+      // A line the file couldn't use is the issue of the run it sits in. Lines
+      // before the first start stay on the first run, exactly as the current
+      // run's dashboard already shows them.
+      issues: parsed.issues.filter(({ line }) => line >= (index === 0 ? 0 : start.line) && line < until)
+    };
+  });
+}
+function dashboardOf(slice, now) {
+  return reduceProgress({ events: slice.events, issues: slice.issues }, now).dashboard;
+}
+function summarize(slice, dashboard) {
+  const run2 = dashboard.run;
+  return {
+    id: slice.id,
+    title: run2.title,
+    ...run2.subtitle ? { subtitle: run2.subtitle } : {},
+    itemLabel: run2.itemLabel,
+    startedAt: run2.startedAt,
+    finishedAt: run2.finished?.at ?? null,
+    outcome: run2.finished?.outcome ?? null,
+    tickets: dashboard.tickets.length,
+    unfinished: dashboard.tickets.filter((ticket) => !isSettled(ticket)).length,
+    questions: dashboard.questions.open.length
+  };
+}
+async function readRuns(directory, now = /* @__PURE__ */ new Date()) {
+  const parsed = await readParsed(directory);
+  if (parsed === null) return { configured: false, runs: [], truncated: false };
+  const runs = runSlices(parsed).map((slice) => summarize(slice, dashboardOf(slice, now))).reverse();
+  return { configured: true, runs: runs.slice(0, MAX_RUNS), truncated: runs.length > MAX_RUNS };
+}
+async function readRun(directory, id, now = /* @__PURE__ */ new Date()) {
+  const parsed = await readParsed(directory);
+  if (parsed === null) return null;
+  const slice = runSlices(parsed).find((run2) => run2.id === id);
+  if (!slice) return null;
+  const dashboard = dashboardOf(slice, now);
+  return { summary: summarize(slice, dashboard), dashboard };
 }
 async function appendProgress(directory, now, write, after) {
   await makeFolder(directory);
@@ -20865,6 +20914,21 @@ function minutesSince(iso, nowMs) {
 }
 
 // shared/show.ts
+var RECAP_MAX_TICKETS = 8;
+var RECAP_MAX_QUESTIONS = 3;
+var RECAP_MAX_ANSWERS = 3;
+var RECAP_MAX_BLOCKERS = 4;
+var RECAP_MAX_DELIVERABLES = 5;
+var RECAP_MAX_REPORTING = 3;
+var RECAP_NOTE_CHARS = 100;
+var RECAP_TITLE_CHARS = 72;
+var RECAP_SETTLED_NAMES = 8;
+var RECAP_SETTLED_TITLE_CHARS = 60;
+var RECAP_SUBTITLE_CHARS = 100;
+var RECAP_QUESTION_CHARS = 200;
+var RECAP_OPTION_CHARS = 60;
+var RECAP_CONSEQUENCE_CHARS = 80;
+var RECAP_BIG_CHARS = 160;
 var STATUS = { not_started: "Not started", working: "Working", blocked: "Blocked", done: "Done", skipped: "Skipped" };
 var QUESTION_STATE = {
   stopped: "agent stopped until the answer",
@@ -20875,6 +20939,178 @@ function pasteable(choice) {
   if (/^[A-Z]$/.test(choice)) return choice;
   const escaped2 = choice.replace(/[\\"$`]/g, (character) => `\\${character}`).replace(/\s*\r?\n\s*/g, " ");
   return `"${escaped2}"`;
+}
+function clipped(text2, max) {
+  return text2.length <= max ? text2 : `${text2.slice(0, max - 1).trimEnd()}\u2026`;
+}
+function choiceLabel(question, choice) {
+  const option = question.options.find((entry) => entry.letter === choice);
+  return option ? `${choice} (${option.label})` : choice;
+}
+var RECAP_STATUS = { not_started: "not started", working: "working", blocked: "blocked", done: "done", skipped: "skipped" };
+function ticketStatusLine(ticket) {
+  if (ticket.waitingFor) return `waiting for ${ticket.waitingFor.id}`;
+  if (ticket.status === "working" && ticket.stage) return `working, ${ticket.stage} stage`;
+  return RECAP_STATUS[ticket.status] ?? ticket.status;
+}
+function ticketRecapLine(ticket) {
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (estimate ${formatMinutes(ticket.estimateMin)})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
+  if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
+  if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
+  return parts.join(" \u2014 ");
+}
+function answerStateLine(answer) {
+  if (answer.acknowledgedAt) return "acknowledged by the agent";
+  if (answer.delivery?.state === "failed")
+    return `delivery to the agent's terminal failed${answer.delivery.reason ? `: ${clipped(answer.delivery.reason, RECAP_NOTE_CHARS)}` : ""}, so the agent may not have it`;
+  if (answer.delivery?.state === "accepted") return "typed into the agent's terminal (accepted by Orca, not necessarily read)";
+  if (answer.source === "panel") return "saved in the panel, not yet typed into the agent's terminal";
+  return "recorded by the agent";
+}
+function deliverableStateLine(state) {
+  if (state === "missing") return "no file at that path any more";
+  if (state === "outside") return "that path now leads outside the workspace";
+  return "";
+}
+function deliverableRecapLine(deliverable, files) {
+  const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
+  const parts = [`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${deliverable.url ?? deliverable.path}${ticket}`];
+  const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
+  if (state) parts.push(state);
+  return parts.join(" \u2014 ");
+}
+function moreLine(shown2, total, noun) {
+  return total > shown2 ? `(+${total - shown2} more ${noun} not shown; open the dashboard for the rest.)` : null;
+}
+function recapText(options) {
+  const { dashboard, nowMs, workspace, historical = false } = options;
+  const files = options.files;
+  const command = options.command ?? "orca-progress";
+  const lines = [];
+  const run2 = dashboard.run;
+  if (!run2) {
+    lines.push("# Handoff recap", `Workspace: ${workspace}`, "", `No run recorded in this workspace yet. Start one with: ${command} start "<title>"`);
+    return lines.join("\n");
+  }
+  const label = run2.itemLabel;
+  const settled = dashboard.tickets.filter((ticket) => ticket.status === "done" || ticket.status === "skipped").length;
+  lines.push(
+    `# Handoff recap: ${run2.title}`,
+    `Workspace: ${workspace}`,
+    `Run: ${run2.title} (${label}s)${run2.subtitle ? ` \u2014 ${clipped(run2.subtitle, RECAP_SUBTITLE_CHARS)}` : ""} \u2014 started ${formatClock(run2.startedAt)} (${formatAgo(run2.startedAt, nowMs)})`
+  );
+  if (run2.finished) {
+    lines.push(`Status: finished ${formatClock(run2.finished.at)} \u2014 ${run2.finished.outcome}`);
+  } else {
+    const working = dashboard.tickets.some((ticket) => ticket.status === "working");
+    const progress2 = dashboard.progress.totalMin ? `, ${dashboard.progress.percent}% of estimated work` : "";
+    lines.push(`Status: ${working ? "Working" : "Open"}, ${settled} of ${dashboard.tickets.length} ${label.toLowerCase()}${dashboard.tickets.length === 1 ? "" : "s"} done or skipped${progress2}`);
+  }
+  if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
+  lines.push(
+    "",
+    `Everything below comes from the progress log only: no file contents, no environment, no AI. Minutes are estimates, not measurements.`,
+    `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
+  );
+  if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
+  if (dashboard.stale && dashboard.updatedAt && !run2.finished) lines.push(`Possibly stalled: no Progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
+  if (dashboard.reporting.length) {
+    const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (estimate ${formatMinutes(gap.estimateMin)}, last update ${formatAgo(gap.since, nowMs)})`);
+    lines.push(`No recent Progress update: ${gaps.join("; ")}`);
+  }
+  if (dashboard.tickets.length) {
+    lines.push("", `${label}s (${dashboard.tickets.length})`);
+    if (dashboard.tickets.length <= RECAP_MAX_TICKETS) {
+      lines.push(...dashboard.tickets.map(ticketRecapLine));
+    } else {
+      const remaining = dashboard.tickets.filter((ticket) => !isSettled(ticket));
+      const finished = dashboard.tickets.filter(isSettled);
+      if (remaining.length) {
+        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map(ticketRecapLine));
+        const more = moreLine(RECAP_MAX_TICKETS, remaining.length, `${label.toLowerCase()}s`);
+        if (more) lines.push(more);
+      } else {
+        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map(ticketRecapLine));
+      }
+      if (finished.length) {
+        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(ticket.title, RECAP_SETTLED_TITLE_CHARS)}`);
+        const rest = finished.slice(RECAP_SETTLED_NAMES).map((ticket) => ticket.id);
+        lines.push(`Done or skipped (${finished.length}): ${[...named, rest.join(", ")].filter(Boolean).join("; ")}.`);
+      }
+    }
+  }
+  if (dashboard.questions.open.length) {
+    lines.push("", `Open questions (${dashboard.questions.open.length})`);
+    for (const question of dashboard.questions.open.slice(0, RECAP_MAX_QUESTIONS)) {
+      const ticket = question.ticketId ? ` [${question.ticketId}]` : "";
+      const recommended = question.options.find((option) => option.letter === question.recommended);
+      const big = question.big ? `. Big: ${clipped(question.big, RECAP_BIG_CHARS)}` : "";
+      lines.push(
+        `- ${question.id} (${clipped(question.title, RECAP_TITLE_CHARS)})${ticket}: ${clipped(question.question, RECAP_QUESTION_CHARS)} Recommended: ${question.recommended}${recommended ? ` (${clipped(recommended.label, RECAP_OPTION_CHARS)})` : ""}, ${QUESTION_STATE[question.state]}${big}`
+      );
+      for (const option of question.options) lines.push(`  ${option.letter}) ${clipped(option.label, RECAP_OPTION_CHARS)}${option.consequence ? `: ${clipped(option.consequence, RECAP_CONSEQUENCE_CHARS)}` : ""}`);
+    }
+    const more = moreLine(RECAP_MAX_QUESTIONS, dashboard.questions.open.length, "open questions");
+    if (more) lines.push(more);
+  }
+  if (dashboard.questions.answered.length) {
+    lines.push("", `Answers recorded (${dashboard.questions.answered.length})`);
+    for (const question of dashboard.questions.answered.slice(0, RECAP_MAX_ANSWERS)) {
+      const answer = question.answer;
+      const parts = [`- ${question.id} (${clipped(question.title, RECAP_TITLE_CHARS)}): ${choiceLabel(question, answer.choice)}`];
+      if (answer.words) parts.push(`words: "${clipped(answer.words, RECAP_NOTE_CHARS)}"`);
+      if (answer.changedCourse) parts.push("changed course");
+      parts.push(answerStateLine(answer));
+      lines.push(parts.join(" \u2014 "));
+    }
+    const more = moreLine(RECAP_MAX_ANSWERS, dashboard.questions.answered.length, "answers");
+    if (more) lines.push(more);
+  }
+  if (dashboard.stuck.length) {
+    lines.push("", `Blockers (${dashboard.stuck.length})`);
+    for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
+      if (item.kind === "blocked") lines.push(`- ${item.ticketId} ${clipped(item.title, RECAP_TITLE_CHARS)} \u2014 blocked${item.note ? `: ${clipped(item.note, RECAP_NOTE_CHARS)}` : ""} (since ${formatClock(item.since)})`);
+      else lines.push(`- ${item.id} ${clipped(item.reason, RECAP_NOTE_CHARS)}${item.ticketId ? ` (${item.ticketId})` : ""} (since ${formatClock(item.since)})`);
+    }
+    const more = moreLine(RECAP_MAX_BLOCKERS, dashboard.stuck.length, "blockers");
+    if (more) lines.push(more);
+  }
+  if (dashboard.deliverables.length) {
+    lines.push("", `Deliverables (${dashboard.deliverables.length})`);
+    for (const deliverable of dashboard.deliverables.slice(0, RECAP_MAX_DELIVERABLES)) lines.push(deliverableRecapLine(deliverable, files ?? []));
+    const more = moreLine(RECAP_MAX_DELIVERABLES, dashboard.deliverables.length, "deliverables");
+    if (more) lines.push(more);
+  }
+  lines.push("", "What to do next");
+  const next = [];
+  if (run2.finished) {
+    next.push(`- The run is finished. Start new work with: ${command} start "<title>".`);
+  } else {
+    if (dashboard.questions.open.length) next.push(`- Ask the owner to answer ${dashboard.questions.open.map((question) => question.id).join(", ")}: the questions and their options are above.`);
+    const blocked = dashboard.stuck.flatMap((item) => item.kind === "blocked" ? [item.ticketId] : []);
+    if (blocked.length) next.push(`- Unblock ${[...new Set(blocked)].join(", ")}.`);
+    for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
+      if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
+    }
+    const working = dashboard.tickets.filter((ticket) => ticket.status === "working");
+    if (working.length) {
+      const named = working.slice(0, 3).map((ticket) => ticket.stage ? `${ticket.id} (${ticket.stage} stage)` : ticket.id);
+      next.push(`- Continue ${named.join(", ")}${working.length > 3 ? ` and ${working.length - 3} more` : ""}.`);
+    }
+    const unstarted = dashboard.tickets.filter((ticket) => ticket.status === "not_started" && !ticket.waitingFor);
+    if (unstarted.length) next.push(`- Start ${unstarted.slice(0, 3).map((ticket) => ticket.id).join(", ")}${unstarted.length > 3 ? ` and ${unstarted.length - 3} more` : ""}.`);
+    const held = dashboard.tickets.filter((ticket) => ticket.waitingFor);
+    if (held.length) {
+      const waits = [...new Set(held.flatMap((ticket) => ticket.waitingFor ? [ticket.waitingFor.id] : []))];
+      next.push(`- ${held.map((ticket) => ticket.id).join(", ")} ${held.length === 1 ? "starts" : "start"} after ${waits.join(", ")}.`);
+    }
+    if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ticket add "<title>" --estimate <minutes>.`);
+    if (dashboard.tickets.length && settled === dashboard.tickets.length) next.push(`- Every ${label.toLowerCase()} is done or skipped: close the run with ${command} finish "<outcome>".`);
+    next.push(`- Record updates as you work with ${command} ticket update <id> --status working --stage <stage>; this recap is a snapshot of the log.`);
+  }
+  lines.push(...next);
+  return lines.join("\n");
 }
 function dashboardText(dashboard, nowMs) {
   if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
@@ -21569,6 +21805,8 @@ function guessKind(target, isUrl, cwd) {
   return "file";
 }
 var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
+var RECAP_USAGE = "recap [--run <title>]";
+var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, or a number counting back from the newest (2 is the run before the newest), among the newest ${MAX_RUNS} runs.`;
 var INSTALL_SUMMARY = "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 var DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
 function commandSummary(name) {
@@ -21587,6 +21825,8 @@ function help() {
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
     `  show`,
     `      ${SHOW_SUMMARY}`,
+    `  ${RECAP_USAGE}`,
+    `      ${RECAP_SUMMARY}`,
     `  install-launcher [path]`,
     `      ${INSTALL_SUMMARY}`
   ].join("\n");
@@ -21599,13 +21839,68 @@ async function runCli(argv, options) {
     out(help());
     return first ? 0 : 1;
   }
-  if (first === "show" || first === "install-launcher") {
-    if (argv.slice(1).includes("--help") || argv.slice(1).includes("-h")) {
-      out(first === "show" ? `Usage: ${USAGE_NAME} show
+  if (first === "show" || first === "install-launcher" || first === "recap") {
+    const requested = argv.slice(1);
+    if (requested.includes("--help") || requested.includes("-h")) {
+      if (first === "show") out(`Usage: ${USAGE_NAME} show
 
-${SHOW_SUMMARY}` : `Usage: ${USAGE_NAME} install-launcher [path]
+${SHOW_SUMMARY}`);
+      else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}
+
+${RECAP_SUMMARY}`);
+      else out(`Usage: ${USAGE_NAME} install-launcher [path]
 
 ${INSTALL_SUMMARY}`);
+      return 0;
+    }
+    if (first === "recap") {
+      let wanted;
+      try {
+        wanted = stringOption(parseArgs({ args: requested, options: { run: { type: "string" } }, allowPositionals: false, strict: true }).values.run);
+      } catch (error62) {
+        out(`${error62.message}
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      const root = progressRoot(options.cwd, options.agentCwd);
+      const store = await findStore(root);
+      const recapAt = now();
+      const { runs } = await readRuns(store.directory, recapAt);
+      const title = wanted?.trim();
+      if (!title) {
+        const { dashboard } = await readProgress(store.directory, recapAt);
+        out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root }));
+        return 0;
+      }
+      const listed = (run3) => `"${run3.title}" (started ${formatClock(run3.startedAt)})`;
+      const index = /^\d+$/.test(title) ? Number(title) : void 0;
+      let match = index === void 0 ? void 0 : runs[index - 1];
+      if (index !== void 0 && (!match || index < 1)) {
+        const why = index < 1 ? `--run ${title} starts at 1 for the newest run.` : `This worktree has ${runs.length} run${runs.length === 1 ? "" : "s"} among the newest ${MAX_RUNS}.`;
+        out(`${why}
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      if (!match) {
+        if (title.toLowerCase() === "latest") match = runs[0];
+        const folded = title.toLowerCase();
+        const matches = match ? [match] : runs.filter((run3) => run3.title.toLowerCase().includes(folded));
+        const exact = matches.filter((run3) => run3.title.toLowerCase() === folded);
+        match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : void 0;
+        if (!match) {
+          const why = matches.length > 1 ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.` : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
+          out(`${why}
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+          return 1;
+        }
+      }
+      const run2 = await readRun(store.directory, match.id, recapAt);
+      if (!run2) {
+        out(`The run "${match.title}" is no longer in this worktree's progress file.
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      out(recapText({ dashboard: run2.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id }));
       return 0;
     }
     if (first === "show") {
@@ -21988,8 +22283,8 @@ function registerOrcaRequests(orca) {
 
 // server/dashboard.ts
 import { createHash as createHash2 } from "node:crypto";
-import { readFile as readFile6 } from "node:fs/promises";
-import { join as join8 } from "node:path";
+import { readFile as readFile6, realpath as realpath3, stat as stat5 } from "node:fs/promises";
+import { join as join8, relative as relative3, resolve as resolve5 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
   await markPanelOpened((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -22014,6 +22309,64 @@ async function handleGetDashboard(input2, _context) {
   }
   const { version: version2 } = cached2;
   return input2.since === version2 ? { unchanged: true, version: version2 } : { ...result, file: file2, savedTo, inRepo, lastSave, root, version: version2 };
+}
+async function handleListRuns(input2, _context) {
+  return readRuns((await findStore(findRoot(input2.workspaceDirectory))).directory);
+}
+async function handleGetRun(input2, _context) {
+  const root = findRoot(input2.workspaceDirectory);
+  const found = await readRun((await findStore(root)).directory, input2.runId);
+  if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
+  const files = await runFileStates(root, found.dashboard.deliverables);
+  const activityTotal = found.dashboard.activity.length;
+  const historyTotal = found.dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+  const longestHistory = found.dashboard.tickets.reduce((longest, ticket) => Math.max(longest, ticket.history.length), 0);
+  let activityLimit = Math.min(RUN_ACTIVITY_LIMIT, activityTotal);
+  let historyLimit = longestHistory;
+  for (; ; ) {
+    let dashboard = activityLimit >= activityTotal ? found.dashboard : { ...found.dashboard, activity: found.dashboard.activity.slice(0, activityLimit) };
+    if (historyLimit < longestHistory) dashboard = { ...dashboard, tickets: trimHistories(dashboard.tickets, historyLimit) };
+    const shownHistory = dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+    const result = {
+      run: found.summary,
+      dashboard,
+      files,
+      activityTotal,
+      ...shownHistory < historyTotal ? { trimmed: { history: { shown: shownHistory, total: historyTotal } } } : {}
+    };
+    if (replyBytes(result) <= RUN_REPLY_BYTES) return result;
+    if (activityLimit > 0) activityLimit = Math.floor(activityLimit / 2);
+    else if (historyLimit > 1) historyLimit = Math.max(1, Math.floor(historyLimit / 2));
+    else return result;
+  }
+}
+function trimHistories(tickets, limit) {
+  return tickets.map((ticket) => ticket.history.length > limit ? { ...ticket, history: ticket.history.slice(-limit) } : ticket);
+}
+function replyBytes(result) {
+  return Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
+}
+async function runFileStates(root, deliverables) {
+  const realRoot = await realpath3(root).catch(() => null);
+  const states = [];
+  for (const deliverable of deliverables) {
+    if (!deliverable.path) {
+      states.push({ id: deliverable.id, state: "url" });
+      continue;
+    }
+    const realTarget = realRoot ? await realpath3(resolve5(realRoot, deliverable.path)).catch(() => null) : null;
+    if (!realRoot || !realTarget) {
+      states.push({ id: deliverable.id, state: "missing" });
+      continue;
+    }
+    if (outside(relative3(realRoot, realTarget))) {
+      states.push({ id: deliverable.id, state: "outside" });
+      continue;
+    }
+    const info = await stat5(realTarget).catch(() => null);
+    states.push({ id: deliverable.id, state: "present", ...info?.isDirectory() ? { folder: true } : {} });
+  }
+  return states;
 }
 async function handleGetAttention(input2, _context) {
   const { configured, dashboard, panelOpened } = await readProgress((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -22044,9 +22397,9 @@ async function handleSetHistoryFolder(input2, _context) {
 
 // server/open.ts
 import { existsSync as existsSync3 } from "node:fs";
-import { readdir as readdir2, readFile as readFile7, realpath as realpath3, stat as stat5 } from "node:fs/promises";
+import { readdir as readdir2, readFile as readFile7, realpath as realpath4, stat as stat6 } from "node:fs/promises";
 import { homedir as homedir5, hostname as hostname3 } from "node:os";
-import nodePath, { delimiter, dirname as dirname4, join as join9, relative as relative3, resolve as resolve5 } from "node:path";
+import nodePath, { delimiter, dirname as dirname4, join as join9, relative as relative4, resolve as resolve6 } from "node:path";
 
 // shared/markdown.ts
 var LINE_SEARCH_BYTES = 8 * 1024;
@@ -22325,10 +22678,10 @@ function localTarget(written, where, image) {
   if (!path) return null;
   const hash2 = written.indexOf("#");
   const fragment = image || hash2 < 0 ? "" : written.slice(hash2 + 1);
-  const { resolve: resolve7, relative: relative4, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
+  const { resolve: resolve8, relative: relative5, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
   const decoded = decode3(path);
-  const absolute = resolve7(where.folder, decoded);
-  const inside = relative4(where.root, absolute);
+  const absolute = resolve8(where.folder, decoded);
+  const inside = relative5(where.root, absolute);
   if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute3(inside)) return null;
   const folder = decoded.endsWith("/") || decoded.endsWith(sep3);
   const slashed = absolute.split(sep3).join("/") + (folder && !absolute.endsWith(sep3) ? "/" : "");
@@ -22392,17 +22745,17 @@ async function resolveAttachment(directory, ref, verb) {
   const folder = findAttachment(dashboard, base2)?.path;
   if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
   const path = inner ? join9(folder, inner) : folder;
-  if (outside(relative3(resolve5(worktree, folder), resolve5(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
-  const realRoot = await realpath3(worktree);
-  const realTarget = await realpath3(resolve5(realRoot, path)).catch(() => null);
+  if (outside(relative4(resolve6(worktree, folder), resolve6(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  const realRoot = await realpath4(worktree);
+  const realTarget = await realpath4(resolve6(realRoot, path)).catch(() => null);
   if (!realTarget) throw new Error(`${path} no longer exists.`);
-  const inside = relative3(realRoot, realTarget);
+  const inside = relative4(realRoot, realTarget);
   if (outside(inside)) throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
   return { path, realTarget, worktree };
 }
 async function openDeliverable(directory, id, opener) {
   const { path, realTarget } = await resolveAttachment(directory, id, "opened");
-  if (!(await stat5(realTarget)).isFile() || !opensOnHost(realTarget))
+  if (!(await stat6(realTarget)).isFile() || !opensOnHost(realTarget))
     throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
   await opener(realTarget);
   return { opened: realTarget };
@@ -22417,7 +22770,7 @@ var PIECE_BYTES = 512 * 1024;
 var MAX_FOLDER_ENTRIES = 500;
 async function previewDeliverable(directory, id) {
   const { path, realTarget, worktree } = await resolveAttachment(directory, id, "previewed");
-  const stats = await stat5(realTarget);
+  const stats = await stat6(realTarget);
   if (stats.isDirectory()) return { kind: "folder", ...await listFolder(realTarget) };
   const kind = previewKind(realTarget);
   if (!kind || kind === "html") throw new Error(`${path} isn't an image, video, PDF or text file, so it can't be previewed.`);
@@ -22433,7 +22786,7 @@ async function previewDeliverable(directory, id) {
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
       if (textFormat(realTarget) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
-      const where = { root: worktree, folder: dirname4(resolve5(worktree, path)), path: nodePath };
+      const where = { root: worktree, folder: dirname4(resolve6(worktree, path)), path: nodePath };
       return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
     } finally {
       await file2.close();
@@ -22447,7 +22800,7 @@ async function listFolder(target) {
   const entries = [];
   for (const entry of await readdir2(target, { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
-    const linkedFolder = entry.isSymbolicLink() && (await stat5(join9(target, entry.name)).catch(() => null))?.isDirectory();
+    const linkedFolder = entry.isSymbolicLink() && (await stat6(join9(target, entry.name)).catch(() => null))?.isDirectory();
     entries.push({ name: entry.name, folder: entry.isDirectory() || Boolean(linkedFolder) });
   }
   entries.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
@@ -22491,7 +22844,7 @@ async function handleCanOpenOnHost(_input, _context) {
 // server/skill.ts
 import { lstat as lstat2, readFile as readFile9, readlink } from "node:fs/promises";
 import { homedir as homedir6 } from "node:os";
-import { basename as basename5, dirname as dirname6, join as join11, resolve as resolve6 } from "node:path";
+import { basename as basename5, dirname as dirname6, join as join11, resolve as resolve7 } from "node:path";
 
 // server/skillshare.ts
 import { readFile as readFile8 } from "node:fs/promises";
@@ -22622,7 +22975,7 @@ async function skillState(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats) return "missing";
   if (!stats.isSymbolicLink()) return "foreign";
-  const target = resolve6(dirname6(path), await readlink(path));
+  const target = resolve7(dirname6(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
   if (basename5(target) !== SKILL_NAME || basename5(dirname6(target)) !== "skills") return "foreign";
   return await isCopyOfThisPlugin(dirname6(dirname6(target)), pluginDirectory) ? "outdated" : "foreign";
@@ -23134,6 +23487,23 @@ var setHistoryFolder2 = defineRpc({
   }),
   output: external_exports.object({ savedTo: external_exports.string().nullable() })
 });
+var listRuns = defineRpc({
+  name: "progress.runs",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.custom()
+});
+var getRun = defineRpc({
+  name: "progress.run.get",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    runId: external_exports.number().int().min(1)
+  }),
+  output: external_exports.custom()
+});
 var openDeliverable2 = defineRpc({
   name: "progress.deliverable.open",
   input: external_exports.object({
@@ -23197,13 +23567,6 @@ var questionSettings = defineSettings({
   version: 1,
   schema: external_exports.object({ mode: external_exports.enum(QUESTION_MODES).default(DEFAULT_QUESTION_MODE) })
 });
-var LANGUAGE_PREFERENCES = ["system", "en", "zh-CN"];
-var displaySettings = defineSettings({
-  id: "display",
-  scope: "host",
-  version: 1,
-  schema: external_exports.object({ language: external_exports.enum(LANGUAGE_PREFERENCES).default("system") })
-});
 var notificationsSettings = defineSettings({
   id: "notifications",
   scope: "host",
@@ -23227,6 +23590,8 @@ function contribute(server) {
   server.handle(readSkill, handleReadSkill);
   server.handle(listFolders2, handleListFolders);
   server.handle(setHistoryFolder2, handleSetHistoryFolder);
+  server.handle(listRuns, handleListRuns);
+  server.handle(getRun, handleGetRun);
   server.handle(getToolsStatus, handleToolsStatus);
   server.handle(getWhatsNew, handleGetWhatsNew);
   server.handle(dismissWhatsNew, handleDismissWhatsNew);
@@ -23234,14 +23599,13 @@ function contribute(server) {
   });
   void repairSkill();
   attachProgressTools(server);
-  server.registerSettings(displaySettings);
   const mirror = mirrorQuestionMode(server.registerSettings(questionSettings));
   return mirror.stop;
 }
 
 // src/open-panel.ts
 import { execFile as execFile2 } from "node:child_process";
-var runProgram2 = (command, args) => new Promise((resolve7, reject) => execFile2(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve7(stdout)));
+var runProgram2 = (command, args) => new Promise((resolve8, reject) => execFile2(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve8(stdout)));
 function pluginKey(root) {
   return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.progress";
 }
@@ -23284,7 +23648,7 @@ var messages = {
     },
     "keep-building": {
       label: "Keep building",
-      hint: "Agents build their recommended option while you decide, and change course if you pick another. Big questions still wait."
+      hint: "Agents build their recommended option while you decide, except big questions, which wait."
     }
   },
   noteKinds: {
@@ -23618,7 +23982,34 @@ Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's 
   historySaveFailedWrite: (folder) => `The last save failed: nothing could be written in ${folder}.`,
   historyNotSavedYet: "No run has been saved here yet.",
   retry: "Retry",
-  suggestedFolder: (folder) => `Suggested: ${folder}`
+  suggestedFolder: (folder) => `Suggested: ${folder}`,
+  // Orca (#50): browsing earlier runs.
+  runsHint: "Every run this worktree recorded is still here.",
+  browseRuns: "Browse runs",
+  // Orca (#52): copying a handoff recap for another agent.
+  copyRecap: "Copy recap",
+  recapCopied: "Copied the recap. Paste it to another agent.",
+  recapCopyFailed: "Couldn't copy the recap.",
+  runsTitle: "Runs",
+  runsIntro: "Past runs open read-only, so the dashboard keeps showing the current one.",
+  noRuns: "No runs recorded in this worktree yet.",
+  runsTruncated: (count) => `Only the newest ${count} runs are listed.`,
+  runsFailure: "Couldn't read this worktree's runs.",
+  currentRun: "Current",
+  runStarted: (when) => `Started ${when}`,
+  runFinished: (when) => `finished ${when}`,
+  runOutcome: "Outcome",
+  runUnfinishedLabel: "Unfinished",
+  runTickets: (unfinished, total, label) => `${unfinished} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} unfinished`,
+  readOnly: "Read-only",
+  runReadOnlyNote: "This run is closed: nothing here reopens it or changes the current run.",
+  allRuns: "All runs",
+  runFailure: "Couldn't open that run.",
+  runActivityShown: (shown2, total) => `Showing the newest ${shown2} of ${total} updates.`,
+  runFileMissing: (path) => `No file at ${path} any more: it was moved or deleted.`,
+  runFileOutside: (path) => `${path} now points outside this worktree, so it can't be opened from here.`,
+  runNoAnswer: "Not answered",
+  runHistoryTrimmed: (shown2, total) => `Showing the newest ${shown2} of ${total} ticket updates.`
 };
 
 // client/locales/zh-CN.ts
@@ -23974,7 +24365,34 @@ var messages2 = {
   historySaveFailedWrite: (folder) => `\u4E0A\u6B21\u4FDD\u5B58\u5931\u8D25\uFF1A\u65E0\u6CD5\u5728 ${folder} \u4E2D\u5199\u5165\u3002`,
   historyNotSavedYet: "\u8FD9\u91CC\u8FD8\u6CA1\u6709\u4FDD\u5B58\u8FC7\u4EFB\u4F55\u8FD0\u884C\u3002",
   retry: "\u91CD\u8BD5",
-  suggestedFolder: (folder) => `\u5EFA\u8BAE\uFF1A${folder}`
+  suggestedFolder: (folder) => `\u5EFA\u8BAE\uFF1A${folder}`,
+  // Orca (#50): browsing earlier runs.
+  runsHint: "\u6B64\u5DE5\u4F5C\u533A\u8BB0\u5F55\u8FC7\u7684\u6BCF\u6B21\u8FD0\u884C\u90FD\u4ECD\u4FDD\u5B58\u5728\u8FD9\u91CC\u3002",
+  browseRuns: "\u6D4F\u89C8\u8FD0\u884C",
+  // Orca (#52)：复制用于交接给其他智能体的运行摘要。
+  copyRecap: "\u590D\u5236\u6458\u8981",
+  recapCopied: "\u5DF2\u590D\u5236\u6458\u8981\uFF0C\u8BF7\u7C98\u8D34\u7ED9\u53E6\u4E00\u4E2A\u667A\u80FD\u4F53\u3002",
+  recapCopyFailed: "\u65E0\u6CD5\u590D\u5236\u6458\u8981\u3002",
+  runsTitle: "\u8FD0\u884C\u8BB0\u5F55",
+  runsIntro: "\u5386\u53F2\u8FD0\u884C\u4EE5\u53EA\u8BFB\u65B9\u5F0F\u6253\u5F00\uFF0C\u4EEA\u8868\u76D8\u59CB\u7EC8\u663E\u793A\u5F53\u524D\u8FD0\u884C\u3002",
+  noRuns: "\u6B64\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u8BB0\u5F55\u4EFB\u4F55\u8FD0\u884C\u3002",
+  runsTruncated: (count) => `\u4EC5\u5217\u51FA\u6700\u65B0\u7684 ${count} \u6B21\u8FD0\u884C\u3002`,
+  runsFailure: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u5DE5\u4F5C\u533A\u7684\u8FD0\u884C\u8BB0\u5F55\u3002",
+  currentRun: "\u5F53\u524D",
+  runStarted: (when) => `\u5F00\u59CB\u4E8E ${when}`,
+  runFinished: (when) => `\u5B8C\u6210\u4E8E ${when}`,
+  runOutcome: "\u7ED3\u679C",
+  runUnfinishedLabel: "\u672A\u5B8C\u6210",
+  runTickets: (unfinished, total, label) => `${total} \u4E2A${label}\u4E2D ${unfinished} \u4E2A\u672A\u5B8C\u6210`,
+  readOnly: "\u53EA\u8BFB",
+  runReadOnlyNote: "\u8BE5\u8FD0\u884C\u5DF2\u7ED3\u675F\uFF1A\u6B64\u5904\u7684\u6D4F\u89C8\u4E0D\u4F1A\u91CD\u65B0\u6253\u5F00\u5B83\uFF0C\u4E5F\u4E0D\u4F1A\u6539\u52A8\u5F53\u524D\u8FD0\u884C\u3002",
+  allRuns: "\u6240\u6709\u8FD0\u884C",
+  runFailure: "\u65E0\u6CD5\u6253\u5F00\u8BE5\u8FD0\u884C\u3002",
+  runActivityShown: (shown2, total) => `\u4EC5\u663E\u793A\u6700\u65B0 ${shown2} \u6761\u52A8\u6001\uFF0C\u5171 ${total} \u6761\u3002`,
+  runFileMissing: (path) => `${path} \u5DF2\u4E0D\u5B58\u5728\uFF1A\u6587\u4EF6\u5DF2\u88AB\u79FB\u52A8\u6216\u5220\u9664\u3002`,
+  runFileOutside: (path) => `${path} \u73B0\u5728\u6307\u5411\u6B64\u5DE5\u4F5C\u533A\u4E4B\u5916\uFF0C\u65E0\u6CD5\u4ECE\u8FD9\u91CC\u6253\u5F00\u3002`,
+  runNoAnswer: "\u672A\u56DE\u7B54",
+  runHistoryTrimmed: (shown2, total) => `\u4EC5\u663E\u793A\u6700\u65B0 ${shown2} \u6761\u5DE5\u5355\u8BB0\u5F55\uFF0C\u5171 ${total} \u6761\u3002`
 };
 
 // client/i18n.ts

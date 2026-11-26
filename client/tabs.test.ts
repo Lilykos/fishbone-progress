@@ -57,6 +57,7 @@ function strip(overflow: "wrap" | "fit" | "scroll" | undefined, selected: Id) {
       selected,
       onSelect: (id: Id) => chosen.push(id),
       overflow: mode,
+      idBase: "history",
     });
     // A scrolling row is its scroll view plus the edge fades laid over it.
     const [root, before, after]: Array<Element | null> = outer.props.children?.[0]?.type === "ScrollView" ? outer.props.children : [outer, null, null];
@@ -197,4 +198,66 @@ test("the left chevron never pages past the start of a row that shrank", () => {
   view.root.props.onContentSizeChange(300, 34);
   view.back();
   assert.equal(s.scrolledTo.at(-1), 0);
+});
+
+// W3C APG's tabs pattern (#59): one tab stop, arrow keys move focus and the
+// selection together, and each tab names the panel it controls.
+test("the tablist is one tab stop, and arrow, Home and End move focus with the choice", () => {
+  const s = strip("fit", "write-up");
+  const view = s.render();
+  assert.equal(view.root.props.accessibilityRole, "tablist");
+  const selected = view.tab("write-up");
+  assert.equal(selected.props.tabIndex, 0, "the chosen tab is the only tab stop");
+  assert.equal(selected.props.selected, true);
+  assert.equal(selected.props.tabId, "history-tab-write-up");
+  assert.equal(selected.props.panelId, "history-panel", "the tab names the panel it controls");
+  assert.equal(view.tab("timeline").props.tabIndex, -1, "other tabs are reachable by arrow, not Tab");
+  assert.equal(view.tab("timeline").props.selected, false);
+
+  const focused: string[] = [];
+  ids.forEach((id) => view.tab(id).props.tabRef({ focus: () => focused.push(id) }));
+  const press = (id: Id, key: string) => {
+    let prevented = false;
+    view.tab(id).props.onKeyDown({ key, preventDefault: () => void (prevented = true) });
+    return prevented;
+  };
+
+  assert.equal(press("write-up", "ArrowRight"), true);
+  assert.deepEqual(s.chosen.at(-1), "timeline", "Right chooses the next tab");
+  assert.equal(focused.at(-1), "timeline", "and moves focus to it");
+  press("write-up", "End");
+  assert.equal(s.chosen.at(-1), "deliverables", "End chooses the last tab");
+  press("write-up", "ArrowLeft");
+  assert.equal(s.chosen.at(-1), "deliverables", "Left from the first wraps to the last");
+  press("write-up", "ArrowRight");
+  press("write-up", "Home");
+  assert.equal(s.chosen.at(-1), "write-up", "Home returns to the first tab");
+  assert.equal(focused.at(-1), "write-up");
+  assert.equal(press("write-up", "Enter"), false, "other keys are left to the press handler");
+});
+
+test("a scrolling tab row still moves focus with the arrow keys", () => {
+  const s = strip("scroll", "write-up");
+  const view = s.render();
+  ids.forEach((id) => view.layOut(id));
+  view.root.props.onLayout({ nativeEvent: { layout: { width: 340 } } });
+  const focused: string[] = [];
+  ids.forEach((id) => view.tab(id).props.tabRef({ focus: () => focused.push(id) }));
+  // Left from the first tab wraps to Deliverables, which sits past the edge.
+  view.tab("write-up").props.onKeyDown({ key: "ArrowLeft", preventDefault() {} });
+  assert.deepEqual(s.chosen, ["deliverables"]);
+  assert.deepEqual(focused, ["deliverables"]);
+  assert.equal(s.scrolledTo.at(-1), 238, "the row scrolls its new tab into view");
+});
+
+test("a tab panel is labelled by the chosen tab and carries the matching id", () => {
+  const h = clientHarness(directory, {
+    "react-native": { Platform: { OS: "web" }, View: "View" },
+  });
+  const { TabPanel } = h.load("client/tabs.tsx");
+  const panel: Element = TabPanel({ idBase: "history", selected: "timeline", children: "Body" });
+  assert.equal(panel.props.role, "tabpanel");
+  assert.equal(panel.props.id, "history-panel");
+  assert.equal(panel.props["aria-labelledby"], "history-tab-timeline", "the panel is named by its tab");
+  assert.equal(panel.props.children, "Body");
 });
