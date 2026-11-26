@@ -94,6 +94,6 @@ Progress was designed and written by [Steve Castaneda](https://github.com/stevec
 - [New] **Progress for Orca.** Paseo Progress 1.14.7, ported to Orca: the panel, the `orca-progress` command and the `orca-progress` skill, with each worktree's progress kept under `~/.local/state/orca-progress/`.
 - [New] **Send an answer to the agent.** Beside each option's Copy button, Send types the reply into the agent's terminal when one agent is running in the workspace.
 - [New] **Status bar and notifications.** The focused workspace's questions and stuck work show in Orca's status bar, and a new question anywhere raises a desktop notification.
-- [New] **PDFs in Orca tabs.** A PDF opens in an Orca tab through Progress's PDF viewer.
+- [New] **PDFs in Orca tabs.** Pressing a PDF deliverable opens it in Orca's own viewer, in a tab.
 
 Upstream's own changelog: [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress#changelog).

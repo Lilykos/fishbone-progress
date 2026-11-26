@@ -331,16 +331,20 @@ function PillStrip({
           </Pressable>
         );
       })}
-      <Modal title={String(opened?.button.title ?? "")} open={Boolean(behavior)} onOpenChange={(next) => !next && popover.set(null)}>
+      {/* Paseo draws the content in a popover at most 440px wide, padding included;
+          the content itself is 360px and has no padding. */}
+      <Modal title={String(opened?.button.title ?? "")} open={Boolean(behavior)} onOpenChange={(next) => !next && popover.set(null)} maxWidth={392}>
         {opened && behavior ? (
-          <behavior.Content
-            {...surface}
-            workspaceId={workspaceId}
-            agentId={opened.agentId}
-            close={() => popover.set(null)}
-            openPanel={() => popover.set(null)}
-            openScreen={() => {}}
-          />
+          <View style={{ padding: 16, flexShrink: 1, minHeight: 0 }}>
+            <behavior.Content
+              {...surface}
+              workspaceId={workspaceId}
+              agentId={opened.agentId}
+              close={() => popover.set(null)}
+              openPanel={() => popover.set(null)}
+              openScreen={() => {}}
+            />
+          </View>
         ) : null}
       </Modal>
     </View>

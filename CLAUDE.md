@@ -17,7 +17,7 @@ Work one issue at a time, on a branch, and close it from the commit or PR (`Fixe
 | `client/`, `server/`, `shared/`, `index.client.tsx`, `index.server.ts` | Upstream's code. Change as little as possible, and list every change in UPSTREAM.md |
 | `adapter/` | Local package named `@getpaseo/plugin`: Orca stand-ins for the Paseo SDK members upstream imports (`plugin.ts`, `server.ts`, `client.tsx`, `client-core.ts`, `ui.tsx`, `host.tsx`) |
 | `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Open Progress (`open-panel.ts`) |
-| `panel/`, `editor/` | The HTML panel and the PDF editor; `app.js` in each is a committed bundle |
+| `panel/` | The HTML panel; `app.js` is a committed bundle |
 | `dist/` | Committed worker and CLI bundles (Orca installs from Git with no build step) |
 | `skills/orca-progress/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
 | `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture |
@@ -28,7 +28,7 @@ Work one issue at a time, on a branch, and close it from the commit or PR (`Fixe
 npm install
 npm test            # builds first; all tests must pass (303 at 1.0.0)
 npm run typecheck   # must be 0 errors
-npm run build       # regenerates dist/, panel/app.js, editor/app.js: commit them with the source
+npm run build       # regenerates dist/ and panel/app.js: commit them with the source
 ```
 
 In Orca (dev copy, key `local.progress`):

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { act } from "react";
 import { runCli } from "../server/cli.ts";
@@ -19,7 +20,7 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
   t.after(() => (process.env.HOME = previous));
   const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
-  await mkdir(join(root, ".git"));
+  execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
   await cli("start", "Port Paseo Progress to Orca");
   await cli("ticket", "add", "Ticket 01: Vendor upstream", "--estimate", "30");
@@ -66,4 +67,26 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   assert.match(shown, /1 of 2 tickets done, 1 question waiting for you/, "the headline");
   assert.match(shown, /Q1Should the repo be public\?Waiting for you/, "the open question");
   assert.match(shown, /1 question/, "the attention pill in the strip");
+
+  // Save to repo: the folder picker lists the repo's folders, and Use <folder>
+  // starts saving the run history there.
+  await mkdir(join(root, "docs"));
+  const press = async (label: RegExp) => {
+    let button: HTMLElement | undefined;
+    for (let wait = 0; wait < 40 && !button; wait++) {
+      button = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((element) => label.test(element.textContent ?? ""));
+      if (!button) await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    }
+    assert.ok(button, `a button ${label} shows`);
+    await act(async () => void button.click());
+  };
+  await press(/^Save to repo…$/);
+  await press(/^docs$/);
+  await press(/^Use docs$/);
+  let savedTo: unknown = null;
+  for (let wait = 0; wait < 40 && !savedTo; wait++) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    savedTo = ((await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as { savedTo?: string }).savedTo;
+  }
+  assert.equal(savedTo, "docs", "the run history is saved to docs");
 });

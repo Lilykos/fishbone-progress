@@ -3,6 +3,9 @@
 import { build } from "esbuild";
 
 const common = { bundle: true, logLevel: "warning", legalComments: "inline" };
+// React Native code reads Node's `global` (Animated's global.cancelAnimationFrame),
+// which Orca's browser frames don't have.
+const browserDefine = { "process.env.NODE_ENV": '"production"', __DEV__: "false", global: "globalThis" };
 
 await build({ ...common, entryPoints: ["src/worker.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/worker.mjs" });
 // Upstream's own command build (its build:cli script), at the path its launcher runs.
@@ -21,21 +24,7 @@ await build({
   jsx: "automatic",
   jsxImportSource: "react",
   alias: { "react-native": "react-native-web" },
-  define: { "process.env.NODE_ENV": '"production"', __DEV__: "false" },
+  define: browserDefine,
   outfile: "panel/app.js",
 });
 
-// The PDF editor tab, built the same way beside editor/pdf.html.
-await build({
-  ...common,
-  entryPoints: ["editor/main.tsx"],
-  platform: "browser",
-  format: "esm",
-  target: "es2022",
-  minify: true,
-  jsx: "automatic",
-  jsxImportSource: "react",
-  alias: { "react-native": "react-native-web" },
-  define: { "process.env.NODE_ENV": '"production"', __DEV__: "false" },
-  outfile: "editor/app.js",
-});
