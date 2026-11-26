@@ -42,13 +42,11 @@ function linkTargets(platform: string, deliverables = [deliverable("D1", "docs/M
   return links;
 }
 
-test("a PDF deliverable's tab button opens its full path, on iPhone, iPad and desktop", () => {
-  assert.deepEqual(linkTargets("ios"), ["/repo/docs/My%20spec%20%28v2%29.pdf"]);
-  assert.deepEqual(linkTargets("web"), ["/repo/docs/My%20spec%20%28v2%29.pdf"]);
-});
-
-test("Android draws no tab button", () => {
-  assert.deepEqual(linkTargets("android"), []);
+// Orca: a PDF's row links to it, so pressing it opens Orca's own viewer in a tab.
+test("a PDF deliverable's row links to its full path, with no separate tab button", () => {
+  for (const platform of ["web", "ios", "android"]) {
+    assert.deepEqual(linkTargets(platform), ["/repo/docs/My%20spec%20%28v2%29.pdf"], platform);
+  }
 });
 
 test("an HTML deliverable's row links to its full path, so pressing it opens Paseo's preview in a tab on desktop and phones", () => {

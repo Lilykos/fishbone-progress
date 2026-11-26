@@ -58,18 +58,6 @@
         "ui": "html"
       }
     ],
-    "customEditors": [
-      {
-        "id": "pdf",
-        "title": "PDF",
-        "entry": "editor/pdf.html",
-        "extensions": [
-          ".pdf"
-        ],
-        "contentKind": "bytes",
-        "priority": "default"
-      }
-    ],
     "commands": [
       {
         "id": "progress.open",

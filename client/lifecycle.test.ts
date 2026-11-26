@@ -26,11 +26,7 @@ test("registers the Progress panel and a Command Center item that opens it as a 
     "the plugin has a Settings page in Paseo's Settings",
   );
   assert.equal(h.screens.length, 0, "an HTML deliverable opens in Paseo's own preview, not a screen of Progress's");
-  assert.deepEqual(
-    plain(h.filePanels.map(({ id, files }) => ({ id, files }))),
-    [{ id: "pdf", files: { extensions: ["pdf"] } }],
-    "Progress shows PDFs opened in a tab",
-  );
+  assert.deepEqual(h.filePanels.length, 0, "Orca shows PDFs in its own viewer");
   assert.equal(h.requests.length, 0, "nothing is read until a panel is shown");
   stop();
   assert.ok(

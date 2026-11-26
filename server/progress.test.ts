@@ -1949,7 +1949,8 @@ test("a video previews as its type and size, then arrives in pieces", async (t) 
   await assert.rejects(readDeliverablePiece(w.directory, "D9", 0), /No local deliverable D9/);
 });
 
-test("a PDF previews as its size, then arrives in pieces, in a browser only", async (t) => {
+// Orca: a PDF never previews in the panel; its row opens it in Orca's own viewer.
+test("a PDF opens in an Orca tab, never the panel's preview, and the server still reads it in pieces", async (t) => {
   const w = await screenshotRun(t);
   await mkdir(join(w.directory, "docs"), { recursive: true });
   const pdf = Buffer.alloc(PIECE_BYTES + 10, 7);
@@ -1966,12 +1967,10 @@ test("a PDF previews as its size, then arrives in pieces, in a browser only", as
   const spec = findAttachment(dashboard, "D1")!;
   assert.equal(attachmentIcon(spec), "BookOpenText");
   assert.notEqual(attachmentIcon(spec), attachmentIcon({ ref: "D9", title: "Clip", path: "clip.mp4" }), "a PDF doesn't look like a video");
-  assert.equal(canPreview(spec, { browser: true }), true);
-  assert.equal(canPreview(spec, { browser: false }), false, "the phone apps can't show a PDF in a dialog");
-  assert.equal(opensInTab(spec, { platform: "ios" }), true, "iPhone and iPad show it only in a tab");
-  assert.equal(opensInTab(spec, { platform: "web" }), true, "desktop gets a bigger view than the dialog");
-  assert.equal(opensInTab(spec, { platform: "android" }), false, "Android's viewer can't show a PDF");
-  assert.equal(opensInTab(findAttachment(dashboard, "D3")!, { platform: "ios" }), false, "only PDFs get the button");
+  assert.equal(canPreview(spec, { browser: true }), false, "Orca's frames can't draw a PDF in a dialog");
+  assert.equal(isPage(spec), true, "its row opens it in a tab");
+  assert.equal(opensInTab(spec, { platform: "web" }), false, "so it needs no separate tab button");
+  assert.equal(isPage(findAttachment(dashboard, "D3")!), false, "only PDFs and pages open in a tab");
   assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "pdf", bytes: pdf.length });
   const first = await readDeliverablePiece(w.directory, "D1", 0);
   const second = await readDeliverablePiece(w.directory, "D1", PIECE_BYTES);

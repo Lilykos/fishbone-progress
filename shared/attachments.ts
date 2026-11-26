@@ -171,8 +171,9 @@ export function canPreview(attachment: Attachment, where: { browser: boolean }):
   if (!attachment.path) return false;
   if (isFolder(attachment)) return true;
   const kind = previewKind(attachment.path);
-  if (kind === "html") return false;
-  if (kind === "video" || kind === "pdf" || (kind === "image" && extension(attachment.path) === ".svg")) return where.browser;
+  // Orca: a PDF opens in an Orca tab like a page (its frames block the blob: frame a PDF needs).
+  if (kind === "html" || kind === "pdf") return false;
+  if (kind === "video" || (kind === "image" && extension(attachment.path) === ".svg")) return where.browser;
   return kind !== null;
 }
 
@@ -205,12 +206,15 @@ export function attachmentIcon(attachment: Attachment): string {
 // An HTML page opens in the panel's sandboxed preview (Paseo: a tab), which runs the
 // page's scripts and blocks everything it would load from the web.
 export function isPage(attachment: Attachment): boolean {
-  return !isFolder(attachment) && previewKind(attachment.path ?? "") === "html";
+  // Orca: a PDF too, so its row opens it in Orca's own viewer.
+  const kind = previewKind(attachment.path ?? "");
+  return !isFolder(attachment) && (kind === "html" || kind === "pdf");
 }
 
-// Android's viewer has no PDF support.
-export function showsPdfs(platform: string): boolean {
-  return platform !== "android";
+// Android's viewer has no PDF support. Orca: nor do Orca's plugin frames, so no
+// PDF panel or tab button; a PDF's row opens it in Orca's own viewer (isPage).
+export function showsPdfs(_platform: string): boolean {
+  return false;
 }
 
 export function opensInTab(attachment: Attachment, where: { platform: string }): boolean {

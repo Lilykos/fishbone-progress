@@ -28,17 +28,3 @@ await build({
   outfile: "panel/app.js",
 });
 
-// The PDF editor tab, built the same way beside editor/pdf.html.
-await build({
-  ...common,
-  entryPoints: ["editor/main.tsx"],
-  platform: "browser",
-  format: "esm",
-  target: "es2022",
-  minify: true,
-  jsx: "automatic",
-  jsxImportSource: "react",
-  alias: { "react-native": "react-native-web" },
-  define: browserDefine,
-  outfile: "editor/app.js",
-});
