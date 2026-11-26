@@ -23247,6 +23247,18 @@ var messages = {
   minutes: (minutes2) => `${minutes2}m`,
   hours: (hours) => `${hours}h`,
   hoursMinutes: (hours, minutes2) => `${hours}h ${minutes2}m`,
+  searchItems: (label) => `Search ${label.toLowerCase()}s by title or ID`,
+  allItems: "All",
+  clear: "Clear",
+  clearFilters: "Clear search and filters",
+  noFilteredItems: (query, filter, label) => {
+    const items = `${label.toLowerCase()}s`;
+    if (query && filter) return `No ${items} match \u201C${query}\u201D in ${filter}.`;
+    if (query) return `No ${items} match \u201C${query}\u201D.`;
+    if (filter) return `No ${items} ${filter.toLowerCase()} right now.`;
+    return `No ${items}.`;
+  },
+  filterItems: (label) => `Filter ${label.toLowerCase()}s`,
   // Orca (#58): what the last save into the repo's chosen folder actually did.
   historySaveOk: (when) => `Last saved ${when}.`,
   historySaveFailed: (folder) => `The last save failed, so ${folder} may not have this run.`,
@@ -23510,6 +23522,17 @@ var messages2 = {
   minutes: (minutes2) => `${minutes2} \u5206\u949F`,
   hours: (hours) => `${hours} \u5C0F\u65F6`,
   hoursMinutes: (hours, minutes2) => `${hours} \u5C0F\u65F6 ${minutes2} \u5206\u949F`,
+  searchItems: (label) => `\u6309\u6807\u9898\u6216\u7F16\u53F7\u641C\u7D22${label}`,
+  allItems: "\u5168\u90E8",
+  clear: "\u6E05\u9664",
+  clearFilters: "\u6E05\u9664\u641C\u7D22\u548C\u7B5B\u9009",
+  noFilteredItems: (query, filter, label) => {
+    if (query && filter) return `\u6CA1\u6709\u4E0E\u201C${query}\u201D\u5339\u914D\u4E14${filter}\u7684${label}\u3002`;
+    if (query) return `\u6CA1\u6709\u4E0E\u201C${query}\u201D\u5339\u914D\u7684${label}\u3002`;
+    if (filter) return `\u5F53\u524D\u6CA1\u6709${filter}\u7684${label}\u3002`;
+    return `\u6CA1\u6709${label}\u3002`;
+  },
+  filterItems: (label) => `\u7B5B\u9009${label}`,
   // Orca (#58): what the last save into the repo's chosen folder actually did.
   historySaveOk: (when) => `\u4E0A\u6B21\u4FDD\u5B58\u4E8E ${when}\u3002`,
   historySaveFailed: (folder) => `\u4E0A\u6B21\u4FDD\u5B58\u5931\u8D25\uFF0C${folder} \u4E2D\u53EF\u80FD\u6CA1\u6709\u8FD9\u6B21\u8FD0\u884C\u3002`,
