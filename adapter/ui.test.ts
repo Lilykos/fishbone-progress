@@ -449,8 +449,15 @@ test("a toast raised with a dialog open announces from outside the hidden backgr
   }
 });
 
-// The four raw loading spinners are gated too, not only the agent's mark.
-test("the host loading view is a static mark when motion is reduced", async () => {
+// The four raw loading spinners are gated too, and each keeps the same named
+// progressbar whether it spins or holds still (#59 fix round 2).
+test("the host loading view is a named progressbar with and without reduced motion", async () => {
+  const spinning = await render(h(Loading));
+  const spinningBar = spinning.container.querySelector('[role="progressbar"]');
+  assert.ok(spinningBar, "the spinning indicator is a progressbar");
+  assert.equal(spinningBar.getAttribute("aria-label"), "Loading");
+  await spinning.unmount();
+
   const original = window.matchMedia;
   (window as unknown as { matchMedia: typeof window.matchMedia }).matchMedia = (query: string) => ({
     matches: /prefers-reduced-motion/.test(query),
@@ -465,7 +472,10 @@ test("the host loading view is a static mark when motion is reduced", async () =
   let view: Awaited<ReturnType<typeof render>> | undefined;
   try {
     view = await render(h(Loading));
-    assert.equal(view.container.querySelector('[role="progressbar"]'), null, "no spinning indicator");
+    const still = view.container.querySelector('[role="progressbar"]');
+    assert.ok(still, "the still dot is still a progressbar");
+    assert.equal(still.getAttribute("aria-label"), "Loading");
+    assert.equal(still.querySelector("svg"), null, "but it does not spin");
   } finally {
     (window as unknown as { matchMedia: typeof window.matchMedia }).matchMedia = original;
     await view?.unmount();

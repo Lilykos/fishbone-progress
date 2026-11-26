@@ -219,13 +219,12 @@ export function ProgressShimmer() {
 // preview loading states.
 export function LoadingMark({ color, label, style, dot = 10 }: { color: string; label?: string; style?: StyleProp<ViewStyle>; dot?: number }) {
   const reduced = useReducedMotion();
+  // The progressbar role and its name stay on the element the browser exposes:
+  // the indicator itself, or the still dot that stands in for it.
+  if (!reduced) return <ActivityIndicator accessibilityLabel={label} color={color} style={style} />;
   return (
-    <View accessibilityLabel={label} style={[{ alignItems: "center", justifyContent: "center" }, style]}>
-      {reduced ? (
-        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 }} />
-      ) : (
-        <ActivityIndicator color={color} />
-      )}
+    <View accessibilityRole="progressbar" accessibilityLabel={label} style={[{ width: dot, height: dot, alignItems: "center", justifyContent: "center" }, style]}>
+      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 }} />
     </View>
   );
 }

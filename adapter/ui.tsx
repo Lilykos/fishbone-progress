@@ -564,9 +564,9 @@ export function Loading() {
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
       {reduced ? (
-        <View accessibilityLabel="Loading" style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.foregroundMuted, opacity: 0.6 }} />
+        <View accessibilityRole="progressbar" accessibilityLabel="Loading" style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.foregroundMuted, opacity: 0.6 }} />
       ) : (
-        <ActivityIndicator color={colors.foregroundMuted} />
+        <ActivityIndicator accessibilityLabel="Loading" color={colors.foregroundMuted} />
       )}
     </View>
   );

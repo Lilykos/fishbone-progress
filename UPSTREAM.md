@@ -85,6 +85,8 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `client/motion.tsx`, `client/panel.tsx`, `client/history.tsx`, `client/preview.tsx` (fix round 1) | New `LoadingMark` draws the normal `ActivityIndicator`, or a still dot under reduced motion, and replaces the panel, history and preview loading spinners | "Nothing animates with reduce" is now literally true for the panel's loaders (#59 fix round 1) |
 | `client/tabs.tsx` (fix round 1) | `TabEntry` gains an optional `accessibilityLabel`, passed through to the tab, so #82's word-less narrow filter tabs can keep a full name | Prepares the filter tabs for #82 (#59 fix round 1) |
 
+| `client/motion.tsx`, `adapter/ui.tsx` (fix round 2) | `LoadingMark` keeps the accessible name on the element the browser exposes: the `ActivityIndicator` itself, or a `role="progressbar"` still dot with the same name under reduced motion. The host `Loading` view names both its spinning and still forms, and `client/preview.test.ts` expands the mark and asserts its progressbar type and name | Restores the loading states' named progressbar semantics (#59 fix round 2) |
+
 ## Upstream files left out
 
 | File | Why |
