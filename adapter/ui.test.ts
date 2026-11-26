@@ -47,6 +47,117 @@ test("a modal shows its title while open, and closes on Escape and on its backdr
   await view.unmount();
 });
 
+test("a modal moves focus inside, marks the background inert, and restores its opener", async () => {
+  const background = document.createElement("main");
+  background.setAttribute("inert", "");
+  background.setAttribute("aria-hidden", "false");
+  document.body.append(background);
+  const opener = document.createElement("button");
+  opener.textContent = "Open";
+  background.append(opener);
+  opener.focus();
+
+  const view = await render(h(Modal, {
+    title: "Focus dialog", open: true, onOpenChange: () => {},
+    children: h(Modal.Content, { children: h("button", null, "First control") }),
+  }));
+  try {
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    assert.ok(dialog.contains(document.activeElement));
+    assert.equal((document.activeElement as HTMLElement).getAttribute("aria-label"), "Close");
+    assert.notEqual(document.activeElement, opener);
+    assert.equal(dialog.getAttribute("aria-modal"), "true");
+    assert.equal(background.hasAttribute("inert"), true);
+    assert.equal(background.getAttribute("aria-hidden"), "true");
+
+    await view.rerender(h(Modal, { title: "Focus dialog", open: false, onOpenChange: () => {}, children: "Body" }));
+    assert.equal(document.activeElement, opener);
+    assert.equal(background.hasAttribute("inert"), true);
+    assert.equal(background.getAttribute("aria-hidden"), "false");
+  } finally {
+    await view.unmount();
+    background.remove();
+  }
+});
+
+test("Tab wraps in both directions within the active modal", async () => {
+  const view = await render(h(Modal, {
+    title: "Keyboard dialog", open: true, onOpenChange: () => {},
+    children: h(Modal.Content, { children: h("div", null, h("button", null, "First"), h("button", null, "Last")) }),
+  }));
+  const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+  const candidates = [...dialog.querySelectorAll<HTMLElement>('button, [role="button"], [tabindex]:not([tabindex="-1"])')];
+  const first = candidates[0];
+  const last = candidates.at(-1)!;
+  const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  act(() => {
+    last.focus();
+    document.dispatchEvent(tab);
+  });
+  assert.equal(document.activeElement, first);
+  assert.equal(tab.defaultPrevented, true);
+
+  const reverseTab = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+  act(() => {
+    first.focus();
+    document.dispatchEvent(reverseTab);
+  });
+  assert.equal(document.activeElement, last);
+  assert.equal(reverseTab.defaultPrevented, true);
+  await view.unmount();
+});
+
+test("only the top modal consumes Escape, restores focus, and survives callback rerenders", async () => {
+  const changes: string[] = [];
+  const onOuter = () => { changes.push("outer"); };
+  const onInner = () => { changes.push("inner"); };
+  const dialogs = (innerOpen: boolean, outerChanged = onOuter, innerChanged = onInner) => h("div", null,
+    h(Modal, { title: "Outer", open: true, onOpenChange: outerChanged, children: h(Modal.Content, { children: h("button", null, "Outer action") }) }),
+    h(Modal, { title: "Inner", open: innerOpen, onOpenChange: innerChanged, children: h(Modal.Content, { children: h("button", null, "Inner action") }) }),
+  );
+  const view = await render(dialogs(false));
+  const outerAction = [...document.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === "Outer action") as HTMLElement;
+  act(() => outerAction.focus());
+  await view.rerender(dialogs(true));
+  const innerAction = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((button) => button.textContent === "Inner action");
+  const innerDialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((dialog) => dialog.getAttribute("aria-label") === "Inner")!;
+  const outerDialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((dialog) => dialog.getAttribute("aria-label") === "Outer")!;
+  const innerClose = innerDialog.querySelector<HTMLElement>('[aria-label="Close"]')!;
+  const innerTab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  act(() => {
+    innerAction?.focus();
+    innerAction?.dispatchEvent(innerTab);
+  });
+  assert.equal(document.activeElement, innerClose);
+  assert.equal(innerTab.defaultPrevented, true);
+  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  let bubbled = false;
+  document.body.addEventListener("keydown", () => { bubbled = true; }, { once: true });
+  innerAction?.dispatchEvent(event);
+  assert.deepEqual(changes, ["inner"]);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(bubbled, false);
+
+  await view.rerender(dialogs(false, () => { changes.push("outer-rerender"); }, () => { changes.push("inner-rerender"); }));
+  assert.equal(document.activeElement, outerAction);
+  assert.equal(outerDialog.parentElement?.hasAttribute("inert"), false);
+  assert.equal(outerDialog.parentElement?.getAttribute("aria-hidden"), null);
+  await view.rerender(dialogs(false, () => { changes.push("outer-new"); }, () => {}));
+  assert.equal(document.activeElement, outerAction);
+  await view.unmount();
+});
+
+test("closing a modal tolerates an opener removed from the document", async () => {
+  const opener = document.createElement("button");
+  document.body.append(opener);
+  opener.focus();
+  const view = await render(h(Modal, { title: "Removed opener", open: true, onOpenChange: () => {}, children: "Body" }));
+  opener.remove();
+  await view.rerender(h(Modal, { title: "Removed opener", open: false, onOpenChange: () => {}, children: "Body" }));
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  await view.unmount();
+});
+
 test("Markdown renders formatting and drops scripts and event handlers", async () => {
   const view = await render(h(Markdown, null, "**bold** <script>window.hacked = 1</script> <img src=\"x.png\" onerror=\"window.hacked = 1\"> [web](https://example.com)"));
   assert.ok(view.container.querySelector("strong"));
