@@ -9,12 +9,14 @@ import {
   createFocusStore,
   createSettingsStore,
   orcaFrame,
+  type AgentOwnerLookup,
   type AgentSnapshot,
   type SettingsState,
   type WorkspaceSnapshot,
 } from "./client-core.ts";
 
 export type { SettingsState } from "./client-core.ts";
+export type { AgentOwnerLookup } from "./client-core.ts";
 export { orcaFrame } from "./client-core.ts";
 
 
@@ -187,37 +189,67 @@ export function useWorkspace<T>(workspaceId: string, select: (workspace: Workspa
   return query.data ? select(query.data) : null;
 }
 
-export function useAgent<T>(agentId: string, select: (agent: AgentSnapshot) => T): T | null {
-  const { snapshot } = useAgentQuery(agentId);
+export function useAgent<T>(owner: string | AgentOwnerLookup, select: (agent: AgentSnapshot) => T): T | null {
+  const { snapshot } = useAgentQuery(owner);
   return snapshot ? select(snapshot) : null;
 }
 
 // A ticket's agent, and whether Orca has answered yet. `snapshot` is null while
 // `pending`, so a first poll is never mistaken for "no session" (#48).
-export type AgentQuery = { pending: boolean; snapshot: AgentSnapshot | null };
+// `ambiguous` is the worker saying the claim's workspace has several agents of its
+// kind: no row, but not a gone session either (#96 N1).
+export type AgentQuery = { pending: boolean; snapshot: AgentSnapshot | null; ambiguous: boolean };
 
-function agentQuery(agentId: string) {
+function lookupOf(owner: string | AgentOwnerLookup): AgentOwnerLookup {
+  return typeof owner === "string" ? { agentId: owner } : owner;
+}
+
+// The lookup exactly as the worker takes it (#96): a claim's workspace, kind and
+// native session id only when they exist, so a pre-#96 claim asks as it did.
+function agentInput(owner: AgentOwnerLookup) {
   return {
-    queryKey: ["adapter", "agent", agentId],
-    queryFn: async () => (await request("adapter.agent", { agentId })) as AgentSnapshot | null,
-    refetchInterval: SNAPSHOT_POLL_MS * 2,
-    // A ticket without a recorded agent has nothing to ask about.
-    enabled: Boolean(agentId),
+    agentId: owner.agentId,
+    ...(owner.workspaceId ? { workspaceId: owner.workspaceId } : {}),
+    ...(owner.agentKind ? { agentKind: owner.agentKind } : {}),
+    ...(owner.nativeAgentId ? { nativeAgentId: owner.nativeAgentId } : {}),
   };
 }
 
-function answered(agentId: string, query: { isPending: boolean; data: AgentSnapshot | null | undefined }): AgentQuery {
-  return { pending: Boolean(agentId) && query.isPending, snapshot: query.data ?? null };
+function agentQuery(owner: string | AgentOwnerLookup) {
+  const lookup = lookupOf(owner);
+  return {
+    // One cache entry per distinct owner record: two tickets belonging to the
+    // same session share a poll, and a re-claimed ticket asks again.
+    queryKey: ["adapter", "agent", lookup.agentId, lookup.workspaceId ?? "", lookup.agentKind ?? "", lookup.nativeAgentId ?? ""],
+    queryFn: async () => (await request("adapter.agent", agentInput(lookup))) as AgentSnapshot | { ambiguous: true } | null,
+    refetchInterval: SNAPSHOT_POLL_MS * 2,
+    // A ticket without a recorded agent has nothing to ask about.
+    enabled: Boolean(lookup.agentId),
+  };
 }
 
-export function useAgentQuery(agentId: string): AgentQuery {
-  return answered(agentId, useQuery(agentQuery(agentId)));
+// `{ ambiguous: true }` is the worker's uncertainty marker (#96 N1); everything
+// else is a snapshot or nothing.
+function answered(agentId: string, query: { isPending: boolean; data: unknown }): AgentQuery {
+  const reply = query.data ?? null;
+  const ambiguous = Boolean(reply) && typeof reply === "object" && (reply as { ambiguous?: unknown }).ambiguous === true;
+  return {
+    pending: Boolean(agentId) && query.isPending,
+    // An uncertain answer is no snapshot at all, so no mark, workspace or agent
+    // line is drawn from it.
+    snapshot: !ambiguous && reply ? (reply as AgentSnapshot) : null,
+    ambiguous: Boolean(agentId) && ambiguous,
+  };
+}
+
+export function useAgentQuery(owner: string | AgentOwnerLookup): AgentQuery {
+  return answered(lookupOf(owner).agentId, useQuery(agentQuery(owner)));
 }
 
 // The run's working tickets can change between polls, which `useQueries` allows.
-export function useAgentQueries(agentIds: string[]): AgentQuery[] {
-  const queries = useQueries({ queries: agentIds.map(agentQuery) });
-  return queries.map((query, index) => answered(agentIds[index], query));
+export function useAgentQueries(owners: Array<string | AgentOwnerLookup>): AgentQuery[] {
+  const queries = useQueries({ queries: owners.map(agentQuery) });
+  return queries.map((query, index) => answered(lookupOf(owners[index]).agentId, query));
 }
 
 export async function openExternalUrl(url: string): Promise<void> {

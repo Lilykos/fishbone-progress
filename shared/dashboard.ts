@@ -1,4 +1,4 @@
-import { EVENT_VERSION, eventSchema, type DELIVERABLE_KINDS, type FileLink, type ProgressEvent, type QuestionOption, type TicketStatus } from "./events.ts";
+import { EVENT_VERSION, eventSchema, type DELIVERABLE_KINDS, type FileLink, type ProgressEvent, type QuestionOption, type ReviewState, type TicketStatus } from "./events.ts";
 import { QUESTION_MODE_RULES, type QuestionState } from "./question-modes.ts";
 
 // One recorded change to a ticket, oldest first. `stage: ""` clears the stage.
@@ -16,6 +16,12 @@ export interface TicketOwner {
   // worktree path, for a session outside Orca.
   workspaceId?: string;
   path?: string;
+  // What the claim recorded so the panel can find the live agent at all (#96):
+  // Orca's agent kind, and the agent's own resumable session id when its
+  // environment publishes one. Orca's plugin API reports agents by that id,
+  // never by `agentId`, so a claim with neither is unknown to the panel.
+  agentKind?: string;
+  nativeAgentId?: string;
   // True when the session claimed the ticket rather than having set it working.
   claimed: boolean;
 }
@@ -101,6 +107,19 @@ export interface Question {
   };
 }
 
+// The owner's verdict on what the agent produced (#53). Ready to review is the
+// absence of one: a deliverable the owner has not looked at yet.
+export interface DeliverableReview {
+  state: ReviewState;
+  // What should change, from a changes request. Optional only for a tolerant
+  // reader: the panel writes one with Changes requested alone (#53, F5).
+  comment?: string;
+  at: string;
+  // The agent session that recorded it, when one did; the panel's own review
+  // (the owner's) carries none, so it is never attributed to an agent.
+  by?: string;
+}
+
 export interface Deliverable {
   id: string;
   title: string;
@@ -111,6 +130,8 @@ export interface Deliverable {
   ticketLabel?: string;
   kind?: (typeof DELIVERABLE_KINDS)[number];
   addedAt: string;
+  // Missing until the owner reviews it: Ready to review, the default.
+  review?: DeliverableReview;
 }
 
 export interface Activity {
@@ -304,7 +325,7 @@ export function reduceProgress(
   const manualStuck = new Map<string, { id: string; reason: string; ticket?: string; since: string }>();
   // Who is working each ticket (#74): an explicit claim, and the last session
   // that set it working, which is the fallback for agents that never claim.
-  const claims = new Map<string, { agentId: string; workspaceId?: string; path?: string }>();
+  const claims = new Map<string, Omit<TicketOwner, "claimed">>();
   const workingBy = new Map<string, string>();
   let updatedAt: string | null = null;
 
@@ -384,7 +405,15 @@ export function reduceProgress(
           issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
           break;
         }
-        claims.set(ticket.id, { agentId: event.by, workspaceId: event.workspaceId, path: event.path });
+        claims.set(ticket.id, {
+          agentId: event.by,
+          workspaceId: event.workspaceId,
+          path: event.path,
+          // Only a claim that recorded them carries these, so an older log's
+          // owner keeps exactly the shape it had (#96).
+          ...(event.agentKind ? { agentKind: event.agentKind } : {}),
+          ...(event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}),
+        });
         ticket.lastUpdateAt = event.ts;
         break;
       }
@@ -468,6 +497,17 @@ export function reduceProgress(
           addedAt: event.ts,
         });
         break;
+      case "deliverable.review": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        // The latest review of a deliverable is the one that counts; the earlier
+        // lines stay in the file as the record of how it went.
+        deliverable.review = { state: event.state, ...(event.comment ? { comment: event.comment } : {}), at: event.ts, ...(event.by ? { by: event.by } : {}) };
+        break;
+      }
       case "deliverable.remove":
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;

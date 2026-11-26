@@ -91,9 +91,12 @@ function harness() {
   let cursor = 0;
   // The panel reads `useAgentQuery` at call time, so swapping its value swaps the
   // answer a render sees, as Orca's poll would. `pending` is the first poll.
-  let answer: { pending: boolean; snapshot: AgentSnapshot | null } = { pending: false, snapshot: null };
+  let answer: { pending: boolean; snapshot: AgentSnapshot | null; ambiguous?: boolean } = { pending: false, snapshot: null, ambiguous: false };
+  // What the panel asked the worker about, so a row that forgets where its owner
+  // claimed to work is visible (#96).
+  const asked: unknown[] = [];
   const pluginClient: Record<string, unknown> = {
-    useAgentQuery: () => answer,
+    useAgentQuery: (owner: unknown) => (asked.push(owner), answer),
     useAgentQueries: () => [],
     useAgent: () => null,
     // The claim's workspace, as Orca names it now (#74).
@@ -140,11 +143,17 @@ function harness() {
   return {
     h,
     core: h.load("adapter/client-core.ts"),
+    asked,
     setAgent(next: AgentSnapshot | null) {
-      answer = { pending: false, snapshot: next };
+      answer = { pending: false, snapshot: next, ambiguous: false };
     },
     setPending() {
-      answer = { pending: true, snapshot: null };
+      answer = { pending: true, snapshot: null, ambiguous: false };
+    },
+    // The worker's answer for a claim whose workspace has several agents of its
+    // kind (#96): not a row, and not "nothing there" either.
+    setAmbiguous() {
+      answer = { pending: false, snapshot: null, ambiguous: true };
     },
     remount() {
       slots = [];
@@ -220,6 +229,28 @@ test("a ticket's first poll is not a claim that its agent is gone", () => {
   assert.ok(render(h, ticket({ owner: { agentId: "agent-a", claimed: false } })).labels.some((label) => /Pi is working on /.test(String(label))));
 });
 
+// #89 and #96: the owner's session runs in another worktree, so Orca finds it
+// there and says which. The row draws its live mark and thinking dots and names
+// that worktree, not the one the panel or the claim names. A Pi claim carries
+// the workspace and kind because agents.list never publishes Orca's session id.
+test("a Pi owner in another worktree gets its mark, dots and workspace name (#96)", () => {
+  const h = harness();
+  h.setAgent({
+    title: "Pi",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  });
+  const row = render(h, ticket({ owner: { agentId: "51c9abe0-orca", workspaceId: "w-ticket", agentKind: "pi", claimed: true } }));
+  assert.deepEqual(h.asked.at(-1), { agentId: "51c9abe0-orca", workspaceId: "w-ticket", agentKind: "pi", claimed: true }, "the row asks about its owner with where it claimed to work");
+  assert.equal(row.dots, 1, "the thinking dots for a live working owner");
+  assert.deepEqual(row.marks, ["Pi"], "the owner's own brand mark");
+  assert.match(row.text, /ticket-tabs/, "line 3 names the worktree Orca found it in");
+  assert.doesNotMatch(row.text, /ticket-search-filters/, "not the workspace the panel or its claim names");
+});
+
 test("an owner Orca cannot place holds the run neutral, and only answered owners decide", () => {
   const h = harness();
   const { ownerRunState } = h.h.load("client/agent-mark.tsx");
@@ -260,6 +291,40 @@ test("a working ticket's meta line carries its stage, working time and last upda
     row.labels.some((label) => /^T01 details, Pi is working on T01: Signed URLs, Build stage since .*2h so far/.test(String(label))),
     "the spoken label keeps what the one line compresses",
   );
+});
+
+// #96 N1: a claim whose workspace holds several agents of its kind is uncertain,
+// not gone. The worker says so, and the row must not fall back to the "Agent
+// unavailable" treatment just because this panel saw the owner working before.
+test("an owner that becomes ambiguous reads unknown, never Agent unavailable (#96 N1)", () => {
+  const h = harness();
+  const owner = { agentId: "agent-n1", workspaceId: "w-ticket", agentKind: "pi", claimed: true };
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  const matched = render(h, ticket({ owner }));
+  assert.equal(matched.dots, 1, "sanity: the owner is matched and working first");
+  assert.deepEqual(matched.marks, ["Pi"]);
+  // A second Pi agent appears in that worktree: the claim can no longer say which
+  // is its own, so the worker answers "ambiguous".
+  h.setAmbiguous();
+  const ambiguous = render(h, ticket({ owner }));
+  assert.equal(ambiguous.plainDots, 1, "one plain still dot");
+  assert.equal(ambiguous.dots, 0, "no thinking dots");
+  assert.deepEqual(ambiguous.marks, [], "no brand mark");
+  assert.ok(ambiguous.labels.every((label) => !/Agent unavailable/.test(String(label))), "never called unavailable");
+  assert.ok(ambiguous.labels.every((label) => !/is working on/.test(String(label))), "and no agent line");
+  // A positively gone session still reads unavailable, as #74 says.
+  h.setAgent(null);
+  const gone = render(h, ticket({ owner }));
+  assert.ok(gone.labels.some((label) => /Agent unavailable/.test(String(label))), "gone is still gone");
+});
+
+test("presenceOf separates an ambiguous claim from a gone session (#96 N1)", () => {
+  const { presenceOf } = harness().core;
+  const seen = new Set(["s-seen"]);
+  assert.equal(presenceOf("s-seen", { pending: false, snapshot: null, ambiguous: true }, seen), "unknown", "ambiguity is not absence");
+  assert.equal(presenceOf("s-seen", { pending: false, snapshot: null }, seen), "unavailable", "a plain null for a session it saw is gone");
+  assert.equal(presenceOf("s-new", { pending: false, snapshot: null, ambiguous: true }, seen), "unknown");
+  assert.equal(seen.has("s-new"), false, "an ambiguous answer records nothing as seen");
 });
 
 test("an unrelated active agent does not imply the ticket's owner is working", () => {

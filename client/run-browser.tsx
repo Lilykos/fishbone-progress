@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import React, { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import type { Activity, Deliverable } from "../shared/dashboard";
+import { ReviewState } from "./review";
 import { getRun, listRuns, type RunFileState, type RunResult, type RunSummary } from "../shared/rpc";
 import { errorText } from "./errors";
 import { formatClientClock, formatClientMinutes } from "./i18n";
@@ -392,6 +393,8 @@ function deliverableRow(colors: Colors, m: ReturnType<typeof useProgressLanguage
           {m.runFileOutside(deliverable.path ?? "")}
         </Text>
       ) : null}
+      {/* #53: an old run keeps the review it was given, read-only. */}
+      {deliverable.review ? <ReviewState colors={colors} review={deliverable.review} compact /> : null}
     </View>
   );
 }

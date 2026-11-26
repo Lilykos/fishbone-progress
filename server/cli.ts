@@ -1,5 +1,6 @@
 // The command agents run to record progress. Each command appends one event
 // to the worktree's progress file and prints what it recorded.
+import { execFile } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,83 @@ import { dashboardText, recapText } from "../shared/show.ts";
 import { formatClock, formatMinutes } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
+import { promisify } from "node:util";
+
+// Where Orca's CLI says a session is (#96): the workspace id `agents.list`
+// takes, the worktree path it encodes when it names one, and the agent kind.
+export interface AgentPlacement {
+  workspaceId?: string;
+  path?: string;
+  agentKind?: string;
+}
+
+// How long the claim's one lookup may take. A CLI that doesn't answer is no
+// answer, exactly like one that isn't installed.
+const AGENT_SHOW_TIMEOUT_MS = 2_000;
+
+// The environment each agent harness sets for its own resumable session id —
+// the id Orca's plugin API reports as a live agent's session (#96). Pi publishes
+// none: its session is a file only Pi knows, which is why a claim also records
+// the workspace and kind.
+const NATIVE_SESSION_ENV: Record<string, string> = {
+  claude: "CLAUDE_CODE_SESSION_ID",
+  codex: "CODEX_SESSION_ID",
+  opencode: "OPENCODE_SESSION_ID",
+};
+
+// The agent's own session id, when this environment has one. Only a kind we know
+// reads a variable: with no lookup answer the kind is unknown, and guessing among
+// three variables could record another agent's id (#96 F5). Every Orca Claude
+// chat also carries `CLAUDE_CODE_CHILD_SESSION=1` and its `CLAUDE_CODE_SESSION_ID`
+// is exactly the session Orca's plugin API reports, so that flag suppresses
+// nothing (#96 N2).
+function nativeAgentIdOf(agentKind: string | undefined, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : undefined;
+  if (!name) return undefined;
+  return env[name]?.trim() || undefined;
+}
+
+// What `orca agent show <session> --json` says about a session, in the shape the
+// claim records. A worktree's id carries its path after "::"; a folder's does
+// not, and Orca's workspace list names its path instead.
+export function placementOf(shown: unknown): AgentPlacement | null {
+  const places = (shown as { result?: { places?: unknown[] } } | null)?.result?.places;
+  if (!Array.isArray(places) || !places.length) return null;
+  // This computer's place is the one a Progress workspace runs on; a session only
+  // on another host names a workspace id this plugin can't read, so it is no
+  // answer at all (#96 F4).
+  const local = places.filter((place) => {
+    const host = (place as { hostId?: unknown } | null)?.hostId;
+    return host === undefined || host === null || host === "local";
+  });
+  if (!local.length) return null;
+  const place = local[0] as { worktreeId?: unknown; agent?: unknown };
+  // The claim's schema refuses an empty string, so every field is either a real
+  // value or left out.
+  const textOf = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  const worktreeId = textOf(place.worktreeId);
+  const at = worktreeId ? worktreeId.indexOf("::") : -1;
+  return {
+    workspaceId: worktreeId,
+    path: at >= 0 ? textOf(worktreeId!.slice(at + 2)) : undefined,
+    agentKind: textOf(place.agent),
+  };
+}
+
+// One bounded call to Orca's own CLI, the one every Orca agent has. Anything it
+// can't answer is null: the claim then records what it recorded before (#96).
+async function lookupAgentPlacement(sessionId: string): Promise<AgentPlacement | null> {
+  const command = process.env.ORCA_CLI_COMMAND?.trim() || "orca";
+  try {
+    const { stdout } = await promisify(execFile)(command, ["agent", "show", sessionId, "--json"], {
+      timeout: AGENT_SHOW_TIMEOUT_MS,
+      maxBuffer: 256 * 1024,
+    });
+    return placementOf(JSON.parse(stdout));
+  } catch {
+    return null;
+  }
+}
 
 export interface CliOptions {
   cwd: string;
@@ -27,6 +105,9 @@ export interface CliOptions {
   // The Orca workspace that session works in, for `ticket claim` (#74): its id
   // and, when Orca names it, its path.
   workspace?: { id?: string; path?: string };
+  // Where Orca says the session is, for `ticket claim` (#96). Left out, nothing
+  // is looked up; the command's own entry point passes Orca's CLI.
+  agentShow?: (sessionId: string) => Promise<AgentPlacement | null>;
   // Who is answering, for the panel's worker (#47). An agent's command leaves
   // this out, and its answer is the agent's.
   answerFrom?: AnswerFrom;
@@ -58,7 +139,9 @@ interface Command {
     agentCwd?: string;
     // The workspace that session works in, when Orca names it (#74).
     workspace?: { id?: string; path?: string };
-  }): { event: EventDraft | null; message: string };
+    // Where Orca's CLI says that session is (#96), when it answered.
+    agentPlace?: AgentPlacement | null;
+  }): { event: EventDraft | EventDraft[] | null; message: string };
 }
 
 const USAGE_NAME = "orca-progress";
@@ -403,8 +486,8 @@ const commands: Record<string, Command> = {
   "ticket claim": {
     usage: `ticket claim <id>`,
     summary:
-      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
+      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
@@ -413,11 +496,33 @@ const commands: Record<string, Command> = {
       // names the workspace but no path, the directory the command ran in counts
       // only if it is inside that workspace (M7); outside Orca the log's own
       // worktree is the honest answer.
-      const workspaceId = workspace?.id;
-      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? undefined : root);
+      //
+      // Orca's environment usually names no workspace at all for an agent chat,
+      // so where its CLI answers, that answer is the workspace (#96). Its path
+      // counts only for that same workspace: naming another worktree's path
+      // would be worse than naming none.
+      const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
+      const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
+      const path =
+        workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : undefined) ?? (workspaceId ? undefined : root);
+      // Which agent and which of its own session ids work this ticket: the panel
+      // asks Orca's plugin API by those, never by the Orca session id (#96).
+      const agentKind = agentPlace?.agentKind;
+      const nativeAgentId = nativeAgentIdOf(agentKind);
+      const claim = { type: "ticket.claim" as const, id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
+      // Claiming says this session is working the ticket now, so a ticket that
+      // hasn't started is started here (#89): the panel's working count follows
+      // the workers that claimed one, without a second command to forget. A
+      // blocked ticket stays blocked, and an already working one is unchanged.
+      const started = ticket.status === "not_started";
       return {
-        event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
-        message: `Claimed ${ticket.id}: this session is working on it`,
+        event: started ? [claim, { type: "ticket.update" as const, id: ticket.id, status: "working" as const }] : claim,
+        message:
+          ticket.status === "blocked"
+            ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)`
+            : started
+              ? `Claimed ${ticket.id}: this session is working on it, and it is now working`
+              : `Claimed ${ticket.id}: this session is working on it`,
       };
     },
   },
@@ -795,6 +900,18 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     } catch (error) {
       throw new UsageError((error as Error).message);
     }
+    // #96: a claim is the one command that has to say where its session is, and
+    // Orca's CLI is the only thing that can. One bounded lookup, before the lock,
+    // silent when it can't answer: whatever went wrong, the claim still records
+    // what it recorded before.
+    let agentPlace: AgentPlacement | null = null;
+    if (command === commands["ticket claim"] && options.agentId && options.agentShow) {
+      try {
+        agentPlace = await options.agentShow(options.agentId);
+      } catch {
+        agentPlace = null;
+      }
+    }
     const root = progressRoot(options.cwd, options.agentCwd);
     const store = await findStore(root);
     const mode = await readQuestionMode();
@@ -818,9 +935,12 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
           session: options.agentId,
           agentCwd: options.agentCwd,
           workspace: options.workspace,
+          agentPlace,
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
+        const by = <T extends EventDraft>(draft: T) => ({ ...draft, by: options.agentId });
+        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        return { event: drafted, result: `${summary}${added}` };
       },
       (text) => saveRunCopy(root, text),
     );
@@ -851,6 +971,9 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
+    // Where Orca's own CLI says this session is, which is what a ticket claim
+    // needs for the panel to find its live agent (#96).
+    agentShow: lookupAgentPlacement,
     // The workspace Orca opened the session's terminal in, which is where the
     // work happens even when the command runs in the coordinator's checkout.
     workspace: {

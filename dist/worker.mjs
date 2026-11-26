@@ -12,8 +12,40 @@ __export(server_exports, {
   registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
+import { realpathSync as realpathSync3 } from "node:fs";
 import { readFile as readFile5, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { basename as basename4, relative as relative2, resolve as resolve4 } from "node:path";
+
+// shared/format.ts
+var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function oneLine(value) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
+}
+function formatMinutes(totalMin) {
+  const whole = Math.max(0, Math.floor(totalMin));
+  if (whole < 1) return "<1m";
+  const hours = Math.floor(whole / 60);
+  const minutes2 = whole % 60;
+  if (!hours) return `${minutes2}m`;
+  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
+}
+function formatWorkDone(doneMin, totalMin, tookMin) {
+  if (tookMin !== void 0) return formatMinutes(tookMin);
+  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
+}
+function formatClock(iso) {
+  const date5 = new Date(iso);
+  const hours = date5.getHours();
+  const minutes2 = String(date5.getMinutes()).padStart(2, "0");
+  return `${MONTHS[date5.getMonth()]} ${date5.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
+}
+function formatAgo(iso, nowMs) {
+  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
+  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
+}
+function minutesSince(iso, nowMs) {
+  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
+}
 
 // server/paths.ts
 import { existsSync } from "node:fs";
@@ -19794,6 +19826,9 @@ var PROGRESS_FILE_NAME = "progress.jsonl";
 var PANEL_OPENED_NAME = "progress-panel-opened";
 var EVENT_VERSION = 1;
 var MAX_ANSWER_CHARS = 500;
+var MAX_REVIEW_COMMENT_CHARS = 500;
+var REVIEW_STATES = ["reviewed", "changes_requested"];
+var reviewStateSchema = external_exports.enum(REVIEW_STATES);
 var TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"];
 var ticketStatusSchema = external_exports.enum(TICKET_STATUSES);
 var text = external_exports.string().trim().min(1);
@@ -19849,12 +19884,22 @@ var eventSchema = external_exports.discriminatedUnion("type", [
   // `workspaceId` is the Orca workspace it works in; `path` is its worktree,
   // for a session outside Orca or a workspace Orca no longer lists. Later
   // updates never move it; only another claim does.
+  //
+  // `agentKind` and `nativeAgentId` are the additive answer to #96: Orca's
+  // plugin API reports a live agent by the id its own harness uses (Claude's
+  // CLAUDE_CODE_SESSION_ID, Pi's session file), never by the Orca session id
+  // `by` carries. A reader older than #96 drops the two fields and still reads
+  // the claim, which is why they are fields and not a new event.
   external_exports.object({
     ...base,
     type: external_exports.literal("ticket.claim"),
     id: text,
     workspaceId: text.optional(),
-    path: text.optional()
+    path: text.optional(),
+    // Which agent works it: Orca's kind (`claude`, `codex`, `pi`, ...).
+    agentKind: text.optional(),
+    // The agent's own resumable session id, when its environment has one.
+    nativeAgentId: text.optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
@@ -19924,6 +19969,20 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     ticket: text.optional(),
     kind: external_exports.enum(DELIVERABLE_KINDS).optional()
   }).refine((event) => Boolean(event.path) !== Boolean(event.url), "A deliverable has a path or a URL"),
+  // The owner's review of a deliverable (#53). Additive: an older log has none,
+  // and a reader older than this reports one line it can't use while loading the
+  // rest. `by` is left out when the panel records it, which is the owner's own
+  // review; a session names itself only if it writes the line itself.
+  external_exports.object({
+    ...base,
+    type: external_exports.literal("deliverable.review"),
+    id: text,
+    state: reviewStateSchema,
+    // What should change, from a changes request. The field is optional so the
+    // saved format stays tolerant, but the panel only ever writes one with
+    // Changes requested (#53 fix round 1, F5).
+    comment: external_exports.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional()
+  }),
   external_exports.object({ ...base, type: external_exports.literal("deliverable.remove"), id: text }),
   external_exports.object({ ...base, type: external_exports.literal("activity.add"), id: text, text, ticket: text.optional() }),
   external_exports.object({ ...base, type: external_exports.literal("activity.update"), id: text, text }),
@@ -20074,7 +20133,15 @@ function reduceProgress(parsed, now) {
           issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
           break;
         }
-        claims.set(ticket.id, { agentId: event.by, workspaceId: event.workspaceId, path: event.path });
+        claims.set(ticket.id, {
+          agentId: event.by,
+          workspaceId: event.workspaceId,
+          path: event.path,
+          // Only a claim that recorded them carries these, so an older log's
+          // owner keeps exactly the shape it had (#96).
+          ...event.agentKind ? { agentKind: event.agentKind } : {},
+          ...event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}
+        });
         ticket.lastUpdateAt = event.ts;
         break;
       }
@@ -20150,6 +20217,15 @@ function reduceProgress(parsed, now) {
           addedAt: event.ts
         });
         break;
+      case "deliverable.review": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        deliverable.review = { state: event.state, ...event.comment ? { comment: event.comment } : {}, at: event.ts, ...event.by ? { by: event.by } : {} };
+        break;
+      }
       case "deliverable.remove":
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;
@@ -20517,13 +20593,18 @@ async function appendProgress(directory, now, write, after) {
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
     const { event, result } = write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
-    if (event === null) return result;
-    const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: now().toISOString(), ...withoutUndefined(event) });
-    if (!checked.success) {
-      throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
-    }
+    const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
+    if (!drafts.length) return result;
+    const at = now().toISOString();
+    const lines = drafts.map((draft) => {
+      const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: at, ...withoutUndefined(draft) });
+      if (!checked.success) {
+        throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
+      }
+      return JSON.stringify(checked.data);
+    });
     const lead = text2 && !text2.endsWith("\n") ? "\n" : "";
-    const line = `${lead}${JSON.stringify(checked.data)}
+    const line = `${lead}${lines.join("\n")}
 `;
     await appendFileIn(directory, PROGRESS_FILE_NAME, line);
     await after?.(text2 + line);
@@ -20724,6 +20805,7 @@ async function listFolders(root, folder) {
 }
 
 // server/cli.ts
+import { execFile as execFile2 } from "node:child_process";
 import { realpathSync as realpathSync2, statSync } from "node:fs";
 import { relative, resolve as resolve3 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
@@ -20885,34 +20967,6 @@ function mirrorQuestionMode(settings, home = homedir3()) {
   };
 }
 
-// shared/format.ts
-var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function formatMinutes(totalMin) {
-  const whole = Math.max(0, Math.floor(totalMin));
-  if (whole < 1) return "<1m";
-  const hours = Math.floor(whole / 60);
-  const minutes2 = whole % 60;
-  if (!hours) return `${minutes2}m`;
-  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
-}
-function formatWorkDone(doneMin, totalMin, tookMin) {
-  if (tookMin !== void 0) return formatMinutes(tookMin);
-  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
-}
-function formatClock(iso) {
-  const date5 = new Date(iso);
-  const hours = date5.getHours();
-  const minutes2 = String(date5.getMinutes()).padStart(2, "0");
-  return `${MONTHS[date5.getMonth()]} ${date5.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
-}
-function formatAgo(iso, nowMs) {
-  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
-  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
-}
-function minutesSince(iso, nowMs) {
-  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
-}
-
 // shared/show.ts
 var RECAP_MAX_TICKETS = 8;
 var RECAP_MAX_QUESTIONS = 3;
@@ -20972,11 +21026,30 @@ function deliverableStateLine(state) {
   if (state === "outside") return "that path now leads outside the workspace";
   return "";
 }
+function reviewSummary(review) {
+  const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
+  const who = review.by ? ` by ${review.by}` : "";
+  return review.comment ? `${what}${who}: ${printedComment(review.comment)}` : `${what}${who}`;
+}
+function printedComment(comment) {
+  return clipped(oneLine(comment), MAX_REVIEW_COMMENT_CHARS);
+}
+function changesRequested(dashboard) {
+  return dashboard.deliverables.filter((deliverable) => deliverable.review?.state === "changes_requested");
+}
+function changesRequestedRecapLines(dashboard) {
+  const waiting = changesRequested(dashboard);
+  if (!waiting.length) return [];
+  const lines = ["", `Changes requested (${waiting.length})`];
+  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${printedComment(deliverable.review.comment ?? "")}`);
+  return lines;
+}
 function deliverableRecapLine(deliverable, files) {
   const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
   const parts = [`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${deliverable.url ?? deliverable.path}${ticket}`];
   const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
   if (state) parts.push(state);
+  if (deliverable.review) parts.push(reviewSummary(deliverable.review));
   return parts.join(" \u2014 ");
 }
 function moreLine(shown2, total, noun) {
@@ -21082,6 +21155,7 @@ function recapText(options) {
     const more = moreLine(RECAP_MAX_DELIVERABLES, dashboard.deliverables.length, "deliverables");
     if (more) lines.push(more);
   }
+  lines.push(...changesRequestedRecapLines(dashboard));
   lines.push("", "What to do next");
   const next = [];
   if (run2.finished) {
@@ -21090,6 +21164,11 @@ function recapText(options) {
     if (dashboard.questions.open.length) next.push(`- Ask the owner to answer ${dashboard.questions.open.map((question) => question.id).join(", ")}: the questions and their options are above.`);
     const blocked = dashboard.stuck.flatMap((item) => item.kind === "blocked" ? [item.ticketId] : []);
     if (blocked.length) next.push(`- Unblock ${[...new Set(blocked)].join(", ")}.`);
+    const waitingOnReview = changesRequested(dashboard);
+    if (waitingOnReview.length)
+      next.push(
+        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path>. Only the owner marks a review.`
+      );
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
       if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
     }
@@ -21175,7 +21254,13 @@ function dashboardText(dashboard, nowMs) {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
       const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
-      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`);
+      const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
+      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
+    }
+    const waiting = changesRequested(dashboard);
+    if (waiting.length) {
+      lines.push("", `Changes requested (${waiting.length})`);
+      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${printedComment(deliverable.review.comment ?? "")}`);
     }
   }
   if (dashboard.activity.length) {
@@ -21282,6 +21367,48 @@ function splitRef(ref) {
 
 // server/cli.ts
 import { homedir as homedir4 } from "node:os";
+import { promisify as promisify2 } from "node:util";
+var AGENT_SHOW_TIMEOUT_MS = 2e3;
+var NATIVE_SESSION_ENV = {
+  claude: "CLAUDE_CODE_SESSION_ID",
+  codex: "CODEX_SESSION_ID",
+  opencode: "OPENCODE_SESSION_ID"
+};
+function nativeAgentIdOf(agentKind, env = process.env) {
+  const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : void 0;
+  if (!name) return void 0;
+  return env[name]?.trim() || void 0;
+}
+function placementOf(shown2) {
+  const places = shown2?.result?.places;
+  if (!Array.isArray(places) || !places.length) return null;
+  const local = places.filter((place2) => {
+    const host = place2?.hostId;
+    return host === void 0 || host === null || host === "local";
+  });
+  if (!local.length) return null;
+  const place = local[0];
+  const textOf = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
+  const worktreeId = textOf(place.worktreeId);
+  const at = worktreeId ? worktreeId.indexOf("::") : -1;
+  return {
+    workspaceId: worktreeId,
+    path: at >= 0 ? textOf(worktreeId.slice(at + 2)) : void 0,
+    agentKind: textOf(place.agent)
+  };
+}
+async function lookupAgentPlacement(sessionId) {
+  const command = process.env.ORCA_CLI_COMMAND?.trim() || "orca";
+  try {
+    const { stdout } = await promisify2(execFile2)(command, ["agent", "show", sessionId, "--json"], {
+      timeout: AGENT_SHOW_TIMEOUT_MS,
+      maxBuffer: 256 * 1024
+    });
+    return placementOf(JSON.parse(stdout));
+  } catch {
+    return null;
+  }
+}
 var UsageError = class extends Error {
 };
 var USAGE_NAME = "orca-progress";
@@ -21558,16 +21685,21 @@ ${modeLine(mode)}`
   // taking the ticket over.
   "ticket claim": {
     usage: `ticket claim <id>`,
-    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
+    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
-      const workspaceId = workspace?.id;
-      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? void 0 : root);
+      const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
+      const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
+      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : void 0) ?? (workspaceId ? void 0 : root);
+      const agentKind = agentPlace?.agentKind;
+      const nativeAgentId = nativeAgentIdOf(agentKind);
+      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
+      const started = ticket.status === "not_started";
       return {
-        event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
-        message: `Claimed ${ticket.id}: this session is working on it`
+        event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,
+        message: ticket.status === "blocked" ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)` : started ? `Claimed ${ticket.id}: this session is working on it, and it is now working` : `Claimed ${ticket.id}: this session is working on it`
       };
     }
   },
@@ -21940,6 +22072,14 @@ ${command.summary}`);
     } catch (error62) {
       throw new UsageError(error62.message);
     }
+    let agentPlace = null;
+    if (command === commands["ticket claim"] && options.agentId && options.agentShow) {
+      try {
+        agentPlace = await options.agentShow(options.agentId);
+      } catch {
+        agentPlace = null;
+      }
+    }
     const root = progressRoot(options.cwd, options.agentCwd);
     const store = await findStore(root);
     const mode = await readQuestionMode();
@@ -21962,10 +22102,13 @@ ${command.summary}`);
           from,
           session: options.agentId,
           agentCwd: options.agentCwd,
-          workspace: options.workspace
+          workspace: options.workspace,
+          agentPlace
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
+        const by = (draft) => ({ ...draft, by: options.agentId });
+        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        return { event: drafted, result: `${summary}${added}` };
       },
       (text2) => saveRunCopy(root, text2)
     );
@@ -21995,6 +22138,9 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
+    // Where Orca's own CLI says this session is, which is what a ticket claim
+    // needs for the panel to find its live agent (#96).
+    agentShow: lookupAgentPlacement,
     // The workspace Orca opened the session's terminal in, which is where the
     // work happens even when the command runs in the coordinator's checkout.
     workspace: {
@@ -22011,6 +22157,207 @@ if (isMain()) {
     }
   );
 }
+
+// adapter/plugin.ts
+var RPC_NAME = /^[a-z][a-z0-9._-]*$/;
+function defineRpc(definition) {
+  const name = definition.name.trim();
+  if (!RPC_NAME.test(name)) throw new Error(`Invalid plugin RPC method: ${definition.name}`);
+  return { ...definition, name };
+}
+function defineSettings(definition) {
+  if (!/^[a-z][a-z0-9_-]*$/.test(definition.id)) throw new Error("Invalid settings ID");
+  if (definition.scope !== "host") throw new Error("Only host-scoped settings are supported");
+  if (!Number.isSafeInteger(definition.version) || definition.version < 1) throw new Error("Invalid settings version");
+  return definition;
+}
+
+// shared/rpc.ts
+var getDashboard = defineRpc({
+  name: "progress.get",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    // The version the caller already has; if it's current, the reply is `unchanged`.
+    since: external_exports.string().optional()
+  }),
+  output: external_exports.custom()
+});
+var getAttention = defineRpc({
+  name: "progress.attention",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.custom()
+});
+var getNeedsYou = defineRpc({
+  name: "progress.needs-you",
+  input: external_exports.object({}),
+  output: external_exports.custom()
+});
+var reviewRequest = external_exports.object({
+  workspaceId: external_exports.string().min(1),
+  // A deliverable of the current run, like "D3".
+  deliverableId: external_exports.string().min(1),
+  // When the panel saw that deliverable added. Ids restart with every run, so this
+  // is what tells this run's D1 from a newer run's reused id (fix round 1, F2).
+  expectAddedAt: external_exports.string().trim().min(1),
+  state: external_exports.enum(REVIEW_STATES),
+  // Trimmed before the limit, so padding can't make an acceptable comment refused.
+  // Only Changes requested is offered a comment by the panel (#53 fix round 1, F5).
+  comment: external_exports.string().trim().max(MAX_REVIEW_COMMENT_CHARS).optional()
+});
+function planReview(deliverable, id, state, expectAddedAt, rawComment) {
+  if (!deliverable) return { kind: "invalid", message: `${id} isn't in this run.` };
+  if (deliverable.addedAt !== expectAddedAt) return { kind: "invalid", message: "This run has changed; reopen the deliverable." };
+  const comment = rawComment === void 0 ? void 0 : oneLine(rawComment) || void 0;
+  if (comment && comment.length > MAX_REVIEW_COMMENT_CHARS)
+    return { kind: "invalid", message: `A review comment is at most ${MAX_REVIEW_COMMENT_CHARS} characters; this one has ${comment.length}. Summarize it instead.` };
+  if (state === "changes_requested" && !comment) return { kind: "invalid", message: "Changes requested needs a short comment saying what should change." };
+  return { kind: "record", ...comment ? { comment } : {} };
+}
+var markPanelOpened2 = defineRpc({
+  name: "progress.panel.opened",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.object({})
+});
+var launcherStatus2 = external_exports.object({
+  path: external_exports.string(),
+  state: external_exports.enum(["missing", "current", "outdated", "foreign"]),
+  onPath: external_exports.boolean()
+});
+var getLauncherStatus = defineRpc({
+  name: "progress.launcher.status",
+  input: external_exports.object({}),
+  output: launcherStatus2
+});
+var installLauncher2 = defineRpc({
+  name: "progress.launcher.install",
+  input: external_exports.object({}),
+  output: launcherStatus2
+});
+var TOOLS_STATES = ["unsupported", "off", "on"];
+var getToolsStatus = defineRpc({
+  name: "progress.tools.status",
+  input: external_exports.object({}),
+  output: external_exports.object({ state: external_exports.enum(TOOLS_STATES) })
+});
+var skillState = external_exports.enum(["missing", "current", "outdated", "foreign"]);
+var skillStatus = external_exports.object({
+  state: skillState,
+  targets: external_exports.array(external_exports.object({ path: external_exports.string(), state: skillState })),
+  // Orca: "skillshare" when skillshare installs the skill for every agent (#1).
+  manager: external_exports.literal("skillshare").optional()
+});
+var getSkillStatus = defineRpc({
+  name: "progress.skill.status",
+  input: external_exports.object({}),
+  output: skillStatus
+});
+var installSkill = defineRpc({
+  name: "progress.skill.install",
+  input: external_exports.object({}),
+  output: skillStatus
+});
+var readSkill = defineRpc({
+  name: "progress.skill.read",
+  input: external_exports.object({}),
+  output: external_exports.object({ markdown: external_exports.string(), description: external_exports.string() })
+});
+var listFolders2 = defineRpc({
+  name: "progress.folders.list",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    folder: external_exports.string()
+  }),
+  output: external_exports.object({ folder: external_exports.string(), folders: external_exports.array(external_exports.string()) })
+});
+var setHistoryFolder2 = defineRpc({
+  name: "progress.history.set",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    folder: external_exports.string().nullable()
+  }),
+  output: external_exports.object({ savedTo: external_exports.string().nullable() })
+});
+var listRuns = defineRpc({
+  name: "progress.runs",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.custom()
+});
+var getRun = defineRpc({
+  name: "progress.run.get",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    runId: external_exports.number().int().min(1)
+  }),
+  output: external_exports.custom()
+});
+var openDeliverable = defineRpc({
+  name: "progress.deliverable.open",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    // A deliverable ("D3") or a question attachment ("Q7.2").
+    ref: external_exports.string().min(1)
+  }),
+  output: external_exports.object({ opened: external_exports.string() })
+});
+var canOpenOnHost = defineRpc({
+  name: "progress.host.can-open",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.object({ canOpen: external_exports.boolean() })
+});
+var previewDeliverable = defineRpc({
+  name: "progress.deliverable.preview",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    // A deliverable ("D3") or a question attachment ("Q7.2").
+    ref: external_exports.string().min(1)
+  }),
+  output: external_exports.discriminatedUnion("kind", [
+    external_exports.object({ kind: external_exports.literal("image"), dataUri: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("video"), mimeType: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("pdf"), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("text"), text: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
+    external_exports.object({ kind: external_exports.literal("markdown"), markdown: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
+    external_exports.object({ kind: external_exports.literal("folder"), entries: external_exports.array(external_exports.object({ name: external_exports.string(), folder: external_exports.boolean() })), truncated: external_exports.boolean() })
+  ])
+});
+var readDeliverablePiece = defineRpc({
+  name: "progress.deliverable.piece",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    ref: external_exports.string().min(1),
+    offset: external_exports.number().int().min(0)
+  }),
+  output: external_exports.object({ data: external_exports.string(), bytes: external_exports.number() })
+});
+var getWhatsNew = defineRpc({
+  name: "progress.whats-new.get",
+  input: external_exports.object({}),
+  output: external_exports.custom()
+});
+var dismissWhatsNew = defineRpc({
+  name: "progress.whats-new.dismiss",
+  input: external_exports.object({ version: external_exports.string().min(1) }),
+  output: external_exports.object({})
+});
 
 // adapter/client-core.ts
 function workspaceSnapshot(row) {
@@ -22105,7 +22452,6 @@ function createServerContext(orca) {
 }
 var MAX_PAGE_BYTES = 900 * 1024;
 function answerReply(question, choice) {
-  const oneLine = (value) => value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
   return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
 }
 function registerOrcaRequests(orca) {
@@ -22136,14 +22482,14 @@ function registerOrcaRequests(orca) {
     return { opened: true };
   });
   const delivering = /* @__PURE__ */ new Set();
-  const answerStore = async (workspaceId) => {
+  const runStore = async (workspaceId) => {
     const workspace = await resolveWorkspace(orca, workspaceId);
     if ("unavailable" in workspace) return null;
     const root = findRoot(workspace.directory);
     return { root, store: findStore(root).directory };
   };
   const answerQuestion = async (workspaceId, questionId) => {
-    const place = await answerStore(workspaceId);
+    const place = await runStore(workspaceId);
     if (!place) return null;
     const asked = (await readLatestRun(place.store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
     const { dashboard } = await readProgress(place.store);
@@ -22172,7 +22518,7 @@ function registerOrcaRequests(orca) {
       return { state: "invalid", message: "The panel needs a workspace and a question." };
     }
     const choice = typeof option === "string" && option ? option : typeof text2 === "string" ? text2 : "";
-    const place = await answerStore(workspaceId);
+    const place = await runStore(workspaceId);
     if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
     const { root, store } = place;
     return appendProgress(
@@ -22194,6 +22540,36 @@ function registerOrcaRequests(orca) {
         };
       },
       (text3) => saveRunCopy(root, text3)
+    );
+  });
+  orca.panels.handle("adapter.record-review", async (input2) => {
+    const parsed = reviewRequest.safeParse(input2 ?? {});
+    if (!parsed.success) {
+      return { state: "invalid", message: parsed.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`).join("; ") };
+    }
+    const { workspaceId, deliverableId, state, expectAddedAt, comment } = parsed.data;
+    const place = await runStore(workspaceId);
+    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
+    const at = /* @__PURE__ */ new Date();
+    return appendProgress(
+      place.store,
+      () => at,
+      ({ dashboard }) => {
+        const plan = planReview(
+          dashboard.deliverables.find((deliverable) => deliverable.id === deliverableId),
+          deliverableId,
+          state,
+          expectAddedAt,
+          comment
+        );
+        if (plan.kind === "invalid") return { event: null, result: { state: "invalid", message: plan.message } };
+        return {
+          // No `by`: the panel recorded it, so the log says the owner reviewed it.
+          event: { type: "deliverable.review", id: deliverableId, state, comment: plan.comment },
+          result: { state: "recorded", review: { state, ...plan.comment ? { comment: plan.comment } : {}, at: at.toISOString() } }
+        };
+      },
+      (text2) => saveRunCopy(place.root, text2)
     );
   });
   orca.panels.handle("adapter.deliver-answer", async (input2) => {
@@ -22269,15 +22645,171 @@ function registerOrcaRequests(orca) {
     if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
     return reply;
   });
+  const AGENT_SCAN_TTL_MS = 5e3;
+  const AGENT_SCAN_LIMIT = 64;
+  const AGENT_SCAN_CONCURRENCY = 6;
+  const AGENT_CALL_TIMEOUT_MS = 2e3;
+  const AGENT_SCAN_DEADLINE_MS = 1e4;
+  const CAP_LOG_INTERVAL_MS = 6e4;
+  let capLog = { key: "", at: 0 };
+  const lastSeen = /* @__PURE__ */ new Map();
+  let scan = null;
+  let scanInFlight = null;
+  const TIMED_OUT = Symbol("timed out");
+  const answerInTime = async (call) => {
+    let timer;
+    const late = new Promise((resolve8) => {
+      timer = setTimeout(() => resolve8(TIMED_OUT), AGENT_CALL_TIMEOUT_MS);
+    });
+    try {
+      return await Promise.race([call, late]);
+    } catch {
+      return TIMED_OUT;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+  const answered = (result) => result === TIMED_OUT ? null : result;
+  const listAgents = async (workspaceId) => {
+    try {
+      const live = answered(await answerInTime(orca.host.call("agents.list", { workspaceId })));
+      return live === null ? null : live?.agents ?? [];
+    } catch {
+      return null;
+    }
+  };
+  const runScan = async () => {
+    const at = Date.now();
+    const deadline = at + AGENT_SCAN_DEADLINE_MS;
+    const list = answered(
+      await answerInTime(
+        orca.host.call("workspace.list", { includeStatus: true })
+      )
+    );
+    const rows = list ? (list.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local") : [];
+    const busy = (row) => row.status?.state === "working" || row.status?.state === "permission" ? 0 : 1;
+    const ordered = rows.map((row, index) => ({ row, index })).sort((a, b) => busy(a.row) - busy(b.row) || a.index - b.index).map(({ row }) => row);
+    const scanned = ordered.slice(0, AGENT_SCAN_LIMIT);
+    if (list?.truncated || scanned.length < ordered.length) {
+      const key = `${scanned.length}/${ordered.length}${list?.truncated ? " truncated" : ""}`;
+      if (key !== capLog.key || Date.now() - capLog.at >= CAP_LOG_INTERVAL_MS) {
+        capLog = { key, at: Date.now() };
+        orca.log(
+          `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`
+        );
+      }
+    }
+    const answers = [];
+    let next = 0;
+    const readNext = async () => {
+      while (next < scanned.length && Date.now() < deadline) {
+        const row = scanned[next++];
+        answers.push({ row, agents: await listAgents(row.id) });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(AGENT_SCAN_CONCURRENCY, scanned.length) }, readNext));
+    const live = /* @__PURE__ */ new Map();
+    const listed = /* @__PURE__ */ new Set();
+    for (const answer of answers) {
+      if (!answer.agents) continue;
+      listed.add(answer.row.id);
+      const place = { id: answer.row.id, name: answer.row.name, path: answer.row.path };
+      for (const agent of answer.agents) if (agent.sessionId) live.set(agent.sessionId, { agent, place });
+    }
+    const history = answered(await answerInTime(orca.host.call("agent.listSessions", { limit: 200 })));
+    const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
+    return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
+  };
+  const currentScan = async () => {
+    if (scan && Date.now() - scan.at < AGENT_SCAN_TTL_MS) return scan;
+    if (!scanInFlight) {
+      scanInFlight = runScan().then((result) => {
+        scan = result;
+        return result;
+      }).finally(() => {
+        scanInFlight = null;
+      });
+    }
+    return scanInFlight;
+  };
+  const liveAgent = (snapshot, agentId) => {
+    const found = snapshot.live.get(agentId);
+    if (found) {
+      lastSeen.set(agentId, found);
+      return found;
+    }
+    const previous = lastSeen.get(agentId);
+    if (!previous) return null;
+    if (snapshot.known === null) return previous;
+    if (snapshot.listed.has(previous.place.id) || !snapshot.known.has(previous.place.id)) {
+      lastSeen.delete(agentId);
+      return null;
+    }
+    return previous;
+  };
+  const sameKind = (kind, wanted) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
+  const canonicalPaths = /* @__PURE__ */ new Map();
+  const canonicalPath = (path) => {
+    const trimmed = path.replace(/[\\/]+$/, "");
+    const cached2 = canonicalPaths.get(trimmed);
+    if (cached2 !== void 0) return cached2;
+    let resolved = trimmed;
+    try {
+      resolved = realpathSync3(trimmed).replace(/[\\/]+$/, "");
+    } catch {
+    }
+    if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
+    if (canonicalPaths.size >= 512) canonicalPaths.clear();
+    canonicalPaths.set(trimmed, resolved);
+    return resolved;
+  };
+  const claimedWorkspace = (snapshot, workspaceId) => {
+    if (snapshot.paths.has(workspaceId)) return workspaceId;
+    const at = workspaceId.indexOf("::");
+    if (at < 0) return null;
+    const wanted = canonicalPath(workspaceId.slice(at + 2));
+    for (const [id, listed] of snapshot.paths) if (canonicalPath(listed) === wanted) return id;
+    return null;
+  };
+  const AMBIGUOUS = { ambiguous: true };
+  const placedAgent = (snapshot, agentId, workspaceId, kind) => {
+    const previous = lastSeen.get(agentId);
+    const workspace = claimedWorkspace(snapshot, workspaceId);
+    if (workspace) {
+      const candidates = [...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind));
+      if (candidates.length === 1) {
+        lastSeen.set(agentId, candidates[0]);
+        return { row: candidates[0] };
+      }
+      if (snapshot.listed.has(workspace)) {
+        lastSeen.delete(agentId);
+        return candidates.length > 1 ? { ambiguous: true } : null;
+      }
+      return previous ? { row: previous } : { ambiguous: true };
+    }
+    if (snapshot.known === null) return previous ? { row: previous } : { ambiguous: true };
+    if (previous) lastSeen.delete(agentId);
+    return null;
+  };
   orca.panels.handle("adapter.agent", async (input2) => {
-    const { workspaceId, agentId } = input2 ?? {};
+    const { agentId, workspaceId, agentKind, nativeAgentId } = input2 ?? {};
     if (!agentId) return null;
-    const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null);
-    const agent = live?.agents?.find((each) => each.sessionId === agentId);
-    if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };
-    const history = await orca.host.call("agent.listSessions", { ...workspaceId ? { workspaceId } : {}, limit: 200 }).catch(() => null);
-    const session = history?.sessions?.find((each) => each.sessionId === agentId);
-    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
+    const snapshot = await currentScan();
+    const archived = () => {
+      const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : void 0) ?? snapshot.past.get(agentId);
+      return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
+    };
+    if (nativeAgentId) {
+      const found2 = liveAgent(snapshot, nativeAgentId);
+      return found2 ? { ...agentSnapshot(found2.agent), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
+    }
+    if (workspaceId && agentKind) {
+      const placed = placedAgent(snapshot, agentId, workspaceId, agentKind);
+      if (placed && "row" in placed) return { ...agentSnapshot(placed.row.agent), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
+      return placed ? AMBIGUOUS : archived();
+    }
+    const found = liveAgent(snapshot, agentId);
+    return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   });
 }
 
@@ -22753,7 +23285,7 @@ async function resolveAttachment(directory, ref, verb) {
   if (outside(inside)) throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
   return { path, realTarget, worktree };
 }
-async function openDeliverable(directory, id, opener) {
+async function openDeliverable2(directory, id, opener) {
   const { path, realTarget } = await resolveAttachment(directory, id, "opened");
   if (!(await stat6(realTarget)).isFile() || !opensOnHost(realTarget))
     throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
@@ -22768,7 +23300,7 @@ var PIECED_LIMIT_BYTES = {
 };
 var PIECE_BYTES = 512 * 1024;
 var MAX_FOLDER_ENTRIES = 500;
-async function previewDeliverable(directory, id) {
+async function previewDeliverable2(directory, id) {
   const { path, realTarget, worktree } = await resolveAttachment(directory, id, "previewed");
   const stats = await stat6(realTarget);
   if (stats.isDirectory()) return { kind: "folder", ...await listFolder(realTarget) };
@@ -22812,7 +23344,7 @@ function tooLarge(path, size) {
 function formatBytes(size) {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
-async function readDeliverablePiece(directory, id, offset) {
+async function readDeliverablePiece2(directory, id, offset) {
   const { path, realTarget } = await resolveAttachment(directory, id, "previewed");
   const kind = previewKind(realTarget);
   if (!isPieced(kind)) throw new Error(`${path} isn't a video or PDF.`);
@@ -22829,13 +23361,13 @@ async function readDeliverablePiece(directory, id, offset) {
   }
 }
 async function handlePreviewDeliverable(input2, _context) {
-  return previewDeliverable(input2.workspaceDirectory, input2.ref);
+  return previewDeliverable2(input2.workspaceDirectory, input2.ref);
 }
 async function handleReadDeliverablePiece(input2, _context) {
-  return readDeliverablePiece(input2.workspaceDirectory, input2.ref, input2.offset);
+  return readDeliverablePiece2(input2.workspaceDirectory, input2.ref, input2.offset);
 }
 async function handleOpenDeliverable(input2, _context) {
-  return openDeliverable(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env));
+  return openDeliverable2(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env));
 }
 async function handleCanOpenOnHost(_input, _context) {
   return { canOpen: canOpenFiles(process.platform, process.env) };
@@ -22971,7 +23503,7 @@ function defaultSkillPaths(home = homedir6()) {
 function skillSource(pluginDirectory) {
   return join11(pluginDirectory, "skills", SKILL_NAME);
 }
-async function skillState(path, pluginDirectory) {
+async function skillState2(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats) return "missing";
   if (!stats.isSymbolicLink()) return "foreign";
@@ -22992,15 +23524,15 @@ async function isCopyOfThisPlugin(root, pluginDirectory) {
 async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
   for (const path of paths) {
-    if (await skillState(path, pluginDirectory) !== "outdated") continue;
+    if (await skillState2(path, pluginDirectory) !== "outdated") continue;
     await removeLinkIn(dirname6(path), basename5(path));
     await link(path, pluginDirectory);
     wrote = true;
   }
   return wrote;
 }
-async function installSkill(paths, pluginDirectory) {
-  const states = await Promise.all(paths.map((path) => skillState(path, pluginDirectory)));
+async function installSkill2(paths, pluginDirectory) {
+  const states = await Promise.all(paths.map((path) => skillState2(path, pluginDirectory)));
   if (states.every((state) => state === "foreign")) throw new Error(`${paths.join(", ")} already exist and were not linked by this plugin.`);
   let wrote = await relinkSkill(paths, pluginDirectory);
   for (const [index, path] of paths.entries()) {
@@ -23013,8 +23545,8 @@ async function installSkill(paths, pluginDirectory) {
 async function link(path, pluginDirectory) {
   await linkFolderIn(dirname6(path), basename5(path), skillSource(pluginDirectory));
 }
-async function skillStatus(paths, pluginDirectory) {
-  const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState(path, pluginDirectory) })));
+async function skillStatus2(paths, pluginDirectory) {
+  const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState2(path, pluginDirectory) })));
   const states = targets.map((target) => target.state);
   const state = states.includes("outdated") ? "outdated" : states.includes("missing") ? "missing" : states.includes("current") ? "current" : "foreign";
   return { state, targets };
@@ -23031,7 +23563,7 @@ function repairSkill() {
 async function handleSkillStatus() {
   await repairSkill();
   const directory = await findPluginDirectory();
-  return await skillshareStatus(directory) ?? skillStatus(defaultSkillPaths(), directory);
+  return await skillshareStatus(directory) ?? skillStatus2(defaultSkillPaths(), directory);
 }
 function skillDocument(text2) {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text2);
@@ -23045,8 +23577,8 @@ async function handleInstallSkill() {
   await repairSkill();
   const pluginDirectory = await findPluginDirectory();
   if (await skillshareStatus(pluginDirectory)) return installWithSkillshare(pluginDirectory);
-  await installSkill(defaultSkillPaths(), pluginDirectory);
-  return skillStatus(defaultSkillPaths(), pluginDirectory);
+  await installSkill2(defaultSkillPaths(), pluginDirectory);
+  return skillStatus2(defaultSkillPaths(), pluginDirectory);
 }
 
 // shared/tools.ts
@@ -23385,181 +23917,6 @@ async function handleDismissWhatsNew(input2) {
   return {};
 }
 
-// adapter/plugin.ts
-var RPC_NAME = /^[a-z][a-z0-9._-]*$/;
-function defineRpc(definition) {
-  const name = definition.name.trim();
-  if (!RPC_NAME.test(name)) throw new Error(`Invalid plugin RPC method: ${definition.name}`);
-  return { ...definition, name };
-}
-function defineSettings(definition) {
-  if (!/^[a-z][a-z0-9_-]*$/.test(definition.id)) throw new Error("Invalid settings ID");
-  if (definition.scope !== "host") throw new Error("Only host-scoped settings are supported");
-  if (!Number.isSafeInteger(definition.version) || definition.version < 1) throw new Error("Invalid settings version");
-  return definition;
-}
-
-// shared/rpc.ts
-var getDashboard = defineRpc({
-  name: "progress.get",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    // The version the caller already has; if it's current, the reply is `unchanged`.
-    since: external_exports.string().optional()
-  }),
-  output: external_exports.custom()
-});
-var getAttention = defineRpc({
-  name: "progress.attention",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1)
-  }),
-  output: external_exports.custom()
-});
-var markPanelOpened2 = defineRpc({
-  name: "progress.panel.opened",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1)
-  }),
-  output: external_exports.object({})
-});
-var launcherStatus2 = external_exports.object({
-  path: external_exports.string(),
-  state: external_exports.enum(["missing", "current", "outdated", "foreign"]),
-  onPath: external_exports.boolean()
-});
-var getLauncherStatus = defineRpc({
-  name: "progress.launcher.status",
-  input: external_exports.object({}),
-  output: launcherStatus2
-});
-var installLauncher2 = defineRpc({
-  name: "progress.launcher.install",
-  input: external_exports.object({}),
-  output: launcherStatus2
-});
-var TOOLS_STATES = ["unsupported", "off", "on"];
-var getToolsStatus = defineRpc({
-  name: "progress.tools.status",
-  input: external_exports.object({}),
-  output: external_exports.object({ state: external_exports.enum(TOOLS_STATES) })
-});
-var skillState2 = external_exports.enum(["missing", "current", "outdated", "foreign"]);
-var skillStatus2 = external_exports.object({
-  state: skillState2,
-  targets: external_exports.array(external_exports.object({ path: external_exports.string(), state: skillState2 })),
-  // Orca: "skillshare" when skillshare installs the skill for every agent (#1).
-  manager: external_exports.literal("skillshare").optional()
-});
-var getSkillStatus = defineRpc({
-  name: "progress.skill.status",
-  input: external_exports.object({}),
-  output: skillStatus2
-});
-var installSkill2 = defineRpc({
-  name: "progress.skill.install",
-  input: external_exports.object({}),
-  output: skillStatus2
-});
-var readSkill = defineRpc({
-  name: "progress.skill.read",
-  input: external_exports.object({}),
-  output: external_exports.object({ markdown: external_exports.string(), description: external_exports.string() })
-});
-var listFolders2 = defineRpc({
-  name: "progress.folders.list",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    folder: external_exports.string()
-  }),
-  output: external_exports.object({ folder: external_exports.string(), folders: external_exports.array(external_exports.string()) })
-});
-var setHistoryFolder2 = defineRpc({
-  name: "progress.history.set",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    folder: external_exports.string().nullable()
-  }),
-  output: external_exports.object({ savedTo: external_exports.string().nullable() })
-});
-var listRuns = defineRpc({
-  name: "progress.runs",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1)
-  }),
-  output: external_exports.custom()
-});
-var getRun = defineRpc({
-  name: "progress.run.get",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    runId: external_exports.number().int().min(1)
-  }),
-  output: external_exports.custom()
-});
-var openDeliverable2 = defineRpc({
-  name: "progress.deliverable.open",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    // A deliverable ("D3") or a question attachment ("Q7.2").
-    ref: external_exports.string().min(1)
-  }),
-  output: external_exports.object({ opened: external_exports.string() })
-});
-var canOpenOnHost = defineRpc({
-  name: "progress.host.can-open",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1)
-  }),
-  output: external_exports.object({ canOpen: external_exports.boolean() })
-});
-var previewDeliverable2 = defineRpc({
-  name: "progress.deliverable.preview",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    // A deliverable ("D3") or a question attachment ("Q7.2").
-    ref: external_exports.string().min(1)
-  }),
-  output: external_exports.discriminatedUnion("kind", [
-    external_exports.object({ kind: external_exports.literal("image"), dataUri: external_exports.string(), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("video"), mimeType: external_exports.string(), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("pdf"), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("text"), text: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
-    external_exports.object({ kind: external_exports.literal("markdown"), markdown: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
-    external_exports.object({ kind: external_exports.literal("folder"), entries: external_exports.array(external_exports.object({ name: external_exports.string(), folder: external_exports.boolean() })), truncated: external_exports.boolean() })
-  ])
-});
-var readDeliverablePiece2 = defineRpc({
-  name: "progress.deliverable.piece",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    ref: external_exports.string().min(1),
-    offset: external_exports.number().int().min(0)
-  }),
-  output: external_exports.object({ data: external_exports.string(), bytes: external_exports.number() })
-});
-var getWhatsNew = defineRpc({
-  name: "progress.whats-new.get",
-  input: external_exports.object({}),
-  output: external_exports.custom()
-});
-var dismissWhatsNew = defineRpc({
-  name: "progress.whats-new.dismiss",
-  input: external_exports.object({ version: external_exports.string().min(1) }),
-  output: external_exports.object({})
-});
-
 // shared/settings.ts
 var questionSettings = defineSettings({
   id: "questions",
@@ -23581,12 +23938,12 @@ function contribute(server) {
   server.handle(markPanelOpened2, handleMarkPanelOpened);
   server.handle(getLauncherStatus, handleLauncherStatus);
   server.handle(installLauncher2, handleInstallLauncher);
-  server.handle(openDeliverable2, handleOpenDeliverable);
+  server.handle(openDeliverable, handleOpenDeliverable);
   server.handle(canOpenOnHost, handleCanOpenOnHost);
-  server.handle(previewDeliverable2, handlePreviewDeliverable);
-  server.handle(readDeliverablePiece2, handleReadDeliverablePiece);
+  server.handle(previewDeliverable, handlePreviewDeliverable);
+  server.handle(readDeliverablePiece, handleReadDeliverablePiece);
   server.handle(getSkillStatus, handleSkillStatus);
-  server.handle(installSkill2, handleInstallSkill);
+  server.handle(installSkill, handleInstallSkill);
   server.handle(readSkill, handleReadSkill);
   server.handle(listFolders2, handleListFolders);
   server.handle(setHistoryFolder2, handleSetHistoryFolder);
@@ -23604,8 +23961,8 @@ function contribute(server) {
 }
 
 // src/open-panel.ts
-import { execFile as execFile2 } from "node:child_process";
-var runProgram2 = (command, args) => new Promise((resolve8, reject) => execFile2(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve8(stdout)));
+import { execFile as execFile3 } from "node:child_process";
+var runProgram2 = (command, args) => new Promise((resolve8, reject) => execFile3(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve8(stdout)));
 function pluginKey(root) {
   return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.progress";
 }
@@ -23695,6 +24052,27 @@ var messages = {
   noActivity: "No activity yet.",
   noAnswers: "No answered questions yet.",
   noDeliverables: "No deliverables yet.",
+  // #53: the owner's review of what the agent produced.
+  reviewReady: "Ready to review",
+  reviewReviewed: "Reviewed",
+  reviewChanges: "Changes requested",
+  reviewHeading: "To review",
+  reviewAction: "Review",
+  reviewActionFor: (title) => `Review ${title}`,
+  reviewChange: "Change",
+  reviewChangeFor: (title) => `Change the review of ${title}`,
+  reviewMarkReviewed: "Mark reviewed",
+  reviewRequestChanges: "Request changes",
+  reviewRecord: "Record review",
+  reviewRecording: "Recording\u2026",
+  reviewRecorded: "Review recorded",
+  reviewFailure: "Could not record the review.",
+  reviewFailureWith: (error62) => `Could not record the review: ${error62}`,
+  reviewAsReviewed: (title) => `Mark ${title} reviewed`,
+  reviewAsChanges: (title) => `Mark ${title} as needing changes`,
+  reviewComment: (title) => `What should change in ${title}?`,
+  reviewCommentPlaceholder: "What should change?",
+  cancelReviewComment: (title) => `Cancel the changes request for ${title}`,
   workDoneShort: "done",
   workDoneLong: "of estimated work done",
   stuck: "Stuck",
@@ -23815,6 +24193,8 @@ var messages = {
   fitToWidth: "Fit to width",
   fitToScreen: "Fit to screen",
   fileChanged: "the file changed while it was loading. Try again.",
+  refresh: "Refresh",
+  refreshPreview: "Read the file again",
   openInTab: (title) => `Open ${title} in a tab`,
   localHistory: "Run history stays on this computer.",
   historyStopped: "Runs will stay on this computer. Files already saved stay in the repo.",
@@ -23878,6 +24258,21 @@ var messages = {
   questionCount: (count) => `${count} ${count === 1 ? "question" : "questions"}`,
   shortQuestions: (count) => `${count}Q`,
   stuckCount: (count) => `${count} stuck`,
+  // #49: the status bar's counts for waits outside the focused workspace.
+  permissionCount: (count) => `${count} waiting for permission`,
+  elsewhereCount: (count) => `${count} elsewhere`,
+  readFailedCount: (count) => `${count} read failed`,
+  // #49: the Needs you view across local workspaces.
+  needsYouHeading: "Needs you",
+  needsYouChecking: "Checking every local workspace\u2026",
+  needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
+  needsYouReadError: "Couldn't read this workspace's progress.",
+  needsYouTruncated: "Some workspaces weren't checked",
+  needsYouPermission: "Waiting for your permission",
+  needsYouRemote: (count) => `${count} remote ${count === 1 ? "workspace is" : "workspaces are"} not supported yet`,
+  needsYouOpen: (workspace) => `Open ${workspace}`,
+  workContinuing: "work continuing",
+  workStopped: "work stopped",
   waitingCount: (count) => `${count} waiting`,
   questionsWaiting: (count) => `${count} ${count === 1 ? "question" : "questions"} waiting for you`,
   headlineDone: (done, total, label) => `${done} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} done`,
@@ -23964,6 +24359,7 @@ Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's 
   hours: (hours) => `${hours}h`,
   hoursMinutes: (hours, minutes2) => `${hours}h ${minutes2}m`,
   searchItems: (label) => `Search ${label.toLowerCase()}s by title or ID`,
+  searchPlaceholder: "Search\u2026",
   allItems: "All",
   clear: "Clear",
   clearFilters: "Clear search and filters",
@@ -24079,6 +24475,27 @@ var messages2 = {
   noActivity: "\u6682\u65E0\u52A8\u6001\u3002",
   noAnswers: "\u6682\u65E0\u5DF2\u56DE\u7B54\u7684\u95EE\u9898\u3002",
   noDeliverables: "\u6682\u65E0\u4EA4\u4ED8\u7269\u3002",
+  // #53：所有者对交付物的审核状态。
+  reviewReady: "\u5F85\u5BA1\u6838",
+  reviewReviewed: "\u5DF2\u5BA1\u6838",
+  reviewChanges: "\u8981\u6C42\u4FEE\u6539",
+  reviewHeading: "\u5F85\u5BA1\u6838",
+  reviewAction: "Review",
+  reviewActionFor: (title) => `Review ${title}`,
+  reviewChange: "Change",
+  reviewChangeFor: (title) => `Change the review of ${title}`,
+  reviewMarkReviewed: "\u6807\u8BB0\u4E3A\u5DF2\u5BA1\u6838",
+  reviewRequestChanges: "\u8981\u6C42\u4FEE\u6539",
+  reviewRecord: "\u8BB0\u5F55\u5BA1\u6838",
+  reviewRecording: "\u6B63\u5728\u8BB0\u5F55\u2026",
+  reviewRecorded: "\u5BA1\u6838\u5DF2\u8BB0\u5F55",
+  reviewFailure: "\u65E0\u6CD5\u8BB0\u5F55\u5BA1\u6838\u3002",
+  reviewFailureWith: (error62) => `\u65E0\u6CD5\u8BB0\u5F55\u5BA1\u6838\uFF1A${error62}`,
+  reviewAsReviewed: (title) => `\u5C06 ${title} \u6807\u8BB0\u4E3A\u5DF2\u5BA1\u6838`,
+  reviewAsChanges: (title) => `\u5C06 ${title} \u6807\u8BB0\u4E3A\u9700\u8981\u4FEE\u6539`,
+  reviewComment: (title) => `${title} \u9700\u8981\u4FEE\u6539\u4EC0\u4E48\uFF1F`,
+  reviewCommentPlaceholder: "\u9700\u8981\u4FEE\u6539\u4EC0\u4E48\uFF1F",
+  cancelReviewComment: (title) => `\u53D6\u6D88\u5BF9 ${title} \u7684\u4FEE\u6539\u8981\u6C42`,
   workDoneShort: "\u5DF2\u5B8C\u6210",
   workDoneLong: "\u7684\u9884\u8BA1\u5DE5\u4F5C\u5DF2\u5B8C\u6210",
   stuck: "\u5361\u4F4F",
@@ -24199,6 +24616,8 @@ var messages2 = {
   fitToWidth: "\u9002\u5E94\u5BBD\u5EA6",
   fitToScreen: "\u9002\u5E94\u5C4F\u5E55",
   fileChanged: "\u6587\u4EF6\u5728\u52A0\u8F7D\u8FC7\u7A0B\u4E2D\u53D1\u751F\u4E86\u53D8\u5316\u3002\u8BF7\u91CD\u8BD5\u3002",
+  refresh: "\u5237\u65B0",
+  refreshPreview: "\u91CD\u65B0\u8BFB\u53D6\u6587\u4EF6",
   openInTab: (title) => `\u5728\u6807\u7B7E\u9875\u4E2D\u6253\u5F00 ${title}`,
   localHistory: "\u8FD0\u884C\u8BB0\u5F55\u4FDD\u5B58\u5728\u8FD9\u53F0\u7535\u8111\u4E0A\u3002",
   historyStopped: "\u8FD0\u884C\u8BB0\u5F55\u5C06\u4FDD\u5B58\u5728\u8FD9\u53F0\u7535\u8111\u4E0A\u3002\u5DF2\u4FDD\u5B58\u7684\u6587\u4EF6\u4F1A\u4FDD\u7559\u5728\u4ED3\u5E93\u4E2D\u3002",
@@ -24262,6 +24681,21 @@ var messages2 = {
   questionCount: (count) => `${count} \u4E2A\u95EE\u9898`,
   shortQuestions: (count) => `${count} \u95EE`,
   stuckCount: (count) => `${count} \u9879\u5361\u4F4F`,
+  // #49: the status bar's counts for waits outside the focused workspace.
+  permissionCount: (count) => `${count} \u4E2A\u7B49\u5F85\u6388\u6743`,
+  elsewhereCount: (count) => `\u53E6\u6709 ${count} \u9879`,
+  readFailedCount: (count) => `${count} \u4E2A\u8BFB\u53D6\u5931\u8D25`,
+  // #49: the Needs you view across local workspaces.
+  needsYouHeading: "\u9700\u8981\u4F60\u5904\u7406",
+  needsYouChecking: "\u6B63\u5728\u68C0\u67E5\u672C\u673A\u7684\u5DE5\u4F5C\u533A\u2026",
+  needsYouUnavailable: "\u65E0\u6CD5\u68C0\u67E5\u5176\u4ED6\u5DE5\u4F5C\u533A\u4E2D\u9700\u8981\u4F60\u5904\u7406\u7684\u4E8B\u9879\u3002",
+  needsYouReadError: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u5DE5\u4F5C\u533A\u7684\u8FDB\u5EA6\u3002",
+  needsYouTruncated: "Some workspaces weren't checked",
+  needsYouPermission: "\u6B63\u5728\u7B49\u5F85\u4F60\u7684\u6388\u6743",
+  needsYouRemote: (count) => `${count} \u4E2A\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u5C1A\u4E0D\u652F\u6301`,
+  needsYouOpen: (workspace) => `\u6253\u5F00 ${workspace}`,
+  workContinuing: "\u5DE5\u4F5C\u7EE7\u7EED\u4E2D",
+  workStopped: "\u5DE5\u4F5C\u5DF2\u505C\u6B62",
   waitingCount: (count) => `${count} \u4E2A\u5F85\u56DE\u7B54`,
   questionsWaiting: (count) => `${count} \u4E2A\u95EE\u9898\u7B49\u5F85\u4F60\u7684\u56DE\u7B54`,
   headlineDone: (done, total, label) => `${label} \u5DF2\u5B8C\u6210 ${done}/${total}`,
@@ -24348,6 +24782,7 @@ var messages2 = {
   hours: (hours) => `${hours} \u5C0F\u65F6`,
   hoursMinutes: (hours, minutes2) => `${hours} \u5C0F\u65F6 ${minutes2} \u5206\u949F`,
   searchItems: (label) => `\u6309\u6807\u9898\u6216\u7F16\u53F7\u641C\u7D22${label}`,
+  searchPlaceholder: "Search\u2026",
   allItems: "\u5168\u90E8",
   clear: "\u6E05\u9664",
   clearFilters: "\u6E05\u9664\u641C\u7D22\u548C\u7B5B\u9009",
@@ -24396,46 +24831,105 @@ var messages2 = {
 };
 
 // client/i18n.ts
-function systemLocale() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().locale;
-  } catch {
-    return "en";
-  }
-}
-function resolveLocale(preference, system = systemLocale()) {
-  if (preference !== "system") return preference;
-  const [language, ...rest] = system.replaceAll("_", "-").toLowerCase().split("-");
-  const singleton = rest.findIndex((part) => part.length === 1);
-  const subtags = singleton === -1 ? rest : rest.slice(0, singleton);
-  if (language !== "zh") return "en";
-  if (subtags.includes("hans")) return "zh-CN";
-  if (subtags.includes("hant")) return "en";
-  return subtags.length === 0 || subtags.some((part) => ["cn", "sg"].includes(part)) ? "zh-CN" : "en";
-}
 function messagesFor(locale) {
   return locale === "zh-CN" ? messages2 : messages;
 }
 
 // src/attention.ts
-function statusItem(report, m = messagesFor("en")) {
-  if (!report?.configured) return { visible: false };
-  const questions = report.questions.length;
-  if (!questions && !report.stuck && report.run === "closed") return { visible: false };
+function statusItem(report, m = messagesFor("en"), more = {}) {
+  const questions = report?.questions.length ?? 0;
+  const stuck = report?.stuck ?? 0;
+  const permission = more.permission ?? 0;
+  const elsewhere = more.elsewhere ?? 0;
+  const readFailed = more.readFailed ?? 0;
+  const truncated = Boolean(more.truncated);
+  const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed || truncated);
+  if (!report?.configured && !waiting) return { visible: false };
+  if (!waiting && report?.run === "closed") return { visible: false };
   const parts = ["Progress"];
   if (questions) parts.push(m.questionCount(questions));
-  if (report.stuck) parts.push(m.stuckCount(report.stuck));
-  const needsYou = Boolean(questions || report.stuck);
+  if (stuck) parts.push(m.stuckCount(stuck));
+  if (permission) parts.push(m.permissionCount(permission));
+  if (elsewhere) parts.push(m.elsewhereCount(elsewhere));
+  if (readFailed) parts.push(m.readFailedCount(readFailed));
+  if (truncated) parts.push(m.needsYouTruncated);
   return {
     visible: true,
     text: parts.join(" \xB7 "),
-    tone: report.stuck ? "danger" : questions ? "warning" : "neutral",
-    tooltip: needsYou ? m.needsYou : m.openProgress
+    tone: stuck || readFailed || truncated || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
+    tooltip: waiting ? m.needsYou : m.openProgress
   };
+}
+function permissionItem(workspace) {
+  return { kind: "permission", id: "permission", title: null, since: isoOrNull(workspace.lastActivityAt) };
+}
+function isoOrNull(ms) {
+  return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+}
+function needsReport(readings, at, truncated = false) {
+  const workspaces = [];
+  let remote = 0;
+  for (const reading of readings) {
+    const { workspace } = reading;
+    if (workspace.remote) {
+      remote++;
+      continue;
+    }
+    if (reading.failed) {
+      workspaces.push({ workspaceId: workspace.id, name: workspace.name, branch: workspace.branch ?? null, state: "error", items: [] });
+      continue;
+    }
+    if (!reading.attention?.configured) continue;
+    const items = [
+      ...reading.attention.questions.map((question) => ({ kind: "question", id: question.id, title: question.question, since: question.askedAt ?? null })),
+      ...(reading.attention.blockers ?? []).map((blocker) => ({ kind: "blocker", id: blocker.id, title: blocker.title, since: blocker.since }))
+    ];
+    if (workspace.state === "permission") items.push(permissionItem(workspace));
+    workspaces.push({
+      workspaceId: workspace.id,
+      name: workspace.name,
+      branch: workspace.branch ?? null,
+      state: "ok",
+      work: workspace.state === "working" ? "continuing" : "stopped",
+      items
+    });
+  }
+  return {
+    at,
+    count: workspaces.reduce((total, workspace) => total + workspace.items.length, 0),
+    remote,
+    workspaces,
+    // A cut list is unknown, not complete: the view says some workspaces
+    // weren't checked (#49 fix round 1).
+    ...truncated ? { truncated: true } : {}
+  };
+}
+async function look(deps) {
+  const focused = deps.focused ? await deps.focused() : null;
+  const listed = await deps.workspaces();
+  const workspaces = Array.isArray(listed) ? listed : listed.workspaces;
+  const truncated = !Array.isArray(listed) && Boolean(listed.truncated || listed.statusTruncated);
+  const readings = [];
+  for (const workspace of workspaces) {
+    if (workspace.remote) {
+      readings.push({ workspace, attention: null });
+      continue;
+    }
+    let attention = null;
+    let failed = false;
+    try {
+      attention = await deps.read(workspace.directory);
+    } catch {
+      failed = true;
+    }
+    readings.push({ workspace, attention, failed });
+  }
+  return { focused, readings, report: needsReport(readings, (/* @__PURE__ */ new Date()).toISOString(), truncated) };
 }
 var SEEN_KEY = "attention.seenQuestions";
 function createAttentionWatcher(deps) {
   let seen = null;
+  let last = null;
   return {
     async tick() {
       if (!seen) {
@@ -24445,18 +24939,13 @@ function createAttentionWatcher(deps) {
       const baseline = seen === null;
       const next = /* @__PURE__ */ new Set();
       const notifyOn = await deps.setting("notifications.questions") !== false;
-      const language = await deps.setting("display.language").catch(() => void 0);
-      const m = messagesFor(resolveLocale(language === "en" || language === "zh-CN" ? language : "system"));
-      const focused = await deps.focused();
-      let focusedReport = null;
-      for (const workspace of await deps.workspaces()) {
-        const report = await deps.read(workspace.directory).catch(() => void 0);
-        if (report === void 0) {
+      const m = messagesFor("en");
+      const { focused, readings, report: found } = await look(deps);
+      for (const { workspace, attention, failed } of readings) {
+        if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
-          continue;
         }
-        if (workspace.id === focused) focusedReport = report;
-        for (const question of report?.questions ?? []) {
+        for (const question of attention?.questions ?? []) {
           const key = `${workspace.id} ${question.id}`;
           next.add(key);
           if (!baseline && !seen.has(key) && notifyOn) {
@@ -24465,12 +24954,31 @@ function createAttentionWatcher(deps) {
           }
         }
       }
-      await deps.status(statusItem(focusedReport, m)).catch(() => {
+      last = found;
+      const focusedReport = readings.find((reading) => reading.workspace.id === focused)?.attention ?? null;
+      const own2 = found.workspaces.find((workspace) => workspace.workspaceId === focused);
+      const others = found.workspaces.filter((workspace) => workspace.workspaceId !== focused);
+      await deps.status(
+        statusItem(focusedReport, m, {
+          permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
+          elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
+          readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
+          truncated: Boolean(found.truncated),
+          // A permission wait is waiting, not stuck; a blocker or a failed
+          // read elsewhere is what turns the badge red.
+          danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
+        })
+      ).catch(() => {
       });
       const changed = baseline || next.size !== seen.size || [...next].some((key) => !seen.has(key));
       seen = next;
       if (changed) await deps.storage.set(SEEN_KEY, [...next]).catch(() => {
       });
+      return last;
+    },
+    // The last completed look, or null before the first one (#49).
+    report() {
+      return last;
     }
   };
 }
@@ -24478,6 +24986,9 @@ function createAttentionWatcher(deps) {
 // src/worker.ts
 var stop;
 var attentionTimer;
+var NEEDS_YOU_CACHE_MS = 2e3;
+var needsYou = null;
+var needsYouLook = null;
 var disposables = [];
 var looking = null;
 var stopping = false;
@@ -24485,37 +24996,71 @@ function keep(registration) {
   if (registration && typeof registration.dispose === "function") disposables.push(registration);
 }
 var ATTENTION_POLL_MS = 3e3;
+async function workspacesOf(orca) {
+  const list = await orca.host.call("workspace.list", { includeStatus: true });
+  return {
+    workspaces: (list?.workspaces ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      directory: row.path,
+      branch: row.branch ?? null,
+      state: row.status?.state,
+      lastActivityAt: row.status?.lastActivityAt ?? null,
+      remote: row.hostId !== null && row.hostId !== "local"
+    })),
+    truncated: Boolean(list?.truncated || list?.statusTruncated)
+  };
+}
 async function attentionOf(directory) {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
   if (!report.configured) return null;
   const { dashboard } = await readProgress(findStore(findRoot(directory)).directory);
-  return { configured: true, run: report.run, stuck: report.stuck, questions: dashboard.questions.open.map(({ id, question }) => ({ id, question })) };
+  return {
+    configured: true,
+    run: report.run,
+    stuck: report.stuck,
+    questions: dashboard.questions.open.map(({ id, question, askedAt }) => ({ id, question, askedAt })),
+    // Both blocked tickets and blockers the agent flagged are explicit waits.
+    blockers: dashboard.stuck.map(({ key, title, since }) => ({ id: key, title, since }))
+  };
 }
 function activate(orca) {
   stopping = false;
-  stop = contribute(createServerContext(orca));
+  needsYou = null;
+  const server = createServerContext(orca);
+  stop = contribute(server);
   registerOrcaRequests(orca);
+  server.handle(getNeedsYou, async () => {
+    if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
+    if (!needsYouLook) {
+      const running = look({ workspaces: () => workspacesOf(orca), read: attentionOf }).then(({ report }) => {
+        if (!stopping) needsYou = { at: Date.now(), report };
+        return report;
+      }).finally(() => {
+        if (needsYouLook === running) needsYouLook = null;
+      });
+      needsYouLook = running;
+    }
+    return needsYouLook;
+  });
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
-    const watcher = createAttentionWatcher({
+    const looked = createAttentionWatcher({
       focused: async () => (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null,
-      workspaces: async () => {
-        const list = await orca.host.call("workspace.list", {});
-        return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map((row) => ({ id: row.id, name: row.name, directory: row.path }));
-      },
+      workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
       status: async (item) => void await orca.host.call("statusBar.update", { id: "progress", ...item }),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage
     });
-    const look = () => {
+    const poll = () => {
       if (looking || stopping) return;
-      looking = watcher.tick().catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
+      looking = looked.tick().then(() => void 0).catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
     };
-    look();
-    attentionTimer = setInterval(look, ATTENTION_POLL_MS);
-    keep(orca.events?.on("workspace.changed", look));
+    poll();
+    attentionTimer = setInterval(poll, ATTENTION_POLL_MS);
+    keep(orca.events?.on("workspace.changed", poll));
   }
   keep(orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
@@ -24526,6 +25071,8 @@ function activate(orca) {
 }
 async function deactivate() {
   stopping = true;
+  needsYou = null;
+  needsYouLook = null;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = void 0;
   for (const registration of disposables.splice(0)) {

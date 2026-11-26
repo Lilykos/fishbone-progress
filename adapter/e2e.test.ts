@@ -2,13 +2,14 @@
 // worker serves it, and upstream's index.client.tsx draws it through the host.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { act } from "react";
 import { runCli } from "../server/cli.ts";
+import { findStore } from "../server/store.ts";
 import activate, { deactivate } from "../dist/worker.mjs";
 import { mountClient } from "./host.tsx";
 import contribute from "../index.client.tsx";
@@ -202,4 +203,97 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
   assert.match(await waitFor(/Recovered run/), /Recovered run/, "the retry after the refused reply draws the dashboard");
   assert.equal(refused, 1, "the transport refused the over-budget reply");
   assert.ok(dashboardRequests >= 2, `the panel retried (${dashboardRequests} progress.get requests)`);
+});
+
+// #53: the owner reviews what the agent produced from the panel itself, without
+// opening the Deliverables tab, and the review is recorded in the log as theirs —
+// no agent is messaged, started or credited, and no ticket moves.
+test("a deliverable awaiting review shows above the tabs, and marking it reviewed records the owner's own review", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  execFileSync("git", ["init", "-q", root]);
+  const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
+  await cli("start", "Review run");
+  await cli("ticket", "add", "Ticket 01: Report", "--estimate", "30", "--status", "working");
+  await cli("deliverable", "add", "Report draft", "reports/draft.md", "--ticket", "T01", "--kind", "report");
+
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const hostCalls: string[] = [];
+  const row = { id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } };
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: {
+      call: async (method: string) => {
+        hostCalls.push(method);
+        return method === "workspace.list" ? { workspaces: [row] } : method === "agents.list" ? { agents: [] } : { sessions: [] };
+      },
+    },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: { request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" })) },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+  const waitFor = async (pattern: RegExp, tries = 100) => {
+    for (let wait = 0; wait < tries && !pattern.test(element.textContent ?? ""); wait++) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    }
+    return element.textContent ?? "";
+  };
+
+  // The history card opens on Activity, so this is the top of the panel, not the
+  // Deliverables tab.
+  const shown = await waitFor(/To review/);
+  assert.match(shown, /To review/, "the compact list is at the top of the panel");
+  assert.doesNotMatch(shown, /Ready to review/, "the strip offers a first look without a state tag on the row");
+  assert.match(shown, /Report draft/);
+  const press = async (name: RegExp) => {
+    let button: HTMLElement | undefined;
+    for (let wait = 0; wait < 40 && !button; wait++) {
+      // Buttons, and the tab strip's tabs (#59), which are how the history card is opened.
+      button = [...document.querySelectorAll<HTMLElement>("[role=button],[role=tab]")].find((node) => name.test(`${node.getAttribute("aria-label") ?? ""} ${node.textContent ?? ""}`));
+      if (!button) await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    }
+    assert.ok(button, `a button labelled ${name} shows`);
+    await act(async () => void button!.click());
+  };
+  // The strip stays calm: one Review press per row, then the actions.
+  await press(/^Review Report draft/);
+  await press(/^Mark Report draft reviewed/);
+  // Nothing awaits the owner any more, so the strip goes away: the press was
+  // recorded and the panel read the log again rather than guessing.
+  for (let wait = 0; wait < 60 && /Ready to review/.test(element.textContent ?? ""); wait++) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+  }
+  assert.doesNotMatch(element.textContent ?? "", /Ready to review/);
+  assert.doesNotMatch(element.textContent ?? "", /To review/, "the strip draws nothing once everything is reviewed");
+  // The Deliverables tab of the same run draws the state it now has.
+  await press(/Deliverables/);
+  assert.match(await waitFor(/Reviewed/), /Reviewed/);
+  const dashboard = (await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as {
+    dashboard: { deliverables: { review?: { state: string; at: string } }[] };
+  };
+  assert.equal(dashboard.dashboard.deliverables[0].review?.state, "reviewed", "the selected run shows the review");
+
+  const text = await readFile(join(findStore(root).directory, "progress.jsonl"), "utf8");
+  const lines = text.trim().split("\n").map((line) => JSON.parse(line));
+  const reviews = lines.filter((event) => event.type === "deliverable.review");
+  assert.deepEqual(
+    reviews.map(({ id, state, by }) => ({ id, state, by })),
+    [{ id: "D1", state: "reviewed", by: undefined }],
+    "one line, recorded by the owner in the panel rather than by an agent",
+  );
+  assert.equal(lines.filter((event) => event.type === "ticket.update").length, 0, "a review completes no ticket");
+  assert.ok(!hostCalls.includes("terminal.sendText") && !hostCalls.includes("terminal.focus"), "no agent is messaged or opened");
 });

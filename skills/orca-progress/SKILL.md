@@ -43,7 +43,11 @@ Move each ticket through `--status working --stage Build`, then the stages `Revi
   - between stages:    orca-progress ticker set "<what you are doing now>"
   ```
 - An Orca worker you dispatch to another worktree records on this worktree's dashboard too: put this worktree's path in its prompt and have it run the command from there, as in `cd "<this worktree's path>" && orca-progress ticket update T03 --stage Build`.
-- Claim the ticket you are working on: `orca-progress ticket claim T03`, run from the same place you record that ticket. The dashboard then shows your agent and your workspace on the ticket while it isn't finished. Claim when you start the work and again when review starts, and note in your dispatch prompt that the worker claims its own ticket. If you only coordinate, don't claim: the ticket keeps its worker's owner through your status, stage and note updates, so the dashboard never says the coordinator is doing the work.
+- Claim the ticket you are working on: `orca-progress ticket claim T03`, run from the same place you record that ticket. The dashboard then shows your agent and your workspace on the ticket while it isn't finished, and claiming a ticket that hasn't started also sets it to working, so the dashboard's working count matches the workers. A blocked ticket stays blocked, and you still update the stage as you go. Claim when you start the work and again when review starts, and note in your dispatch prompt that the worker claims its own ticket. A claim also records where and how you run, so the panel can find your live agent; a claim made by an older version recorded neither, so it stays unknown until you claim that ticket again. If you only coordinate, don't claim: the ticket keeps its worker's owner through your status, stage and note updates, so the dashboard never says the coordinator is doing the work.
+
+### Reviews
+
+A deliverable you add is "Ready to review" until the owner says otherwise in the panel: either "Reviewed", or "Changes requested" with a short comment. Only a changes request carries a comment, and only the owner records either; recording one messages nobody. Run `orca-progress show`, or `orca-progress recap`, to read the state and every changes request in full, then address each one with a new or corrected deliverable. A review is not the agent's job and not a ticket's completion, so keep working the ticket and closing it yourself.
 
 ### Signs of life
 

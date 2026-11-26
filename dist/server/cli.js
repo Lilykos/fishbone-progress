@@ -5,6 +5,7 @@ var __export = (target, all) => {
 };
 
 // server/cli.ts
+import { execFile as execFile2 } from "node:child_process";
 import { realpathSync as realpathSync2, statSync } from "node:fs";
 import { relative, resolve as resolve3 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
@@ -19757,6 +19758,9 @@ var PROGRESS_FILE_NAME = "progress.jsonl";
 var PANEL_OPENED_NAME = "progress-panel-opened";
 var EVENT_VERSION = 1;
 var MAX_ANSWER_CHARS = 500;
+var MAX_REVIEW_COMMENT_CHARS = 500;
+var REVIEW_STATES = ["reviewed", "changes_requested"];
+var reviewStateSchema = external_exports.enum(REVIEW_STATES);
 var TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"];
 var ticketStatusSchema = external_exports.enum(TICKET_STATUSES);
 var text = external_exports.string().trim().min(1);
@@ -19812,12 +19816,22 @@ var eventSchema = external_exports.discriminatedUnion("type", [
   // `workspaceId` is the Orca workspace it works in; `path` is its worktree,
   // for a session outside Orca or a workspace Orca no longer lists. Later
   // updates never move it; only another claim does.
+  //
+  // `agentKind` and `nativeAgentId` are the additive answer to #96: Orca's
+  // plugin API reports a live agent by the id its own harness uses (Claude's
+  // CLAUDE_CODE_SESSION_ID, Pi's session file), never by the Orca session id
+  // `by` carries. A reader older than #96 drops the two fields and still reads
+  // the claim, which is why they are fields and not a new event.
   external_exports.object({
     ...base,
     type: external_exports.literal("ticket.claim"),
     id: text,
     workspaceId: text.optional(),
-    path: text.optional()
+    path: text.optional(),
+    // Which agent works it: Orca's kind (`claude`, `codex`, `pi`, ...).
+    agentKind: text.optional(),
+    // The agent's own resumable session id, when its environment has one.
+    nativeAgentId: text.optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
@@ -19887,6 +19901,20 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     ticket: text.optional(),
     kind: external_exports.enum(DELIVERABLE_KINDS).optional()
   }).refine((event) => Boolean(event.path) !== Boolean(event.url), "A deliverable has a path or a URL"),
+  // The owner's review of a deliverable (#53). Additive: an older log has none,
+  // and a reader older than this reports one line it can't use while loading the
+  // rest. `by` is left out when the panel records it, which is the owner's own
+  // review; a session names itself only if it writes the line itself.
+  external_exports.object({
+    ...base,
+    type: external_exports.literal("deliverable.review"),
+    id: text,
+    state: reviewStateSchema,
+    // What should change, from a changes request. The field is optional so the
+    // saved format stays tolerant, but the panel only ever writes one with
+    // Changes requested (#53 fix round 1, F5).
+    comment: external_exports.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional()
+  }),
   external_exports.object({ ...base, type: external_exports.literal("deliverable.remove"), id: text }),
   external_exports.object({ ...base, type: external_exports.literal("activity.add"), id: text, text, ticket: text.optional() }),
   external_exports.object({ ...base, type: external_exports.literal("activity.update"), id: text, text }),
@@ -20037,7 +20065,15 @@ function reduceProgress(parsed, now) {
           issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
           break;
         }
-        claims.set(ticket.id, { agentId: event.by, workspaceId: event.workspaceId, path: event.path });
+        claims.set(ticket.id, {
+          agentId: event.by,
+          workspaceId: event.workspaceId,
+          path: event.path,
+          // Only a claim that recorded them carries these, so an older log's
+          // owner keeps exactly the shape it had (#96).
+          ...event.agentKind ? { agentKind: event.agentKind } : {},
+          ...event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}
+        });
         ticket.lastUpdateAt = event.ts;
         break;
       }
@@ -20113,6 +20149,15 @@ function reduceProgress(parsed, now) {
           addedAt: event.ts
         });
         break;
+      case "deliverable.review": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        deliverable.review = { state: event.state, ...event.comment ? { comment: event.comment } : {}, at: event.ts, ...event.by ? { by: event.by } : {} };
+        break;
+      }
       case "deliverable.remove":
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;
@@ -20472,13 +20517,18 @@ async function appendProgress(directory, now, write, after) {
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
     const { event, result } = write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
-    if (event === null) return result;
-    const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: now().toISOString(), ...withoutUndefined(event) });
-    if (!checked.success) {
-      throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
-    }
+    const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
+    if (!drafts.length) return result;
+    const at = now().toISOString();
+    const lines = drafts.map((draft) => {
+      const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: at, ...withoutUndefined(draft) });
+      if (!checked.success) {
+        throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
+      }
+      return JSON.stringify(checked.data);
+    });
     const lead = text2 && !text2.endsWith("\n") ? "\n" : "";
-    const line = `${lead}${JSON.stringify(checked.data)}
+    const line = `${lead}${lines.join("\n")}
 `;
     await appendFileIn(directory, PROGRESS_FILE_NAME, line);
     await after?.(text2 + line);
@@ -20762,6 +20812,9 @@ async function readQuestionMode(home = homedir2()) {
 
 // shared/format.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function oneLine(value) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => /[\r\n\t]/.test(run) ? " " : "").replace(/ +/g, " ").trim();
+}
 function formatMinutes(totalMin) {
   const whole = Math.max(0, Math.floor(totalMin));
   if (whole < 1) return "<1m";
@@ -20847,11 +20900,30 @@ function deliverableStateLine(state) {
   if (state === "outside") return "that path now leads outside the workspace";
   return "";
 }
+function reviewSummary(review) {
+  const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
+  const who = review.by ? ` by ${review.by}` : "";
+  return review.comment ? `${what}${who}: ${printedComment(review.comment)}` : `${what}${who}`;
+}
+function printedComment(comment) {
+  return clipped(oneLine(comment), MAX_REVIEW_COMMENT_CHARS);
+}
+function changesRequested(dashboard) {
+  return dashboard.deliverables.filter((deliverable) => deliverable.review?.state === "changes_requested");
+}
+function changesRequestedRecapLines(dashboard) {
+  const waiting = changesRequested(dashboard);
+  if (!waiting.length) return [];
+  const lines = ["", `Changes requested (${waiting.length})`];
+  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${printedComment(deliverable.review.comment ?? "")}`);
+  return lines;
+}
 function deliverableRecapLine(deliverable, files) {
   const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
   const parts = [`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${deliverable.url ?? deliverable.path}${ticket}`];
   const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
   if (state) parts.push(state);
+  if (deliverable.review) parts.push(reviewSummary(deliverable.review));
   return parts.join(" \u2014 ");
 }
 function moreLine(shown2, total, noun) {
@@ -20957,6 +21029,7 @@ function recapText(options) {
     const more = moreLine(RECAP_MAX_DELIVERABLES, dashboard.deliverables.length, "deliverables");
     if (more) lines.push(more);
   }
+  lines.push(...changesRequestedRecapLines(dashboard));
   lines.push("", "What to do next");
   const next = [];
   if (run.finished) {
@@ -20965,6 +21038,11 @@ function recapText(options) {
     if (dashboard.questions.open.length) next.push(`- Ask the owner to answer ${dashboard.questions.open.map((question) => question.id).join(", ")}: the questions and their options are above.`);
     const blocked = dashboard.stuck.flatMap((item) => item.kind === "blocked" ? [item.ticketId] : []);
     if (blocked.length) next.push(`- Unblock ${[...new Set(blocked)].join(", ")}.`);
+    const waitingOnReview = changesRequested(dashboard);
+    if (waitingOnReview.length)
+      next.push(
+        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path>. Only the owner marks a review.`
+      );
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
       if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
     }
@@ -21050,7 +21128,13 @@ function dashboardText(dashboard, nowMs) {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
       const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
-      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`);
+      const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
+      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
+    }
+    const waiting = changesRequested(dashboard);
+    if (waiting.length) {
+      lines.push("", `Changes requested (${waiting.length})`);
+      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${printedComment(deliverable.review.comment ?? "")}`);
     }
   }
   if (dashboard.activity.length) {
@@ -21079,6 +21163,48 @@ function imageMimeType(path) {
 
 // server/cli.ts
 import { homedir as homedir3 } from "node:os";
+import { promisify as promisify2 } from "node:util";
+var AGENT_SHOW_TIMEOUT_MS = 2e3;
+var NATIVE_SESSION_ENV = {
+  claude: "CLAUDE_CODE_SESSION_ID",
+  codex: "CODEX_SESSION_ID",
+  opencode: "OPENCODE_SESSION_ID"
+};
+function nativeAgentIdOf(agentKind, env = process.env) {
+  const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : void 0;
+  if (!name) return void 0;
+  return env[name]?.trim() || void 0;
+}
+function placementOf(shown2) {
+  const places = shown2?.result?.places;
+  if (!Array.isArray(places) || !places.length) return null;
+  const local = places.filter((place2) => {
+    const host = place2?.hostId;
+    return host === void 0 || host === null || host === "local";
+  });
+  if (!local.length) return null;
+  const place = local[0];
+  const textOf = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
+  const worktreeId = textOf(place.worktreeId);
+  const at = worktreeId ? worktreeId.indexOf("::") : -1;
+  return {
+    workspaceId: worktreeId,
+    path: at >= 0 ? textOf(worktreeId.slice(at + 2)) : void 0,
+    agentKind: textOf(place.agent)
+  };
+}
+async function lookupAgentPlacement(sessionId) {
+  const command = process.env.ORCA_CLI_COMMAND?.trim() || "orca";
+  try {
+    const { stdout } = await promisify2(execFile2)(command, ["agent", "show", sessionId, "--json"], {
+      timeout: AGENT_SHOW_TIMEOUT_MS,
+      maxBuffer: 256 * 1024
+    });
+    return placementOf(JSON.parse(stdout));
+  } catch {
+    return null;
+  }
+}
 var UsageError = class extends Error {
 };
 var USAGE_NAME = "orca-progress";
@@ -21355,16 +21481,21 @@ ${modeLine(mode)}`
   // taking the ticket over.
   "ticket claim": {
     usage: `ticket claim <id>`,
-    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
+    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
-      const workspaceId = workspace?.id;
-      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? void 0 : root);
+      const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
+      const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
+      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : void 0) ?? (workspaceId ? void 0 : root);
+      const agentKind = agentPlace?.agentKind;
+      const nativeAgentId = nativeAgentIdOf(agentKind);
+      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
+      const started = ticket.status === "not_started";
       return {
-        event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
-        message: `Claimed ${ticket.id}: this session is working on it`
+        event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,
+        message: ticket.status === "blocked" ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)` : started ? `Claimed ${ticket.id}: this session is working on it, and it is now working` : `Claimed ${ticket.id}: this session is working on it`
       };
     }
   },
@@ -21737,6 +21868,14 @@ ${command.summary}`);
     } catch (error62) {
       throw new UsageError(error62.message);
     }
+    let agentPlace = null;
+    if (command === commands["ticket claim"] && options.agentId && options.agentShow) {
+      try {
+        agentPlace = await options.agentShow(options.agentId);
+      } catch {
+        agentPlace = null;
+      }
+    }
     const root = progressRoot(options.cwd, options.agentCwd);
     const store = await findStore(root);
     const mode = await readQuestionMode();
@@ -21759,10 +21898,13 @@ ${command.summary}`);
           from,
           session: options.agentId,
           agentCwd: options.agentCwd,
-          workspace: options.workspace
+          workspace: options.workspace,
+          agentPlace
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
+        const by = (draft) => ({ ...draft, by: options.agentId });
+        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        return { event: drafted, result: `${summary}${added}` };
       },
       (text2) => saveRunCopy(root, text2)
     );
@@ -21792,6 +21934,9 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
+    // Where Orca's own CLI says this session is, which is what a ticket claim
+    // needs for the panel to find its live agent (#96).
+    agentShow: lookupAgentPlacement,
     // The workspace Orca opened the session's terminal in, which is where the
     // work happens even when the command runs in the coordinator's checkout.
     workspace: {
@@ -21810,6 +21955,7 @@ if (isMain()) {
 }
 export {
   commandSummary,
+  placementOf,
   planAnswer,
   runCli
 };
