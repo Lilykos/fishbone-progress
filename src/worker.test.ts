@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { mock } from "node:test";
 // The bundle Orca runs (npm test builds it first): upstream imports without extensions, as Paseo bundles it.
 import activate, { deactivate } from "../dist/worker.mjs";
 
@@ -127,11 +127,15 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
 // timer. The panel's request must build the report itself, so the view works
 // even when the timer's look is refused. `serving` stands in for a panel
 // request in flight: only calls made while it is true succeed.
-async function needsPanel(t: { after: (fn: () => unknown) => void }, root: string, list: Record<string, unknown>) {
+type NeedsPanelOptions = { focused?: "ok" | "refused"; status?: "ok" | "refused" | "pending" };
+async function needsPanel(t: { after: (fn: () => unknown) => void }, root: string, list: Record<string, unknown>, options: NeedsPanelOptions = {}) {
+  const focused = options.focused ?? "ok";
+  const status = options.status ?? "ok";
   const handlers = new Map<string, (input: unknown) => Promise<unknown>>();
   const refused: string[] = [];
   const served: string[] = [];
   const calls: [string, unknown][] = [];
+  const logs: string[] = [];
   // Requests in flight: only calls made while one is running succeed.
   let serving = 0;
   const started = activate({
@@ -149,7 +153,15 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
           throw new Error("plugin is not enabled with current consent");
         }
         served.push(method);
-        if (method === "workspace.readContext") return { workspaceId: "w1" };
+        if (method === "workspace.readContext") {
+          if (focused === "refused") throw new Error("plugin is not enabled with current consent");
+          return { workspaceId: "w1" };
+        }
+        if (method === "statusBar.update") {
+          if (status === "pending") return new Promise(() => {});
+          if (status === "refused") throw new Error("plugin is not enabled with current consent");
+          return {};
+        }
         if (method === "workspace.list") return { workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" }], ...list };
         return {};
       },
@@ -157,7 +169,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => {} },
     events: { on: () => ({ dispose() {} }) },
-    log: () => {},
+    log: (message: string) => logs.push(message),
   } as never);
   void started;
   t.after(() => deactivate());
@@ -173,7 +185,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
       serving -= 1;
     }
   };
-  return { request, refused, served, calls };
+  return { request, refused, served, calls, logs };
 }
 
 test("the panel's request builds the Needs you report when the timer's calls are refused", async (t) => {
@@ -338,4 +350,133 @@ test("a refused timer look backs off instead of retrying every poll", async (t) 
   changed?.();
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.equal(calls.filter((method) => method === "workspace.readContext").length, 1, "the refused look backs off");
+});
+
+
+// #97 round 3: a refused focused read must leave the last status bar text
+// alone; the panel's report still comes back.
+test("a refused focused read keeps the last status bar text", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-focus-"));
+  t.after(() => (process.env.HOME = previous));
+  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-focus-wt-")));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs focus"], { cwd: root, out: () => {} });
+  await runCli(["question", "ask", "Pick", "Which one?", "--option", "A=One | one", "--option", "B=Two | two", "--recommend", "A"], { cwd: root, out: () => {} });
+  const { request, calls, served } = await needsPanel(t, root, { truncated: false }, { focused: "refused" });
+  const report = await request();
+  assert.equal(report.count, 1, "the report still answered");
+  assert.ok(served.includes("workspace.list"), "the rest of the look still ran");
+  assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 0, "the status bar is left alone");
+});
+
+// #97 round 3: the panel's reply must not wait for the status bar host call.
+test("the panel's reply does not wait for the status bar update", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-pending-"));
+  t.after(() => (process.env.HOME = previous));
+  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-pending-wt-")));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs pending"], { cwd: root, out: () => {} });
+  const { request, calls } = await needsPanel(t, root, { truncated: false }, { status: "pending" });
+  const report = await request();
+  assert.equal(report.count, 0, "the report came back without the pending status call");
+  assert.ok(calls.some(([method]) => method === "statusBar.update"), "the status update was started");
+});
+
+// #97 round 3: a refused statusBar.update is contained and named once.
+test("a refused statusBar.update is contained and logged once", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-status-refused-"));
+  t.after(() => (process.env.HOME = previous));
+  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-status-refused-wt-")));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs status refused"], { cwd: root, out: () => {} });
+  const { request, calls, logs } = await needsPanel(t, root, { truncated: false }, { status: "refused" });
+  const report = await request();
+  assert.equal(report.count, 0, "the panel's reply is unaffected");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(logs.filter((line) => line.startsWith("attention: statusBar.update refused")), [
+    "attention: statusBar.update refused: plugin is not enabled with current consent",
+  ]);
+  assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 1);
+  await request();
+  assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 1, "the cached request does not try again");
+  assert.equal(logs.filter((line) => line.startsWith("attention: statusBar.update refused")).length, 1);
+});
+
+// #97 round 3: the real 3-second throttle, not the two-second report cache.
+test("the status bar update is throttled to three seconds", async (t) => {
+  mock.timers.enable({ apis: ["Date"] });
+  mock.timers.setTime(1_000_000);
+  t.after(() => mock.timers.reset());
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-throttle-"));
+  t.after(() => (process.env.HOME = previous));
+  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-throttle-wt-")));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs throttle"], { cwd: root, out: () => {} });
+  const { request, calls } = await needsPanel(t, root, { truncated: false });
+  const updates = () => calls.filter(([method]) => method === "statusBar.update").length;
+  await request();
+  assert.equal(updates(), 1, "the first look updates");
+  mock.timers.setTime(1_002_100);
+  await request();
+  assert.equal(updates(), 1, "a new look 2.1 s later is inside the 3 s throttle");
+  mock.timers.setTime(1_004_200);
+  await request();
+  assert.equal(updates(), 2, "the next update is after three seconds");
+});
+
+// #97 round 3: after a refused look the timer backs off, then a successful
+// call clears the backoff and it resumes at the normal poll cadence.
+test("the timer resumes after a successful call following a refusal", async (t) => {
+  mock.timers.enable({ apis: ["Date"] });
+  mock.timers.setTime(1_000_000);
+  t.after(() => mock.timers.reset());
+  let focusCalls = 0;
+  let changed: (() => void) | undefined;
+  const calls: string[] = [];
+  activate({
+    panels: { handle: () => ({ dispose() {} }) },
+    host: {
+      call: async (method: string) => {
+        calls.push(method);
+        if (method === "workspace.readContext") {
+          focusCalls += 1;
+          if (focusCalls === 1) throw new Error("plugin is not enabled with current consent");
+          return { workspaceId: "w1" };
+        }
+        if (method === "workspace.list") return { workspaces: [] };
+        return {};
+      },
+    },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    storage: { get: async () => null, set: async () => {} },
+    events: { on: (_event: string, handler: () => void) => ((changed = handler), { dispose() {} }) },
+    log: () => {},
+  } as never);
+  t.after(() => deactivate());
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(focusCalls, 1, "the first look tried");
+  assert.equal(calls.filter((method) => method === "statusBar.update").length, 0);
+  changed?.();
+  assert.equal(focusCalls, 1, "the refusal backs off");
+  mock.timers.setTime(1_600_001);
+  changed?.();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(focusCalls, 2, "the backoff expired and the look succeeded");
+  assert.equal(calls.filter((method) => method === "statusBar.update").length, 1, "the successful look updated the status bar");
+  changed?.();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(focusCalls, 3, "a successful look clears the backoff");
+  assert.equal(calls.filter((method) => method === "statusBar.update").length, 2);
 });

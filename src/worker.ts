@@ -22,6 +22,9 @@ const NEEDS_YOU_CACHE_MS = 2_000;
 // timer's own host calls are refused, at most once every few seconds.
 const STATUS_UPDATE_MS = 3_000;
 let statusAt = 0;
+// #97 round 3: the panel's direct statusBar.update is not the watcher's host
+// wrapper, so name its refusal once here as well.
+const statusRefused = new Set<string>();
 let needsYou: { at: number; report: NeedsYouReport } | null = null;
 // A look already running, so panels that poll together share it rather than
 // each scanning every workspace.
@@ -87,7 +90,15 @@ async function updateStatus(orca: OrcaServerApi, result: Look): Promise<void> {
   const now = Date.now();
   if (now - statusAt < STATUS_UPDATE_MS) return;
   statusAt = now;
-  await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+  try {
+    await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const key = `statusBar.update\u0000${message}`;
+    if (statusRefused.has(key)) return;
+    statusRefused.add(key);
+    orca.log(`attention: statusBar.update refused: ${message}`);
+  }
 }
 
 // One workspace's open questions, blockers and run state, as upstream's pills read them.
@@ -111,6 +122,7 @@ export default function activate(
   stopping = false;
   needsYou = null;
   statusAt = 0;
+  statusRefused.clear();
   attentionRetryAt = 0;
   const server = createServerContext(orca);
   stop = contribute(server);
@@ -122,23 +134,28 @@ export default function activate(
   server.handle(getNeedsYou, async () => {
     if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
     if (!needsYouLook) {
+      // #97 round 3: a refused focused-workspace read keeps the last good
+      // status bar text; the report still goes out with the elsewhere counts.
+      let focusedFailed = false;
       const running = look({
-        // The panel request keeps the status bar current. A focused-workspace
-        // read that is refused here leaves the report (and the elsewhere
-        // counts) intact rather than failing the panel's view.
         focused: async () => {
           try {
             return await focusedOf(orca);
           } catch {
+            focusedFailed = true;
             return null;
           }
         },
         workspaces: () => workspacesOf(orca),
         read: attentionOf,
       })
-        .then(async (result) => {
-          if (!stopping) needsYou = { at: Date.now(), report: result.report };
-          await updateStatus(orca, result).catch(() => {});
+        .then((result) => {
+          if (!stopping) {
+            needsYou = { at: Date.now(), report: result.report };
+            // Fire-and-forget: the panel's reply never waits for (or fails
+            // with) the status bar host call.
+            if (!focusedFailed) void updateStatus(orca, result).catch(() => {});
+          }
           return result.report;
         })
         .finally(() => {

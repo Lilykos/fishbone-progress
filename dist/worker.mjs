@@ -24883,6 +24883,7 @@ var attentionTimer;
 var NEEDS_YOU_CACHE_MS = 2e3;
 var STATUS_UPDATE_MS = 3e3;
 var statusAt = 0;
+var statusRefused = /* @__PURE__ */ new Set();
 var needsYou = null;
 var needsYouLook = null;
 var disposables = [];
@@ -24916,7 +24917,15 @@ async function updateStatus(orca, result) {
   const now = Date.now();
   if (now - statusAt < STATUS_UPDATE_MS) return;
   statusAt = now;
-  await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+  try {
+    await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+  } catch (error62) {
+    const message = error62 instanceof Error ? error62.message : String(error62);
+    const key = `statusBar.update\0${message}`;
+    if (statusRefused.has(key)) return;
+    statusRefused.add(key);
+    orca.log(`attention: statusBar.update refused: ${message}`);
+  }
 }
 async function attentionOf(directory) {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
@@ -24935,6 +24944,7 @@ function activate(orca) {
   stopping = false;
   needsYou = null;
   statusAt = 0;
+  statusRefused.clear();
   attentionRetryAt = 0;
   const server = createServerContext(orca);
   stop = contribute(server);
@@ -24942,23 +24952,24 @@ function activate(orca) {
   server.handle(getNeedsYou, async () => {
     if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
     if (!needsYouLook) {
+      let focusedFailed = false;
       const running = look({
-        // The panel request keeps the status bar current. A focused-workspace
-        // read that is refused here leaves the report (and the elsewhere
-        // counts) intact rather than failing the panel's view.
         focused: async () => {
           try {
             return await focusedOf(orca);
           } catch {
+            focusedFailed = true;
             return null;
           }
         },
         workspaces: () => workspacesOf(orca),
         read: attentionOf
-      }).then(async (result) => {
-        if (!stopping) needsYou = { at: Date.now(), report: result.report };
-        await updateStatus(orca, result).catch(() => {
-        });
+      }).then((result) => {
+        if (!stopping) {
+          needsYou = { at: Date.now(), report: result.report };
+          if (!focusedFailed) void updateStatus(orca, result).catch(() => {
+          });
+        }
         return result.report;
       }).finally(() => {
         if (needsYouLook === running) needsYouLook = null;
