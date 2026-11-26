@@ -12,9 +12,9 @@ All marks come from **Lobe Icons**, `@lobehub/icons-static-svg`, from its
 folder at `master` (the `1.106.0` generation).
 
 - Project: https://github.com/lobehub/lobe-icons
-- License: **MIT** — Copyright (c) 2023 LobeHub. The full text is in
+- License: **MIT** — Copyright (c) 2023 LobeHub (full text below, from
   [`LICENSE`](https://github.com/lobehub/lobe-icons/blob/master/LICENSE); the icon package's own
-  `license` field is `MIT`. The MIT terms are kept here by this attribution and the copyright notice.
+  `license` field is `MIT`).
 - The marks themselves are the brands' trademarks, used to name the agent they belong to, as the
   brands' own icon sets do. No endorsement is implied.
 
@@ -73,3 +73,29 @@ mark needs clip paths), `prime-agent`, `rovo`, `zcode`.
 
 If one of those is published later under a license that permits bundling, add its path data to
 `client/agent-icons.ts` and a row to this table.
+
+## Lobe Icons license
+
+```text
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
