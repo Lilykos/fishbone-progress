@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { finishedToFold, isFinished, type Ticket } from "../shared/dashboard";
 
-// The ticket list's filters: Working, Waiting, Blocked and All. They only read the
-// statuses shared/dashboard.ts already derives; waiting is the order of work
-// (not started, or held behind another ticket), never a problem.
-export const TICKET_FILTERS = ["all", "working", "waiting", "blocked"] as const;
+// The ticket list's filters: All, Working, Waiting, Blocked and Done. They only
+// read the statuses shared/dashboard.ts already derives; waiting is the order of
+// work (not started, or held behind another ticket), never a problem. Done is
+// every finished ticket, in full: it is where the All tab's fold row leads.
+export const TICKET_FILTERS = ["all", "working", "waiting", "blocked", "done"] as const;
 export type TicketFilter = (typeof TICKET_FILTERS)[number];
 
 export type TicketCategory = "working" | "waiting" | "blocked" | "finished";
@@ -39,7 +40,11 @@ export function matchesQuery(ticket: Ticket, query: string): boolean {
 }
 
 export function filterTickets(tickets: Ticket[], query: string, filter: TicketFilter): Ticket[] {
-  return tickets.filter((ticket) => (filter === "all" || ticketCategory(ticket) === filter) && matchesQuery(ticket, query));
+  return tickets.filter((ticket) => {
+    const category = ticketCategory(ticket);
+    const wanted = filter === "all" ? true : filter === "done" ? category === "finished" : category === filter;
+    return wanted && matchesQuery(ticket, query);
+  });
 }
 
 // How much each filter would show for this search, so a filter that would show
@@ -50,19 +55,23 @@ export function filterCounts(tickets: Ticket[], query = ""): Record<TicketFilter
     working: 0,
     waiting: 0,
     blocked: 0,
+    done: 0,
   };
   for (const ticket of tickets.filter((candidate) => matchesQuery(candidate, query))) {
     counted.all++;
     const category = ticketCategory(ticket);
-    if (category !== "finished") counted[category]++;
+    if (category === "finished") counted.done++;
+    else counted[category]++;
   }
   return counted;
 }
 
-// What the list draws: the finished tickets that fold into one row (only while some
-// work is still shown), and the rest, in plan order.
+// What the list draws: the finished tickets All folds into one row (only while some
+// work is still shown), and the rest, in plan order. Done is the unfolded list the
+// fold row leads to, so it never folds again.
 export function ticketRows(tickets: Ticket[], query: string, filter: TicketFilter): { shown: Ticket[]; folded: Ticket[]; rest: Ticket[] } {
   const shown = filterTickets(tickets, query, filter);
+  if (filter === "done") return { shown, folded: [], rest: shown };
   const folded = finishedToFold(shown);
   const foldedIds = new Set(folded.map((ticket) => ticket.id));
   return { shown, folded, rest: shown.filter((ticket) => !foldedIds.has(ticket.id)) };

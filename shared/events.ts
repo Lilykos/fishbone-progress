@@ -13,6 +13,17 @@ export const EVENT_VERSION = 1;
 // enough that the log and the agent's terminal stay readable.
 export const MAX_ANSWER_CHARS = 500;
 
+// The most a review's comment may add (#53): a sentence or two the agent can act
+// on, short enough to read on the deliverable's own row.
+export const MAX_REVIEW_COMMENT_CHARS = 500;
+
+// What the owner thinks of a deliverable (#53). A deliverable with no review
+// line at all is Ready to review: the default, and what logs written before this
+// event already mean.
+export const REVIEW_STATES = ["reviewed", "changes_requested"] as const;
+export const reviewStateSchema = z.enum(REVIEW_STATES);
+export type ReviewState = z.infer<typeof reviewStateSchema>;
+
 export const TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"] as const;
 export const ticketStatusSchema = z.enum(TICKET_STATUSES);
 export type TicketStatus = z.infer<typeof ticketStatusSchema>;
@@ -76,6 +87,17 @@ export const eventSchema = z.discriminatedUnion("type", [
     waitsFor: z.string().trim().optional(),
     // Empty clears it.
     source: z.union([fileLinkSchema, z.literal("")]).optional(),
+  }),
+  // The session working on the ticket, recorded by that session itself (#74).
+  // `workspaceId` is the Orca workspace it works in; `path` is its worktree,
+  // for a session outside Orca or a workspace Orca no longer lists. Later
+  // updates never move it; only another claim does.
+  z.object({
+    ...base,
+    type: z.literal("ticket.claim"),
+    id: text,
+    workspaceId: text.optional(),
+    path: text.optional(),
   }),
   z.object({ ...base, type: z.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
@@ -147,6 +169,20 @@ export const eventSchema = z.discriminatedUnion("type", [
       kind: z.enum(DELIVERABLE_KINDS).optional(),
     })
     .refine((event) => Boolean(event.path) !== Boolean(event.url), "A deliverable has a path or a URL"),
+  // The owner's review of a deliverable (#53). Additive: an older log has none,
+  // and a reader older than this reports one line it can't use while loading the
+  // rest. `by` is left out when the panel records it, which is the owner's own
+  // review; a session names itself only if it writes the line itself.
+  z.object({
+    ...base,
+    type: z.literal("deliverable.review"),
+    id: text,
+    state: reviewStateSchema,
+    // What should change, from a changes request. The field is optional so the
+    // saved format stays tolerant, but the panel only ever writes one with
+    // Changes requested (#53 fix round 1, F5).
+    comment: z.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional(),
+  }),
   z.object({ ...base, type: z.literal("deliverable.remove"), id: text }),
   z.object({ ...base, type: z.literal("activity.add"), id: text, text, ticket: text.optional() }),
   z.object({ ...base, type: z.literal("activity.update"), id: text, text }),

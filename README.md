@@ -14,7 +14,9 @@ The dashboard shows:
 - **Stuck:** blocked tickets, working tickets with no update for longer than their estimate, and blockers the agent flags
 - **Tickets:** estimate, status, and the working ticket's stage. A ticket that waits for another (`--waits-for T03`) shows "Waits for Ticket 03" until that one is done. Press a ticket for its story: its status and stage, time worked against the estimate, the agent on it, its write-up, timeline, activity, questions and deliverables
 - **Questions:** each with a permanent reference (Q1, Q2, ...), lettered options, and the option the agent recommends. You pick what the agent does while you decide in Orca's Settings (Settings → Plugins → Progress). **Stop**: it stops all work until you answer. **Work around**, the default: it holds what your answer affects and keeps working on the rest. **Keep building**: it builds its recommendation and changes course if you pick another, except for big questions, which wait. Each option has **Copy**, which copies `Q2 (title): B` for you to paste to the agent, and, when one agent is running in the workspace, **Send**, which types that reply into its terminal
+- **Reviews:** a deliverable is **Ready to review** until you say otherwise. Mark it **Reviewed**, or ask for **Changes requested** with a short comment the agent reads; the three states and the comment show on the deliverable, and a compact **To review** list at the top of the panel keeps the newest ones in sight. Recording a review only records it: no agent is messaged or started, and no ticket moves
 - **Activity**, **Answered** questions and **Deliverables** (press one to open it), sharing one card with a tab for each
+- **Earlier runs:** **Browse runs** at the bottom of the panel lists every run this worktree recorded with its date, outcome and unfinished work. One opens read-only with its own tickets, decisions and deliverables; the current run stays the dashboard's main view. A deliverable whose file was moved or deleted says so instead of failing
 
 ## In Orca
 
@@ -62,7 +64,7 @@ Every update records the Orca agent session that sent it. Orca also tells each a
 
 Each worktree's progress lives outside the repo, in its own folder under `~/.local/state/orca-progress/`. Git never sees these files. The panel's empty state shows the exact path. Paseo keeps its own under `~/.local/state/paseo-progress/`, so the two never share a file.
 
-To keep runs, press **Save to repo…** at the bottom of the panel and pick a folder. Each run is then saved there as its own file, like `history/20261001-064512-export-feature.jsonl`. The choice is kept in the repo's local git config (`orca-progress.saveRuns`).
+Every run you start is kept in that file, and the next `start` begins a new one. To keep runs in the repo too, press **Save to repo…** at the bottom of the panel and pick a folder. Each run is then saved there as its own file, like `history/20261001-064512-export-feature.jsonl`. The choice is kept in the repo's local git config (`orca-progress.saveRuns`).
 
 ## How it differs from Paseo Progress
 

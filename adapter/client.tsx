@@ -175,11 +175,14 @@ export function useFocusedWorkspace(): string | null {
 
 const SNAPSHOT_POLL_MS = 3_000;
 
-export function useWorkspace<T>(workspaceId: string, select: (workspace: WorkspaceSnapshot) => T): T | null {
+// `enabled: false` is for a caller that has no workspace to ask about yet (a
+// ticket with no claim, #74): it asks Orca for nothing until it does.
+export function useWorkspace<T>(workspaceId: string, select: (workspace: WorkspaceSnapshot) => T, options?: { enabled?: boolean }): T | null {
   const query = useQuery({
     queryKey: ["adapter", "workspace", workspaceId],
     queryFn: async () => (await request("adapter.workspace", { workspaceId })) as WorkspaceSnapshot | null,
     refetchInterval: SNAPSHOT_POLL_MS,
+    enabled: options?.enabled ?? true,
   });
   return query.data ? select(query.data) : null;
 }

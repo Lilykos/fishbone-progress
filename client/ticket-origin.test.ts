@@ -1,0 +1,250 @@
+// #74: the ticket row says where a ticket is worked and where it is written up,
+// on one line under its meta line. The source link opens the source itself,
+// never the ticket it sits on.
+import "../test-support/dom.ts";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { act, createElement as h } from "react";
+import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { orcaTheme } from "@getpaseo/plugin/client";
+import { ProgressLanguageProvider } from "./language.tsx";
+import { PressableRow } from "./row.tsx";
+import { elsewhere, sourceShort, TicketOrigin, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
+import type { Ticket } from "../shared/dashboard.ts";
+
+const colors = orcaTheme.colors;
+
+const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
+  id: "T01",
+  title: "T01: Signed URLs",
+  estimateMin: 60,
+  status: "working",
+  statusSince: "2026-11-26T09:00:00.000Z",
+  workingSince: "2026-11-26T09:00:00.000Z",
+  lastUpdateAt: "2026-11-26T09:00:00.000Z",
+  history: [],
+  owner: { agentId: "pi-1", path: "/repo/worktrees/ticket-search-filters", claimed: true },
+  ...overrides,
+});
+
+// The worker as the panel asks it: one workspace here, one on another worktree,
+// and one Orca no longer lists.
+const workspaces: Record<string, { name: string; directory: string } | null> = {
+  "w-here": { name: "main-checkout", directory: "/repo/main" },
+  "w-there": { name: "renamed-worktree", directory: "/repo/worktrees/ticket-search-filters" },
+  "w-gone": null,
+};
+// What the worker answered for a session (#89): null while Orca has no live
+// agent for it in any workspace on this computer.
+const liveAgents: Record<string, unknown> = {};
+const requests: [string, any][] = [];
+
+async function mount(element: unknown) {
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: {
+      request: async (name: string, input: any) => {
+        requests.push([name, input]);
+        if (name === "adapter.workspace") return workspaces[input?.workspaceId] ?? null;
+        if (name === "adapter.agent") return liveAgents[input?.agentId] ?? null;
+        if (name === "adapter.open-workspace") return { opened: Boolean(workspaces[input?.workspaceId]) };
+        return null;
+      },
+    },
+    host: { call: async () => undefined },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const render = (next: unknown) =>
+    act(async () => void root.render(h(QueryClientProvider, { client }, h(ProgressLanguageProvider, null, next as never))));
+  await render(element);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  return {
+    container,
+    text: () => container.textContent ?? "",
+    async rerender(next: unknown) {
+      await render(next);
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    },
+    unmount: () => act(async () => root.unmount()),
+  };
+}
+
+test("a GitHub issue or pull request reads as its number, and any other link keeps the glyph's name", () => {
+  assert.equal(sourceShort({ url: "https://github.com/Lilykos/orca-progress/issues/47" }), "#47");
+  assert.equal(sourceShort({ url: "https://github.com/Lilykos/orca-progress/pull/74/files" }), "#74");
+  assert.equal(sourceShort({ url: "https://www.github.com/o/r/issues/3#issuecomment-1" }), "#3");
+  assert.equal(sourceShort({ url: "https://linear.app/acme/issue/ENG-12" }), null, "not a GitHub issue");
+  assert.equal(sourceShort({ url: "https://github.com/o/r/discussions/9" }), null, "not an issue or a pull request");
+  assert.equal(sourceShort({ path: "specs/01-login.md" }), null, "a local write-up has no number");
+  assert.equal(sourceShort(undefined), null);
+  assert.equal(worktreeName("/repo/worktrees/ticket-search-filters/"), "ticket-search-filters");
+  assert.equal(worktreeName("C:\\repo\\local-verify"), "local-verify");
+  assert.deepEqual(elsewhere({ name: "there", path: "/repo/worktrees/there/" }, "/repo/main"), { name: "there", path: "/repo/worktrees/there/" });
+  assert.equal(elsewhere({ name: "home", path: "/repo/main/" }, "/repo/main"), null, "the panel's own worktree is not elsewhere");
+});
+
+test("the owner's worktree comes from Orca's current name, or from the claim when Orca has forgotten it", async () => {
+  requests.length = 0;
+  const Probe = ({ value }: { value: Ticket }) => h("span", null, JSON.stringify(useOwnerPlace(value)));
+  const view = await mount(h(Probe, { value: ticket({ owner: { agentId: "pi-1", workspaceId: "w-there", claimed: true } }) }));
+  assert.match(view.text(), /"name":"renamed-worktree"/, "a renamed worktree shows its new name");
+  assert.match(view.text(), /"path":"\/repo\/worktrees\/ticket-search-filters"/);
+  // A workspace Orca no longer lists still names the recorded worktree.
+  await view.rerender(h(Probe, { value: ticket({ owner: { agentId: "pi-1", workspaceId: "w-gone", path: "/repo/worktrees/old-one", claimed: true } }) }));
+  assert.match(view.text(), /"name":"old-one"/);
+  // A claim recorded outside Orca has only its path.
+  await view.rerender(h(Probe, { value: ticket({ owner: { agentId: "pi-1", path: "/repo/worktrees/local-verify", claimed: true } }) }));
+  assert.match(view.text(), /"name":"local-verify"/);
+  // No claim, no owner: nothing to resolve, and nothing asked of Orca.
+  requests.length = 0;
+  await view.rerender(h(Probe, { value: ticket({ owner: undefined }) }));
+  assert.equal(view.text(), "null");
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.workspace"), [], "an unclaimed row asks Orca for no workspace");
+  await view.unmount();
+});
+
+// #89: the worker finds the owner's session in the worktree it runs in, which is
+// often not the one the claim recorded (a claim from the coordinator's checkout
+// names its own path, or none). That live workspace is the honest one.
+test("the worktree Orca found the owner in wins over the claim's recorded path and workspace", async (t) => {
+  requests.length = 0;
+  liveAgents["pi-1"] = {
+    title: "Pi owner",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-live", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  };
+  const Place = ({ value }: { value: Ticket }) => h("span", null, JSON.stringify(useOwnerPlace(value)));
+  const Where = ({ value }: { value: Ticket }) => h(TicketWhere, { colors, ticket: value, place: useOwnerPlace(value) });
+  // The claim recorded the coordinator's checkout and no workspace id.
+  const view = await mount(h(Place, { value: ticket({ owner: { agentId: "pi-1", path: "/repo/main", claimed: true } }) }));
+  t.after(() => view.unmount());
+  assert.deepEqual(JSON.parse(view.text()), { name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs", id: "w-live" });
+  // A claim naming another workspace is still overridden by the live session's.
+  const claimHere = ticket({ owner: { agentId: "pi-1", workspaceId: "w-there", path: "/repo/main", claimed: true } });
+  await view.rerender(h(Place, { value: claimHere }));
+  assert.deepEqual(JSON.parse(view.text()), { name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs", id: "w-live" });
+  // The dialog's Where line names that worktree, and its Open workspace shows it.
+  await view.rerender(h(Where, { value: claimHere }));
+  assert.match(view.text(), /ticket-tabs/);
+  assert.doesNotMatch(view.text(), /renamed-worktree/, "not the workspace the claim named");
+  const open = [...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")) as HTMLElement;
+  assert.ok(open, "the live workspace is one a person can show");
+  await act(async () => void open.click());
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace"), [
+    ["adapter.open-workspace", { workspaceId: "w-live" }],
+  ]);
+  delete liveAgents["pi-1"];
+});
+
+// A session Orca has no live agent for leaves the claim as the best answer, as
+// before (#74, #89).
+test("without a live workspace the claim's recorded workspace is still the answer", async (t) => {
+  delete liveAgents["pi-1"];
+  const view = await mount(
+    h(TicketWhere, {
+      colors,
+      ticket: ticket({ owner: { agentId: "pi-1", workspaceId: "w-there", path: "/repo/main", claimed: true } }),
+      place: { id: "w-there", name: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters" },
+    }),
+  );
+  t.after(() => view.unmount());
+  assert.match(view.text(), /renamed-worktree/);
+  const open = [...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")) as HTMLElement;
+  await act(async () => void open.click());
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "w-there" }]);
+});
+
+test("line 3 names the owner's mark, its worktree and the write-up, joined and each only when real", async () => {
+  const place = { name: "ticket-search-filters", path: "/repo/worktrees/ticket-search-filters" };
+  const view = await mount(
+    h(TicketOrigin, {
+      colors,
+      ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/49" } }),
+      place,
+      agentKind: "pi",
+      ownRoot: "/repo/main",
+      onOpenSource() {},
+    }),
+  );
+  assert.equal(view.container.querySelector("[title=\"Pi\"]") !== null, true, "the Pi brand mark names itself");
+  assert.equal(view.text(), " · ticket-search-filters · #49", "mark, worktree and write-up, in that order");
+  // The same ticket is not "elsewhere" once the panel reads that worktree.
+  await view.rerender(
+    h(TicketOrigin, { colors, ticket: ticket(), place, agentKind: "claude", ownRoot: "/repo/worktrees/ticket-search-filters/" }),
+  );
+  assert.equal(view.container.querySelector("[title=\"Claude\"]") !== null, true, "only the owner's mark, since the worktree is the panel's own");
+  assert.equal(view.text(), "");
+  // A non-working row with a write-up keeps just the link.
+  await view.rerender(
+    h(TicketOrigin, {
+      colors,
+      ticket: ticket({ status: "not_started", owner: undefined, source: { url: "https://linear.app/acme/issue/ENG-12" } }),
+      place: null,
+      ownRoot: "/repo/main",
+    }),
+  );
+  assert.equal(view.text(), "", "a link glyph carries no text, only its name");
+  assert.equal((view.container.querySelector("[role=link]") as HTMLElement).getAttribute("aria-label"), "Open the source link");
+  // Nothing to say: no mark, no place, no write-up.
+  await view.rerender(h(TicketOrigin, { colors, ticket: ticket({ owner: undefined }), place: null, ownRoot: "/repo/main" }));
+  assert.equal(view.container.childElementCount, 0);
+  await view.unmount();
+});
+
+test("pressing the source on the row opens the source, not the ticket it sits on", async () => {
+  let rowPresses = 0;
+  let opened = 0;
+  const view = await mount(
+    h(PressableRow, {
+      colors,
+      onPress: () => void rowPresses++,
+      children: h(TicketOrigin, {
+        colors,
+        ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/47" } }),
+        place: { name: "ticket-search-filters", path: "/repo/worktrees/ticket-search-filters" },
+        ownRoot: "/repo/main",
+        onOpenSource: () => void opened++,
+      }),
+    }),
+  );
+  const link = view.container.querySelector("[role=link]") as HTMLElement;
+  assert.ok(link, "the source is its own pressable link");
+  assert.equal(link.getAttribute("aria-label"), "Open #47");
+  await act(async () => void link.click());
+  assert.equal(opened, 1, "the source opens");
+  assert.equal(rowPresses, 0, "the ticket's own row press did not also fire");
+  await view.unmount();
+});
+
+test("the dialog gives the full path, and shows the workspace only when a person presses it", async () => {
+  requests.length = 0;
+  const place = { name: "ticket-search-filters", path: "/repo/worktrees/ticket-search-filters" };
+  const view = await mount(h(TicketWhere, { colors, ticket: ticket({ owner: { agentId: "pi-1", workspaceId: "w-there", claimed: true } }), place }));
+  assert.match(view.text(), /ticket-search-filters/);
+  assert.match(view.text(), new RegExp(place.path.replace(/[/\\]/g, ".")), "the full path is in the dialog");
+  assert.equal(requests.filter(([name]) => name === "adapter.open-workspace").length, 0, "rendering opens nothing");
+  const open = [...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")) as HTMLElement;
+  assert.ok(open, "the way there is an explicit action");
+  await act(async () => void open.click());
+  assert.deepEqual(
+    requests.filter(([name]) => name === "adapter.open-workspace"),
+    [["adapter.open-workspace", { workspaceId: "w-there" }]],
+    "only the press asks Orca to show that workspace",
+  );
+  // A worktree outside Orca has a path but no workspace to open.
+  await view.rerender(h(TicketWhere, { colors, ticket: ticket(), place }));
+  assert.match(view.text(), /ticket-search-filters/);
+  assert.equal([...view.container.querySelectorAll("[role=button]")].some((node) => /Open workspace/.test(node.textContent ?? "")), false);
+  // No place: the dialog says nothing, so the note there is the whole story.
+  await view.rerender(h(TicketWhere, { colors, ticket: ticket({ owner: undefined }), place: null }));
+  assert.equal(view.container.childElementCount, 0);
+  await view.unmount();
+});

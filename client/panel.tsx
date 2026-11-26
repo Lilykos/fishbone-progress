@@ -1,18 +1,25 @@
-import { type PluginWorkspacePanelProps, useAgentQueries, useAgentQuery, useRpc, useWorkspace } from "@getpaseo/plugin/client";
-import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
-import { DeliverablesList } from "./deliverables";
+import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useWorkspace } from "@getpaseo/plugin/client";
+import { Announcer, copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { useAttachmentOpener } from "./attachments";
+import { ticketSourceAttachment } from "../shared/attachments";
+import { DeliverablesList, ReviewableOutputs } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
+import { CopyRecapButton } from "./recap";
+import { RunHistoryRow } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
-import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
-import { IconSwap, PressScale, Presence, StaggerRoot, nativeDriver } from "./motion";
+import { AgentActivityIcon, agentActivityLabel, HollowDot, StillDot, WorkingIcon } from "./spinner";
+import { agentNameOf, ownerHasMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, ThinkingDots, useOwnerPresence } from "./agent-mark";
+import type { ProgressMessages } from "./messages";
+import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-origin";
+import { IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Platform, ScrollView, Text, View } from "react-native";
+import { Platform, ScrollView, Text, View } from "react-native";
 import {
   shortTitle,
   livenessOf,
@@ -26,17 +33,18 @@ import {
   type StuckItem,
   type Ticket,
 } from "../shared/dashboard";
-import { agentActivityOf, anyOwnerRunning, type AgentActivity } from "../adapter/client-core";
+import type { AgentPresence } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, formatClientWorkDone } from "./i18n";
+import { clientHeadline, formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
+import { ticketStateColor } from "./ticket-colors";
 import { filterCounts, ticketRows, useTicketView, type TicketViewState } from "./ticket-filter";
-import { FilterEmpty, TicketFilters } from "./ticket-filters";
+import { FilterEmpty, TicketFilters, TicketSearch } from "./ticket-filters";
 import { PressableRow } from "./row";
-import { TabStrip } from "./tabs";
+import { TabPanel, TabStrip } from "./tabs";
 import { ShowMoreRow, usePaged } from "./show-more";
 import { notePanelOpened } from "./panel-opened";
 import { NARROW_MAX, NarrowProvider, useNarrow } from "./narrow";
@@ -69,7 +77,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         style={{ flex: 1, backgroundColor: colors.surface0 }}
         contentContainerStyle={{ paddingBottom: 16 }}
       >
-        {query.isPending ? <ActivityIndicator color={colors.foregroundMuted} accessibilityLabel={m.loadingProgress} style={{ padding: 12 }} /> : null}
+        {query.isPending ? <LoadingMark color={colors.foregroundMuted} label={m.loadingProgress} style={{ padding: 12 }} /> : null}
         {query.error ? (
           <Text accessibilityRole="alert" selectable style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 18, padding: 12 }}>
             {m.readProgressError(errorText(query.error, m.unknownError))}
@@ -101,6 +109,10 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
           />
         ) : null}
         {result?.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} /> : null}
+        {/* Orca (#50): earlier runs stay in the file; they open read-only in a dialog. */}
+        {result?.configured && directory ? (
+          <RunHistoryRow colors={colors} workspaceId={workspaceId} directory={directory} currentStartedAt={result.dashboard.run?.startedAt ?? null} />
+        ) : null}
       </ScrollView>
     </NarrowProvider>
   );
@@ -260,17 +272,30 @@ function DashboardView({
   const headline = clientHeadline(locale, dashboard);
   const now = useNow(15_000);
   const hasHistory = dashboard.activity.length + dashboard.questions.answered.length + dashboard.deliverables.length > 0;
+  const itemLabel = dashboard.run?.itemLabel ?? "Ticket";
   // Run-level liveness follows the run's own owners, not any agent in the
   // workspace: a stale run whose ticket agent still runs is working, and one
   // whose owners all stopped (or none is recorded) is possibly stalled (#48).
-  const ownerIds = [...new Set(dashboard.tickets.flatMap((ticket) => (ticket.status === "working" && ticket.agentId ? [ticket.agentId] : [])))];
+  // The claimed owner where there is one, else the session that last set the
+  // ticket working (#74), so a coordinator's bookkeeping no longer speaks for it.
+  const ownerIds = [
+    ...new Set(
+      dashboard.tickets.flatMap((ticket) => {
+        const owner = ticket.owner?.agentId ?? ticket.agentId;
+        return ticket.status === "working" && owner ? [owner] : [];
+      }),
+    ),
+  ];
   const owners = useAgentQueries(ownerIds);
-  // A ticket agent whose first poll has not answered is no evidence of a stall
-  // either, so the run holds still instead of claiming one (#48).
+  // An owner Orca can't place is no evidence either way, exactly as #48 treats a
+  // pending first poll, so the run holds still instead of claiming a stall (#74,
+  // M1). Only owners Orca answers for decide: running keeps it alive, and a stale
+  // run whose owners are all answered and stopped is possibly stalled.
+  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerIds[index], owner)));
   const liveness = livenessOf(
     dashboard,
-    anyOwnerRunning(owners.map((owner) => (owner.pending ? null : owner.snapshot))),
-    owners.some((owner) => owner.pending),
+    states.includes("running"),
+    states.includes("waiting"),
   );
   const statusLine = statusLineState(dashboard, liveness);
   // Two columns when opened as a wide tab; one in the narrow Explorer pane.
@@ -282,12 +307,17 @@ function DashboardView({
   const view = useTicketView(workspaceId, dashboard.run?.startedAt ?? null);
   return (
     <StaggerRoot>
+      {/* Polling may change the elapsed time, but only a change of state is
+          announced, and politely: a stall is a warning, not a failure (#59). */}
+      <Announcer message={liveness === "stalled" && dashboard.updatedAt ? m.possiblyStalled : ""} />
       <Presence show order={0}>
         <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
               {dashboard.run?.title ?? "Progress"}
             </Text>
+            {/* #52: one press puts a handoff recap of this run on the clipboard. */}
+            <CopyRecapButton colors={colors} dashboard={dashboard} workspace={workspaceDirectory} />
             <SettingsButton colors={colors} onPress={openSettings} />
           </View>
           {dashboard.run?.subtitle ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{dashboard.run.subtitle}</Text> : null}
@@ -342,7 +372,6 @@ function DashboardView({
       <Presence show={Boolean(liveness === "stalled" && dashboard.updatedAt)} order={1}>
         {liveness === "stalled" && dashboard.updatedAt ? (
           <View
-            accessibilityRole="alert"
             style={{
               flexDirection: "row",
               gap: 8,
@@ -370,6 +399,16 @@ function DashboardView({
       <Presence show={Boolean(dashboard.progress.totalMin > 0)} order={2}>
         {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} liveness={liveness} /> : null}
       </Presence>
+      {/* #53: outputs waiting for the owner are at the top, not behind the
+          history card's Deliverables tab (#84 collapses that card, not this). */}
+      <ReviewableOutputs
+        colors={colors}
+        deliverables={dashboard.deliverables}
+        now={now}
+        workspaceId={workspaceId}
+        workspaceDirectory={workspaceDirectory}
+        navigation={navigation}
+      />
       <View
         onLayout={(event) => setWide(event.nativeEvent.layout.width >= WIDE_MIN)}
         style={{ flexDirection: wide ? "row" : "column", alignItems: "flex-start" }}
@@ -390,7 +429,12 @@ function DashboardView({
             {dashboard.stuck.length ? <StuckSection colors={colors} items={dashboard.stuck} now={now} /> : null}
           </Presence>
           <Presence show order={4}>
-            <Card colors={colors} icon="ListChecks" title={m.itemHeading(dashboard.run?.itemLabel ?? "Ticket")}>
+            <Card
+              colors={colors}
+              icon="ListChecks"
+              title={m.itemHeading(itemLabel)}
+              header={dashboard.tickets.length ? <TicketSearch colors={colors} label={itemLabel} view={view} /> : undefined}
+            >
               {dashboard.tickets.length === 0 ? (
                 <Text
                   style={{
@@ -403,10 +447,19 @@ function DashboardView({
                     borderTopColor: colors.border,
                   }}
                 >
-                  {m.noItems(dashboard.run?.itemLabel ?? "Ticket")}
+                  {m.noItems(itemLabel)}
                 </Text>
               ) : (
-                <TicketList colors={colors} dashboard={dashboard} liveness={liveness} now={now} workspaceId={workspaceId} view={view} />
+                <TicketList
+                  colors={colors}
+                  dashboard={dashboard}
+                  liveness={liveness}
+                  now={now}
+                  workspaceId={workspaceId}
+                  workspaceDirectory={workspaceDirectory}
+                  navigation={navigation}
+                  view={view}
+                />
               )}
               <TicketDialogs
                 colors={colors}
@@ -490,6 +543,8 @@ function HistoryCard({ colors, workspaceId, tabs }: { colors: Colors; workspaceI
     setTab(next);
   };
   const current = tabs.find((entry) => entry.id === tab) ?? tabs[0];
+  // The tab names its panel and the panel names the tab back (W3C APG, #59).
+  const idBase = `progress-history-${workspaceId}`;
   return (
     <View
       onLayout={(event) => setShowIcons(event.nativeEvent.layout.width >= TAB_ICONS_MIN)}
@@ -501,13 +556,16 @@ function HistoryCard({ colors, workspaceId, tabs }: { colors: Colors; workspaceI
         tabs={tabs.map((entry) => ({ ...entry, icon: showIcons ? entry.icon : null }))}
         selected={current.id}
         onSelect={choose}
+        idBase={idBase}
         style={{ paddingHorizontal: narrow ? 8 : 10 }}
       />
-      {current.count === 0 ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }}>{current.empty}</Text>
-      ) : (
-        current.content
-      )}
+      <TabPanel idBase={idBase} selected={current.id}>
+        {current.count === 0 ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }}>{current.empty}</Text>
+        ) : (
+          current.content
+        )}
+      </TabPanel>
     </View>
   );
 }
@@ -553,10 +611,30 @@ function IssuesNotice({ colors, issues, file }: { colors: Colors; issues: FileIs
   );
 }
 
-function Card({ colors, icon, title, children }: { colors: Colors; icon: string; title: string; children: React.ReactNode }) {
+function Card({
+  colors,
+  icon,
+  title,
+  header,
+  children,
+}: {
+  colors: Colors;
+  icon: string;
+  title: string;
+  // A control on the title row, aligned to its far right (#82: the ticket search).
+  header?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <View style={{ margin: 12, marginBottom: 0, ...raised(colors), borderRadius: 6, overflow: "hidden" }}>
-      <SectionTitle colors={colors} icon={icon} title={title} />
+      <SectionTitle colors={colors} icon={icon} title={title}>
+        {header ? (
+          <>
+            <View style={{ flex: 1 }} />
+            {header}
+          </>
+        ) : null}
+      </SectionTitle>
       {children}
     </View>
   );
@@ -600,24 +678,9 @@ function Segment({ colors, segment, liveness }: { colors: Colors; segment: Progr
           : colors.surface2;
   return (
     <View style={{ flex: segment.estimateMin, backgroundColor: color, opacity: working ? 0.45 : 1, overflow: "hidden" }}>
-      {working && liveness === "running" ? <Shimmer /> : null}
+      {working && liveness === "running" ? <ProgressShimmer /> : null}
     </View>
   );
-}
-
-function Shimmer() {
-  const value = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(value, { toValue: 1, duration: 900, useNativeDriver: nativeDriver() }),
-        Animated.timing(value, { toValue: 0, duration: 900, useNativeDriver: nativeDriver() }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [value]);
-  return <Animated.View style={{ flex: 1, backgroundColor: "#ffffff", opacity: value.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />;
 }
 
 const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", manual: "Flag" };
@@ -657,19 +720,17 @@ function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem
   );
 }
 
-// Whether the finished tickets at the top are shown, per workspace, kept for
-// the app session like the history tab.
-const finishedShown = new Map<string, boolean>();
-
-// Finished tickets fold into one row at the top, so the work still ahead is
-// near the top without scrolling (see finishedToFold). The search and the status
-// filters narrow the list first, and the fold describes what they leave.
+// Finished tickets fold into one row at the top of All, so the work still ahead
+// is near the top without scrolling (see finishedToFold). The fold row opens Done,
+// which lists them in full, and the search and status tabs narrow both views.
 export function TicketList({
   colors,
   dashboard,
   liveness,
   now,
   workspaceId,
+  workspaceDirectory,
+  navigation,
   view,
 }: {
   colors: Colors;
@@ -677,15 +738,20 @@ export function TicketList({
   liveness: Liveness;
   now: number;
   workspaceId: string;
+  workspaceDirectory: string;
+  navigation: PluginWorkspacePanelProps["navigation"];
   view: TicketViewState;
 }) {
   const { messages: m } = useProgressLanguage();
   const label = dashboard.run?.itemLabel ?? "Ticket";
-  const [shown, setShown] = useState(() => finishedShown.get(workspaceId) ?? false);
-  const toggle = () => {
-    finishedShown.set(workspaceId, !shown);
-    setShown(!shown);
+  // A ticket's write-up opens from its row the same way it opens in the dialog (#74).
+  const opener = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation });
+  const openSource = (ticket: Ticket) => {
+    const attachment = ticketSourceAttachment(ticket);
+    if (attachment) void opener.open(attachment);
   };
+  // The tabs name the list they switch, and the list names the chosen tab back (W3C APG).
+  const idBase = `ticket-filters-${workspaceId}`;
   const { shown: matched, folded, rest } = ticketRows(dashboard.tickets, view.query, view.filter);
   // Working tickets quiet for longer than their estimate: uncertainty about the
   // reporting, kept apart from the stuck list and shown on their own row (#48).
@@ -698,42 +764,45 @@ export function TicketList({
       liveness={liveness}
       now={now}
       onOpen={() => view.setOpen(ticket.id)}
+      onOpenSource={() => openSource(ticket)}
+      ownRoot={workspaceDirectory}
       deliverables={dashboard.deliverables.filter((deliverable) => deliverable.ticketId === ticket.id).length}
       reporting={reporting.get(ticket.id)}
     />
   );
   return (
     <>
-      <TicketFilters colors={colors} label={label} counts={filterCounts(dashboard.tickets, view.query)} view={view} />
-      {matched.length === 0 ? (
-        <FilterEmpty colors={colors} label={label} query={view.query} filter={view.filter} onClear={view.clear} />
-      ) : (
-        <>
-          {folded.length ? <FinishedRow colors={colors} tickets={folded} shown={shown} onPress={toggle} /> : null}
-          {shown ? folded.map(row) : null}
-          {rest.map(row)}
-        </>
-      )}
+      <TicketFilters colors={colors} label={label} counts={filterCounts(dashboard.tickets, view.query)} view={view} idBase={idBase} />
+      <TabPanel idBase={idBase} selected={view.filter}>
+        {matched.length === 0 ? (
+          <FilterEmpty colors={colors} label={label} query={view.query} filter={view.filter} onClear={view.clear} />
+        ) : (
+          <>
+            {folded.length ? <FinishedRow colors={colors} tickets={folded} onPress={() => view.setFilter("done")} /> : null}
+            {rest.map(row)}
+          </>
+        )}
+      </TabPanel>
     </>
   );
 }
 
 // Sits on the ticket rows' columns: status icon, label, estimate, then the
 // chevron, which points the way the list will move, like "Show 10 older".
-function FinishedRow({ colors, tickets, shown, onPress }: { colors: Colors; tickets: Ticket[]; shown: boolean; onPress(): void }) {
+function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
   const { messages: m, locale } = useProgressLanguage();
   const done = tickets.filter((ticket) => ticket.status === "done").length;
   const skipped = tickets.length - done;
   const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
   const estimateMin = tickets.reduce((sum, ticket) => sum + (ticket.status === "done" ? ticket.estimateMin : 0), 0);
-  const chevron = shown ? "ChevronUp" : "ChevronDown";
+  // A shortcut to Done: the row always points the way the list will move.
+  const chevron = "ChevronRight";
   const narrow = useNarrow();
   return (
     <PressableRow
       colors={colors}
       accessibilityRole="button"
-      aria-expanded={shown}
-      accessibilityLabel={m.toggleFinished(shown, label)}
+      accessibilityLabel={m.toggleFinished(false, label)}
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -746,7 +815,7 @@ function FinishedRow({ colors, tickets, shown, onPress }: { colors: Colors; tick
       }}
     >
       <View style={{ width: 16, paddingTop: 2, alignItems: "center" }}>
-        <Icon name={done ? "Check" : "CircleSlash"} size={14} color={done ? colors.statusSuccess : colors.foregroundMuted} />
+        <Icon name={done ? "Check" : "CircleSlash"} size={14} color={done ? ticketStateColor(colors, "finished") : colors.foregroundMuted} />
       </View>
       <Text style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
         {label}
@@ -788,6 +857,8 @@ export function TicketRow({
   liveness,
   now,
   onOpen,
+  onOpenSource,
+  ownRoot,
   deliverables,
   reporting,
 }: {
@@ -796,24 +867,49 @@ export function TicketRow({
   liveness: Liveness;
   now: number;
   onOpen(): void;
+  // Opens the ticket's source link, not the ticket (#74).
+  onOpenSource?(): void;
+  // The worktree this dashboard is read from, so a ticket elsewhere says so.
+  ownRoot?: string;
   deliverables: number;
   reporting?: ReportingGap;
 }) {
   const { messages: m, locale } = useProgressLanguage();
-  // The agent recorded on this ticket, not whoever else runs in the workspace.
-  // Until the first poll answers, there is no agent line and the neutral
-  // spinner stands in: a pending answer is not "unavailable" (#48).
-  const agent = useAgentQuery(ticket.agentId ?? "");
-  const activity: AgentActivity | null = ticket.agentId && !agent.pending ? agentActivityOf(agent.snapshot) : null;
+  // The ticket's owner (#74): the session that claimed it, else the last one to
+  // set it working, never whoever merely noted something on it (#48). A session
+  // Orca can't place is unknown, which says nothing about the agent.
+  const { presence, snapshot } = useOwnerPresence(ticket.owner?.agentId);
+  const agent = snapshot ? agentNameOf(m, snapshot.agent) : m.agentNames.other;
   const muted = ticket.status === "skipped";
   const working = ticket.status === "working";
   // "Working" only when this ticket's own agent is; an unrelated agent's work
   // must not make it look like its owner is progressing (#48).
   const statusLabel = ticket.waitingFor
     ? m.waiting
-    : working && activity
-      ? agentActivityLabel(m, activity)
+    : working && presence
+      ? (ownerWords(m, presence, agent, ticket.title) ?? m.status[ticket.status])
       : m.status[ticket.status];
+  // Where the ticket is worked, and the row's three lines (extra 3): the title,
+  // one meta line of durations, and the owner's mark with its worktree and
+  // write-up. Everything the lines say is in the row's spoken label, in order.
+  const place = useOwnerPlace(ticket);
+  const worktree = elsewhere(place, ownRoot ?? "");
+  const meta = working ? ticketMetaParts({ m, locale, ticket, now, reporting }) : { visible: [], spoken: [] };
+  const mark = ownerHasMark(presence) ? snapshot?.agent : null;
+  // The note moves to the dialog once the row names where the ticket is worked
+  // or where it is written up; the owner's mark alone is not a place (extra 3).
+  const named = Boolean(worktree || ticket.source);
+  const rowLabel = [
+    m.details(ticket.id),
+    statusLabel,
+    ...meta.spoken,
+    ...(worktree ? [m.workingIn(worktree.name)] : []),
+    ...(ticket.source ? [m.openSource(sourceShort(ticket.source) ?? m.sourceLink)] : []),
+    ...(ticket.waitingFor ? [m.waitsFor(shortTitle(ticket.waitingFor.title))] : []),
+    ...(!named && ticket.note ? [ticket.note] : []),
+  ]
+    .filter(Boolean)
+    .join(", ");
   // Narrow: tighter gaps and no chevron (the whole row still presses), so the title keeps its width.
   const narrow = useNarrow();
   return (
@@ -822,7 +918,7 @@ export function TicketRow({
       onSurface1={working}
       transparentAtRest={!working}
       accessibilityRole="button"
-      accessibilityLabel={m.details(ticket.id)}
+      accessibilityLabel={rowLabel}
       onPress={onOpen}
       style={{
         flexDirection: "row",
@@ -834,17 +930,30 @@ export function TicketRow({
         borderTopColor: colors.border,
       }}
     >
-      {/* The icon is the only status mark on the row; the ticket dialog spells it out in a badge. */}
+      {/* The only state mark on the row: dots, a clock, or a dot. The owner's
+          own mark sits on line 3, beside where it works (#74, extra 3). */}
       <View
         accessible
         accessibilityLabel={statusLabel}
         style={{ width: 16, paddingTop: 2, alignItems: "center", marginRight: narrow ? 2 : 0 }}
       >
         <IconSwap
-          swapKey={ticket.waitingFor || ticket.status === "not_started" ? "waiting" : ticket.status === "working" ? `working-${activity ?? liveness}` : ticket.status}
+          swapKey={
+            ticket.waitingFor || ticket.status === "not_started"
+              ? "waiting"
+              : ticket.status === "working"
+                ? `working-${presence ?? liveness}`
+                : ticket.status
+          }
           size={14}
         >
-          <StatusIcon colors={colors} status={ticket.status} liveness={liveness} waiting={Boolean(ticket.waitingFor)} activity={activity} />
+          <StatusIcon
+            colors={colors}
+            status={ticket.status}
+            liveness={liveness}
+            waiting={Boolean(ticket.waitingFor)}
+            presence={presence}
+          />
         </IconSwap>
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -858,35 +967,18 @@ export function TicketRow({
         >
           {ticket.title}
         </Text>
-        {ticket.status === "working" && ticket.stage && ticket.stageSince ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {m.stageStarted(ticket.stage)}
-            <When colors={colors} iso={ticket.stageSince} now={now} />
-          </Text>
-        ) : null}
-        {ticket.status === "working" && ticket.workingSince ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {narrow ? m.startedWorking : m.workingSince}
-            <When colors={colors} iso={ticket.workingSince} now={now} />
-          </Text>
-        ) : null}
-        {/* What the ticket's own agent is doing, apart from what Progress heard (#48). */}
-        {working && activity ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{agentActivityLabel(m, activity)}</Text> : null}
-        {working && reporting ? (
-          // Inactivity is uncertainty about the reporting, so it never reads as a blocker.
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {m.noRecentUpdate(unbroken(formatClientMinutes(locale, minutesSince(reporting.since, now))))}
-          </Text>
-        ) : working && ticket.lastUpdateAt ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {m.lastProgressUpdate}
-            <When colors={colors} iso={ticket.lastUpdateAt} now={now} />
+        <TicketMeta colors={colors} parts={meta.visible} />
+        {/* Where it is worked and where it's written up, when either says something (#74, extra 3). */}
+        <TicketOrigin colors={colors} ticket={ticket} place={place} ownRoot={ownRoot ?? ""} onOpenSource={onOpenSource} agentKind={mark} />
+        {/* The note lives in the dialog once the row has a place or a write-up to name. */}
+        {!named && ticket.note ? (
+          <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {ticket.note}
           </Text>
         ) : null}
         {ticket.waitingFor ? (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.waitsFor(shortTitle(ticket.waitingFor.title))}</Text>
         ) : null}
-        {ticket.note ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{ticket.note}</Text> : null}
       </View>
       {/* Fixed slots so the Package icon and estimates line up down the list, whether or not a row has deliverables; they're listed in its dialog. The estimate slot fits "45m" up to "9h 45m"; longer ones grow rather than clip. */}
       <View accessibilityLabel={deliverables ? m.hasDeliverables(deliverables) : undefined} style={{ width: 12, height: 18, justifyContent: "center" }}>
@@ -906,34 +998,116 @@ export function TicketRow({
   );
 }
 
+// Line 2 of a working row (extra 3): the stage and how long it has been in it,
+// how long it has been working, and when Progress last heard about it — or, past
+// its estimate, how long the silence is (#48). The same facts with exact clock
+// times go to screen readers, and the dialog keeps the full timeline.
+export function ticketMetaParts({
+  m,
+  locale,
+  ticket,
+  now,
+  reporting,
+}: {
+  m: ProgressMessages;
+  locale: Parameters<typeof formatClientMinutes>[0];
+  ticket: Ticket;
+  now: number;
+  reporting?: ReportingGap;
+}): { visible: string[]; spoken: string[] } {
+  const duration = (iso: string) => unbroken(formatClientMinutes(locale, minutesSince(iso, now)));
+  const clock = (iso: string) => formatClientTimeOfDay(locale, iso, now);
+  const visible: string[] = [];
+  const spoken: string[] = [];
+  if (ticket.stage && ticket.stageSince) {
+    visible.push(m.stageFor(ticket.stage, duration(ticket.stageSince)));
+    spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
+  }
+  if (ticket.workingSince) {
+    visible.push(m.workingFor(duration(ticket.workingSince)));
+    spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
+  }
+  if (reporting) {
+    visible.push(m.noUpdateFor(duration(reporting.since)));
+    spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));
+  } else if (ticket.lastUpdateAt) {
+    visible.push(m.updatedAgo(duration(ticket.lastUpdateAt)));
+    spoken.push(m.updateClock(clock(ticket.lastUpdateAt), duration(ticket.lastUpdateAt)));
+  }
+  return { visible, spoken };
+}
+
+// One muted line that wraps only when the panel is narrow.
+function TicketMeta({ colors, parts }: { colors: Colors; parts: string[] }) {
+  const { messages: m } = useProgressLanguage();
+  const narrow = useNarrow();
+  if (!parts.length) return null;
+  return (
+    <Text numberOfLines={narrow ? 2 : 1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+      {parts.join(m.metaSeparator)}
+    </Text>
+  );
+}
+
+// What the owner is doing, beside its mark (#74). The words are on the row's
+// status column, so the animation is never the only signal.
+function OwnerState({ presence, colors, label }: { presence: AgentPresence; colors: Colors; label: string }) {
+  const { messages: m } = useProgressLanguage();
+  switch (ownerIndicator(presence)) {
+    case "dots":
+      return <ThinkingDots color={colors.accent} size={16} />;
+    case "clock":
+      return (
+        <View aria-hidden style={{ width: 14, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="Clock" size={12} color={ticketStateColor(colors, "waiting")} />
+        </View>
+      );
+    case "ring":
+      return <HollowDot color={colors.foregroundMuted} label={m.agentIdle} size={14} />;
+    default:
+      // A session Orca can't place: a still dot, with no claim that it works.
+      return <StillDot color={colors.foregroundMuted} label={label} size={14} />;
+  }
+}
+
 function StatusIcon({
   colors,
   status,
   liveness,
   waiting,
-  activity,
+  presence,
 }: {
   colors: Colors;
   status: TicketStatus;
   liveness: Liveness;
   waiting: boolean;
-  activity: AgentActivity | null;
+  // What the ticket's owner is doing, when it has one (#74).
+  presence: AgentPresence | null;
 }) {
   const { messages: m } = useProgressLanguage();
   if (waiting) return <StillDot color={colors.foregroundMuted} label={m.waiting} size={14} />;
   switch (status) {
     case "done":
-      return <Icon name="Check" size={14} color={colors.statusSuccess} />;
-    case "working":
-      // Only this ticket's own agent spins; without one, the workspace's activity
-      // is all there is to go by.
-      return activity ? (
-        <AgentActivityIcon activity={activity} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />
-      ) : (
-        <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />
-      );
+      return <Icon name="Check" size={14} color={ticketStateColor(colors, "finished")} />;
+    case "working": {
+      // A live owner: only what it is doing here. Its own mark belongs on the
+      // row's third line, beside where it works (#74, extra 3).
+      if (presence && ownerHasMark(presence)) return <OwnerState presence={presence} colors={colors} label={m.status[status]} />;
+      // A session Orca has lost keeps its own treatment, without the dots.
+      if (presence === "unavailable") {
+        return <AgentActivityIcon activity={presence} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />;
+      }
+      // A session Orca cannot place says nothing about the agent, so it gets a
+      // plain still dot: never an animation, and never "working" inferred
+      // (extras 2 and 3; #74 fix round 1, I1).
+      if (presence === "unknown") {
+        return <StillDot color={colors.foregroundMuted} label={m.status[status]} size={14} />;
+      }
+      // No owner recorded at all: the run's own activity is all there is.
+      return <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />;
+    }
     case "blocked":
-      return <Icon name="Ban" size={14} color={colors.statusDanger} />;
+      return <Icon name="Ban" size={14} color={ticketStateColor(colors, "blocked")} />;
     case "skipped":
       return <Icon name="CircleSlash" size={14} color={colors.foregroundMuted} />;
     default:

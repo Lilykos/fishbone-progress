@@ -39,6 +39,29 @@ export interface ProgressMessages {
   noActivity: string;
   noAnswers: string;
   noDeliverables: string;
+  // #53: the owner's review of a deliverable: its three states, the two actions,
+  // the short comment a changes request carries, and what the panel says after.
+  reviewReady: string;
+  reviewReviewed: string;
+  reviewChanges: string;
+  reviewHeading: string;
+  // The two quiet disclosures: the strip's Review, and Change on a reviewed row.
+  reviewAction: string;
+  reviewActionFor: (title: string) => string;
+  reviewChange: string;
+  reviewChangeFor: (title: string) => string;
+  reviewMarkReviewed: string;
+  reviewRequestChanges: string;
+  reviewRecord: string;
+  reviewRecording: string;
+  reviewRecorded: string;
+  reviewFailure: string;
+  reviewFailureWith: (error: string) => string;
+  reviewAsReviewed: (title: string) => string;
+  reviewAsChanges: (title: string) => string;
+  reviewComment: (title: string) => string;
+  reviewCommentPlaceholder: string;
+  cancelReviewComment: (title: string) => string;
   workDoneShort: string;
   workDoneLong: string;
   stuck: string;
@@ -101,6 +124,28 @@ export interface ProgressMessages {
   agentIdle: string;
   agentUnavailable: string;
   waitingForPermission: string;
+  // The names of Orca's agent kinds, for the mark and its spoken label (#74).
+  agentNames: { claude: string; codex: string; pi: string; opencode: string; other: string };
+  // What the owner is doing, in words, with the ticket it is doing it on.
+  ownerWorkingOn: (agent: string, title: string) => string;
+  ownerWaitingPermissionOn: (agent: string, title: string) => string;
+  ownerIdleOn: (agent: string, title: string) => string;
+  // A working ticket's one meta line and the same facts with clock times (#74).
+  metaSeparator: string;
+  stageFor: (stage: string, duration: string) => string;
+  workingFor: (duration: string) => string;
+  updatedAgo: (duration: string) => string;
+  noUpdateFor: (duration: string) => string;
+  stageClock: (stage: string, clock: string, duration: string) => string;
+  workingClock: (clock: string, duration: string) => string;
+  updateClock: (clock: string, duration: string) => string;
+  // Where a ticket is worked (#74).
+  workingIn: (workspace: string) => string;
+  whereHeading: string;
+  openWorkspace: string;
+  workspaceGone: string;
+  sourceLink: string;
+  openSource: (label: string) => string;
   lastProgressUpdate: string;
   noRecentUpdate: (duration: string) => string;
   writeUp: string;
@@ -138,6 +183,9 @@ export interface ProgressMessages {
   fitToWidth: string;
   fitToScreen: string;
   fileChanged: string;
+  // #53: read the file again after a failure, without opening anything.
+  refresh: string;
+  refreshPreview: string;
   openInTab: (title: string) => string;
   localHistory: string;
   historyStopped: string;
@@ -298,6 +346,7 @@ export interface ProgressMessages {
   hoursMinutes: (hours: number, minutes: number) => string;
   // The ticket list's search and status filters.
   searchItems: (label: string) => string;
+  searchPlaceholder: string;
   allItems: string;
   clear: string;
   clearFilters: string;
@@ -311,4 +360,32 @@ export interface ProgressMessages {
   historyNotSavedYet: string;
   retry: string;
   suggestedFolder: (folder: string) => string;
+  // Orca (#50): browsing earlier runs and their tickets, decisions and deliverables.
+  runsHint: string;
+  browseRuns: string;
+  // Orca (#52): copying a handoff recap for another agent.
+  copyRecap: string;
+  recapCopied: string;
+  recapCopyFailed: string;
+  runsTitle: string;
+  runsIntro: string;
+  noRuns: string;
+  runsTruncated: (count: number) => string;
+  runsFailure: string;
+  currentRun: string;
+  runStarted: (when: string) => string;
+  runFinished: (when: string) => string;
+  runOutcome: string;
+  runUnfinishedLabel: string;
+  runTickets: (unfinished: number, total: number, label: string) => string;
+  readOnly: string;
+  runReadOnlyNote: string;
+  allRuns: string;
+  runFailure: string;
+  runActivityShown: (shown: number, total: number) => string;
+  runFileMissing: (path: string) => string;
+  runFileOutside: (path: string) => string;
+  // A question the run left open: a record here, not something to answer.
+  runNoAnswer: string;
+  runHistoryTrimmed: (shown: number, total: number) => string;
 }

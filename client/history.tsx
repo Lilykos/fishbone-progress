@@ -2,8 +2,8 @@ import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client"
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";
-import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-native";
-import { PressScale } from "./motion";
+import { ScrollView, Text, TextInput, View } from "react-native";
+import { LoadingMark, PressScale } from "./motion";
 import { PressableRow } from "./row";
 import { listFolders, setHistoryFolder, type SaveStatus } from "../shared/rpc";
 import { errorText } from "./errors";
@@ -250,7 +250,7 @@ export function HistoryFolderPicker({
           {/* Only the list scrolls, so Use and Cancel stay in view in a big repo. */}
           <ScrollView style={{ maxHeight: 320, flexGrow: 0 }} contentContainerStyle={{ gap: 2 }}>
             {listed.isPending ? (
-              <ActivityIndicator color={colors.foregroundMuted} accessibilityLabel={m.loadingFolders} style={{ alignSelf: "flex-start", padding: 8 }} />
+              <LoadingMark color={colors.foregroundMuted} label={m.loadingFolders} style={{ alignSelf: "flex-start", padding: 8 }} />
             ) : null}
             {listed.data?.folders.map((name) => (
               <PressableRow

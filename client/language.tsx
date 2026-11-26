@@ -1,19 +1,15 @@
-import { useSettings } from "@getpaseo/plugin/client";
 import React, { createContext, useContext } from "react";
-import { displaySettings } from "../shared/settings";
-import { messagesFor, resolveLocale } from "./i18n";
+import { messagesFor } from "./i18n";
 
-function useLanguageSettings() {
-  const settings = useSettings(displaySettings);
-  const locale = resolveLocale(settings.status === "ready" ? settings.values.language : "system");
-  return { locale, messages: messagesFor(locale), settings };
-}
+// Orca (#83): the panel always renders English. A `display.language` value an
+// older build stored in Orca's settings is never read, so it can't break the
+// panel or switch it back; the catalogs stay for the rest of the i18n plumbing.
+const ENGLISH = { locale: "en" as const, messages: messagesFor("en") };
 
-const LanguageContext = createContext<ReturnType<typeof useLanguageSettings> | null>(null);
+const LanguageContext = createContext<typeof ENGLISH | null>(null);
 
 export function ProgressLanguageProvider({ children }: { children: React.ReactNode }) {
-  const language = useLanguageSettings();
-  return <LanguageContext.Provider value={language}>{children}</LanguageContext.Provider>;
+  return <LanguageContext.Provider value={ENGLISH}>{children}</LanguageContext.Provider>;
 }
 
 export function useProgressLanguage() {

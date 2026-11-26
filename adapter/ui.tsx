@@ -2,7 +2,7 @@
 // client imports, drawn with react-native-web in Orca's theme colors.
 import createDOMPurify from "dompurify";
 import { marked } from "marked";
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { orcaTheme } from "./client.tsx";
@@ -12,6 +12,24 @@ import { ICONS } from "./icons.ts";
 export { FlatList, ScrollView, TextInput };
 
 const colors = orcaTheme.colors;
+
+// #59: a focus indicator that stays visible on every control, including the
+// panel's tabs, and at 200% zoom. Inline styles still win where a view turns the
+// ring off on purpose (the full-screen preview).
+const FOCUS_STYLE = `
+:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+[role="tab"]:focus-visible { outline-offset: -2px; }
+`;
+
+function ensureFocusStyle() {
+  if (typeof document === "undefined" || document.getElementById("orca-focus-style")) return;
+  const style = document.createElement("style");
+  style.id = "orca-focus-style";
+  style.textContent = FOCUS_STYLE;
+  document.head.append(style);
+}
+
+if (typeof document !== "undefined") ensureFocusStyle();
 
 export type IconProps = { name?: string; icon?: unknown; size?: number; color?: string; strokeWidth?: number };
 
@@ -62,6 +80,9 @@ function ModalView({ title, icon, open, onOpenChange, children, maxWidth = 560 }
           maxHeight: "100%",
           background: colors.surface0,
           color: colors.foreground,
+          // The dialog receives focus when it has no control; the ring belongs
+          // on its controls, not around the whole layer (#59).
+          outline: "none",
           border: `1px solid ${colors.border}`,
           borderRadius: 12,
           boxShadow: "0 12px 40px rgba(0,0,0,0.35)",
@@ -95,6 +116,35 @@ const modalLayers: ModalLayer[] = [];
 const inertBeforeModal = new Map<HTMLElement, { inert: boolean; inertAttribute: boolean; ariaHidden: string | null }>();
 let modalBodyObserver: MutationObserver | null = null;
 
+// Announcements must be heard while a dialog is open. #43 marks every body
+// child but the top dialog's layer inert and aria-hidden, so the toast live
+// regions live in this body-level layer, which syncModalBackground leaves
+// alone. It is visually hidden, never display:none (#59 fix round 1).
+const LIVE_REGION_HOST_ID = "orca-progress-live-regions";
+
+function liveRegionHost(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  let host = document.getElementById(LIVE_REGION_HOST_ID);
+  if (!host) {
+    host = document.createElement("div");
+    host.id = LIVE_REGION_HOST_ID;
+    Object.assign(host.style, {
+      position: "fixed",
+      width: "1px",
+      height: "1px",
+      padding: "0",
+      margin: "-1px",
+      overflow: "hidden",
+      clip: "rect(0 0 0 0)",
+      whiteSpace: "nowrap",
+      border: "0",
+      pointerEvents: "none",
+    });
+    document.body.append(host);
+  }
+  return host;
+}
+
 function syncModalBackground() {
   const top = modalLayers.at(-1);
   const activeRoot = top?.root;
@@ -108,8 +158,9 @@ function syncModalBackground() {
     modalBodyObserver = new MutationObserver(() => syncModalBackground());
     modalBodyObserver.observe(document.body, { childList: true });
   }
+  const live = liveRegionHost();
   for (const element of [...document.body.children] as HTMLElement[]) {
-    if (element === activeRoot) {
+    if (element === activeRoot || element === live) {
       restoreModalBackground(element);
     } else {
       if (!inertBeforeModal.has(element)) {
@@ -121,7 +172,7 @@ function syncModalBackground() {
     }
   }
   for (const element of [...inertBeforeModal.keys()]) {
-    if (!element.isConnected || element === activeRoot) restoreModalBackground(element);
+    if (!element.isConnected || element === activeRoot || element === live) restoreModalBackground(element);
   }
 }
 
@@ -255,6 +306,31 @@ function ModalContent({ children, style, contentContainerStyle, scrollable = tru
 
 export const Modal = Object.assign(ModalView, { Content: ModalContent });
 
+// Visible to a screen reader, not on screen: the live regions below carry each
+// announcement while the bubbles stay presentational, so nothing is said twice.
+const SCREEN_READER_ONLY = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+  border: 0,
+} as const;
+
+// One live region, kept in place across renders so a new message is announced
+// as a change rather than as a region that appeared. Routine feedback is polite;
+// only failures interrupt.
+export function Announcer({ message, tone = "polite" }: { message: string; tone?: "polite" | "assertive" }) {
+  return (
+    <div role={tone === "assertive" ? "alert" : "status"} aria-live={tone} aria-atomic="true" style={SCREEN_READER_ONLY}>
+      {message}
+    </div>
+  );
+}
+
 export type ToastVariant = "default" | "info" | "success" | "warning" | "error";
 export interface ToastOptions {
   variant?: ToastVariant;
@@ -281,18 +357,33 @@ export function useToast() {
   return toastApi;
 }
 
-// Drawn once by the panel host, below everything else.
+// Drawn once by the panel host, below everything else. The live regions stay
+// mounted: a poll that draws nothing new leaves them untouched, so nothing is
+// announced on a refresh.
 export function ToastHost() {
   const shown = useSyncExternalStore(
     (listener) => (toastListeners.add(listener), () => void toastListeners.delete(listener)),
     () => toasts,
   );
-  if (!shown.length) return null;
+  const latest = (failure: boolean) => [...shown].reverse().find((toast) => (toast.variant === "error") === failure);
+  // The same message twice in a row leaves its region's text unchanged, so the
+  // second is not announced again; an accepted limit, not a regression.
+  const live = liveRegionHost();
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 12, right: 12, bottom: 12, gap: 6, zIndex: 60 }}>
+      {live
+        ? createPortal(
+            <>
+              <Announcer message={latest(false)?.message ?? ""} tone="polite" />
+              <Announcer message={latest(true)?.message ?? ""} tone="assertive" />
+            </>,
+            live,
+          )
+        : null}
       {shown.map((toast) => (
         <View
           key={toast.id}
+          aria-hidden={true}
           style={{
             padding: 10,
             borderRadius: 8,
@@ -452,10 +543,31 @@ export function Markdown({ children }: { children: string }) {
   );
 }
 
+// The client has one reduced-motion hook (client/motion.tsx); the adapter
+// cannot import the client module, so the host's own loading view reads the
+// same media query here.
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(media.matches);
+    update();
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
+  return reduced;
+}
+
 export function Loading() {
+  const reduced = usePrefersReducedMotion();
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <ActivityIndicator color={colors.foregroundMuted} />
+      {reduced ? (
+        <View accessibilityRole="progressbar" accessibilityLabel="Loading" style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.foregroundMuted, opacity: 0.6 }} />
+      ) : (
+        <ActivityIndicator accessibilityLabel="Loading" color={colors.foregroundMuted} />
+      )}
     </View>
   );
 }
@@ -486,6 +598,230 @@ export function SettingsRow({ label, hint, error, children }: SettingsRowProps) 
       </View>
       {children}
     </View>
+  );
+}
+
+// Orca (#83): a sliding on/off switch, for a boolean host setting. The panel's
+// own reduced-motion hook lives in client/motion.tsx, which is app code this
+// SDK stand-in shouldn't import, so read the same platform preference here.
+function prefersReducedMotion(): boolean {
+  try {
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return typeof globalThis.matchMedia === "function" ? globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches : false;
+  } catch {
+    return false;
+  }
+}
+
+function useReducedMotionPreference(): boolean {
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  useEffect(() => {
+    let match: MediaQueryList | null = null;
+    try {
+      match =
+        typeof window !== "undefined" && typeof window.matchMedia === "function"
+          ? window.matchMedia("(prefers-reduced-motion: reduce)")
+          : typeof globalThis.matchMedia === "function"
+            ? (globalThis.matchMedia("(prefers-reduced-motion: reduce)") as MediaQueryList)
+            : null;
+    } catch {
+      match = null;
+    }
+    if (!match) return;
+    const update = () => setReduced(match!.matches);
+    update();
+    if (typeof match.addEventListener === "function") {
+      match.addEventListener("change", update);
+      return () => match!.removeEventListener("change", update);
+    }
+    match.addListener(update);
+    return () => match!.removeListener(update);
+  }, []);
+  return reduced;
+}
+
+export interface SwitchProps {
+  checked: boolean;
+  onCheckedChange(checked: boolean): void;
+  label: string;
+  disabled?: boolean;
+}
+
+export function Switch({ checked, onCheckedChange, label, disabled = false }: SwitchProps) {
+  const reduced = useReducedMotionPreference();
+  const [focused, setFocused] = useState(false);
+  const toggle = () => {
+    if (!disabled) onCheckedChange(!checked);
+  };
+  return (
+    <div
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      tabIndex={disabled ? -1 : 0}
+      data-orca-switch=""
+      onClick={toggle}
+      onKeyDown={(event) => {
+        if (event.key !== " " && event.key !== "Spacebar" && event.key !== "Enter") return;
+        event.preventDefault();
+        toggle();
+      }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        width: 34,
+        height: 20,
+        padding: 3,
+        boxSizing: "border-box",
+        borderRadius: 999,
+        cursor: disabled ? "default" : "pointer",
+        backgroundColor: checked ? colors.accent : colors.surface2,
+        opacity: disabled ? 0.6 : 1,
+        outline: focused ? `2px solid ${colors.accent}` : "none",
+        outlineOffset: 2,
+        transition: reduced ? "none" : "background-color 150ms ease",
+      }}
+    >
+      <span
+        aria-hidden
+        data-orca-switch-knob=""
+        style={{
+          display: "block",
+          width: 14,
+          height: 14,
+          borderRadius: 999,
+          backgroundColor: checked ? colors.accentForeground : colors.foregroundMuted,
+          transform: `translateX(${checked ? 14 : 0}px)`,
+          transition: reduced ? "none" : "transform 150ms ease",
+        }}
+      />
+    </div>
+  );
+}
+
+// Orca (#83): radio cards for a small set of choices, each with a one-line
+// explanation. Standard radio-group semantics: one tab stop, arrow keys move
+// the selection and the focus, Space/Enter pick the focused card.
+export interface RadioCardOption<Value extends string> {
+  value: Value;
+  label: string;
+  description?: string;
+}
+
+export interface RadioCardsProps<Value extends string> {
+  value: Value;
+  label: string;
+  options: readonly RadioCardOption<Value>[];
+  onValueChange(value: Value): void;
+  disabled?: boolean;
+}
+
+export function RadioCards<Value extends string>({ value, label, options, onValueChange, disabled = false }: RadioCardsProps<Value>) {
+  const [focused, setFocused] = useState<number | null>(null);
+  const cards = useRef<Array<HTMLDivElement | null>>([]);
+  const descriptionPrefix = useId();
+  const checkedIndex = options.findIndex((option) => option.value === value);
+  // An unknown stored value (settings report invalid upstream) keeps the first
+  // card as the group's single tab stop, without claiming it is checked.
+  const tabStop = checkedIndex >= 0 ? checkedIndex : 0;
+  const pick = (index: number) => {
+    const option = options[index];
+    if (!disabled && option) onValueChange(option.value);
+  };
+  const move = (index: number, step: number) => {
+    const target = (index + step + options.length) % options.length;
+    pick(target);
+    cards.current[target]?.focus();
+  };
+  const onKeyDown = (index: number, event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      event.preventDefault();
+      move(index, 1);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      move(index, -1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      pick(0);
+      cards.current[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      pick(options.length - 1);
+      cards.current[options.length - 1]?.focus();
+    } else if (event.key === " " || event.key === "Spacebar" || event.key === "Enter") {
+      event.preventDefault();
+      pick(index);
+    }
+  };
+  return (
+    <div role="radiogroup" aria-label={label} style={{ display: "grid", gap: 8 }}>
+      {options.map((option, index) => {
+        const selected = index === checkedIndex;
+        const isTabStop = index === tabStop;
+        const descriptionId = option.description ? `${descriptionPrefix}-${index}` : undefined;
+        return (
+          <div
+            key={option.value}
+            ref={(element) => {
+              cards.current[index] = element;
+            }}
+            role="radio"
+            aria-checked={selected}
+            aria-label={option.label}
+            aria-describedby={descriptionId}
+            aria-disabled={disabled || undefined}
+            tabIndex={disabled ? -1 : isTabStop ? 0 : -1}
+            onClick={() => pick(index)}
+            onKeyDown={(event) => onKeyDown(index, event)}
+            onFocus={() => setFocused(index)}
+            onBlur={() => setFocused(null)}
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+              padding: "10px 12px",
+              border: `1px solid ${selected ? colors.accent : colors.border}`,
+              borderRadius: 8,
+              backgroundColor: selected ? colors.surface2 : colors.surface0,
+              cursor: disabled ? "default" : "pointer",
+              opacity: disabled ? 0.6 : 1,
+              outline: focused === index ? `2px solid ${colors.accent}` : "none",
+              outlineOffset: 2,
+            }}
+          >
+            <span
+              aria-hidden
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 14,
+                height: 14,
+                marginTop: 2,
+                boxSizing: "border-box",
+                borderRadius: 999,
+                border: `1px solid ${selected ? colors.accent : colors.border}`,
+                flexShrink: 0,
+              }}
+            >
+              {selected ? <span style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: colors.accent }} /> : null}
+            </span>
+            <span style={{ display: "grid", gap: 2 }}>
+              <span style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? 600 : 400 }}>{option.label}</span>
+              {option.description ? (
+                <span id={descriptionId} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: "17px" }}>
+                  {option.description}
+                </span>
+              ) : null}
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

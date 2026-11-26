@@ -30,6 +30,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     "adapter.open-workspace",
     "adapter.read-page",
     "adapter.record-answer",
+    "adapter.record-review",
     "adapter.workspace",
     "adapter.workspaces",
     "progress.attention",
@@ -44,6 +45,8 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     "progress.launcher.status",
     "progress.needs-you",
     "progress.panel.opened",
+    "progress.run.get",
+    "progress.runs",
     "progress.skill.install",
     "progress.skill.read",
     "progress.skill.status",
@@ -161,24 +164,6 @@ test("the Needs you view reads the worker's last look, not a second scan", async
   const after = (await answer({})) as { at: string | null; count: number };
   assert.ok(after.at, "after a look the report says when it was made");
   assert.equal(after.count, 0);
-});
-
-test("a click opens a known local workspace; the worker opens nothing else", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-open-"));
-  t.after(() => (process.env.HOME = previous));
-  const { handlers, calls } = await workerHandlers(t, [
-    { id: "w1", kind: "worktree", name: "w1", path: "/tmp/w1", branch: "main", hostId: "local" },
-    { id: "remote", kind: "worktree", name: "remote", path: "/tmp/remote", branch: "main", hostId: "ssh:box" },
-  ]);
-  const open = handlers.get("adapter.open-workspace");
-  assert.ok(open, "the panel's click has a request to make");
-  assert.deepEqual(await open({ workspaceId: "w1" }), { opened: true });
-  assert.deepEqual(calls.filter(([method]) => method === "workspace.open"), [["workspace.open", { workspaceId: "w1" }]]);
-  for (const workspaceId of ["remote", "missing", 7]) {
-    assert.deepEqual(await open({ workspaceId }), { opened: false }, `nothing opens for ${String(workspaceId)}`);
-  }
-  assert.equal(calls.filter(([method]) => method === "workspace.open").length, 1, "only the person's click opened a workspace");
 });
 
 test("if Orca can't list workspaces, an agent still starts, unchanged", async () => {

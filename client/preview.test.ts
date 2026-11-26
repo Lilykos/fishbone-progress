@@ -7,7 +7,7 @@ import { clientHarness } from "../test-support/client-harness.mjs";
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
 type Element = { type: unknown; props: Record<string, any> };
-type Query = { data?: unknown; error?: unknown; isPending?: boolean; isPlaceholderData?: boolean };
+type Query = { data?: unknown; error?: unknown; isPending?: boolean; isPlaceholderData?: boolean; refetch?: () => void };
 
 type Window = { width: number; height: number };
 
@@ -23,7 +23,7 @@ function renderPreview(
     canOpen = false,
     path = "shot.png",
   }: { window?: Window; fullScreen?: boolean; leftFullScreen?: boolean; canOpen?: boolean; path?: string } = {},
-): { preview: unknown; layer: Element | undefined; fullScreenCalls: boolean[]; openInOrcaCalls: number[] } {
+): { preview: unknown; layer: Element | undefined; fullScreenCalls: boolean[]; openInOrcaCalls: number[]; openOnHostCalls: number[] } {
   let messages: unknown;
   const h = clientHarness(directory, {
     react: {
@@ -49,6 +49,7 @@ function renderPreview(
   const shot = { ref: "shot", title: "Shot", path };
   const fullScreenCalls: boolean[] = [];
   const openInOrcaCalls: number[] = [];
+  const openOnHostCalls: number[] = [];
   const preview = PreviewContent({
     colors: { surface0: "#000000", surface1: "#000000" },
     attachment: shot,
@@ -60,12 +61,14 @@ function renderPreview(
       fullScreenCalls.push(on);
     },
     onLong() {},
-    onOpenOnHost() {},
+    onOpenOnHost() {
+      openOnHostCalls.push(1);
+    },
     onOpenInOrca() { openInOrcaCalls.push(1); },
     onCopyPath() {},
     onOpenEntry() {},
   });
-  return { preview, layer: findElement(preview, (props) => "onExit" in props), fullScreenCalls, openInOrcaCalls };
+  return { preview, layer: findElement(preview, (props) => "onExit" in props), fullScreenCalls, openInOrcaCalls, openOnHostCalls };
 }
 
 const renderFullScreen = (query: Query) => renderPreview(query);
@@ -174,6 +177,7 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
       View: "View",
       Text: "Text",
       ActivityIndicator: "ActivityIndicator",
+      AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
     },
     "@tanstack/react-query": {
       useQueryClient: () => ({ setQueryData: (key: unknown, value: unknown) => latches.push([key, value]) }),
@@ -189,6 +193,9 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
   });
   messages = h.load("client/i18n.ts").messagesFor("en");
   const { PreviewContent, markdownFloor, roomForContent } = h.load("client/preview.tsx");
+  // Expanding the mark the way the browser would: its own render carries the
+  // progressbar role and the accessible name.
+  const { LoadingMark } = h.load("client/motion.tsx");
   const doc = { ref: "D1", title: "Report", path: "docs/report.md" };
   const longCalls: boolean[] = [];
   const preview = PreviewContent({
@@ -212,7 +219,10 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
     long: longCalls.at(-1),
     markdown: findType(preview, Markdown),
     wrapper: findElement(preview, (props) => [props.children].flat().some((child) => (child as Element)?.type === Markdown)),
-    spinner: findElement(preview, (props) => props.accessibilityLabel === "Loading preview"),
+    spinner: (() => {
+      const mark = findElement(preview, (props) => props.label === "Loading preview");
+      return mark ? (LoadingMark(mark.props) as Element) : undefined;
+    })(),
     scrolls: findType(preview, "ScrollView") !== undefined,
     latches: () => JSON.parse(JSON.stringify(latches)),
     markdownFloor: markdownFloor as (markdown: string) => number,
@@ -259,7 +269,9 @@ test("a Markdown file too tall for any text size is long at once, and waits for 
   const waiting = renderMarkdown({ markdown: lines(200) });
   assert.equal(waiting.long, true);
   assert.equal(waiting.markdown, undefined, "not parsed in the dialog it's about to leave");
-  assert.ok(waiting.spinner);
+  assert.ok(waiting.spinner, "the waiting state draws a loading mark");
+  assert.equal(waiting.spinner?.type, "ActivityIndicator", "a named progressbar, not a roleless wrapper");
+  assert.equal(waiting.spinner?.props.accessibilityLabel, "Loading preview");
   const drawn = renderMarkdown({ markdown: lines(200), ownScroll: true });
   assert.equal(drawn.long, true);
   assert.ok(drawn.markdown);
@@ -359,3 +371,30 @@ test("a PDF shows how much of it has arrived while it loads", () => {
   assert.ok(pdf.text.includes("Loading PDF, 40%"));
   assert.equal(pdf.frame, undefined);
 });
+
+// #53: a file that is missing, changed or unreadable says so and offers an
+// explicit Refresh; nothing opens a file or reaches the worker by itself.
+test("a failed preview says why and offers Refresh, which re-reads only when pressed", () => {
+  const refetches: number[] = [];
+  const { preview, openInOrcaCalls, openOnHostCalls } = renderPreview(
+    { error: new Error("There is no file at that path any more."), refetch: () => refetches.push(1) },
+    { path: "shot.png" },
+  );
+  assert.match(textOf(preview), /Could not preview it: There is no file at that path any more\./);
+  const refresh = findElement(preview, (props) => props.accessibilityLabel === "Read the file again");
+  assert.ok(refresh, "the failure state offers Refresh");
+  assert.deepEqual(refetches, [], "nothing is re-read before the press");
+  assert.deepEqual(openInOrcaCalls, [], "nothing is opened in Orca by itself");
+  assert.deepEqual(openOnHostCalls, [], "nothing is handed to another app by itself");
+  (refresh!.props.onPress as () => void)();
+  assert.deepEqual(refetches, [1], "the press re-reads the file");
+  assert.deepEqual(openOnHostCalls, []);
+});
+
+const textOf = (node: unknown): string => {
+  if (!node || typeof node !== "object") return "";
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  const element = node as Element;
+  if (typeof element.props?.children === "string") return element.props.children;
+  return textOf(element.props?.children);
+};

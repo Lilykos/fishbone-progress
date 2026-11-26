@@ -81,16 +81,6 @@ export default function activate(
   // #49: the panel's Needs you view reads the last look the watcher made, so
   // nothing is scanned twice. Before the first look it is unknown, not empty.
   server.handle(getNeedsYou, () => watcher?.report() ?? { at: null, count: 0, remote: 0, workspaces: [] });
-  // A click in the Needs you view opens that workspace in Orca; the worker
-  // resolves the id itself and never opens anything on its own.
-  orca.panels.handle("adapter.open-workspace", async (input) => {
-    const workspaceId = (input as { workspaceId?: unknown } | null)?.workspaceId;
-    if (typeof workspaceId !== "string") return { opened: false };
-    const workspace = await resolveWorkspace(orca, workspaceId).catch(() => null);
-    if (!workspace || "unavailable" in workspace) return { opened: false };
-    await orca.host.call("workspace.open", { workspaceId });
-    return { opened: true };
-  });
   // Upstream's Command Center item, "Open Progress".
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   // Paseo's composer pills, outside the panel: the status bar and notifications.

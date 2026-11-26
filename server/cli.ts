@@ -7,13 +7,13 @@ import { parseArgs } from "node:util";
 import { isSettled, type Dashboard, type NextIds, type Question, type Ticket } from "../shared/dashboard.ts";
 import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
-import { appendProgress, InvalidEvent, readLatestRun, readProgress, type EventDraft } from "./progress-file.ts";
-import { outside, progressRoot } from "./paths.ts";
+import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
+import { findRoot, outside, progressRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
 import { readQuestionMode } from "./question-mode.ts";
-import { dashboardText } from "../shared/show.ts";
-import { formatMinutes } from "../shared/format.ts";
+import { dashboardText, recapText } from "../shared/show.ts";
+import { formatClock, formatMinutes } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
 
@@ -24,6 +24,9 @@ export interface CliOptions {
   // The Orca agent running the command, recorded on each event it writes.
   agentId?: string;
   agentCwd?: string;
+  // The Orca workspace that session works in, for `ticket claim` (#74): its id
+  // and, when Orca names it, its path.
+  workspace?: { id?: string; path?: string };
   // Who is answering, for the panel's worker (#47). An agent's command leaves
   // this out, and its answer is the agent's.
   answerFrom?: AnswerFrom;
@@ -49,7 +52,13 @@ interface Command {
     mode: QuestionMode;
     // "panel" only from the panel's worker; an agent's command is "agent".
     from: AnswerFrom;
-  }): { event: EventDraft | null; message: string };
+    // The Orca session running the command, when one is (#74).
+    session?: string;
+    // The workspace directory Orca started that session in, when it is known.
+    agentCwd?: string;
+    // The workspace that session works in, when Orca names it (#74).
+    workspace?: { id?: string; path?: string };
+  }): { event: EventDraft | EventDraft[] | null; message: string };
 }
 
 const USAGE_NAME = "orca-progress";
@@ -101,6 +110,16 @@ const URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 // "path/to/file.png=Before and after" → root-relative path and optional label.
 // "https://example.com/?q=1=Preview" → URL and label: an "=" right after a
 // query key belongs to the URL.
+// The worktree the command ran in, when it sits inside the workspace Orca says
+// the session works in: a session whose pane names no path still records where
+// the work happens, and a command run elsewhere records nothing rather than
+// naming someone else's checkout (#74, M7).
+function sessionWorkspace(cwd: string, agentCwd: string | undefined): string | undefined {
+  if (!agentCwd) return undefined;
+  const workspace = findRoot(agentCwd);
+  return outside(relative(workspace, resolve(cwd))) ? undefined : workspace;
+}
+
 function parseFile(raw: string, cwd: string, root: string) {
   const isUrl = URL_PATTERN.test(raw);
   let index = isUrl ? raw.lastIndexOf("=") : raw.indexOf("=");
@@ -378,6 +397,41 @@ const commands: Record<string, Command> = {
       return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}` };
     },
   },
+  // #74: the session that works a ticket says so, so the dashboard can show
+  // which agent and workspace are on it, and a coordinator's bookkeeping stops
+  // taking the ticket over.
+  "ticket claim": {
+    usage: `ticket claim <id>`,
+    summary:
+      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
+      const ticket = existingTicket(state, positionals[0]);
+      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
+      if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
+      // The session's own workspace, which is not the checkout it ran the
+      // command in when the ticket lives in the coordinator's log. When Orca
+      // names the workspace but no path, the directory the command ran in counts
+      // only if it is inside that workspace (M7); outside Orca the log's own
+      // worktree is the honest answer.
+      const workspaceId = workspace?.id;
+      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? undefined : root);
+      const claim = { type: "ticket.claim" as const, id: ticket.id, workspaceId, path };
+      // Claiming says this session is working the ticket now, so a ticket that
+      // hasn't started is started here (#89): the panel's working count follows
+      // the workers that claimed one, without a second command to forget. A
+      // blocked ticket stays blocked, and an already working one is unchanged.
+      const started = ticket.status === "not_started";
+      return {
+        event: started ? [claim, { type: "ticket.update" as const, id: ticket.id, status: "working" as const }] : claim,
+        message:
+          ticket.status === "blocked"
+            ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)`
+            : started
+              ? `Claimed ${ticket.id}: this session is working on it, and it is now working`
+              : `Claimed ${ticket.id}: this session is working on it`,
+      };
+    },
+  },
   "ticket remove": {
     usage: `ticket remove <id>`,
     summary: "Remove a ticket from the dashboard.",
@@ -622,6 +676,9 @@ function guessKind(target: string, isUrl: boolean, cwd: string): (typeof DELIVER
 }
 
 const SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
+const RECAP_USAGE = "recap [--run <title>]";
+const RECAP_SUMMARY =
+  `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, or a number counting back from the newest (2 is the run before the newest), among the newest ${MAX_RUNS} runs.`;
 const INSTALL_SUMMARY =
   "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 const DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
@@ -644,6 +701,8 @@ function help(): string {
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
     `  show`,
     `      ${SHOW_SUMMARY}`,
+    `  ${RECAP_USAGE}`,
+    `      ${RECAP_SUMMARY}`,
     `  install-launcher [path]`,
     `      ${INSTALL_SUMMARY}`,
   ].join("\n");
@@ -657,9 +716,64 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     out(help());
     return first ? 0 : 1;
   }
-  if (first === "show" || first === "install-launcher") {
-    if (argv.slice(1).includes("--help") || argv.slice(1).includes("-h")) {
-      out(first === "show" ? `Usage: ${USAGE_NAME} show\n\n${SHOW_SUMMARY}` : `Usage: ${USAGE_NAME} install-launcher [path]\n\n${INSTALL_SUMMARY}`);
+  if (first === "show" || first === "install-launcher" || first === "recap") {
+    const requested = argv.slice(1);
+    if (requested.includes("--help") || requested.includes("-h")) {
+      if (first === "show") out(`Usage: ${USAGE_NAME} show\n\n${SHOW_SUMMARY}`);
+      else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}\n\n${RECAP_SUMMARY}`);
+      else out(`Usage: ${USAGE_NAME} install-launcher [path]\n\n${INSTALL_SUMMARY}`);
+      return 0;
+    }
+    if (first === "recap") {
+      let wanted: string | undefined;
+      try {
+        // A title, not an internal id: the user reads run titles in the panel.
+        wanted = stringOption(parseArgs({ args: requested, options: { run: { type: "string" } }, allowPositionals: false, strict: true }).values.run);
+      } catch (error) {
+        out(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      const root = progressRoot(options.cwd, options.agentCwd);
+      const store = await findStore(root);
+      const recapAt = now();
+      const { runs } = await readRuns(store.directory, recapAt);
+      const title = wanted?.trim();
+      if (!title) {
+        const { dashboard } = await readProgress(store.directory, recapAt);
+        out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root }));
+        return 0;
+      }
+      // `latest` and a number counting back from the newest disambiguate runs
+      // that share a title, without exposing the line-number id.
+      const listed = (run: (typeof runs)[number]) => `"${run.title}" (started ${formatClock(run.startedAt)})`;
+      const index = /^\d+$/.test(title) ? Number(title) : undefined;
+      let match = index === undefined ? undefined : runs[index - 1];
+      if (index !== undefined && (!match || index < 1)) {
+        const why = index < 1 ? `--run ${title} starts at 1 for the newest run.` : `This worktree has ${runs.length} run${runs.length === 1 ? "" : "s"} among the newest ${MAX_RUNS}.`;
+        out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      if (!match) {
+        if (title.toLowerCase() === "latest") match = runs[0];
+        const folded = title.toLowerCase();
+        const matches = match ? [match] : runs.filter((run) => run.title.toLowerCase().includes(folded));
+        const exact = matches.filter((run) => run.title.toLowerCase() === folded);
+        match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : undefined;
+        if (!match) {
+          const why =
+            matches.length > 1
+              ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.`
+              : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
+          out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+          return 1;
+        }
+      }
+      const run = await readRun(store.directory, match.id, recapAt);
+      if (!run) {
+        out(`The run "${match.title}" is no longer in this worktree's progress file.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      out(recapText({ dashboard: run.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id }));
       return 0;
     }
     if (first === "show") {
@@ -704,9 +818,22 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         if (finished && command !== commands.start) {
           throw new UsageError(`The run "${state.dashboard.run!.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
-        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode, from });
+        const { event, message: summary } = command.run({
+          positionals: parsed.positionals,
+          values: parsed.values,
+          state,
+          cwd: options.cwd,
+          root,
+          mode,
+          from,
+          session: options.agentId,
+          agentCwd: options.agentCwd,
+          workspace: options.workspace,
+        });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
+        const by = <T extends EventDraft>(draft: T) => ({ ...draft, by: options.agentId });
+        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        return { event: drafted, result: `${summary}${added}` };
       },
       (text) => saveRunCopy(root, text),
     );
@@ -737,6 +864,12 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
+    // The workspace Orca opened the session's terminal in, which is where the
+    // work happens even when the command runs in the coordinator's checkout.
+    workspace: {
+      id: process.env.ORCA_WORKSPACE_ID || undefined,
+      path: process.env.ORCA_WORKSPACE_ROOT || process.env.ORCA_WORKTREE_PATH || undefined,
+    },
   }).then(
     (code) => {
       process.exitCode = code;

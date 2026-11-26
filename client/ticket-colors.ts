@@ -1,0 +1,102 @@
+import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { isLight } from "./surfaces";
+import type { TicketCategory, TicketFilter } from "./ticket-filter";
+
+type Colors = PluginWorkspacePanelProps["theme"]["colors"];
+
+// One shared mapping from a ticket's state to the color the panel draws it in:
+// the filter tab's selected underline and the row's own mark use the same values,
+// so green, amber and red can never drift apart between them.
+//
+// The theme carries three status colors and no fourth. Working gets the blue
+// "info" token below, defined once here beside them: a light blue on a dark panel
+// and a deeper one on a light panel, both tuned against that background (the dark
+// one clears 4.5:1). They are plain hex, picked at runtime from the panel's own
+// background, because a style prop may reject a CSS function (#93): the theme
+// hands the real panel `var(--orca-background)`, so `light-dark()` used to reach
+// the border and be dropped, drawing the underline black.
+const INFO = { light: "#3b82f6", dark: "#60a5fa" };
+
+// What the panel can ask about the page it draws in: the bits of the DOM the
+// background lives in. A structural type, so a test can stand in for the document
+// it doesn't have.
+export interface PanelPage {
+  readonly documentElement: unknown;
+  readonly body?: unknown;
+  getComputedStyle(element: unknown): {
+    getPropertyValue(name: string): string;
+    readonly backgroundColor?: string;
+    readonly colorScheme?: string;
+  };
+}
+
+// The live page, if there is one: a server render and the test realm have none.
+function livePanel(): PanelPage | null {
+  if (typeof document === "undefined" || !document.documentElement) return null;
+  const view = document.defaultView;
+  if (!view?.getComputedStyle) return null;
+  return {
+    documentElement: document.documentElement,
+    body: document.body,
+    getComputedStyle: (element) => view.getComputedStyle(element as Element) as unknown as ReturnType<PanelPage["getComputedStyle"]>,
+  };
+}
+
+// A color a style prop can actually draw: not empty, unreadable, or fully transparent.
+function readable(colors: Colors, candidate: string | undefined): string | null {
+  const value = candidate?.trim();
+  if (!value || /^(transparent|rgba?\([^)]*[,/]\s*0(?:\.0+)?\s*\))$/i.test(value)) return null;
+  return isLight({ ...colors, surface0: value }) === null ? null : value;
+}
+
+// The panel's background as the browser paints it: the theme token's own value
+// when it is a color, else the value the live page resolves its CSS variable to,
+// else the background the page paints. Orca's `color-scheme` answers when nothing
+// paints. Null when there is nothing readable, so the caller picks its fallback.
+export function panelBackground(colors: Colors, page: PanelPage | null = livePanel()): string | null {
+  const own = readable(colors, colors.surface0);
+  if (own) return own;
+  if (!page?.documentElement) return null;
+  const root = page.getComputedStyle(page.documentElement);
+  const body = page.body ? page.getComputedStyle(page.body) : null;
+  const name = /var\(\s*(--[\w-]+)/.exec(colors.surface0)?.[1];
+  // Orca may set its theme on the root or on the body; the variable inherits either way.
+  for (const candidate of [name ? root.getPropertyValue(name) : "", name && body ? body.getPropertyValue(name) : "", root.backgroundColor, body?.backgroundColor]) {
+    const value = readable(colors, candidate);
+    if (value) return value;
+  }
+  // A painted page says which side it is on; `light dark` leaves the choice to the
+  // browser, so it is no answer here.
+  const scheme = root.colorScheme?.trim();
+  if (scheme === "dark") return "#000000";
+  if (scheme === "light") return "#ffffff";
+  return null;
+}
+
+export function infoColor(colors: Colors, page: PanelPage | null = livePanel()): string {
+  const background = panelBackground(colors, page);
+  const light = background === null ? null : isLight({ ...colors, surface0: background });
+  return light === false ? INFO.dark : INFO.light;
+}
+
+// The row marks and the filter underlines read states the same way: a finished
+// ticket is the green check, waiting the amber clock, blocked the red ban, and
+// working the blue info token.
+export function ticketStateColor(colors: Colors, category: TicketCategory, page: PanelPage | null = livePanel()): string {
+  switch (category) {
+    case "finished":
+      return colors.statusSuccess;
+    case "waiting":
+      return colors.statusWarning;
+    case "blocked":
+      return colors.statusDanger;
+    case "working":
+      return infoColor(colors, page);
+  }
+}
+
+// A filter tab: All keeps the theme accent, and the status tabs take their
+// state's color (Done is the finished tickets' green).
+export function ticketFilterColor(colors: Colors, filter: TicketFilter, page: PanelPage | null = livePanel()): string {
+  return filter === "all" ? colors.accent : ticketStateColor(colors, filter === "done" ? "finished" : filter, page);
+}
