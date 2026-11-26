@@ -196,12 +196,13 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // computer: the workspace and the path relative to it. Links resolved, so a
   // symlink can't lead out.
   const insideFocused = async (path: unknown) => {
-    if (typeof path !== "string" || !isAbsolute(path)) return null;
+    if (typeof path !== "string" || !path) return null;
     const context = (await orca.host.call("workspace.readContext", {}).catch(() => null)) as { workspaceId?: string } | null;
     if (!context?.workspaceId) return null;
     const workspace = await resolveWorkspace(orca, context.workspaceId);
     if ("unavailable" in workspace) return null;
-    const [root, file] = await Promise.all([realpath(workspace.directory), realpath(resolve(path)).catch(() => null)]);
+    // A relative path is relative to the workspace (#12).
+    const [root, file] = await Promise.all([realpath(workspace.directory), realpath(resolve(workspace.directory, path)).catch(() => null)]);
     if (!file) return null;
     const inside = relative(root, file);
     if (!inside || outside(inside)) return null;

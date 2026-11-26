@@ -278,6 +278,23 @@ test("adapter.read-page reads an HTML deliverable of the focused workspace for t
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "big.html") }), { error: "too_large" });
 });
 
+// #12: a relative link resolves against the focused workspace, not the worker's folder.
+test("adapter.open-file resolves a relative path inside the focused workspace", async (t) => {
+  const { root } = await gitDir(t);
+  const { mkdir: makeDir, writeFile: write } = await import("node:fs/promises");
+  await makeDir(join(root, "docs"));
+  await write(join(root, "docs", "spec.md"), "# Spec");
+  const opened: unknown[] = [];
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+    "editor.open": (params: unknown) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.open-file", { path: "docs/spec.md" }), { opened: true });
+  assert.deepEqual(await request("adapter.open-file", { path: "../outside.md" }), { opened: false }, "still never outside");
+  assert.deepEqual(opened, [{ workspaceId: "w", path: join("docs", "spec.md") }]);
+});
+
 // Checked in Orca (#5): editor.open takes the path relative to the workspace.
 test("adapter.open-file asks Orca once, with the path relative to the workspace", async (t) => {
   const { root } = await gitDir(t);
