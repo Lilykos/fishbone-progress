@@ -21377,10 +21377,7 @@ var NATIVE_SESSION_ENV = {
 function nativeAgentIdOf(agentKind, env = process.env) {
   const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : void 0;
   if (!name) return void 0;
-  const value = env[name]?.trim();
-  if (!value) return void 0;
-  if (env.CLAUDE_CODE_CHILD_SESSION?.trim()) return void 0;
-  return value;
+  return env[name]?.trim() || void 0;
 }
 function placementOf(shown2) {
   const places = shown2?.result?.places;
@@ -22769,6 +22766,7 @@ function registerOrcaRequests(orca) {
     for (const [id, listed] of snapshot.paths) if (canonicalPath(listed) === wanted) return id;
     return null;
   };
+  const AMBIGUOUS = { ambiguous: true };
   const placedAgent = (snapshot, agentId, workspaceId, kind) => {
     const previous = lastSeen.get(agentId);
     const workspace = claimedWorkspace(snapshot, workspaceId);
@@ -22776,15 +22774,15 @@ function registerOrcaRequests(orca) {
       const candidates = [...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind));
       if (candidates.length === 1) {
         lastSeen.set(agentId, candidates[0]);
-        return candidates[0];
+        return { row: candidates[0] };
       }
       if (snapshot.listed.has(workspace)) {
         lastSeen.delete(agentId);
-        return null;
+        return candidates.length > 1 ? { ambiguous: true } : null;
       }
-      return previous ?? null;
+      return previous ? { row: previous } : { ambiguous: true };
     }
-    if (snapshot.known === null) return previous ?? null;
+    if (snapshot.known === null) return previous ? { row: previous } : { ambiguous: true };
     if (previous) lastSeen.delete(agentId);
     return null;
   };
@@ -22801,8 +22799,9 @@ function registerOrcaRequests(orca) {
       return found2 ? { ...agentSnapshot(found2.agent), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
     }
     if (workspaceId && agentKind) {
-      const found2 = placedAgent(snapshot, agentId, workspaceId, agentKind);
-      return found2 ? { ...agentSnapshot(found2.agent), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
+      const placed = placedAgent(snapshot, agentId, workspaceId, agentKind);
+      if (placed && "row" in placed) return { ...agentSnapshot(placed.row.agent), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
+      return placed ? AMBIGUOUS : archived();
     }
     const found = liveAgent(snapshot, agentId);
     return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();

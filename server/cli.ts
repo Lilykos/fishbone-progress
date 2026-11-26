@@ -43,16 +43,14 @@ const NATIVE_SESSION_ENV: Record<string, string> = {
 
 // The agent's own session id, when this environment has one. Only a kind we know
 // reads a variable: with no lookup answer the kind is unknown, and guessing among
-// three variables could record a nested launch's parent id (#96 F5). Claude also
-// names the *parent* session to a child, so a child records none: that id would
-// put the parent's row on the child's ticket.
+// three variables could record another agent's id (#96 F5). Every Orca Claude
+// chat also carries `CLAUDE_CODE_CHILD_SESSION=1` and its `CLAUDE_CODE_SESSION_ID`
+// is exactly the session Orca's plugin API reports, so that flag suppresses
+// nothing (#96 N2).
 function nativeAgentIdOf(agentKind: string | undefined, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : undefined;
   if (!name) return undefined;
-  const value = env[name]?.trim();
-  if (!value) return undefined;
-  if (env.CLAUDE_CODE_CHILD_SESSION?.trim()) return undefined;
-  return value;
+  return env[name]?.trim() || undefined;
 }
 
 // What `orca agent show <session> --json` says about a session, in the shape the

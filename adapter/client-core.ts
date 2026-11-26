@@ -232,7 +232,16 @@ export type AgentOwnerLookup = {
 // which shows nothing about the agent.
 export type AgentPresence = AgentActivity | "unknown";
 
-export function presenceOf(agentId: string, query: { pending: boolean; snapshot: AgentSnapshot | null }, seen: Set<string>): AgentPresence {
+// What the worker answered about an owner (#96): its snapshot, or "a claim whose
+// workspace has several agents of its kind, so which one is this ticket's can't be
+// told". Ambiguity is not absence: a session this panel saw live must not read as
+// gone just because a second agent of that kind turned up (#96 N1).
+export type AgentLookupQuery = { pending: boolean; snapshot: AgentSnapshot | null; ambiguous?: boolean };
+
+export function presenceOf(agentId: string, query: AgentLookupQuery, seen: Set<string>): AgentPresence {
+  // Nothing is recorded as seen for an uncertain answer: the panel still doesn't
+  // know this session, so a later absence is its first.
+  if (query.ambiguous) return "unknown";
   if (!query.snapshot) return !query.pending && seen.has(agentId) ? "unavailable" : "unknown";
   seen.add(agentId);
   return agentActivityOf(query.snapshot);

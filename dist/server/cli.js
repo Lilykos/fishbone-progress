@@ -21173,10 +21173,7 @@ var NATIVE_SESSION_ENV = {
 function nativeAgentIdOf(agentKind, env = process.env) {
   const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : void 0;
   if (!name) return void 0;
-  const value = env[name]?.trim();
-  if (!value) return void 0;
-  if (env.CLAUDE_CODE_CHILD_SESSION?.trim()) return void 0;
-  return value;
+  return env[name]?.trim() || void 0;
 }
 function placementOf(shown2) {
   const places = shown2?.result?.places;

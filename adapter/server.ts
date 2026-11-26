@@ -641,32 +641,41 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     return null;
   };
 
+  // What a claim's workspace and kind could say (#96): a row, "can't tell which
+  // agent of that kind is this one", or nothing at all (positively gone).
+  type Placed = { row: LiveAgentRow } | { ambiguous: true } | null;
+  // The answer for uncertainty, plain JSON as Orca requires. The panel reads it as
+  // unknown — a plain dot and no mark — even for a session it saw live (#96 N1).
+  const AMBIGUOUS = { ambiguous: true as const };
   // A claim's workspace and kind, with #89's rules stated for a workspace we know
   // by name rather than for a session Orca publishes no id for (#96). The claim
   // has no way to say *which* agent of that kind is its own, so it is answered
   // only when exactly one is there: two Pi agents in one worktree (an
   // implementer whose agent finished, then a reviewer) would otherwise put the
-  // reviewer's dots on the implementer's ticket (#96 F1).
-  const placedAgent = (snapshot: AgentScan, agentId: string, workspaceId: string, kind: string): LiveAgentRow | null => {
+  // reviewer's dots on the implementer's ticket (#96 F1). Several candidates, or
+  // a workspace this scan couldn't read, is uncertainty and says so, so the panel
+  // never calls a working owner gone (#96 N1).
+  const placedAgent = (snapshot: AgentScan, agentId: string, workspaceId: string, kind: string): Placed => {
     const previous = lastSeen.get(agentId);
     const workspace = claimedWorkspace(snapshot, workspaceId);
     if (workspace) {
       const candidates = [...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind));
       if (candidates.length === 1) {
         lastSeen.set(agentId, candidates[0]);
-        return candidates[0];
+        return { row: candidates[0] };
       }
-      // Its workspace answered: with no such agent it has gone, and with several
-      // the claim can't tell them apart. Neither is a row to show.
+      // Its workspace answered: several such agents can't be told apart, and none
+      // means the agent has gone.
       if (snapshot.listed.has(workspace)) {
         lastSeen.delete(agentId);
-        return null;
+        return candidates.length > 1 ? { ambiguous: true } : null;
       }
-      // Not read this time (the limit, or a call that failed): the last known row.
-      return previous ?? null;
+      // Not read this time (the limit, or a call that failed): the last known row,
+      // or an honest "can't tell" when there is none.
+      return previous ? { row: previous } : { ambiguous: true };
     }
     // The list itself failed: that says nothing about anyone.
-    if (snapshot.known === null) return previous ?? null;
+    if (snapshot.known === null) return previous ? { row: previous } : { ambiguous: true };
     // Orca no longer lists that workspace, or its path moved: the session has
     // gone with it rather than flapping on.
     if (previous) lastSeen.delete(agentId);
@@ -693,10 +702,12 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     }
     // No native id: the workspace and kind the claim recorded, in that workspace
     // only. A claim from before #96 has neither, so its owner stays unknown
-    // rather than guessing another agent's row.
+    // rather than guessing another agent's row. "Can't tell" is its own answer:
+    // null would be read as a session that has gone (#96 N1).
     if (workspaceId && agentKind) {
-      const found = placedAgent(snapshot, agentId, workspaceId, agentKind);
-      return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
+      const placed = placedAgent(snapshot, agentId, workspaceId, agentKind);
+      if (placed && "row" in placed) return { ...agentSnapshot(placed.row.agent), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
+      return placed ? AMBIGUOUS : archived();
     }
     // A claim or a caller that knows only Orca's session id.
     const found = liveAgent(snapshot, agentId);

@@ -196,7 +196,9 @@ export function useAgent<T>(owner: string | AgentOwnerLookup, select: (agent: Ag
 
 // A ticket's agent, and whether Orca has answered yet. `snapshot` is null while
 // `pending`, so a first poll is never mistaken for "no session" (#48).
-export type AgentQuery = { pending: boolean; snapshot: AgentSnapshot | null };
+// `ambiguous` is the worker saying the claim's workspace has several agents of its
+// kind: no row, but not a gone session either (#96 N1).
+export type AgentQuery = { pending: boolean; snapshot: AgentSnapshot | null; ambiguous: boolean };
 
 function lookupOf(owner: string | AgentOwnerLookup): AgentOwnerLookup {
   return typeof owner === "string" ? { agentId: owner } : owner;
@@ -219,15 +221,25 @@ function agentQuery(owner: string | AgentOwnerLookup) {
     // One cache entry per distinct owner record: two tickets belonging to the
     // same session share a poll, and a re-claimed ticket asks again.
     queryKey: ["adapter", "agent", lookup.agentId, lookup.workspaceId ?? "", lookup.agentKind ?? "", lookup.nativeAgentId ?? ""],
-    queryFn: async () => (await request("adapter.agent", agentInput(lookup))) as AgentSnapshot | null,
+    queryFn: async () => (await request("adapter.agent", agentInput(lookup))) as AgentSnapshot | { ambiguous: true } | null,
     refetchInterval: SNAPSHOT_POLL_MS * 2,
     // A ticket without a recorded agent has nothing to ask about.
     enabled: Boolean(lookup.agentId),
   };
 }
 
-function answered(agentId: string, query: { isPending: boolean; data: AgentSnapshot | null | undefined }): AgentQuery {
-  return { pending: Boolean(agentId) && query.isPending, snapshot: query.data ?? null };
+// `{ ambiguous: true }` is the worker's uncertainty marker (#96 N1); everything
+// else is a snapshot or nothing.
+function answered(agentId: string, query: { isPending: boolean; data: unknown }): AgentQuery {
+  const reply = query.data ?? null;
+  const ambiguous = Boolean(reply) && typeof reply === "object" && (reply as { ambiguous?: unknown }).ambiguous === true;
+  return {
+    pending: Boolean(agentId) && query.isPending,
+    // An uncertain answer is no snapshot at all, so no mark, workspace or agent
+    // line is drawn from it.
+    snapshot: !ambiguous && reply ? (reply as AgentSnapshot) : null,
+    ambiguous: Boolean(agentId) && ambiguous,
+  };
 }
 
 export function useAgentQuery(owner: string | AgentOwnerLookup): AgentQuery {

@@ -1151,10 +1151,11 @@ test("a claim records the agent's own session id when its environment has one (#
   assert.equal(pi?.nativeAgentId, undefined, "a kind that publishes no id records none");
 });
 
-// #96 F5: a native id is only an identity when the kind is known. Claude's
-// environment also names the *parent* session to a child, so a nested claim must
-// record neither rather than point the panel at another session's row.
-test("a native id is recorded only for a known kind and never for a child session (#96 F5)", async (t) => {
+// #96 F5 (corrected in fix round 2): a native id is only an identity when the
+// kind is known. Orca also sets `CLAUDE_CODE_CHILD_SESSION=1` in a top-level
+// Claude chat, where `CLAUDE_CODE_SESSION_ID` is exactly the id `agents.list`
+// reports for it, so that variable never suppresses the record.
+test("a native id is recorded for a known kind, child-session flag or not (#96 F5, N2)", async (t) => {
   const w = await worktree(t);
   await w.runAs("coord", "start", "Run");
   await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
@@ -1170,14 +1171,12 @@ test("a native id is recorded only for a known kind and never for a child sessio
   // record a nested launch's parent id.
   await w.runWith({ agentId: "51c9abe0-unknown", agentShow: async () => null }, "ticket", "claim", "T01");
   assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.nativeAgentId, undefined, "no kind, no native id");
-  // A child of a Claude session inherits the parent's id, which is not this session.
+  // Orca's own Claude chats carry CLAUDE_CODE_CHILD_SESSION=1 and their
+  // CLAUDE_CODE_SESSION_ID is the session agents.list reports, so the flag must
+  // not suppress the record.
   process.env.CLAUDE_CODE_CHILD_SESSION = "1";
   await w.runWith({ agentId: "51c9abe0-child", agentShow: async () => ({ workspaceId: "w-claude", agentKind: "claude" }) }, "ticket", "claim", "T01");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.nativeAgentId, undefined, "a child records no parent id");
-  // The same session outside a child keeps its own id.
-  delete process.env.CLAUDE_CODE_CHILD_SESSION;
-  await w.runWith({ agentId: "51c9abe0-own", agentShow: async () => ({ workspaceId: "w-claude", agentKind: "claude" }) }, "ticket", "claim", "T01");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.nativeAgentId, "fdee99df-native");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.nativeAgentId, "fdee99df-native", "an Orca Claude chat keeps its own id");
 });
 
 // #74 fix round 1: the owner a reopened ticket shows, and what a removal forgets.

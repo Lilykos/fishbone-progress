@@ -325,14 +325,16 @@ test("a claim that recorded the agent's native id matches that row directly (#96
 // A worker whose own agent finished and a later reviewer of the same kind working
 // in that worktree is the usual pattern here, so picking the working one would
 // draw another agent's dots on this ticket.
-test("two agents of the claimed kind leave the owner unknown, never the working one (#96 F1)", async () => {
+test("two agents of the claimed kind answer ambiguous, never the working one (#96 F1, N1)", async () => {
   const mine = { ...liveOwner, title: "My done agent", state: "done" as const, stateStartedAt: 9_000, sessionId: "pi-mine" };
   const later = { ...liveOwner, title: "Later reviewer", state: "working" as const, stateStartedAt: 5_000, sessionId: "pi-later" };
   const { request } = scopedOrca({
     workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
     agents: { "w-ticket": [mine, later] },
   });
-  assert.equal(await request("adapter.agent", piClaim), null, "two Pi agents in one worktree are not tellable apart");
+  // The claim can't say which is its own, so the answer is "can't tell" — plain
+  // JSON, and deliberately not null, which the panel reads as a gone session.
+  assert.deepEqual(await request("adapter.agent", piClaim), { ambiguous: true });
   // One of them is still unknown with no other kind mixed in, and with a done agent alone
   // the single candidate is the ticket's.
   const single = scopedOrca({ workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")], agents: { "w-ticket": [mine] } });
@@ -345,6 +347,29 @@ test("two agents of the claimed kind leave the owner unknown, never the working 
     terminalId: "t9",
     workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
   });
+});
+
+// #96 N1: matched while it was alone, then a second agent of its kind appears in
+// the worktree (the implementer/reviewer overlap). The answer has to change from
+// a row to "ambiguous", which the panel draws as unknown rather than unavailable.
+test("a matched owner turns ambiguous when a second same-kind agent appears (#96 N1)", async (t) => {
+  const clock = fakeClock(t);
+  const mine = { ...liveOwner, title: "My agent", state: "working" as const, sessionId: "pi-mine" };
+  const later = { ...liveOwner, title: "Later reviewer", state: "working" as const, sessionId: "pi-later" };
+  const agents: Record<string, unknown[] | null> = { "w-ticket": [mine] };
+  const { request, calls } = scopedOrca({ workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")], agents });
+  assert.equal(((await request("adapter.agent", piClaim)) as { title: string }).title, "My agent");
+  agents["w-ticket"] = [mine, later];
+  clock(6_000);
+  calls.length = 0;
+  assert.deepEqual(await request("adapter.agent", piClaim), { ambiguous: true });
+  // And it never falls back to the reviewer's row on the next poll either.
+  clock(6_000);
+  assert.deepEqual(await request("adapter.agent", piClaim), { ambiguous: true });
+  // The reviewer leaves, and the one remaining agent of that kind is the owner again.
+  agents["w-ticket"] = [mine];
+  clock(6_000);
+  assert.equal(((await request("adapter.agent", piClaim)) as { title: string }).title, "My agent");
 });
 
 test("a recorded native id that misses is unknown, never another agent of its kind (#96 F1)", async () => {
