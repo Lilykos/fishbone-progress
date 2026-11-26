@@ -6,7 +6,7 @@ import type { Dashboard, Liveness, Ticket } from "../shared/dashboard";
 import { formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone, timelineLabel } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
-import { AgentMark, useOwnerPresence } from "./agent-mark";
+import { AgentMark, ownerLiveness, useOwnerPresence } from "./agent-mark";
 import { StackedDialog } from "./dialog-stack";
 import { TicketWhere, useOwnerPlace } from "./ticket-origin";
 import { IconSwap } from "./motion";
@@ -98,6 +98,10 @@ export function TicketStoryView({
   const source = ticketSourceAttachment(ticket);
   // Where it is worked, resolved once for the Where line (#74).
   const place = useOwnerPlace(ticket);
+  // The timeline's live step follows this ticket's own owner, so an idle owner's
+  // step does not look active; a ticket with no owner still follows the run (#74, M5).
+  const owner = useOwnerPresence(ticket.owner?.agentId);
+  const stepLiveness = ownerLiveness(owner.presence, liveness);
   // Who is on the ticket: its claimed owner where there is one, else whoever
   // last wrote it (#74, #48).
   const who = ticket.owner?.agentId ?? ticket.agentId;
@@ -116,7 +120,7 @@ export function TicketStoryView({
     // A current "Blocked" that's only waiting on another ticket reads as waiting, in the calm color.
     const shown =
       last && ticket.waitingFor && step.status === "blocked" ? { ...step, label: { kind: "waiting" as const, id: ticket.waitingFor.id }, waiting: true } : step;
-    return <TimelineRow key={`${step.at}-${index}`} colors={colors} step={shown} last={last} now={now} liveness={liveness} />;
+    return <TimelineRow key={`${step.at}-${index}`} colors={colors} step={shown} last={last} now={now} liveness={stepLiveness} />;
   });
   // Only tabs with something in them; the write-up leads when there is one.
   const tabs: Array<TabEntry<StoryTab> & { content: React.ReactNode }> = [
@@ -323,7 +327,7 @@ function AgentRow({ colors, agentId, onOpen }: { colors: Colors; agentId: string
       onPress={open}
       style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 4 }}
     >
-      <AgentMark kind={snapshot.agent} color={colors.foregroundMuted} size={11} />
+      <AgentMark kind={snapshot.agent} color={colors.foregroundMuted} size={12} />
       <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
         {title}
       </Text>

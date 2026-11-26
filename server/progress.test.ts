@@ -89,7 +89,7 @@ async function worktree(t: TestContext) {
       return this.runWith({ agentId }, ...argv);
     },
     // The same, as an Orca session that names its workspace (#74).
-    async runWith(options: { agentId?: string; workspace?: { id?: string; path?: string } }, ...argv: string[]) {
+    async runWith(options: { agentId?: string; agentCwd?: string; workspace?: { id?: string; path?: string } }, ...argv: string[]) {
       output.length = 0;
       const code = await runCli(argv, { cwd: directory, now: () => minutes(clock), out: (line) => output.push(line), ...options });
       return { code, text: output.join("\n") };
@@ -974,6 +974,71 @@ test("a claim outside Orca records the worktree it was run in, and an old log wi
   const old = await w.dashboard();
   assert.equal(old.dashboard.issues.length, 0, "nothing to complain about");
   assert.deepEqual(old.dashboard.tickets[0].owner, { agentId: "coord", claimed: false }, "the fallback still names the session that set it working");
+});
+
+// #74 fix round 1: the owner a reopened ticket shows, and what a removal forgets.
+test("a ticket reopened after done keeps the claim it was worked under, until someone claims it again", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  await w.runWith({ agentId: "pi-1", workspace: { id: "w-2", path: "/repo/worktrees/ticket-owner" } }, "ticket", "claim", "T01");
+  await w.runAs("pi-1", "ticket", "update", "T01", "--status", "done");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner, undefined, "a finished ticket names no owner");
+  // Reopened by the coordinator: the claim is still the explicit statement about
+  // who works this ticket, and a status change is not a claim.
+  await w.runAs("coord", "ticket", "update", "T01", "--status", "working");
+  assert.deepEqual(
+    (await w.dashboard()).dashboard.tickets[0].owner,
+    { agentId: "pi-1", workspaceId: "w-2", path: "/repo/worktrees/ticket-owner", claimed: true },
+    "the claim survives the finished spell; the coordinator's reopen does not take it",
+  );
+  // Whoever works it next claims it, and the owner moves.
+  await w.runWith({ agentId: "pi-2", workspace: { id: "w-3" } }, "ticket", "claim", "T01");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.agentId, "pi-2");
+});
+
+test("removing a ticket forgets its claim, so a hand-written log that reuses the id starts clean", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10", "--status", "working");
+  await w.runWith({ agentId: "pi-1", workspace: { id: "w-2" } }, "ticket", "claim", "T01");
+  await w.runAs("coord", "ticket", "remove", "T01");
+  // The command never reuses an id, but a new run restarts at T01 and a
+  // hand-written log may too; a reused id must not inherit the old claim.
+  const log = join(w.store, "progress.jsonl");
+  const kept = (await readFile(log, "utf8")).replace(/\n$/, "");
+  await writeFile(
+    log,
+    `${kept}\n${JSON.stringify({
+      v: 1,
+      ts: minutes(5).toISOString(),
+      type: "ticket.add",
+      id: "T01",
+      title: "Another",
+      estimateMin: 10,
+      status: "working",
+      by: "coord",
+    })}\n`,
+  );
+  const [ticket] = (await w.dashboard()).dashboard.tickets;
+  assert.equal(ticket.id, "T01", "the id is the same one");
+  assert.equal(ticket.title, "Another");
+  assert.deepEqual(ticket.owner, { agentId: "coord", claimed: false }, "the new ticket's own session, not the removed claim");
+});
+
+test("a claim with no Orca path records the command's worktree only when it is inside the session's workspace", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10", "--status", "working");
+  // Orca names the workspace, and the plugin's launch hook says where the
+  // session works: the command ran there, so that worktree is the honest answer.
+  await w.runWith({ agentId: "pi-1", workspace: { id: "w-2" }, agentCwd: w.directory }, "ticket", "claim", "T01");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.path, w.directory, "a worktree pane with no path env still names its worktree");
+  // A command run outside that workspace guesses nothing.
+  const other = await worktree(t);
+  await w.runWith({ agentId: "pi-2", workspace: { id: "w-2" }, agentCwd: other.directory }, "ticket", "claim", "T01");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.path, undefined, "another checkout is not that workspace");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.workspaceId, "w-2");
 });
 
 test("each ticket and the ticker remember the agent that last wrote them", async (t) => {

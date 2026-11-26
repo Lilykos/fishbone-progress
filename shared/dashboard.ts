@@ -391,6 +391,10 @@ export function reduceProgress(
       case "ticket.remove":
         movedOn(event.ts);
         if (!tickets.delete(event.id)) issues.push({ line, reason: `unknown ticket ${event.id}` });
+        // The id is gone, and its claim with it: a ticket later added under the
+        // same id is a different piece of work (#74, M2).
+        claims.delete(event.id);
+        workingBy.delete(event.id);
         break;
       case "question.ask":
         questions.set(event.id, {

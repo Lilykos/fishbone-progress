@@ -20081,6 +20081,8 @@ function reduceProgress(parsed, now) {
       case "ticket.remove":
         movedOn(event.ts);
         if (!tickets.delete(event.id)) issues.push({ line, reason: `unknown ticket ${event.id}` });
+        claims.delete(event.id);
+        workingBy.delete(event.id);
         break;
       case "question.ask":
         questions.set(event.id, {
@@ -21082,6 +21084,11 @@ function parseOption(raw) {
   return { letter: match[1].toUpperCase(), label, consequence: rest.join(" | ") || void 0 };
 }
 var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
+function sessionWorkspace(cwd, agentCwd) {
+  if (!agentCwd) return void 0;
+  const workspace = findRoot(agentCwd);
+  return outside(relative(workspace, resolve3(cwd))) ? void 0 : workspace;
+}
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
   let index = isUrl ? raw.lastIndexOf("=") : raw.indexOf("=");
@@ -21316,12 +21323,12 @@ ${modeLine(mode)}`
   "ticket claim": {
     usage: `ticket claim <id>`,
     summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace }) {
+    run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const workspaceId = workspace?.id;
-      const path = workspace?.path ?? (workspaceId ? void 0 : root);
+      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? void 0 : root);
       return {
         event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
         message: `Claimed ${ticket.id}: this session is working on it`
@@ -21659,6 +21666,7 @@ ${command.summary}`);
           mode,
           from,
           session: options.agentId,
+          agentCwd: options.agentCwd,
           workspace: options.workspace
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);

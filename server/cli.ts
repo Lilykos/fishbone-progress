@@ -8,7 +8,7 @@ import { isSettled, type Dashboard, type NextIds, type Question, type Ticket } f
 import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, readLatestRun, readProgress, type EventDraft } from "./progress-file.ts";
-import { outside, progressRoot } from "./paths.ts";
+import { findRoot, outside, progressRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
 import { readQuestionMode } from "./question-mode.ts";
@@ -54,6 +54,8 @@ interface Command {
     from: AnswerFrom;
     // The Orca session running the command, when one is (#74).
     session?: string;
+    // The workspace directory Orca started that session in, when it is known.
+    agentCwd?: string;
     // The workspace that session works in, when Orca names it (#74).
     workspace?: { id?: string; path?: string };
   }): { event: EventDraft | null; message: string };
@@ -108,6 +110,16 @@ const URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 // "path/to/file.png=Before and after" → root-relative path and optional label.
 // "https://example.com/?q=1=Preview" → URL and label: an "=" right after a
 // query key belongs to the URL.
+// The worktree the command ran in, when it sits inside the workspace Orca says
+// the session works in: a session whose pane names no path still records where
+// the work happens, and a command run elsewhere records nothing rather than
+// naming someone else's checkout (#74, M7).
+function sessionWorkspace(cwd: string, agentCwd: string | undefined): string | undefined {
+  if (!agentCwd) return undefined;
+  const workspace = findRoot(agentCwd);
+  return outside(relative(workspace, resolve(cwd))) ? undefined : workspace;
+}
+
 function parseFile(raw: string, cwd: string, root: string) {
   const isUrl = URL_PATTERN.test(raw);
   let index = isUrl ? raw.lastIndexOf("=") : raw.indexOf("=");
@@ -392,14 +404,17 @@ const commands: Record<string, Command> = {
     usage: `ticket claim <id>`,
     summary:
       "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace }) {
+    run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       // The session's own workspace, which is not the checkout it ran the
-      // command in when the ticket lives in the coordinator's log.
+      // command in when the ticket lives in the coordinator's log. When Orca
+      // names the workspace but no path, the directory the command ran in counts
+      // only if it is inside that workspace (M7); outside Orca the log's own
+      // worktree is the honest answer.
       const workspaceId = workspace?.id;
-      const path = workspace?.path ?? (workspaceId ? undefined : root);
+      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? undefined : root);
       return {
         event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
         message: `Claimed ${ticket.id}: this session is working on it`,
@@ -741,6 +756,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
           mode,
           from,
           session: options.agentId,
+          agentCwd: options.agentCwd,
           workspace: options.workspace,
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);

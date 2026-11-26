@@ -8,7 +8,7 @@ import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { AgentActivityIcon, agentActivityLabel, HollowDot, StillDot, WorkingIcon } from "./spinner";
-import { agentNameOf, ownerHasMark, ownerIndicator, ownerWords, ThinkingDots, useOwnerPresence } from "./agent-mark";
+import { agentNameOf, ownerHasMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, ThinkingDots, useOwnerPresence } from "./agent-mark";
 import type { ProgressMessages } from "./messages";
 import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-origin";
 import { IconSwap, PressScale, Presence, StaggerRoot, nativeDriver } from "./motion";
@@ -30,7 +30,7 @@ import {
   type StuckItem,
   type Ticket,
 } from "../shared/dashboard";
-import { anyOwnerRunning, type AgentPresence } from "../adapter/client-core";
+import type { AgentPresence } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone } from "./i18n";
@@ -274,12 +274,15 @@ function DashboardView({
     ),
   ];
   const owners = useAgentQueries(ownerIds);
-  // A ticket agent whose first poll has not answered is no evidence of a stall
-  // either, so the run holds still instead of claiming one (#48).
+  // An owner Orca can't place is no evidence either way, exactly as #48 treats a
+  // pending first poll, so the run holds still instead of claiming a stall (#74,
+  // M1). Only owners Orca answers for decide: running keeps it alive, and a stale
+  // run whose owners are all answered and stopped is possibly stalled.
+  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerIds[index], owner)));
   const liveness = livenessOf(
     dashboard,
-    anyOwnerRunning(owners.map((owner) => (owner.pending ? null : owner.snapshot))),
-    owners.some((owner) => owner.pending),
+    states.includes("running"),
+    states.includes("waiting"),
   );
   const statusLine = statusLineState(dashboard, liveness);
   // Two columns when opened as a wide tab; one in the narrow Explorer pane.
@@ -1012,7 +1015,7 @@ function TicketMeta({ colors, parts }: { colors: Colors; parts: string[] }) {
 
 // What the owner is doing, beside its mark (#74). The words are on the row's
 // status column, so the animation is never the only signal.
-function OwnerState({ presence, colors }: { presence: AgentPresence; colors: Colors }) {
+function OwnerState({ presence, colors, label }: { presence: AgentPresence; colors: Colors; label: string }) {
   const { messages: m } = useProgressLanguage();
   switch (ownerIndicator(presence)) {
     case "dots":
@@ -1023,8 +1026,11 @@ function OwnerState({ presence, colors }: { presence: AgentPresence; colors: Col
           <Icon name="Clock" size={12} color={colors.statusWarning} />
         </View>
       );
-    default:
+    case "ring":
       return <HollowDot color={colors.foregroundMuted} label={m.agentIdle} size={14} />;
+    default:
+      // A session Orca can't place: a still dot, with no claim that it works.
+      return <StillDot color={colors.foregroundMuted} label={label} size={14} />;
   }
 }
 
@@ -1050,13 +1056,18 @@ function StatusIcon({
     case "working": {
       // A live owner: only what it is doing here. Its own mark belongs on the
       // row's third line, beside where it works (#74, extra 3).
-      if (presence && ownerHasMark(presence)) return <OwnerState presence={presence} colors={colors} />;
+      if (presence && ownerHasMark(presence)) return <OwnerState presence={presence} colors={colors} label={m.status[status]} />;
       // A session Orca has lost keeps its own treatment, without the dots.
       if (presence === "unavailable") {
         return <AgentActivityIcon activity={presence} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />;
       }
-      // Nothing known about an agent (none recorded, or one Orca can't place):
-      // the run's own activity is all there is to go by.
+      // A session Orca cannot place says nothing about the agent, so it gets a
+      // plain still dot: never an animation, and never "working" inferred
+      // (extras 2 and 3; #74 fix round 1, I1).
+      if (presence === "unknown") {
+        return <StillDot color={colors.foregroundMuted} label={m.status[status]} size={14} />;
+      }
+      // No owner recorded at all: the run's own activity is all there is.
       return <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />;
     }
     case "blocked":

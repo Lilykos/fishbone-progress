@@ -84,7 +84,7 @@ export function TicketOrigin({
   if (agentKind)
     parts.push(
       <View key="mark" style={{ flexDirection: "row", alignItems: "center" }}>
-        <AgentMark kind={agentKind} color={colors.foregroundMuted} size={11} />
+        <AgentMark kind={agentKind} color={colors.foregroundMuted} size={12} />
       </View>,
     );
   if (worktree) {

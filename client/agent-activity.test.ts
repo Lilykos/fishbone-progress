@@ -22,6 +22,20 @@ function findAll(node: unknown, matches: (props: Record<string, any>) => boolean
   return [...here, ...findAll(element.props.children, matches)];
 }
 
+// The element kinds a tree draws, for marks that are a component's own host
+// element (the panel spinner is an ActivityIndicator, a still dot is Views).
+function typeNames(node: unknown, out: string[] = []): string[] {
+  if (Array.isArray(node)) {
+    for (const child of node) typeNames(child, out);
+    return out;
+  }
+  if (!node || typeof node !== "object") return out;
+  const element = node as Element;
+  if (typeof element.type === "string") out.push(element.type);
+  typeNames(element.props?.children, out);
+  return out;
+}
+
 function text(node: unknown): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(text).join("");
@@ -40,8 +54,10 @@ const DRAWN = new Set([
   "AgentActivityIcon",
   "StatusIcon",
   "OwnerState",
+  "WorkingIcon",
   "ThinkingDots",
   "AgentMark",
+  "NamedMark",
   "TicketOrigin",
   "TicketMeta",
   "When",
@@ -166,13 +182,17 @@ function render(
   );
   return {
     text: text(tree),
-    spinners: findAll(tree, (props) => props.accessibilityLabel === "Working").length,
+    spinners: typeNames(tree).filter((name) => name === "ActivityIndicator").length,
     // #74: a live working owner draws the three thinking dots instead of a spinner.
     dots: findAll(tree, (props) => props.testID === "thinking-dots").length,
     // A hollow ring: a border with no fill, unlike the working dot's fill.
     rings: findAll(tree, (props) => Number(props.style?.borderWidth) > 0 && props.style?.backgroundColor === "transparent").length,
     labels: findAll(tree, (props) => typeof props.accessibilityLabel === "string").map((element) => element.props.accessibilityLabel),
     links: findAll(tree, (props) => props.accessibilityRole === "link"),
+    // The brand marks on the row's third line, by the name they carry (#74).
+    marks: findAll(tree, (props) => typeof props.title === "string").map((element) => String(element.props.title)),
+    // A plain still dot: a filled dot at half opacity, unlike the ring's border.
+    plainDots: findAll(tree, (props) => props.style?.opacity === 0.5 && Boolean(props.style?.backgroundColor)).length,
   };
 }
 
@@ -189,11 +209,31 @@ test("a ticket's first poll is not a claim that its agent is gone", () => {
   const h = harness();
   h.setPending();
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
-  assert.equal(row.spinners, 1, "the neutral spinner until Orca answers");
+  // An unanswered poll is no more evidence than an unplaceable session: a still
+  // dot, never an animation (I1), and no agent line.
+  assert.equal(row.spinners, 0);
+  assert.equal(row.dots, 0);
+  assert.equal(row.plainDots, 1);
   assert.doesNotMatch(row.text, /Agent unavailable|Agent working|Agent idle/, "no agent line before there is an answer");
   // The same row once the poll answers still tells the truth.
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   assert.ok(render(h, ticket({ owner: { agentId: "agent-a", claimed: false } })).labels.some((label) => /Pi is working on /.test(String(label))));
+});
+
+test("an owner Orca cannot place holds the run neutral, and only answered owners decide", () => {
+  const h = harness();
+  const { ownerRunState } = h.h.load("client/agent-mark.tsx");
+  const { livenessOf } = h.h.load("shared/dashboard.ts");
+  const live = (presence: string) => ownerRunState(presence) === "running";
+  const neutral = (presence: string) => ownerRunState(presence) === "waiting";
+  // Stale, with one unplaceable owner and one idle: no evidence either way yet (M1).
+  assert.equal(livenessOf({ stale: true }, ["unknown", "idle"].some(live), ["unknown", "idle"].some(neutral)), "paused");
+  // Every working ticket's owner answered and stopped: honestly possibly stalled.
+  assert.equal(livenessOf({ stale: true }, ["idle", "unavailable"].some(live), ["idle", "unavailable"].some(neutral)), "stalled");
+  // One live owner is enough to keep the run working.
+  assert.equal(livenessOf({ stale: true }, ["unknown", "working"].some(live), ["unknown", "working"].some(neutral)), "running");
+  // A working ticket with no recorded owner at all is no owner to hold it neutral.
+  assert.equal(livenessOf({ stale: true }, [].some(live), [].some(neutral)), "stalled");
 });
 
 test("the run reads as working only while one of its own ticket agents runs", () => {
@@ -263,11 +303,24 @@ test("a session Orca cannot place says nothing about the agent", () => {
   const h = harness();
   h.setAgent(null);
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
-  assert.equal(row.spinners, 1, "the run's own activity still shows");
+  assert.equal(row.spinners, 0, "no run-level spinner standing in for the agent");
   assert.equal(row.dots, 0);
+  assert.equal(row.plainDots, 1, "a plain still dot, with no animation (I1)");
+  assert.deepEqual(row.marks, [], "no brand mark for a session Orca lost");
   assert.doesNotMatch(row.text, /Agent unavailable|Agent working|Agent idle/);
   assert.doesNotMatch(row.labels.join(" "), /Agent unavailable/, "no bot glyph and no unavailable label");
   assert.doesNotMatch(row.labels.join(" "), /is working on /, "and nothing made up about the agent");
+});
+
+// I1: an unplaceable owner is never animated, even while the run reads as active.
+test("an unplaceable owner draws a plain dot, never the run-level spinner", () => {
+  const h = harness();
+  h.setAgent(null);
+  const row = render(h, ticket({ owner: { agentId: "unplaced", claimed: true }, stage: "Build", stageSince: "2026-11-26T10:00:00.000Z" }));
+  assert.equal(row.dots, 0, "no thinking dots");
+  assert.equal(row.spinners, 0, "and no spinner borrowed from the run");
+  assert.equal(row.plainDots, 1);
+  assert.match(row.text, /Build 2h/, "the ticket's own facts still show");
 });
 
 test("a session this panel saw live and which has since gone reads as unavailable", () => {
@@ -307,7 +360,7 @@ test("a live working owner shows its mark and thinking dots in the row's status 
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: true } }));
   assert.equal(row.dots, 1);
-  assert.ok(row.text.includes("π"), "the Pi mark is on the row's origin line");
+  assert.deepEqual(row.marks, ["Pi"], "the Pi brand mark is on the row's origin line");
   assert.ok(
     row.labels.some((label) => /^Pi is working on T01: Signed URLs$/.test(String(label))),
     "the state is in words, with the ticket, so the animation is never the only signal",
@@ -315,13 +368,13 @@ test("a live working owner shows its mark and thinking dots in the row's status 
   // Another kind says its own name.
   h.setAgent({ title: "Claude", agent: "claude", requiresAttention: false, attentionReason: null, status: "running" });
   const claude = render(h, ticket({ owner: { agentId: "agent-a", claimed: true } }));
-  assert.ok(claude.text.includes("C"));
+  assert.deepEqual(claude.marks, ["Claude"]);
   assert.ok(claude.labels.some((label) => /^Claude is working on /.test(String(label))));
   // A session Orca can't place draws no mark and no dots.
   h.setAgent(null);
   const unknown = render(h, ticket({ owner: { agentId: "never-seen", claimed: true } }));
   assert.equal(unknown.dots, 0);
-  assert.equal(unknown.text.includes("π"), false);
+  assert.deepEqual(unknown.marks, []);
   assert.ok(unknown.labels.every((label) => !/is working on /.test(String(label))), "nothing invented about a session Orca lost");
 });
 
