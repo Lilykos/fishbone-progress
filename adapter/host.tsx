@@ -10,7 +10,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, registerFileBytes, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { Modal, setPageOpener, toastApi, ToastHost } from "./ui.tsx";
+import { Modal, setPageOpener, ToastHost } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 const DIRECTORY_POLL_MS = 5_000;
@@ -88,35 +88,95 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   // An HTML deliverable, shown in Paseo's way: a sandboxed frame that runs the
   // page's own scripts and gives it no storage, dialogs or network origin.
   const page = store<{ name: string; html: string } | null>(null);
-  // A page the preview can't show opens in an Orca tab instead, with a note why.
-  const PAGE_PROBLEM: Record<string, string> = {
-    too_large: "This page is too large to preview here, so it opened in a tab.",
-    missing: "This page couldn't be read, so Progress tried opening it in a tab.",
-    outside: "This page isn't in the focused workspace, so it can't be previewed.",
-    not_page: "This file isn't a web page, so it opened in a tab.",
+  // The reason a page can't be shown, with what the reader can do about it;
+  // never a claim that it opened until the host confirms (#46).
+  const pageNotice = store<PageNotice | null>(null);
+  // One read or fallback open at a time: a second click while one is pending
+  // is ignored, so a double click can't open two tabs (#46 fix round 1).
+  const pagePending = store(false);
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearNoticeTimer = () => {
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = undefined;
   };
-  // A preview and the pill's popover belong to the workspace they were opened
-  // in: a focus switch closes them (#11).
+  const clearPageNotice = () => {
+    clearNoticeTimer();
+    pageNotice.set(null);
+  };
+  const showPageNotice = (notice: PageNotice) => {
+    clearNoticeTimer();
+    pageNotice.set(notice);
+  };
+  // Every open bumps this, so a read or fallback answer from an older workspace
+  // has nothing to show and nothing to open (#11, #46).
+  let pageRequest = 0;
+  const request = (name: string, input: unknown) => frame.plugin.request(name, input);
+  const stillCurrent = (openedIn: string | null, token: number) => token === pageRequest && focus.get() === openedIn;
+  const settlePending = (token: number) => {
+    if (token === pageRequest) pagePending.set(false);
+  };
+  // The workspace the panel shows rides along, so the worker confines the read
+  // and the fallback open to it even if Orca's focus has already moved.
+  const readPage = (path: string) => {
+    const openedIn = focus.get();
+    const token = ++pageRequest;
+    clearPageNotice();
+    pagePending.set(true);
+    void request("adapter.read-page", { path, ...(openedIn ? { workspaceId: openedIn } : {}) })
+      .then((result) => {
+        if (!stillCurrent(openedIn, token)) return;
+        const answer = result as { name: string; html: string } | { error?: string } | null;
+        if (answer && "html" in answer) {
+          page.set({ name: answer.name, html: answer.html });
+          return;
+        }
+        page.set(null);
+        showPageNotice({ path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing) });
+      })
+      .catch(() => {
+        if (!stillCurrent(openedIn, token)) return;
+        page.set(null);
+        showPageNotice({ path, ...PAGE_PROBLEM.unreadable });
+      })
+      .finally(() => settlePending(token));
+  };
+  const openInOrca = (path: string) => {
+    if (pagePending.get()) return;
+    const openedIn = focus.get();
+    const token = pageRequest;
+    pagePending.set(true);
+    void request("adapter.open-file", { path, ...(openedIn ? { workspaceId: openedIn } : {}) })
+      .then((result) => {
+        if (!stillCurrent(openedIn, token)) return;
+        if ((result as { opened?: boolean } | null)?.opened === true) {
+          const message = `Opened ${path.split(/[\\/]/).pop() ?? path} in an Orca tab.`;
+          showPageNotice({ path, message, actions: [], tone: "success" });
+          noticeTimer = setTimeout(() => {
+            noticeTimer = undefined;
+            if (pageNotice.get()?.message === message) pageNotice.set(null);
+          }, 4_000);
+          return;
+        }
+        showPageNotice({ path, ...PAGE_PROBLEM.open_failed });
+      })
+      .catch(() => {
+        if (!stillCurrent(openedIn, token)) return;
+        showPageNotice({ path, ...PAGE_PROBLEM.open_failed });
+      })
+      .finally(() => settlePending(token));
+  };
+  // A preview, its notice and the pill's popover belong to the workspace they
+  // were opened in: a focus switch closes them and cancels their work.
   focus.subscribe(() => {
+    pageRequest++;
     page.set(null);
+    clearPageNotice();
+    pagePending.set(false);
     popover.set(null);
   });
-  setPageOpener((path) => {
-    const openedIn = focus.get();
-    void request("adapter.read-page", { path })
-      .then((result) => {
-        if (focus.get() !== openedIn) return;
-        const answer = result as { name: string; html: string } | { error: string } | null;
-        if (answer && "html" in answer) return page.set(answer);
-        page.set(null);
-        toastApi.show(PAGE_PROBLEM[(answer as { error?: string } | null)?.error ?? "missing"] ?? PAGE_PROBLEM.missing, { variant: "warning" });
-        if ((answer as { error?: string } | null)?.error !== "outside") void request("adapter.open-file", { path }).catch(() => {});
-      })
-      .catch(() => page.set(null));
-  });
+  setPageOpener(readPage);
   let pillKeys = 1;
   const change = (edit: (current: Contributions) => Partial<Contributions>) => contributions.set({ ...contributions.get(), ...edit(contributions.get()) });
-  const request = (name: string, input: unknown) => frame.plugin.request(name, input);
 
   const client: PluginClientContext = {
     addWorkspacePanel(contribution) {
@@ -193,16 +253,45 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   const react = createRoot(root);
   react.render(
     <QueryClientProvider client={queryClient}>
-      <PanelHost focus={focus} contributions={contributions} settingsOpen={settingsOpen} popover={popover} page={page} request={request} />
+      <PanelHost
+        focus={focus}
+        contributions={contributions}
+        settingsOpen={settingsOpen}
+        popover={popover}
+        page={page}
+        pageNotice={pageNotice}
+        pagePending={pagePending}
+        onPageAction={(notice, action) => {
+          if (pagePending.get()) return;
+          if (action.kind === "retry") readPage(notice.path);
+          else openInOrca(notice.path);
+        }}
+        request={request}
+      />
     </QueryClientProvider>,
   );
   return () => {
+    clearNoticeTimer();
     stop?.();
     setPageOpener(null);
     react.unmount();
     queryClient.clear();
   };
 }
+
+type PageAction = { label: string; kind: "retry" | "open" };
+type PageProblem = { message: string; actions: PageAction[] };
+type PageNotice = PageProblem & { path: string; tone?: "warning" | "success" };
+
+// Why a page can't be previewed, and the way out that makes sense for it.
+const PAGE_PROBLEM: Record<string, PageProblem> = {
+  too_large: { message: "This page is too large to preview here.", actions: [{ label: "Open in Orca", kind: "open" }] },
+  missing: { message: "This page couldn't be read.", actions: [{ label: "Retry", kind: "retry" }] },
+  outside: { message: "This page isn't in the focused workspace, so it can't be previewed.", actions: [{ label: "Retry", kind: "retry" }] },
+  not_page: { message: "This file isn't a web page.", actions: [{ label: "Open in Orca", kind: "open" }] },
+  unreadable: { message: "Couldn't read this page.", actions: [{ label: "Retry", kind: "retry" }] },
+  open_failed: { message: "Orca couldn't open this page.", actions: [{ label: "Retry", kind: "open" }] },
+};
 
 type Store<T> = { get(): T; subscribe(listener: () => void): () => void };
 
@@ -227,10 +316,16 @@ function PanelHost({
   settingsOpen,
   popover,
   page,
+  pageNotice,
+  pagePending,
+  onPageAction,
   request,
 }: {
   focus: Store<string | null>;
   page: Store<{ name: string; html: string } | null> & { set(next: { name: string; html: string } | null): void };
+  pageNotice: Store<PageNotice | null>;
+  pagePending: Store<boolean>;
+  onPageAction: (notice: PageNotice, action: PageAction) => void;
   contributions: Store<Contributions>;
   settingsOpen: Store<string | null> & { set(id: string | null): void };
   popover: Store<number | null> & { set(key: number | null): void };
@@ -240,6 +335,8 @@ function PanelHost({
   const { panel, settings, pills } = useStore(contributions);
   const openSettingsId = useStore(settingsOpen);
   const shownPage = useStore(page);
+  const shownNotice = useStore(pageNotice);
+  const pageBusy = useStore(pagePending);
   const layout = useLayout();
   const [tabState, setTabState] = useState<unknown>(undefined);
   const surface = useMemo(
@@ -265,8 +362,41 @@ function PanelHost({
     enabled: Boolean(workspaceId),
     refetchInterval: 3_000,
   }).data;
+  const notice = shownNotice ? (
+    <View
+      accessibilityRole={shownNotice.tone === "success" ? undefined : "alert"}
+      aria-live={shownNotice.tone === "success" ? "polite" : "assertive"}
+      style={{
+        margin: 12,
+        padding: 12,
+        gap: 8,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: shownNotice.tone === "success" ? colors.border : colors.statusDanger,
+        backgroundColor: colors.surface1,
+      }}
+    >
+      <Text style={{ color: shownNotice.tone === "success" ? colors.foreground : colors.statusDanger, fontSize: 13, lineHeight: 19 }}>{shownNotice.message}</Text>
+      {shownNotice.actions.length ? (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {shownNotice.actions.map((action) => (
+            <Pressable
+              key={action.label}
+              accessibilityRole="button"
+              disabled={pageBusy}
+              onPress={() => onPageAction(shownNotice, action)}
+              style={({ pressed }: { pressed: boolean }) => ({ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, opacity: pageBusy ? 0.6 : pressed ? 0.8 : 1 })}
+            >
+              <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{action.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  ) : null;
   return (
     <View style={{ flex: 1, minHeight: "100%", backgroundColor: colors.surface0 }}>
+      {notice}
       {workspaceId ? (
         <WorkspaceIdContext.Provider value={workspaceId}>
           <PillStrip pills={shownPills} workspaceId={workspaceId} surface={surface} popover={popover} />

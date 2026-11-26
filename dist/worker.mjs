@@ -20685,10 +20685,11 @@ function registerOrcaRequests(orca) {
     const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
     return { sent: Boolean(result?.accepted) };
   });
-  const insideFocused = async (path) => {
+  const insideFocused = async (path, pinned) => {
     if (typeof path !== "string" || !path) return null;
     const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
     if (!context?.workspaceId) return null;
+    if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
     const workspace = await resolveWorkspace(orca, context.workspaceId);
     if ("unavailable" in workspace) return null;
     const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve3(workspace.directory, path)).catch(() => null)]);
@@ -20698,21 +20699,24 @@ function registerOrcaRequests(orca) {
     return { workspaceId: context.workspaceId, file: file2, inside };
   };
   orca.panels.handle("adapter.open-file", async (input2) => {
-    const target = await insideFocused(input2?.path);
+    const { path, workspaceId } = input2 ?? {};
+    const target = await insideFocused(path, workspaceId);
     if (!target) return { opened: false };
     await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
     return { opened: true };
   });
   orca.panels.handle("adapter.read-page", async (input2) => {
-    const target = await insideFocused(input2?.path);
+    const { path, workspaceId } = input2 ?? {};
+    const target = await insideFocused(path, workspaceId);
     if (!target) return { error: "outside" };
     if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
     const info = await stat4(target.file).catch(() => null);
     if (!info?.isFile()) return { error: "missing" };
     if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
     const html = await readFile2(target.file, "utf8");
-    if (JSON.stringify(html).length > MAX_PAGE_BYTES) return { error: "too_large" };
-    return { html, name: basename3(target.file) };
+    const reply = { html, name: basename3(target.file) };
+    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
+    return reply;
   });
   orca.panels.handle("adapter.agent", async (input2) => {
     const { workspaceId, agentId } = input2 ?? {};
