@@ -13,7 +13,7 @@ __export(server_exports, {
   resolveWorkspace: () => resolveWorkspace
 });
 import { readFile as readFile2, realpath as realpath2, stat as stat4 } from "node:fs/promises";
-import { basename as basename3, isAbsolute as isAbsolute3, relative, resolve as resolve3 } from "node:path";
+import { basename as basename3, relative, resolve as resolve3 } from "node:path";
 
 // server/paths.ts
 import { existsSync } from "node:fs";
@@ -20686,12 +20686,12 @@ function registerOrcaRequests(orca) {
     return { sent: Boolean(result?.accepted) };
   });
   const insideFocused = async (path) => {
-    if (typeof path !== "string" || !isAbsolute3(path)) return null;
+    if (typeof path !== "string" || !path) return null;
     const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
     if (!context?.workspaceId) return null;
     const workspace = await resolveWorkspace(orca, context.workspaceId);
     if ("unavailable" in workspace) return null;
-    const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve3(path)).catch(() => null)]);
+    const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve3(workspace.directory, path)).catch(() => null)]);
     if (!file2) return null;
     const inside = relative(root, file2);
     if (!inside || outside(inside)) return null;

@@ -206,11 +206,13 @@ export function openPage(path: string) {
 
 // A link press: the web opens through Orca, a local file in an Orca tab (the
 // worker checks it is inside the workspace), as Paseo's Markdown does.
-function openLink(href: string) {
+// A relative link is resolved by the worker against the focused workspace.
+async function openLink(href: string) {
   if (WEB_LINK.test(href)) return orcaFrame().host.call("shell.openExternal", { url: href });
   const path = href.startsWith("file:") ? decodeURIComponent(new URL(href).pathname) : decodeURI(href);
   if (PAGE.test(path)) return openPage(path);
-  return orcaFrame().plugin.request("adapter.open-file", { path });
+  const answer = (await orcaFrame().plugin.request("adapter.open-file", { path })) as { opened?: boolean } | null;
+  if (answer?.opened === false) throw new Error("refused");
 }
 
 export function Markdown({ children }: { children: string }) {
@@ -228,7 +230,10 @@ export function Markdown({ children }: { children: string }) {
         const href = link?.getAttribute("href");
         if (!href) return;
         event.preventDefault();
-        void Promise.resolve(openLink(href)).catch(() => {});
+        // A malformed link throws while decoding; say so either way (#12).
+        void Promise.resolve()
+          .then(() => openLink(href))
+          .catch(() => toastApi.error(`Couldn't open ${href}`));
       }}
     />
   );

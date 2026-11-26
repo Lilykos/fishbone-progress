@@ -98,3 +98,21 @@ test("a Markdown link to an HTML page opens the panel's preview instead of a tab
   assert.deepEqual(calls, []);
   setPageOpener(null);
 });
+
+// #12: a link that can't open says so instead of failing without a word.
+test("a malformed or refused Markdown link shows a toast", async () => {
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: { request: async () => ({ opened: false }) },
+    host: { call: async () => undefined },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const view = await render(h("div", null, h(Markdown, null, "[bad](docs/100%.md) [gone](/elsewhere/x.md)"), h(ToastHost)));
+  const [bad, gone] = [...view.container.querySelectorAll("a")];
+  await act(async () => void bad.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  assert.match(view.container.textContent ?? "", /Couldn't open docs\/100%\.md/);
+  await act(async () => void gone.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  assert.match(view.container.textContent ?? "", /Couldn't open \/elsewhere\/x\.md/);
+  await view.unmount();
+});
