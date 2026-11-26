@@ -17,12 +17,16 @@ async function fakeSkillshare(t: TestContext, { failSync = false, missing = fals
   await mkdir(source, { recursive: true });
   const entries = new Map<string, string>();
   const calls: string[][] = [];
+  let diff: { code: number; stdout: string; stderr: string } = { code: 0, stdout: JSON.stringify({ targets: [] }), stderr: "" };
+  let syncFails = failSync;
+  let syncRepairsTargets = false;
   const run: SkillshareRun = async (args) => {
     calls.push(args);
     if (missing) return { code: -1, stdout: "", stderr: "spawn skillshare ENOENT" };
     const [command, ...rest] = args;
     if (command === "status") return { code: 0, stdout: JSON.stringify({ source: { path: source } }), stderr: "" };
     if (command === "list") return { code: 0, stdout: JSON.stringify([...entries].map(([name, from]) => ({ name, source: from }))), stderr: "" };
+    if (command === "diff") return diff;
     if (command === "install") {
       const from = rest[0];
       const name = rest[rest.indexOf("--name") + 1];
@@ -32,13 +36,17 @@ async function fakeSkillshare(t: TestContext, { failSync = false, missing = fals
       entries.set(name, from);
       return { code: 0, stdout: JSON.stringify({ skills: [name] }), stderr: "" };
     }
-    if (command === "sync") return failSync ? { code: 1, stdout: "", stderr: "claude: permission denied" } : { code: 0, stdout: "{}", stderr: "" };
+    if (command === "sync") {
+      if (syncFails) return { code: 1, stdout: "", stderr: "claude: permission denied" };
+      if (syncRepairsTargets) diff = { code: 0, stdout: JSON.stringify({ targets: [] }), stderr: "" };
+      return { code: 0, stdout: "{}", stderr: "" };
+    }
     return { code: 1, stdout: "", stderr: `unknown ${command}` };
   };
   const plugin = join(home, "plugins", "local.progress", "current");
   await mkdir(skillSource(plugin), { recursive: true });
   await writeFile(join(skillSource(plugin), "SKILL.md"), "---\nname: orca-progress\n---\nv1\n");
-  return { home, source, entries, calls, run, plugin };
+  return { home, source, entries, calls, run, plugin, setDiff: (value: { code: number; stdout: string; stderr: string }) => { diff = value; }, setSyncFails: (value: boolean) => { syncFails = value; }, setSyncRepairsTargets: (value: boolean) => { syncRepairsTargets = value; } };
 }
 
 test("without skillshare, its status is null and the agent-folder install stays as it was", async (t) => {
@@ -95,4 +103,77 @@ test("someone else's orca-progress skill in skillshare is left alone", async (t)
 test("a failing sync shows skillshare's own error", async (t) => {
   const s = await fakeSkillshare(t, { failSync: true });
   await assert.rejects(installWithSkillshare(s.plugin, s.run), /skillshare sync failed: claude: permission denied/);
+});
+
+test("a failed sync stays outdated and retry syncs the already-installed source", async (t) => {
+  const s = await fakeSkillshare(t, { failSync: true });
+  const target = join(s.home, ".claude", "skills");
+  s.setDiff({ code: 0, stdout: JSON.stringify({ targets: [{ path: target, items: [{ name: "orca-progress", kind: "skill", action: "add", is_sync: true }] }] }), stderr: "" });
+  await assert.rejects(installWithSkillshare(s.plugin, s.run), /skillshare sync failed/);
+  assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "outdated", "the source is installed but still needs target sync");
+  const installsBeforeRetry = s.calls.filter(([command]) => command === "install").length;
+  const syncBeforeRetry = s.calls.filter(([command]) => command === "sync").length;
+  // Let the retry succeed and let the fixture report that the target is repaired.
+  s.setSyncFails(false);
+  s.setSyncRepairsTargets(true);
+  const status = await installWithSkillshare(s.plugin, s.run);
+  assert.equal(status.state, "current");
+  assert.equal(s.calls.filter(([command]) => command === "install").length, installsBeforeRetry, "retry does not reinstall current source content");
+  assert.equal(s.calls.filter(([command]) => command === "sync").length, syncBeforeRetry + 1);
+});
+
+test("only actionable orca-progress sync drift in configured targets affects health", async (t) => {
+  const s = await fakeSkillshare(t);
+  await installWithSkillshare(s.plugin, s.run);
+  s.setDiff({ code: 0, stdout: JSON.stringify({ targets: [
+    { path: "/agents/one", items: [{ name: "other-skill", kind: "skill", action: "add", is_sync: true }] },
+    { path: "/agents/two", items: [{ name: "orca-progress", kind: "skill", action: "", is_sync: true }] },
+    { path: "/agents/three", items: [{ name: "orca-progress", kind: "skill", action: "add", is_sync: false }] },
+    { path: "/agents/four", items: [{ name: "orca-progress", kind: "skill", action: "update", is_sync: true }] },
+  ] }), stderr: "" });
+  const status = await skillshareStatus(s.plugin, s.run);
+  assert.equal(status?.state, "outdated", "one affected target makes the global skill need repair");
+  assert.deepEqual(status?.targets.map(({ path, state }) => ({ path, state })), [
+    { path: join(s.source, "orca-progress"), state: "current" },
+    { path: "/agents/four", state: "outdated" },
+  ]);
+});
+
+test("unrelated drift and local-only orca-progress differences remain current", async (t) => {
+  const s = await fakeSkillshare(t);
+  await installWithSkillshare(s.plugin, s.run);
+  s.setDiff({ code: 0, stdout: JSON.stringify({ targets: [{ path: "/agents/one", items: [
+    { name: "other-skill", kind: "skill", action: "add", is_sync: true },
+    { name: "orca-progress", kind: "skill", action: "add", is_sync: false },
+    { name: "orca-progress", kind: "hook", action: "add", is_sync: true },
+  ] }] }), stderr: "" });
+  assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "current");
+  assert.equal(await refreshSkillshare(s.plugin, s.run), false);
+});
+
+test("an explicit repair syncs an installed current source without reinstalling", async (t) => {
+  const s = await fakeSkillshare(t);
+  await installWithSkillshare(s.plugin, s.run);
+  s.setDiff({ code: 0, stdout: JSON.stringify({ targets: [{ path: "/agents/one", items: [{ name: "orca-progress", kind: "skill", action: "add", is_sync: true }] }] }), stderr: "" });
+  const installs = s.calls.filter(([command]) => command === "install").length;
+  assert.equal(await refreshSkillshare(s.plugin, s.run), true);
+  assert.equal(s.calls.filter(([command]) => command === "install").length, installs);
+  assert.ok(s.calls.some(([command]) => command === "sync"));
+});
+
+test("an unavailable or malformed diff keeps an installed skill repairable", async (t) => {
+  const s = await fakeSkillshare(t);
+  await installWithSkillshare(s.plugin, s.run);
+  for (const diff of [
+    { code: 1, stdout: "", stderr: "diff unavailable" },
+    { code: 0, stdout: "not json", stderr: "" },
+    { code: 0, stdout: JSON.stringify({ targets: [{ items: "malformed" }] }), stderr: "" },
+    { code: 0, stdout: JSON.stringify({ targets: [{ path: "/agent", items: [{ kind: "skill", action: "add", is_sync: true }] }] }), stderr: "" },
+    { code: 0, stdout: JSON.stringify({ targets: [{ path: "/agent", items: [{ name: 42, kind: "skill", action: "add", is_sync: true }] }] }), stderr: "" },
+    { code: 0, stdout: JSON.stringify({ targets: [{ path: "/agent", items: [{ name: "", kind: "skill", action: "add", is_sync: true }] }] }), stderr: "" },
+  ]) {
+    s.setDiff(diff);
+    assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "outdated");
+    assert.equal(await refreshSkillshare(s.plugin, s.run), true);
+  }
 });
