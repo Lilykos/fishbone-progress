@@ -90,3 +90,52 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   }
   assert.equal(savedTo, "docs", "the run history is saved to docs");
 });
+
+// #17: a remote workspace says Progress isn't available there, and a workspace
+// that disappears while its panel is open stops showing its old dashboard.
+test("the panel for a remote workspace says so, and one whose workspace disappears drops its dashboard", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  execFileSync("git", ["init", "-q", root]);
+  await runCli(["start", "Soon gone"], { cwd: root, out: () => {} });
+
+  let rows: Record<string, unknown>[] = [{ id: WORKSPACE, kind: "worktree", name: "e2e", path: "/remote/repo", branch: "main", hostId: "ssh-box", status: { state: "working" } }];
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: rows } : method === "agents.list" ? { agents: [] } : { sessions: [] }) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: { request: async (name: string, input: unknown) => handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" }) },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+  const waitFor = async (pattern: RegExp, tries = 80) => {
+    for (let wait = 0; wait < tries && !pattern.test(element.textContent ?? ""); wait++) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    }
+    return element.textContent ?? "";
+  };
+
+  assert.match(await waitFor(/remote workspaces/), /Progress isn't available for remote workspaces yet/);
+
+  rows = [{ id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } }];
+  await act(async () => void (await import("@tanstack/react-query")));
+  // The panel polls; the local dashboard arrives, then the workspace goes away.
+  assert.match(await waitFor(/Soon gone/), /Soon gone/);
+  rows = [];
+  const after = await waitFor(/isn't a workspace Orca knows/);
+  assert.match(after, /This isn't a workspace Orca knows on this computer/);
+  assert.doesNotMatch(after, /Soon gone/, "the old dashboard is gone");
+});

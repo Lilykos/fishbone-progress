@@ -2,7 +2,7 @@
 // Paseo's PluginClientContext that draws the Progress panel for the workspace
 // focused in Orca, its composer pills as a strip above it, and its settings
 // screen as a modal.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { Pressable, Text, View } from "react-native";
@@ -257,12 +257,25 @@ function PanelHost({
   );
   const screen = openSettingsId ? settings.get(openSettingsId) : undefined;
   const shownPills = [...pills.values()].filter((pill) => pill.workspaceId === workspaceId);
+  // The same query upstream's useWorkspace reads: null once the worker no
+  // longer knows the focused workspace, undefined while it hasn't answered.
+  const known = useQuery({
+    queryKey: ["adapter", "workspace", workspaceId ?? ""],
+    queryFn: async () => (await request("adapter.workspace", { workspaceId })) as object | null,
+    enabled: Boolean(workspaceId),
+    refetchInterval: 3_000,
+  }).data;
   return (
     <View style={{ flex: 1, minHeight: "100%", backgroundColor: colors.surface0 }}>
       {workspaceId ? (
         <WorkspaceIdContext.Provider value={workspaceId}>
           <PillStrip pills={shownPills} workspaceId={workspaceId} surface={surface} popover={popover} />
-          {panel ? (
+          {panel && known === null ? (
+            // Paseo closes a workspace's panel when it goes; Orca's stays (#17).
+            <View style={{ padding: 16 }}>
+              <Text style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>This isn't a workspace Orca knows on this computer.</Text>
+            </View>
+          ) : panel ? (
             <panel.Component
               key={workspaceId}
               {...surface}
