@@ -132,12 +132,15 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
 
   const busy = record.isPending;
   const answer = question.answer;
-  // Nothing supported can type this answer anywhere: the asking agent is a
-  // native chat, or this Orca has no plugin route that types into a terminal at
-  // all (#54). Either way the answer is saved here and copied by the user, so
-  // the chat wording is kept apart from the neutral one.
+  // Nothing supported can type this answer anywhere: the asking agent is a native
+  // chat, this Orca has no plugin route that types into a terminal at all, or the
+  // agent found isn't confirmed to be the one that asked (#54, fix 3). Either way
+  // the answer is saved here and copied by the user, so the chat wording is kept
+  // apart from the neutral one.
   const chatOnly = target.data?.available === false && target.data.reason === "chat_unsupported";
-  const copyOnly = target.data?.available === false && (target.data.reason === "chat_unsupported" || target.data.reason === "no_host_route");
+  const copyOnly =
+    target.data?.available === false &&
+    (target.data.reason === "chat_unsupported" || target.data.reason === "no_host_route" || target.data.reason === "unconfirmed");
   const copyAnswer = async () => {
     if (!answer) return;
     try {

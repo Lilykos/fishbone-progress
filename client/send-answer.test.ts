@@ -207,6 +207,26 @@ test("an Orca with no terminal route also offers the saved answer as copy", asyn
   await view.unmount();
 });
 
+// #54 fix 3: an asker found only by its workspace and kind can't be confirmed as
+// the agent that asked, so its answer is offered as copy, like the other reasons
+// nothing can be typed.
+test("an unconfirmed asker offers the saved answer as copy", async () => {
+  const copied: string[] = [];
+  Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
+  await panel((name) => (name === "adapter.answer-target" ? { available: false, reason: "unconfirmed" } : null));
+  const saved = { ...question, answer: { choice: "B", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /Can't confirm this is the agent that asked\./);
+  assert.match(text(view.container), /Copy it instead\./);
+  assert.doesNotMatch(text(view.container), /native chat/, "an unconfirmed agent is not blamed on the surface");
+  const copy = byText(view.container, /Copy answer/);
+  assert.ok(copy, "the saved answer can be copied instead of typed");
+  await act(async () => void copy.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(copied, ["Q1 (Visibility): B"]);
+  await view.unmount();
+});
+
 test("a second click while the first is in flight records nothing twice", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));

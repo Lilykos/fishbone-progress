@@ -211,7 +211,19 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // "ambiguous" is #54 fix 2: the question records a workspace and kind, and
   // several live agents of that kind are there, so which one asked can't be told
   // (#96 N1). It is not "gone", and never a reason to pick one of them.
-  type AnswerReason = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel" | "chat_unsupported" | "no_host_route" | "ambiguous";
+  // "unconfirmed" is #54 fix 3: the agent was found only by that workspace and
+  // kind, which is good enough for a dot but not for typing keystrokes at it.
+  type AnswerReason =
+    | "unknown"
+    | "not_open"
+    | "no_session"
+    | "asker_gone"
+    | "not_answered"
+    | "not_panel"
+    | "chat_unsupported"
+    | "no_host_route"
+    | "ambiguous"
+    | "unconfirmed";
   type AnswerRecordResult =
     | { state: "recorded"; answer: { choice: string; source: "panel" } }
     | { state: "unchanged" }
@@ -272,9 +284,15 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const snapshot = await currentScan();
     const named = Boolean(asked.byNativeAgentId || (asked.byWorkspaceId && asked.byAgentKind));
     let placed: Placed;
+    // #54 fix 3: typing into a terminal needs certainty about who it is, so only
+    // an exact native id may be sent to. The workspace + kind fallback is #96's
+    // accepted rule for showing an owner's dots; an answer is keystrokes, and the
+    // asker may have ended with another agent of its kind now the only one there.
+    let certain = false;
     if (asked.byNativeAgentId) {
       const row = liveAgent(snapshot, asked.byNativeAgentId);
       placed = row ? { row } : null;
+      certain = Boolean(row);
     } else if (asked.byWorkspaceId && asked.byAgentKind) {
       placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
     } else {
@@ -300,6 +318,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // when a `terminalId` is actually present, so a row with no terminal is
     // never typed into, whatever the reason for the missing terminal.
     if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
+    // Found, but not certainly the same agent: the panel copies instead (#54 fix 3).
+    if (!certain) return { available: false, reason: "unconfirmed" };
     // An Orca that says it has no such method is answered without a call (#54).
     if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
     return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };

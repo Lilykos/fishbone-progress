@@ -697,14 +697,33 @@ test("an answer reaches the panel as the JSON Paseo's transport would send: date
   assert.equal(Object.getPrototypeOf(result), Object.prototype);
 });
 
-// A workspace whose run has Q1, asked by agent session s1, with options A and B.
+// The agent's own resumable session id, which is what `agents.list` reports and
+// what a question records when its environment publishes one (#96). Claude has
+// one; Pi has none, which is the fallback `place` in the tests that need it.
+const ASKER_NATIVE_ID = "claude-native-s1";
+
 // A run whose Q1 was asked by `place`'s session, recorded the way `question ask`
-// records an asker now (#54 fix 2): `orca agent show` says where the session is
-// and which agent kind runs it. Real Orca never reports Orca's session id in
-// `agents.list`, so `live()` rows carry the agent's own (native) session id.
-async function askedRun(t: test.TestContext, title = "Ship it", place: { workspaceId?: string; path?: string; agentKind?: string } | null = { workspaceId: "w", agentKind: "pi" }) {
+// records an asker (#54 fix 2): `orca agent show` says where the session is and
+// which agent kind runs it, and the environment may say which of the agent's own
+// session ids it is. Real Orca never reports Orca's session id in `agents.list`,
+// so `live()` rows carry the agent's own (native) session id.
+async function askedRun(
+  t: test.TestContext,
+  title = "Ship it",
+  place: { workspaceId?: string; path?: string; agentKind?: string } | null = { workspaceId: "w", agentKind: "claude" },
+  nativeId: string | undefined = ASKER_NATIVE_ID,
+) {
   const { root } = await gitDir(t);
   const as = (agentId: string, ...argv: string[]) => runCli(argv, { cwd: root, out: () => {}, agentId, agentShow: async () => place });
+  // The agent's own session id comes from its harness's environment (#96); a
+  // test sets it for the run and puts back whatever was there.
+  const previous = process.env.CLAUDE_CODE_SESSION_ID;
+  if (nativeId === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+  else process.env.CLAUDE_CODE_SESSION_ID = nativeId;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+    else process.env.CLAUDE_CODE_SESSION_ID = previous;
+  });
   await as("s1", "start", "Run");
   await as("s1", "question", "ask", title, "Ship it now?", "--option", "A=Yes | ship", "--option", "B=No | wait", "--recommend", "A");
   return root;
@@ -753,7 +772,7 @@ function answerHost(
 
 // What a live terminal asker row looks like: Orca's plugin API reports the
 // agent's own session id, a kind, and (for a terminal agent) its terminal.
-const asker = { terminalId: "t1", title: "Asker", agent: "pi", state: "waiting", stateStartedAt: 0, sessionId: "pi-native-s1" };
+const asker = { terminalId: "t1", title: "Asker", agent: "claude", state: "waiting", stateStartedAt: 0, sessionId: ASKER_NATIVE_ID };
 
 test("adapter.answer-target says why there is no terminal, and never picks another agent's", async (t) => {
   // The worker answers from a scan it keeps for a few seconds, so a test moves
@@ -884,8 +903,8 @@ test("an answer is never typed into another agent's terminal for a native chat",
   // Same title and same agent kind as the asker, with a terminal, in another
   // worktree: an answer only ever reaches the agent in its recorded workspace,
   // never a lookalike elsewhere.
-  const lookalike = { terminalId: "t2", title: "Asker", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "pi-native-other" };
-  const chatAsker = { terminalId: null, title: "Asker", agent: "pi", state: "waiting", stateStartedAt: 0, sessionId: "pi-native-s1" };
+  const lookalike = { terminalId: "t2", title: "Asker", agent: "claude", state: "working", stateStartedAt: 0, sessionId: "claude-native-other" };
+  const chatAsker = { terminalId: null, title: "Asker", agent: "claude", state: "waiting", stateStartedAt: 0, sessionId: ASKER_NATIVE_ID };
   const request = answerHost(root, () => [chatAsker], sent, undefined, undefined, { "w-other": [lookalike] });
   assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "chat_unsupported" });
   assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" }), {
@@ -910,15 +929,34 @@ test("an answer is never typed into another agent's terminal for a native chat",
 // #54 fix 2: `agents.list` publishes the agent's own session id, never Orca's
 // (#96), and an asker usually runs in its own worktree. The question's record of
 // where and which kind it is, is what finds it — across workspaces.
-test("a terminal asker in its own worktree is found by the recorded workspace and kind", async (t) => {
-  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "pi" });
+// #54 fix 3: but finding it that way is not proof it is the same agent, and an
+// answer is keystrokes in a terminal, so a fallback match is never typed into.
+test("an asker found only by its workspace and kind is not typed into: unconfirmed", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "pi" }, undefined);
   const sent: unknown[] = [];
   const elsewhere = { terminalId: "t9", title: "Pi owner", agent: "pi", state: "waiting", stateStartedAt: 0, sessionId: "pi-native-9" };
   const request = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [elsewhere] });
-  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: true, terminalId: "t9", title: "Pi owner" });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "unconfirmed" });
   await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
-  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
-  assert.deepEqual(sent, [{ terminalId: "t9", text: "Q1 (Ship it): A", enter: true }], "the asker's own terminal, in its own worktree");
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "unconfirmed" });
+  assert.deepEqual(sent, [], "only an exact native id may be typed into");
+  assert.equal((await answerEvents(root)).length, 1, "the answer is saved; nothing claims a delivery");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+});
+
+// #54 fix 3 / R1: the asker ended and a same-kind agent is now the only one in
+// its workspace. #96's rule would show that agent's dots; an answer must not
+// reach its terminal.
+test("a same-kind agent that outlived the asker never receives the answer", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "pi" }, undefined);
+  const sent: unknown[] = [];
+  const successor = { terminalId: "t9", title: "Someone else", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "pi-native-later" };
+  const request = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [successor] });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "unconfirmed" });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "unconfirmed" });
+  assert.deepEqual(sent, [], "the successor's terminal is never a stand-in");
 });
 
 // #54 fix 2: several live agents of the recorded kind in the recorded workspace
@@ -939,18 +977,15 @@ test("two live agents of the asker's kind are reported as can't tell, never gues
 // #54 fix 2: a recorded native id is exact (#96 F1): it finds its agent even
 // beside another of the same kind, and a miss is a miss, never a substitute.
 test("a recorded native id finds the asker exactly, and a miss is never another agent", async (t) => {
-  const previous = process.env.CLAUDE_CODE_SESSION_ID;
-  process.env.CLAUDE_CODE_SESSION_ID = "claude-native-asker";
-  t.after(() => {
-    if (previous === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
-    else process.env.CLAUDE_CODE_SESSION_ID = previous;
-  });
-  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "claude" });
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "claude" }, "claude-native-asker");
   const sent: unknown[] = [];
   const mine = { terminalId: "t8", title: "Mine", agent: "claude", state: "waiting", stateStartedAt: 0, sessionId: "claude-native-asker" };
   const other = { terminalId: "t9", title: "Other", agent: "claude", state: "working", stateStartedAt: 0, sessionId: "claude-native-other" };
   const request = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [other, mine] });
   assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: true, terminalId: "t8", title: "Mine" });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
+  assert.deepEqual(sent, [{ terminalId: "t8", text: "Q1 (Ship it): A", enter: true }], "an exact native id is the one case that may be typed into");
   const gone = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [other] });
   assert.deepEqual(await gone("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "asker_gone" }, "the native id is exact: no fallback to the other claude");
 });

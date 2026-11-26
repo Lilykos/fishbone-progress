@@ -54,6 +54,14 @@ is a chat-shaped explanation for an agent that has no terminal yet.
   - a question written before these fields records `by` alone, so only an exact
     Orca id can find it, and a miss reads `no_session` (can't place it), not
     `asker_gone`.
+  - **only an exact native id may be typed into.** A match by workspace and kind
+    is #96's rule for showing an owner's dots, which is display; an answer is
+    keystrokes in a terminal, and the asker may have ended with another agent of
+    its kind now the only one there. Such a match is therefore answered
+    `unconfirmed` ("Can't confirm this is the agent that asked"), never sent, and
+    the panel offers **Copy answer** instead. The same holds for a chat found that
+    way: a chat is `chat_unsupported` because no route can type into a chat at
+    all.
   - Live terminal agent and a host with `terminal.sendText` → the record's one-line
     reply is typed into that terminal, and the delivery (`accepted`/`failed`) is
     recorded against the very answer that was typed.

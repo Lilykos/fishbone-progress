@@ -22630,9 +22630,11 @@ function registerOrcaRequests(orca) {
     const snapshot = await currentScan();
     const named = Boolean(asked.byNativeAgentId || asked.byWorkspaceId && asked.byAgentKind);
     let placed;
+    let certain = false;
     if (asked.byNativeAgentId) {
       const row = liveAgent(snapshot, asked.byNativeAgentId);
       placed = row ? { row } : null;
+      certain = Boolean(row);
     } else if (asked.byWorkspaceId && asked.byAgentKind) {
       placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
     } else {
@@ -22643,6 +22645,7 @@ function registerOrcaRequests(orca) {
     if (!placed) return { available: false, reason: named ? "asker_gone" : "no_session" };
     const agent = placed.row.agent;
     if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
+    if (!certain) return { available: false, reason: "unconfirmed" };
     if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
     return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
   };
@@ -24289,7 +24292,8 @@ var messages = {
     // line says what Orca lists rather than asserting a fact it cannot prove.
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
-    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked."
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
+    unconfirmed: "Can't confirm this is the agent that asked."
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
@@ -24736,7 +24740,8 @@ var messages2 = {
     not_panel: "\u8FD9\u4E2A\u56DE\u7B54\u662F\u667A\u80FD\u4F53\u81EA\u5DF1\u8BB0\u5F55\u7684\uFF0C\u9762\u677F\u4E0D\u4F1A\u518D\u8F93\u5165\u4E00\u6B21\u3002",
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
-    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked."
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
+    unconfirmed: "Can't confirm this is the agent that asked."
   },
   chooseAnswer: (id, letter) => `\u4E3A ${id} \u9009\u62E9 ${letter}`,
   agent: "\u667A\u80FD\u4F53",

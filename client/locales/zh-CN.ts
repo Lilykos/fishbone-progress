@@ -153,6 +153,7 @@ export const messages: ProgressMessages = {
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
     ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
+    unconfirmed: "Can't confirm this is the agent that asked.",
   },
   chooseAnswer: (id, letter) => `为 ${id} 选择 ${letter}`,
   agent: "智能体",

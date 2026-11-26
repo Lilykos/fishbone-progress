@@ -270,7 +270,10 @@ export type AnswerUnavailable =
   | "no_host_route"
   // #54 fix 2: the question records a workspace and kind, and several live
   // agents of that kind are there, so which one asked can't be told (#96 N1).
-  | "ambiguous";
+  | "ambiguous"
+  // #54 fix 3: the agent was found only by that workspace and kind, which is not
+  // proof it is the one that asked, so nothing is typed into it.
+  | "unconfirmed";
 
 // An answer as one line for an agent: `Q1 (Visibility): A`, with control
 // characters dropped so nothing in it is a key press. The worker types this into
