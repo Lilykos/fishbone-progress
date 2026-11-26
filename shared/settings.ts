@@ -18,3 +18,12 @@ export const displaySettings = defineSettings({
   version: 1,
   schema: z.object({ language: z.enum(LANGUAGE_PREFERENCES).default("system") }),
 });
+
+// Orca (#57): the panel's own toggle writes Orca's declared `notifications.questions`
+// setting, which the worker reads for desktop notifications (src/attention.ts).
+export const notificationsSettings = defineSettings({
+  id: "notifications",
+  scope: "host",
+  version: 1,
+  schema: z.object({ questions: z.boolean().default(true) }),
+});

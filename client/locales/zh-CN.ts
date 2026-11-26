@@ -32,8 +32,8 @@ export const messages: ProgressMessages = {
   unknownError: "发生了错误",
   openSettings: "打开 Progress 设置",
   noProgress: "尚未记录进度",
-  emptyIntro: ["在此工作树中工作的智能体会通过 ", " 命令记录进度。首次运行开始后，进度就会显示在这里。"],
   emptyIntroTools: "在此工作树中工作的智能体会通过 Paseo 提供的 Progress 工具记录进度。首次运行开始后，进度就会显示在这里。",
+  emptyIntroLead: "将启动提示复制给在此工作树中工作的智能体，运行开始后进度就会显示在这里。",
   toolsOn: "智能体通过 Paseo tools 记录进度。没有这些工具的智能体会改用 paseo-progress 命令。",
   toolsNote: [
     "让智能体无需命令即可记录进度。",
@@ -243,6 +243,36 @@ export const messages: ProgressMessages = {
   skillshareMissing: (source: string) => `智能体通过 orca-progress 技能了解何时记录进度，此技能尚未安装。安装会将其添加到 skillshare（${source}），由 skillshare 链接到它管理的每个智能体。`,
   skillshareOutdated: (source: string) => `skillshare（${source}）中的 orca-progress 技能需要更新，或需要重新同步到目标位置。`,
   skillshareForeign: (source: string) => `skillshare 的 ${source} 中已有一个并非由此插件安装的 orca-progress 技能，插件将保留原有内容。`,
+  // Orca (#57)：命令、技能来源及同步状态的统一设置清单。
+  setup: "设置",
+  setupHealthy: "orca-progress 命令、智能体技能及其同步均正常。",
+  setupUnreachable: "无法检查设置",
+  setupUnreadable: (error) => `无法读取设置状态：${error}`,
+  commandRow: "智能体命令",
+  skillRow: "智能体技能",
+  syncRow: "技能同步",
+  skillshareUnsynced: (source, targets) => `skillshare（${source}）中的 orca-progress 技能尚未同步到 ${targets}。同步后会链接到 skillshare 管理的每个智能体。`,
+  syncSkill: "同步技能",
+  skillSynced: "已将 orca-progress 技能同步到智能体目录。",
+  // 空状态中的启动提示，以及折叠在详情中的原始命令与路径。
+  starterCopy: "复制给智能体的启动提示",
+  starterCopied: "已复制启动提示，请粘贴给智能体。",
+  starterCopyFailed: "无法复制启动提示。请打开“命令与路径”并手动复制命令。",
+  starterPrompt: (workspace) =>
+    `在此工作树中使用 orca-progress 技能（或 orca-progress 命令）记录本次工作：\n` +
+    `- orca-progress start "<你在做什么>" 开始运行。如果上一次运行尚未完成，普通的 start 会被拒绝：请继续该运行，或仅在我要求时使用 --replace。\n` +
+    `- 用 orca-progress ticket add "<步骤>" --estimate <分钟> 添加每个步骤；如果该步骤有对应 issue，请加上 --source <issue 链接>。然后用 orca-progress ticket update <id> --status working --stage <名称> 推进当前步骤。\n` +
+    `- 不要猜测，直接问我：orca-progress question ask "<标题>" "<问题>" --option "A=<选项> | <含义>" --recommend <字母>。\n` +
+    `- 有可审阅的成果时：orca-progress deliverable add "<标题>" <路径>。\n` +
+    `- 用 orca-progress finish "<结果>" 结束。\n` +
+    `请在每个 ticket 的备注中写一次此工作区名称${workspace ? `（${workspace}）` : ""}，方便我区分不同工作树：orca-progress ticket update <id> --note "<工作区>"。`,
+  setupDetails: "命令与路径",
+  // Orca (#57)：面板中的通知设置，读写 Orca 自己的 notifications.questions。
+  notifications: "通知",
+  notifyQuestions: "智能体提问时通知我",
+  notifyQuestionsHint: "每个新问题都会发送桌面通知，覆盖所有由智能体记录进度的工作区。",
+  switchOn: "开",
+  switchOff: "关",
   resetTo: (label: string) => `恢复为“${label}”`,
   ago: (duration: string) => `${duration}前`,
   workDone: (done: string, total: string) => `${done} / ${total}`,

@@ -22940,6 +22940,12 @@ var displaySettings = defineSettings({
   version: 1,
   schema: external_exports.object({ language: external_exports.enum(LANGUAGE_PREFERENCES).default("system") })
 });
+var notificationsSettings = defineSettings({
+  id: "notifications",
+  scope: "host",
+  version: 1,
+  schema: external_exports.object({ questions: external_exports.boolean().default(true) })
+});
 
 // index.server.ts
 function contribute(server) {
@@ -23027,8 +23033,8 @@ var messages = {
   unknownError: "something went wrong",
   openSettings: "Open Progress settings",
   noProgress: "No progress recorded yet",
-  emptyIntro: ["An agent working in this worktree records progress with the ", " command. It shows up here as soon as the first run starts."],
   emptyIntroTools: "An agent working in this worktree records progress with the Progress tools Paseo gives it. It shows up here as soon as the first run starts.",
+  emptyIntroLead: "Copy the starter prompt into an agent working in this worktree; its progress shows up here as soon as the run starts.",
   toolsOn: "Agents record progress with Paseo tools. The paseo-progress command is a fallback for agents without them.",
   toolsNote: [
     "Let agents record progress without the command.",
@@ -23238,6 +23244,35 @@ var messages = {
   skillshareMissing: (source) => `Agents learn when to record progress from the orca-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
   skillshareOutdated: (source) => `The orca-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
   skillshareForeign: (source) => `skillshare already has an orca-progress skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
+  // Orca (#57): one setup checklist for the command, the skill source and its sync.
+  setup: "Setup",
+  setupHealthy: "The orca-progress command, the agent skill and its sync are up to date.",
+  setupUnreachable: "Couldn't check setup",
+  setupUnreadable: (error62) => `Could not read setup health: ${error62}`,
+  commandRow: "Agent command",
+  skillRow: "Agent skill",
+  syncRow: "Skill sync",
+  skillshareUnsynced: (source, targets) => `The orca-progress skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
+  syncSkill: "Sync skill",
+  skillSynced: "Synced the orca-progress skill to its agent folders.",
+  // The empty state's starter prompt and the raw commands/paths behind it.
+  starterCopy: "Copy a starter prompt for an agent",
+  starterCopied: "Copied the starter prompt. Paste it to your agent.",
+  starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
+  starterPrompt: (workspace) => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree:
+- orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
+- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then move the one you are on with orca-progress ticket update <id> --status working --stage <name>.
+- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter>.
+- When something is ready to review: orca-progress deliverable add "<title>" <path>.
+- Close it with orca-progress finish "<outcome>".
+Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>".`,
+  setupDetails: "Commands and paths",
+  // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
+  notifications: "Notifications",
+  notifyQuestions: "Notify me when an agent asks a question",
+  notifyQuestionsHint: "A desktop notification for each new question, in every workspace where an agent records progress.",
+  switchOn: "On",
+  switchOff: "Off",
   resetTo: (label) => `Go back to ${label}`,
   ago: (duration3) => `${duration3} ago`,
   workDone: (done, total) => `${done} of ${total}`,
@@ -23302,8 +23337,8 @@ var messages2 = {
   unknownError: "\u53D1\u751F\u4E86\u9519\u8BEF",
   openSettings: "\u6253\u5F00 Progress \u8BBE\u7F6E",
   noProgress: "\u5C1A\u672A\u8BB0\u5F55\u8FDB\u5EA6",
-  emptyIntro: ["\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u5DE5\u4F5C\u7684\u667A\u80FD\u4F53\u4F1A\u901A\u8FC7 ", " \u547D\u4EE4\u8BB0\u5F55\u8FDB\u5EA6\u3002\u9996\u6B21\u8FD0\u884C\u5F00\u59CB\u540E\uFF0C\u8FDB\u5EA6\u5C31\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002"],
   emptyIntroTools: "\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u5DE5\u4F5C\u7684\u667A\u80FD\u4F53\u4F1A\u901A\u8FC7 Paseo \u63D0\u4F9B\u7684 Progress \u5DE5\u5177\u8BB0\u5F55\u8FDB\u5EA6\u3002\u9996\u6B21\u8FD0\u884C\u5F00\u59CB\u540E\uFF0C\u8FDB\u5EA6\u5C31\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002",
+  emptyIntroLead: "\u5C06\u542F\u52A8\u63D0\u793A\u590D\u5236\u7ED9\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u5DE5\u4F5C\u7684\u667A\u80FD\u4F53\uFF0C\u8FD0\u884C\u5F00\u59CB\u540E\u8FDB\u5EA6\u5C31\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002",
   toolsOn: "\u667A\u80FD\u4F53\u901A\u8FC7 Paseo tools \u8BB0\u5F55\u8FDB\u5EA6\u3002\u6CA1\u6709\u8FD9\u4E9B\u5DE5\u5177\u7684\u667A\u80FD\u4F53\u4F1A\u6539\u7528 paseo-progress \u547D\u4EE4\u3002",
   toolsNote: [
     "\u8BA9\u667A\u80FD\u4F53\u65E0\u9700\u547D\u4EE4\u5373\u53EF\u8BB0\u5F55\u8FDB\u5EA6\u3002",
@@ -23513,6 +23548,35 @@ var messages2 = {
   skillshareMissing: (source) => `\u667A\u80FD\u4F53\u901A\u8FC7 orca-progress \u6280\u80FD\u4E86\u89E3\u4F55\u65F6\u8BB0\u5F55\u8FDB\u5EA6\uFF0C\u6B64\u6280\u80FD\u5C1A\u672A\u5B89\u88C5\u3002\u5B89\u88C5\u4F1A\u5C06\u5176\u6DFB\u52A0\u5230 skillshare\uFF08${source}\uFF09\uFF0C\u7531 skillshare \u94FE\u63A5\u5230\u5B83\u7BA1\u7406\u7684\u6BCF\u4E2A\u667A\u80FD\u4F53\u3002`,
   skillshareOutdated: (source) => `skillshare\uFF08${source}\uFF09\u4E2D\u7684 orca-progress \u6280\u80FD\u9700\u8981\u66F4\u65B0\uFF0C\u6216\u9700\u8981\u91CD\u65B0\u540C\u6B65\u5230\u76EE\u6807\u4F4D\u7F6E\u3002`,
   skillshareForeign: (source) => `skillshare \u7684 ${source} \u4E2D\u5DF2\u6709\u4E00\u4E2A\u5E76\u975E\u7531\u6B64\u63D2\u4EF6\u5B89\u88C5\u7684 orca-progress \u6280\u80FD\uFF0C\u63D2\u4EF6\u5C06\u4FDD\u7559\u539F\u6709\u5185\u5BB9\u3002`,
+  // Orca (#57)：命令、技能来源及同步状态的统一设置清单。
+  setup: "\u8BBE\u7F6E",
+  setupHealthy: "orca-progress \u547D\u4EE4\u3001\u667A\u80FD\u4F53\u6280\u80FD\u53CA\u5176\u540C\u6B65\u5747\u6B63\u5E38\u3002",
+  setupUnreachable: "\u65E0\u6CD5\u68C0\u67E5\u8BBE\u7F6E",
+  setupUnreadable: (error62) => `\u65E0\u6CD5\u8BFB\u53D6\u8BBE\u7F6E\u72B6\u6001\uFF1A${error62}`,
+  commandRow: "\u667A\u80FD\u4F53\u547D\u4EE4",
+  skillRow: "\u667A\u80FD\u4F53\u6280\u80FD",
+  syncRow: "\u6280\u80FD\u540C\u6B65",
+  skillshareUnsynced: (source, targets) => `skillshare\uFF08${source}\uFF09\u4E2D\u7684 orca-progress \u6280\u80FD\u5C1A\u672A\u540C\u6B65\u5230 ${targets}\u3002\u540C\u6B65\u540E\u4F1A\u94FE\u63A5\u5230 skillshare \u7BA1\u7406\u7684\u6BCF\u4E2A\u667A\u80FD\u4F53\u3002`,
+  syncSkill: "\u540C\u6B65\u6280\u80FD",
+  skillSynced: "\u5DF2\u5C06 orca-progress \u6280\u80FD\u540C\u6B65\u5230\u667A\u80FD\u4F53\u76EE\u5F55\u3002",
+  // 空状态中的启动提示，以及折叠在详情中的原始命令与路径。
+  starterCopy: "\u590D\u5236\u7ED9\u667A\u80FD\u4F53\u7684\u542F\u52A8\u63D0\u793A",
+  starterCopied: "\u5DF2\u590D\u5236\u542F\u52A8\u63D0\u793A\uFF0C\u8BF7\u7C98\u8D34\u7ED9\u667A\u80FD\u4F53\u3002",
+  starterCopyFailed: "\u65E0\u6CD5\u590D\u5236\u542F\u52A8\u63D0\u793A\u3002\u8BF7\u6253\u5F00\u201C\u547D\u4EE4\u4E0E\u8DEF\u5F84\u201D\u5E76\u624B\u52A8\u590D\u5236\u547D\u4EE4\u3002",
+  starterPrompt: (workspace) => `\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u4F7F\u7528 orca-progress \u6280\u80FD\uFF08\u6216 orca-progress \u547D\u4EE4\uFF09\u8BB0\u5F55\u672C\u6B21\u5DE5\u4F5C\uFF1A
+- orca-progress start "<\u4F60\u5728\u505A\u4EC0\u4E48>" \u5F00\u59CB\u8FD0\u884C\u3002\u5982\u679C\u4E0A\u4E00\u6B21\u8FD0\u884C\u5C1A\u672A\u5B8C\u6210\uFF0C\u666E\u901A\u7684 start \u4F1A\u88AB\u62D2\u7EDD\uFF1A\u8BF7\u7EE7\u7EED\u8BE5\u8FD0\u884C\uFF0C\u6216\u4EC5\u5728\u6211\u8981\u6C42\u65F6\u4F7F\u7528 --replace\u3002
+- \u7528 orca-progress ticket add "<\u6B65\u9AA4>" --estimate <\u5206\u949F> \u6DFB\u52A0\u6BCF\u4E2A\u6B65\u9AA4\uFF1B\u5982\u679C\u8BE5\u6B65\u9AA4\u6709\u5BF9\u5E94 issue\uFF0C\u8BF7\u52A0\u4E0A --source <issue \u94FE\u63A5>\u3002\u7136\u540E\u7528 orca-progress ticket update <id> --status working --stage <\u540D\u79F0> \u63A8\u8FDB\u5F53\u524D\u6B65\u9AA4\u3002
+- \u4E0D\u8981\u731C\u6D4B\uFF0C\u76F4\u63A5\u95EE\u6211\uFF1Aorca-progress question ask "<\u6807\u9898>" "<\u95EE\u9898>" --option "A=<\u9009\u9879> | <\u542B\u4E49>" --recommend <\u5B57\u6BCD>\u3002
+- \u6709\u53EF\u5BA1\u9605\u7684\u6210\u679C\u65F6\uFF1Aorca-progress deliverable add "<\u6807\u9898>" <\u8DEF\u5F84>\u3002
+- \u7528 orca-progress finish "<\u7ED3\u679C>" \u7ED3\u675F\u3002
+\u8BF7\u5728\u6BCF\u4E2A ticket \u7684\u5907\u6CE8\u4E2D\u5199\u4E00\u6B21\u6B64\u5DE5\u4F5C\u533A\u540D\u79F0${workspace ? `\uFF08${workspace}\uFF09` : ""}\uFF0C\u65B9\u4FBF\u6211\u533A\u5206\u4E0D\u540C\u5DE5\u4F5C\u6811\uFF1Aorca-progress ticket update <id> --note "<\u5DE5\u4F5C\u533A>"\u3002`,
+  setupDetails: "\u547D\u4EE4\u4E0E\u8DEF\u5F84",
+  // Orca (#57)：面板中的通知设置，读写 Orca 自己的 notifications.questions。
+  notifications: "\u901A\u77E5",
+  notifyQuestions: "\u667A\u80FD\u4F53\u63D0\u95EE\u65F6\u901A\u77E5\u6211",
+  notifyQuestionsHint: "\u6BCF\u4E2A\u65B0\u95EE\u9898\u90FD\u4F1A\u53D1\u9001\u684C\u9762\u901A\u77E5\uFF0C\u8986\u76D6\u6240\u6709\u7531\u667A\u80FD\u4F53\u8BB0\u5F55\u8FDB\u5EA6\u7684\u5DE5\u4F5C\u533A\u3002",
+  switchOn: "\u5F00",
+  switchOff: "\u5173",
   resetTo: (label) => `\u6062\u590D\u4E3A\u201C${label}\u201D`,
   ago: (duration3) => `${duration3}\u524D`,
   workDone: (done, total) => `${done} / ${total}`,
