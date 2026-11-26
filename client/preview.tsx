@@ -2,12 +2,12 @@ import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client"
 import { Icon, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, type LayoutChangeEvent, Platform, Pressable, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { Image, type LayoutChangeEvent, Platform, Pressable, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { ATTACHMENT_ROW, type Attachment, AttachmentList, isHostOpenable, isPreviewable } from "./attachments";
 import { errorText } from "./errors";
 import { folderAttachments, isFolder, isPieced, PDF_MIME_TYPE, previewKind } from "../shared/attachments";
 import { canOpenOnHost, previewDeliverable, readDeliverablePiece } from "../shared/rpc";
-import { PressScale } from "./motion";
+import { LoadingMark, PressScale } from "./motion";
 import { imageOutline, raised } from "./surfaces";
 import { FileChangedError, loadPieces } from "./pieces";
 import { PdfFrame } from "./pdf";
@@ -192,7 +192,7 @@ export function PreviewContent({
   const caption = { color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 } as const;
   const loadingState = (
     <View style={{ alignItems: "center", gap: 8, padding: 24 }}>
-      <ActivityIndicator color={colors.foregroundMuted} accessibilityLabel={m.loadingPreview} />
+      <LoadingMark color={colors.foregroundMuted} label={m.loadingPreview} />
       {piecesLoading ? <Text style={[caption, { fontVariant: ["tabular-nums"] }]}>{piecesLoading}</Text> : null}
     </View>
   );

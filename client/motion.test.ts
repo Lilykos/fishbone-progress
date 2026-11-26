@@ -185,3 +185,20 @@ test("an agent's working mark stops spinning, but stays its own mark, for reduce
   const spinning: Element = moving.render(() => moving.h.load("client/spinner.tsx").Spinner({ color: "#2563eb" }));
   assert.equal(spinning.props.children?.type, "ActivityIndicator");
 });
+
+// The panel's four raw loading spinners join the same reduced-motion rule.
+test("a loading mark is a static dot when motion is reduced", async () => {
+  const h = harness(true);
+  const { LoadingMark } = h.h.load("client/motion.tsx");
+  h.render(() => LoadingMark({ color: "#71717a", label: "Loading preview" }));
+  await h.settle();
+  const element: Element = h.render(() => LoadingMark({ color: "#71717a", label: "Loading preview" }));
+  assert.equal(element.props.accessibilityLabel, "Loading preview");
+  assert.notEqual(element.props.children?.type, "ActivityIndicator", "no spinner under reduce");
+  assert.equal(element.props.children?.type, "View", "a still mark instead");
+
+  const moving = harness(false);
+  moving.render(() => moving.h.load("client/motion.tsx").LoadingMark({ color: "#71717a" }));
+  await moving.settle();
+  assert.equal(moving.render(() => moving.h.load("client/motion.tsx").LoadingMark({ color: "#71717a" })).props.children?.type, "ActivityIndicator");
+});

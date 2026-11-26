@@ -21,9 +21,9 @@ const colors = {
 };
 
 type Tab = "write-up" | "timeline" | "deliverables";
-const tabs: Array<{ id: Tab; label: string }> = [
+const tabs: Array<{ id: Tab; label: string; accessibilityLabel?: string }> = [
   { id: "write-up", label: "Write-up" },
-  { id: "timeline", label: "Timeline" },
+  { id: "timeline", label: "Timeline", accessibilityLabel: "Timeline of work" },
   { id: "deliverables", label: "Deliverables" },
 ];
 

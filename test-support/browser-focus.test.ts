@@ -44,6 +44,7 @@ test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless br
       let current = await focusedWhen((active) => active.label === "Close", "the dialog's first control to take focus");
       assert.equal(current.label, "Close", "the dialog's first control takes focus");
       assert.equal(await page.evaluate('document.querySelector(\'[role="dialog"]\').getAttribute("aria-modal")'), "true");
+      assert.equal(await page.evaluate('getComputedStyle(document.querySelector(\'[role="dialog"]\')).outlineStyle'), "none", "the dialog container draws no ring of its own");
       assert.equal(await page.evaluate('document.getElementById("root").hasAttribute("inert")'), true, "the page behind is inert");
       assert.equal(await page.evaluate('document.getElementById("root").getAttribute("aria-hidden")'), "true");
       assert.notEqual(await page.evaluate('document.getElementById("background").focus(); document.activeElement.id'), "background", "inert blocks focus");

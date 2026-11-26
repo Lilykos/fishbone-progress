@@ -6,12 +6,12 @@ import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
-import { IconSwap, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
+import { IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, ScrollView, Text, View } from "react-native";
+import { Platform, ScrollView, Text, View } from "react-native";
 import {
   shortTitle,
   livenessOf,
@@ -68,7 +68,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         style={{ flex: 1, backgroundColor: colors.surface0 }}
         contentContainerStyle={{ paddingBottom: 16 }}
       >
-        {query.isPending ? <ActivityIndicator color={colors.foregroundMuted} accessibilityLabel={m.loadingProgress} style={{ padding: 12 }} /> : null}
+        {query.isPending ? <LoadingMark color={colors.foregroundMuted} label={m.loadingProgress} style={{ padding: 12 }} /> : null}
         {query.error ? (
           <Text accessibilityRole="alert" selectable style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 18, padding: 12 }}>
             {m.readProgressError(errorText(query.error, m.unknownError))}

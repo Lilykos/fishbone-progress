@@ -54,6 +54,9 @@ test("tabs are one tab stop with APG keyboard behavior, a named panel, and a vis
     assert.deepEqual(controls, ["story-panel", "story-panel", "story-panel"], "every tab names its panel");
     const tabIndexes = await page.evaluate<string[]>('[...document.querySelectorAll(\'[role="tab"]\')].map((tab) => tab.getAttribute("tabindex"))');
     assert.deepEqual(tabIndexes, ["0", "-1", "-1"], "only the chosen tab is a tab stop");
+    // #82: a word-less narrow tab can carry a full name of its own.
+    const labels = await page.evaluate<Array<string | null>>('[...document.querySelectorAll(\'[role="tab"]\')].map((tab) => tab.getAttribute("aria-label"))');
+    assert.deepEqual(labels, [null, "Timeline of work", null]);
 
     // Reaching the tab with the keyboard, not a click, is what shows the focus ring.
     await page.evaluate('document.getElementById("before").focus(); true');

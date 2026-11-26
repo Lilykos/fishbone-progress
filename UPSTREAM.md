@@ -81,6 +81,10 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `client/motion.test.ts`, `client/tabs.test.ts` | New focused tests for the keyboard/tab-panel contract and for every reduced-motion animation; the roster/tests above keep their unrelated assertions | Protects the approved behavior (#59) |
 | `adapter/ui.tsx`, `adapter/ui.test.ts`, `adapter/host.test.ts` | Toasts have two always-mounted live regions: routine feedback is `role="status"` polite and only failures are `role="alert"` assertive; the visible bubbles are `aria-hidden` so a message is heard once. A single `:focus-visible` stylesheet (2px `Highlight`, 2px offset) is installed for the panel. Tests pick the live region that carries the message, since the empty ones now stay mounted | Announcements and visible focus for #59; the older tests only change for the persistent live regions |
 
+| `adapter/ui.tsx` (fix round 1) | The toast live regions render through a portal into `#orca-progress-live-regions`, a visually hidden body-level layer that `syncModalBackground` leaves alone, so feedback raised while a dialog is open is still announced without weakening #43's isolation of everything else. The dialog container (`tabIndex -1`) draws no focus ring of its own, and the host's `Loading` view reads `prefers-reduced-motion` itself (the adapter cannot import the client module) and draws a static dot | Toasts under a dialog, no dialog-wide ring, and a still host loader (#59 fix round 1) |
+| `client/motion.tsx`, `client/panel.tsx`, `client/history.tsx`, `client/preview.tsx` (fix round 1) | New `LoadingMark` draws the normal `ActivityIndicator`, or a still dot under reduced motion, and replaces the panel, history and preview loading spinners | "Nothing animates with reduce" is now literally true for the panel's loaders (#59 fix round 1) |
+| `client/tabs.tsx` (fix round 1) | `TabEntry` gains an optional `accessibilityLabel`, passed through to the tab, so #82's word-less narrow filter tabs can keep a full name | Prepares the filter tabs for #82 (#59 fix round 1) |
+
 ## Upstream files left out
 
 | File | Why |

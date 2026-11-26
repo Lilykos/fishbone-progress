@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, type PressableProps, type StyleProp, type View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
 
 // Read at render time, not import time. The native driver can't run on web,
 // and web is the only place filter blur renders.
@@ -212,4 +212,20 @@ export function ProgressShimmer() {
     return () => loop.stop();
   }, [reduced, value]);
   return <Animated.View style={{ flex: 1, backgroundColor: "#ffffff", opacity: reduced ? 0.15 : value.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />;
+}
+
+// A loading spinner that holds still under reduced motion: a dot still says
+// "loading" without revolving (#59 fix round 1). Used by the panel, history and
+// preview loading states.
+export function LoadingMark({ color, label, style, dot = 10 }: { color: string; label?: string; style?: StyleProp<ViewStyle>; dot?: number }) {
+  const reduced = useReducedMotion();
+  return (
+    <View accessibilityLabel={label} style={[{ alignItems: "center", justifyContent: "center" }, style]}>
+      {reduced ? (
+        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 }} />
+      ) : (
+        <ActivityIndicator color={color} />
+      )}
+    </View>
+  );
 }

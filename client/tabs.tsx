@@ -13,6 +13,8 @@ export interface TabEntry<Id extends string> {
   icon?: string | null;
   // A count badge beside the label; none when undefined.
   count?: number;
+  // A longer name for a tab whose label has no words (narrow filter tabs).
+  accessibilityLabel?: string;
 }
 
 // What the row does when its tabs don't fit on one line: wrap onto a second line,
@@ -256,6 +258,7 @@ function Tab<Id extends string>({
     <Pressable
       ref={tabRef}
       accessibilityRole="tab"
+      accessibilityLabel={entry.accessibilityLabel}
       aria-selected={selected}
       aria-controls={panelId}
       id={tabId}

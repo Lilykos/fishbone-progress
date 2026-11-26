@@ -212,7 +212,8 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
     long: longCalls.at(-1),
     markdown: findType(preview, Markdown),
     wrapper: findElement(preview, (props) => [props.children].flat().some((child) => (child as Element)?.type === Markdown)),
-    spinner: findElement(preview, (props) => props.accessibilityLabel === "Loading preview"),
+    // LoadingMark carries the label prop; under reduced motion it draws a dot.
+    spinner: findElement(preview, (props) => props.accessibilityLabel === "Loading preview" || props.label === "Loading preview"),
     scrolls: findType(preview, "ScrollView") !== undefined,
     latches: () => JSON.parse(JSON.stringify(latches)),
     markdownFloor: markdownFloor as (markdown: string) => number,
