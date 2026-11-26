@@ -16,49 +16,6 @@ import { realpathSync as realpathSync4 } from "node:fs";
 import { readFile as readFile5, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { basename as basename4, relative as relative3, resolve as resolve4 } from "node:path";
 
-// shared/format.ts
-var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function oneLine(value) {
-  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
-}
-function formatMinutes(totalMin) {
-  const whole = Math.max(0, Math.floor(totalMin));
-  if (whole < 1) return "<1m";
-  const hours = Math.floor(whole / 60);
-  const minutes2 = whole % 60;
-  if (!hours) return `${minutes2}m`;
-  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
-}
-function formatSpent(totalMin) {
-  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
-}
-function formatActual(actualMin, estimateMin, done) {
-  const actual = formatSpent(actualMin);
-  if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
-  return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
-}
-function formatTicketTime(time3, estimateMin, done) {
-  const line = formatActual(time3.activeMin, estimateMin, done);
-  return time3.elapsedMin - time3.activeMin >= 1 ? `${line} (${formatMinutes(time3.elapsedMin)} elapsed)` : line;
-}
-function formatWorkDone(doneMin, totalMin, tookMin) {
-  if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
-  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
-}
-function formatClock(iso) {
-  const date5 = new Date(iso);
-  const hours = date5.getHours();
-  const minutes2 = String(date5.getMinutes()).padStart(2, "0");
-  return `${MONTHS[date5.getMonth()]} ${date5.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
-}
-function formatAgo(iso, nowMs) {
-  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
-  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
-}
-function minutesSince(iso, nowMs) {
-  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
-}
-
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -19973,7 +19930,18 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     files: external_exports.array(fileLinkSchema).optional(),
     raisedBy: text.optional(),
     // The ticket this question came up on.
-    ticket: text.optional()
+    ticket: text.optional(),
+    // #54 fix 2: who asked, recorded the way `ticket claim` records an owner
+    // (#96) — Orca's workspace id and its path, the agent kind, and the agent's
+    // own resumable session id when its environment publishes one. `by` alone is
+    // Orca's session id, which `agents.list` never reports, so a question written
+    // before these fields has no way to find its asker. Additive and optional:
+    // an older Progress loads a newer log, and the panel reads a question without
+    // them as one it can't place rather than guessing another agent.
+    byWorkspaceId: text.optional(),
+    byPath: text.optional(),
+    byAgentKind: text.optional(),
+    byNativeAgentId: text.optional()
   }),
   external_exports.object({
     ...base,
@@ -21090,6 +21058,49 @@ function mirrorQuestionMode(settings, home = homedir4()) {
   };
 }
 
+// shared/format.ts
+var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function oneLine(value) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
+}
+function formatMinutes(totalMin) {
+  const whole = Math.max(0, Math.floor(totalMin));
+  if (whole < 1) return "<1m";
+  const hours = Math.floor(whole / 60);
+  const minutes2 = whole % 60;
+  if (!hours) return `${minutes2}m`;
+  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
+}
+function formatSpent(totalMin) {
+  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
+}
+function formatActual(actualMin, estimateMin, done) {
+  const actual = formatSpent(actualMin);
+  if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
+  return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
+}
+function formatTicketTime(time3, estimateMin, done) {
+  const line = formatActual(time3.activeMin, estimateMin, done);
+  return time3.elapsedMin - time3.activeMin >= 1 ? `${line} (${formatMinutes(time3.elapsedMin)} elapsed)` : line;
+}
+function formatWorkDone(doneMin, totalMin, tookMin) {
+  if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
+  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
+}
+function formatClock(iso) {
+  const date5 = new Date(iso);
+  const hours = date5.getHours();
+  const minutes2 = String(date5.getMinutes()).padStart(2, "0");
+  return `${MONTHS[date5.getMonth()]} ${date5.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
+}
+function formatAgo(iso, nowMs) {
+  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
+  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
+}
+function minutesSince(iso, nowMs) {
+  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
+}
+
 // shared/show.ts
 var RECAP_MAX_TICKETS = 8;
 var RECAP_MAX_QUESTIONS = 3;
@@ -21514,6 +21525,15 @@ function nativeAgentIdOf(agentKind, env = process.env) {
   if (!name) return void 0;
   return env[name]?.trim() || void 0;
 }
+function ownerOf(input2) {
+  const workspaceId = input2.workspace?.id ?? input2.agentPlace?.workspaceId;
+  const sameWorkspace = Boolean(input2.agentPlace?.workspaceId) && input2.agentPlace?.workspaceId === workspaceId;
+  const path = input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? // #90: with --dashboard, `root` is the coordinator's log, not where this
+  // agent is, so the fallback path is the command's own worktree.
+  (workspaceId ? void 0 : findRoot(input2.cwd) ?? input2.root);
+  const agentKind = input2.agentPlace?.agentKind;
+  return { workspaceId, path, agentKind, nativeAgentId: nativeAgentIdOf(agentKind) };
+}
 function placementOf(shown2) {
   const places = shown2?.result?.places;
   if (!Array.isArray(places) || !places.length) return null;
@@ -21879,12 +21899,7 @@ ${modeLine(mode)}`
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
-      const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
-      const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
-      const ownRoot = findRoot(cwd);
-      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : void 0) ?? (workspaceId ? void 0 : ownRoot);
-      const agentKind = agentPlace?.agentKind;
-      const nativeAgentId = nativeAgentIdOf(agentKind);
+      const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
       const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
       const started = ticket.status === "not_started";
       return {
@@ -21913,7 +21928,7 @@ ${modeLine(mode)}`
       "raised-by": { type: "string" },
       ticket: { type: "string" }
     },
-    run({ positionals, values, state, cwd, root, mode }) {
+    run({ positionals, values, state, cwd, root, mode, session, workspace, agentCwd, agentPlace }) {
       const title = required2(positionals[0], "short title");
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
       const question = required2(positionals[1], "question");
@@ -21926,9 +21941,14 @@ ${modeLine(mode)}`
       const big = values.big === void 0 ? void 0 : required2(stringOption(values.big), "--big reason (why the question is big)");
       const rules = QUESTION_MODE_RULES[mode];
       const rule = `Mode: ${rules.label}. ${rules.askRule({ recommend, big: Boolean(big) })}`;
+      const asked = session ? ownerOf({ cwd, root, agentCwd, workspace, agentPlace }) : null;
       return {
         event: {
           type: "question.ask",
+          byWorkspaceId: asked?.workspaceId,
+          byPath: asked?.path,
+          byAgentKind: asked?.agentKind,
+          byNativeAgentId: asked?.nativeAgentId,
           id,
           title,
           question,
@@ -22297,7 +22317,7 @@ ${command.summary}`);
       throw new UsageError(error62.message);
     }
     let agentPlace = null;
-    if (command === commands["ticket claim"] && options.agentId && options.agentShow) {
+    if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
       try {
         agentPlace = await options.agentShow(options.agentId);
       } catch {
@@ -22611,6 +22631,9 @@ function agentSnapshot(agent) {
     status: agent.state === "working" || blocked ? "running" : "idle"
   };
 }
+function answerReply(question, choice) {
+  return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
+}
 
 // adapter/server.ts
 var RequestError = class extends Error {
@@ -22677,9 +22700,7 @@ function createServerContext(orca) {
   };
 }
 var MAX_PAGE_BYTES = 900 * 1024;
-function answerReply(question, choice) {
-  return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
-}
+var hostOffers = (orca, method) => typeof orca.host.has === "function" ? orca.host.has(method) : true;
 function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.workspace", async (input2) => {
     const { workspaceId } = input2 ?? {};
@@ -22701,10 +22722,16 @@ function registerOrcaRequests(orca) {
   });
   orca.panels.handle("adapter.open-agent", async (input2) => {
     const { agentId } = input2 ?? {};
-    const live = await orca.host.call("agents.list", {}).catch(() => null);
-    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
-    if (!agentId || !terminalId) return { opened: false };
-    await orca.host.call("terminal.focus", { terminalId });
+    if (!agentId) return { opened: false };
+    const found = liveAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
+    if (!found) return { opened: false };
+    if (found.agent.terminalId) {
+      if (!hostOffers(orca, "terminal.focus")) return { opened: false };
+      await orca.host.call("terminal.focus", { terminalId: found.agent.terminalId });
+      return { opened: true };
+    }
+    if (!hostOffers(orca, "workspace.open")) return { opened: false };
+    await orca.host.call("workspace.open", { workspaceId: found.place.id });
     return { opened: true };
   });
   const delivering = /* @__PURE__ */ new Set();
@@ -22717,7 +22744,9 @@ function registerOrcaRequests(orca) {
   const answerQuestion = async (workspaceId, questionId) => {
     const place = await runStore(workspaceId);
     if (!place) return null;
-    const asked = (await readLatestRun(place.store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
+    const asked = (await readLatestRun(place.store)).findLast(
+      (event) => event.type === "question.ask" && event.id === questionId
+    );
     const { dashboard } = await readProgress(place.store);
     const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
     return { ...place, asked, question };
@@ -22727,10 +22756,29 @@ function registerOrcaRequests(orca) {
     const found = await answerQuestion(workspaceId, questionId);
     if (!found) return { available: false, reason: "unknown" };
     if (!found.question) return { available: false, reason: "not_open" };
-    if (!found.asked?.by) return { available: false, reason: "no_session" };
-    const live = await orca.host.call("agents.list", { workspaceId }).catch(() => null);
-    const agent = live?.agents?.find((each) => each.sessionId === found.asked.by && each.terminalId);
-    if (!agent) return { available: false, reason: "asker_gone" };
+    const asked = found.asked;
+    if (!asked || !asked.by) return { available: false, reason: "no_session" };
+    const by = asked.by;
+    const snapshot = await currentScan();
+    const named = Boolean(asked.byNativeAgentId || asked.byWorkspaceId && asked.byAgentKind);
+    let placed;
+    let certain = false;
+    if (asked.byNativeAgentId) {
+      const row = liveAgent(snapshot, asked.byNativeAgentId);
+      placed = row ? { row } : null;
+      certain = Boolean(row);
+    } else if (asked.byWorkspaceId && asked.byAgentKind) {
+      placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
+    } else {
+      const row = liveAgent(snapshot, by);
+      placed = row ? { row } : null;
+    }
+    if (placed && "ambiguous" in placed) return { available: false, reason: "ambiguous" };
+    if (!placed) return { available: false, reason: named ? "asker_gone" : "no_session" };
+    const agent = placed.row.agent;
+    if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
+    if (!certain) return { available: false, reason: "unconfirmed" };
+    if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
     return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
   };
   orca.panels.handle("adapter.answer-target", async (input2) => {
@@ -22872,6 +22920,7 @@ function registerOrcaRequests(orca) {
     return reply;
   });
   const AGENT_SCAN_TTL_MS = 5e3;
+  const OPEN_AGENT_SCAN_MS = 1e3;
   const AGENT_SCAN_LIMIT = 64;
   const AGENT_SCAN_CONCURRENCY = 6;
   const AGENT_CALL_TIMEOUT_MS = 2e3;
@@ -22946,8 +22995,8 @@ function registerOrcaRequests(orca) {
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
     return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
   };
-  const currentScan = async () => {
-    if (scan && Date.now() - scan.at < AGENT_SCAN_TTL_MS) return scan;
+  const currentScan = async (maxAgeMs = AGENT_SCAN_TTL_MS) => {
+    if (scan && Date.now() - scan.at < maxAgeMs) return scan;
     if (!scanInFlight) {
       scanInFlight = runScan().then((result) => {
         scan = result;
@@ -24360,13 +24409,23 @@ var messages = {
   answerConflict: (id, choice) => `${id} already has ${choice} recorded. Recording another answer would contradict it.`,
   answerReplace: (choice) => `Record ${choice} instead`,
   answerCopyInstead: "Copy it instead.",
+  // #54: a native chat can't be typed into by a plugin, so its answer is saved
+  // here and copied into the chat by the user.
+  answerChatNoSend: "Orca's plugin API can't send text to a chat yet, so copy the answer and send it in the chat.",
+  answerCopy: "Copy answer",
   answerNoTarget: {
     unknown: "This workspace isn't available on this computer.",
     not_open: "This question isn't open in this run.",
     no_session: "Progress doesn't know which agent asked, so there's no terminal to type it into.",
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
-    not_panel: "The agent recorded this answer itself, so the panel doesn't type it again."
+    not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
+    // #54 F1: an inference from the row, not a promise in Orca's types, so the
+    // line says what Orca lists rather than asserting a fact it cannot prove.
+    chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
+    no_host_route: "This Orca has no way for a plugin to type into a terminal.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
+    unconfirmed: "Can't confirm this is the agent that asked."
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
@@ -24806,13 +24865,20 @@ var messages2 = {
   answerConflict: (id, choice) => `${id} \u5DF2\u7ECF\u8BB0\u5F55\u4E86 ${choice}\u3002\u518D\u8BB0\u5F55\u4E00\u4E2A\u56DE\u7B54\u4F1A\u4E0E\u5B83\u51B2\u7A81\u3002`,
   answerReplace: (choice) => `\u6539\u4E3A\u8BB0\u5F55 ${choice}`,
   answerCopyInstead: "\u8BF7\u6539\u7528\u590D\u5236\u3002",
+  // #54: English until #91 deletes this catalog, like every key added after #83.
+  answerChatNoSend: "Orca's plugin API can't send text to a chat yet, so copy the answer and send it in the chat.",
+  answerCopy: "Copy answer",
   answerNoTarget: {
     unknown: "\u8FD9\u53F0\u7535\u8111\u4E0A\u6CA1\u6709\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u3002",
     not_open: "\u8FD9\u4E2A\u95EE\u9898\u5728\u8FD9\u6B21\u8FD0\u884C\u4E2D\u5DF2\u7ECF\u4E0D\u518D\u5F00\u653E\u3002",
     no_session: "Progress \u4E0D\u77E5\u9053\u662F\u54EA\u4E2A\u667A\u80FD\u4F53\u5728\u63D0\u95EE\uFF0C\u6240\u4EE5\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u7EC8\u7AEF\u3002",
     asker_gone: "\u63D0\u95EE\u7684\u667A\u80FD\u4F53\u6CA1\u6709\u5728\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD0\u884C\u3002",
     not_answered: "\u8FD8\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u56DE\u7B54\u3002",
-    not_panel: "\u8FD9\u4E2A\u56DE\u7B54\u662F\u667A\u80FD\u4F53\u81EA\u5DF1\u8BB0\u5F55\u7684\uFF0C\u9762\u677F\u4E0D\u4F1A\u518D\u8F93\u5165\u4E00\u6B21\u3002"
+    not_panel: "\u8FD9\u4E2A\u56DE\u7B54\u662F\u667A\u80FD\u4F53\u81EA\u5DF1\u8BB0\u5F55\u7684\uFF0C\u9762\u677F\u4E0D\u4F1A\u518D\u8F93\u5165\u4E00\u6B21\u3002",
+    chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
+    no_host_route: "This Orca has no way for a plugin to type into a terminal.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
+    unconfirmed: "Can't confirm this is the agent that asked."
   },
   chooseAnswer: (id, letter) => `\u4E3A ${id} \u9009\u62E9 ${letter}`,
   agent: "\u667A\u80FD\u4F53",

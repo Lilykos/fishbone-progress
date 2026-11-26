@@ -8,23 +8,29 @@
 import { realpathSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
-import { oneLine } from "../shared/format.ts";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
 import type { Question } from "../shared/dashboard.ts";
+import type { ProgressEvent } from "../shared/events.ts";
 import { planReview, reviewRequest, type ReviewReply } from "../shared/rpc.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
-import { agentSnapshot, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
+import { agentSnapshot, answerReply, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
 
 type Disposable = { dispose(): void };
 
 // The slice of Orca's worker API (`orca` in `activate(orca)`) the adapter calls.
 export interface OrcaServerApi {
   panels: { handle(name: string, handler: (input: unknown, context: unknown) => unknown): Disposable };
-  host: { call(method: string, params?: unknown): Promise<unknown> };
+  host: {
+    call(method: string, params?: unknown): Promise<unknown>;
+    // Orca's own feature detection (host API 1.2): whether this Orca offers a
+    // method on this surface. Missing on an older Orca, where a call is the only
+    // way to find out.
+    has?(method: string): boolean;
+  };
   settings: { get(key: string): Promise<unknown>; onDidChange(listener: (change: { key: string }) => void): Disposable };
   log(message: string): void;
 }
@@ -143,11 +149,11 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
 // bytes of the complete JSON, with headroom for the transport's envelope.
 const MAX_PAGE_BYTES = 900 * 1024;
 
-// An answer's reply, as upstream's Copy button writes it (replyWithChoice), on
-// one line with nothing a terminal would take as a key (see `oneLine`).
-function answerReply(question: { id: string; title: string }, choice: string): string {
-  return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
-}
+// Whether this Orca offers a host method (#54). `has` arrived with host API 1.2,
+// so an Orca older than that has no `has`: the route is then treated as present
+// and the call itself tells the worker what happened, which is the fallback #47
+// already had. Nothing here is called without either the answer or a reason.
+const hostOffers = (orca: OrcaServerApi, method: string): boolean => (typeof orca.host.has === "function" ? orca.host.has(method) : true);
 
 // What panels need from the worker for upstream's useWorkspace and useAgent:
 // Orca lets only workers list workspaces and past agent sessions.
@@ -173,20 +179,51 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     await orca.host.call("workspace.open", { workspaceId });
     return { opened: true };
   });
-  // Paseo opens the agent's chat; Orca shows the agent's terminal.
+  // Paseo opens the agent's chat. Orca's plugin host API can focus a terminal
+  // pane but has no method that focuses a native chat (#54), so a terminal
+  // agent's pane is focused and, for a chat, the workspace Orca found it in is
+  // shown: that is where its tab lives. The session is found by its Orca session
+  // id in the shared scan (#89, #96), never by title or agent kind, and nothing
+  // moves unless a person pressed.
   orca.panels.handle("adapter.open-agent", async (input) => {
     const { agentId } = (input ?? {}) as { agentId?: string };
-    const live = (await orca.host.call("agents.list", {}).catch(() => null)) as { agents?: { terminalId: string | null; sessionId?: string | null }[] } | null;
-    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
-    if (!agentId || !terminalId) return { opened: false };
-    await orca.host.call("terminal.focus", { terminalId });
+    if (!agentId) return { opened: false };
+    // #54 F4: a press must not act on a row the panel's polls read minutes ago,
+    // and must not pay for a scan they read a moment ago: a click reuses a scan
+    // only while it is younger than OPEN_AGENT_SCAN_MS.
+    const found = liveAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
+    if (!found) return { opened: false };
+    if (found.agent.terminalId) {
+      if (!hostOffers(orca, "terminal.focus")) return { opened: false };
+      await orca.host.call("terminal.focus", { terminalId: found.agent.terminalId });
+      return { opened: true };
+    }
+    // A chat has no terminal, so its workspace is the nearest supported route.
+    if (!hostOffers(orca, "workspace.open")) return { opened: false };
+    await orca.host.call("workspace.open", { workspaceId: found.place.id });
     return { opened: true };
   });
   // Orca's improvement on Copy: the panel records the user's answer and types
-  // it into the terminal of the agent that asked (#47). The log records who
-  // asked (each event's `by`, the agent's Orca session). When no such terminal
-  // is live the panel is told why, and never sends the answer elsewhere.
-  type AnswerReason = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel";
+  // it into the terminal of the agent that asked (#47). The log records who asked
+  // — the event's `by` (Orca's session) and, since #54 fix 2, the workspace, kind
+  // and native id that Orca's plugin API can actually match. When no such
+  // terminal is live the panel is told why, and never sends elsewhere.
+  // "ambiguous" is #54 fix 2: the question records a workspace and kind, and
+  // several live agents of that kind are there, so which one asked can't be told
+  // (#96 N1). It is not "gone", and never a reason to pick one of them.
+  // "unconfirmed" is #54 fix 3: the agent was found only by that workspace and
+  // kind, which is good enough for a dot but not for typing keystrokes at it.
+  type AnswerReason =
+    | "unknown"
+    | "not_open"
+    | "no_session"
+    | "asker_gone"
+    | "not_answered"
+    | "not_panel"
+    | "chat_unsupported"
+    | "no_host_route"
+    | "ambiguous"
+    | "unconfirmed";
   type AnswerRecordResult =
     | { state: "recorded"; answer: { choice: string; source: "panel" } }
     | { state: "unchanged" }
@@ -213,7 +250,10 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   const answerQuestion = async (workspaceId: string, questionId: string) => {
     const place = await runStore(workspaceId);
     if (!place) return null;
-    const asked = (await readLatestRun(place.store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
+    // The ask event is the only place a question records who asked (#47, #54).
+    const asked = (await readLatestRun(place.store)).findLast(
+      (event): event is Extract<ProgressEvent, { type: "question.ask" }> => event.type === "question.ask" && event.id === questionId,
+    );
     const { dashboard } = await readProgress(place.store);
     // An answered question still needs its terminal, for a retried delivery.
     const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
@@ -225,13 +265,64 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (!found) return { available: false, reason: "unknown" };
     if (!found.question) return { available: false, reason: "not_open" };
     // Asked outside Orca, or by an agent whose session the log never learned.
-    if (!found.asked?.by) return { available: false, reason: "no_session" };
-    const live = (await orca.host.call("agents.list", { workspaceId }).catch(() => null)) as {
-      agents?: { terminalId: string | null; title: string | null; sessionId?: string | null }[];
-    } | null;
-    const agent = live?.agents?.find((each) => each.sessionId === found.asked!.by && each.terminalId);
-    if (!agent) return { available: false, reason: "asker_gone" };
-    return { available: true, terminalId: agent.terminalId!, title: agent.title, question: found.question, root: found.root, store: found.store };
+    const asked = found.asked;
+    if (!asked || !asked.by) return { available: false, reason: "no_session" };
+    const by = asked.by;
+    // #54 fix 2: `by` is Orca's session id, and `agents.list` reports each
+    // agent's own resumable session id instead (Claude's CLAUDE_CODE_SESSION_ID,
+    // Pi's session file), so a lookup by `by` alone never finds a real asker
+    // (#96). The question's own record of who asked is what identifies the agent,
+    // found across every workspace of the shared scan because an asker usually
+    // runs in its own worktree:
+    //   - a recorded native id is an exact identity: a miss means Orca has no
+    //     such agent, and the workspace and kind are never a substitute (#96 F1);
+    //   - otherwise the recorded workspace and kind, used only when exactly one
+    //     agent of that kind is listed there — several is "can't tell", never a
+    //     guess (#96 N1);
+    //   - a question from before this recorded neither, so only an exact Orca id
+    //     can find it, and a miss means it can't be placed, not that it's gone.
+    const snapshot = await currentScan();
+    const named = Boolean(asked.byNativeAgentId || (asked.byWorkspaceId && asked.byAgentKind));
+    let placed: Placed;
+    // #54 fix 3: typing into a terminal needs certainty about who it is, so only
+    // an exact native id may be sent to. The workspace + kind fallback is #96's
+    // accepted rule for showing an owner's dots; an answer is keystrokes, and the
+    // asker may have ended with another agent of its kind now the only one there.
+    let certain = false;
+    if (asked.byNativeAgentId) {
+      const row = liveAgent(snapshot, asked.byNativeAgentId);
+      placed = row ? { row } : null;
+      certain = Boolean(row);
+    } else if (asked.byWorkspaceId && asked.byAgentKind) {
+      placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
+    } else {
+      const row = liveAgent(snapshot, by);
+      placed = row ? { row } : null;
+    }
+    if (placed && "ambiguous" in placed) return { available: false, reason: "ambiguous" };
+    if (!placed) return { available: false, reason: named ? "asker_gone" : "no_session" };
+    const agent = placed.row.agent;
+    // No terminal on a live row, so there is nothing a plugin could type into
+    // (#54). Orca's plugin host API has no method that puts text in a chat, and
+    // no method that focuses one, at any minor ≤ 1.10 (`orca-host.d.ts`,
+    // `terminal.focus` and `terminal.sendText` are the only ones that name an
+    // agent, and both take a `terminalId`). The panel is told this plainly
+    // rather than told the agent is gone, and never sends anywhere else.
+    //
+    // The "null terminal means a native chat" reading is an inference, not a
+    // promise in the types: `agents.list` types `terminalId: string | null` and
+    // says nothing about what null means. It is the reading the running worker
+    // showed on Orca 1.4.277 (2026-11-27): every chat row `agents.list` returned
+    // had `terminalId: null` and `title: null`, while `orca agent list` marks the
+    // same sessions `kind: "chat"`. The terminal path is therefore taken only
+    // when a `terminalId` is actually present, so a row with no terminal is
+    // never typed into, whatever the reason for the missing terminal.
+    if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
+    // Found, but not certainly the same agent: the panel copies instead (#54 fix 3).
+    if (!certain) return { available: false, reason: "unconfirmed" };
+    // An Orca that says it has no such method is answered without a call (#54).
+    if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
+    return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
   };
   orca.panels.handle("adapter.answer-target", async (input) => {
     const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
@@ -450,6 +541,10 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     past: Map<string, string>;
   };
   const AGENT_SCAN_TTL_MS = 5_000;
+  // How old a shared scan a person's press may act on (#54 F4): a click is worth
+  // re-reading the agents for, but not worth a second scan the panel's own poll
+  // made a moment earlier.
+  const OPEN_AGENT_SCAN_MS = 1_000;
   // One call per workspace per scan, so a very large install is read up to this
   // many: the workspaces with an agent busy in them first, then Orca's order.
   // The rest are named in the log rather than answered "unknown" in silence.
@@ -562,8 +657,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
 
   // The scan to answer from: the last one while it is fresh, else the one in
   // flight, else a new one. Every request that arrives meanwhile shares it.
-  const currentScan = async (): Promise<AgentScan> => {
-    if (scan && Date.now() - scan.at < AGENT_SCAN_TTL_MS) return scan;
+  const currentScan = async (maxAgeMs = AGENT_SCAN_TTL_MS): Promise<AgentScan> => {
+    if (scan && Date.now() - scan.at < maxAgeMs) return scan;
     if (!scanInFlight) {
       scanInFlight = runScan()
         .then((result) => {

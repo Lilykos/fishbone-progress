@@ -146,6 +146,87 @@ test("with no agent to type it into, the panel says why and still records the an
   await view.unmount();
 });
 
+// #54: the agent that asked is a native chat, and no Orca plugin route puts text
+// in a chat. The panel says so plainly and still records the answer, instead of
+// offering a terminal button that could never work.
+const chatTarget = { available: false, reason: "chat_unsupported" };
+
+test("a question from a native chat is explained plainly, and the answer is still saved", async () => {
+  const requests = await panel((name) => {
+    if (name === "adapter.answer-target") return chatTarget;
+    if (name === "adapter.record-answer") return { state: "recorded", answer: { choice: "B", source: "panel" } };
+    return null;
+  });
+  const view = await mount(chosen(question, "B"));
+  assert.match(text(view.container), /native chat/);
+  assert.match(text(view.container), /copy the answer and send it in the chat/);
+  assert.equal(byText(view.container, /Type it into the terminal/), undefined, "a chat is offered no terminal route");
+  await act(async () => void byText(view.container, /Record answer/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(
+    requests.filter(([name]) => name !== "adapter.answer-target").map(([name]) => name),
+    ["adapter.record-answer"],
+    "a chat is never asked to deliver",
+  );
+  await view.unmount();
+});
+
+test("a recorded chat answer reads as saved and copies the reply for the chat", async () => {
+  const copied: string[] = [];
+  Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
+  await panel((name) => (name === "adapter.answer-target" ? chatTarget : null));
+  const saved = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /Saved here\./);
+  assert.match(text(view.container), /native chat/);
+  assert.doesNotMatch(text(view.container), /isn't in the agent's terminal yet/, "the terminal-delivery line is not used for a chat");
+  const copy = byText(view.container, /Copy answer/);
+  assert.ok(copy, "the reply is offered as copy instead of a terminal button");
+  await act(async () => void copy.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(copied, ["Q1 (Visibility): A"], "the copied line is the one the worker would have typed");
+  await view.unmount();
+});
+
+// #54 F3: the same copy the chat gets, for the other reason no send is possible:
+// an Orca whose plugin API has no terminal route at all.
+test("an Orca with no terminal route also offers the saved answer as copy", async () => {
+  const copied: string[] = [];
+  Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
+  await panel((name) => (name === "adapter.answer-target" ? { available: false, reason: "no_host_route" } : null));
+  const saved = { ...question, answer: { choice: "B", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /no way for a plugin to type into a terminal/);
+  assert.match(text(view.container), /Copy it instead\./);
+  assert.doesNotMatch(text(view.container), /native chat/, "the host's gap is not blamed on the agent's surface");
+  const copy = byText(view.container, /Copy answer/);
+  assert.ok(copy, "the saved answer can be copied here too");
+  await act(async () => void copy.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(copied, ["Q1 (Visibility): B"]);
+  await view.unmount();
+});
+
+// #54 fix 3: an asker found only by its workspace and kind can't be confirmed as
+// the agent that asked, so its answer is offered as copy, like the other reasons
+// nothing can be typed.
+test("an unconfirmed asker offers the saved answer as copy", async () => {
+  const copied: string[] = [];
+  Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
+  await panel((name) => (name === "adapter.answer-target" ? { available: false, reason: "unconfirmed" } : null));
+  const saved = { ...question, answer: { choice: "B", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /Can't confirm this is the agent that asked\./);
+  assert.match(text(view.container), /Copy it instead\./);
+  assert.doesNotMatch(text(view.container), /native chat/, "an unconfirmed agent is not blamed on the surface");
+  const copy = byText(view.container, /Copy answer/);
+  assert.ok(copy, "the saved answer can be copied instead of typed");
+  await act(async () => void copy.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(copied, ["Q1 (Visibility): B"]);
+  await view.unmount();
+});
+
 test("a second click while the first is in flight records nothing twice", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));

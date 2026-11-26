@@ -3,6 +3,7 @@
 // workspace and agent rows to the snapshots upstream's client reads.
 import type { output as ZodOutput, ZodType } from "zod";
 import type { SettingsDefinition } from "./plugin.ts";
+import { oneLine } from "../shared/format.ts";
 
 type Disposable = { dispose(): void };
 
@@ -252,6 +253,34 @@ export function agentActivityOf(snapshot: AgentSnapshot | null): AgentActivity {
   if (snapshot.requiresAttention && snapshot.attentionReason === "permission") return "permission";
   // Error and idle both mean the agent is not working on it right now.
   return snapshot.status === "running" ? "working" : "idle";
+}
+
+// Why an answer can't be typed into the terminal of the agent that asked (#47),
+// as both the worker and the panel name it. #54 added the last two: Orca's
+// plugin host API has no method that puts text in a native chat, and an Orca
+// older than the route it needs can't be asked at all.
+export type AnswerUnavailable =
+  | "unknown"
+  | "not_open"
+  | "no_session"
+  | "asker_gone"
+  | "not_answered"
+  | "not_panel"
+  | "chat_unsupported"
+  | "no_host_route"
+  // #54 fix 2: the question records a workspace and kind, and several live
+  // agents of that kind are there, so which one asked can't be told (#96 N1).
+  | "ambiguous"
+  // #54 fix 3: the agent was found only by that workspace and kind, which is not
+  // proof it is the one that asked, so nothing is typed into it.
+  | "unconfirmed";
+
+// An answer as one line for an agent: `Q1 (Visibility): A`, with control
+// characters dropped so nothing in it is a key press. The worker types this into
+// a terminal (#47); the panel copies the very same line for a native chat, which
+// no supported route can type into (#54). One definition, so they never differ.
+export function answerReply(question: { id: string; title: string }, choice: string): string {
+  return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
 }
 
 // Whether any agent recorded on the run's working tickets is running now. This

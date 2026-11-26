@@ -141,6 +141,10 @@ export const messages: ProgressMessages = {
   answerConflict: (id, choice) => `${id} already has ${choice} recorded. Recording another answer would contradict it.`,
   answerReplace: (choice) => `Record ${choice} instead`,
   answerCopyInstead: "Copy it instead.",
+  // #54: a native chat can't be typed into by a plugin, so its answer is saved
+  // here and copied into the chat by the user.
+  answerChatNoSend: "Orca's plugin API can't send text to a chat yet, so copy the answer and send it in the chat.",
+  answerCopy: "Copy answer",
   answerNoTarget: {
     unknown: "This workspace isn't available on this computer.",
     not_open: "This question isn't open in this run.",
@@ -148,6 +152,12 @@ export const messages: ProgressMessages = {
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
     not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
+    // #54 F1: an inference from the row, not a promise in Orca's types, so the
+    // line says what Orca lists rather than asserting a fact it cannot prove.
+    chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
+    no_host_route: "This Orca has no way for a plugin to type into a terminal.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
+    unconfirmed: "Can't confirm this is the agent that asked.",
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
