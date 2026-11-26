@@ -308,6 +308,8 @@ export const messages: ProgressMessages = {
   readFailedCount: (count: number) => `${count} 个读取失败`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "需要你处理",
+  // #55: the scope the stacked section covers.
+  needsYouScope: "Every local workspace on this computer",
   needsYouChecking: "正在检查本机的工作区…",
   needsYouUnavailable: "无法检查其他工作区中需要你处理的事项。",
   needsYouReadError: "无法读取此工作区的进度。",
@@ -318,7 +320,6 @@ export const messages: ProgressMessages = {
   workContinuing: "工作继续中",
   workStopped: "工作已停止",
   waitingCount: (count: number) => `${count} 个待回答`,
-  questionsWaiting: (count: number) => `${count} 个问题等待你的回答`,
   headlineDone: (done: number, total: number, label: string) => `${label} 已完成 ${done}/${total}`,
   copiedChoice: (id: string, letter: string) => `已复制“${id} ${letter}”。请粘贴给智能体。`,
   copiedQuestion: (id: string) => `已复制 ${id}，可用于回复`,

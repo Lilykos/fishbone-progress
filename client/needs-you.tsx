@@ -139,6 +139,9 @@ export function NeedsYouView({
       <SectionTitle colors={colors} icon="MessageCircleQuestion" title={m.needsYouHeading}>
         {others.length ? <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16 }}>{others.reduce((total, workspace) => total + workspace.items.length, 0)}</Text> : null}
       </SectionTitle>
+      {/* #55: what this section covers, said once. It is stacked above the run,
+          not a tab, so a decision elsewhere is never hidden (#49). */}
+      <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 4 }}>{m.needsYouScope}</Text>
       {failed ? (
         <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }}>
           {m.needsYouUnavailable}

@@ -83,7 +83,8 @@ export function clientHeadline(locale: ProgressLocale, dashboard: Dashboard): He
   const counted = dashboard.tickets.filter((ticket) => ticket.status !== "skipped");
   const done = counted.filter((ticket) => ticket.status === "done").length;
   const parts: HeadlinePart[] = [{ text: m.headlineDone(done, counted.length, dashboard.run?.itemLabel ?? "Ticket"), tone: "normal" }];
-  if (dashboard.questions.open.length) parts.push({ text: m.questionsWaiting(dashboard.questions.open.length), tone: "normal" });
+  // #55: the open-question count is the questions section's badge, not a second
+  // number in the run head. Stuck items have no section count, so they stay.
   if (dashboard.stuck.length) parts.push({ text: m.stuckCount(dashboard.stuck.length), tone: "danger" });
   return parts;
 }

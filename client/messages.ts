@@ -277,6 +277,8 @@ export interface ProgressMessages {
   readFailedCount: (count: number) => string;
   // #49: the Needs you view across local workspaces.
   needsYouHeading: string;
+  // #55: the scope the stacked section covers.
+  needsYouScope: string;
   needsYouChecking: string;
   needsYouUnavailable: string;
   needsYouReadError: string;
@@ -287,7 +289,6 @@ export interface ProgressMessages {
   workContinuing: string;
   workStopped: string;
   waitingCount: (count: number) => string;
-  questionsWaiting: (count: number) => string;
   headlineDone: (done: number, total: number, label: string) => string;
   copiedChoice: (id: string, letter: string) => string;
   copiedQuestion: (id: string) => string;

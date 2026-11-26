@@ -312,6 +312,8 @@ export const messages: ProgressMessages = {
   readFailedCount: (count: number) => `${count} read failed`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "Needs you",
+  // #55: what the stacked section covers, stated once instead of behind a tab.
+  needsYouScope: "Every local workspace on this computer",
   needsYouChecking: "Checking every local workspace…",
   needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
   needsYouReadError: "Couldn't read this workspace's progress.",
@@ -322,7 +324,6 @@ export const messages: ProgressMessages = {
   workContinuing: "work continuing",
   workStopped: "work stopped",
   waitingCount: (count: number) => `${count} waiting`,
-  questionsWaiting: (count: number) => `${count} ${count === 1 ? "question" : "questions"} waiting for you`,
   headlineDone: (done: number, total: number, label: string) => `${done} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} done`,
   copiedChoice: (id: string, letter: string) => `Copied "${id} ${letter}". Paste it to your agent.`,
   copiedQuestion: (id: string) => `Copied ${id} for your reply`,

@@ -90,8 +90,11 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   assert.match(shown, /Port Paseo Progress to Orca/);
   assert.match(shown, /Checking the panel in Orca/, "the now line");
   assert.match(shown, /Ticket 02/);
-  assert.match(shown, /1 of 2 tickets done, 1 question waiting for you/, "the headline");
+  assert.match(shown, /1 of 2 tickets done/, "the headline");
+  assert.doesNotMatch(shown, /tickets done, 1 question waiting for you/, "the open-question count is not repeated in the run head (#55)");
+  assert.match(shown, /e2e · main · Started /, "the focused workspace and the run's start are stated under the title (#55)");
   assert.match(shown, /Q1Should the repo be public\?Waiting for you/, "the open question");
+  assert.match(shown, /Questions1 waiting/, "the open-question count stays on the questions section (#55)");
   assert.match(shown, /1 question/, "the attention pill in the strip");
 
   // Save to repo: the folder picker lists the repo's folders, and Use <folder>

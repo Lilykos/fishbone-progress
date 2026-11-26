@@ -37,12 +37,13 @@ function text(node: unknown): string {
 
 function AnimatedValue() {}
 
-function renderQuestion(question: Record<string, unknown>, platform = "web") {
+function renderQuestion(question: Record<string, unknown>, platform = "web", narrow = false) {
   let messages: unknown;
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useContext: () => ({ locale: "en", messages }),
+      // The language context starts null; the narrow context starts false (#55).
+      useContext: (context: any) => (context?._currentValue === null ? { locale: "en", messages } : narrow),
       useState: (initial: unknown) => [initial, () => {}],
       useRef: (initial: unknown) => ({ current: initial }),
       useEffect() {},
@@ -109,4 +110,19 @@ test("an HTML file on a question links to its full path, so pressing it opens Pa
       .filter(Boolean);
     assert.deepEqual(targets, ["/repo/report/index.html"], platform);
   }
+});
+
+// #55: at a narrow width the option label column must keep its room. The Copy
+// fallback stays a real press, but it loses its words there: the icon and the
+// accessible name are enough, and the one primary action stays below the
+// options. At a wide width the words are back.
+test("an option's Copy fallback drops its words at narrow widths and keeps them otherwise", () => {
+  const copy = (tree: unknown) => collect(tree, "Pressable").filter((element) => element.props?.accessibilityLabel === "Copy Q1 A for your agent");
+  const wide = copy(renderQuestion(question));
+  assert.equal(wide.length, 1, "the wide option keeps one Copy press");
+  assert.match(text(wide[0]), /Copy Q1 A/, "the wide Copy press names the choice in words");
+  const narrow = copy(renderQuestion(question, "web", true));
+  assert.equal(narrow.length, 1, "the narrow option keeps the Copy press");
+  assert.equal(narrow[0].props.accessibilityLabel, "Copy Q1 A for your agent", "and it keeps its name for a screen reader");
+  assert.equal(text(narrow[0]).trim(), "", "but it draws no words, so the label column keeps its width");
 });

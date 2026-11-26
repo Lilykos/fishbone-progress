@@ -22617,6 +22617,8 @@ function workspaceSnapshot(row) {
     projectKind: row.kind === "worktree" ? "git" : "directory",
     kind: row.kind === "worktree" ? "worktree" : "directory",
     name: row.name,
+    // #55: the panel names the focused workspace's branch in its run header.
+    branch: row.branch,
     title: null,
     status: state === "working" ? "running" : state === "permission" ? "needs_input" : "done"
   };
@@ -24578,6 +24580,8 @@ var messages = {
   readFailedCount: (count) => `${count} read failed`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "Needs you",
+  // #55: what the stacked section covers, stated once instead of behind a tab.
+  needsYouScope: "Every local workspace on this computer",
   needsYouChecking: "Checking every local workspace\u2026",
   needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
   needsYouReadError: "Couldn't read this workspace's progress.",
@@ -24588,7 +24592,6 @@ var messages = {
   workContinuing: "work continuing",
   workStopped: "work stopped",
   waitingCount: (count) => `${count} waiting`,
-  questionsWaiting: (count) => `${count} ${count === 1 ? "question" : "questions"} waiting for you`,
   headlineDone: (done, total, label) => `${done} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} done`,
   copiedChoice: (id, letter) => `Copied "${id} ${letter}". Paste it to your agent.`,
   copiedQuestion: (id) => `Copied ${id} for your reply`,
@@ -25032,6 +25035,8 @@ var messages2 = {
   readFailedCount: (count) => `${count} \u4E2A\u8BFB\u53D6\u5931\u8D25`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "\u9700\u8981\u4F60\u5904\u7406",
+  // #55: the scope the stacked section covers.
+  needsYouScope: "Every local workspace on this computer",
   needsYouChecking: "\u6B63\u5728\u68C0\u67E5\u672C\u673A\u7684\u5DE5\u4F5C\u533A\u2026",
   needsYouUnavailable: "\u65E0\u6CD5\u68C0\u67E5\u5176\u4ED6\u5DE5\u4F5C\u533A\u4E2D\u9700\u8981\u4F60\u5904\u7406\u7684\u4E8B\u9879\u3002",
   needsYouReadError: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u5DE5\u4F5C\u533A\u7684\u8FDB\u5EA6\u3002",
@@ -25042,7 +25047,6 @@ var messages2 = {
   workContinuing: "\u5DE5\u4F5C\u7EE7\u7EED\u4E2D",
   workStopped: "\u5DE5\u4F5C\u5DF2\u505C\u6B62",
   waitingCount: (count) => `${count} \u4E2A\u5F85\u56DE\u7B54`,
-  questionsWaiting: (count) => `${count} \u4E2A\u95EE\u9898\u7B49\u5F85\u4F60\u7684\u56DE\u7B54`,
   headlineDone: (done, total, label) => `${label} \u5DF2\u5B8C\u6210 ${done}/${total}`,
   copiedChoice: (id, letter) => `\u5DF2\u590D\u5236\u201C${id} ${letter}\u201D\u3002\u8BF7\u7C98\u8D34\u7ED9\u667A\u80FD\u4F53\u3002`,
   copiedQuestion: (id) => `\u5DF2\u590D\u5236 ${id}\uFF0C\u53EF\u7528\u4E8E\u56DE\u590D`,
