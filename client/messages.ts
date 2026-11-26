@@ -211,6 +211,8 @@ export interface ProgressMessages {
   skillMissing: (paths: string, skipped: string) => string;
   skillOutdated: (paths: string, skipped: string) => string;
   // Orca (#1): the skill through skillshare.
+  // Orca: the desktop notification for a new question.
+  questionForYouIn: (workspace: string) => string;
   skillshareMissing: (source: string) => string;
   skillshareOutdated: (source: string) => string;
   skillshareForeign: (source: string) => string;
