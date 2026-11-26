@@ -20543,10 +20543,11 @@ async function installLauncher(path, platform = process.platform) {
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { readFile as readFile3, readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename as basename3, join as join6, normalize, resolve as resolve2 } from "node:path";
 var SAVE_RUNS_KEY = "orca-progress.saveRuns";
+var SAVE_STATUS_NAME = "history-save.json";
 async function git(root, args) {
   try {
     const { stdout } = await runProgram("git", ["-C", resolve2(root), ...args]);
@@ -20613,15 +20614,38 @@ async function saveRunCopy(root, text2) {
   if (!folder) return;
   const [start] = latestRun(parseProgress(text2).events);
   if (start?.event.type !== "run.start") return;
+  const at = (/* @__PURE__ */ new Date()).toISOString();
   const lines = text2.split("\n").slice(start.line - 1).filter((line) => line.trim());
-  const directory = await makeFoldersIn(await realpath(root), folder);
-  if (!directory) return;
-  await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
+  let directory = null;
+  try {
+    directory = await makeFoldersIn(await realpath(root), folder);
+  } catch (error62) {
+    return recordSave(root, { folder, ok: false, at, problem: saveProblem(error62) });
+  }
+  if (!directory) return recordSave(root, { folder, ok: false, at, problem: "folderUnusable" });
+  try {
+    await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
 `, { atomic: true });
+  } catch {
+    return recordSave(root, { folder, ok: false, at, problem: "writeFailed" });
+  }
+  await recordSave(root, { folder, ok: true, at });
+}
+function saveProblem(error62) {
+  const code = error62?.code;
+  return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
+}
+async function recordSave(root, status) {
+  const { directory } = findStore(root);
+  try {
+    await makeFolder(directory);
+    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true });
+  } catch {
+  }
 }
 
 // server/question-mode.ts
-import { readFile as readFile3 } from "node:fs/promises";
+import { readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { join as join7 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
@@ -20631,7 +20655,7 @@ function questionModePath(home = homedir2()) {
 }
 async function readQuestionMode(home = homedir2()) {
   try {
-    return mirrorSchema.parse(JSON.parse(await readFile3(questionModePath(home), "utf8"))).questionMode;
+    return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }

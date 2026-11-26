@@ -1,7 +1,7 @@
 import { type PluginWorkspacePanelProps, useRpc, useWorkspace } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { DeliverablesList } from "./deliverables";
-import { LauncherBanner, SkillBanner, useToolsState } from "./launcher";
+import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
@@ -13,8 +13,6 @@ import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Platform, ScrollView, Text, View } from "react-native";
 import {
-  finishedToFold,
-  isFinished,
   shortTitle,
   livenessOf,
   statusLineState,
@@ -32,6 +30,8 @@ import { clientHeadline, formatClientMinutes, formatClientWorkDone } from "./i18
 import { markPanelOpened } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
+import { filterCounts, ticketRows, useTicketView, type TicketViewState } from "./ticket-filter";
+import { FilterEmpty, TicketFilters } from "./ticket-filters";
 import { PressableRow } from "./row";
 import { TabStrip } from "./tabs";
 import { ShowMoreRow, usePaged } from "./show-more";
@@ -77,11 +77,11 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
           </Text>
         ) : null}
         <WhatsNewBanner colors={colors} host={host} />
-        <LauncherBanner colors={colors} host={host} />
-        <SkillBanner colors={colors} host={host} />
+        {/* #57: one checklist for the command, the skill source and its sync. */}
+        <SetupChecklist colors={colors} hostId={host.id} />
         {/* Fades in like the dashboard's sections instead of popping in after the spinner. */}
         <Presence show={Boolean(result && !result.configured)}>
-          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} file={result.file} openSettings={openSettings} /> : null}
+          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} openSettings={openSettings} /> : null}
         </Presence>
         {/* Keyed by run: a new run starts with fresh tabs, pages and dialogs. */}
         {result?.configured ? (
@@ -98,7 +98,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
             navigation={navigation}
           />
         ) : null}
-        {result?.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} /> : null}
+        {result?.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} /> : null}
       </ScrollView>
     </NarrowProvider>
   );
@@ -138,9 +138,22 @@ function SettingsButton({ colors, onPress }: { colors: Colors; onPress(): void }
   );
 }
 
-function EmptyState({ colors, hostId, file, openSettings }: { colors: Colors; hostId: string; file: string; openSettings(): void }) {
+// #57: the empty state leads with the prompt to hand an agent. Raw commands
+// and the progress file's path stay behind one expandable details press.
+function EmptyState({ colors, hostId, workspaceId, file, openSettings }: { colors: Colors; hostId: string; workspaceId: string; file: string; openSettings(): void }) {
   const { messages: m } = useProgressLanguage();
   const tools = useToolsState(hostId);
+  const workspace = useWorkspace(workspaceId, (snapshot) => snapshot.name);
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const copyStarter = async () => {
+    try {
+      await copyText(m.starterPrompt(workspace));
+      toast.show(m.starterCopied, { variant: "success" });
+    } catch {
+      toast.error(m.starterCopyFailed);
+    }
+  };
   return (
     <View style={{ padding: 12, paddingTop: 20, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -151,36 +164,50 @@ function EmptyState({ colors, hostId, file, openSettings }: { colors: Colors; ho
         <View style={{ flex: 1 }} />
         <SettingsButton colors={colors} onPress={openSettings} />
       </View>
-      {tools === "on" ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{m.emptyIntroTools}</Text>
-      ) : (
-        <>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-            {m.emptyIntro[0]}
-            <Text style={{ color: colors.foreground }}>orca-progress</Text>
-            {m.emptyIntro[1]}
-          </Text>
+      {/* The lead: one press puts the prompt where an agent will read it. */}
+      <PressScale
+        accessibilityRole="button"
+        onPress={() => void copyStarter()}
+        outerStyle={{ alignSelf: "flex-start" }}
+        style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: colors.accent, opacity: pressed ? 0.7 : hovered ? 0.85 : 1 })}
+      >
+        <Icon name="Copy" size={14} color={colors.accentForeground} />
+        <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.starterCopy}</Text>
+      </PressScale>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{tools === "on" ? m.emptyIntroTools : m.emptyIntroLead}</Text>
+      <PressScale
+        accessibilityRole="button"
+        aria-expanded={open}
+        onPress={() => setOpen((shown) => !shown)}
+        outerStyle={{ alignSelf: "flex-start" }}
+        style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? colors.border : hovered ? colors.surface1 : "transparent" })}
+      >
+        <Icon name={open ? "ChevronUp" : "ChevronDown"} size={13} color={colors.foregroundMuted} />
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.setupDetails}</Text>
+      </PressScale>
+      {open ? (
+        <View style={{ gap: 10 }}>
           <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
               {`orca-progress start "Build the export feature"\norca-progress ticket add "Ticket 01: Export button" --estimate 60`}
             </Text>
           </View>
-        </>
-      )}
-      {/* The other way to start, next to the command it replaces. */}
-      {tools === "off" ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-          <Text style={{ color: colors.foreground, fontWeight: "600" }}>{m.toolsNote[0]}</Text> {m.toolsNote[1]}
-        </Text>
+          {/* The other way to start, next to the command it replaces. */}
+          {tools === "off" ? (
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+              <Text style={{ color: colors.foreground, fontWeight: "600" }}>{m.toolsNote[0]}</Text> {m.toolsNote[1]}
+            </Text>
+          ) : null}
+          {/* So people know nothing lands in the repo. */}
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+            {m.savedOutside[0]}
+            <Text selectable style={{ color: colors.foreground }}>
+              {file}
+            </Text>
+            {m.savedOutside[1]}
+          </Text>
+        </View>
       ) : null}
-      {/* So people know nothing lands in the repo. */}
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-        {m.savedOutside[0]}
-        <Text selectable style={{ color: colors.foreground }}>
-          {file}
-        </Text>
-        {m.savedOutside[1]}
-      </Text>
     </View>
   );
 }
@@ -238,7 +265,10 @@ function DashboardView({
   // Two columns when opened as a wide tab; one in the narrow Explorer pane.
   const [wide, setWide] = useState(false);
   const attachmentContext = { workspaceId, workspaceDirectory, navigation };
-  const [openTicket, setOpenTicket] = useState<string | null>(null);
+  // The search, the filter and the open ticket, kept per workspace so a poll
+  // or a return to this workspace shows them again; a new run starts over, since
+  // its tickets are a different set and reuse the same ids.
+  const view = useTicketView(workspaceId, dashboard.run?.startedAt ?? null);
   return (
     <StaggerRoot>
       <Presence show order={0}>
@@ -365,13 +395,13 @@ function DashboardView({
                   {m.noItems(dashboard.run?.itemLabel ?? "Ticket")}
                 </Text>
               ) : (
-                <TicketList colors={colors} dashboard={dashboard} liveness={liveness} now={now} workspaceId={workspaceId} onOpen={setOpenTicket} />
+                <TicketList colors={colors} dashboard={dashboard} liveness={liveness} now={now} workspaceId={workspaceId} view={view} />
               )}
               <TicketDialogs
                 colors={colors}
                 dashboard={dashboard}
-                openId={openTicket}
-                setOpenId={setOpenTicket}
+                openId={view.open}
+                setOpenId={view.setOpen}
                 now={now}
                 liveness={liveness}
                 compact={compact}
@@ -622,28 +652,31 @@ function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem
 const finishedShown = new Map<string, boolean>();
 
 // Finished tickets fold into one row at the top, so the work still ahead is
-// near the top without scrolling (see finishedToFold).
-function TicketList({
+// near the top without scrolling (see finishedToFold). The search and the status
+// filters narrow the list first, and the fold describes what they leave.
+export function TicketList({
   colors,
   dashboard,
   liveness,
   now,
   workspaceId,
-  onOpen,
+  view,
 }: {
   colors: Colors;
   dashboard: Dashboard;
   liveness: Liveness;
   now: number;
   workspaceId: string;
-  onOpen(id: string): void;
+  view: TicketViewState;
 }) {
+  const { messages: m } = useProgressLanguage();
+  const label = dashboard.run?.itemLabel ?? "Ticket";
   const [shown, setShown] = useState(() => finishedShown.get(workspaceId) ?? false);
   const toggle = () => {
     finishedShown.set(workspaceId, !shown);
     setShown(!shown);
   };
-  const finished = finishedToFold(dashboard.tickets);
+  const { shown: matched, folded, rest } = ticketRows(dashboard.tickets, view.query, view.filter);
   const row = (ticket: Ticket) => (
     <TicketRow
       key={ticket.id}
@@ -651,16 +684,22 @@ function TicketList({
       ticket={ticket}
       liveness={liveness}
       now={now}
-      onOpen={() => onOpen(ticket.id)}
+      onOpen={() => view.setOpen(ticket.id)}
       deliverables={dashboard.deliverables.filter((deliverable) => deliverable.ticketId === ticket.id).length}
     />
   );
-  if (!finished.length) return <>{dashboard.tickets.map(row)}</>;
   return (
     <>
-      <FinishedRow colors={colors} tickets={finished} shown={shown} onPress={toggle} />
-      {shown ? finished.map(row) : null}
-      {dashboard.tickets.filter((ticket) => !isFinished(ticket)).map(row)}
+      <TicketFilters colors={colors} label={label} counts={filterCounts(dashboard.tickets, view.query)} view={view} />
+      {matched.length === 0 ? (
+        <FilterEmpty colors={colors} label={label} query={view.query} filter={view.filter} onClear={view.clear} />
+      ) : (
+        <>
+          {folded.length ? <FinishedRow colors={colors} tickets={folded} shown={shown} onPress={toggle} /> : null}
+          {shown ? folded.map(row) : null}
+          {rest.map(row)}
+        </>
+      )}
     </>
   );
 }

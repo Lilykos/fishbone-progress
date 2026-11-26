@@ -16,7 +16,8 @@ export interface ProgressMessages {
   unknownError: string;
   openSettings: string;
   noProgress: string;
-  emptyIntro: Around;
+  // Orca (#57): one line under the starter prompt before an agent's first run.
+  emptyIntroLead: string;
   // Paseo 0.14 can hand agents the Progress tools. The note offers it while the host's setting is off.
   toolsOn: string;
   emptyIntroTools: string;
@@ -244,6 +245,29 @@ export interface ProgressMessages {
   skillshareMissing: (source: string) => string;
   skillshareOutdated: (source: string) => string;
   skillshareForeign: (source: string) => string;
+  // Orca (#57): one setup checklist for the command, the skill source and its sync.
+  setup: string;
+  setupHealthy: string;
+  setupUnreachable: string;
+  setupUnreadable: (error: string) => string;
+  commandRow: string;
+  skillRow: string;
+  syncRow: string;
+  skillshareUnsynced: (source: string, targets: string) => string;
+  syncSkill: string;
+  skillSynced: string;
+  // The empty state's starter prompt and the raw commands/paths behind it.
+  starterCopy: string;
+  starterCopied: string;
+  starterCopyFailed: string;
+  starterPrompt: (workspace: string | null) => string;
+  setupDetails: string;
+  // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
+  notifications: string;
+  notifyQuestions: string;
+  notifyQuestionsHint: string;
+  switchOn: string;
+  switchOff: string;
   resetTo: (label: string) => string;
   ago: (duration: string) => string;
   workDone: (done: string, total: string) => string;
@@ -253,4 +277,19 @@ export interface ProgressMessages {
   minutes: (minutes: number) => string;
   hours: (hours: number) => string;
   hoursMinutes: (hours: number, minutes: number) => string;
+  // The ticket list's search and status filters.
+  searchItems: (label: string) => string;
+  allItems: string;
+  clear: string;
+  clearFilters: string;
+  noFilteredItems: (query: string, filter: string, label: string) => string;
+  filterItems: (label: string) => string;
+  // Orca (#58): what the last save into the repo's chosen folder actually did.
+  historySaveOk: (when: string) => string;
+  historySaveFailed: (folder: string) => string;
+  historySaveFailedFolder: (folder: string) => string;
+  historySaveFailedWrite: (folder: string) => string;
+  historyNotSavedYet: string;
+  retry: string;
+  suggestedFolder: (folder: string) => string;
 }

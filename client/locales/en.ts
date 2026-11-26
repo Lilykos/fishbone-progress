@@ -32,9 +32,9 @@ export const messages: ProgressMessages = {
   unknownError: "something went wrong",
   openSettings: "Open Progress settings",
   noProgress: "No progress recorded yet",
-  emptyIntro: ["An agent working in this worktree records progress with the ", " command. It shows up here as soon as the first run starts."],
   emptyIntroTools:
     "An agent working in this worktree records progress with the Progress tools Paseo gives it. It shows up here as soon as the first run starts.",
+  emptyIntroLead: "Copy the starter prompt into an agent working in this worktree; its progress shows up here as soon as the run starts.",
   toolsOn: "Agents record progress with Paseo tools. The paseo-progress command is a fallback for agents without them.",
   toolsNote: [
     "Let agents record progress without the command.",
@@ -263,7 +263,7 @@ export const messages: ProgressMessages = {
   firstEntries: (count: number) => `Showing the first ${count}.`,
   galleryPosition: (index: number, count: number) => `${index} of ${count}`,
   historySaved: (path: string) => `Each run will be saved to ${path}.`,
-  historyInRepo: ["Each run is saved to ", " in this repo."],
+  historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name: string) => `Use ${name}`,
   launcherMissing: (path: string) => `Agents record progress with the orca-progress command, which isn't installed yet. Installing adds it at ${path}`,
   launcherOutdated: (path: string) => `An older orca-progress command is installed at ${path}.`,
@@ -280,6 +280,36 @@ export const messages: ProgressMessages = {
     `Agents learn when to record progress from the orca-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
   skillshareOutdated: (source: string) => `The orca-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
   skillshareForeign: (source: string) => `skillshare already has an orca-progress skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
+  // Orca (#57): one setup checklist for the command, the skill source and its sync.
+  setup: "Setup",
+  setupHealthy: "The orca-progress command, the agent skill and its sync are up to date.",
+  setupUnreachable: "Couldn't check setup",
+  setupUnreadable: (error) => `Could not read setup health: ${error}`,
+  commandRow: "Agent command",
+  skillRow: "Agent skill",
+  syncRow: "Skill sync",
+  skillshareUnsynced: (source, targets) => `The orca-progress skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
+  syncSkill: "Sync skill",
+  skillSynced: "Synced the orca-progress skill to its agent folders.",
+  // The empty state's starter prompt and the raw commands/paths behind it.
+  starterCopy: "Copy a starter prompt for an agent",
+  starterCopied: "Copied the starter prompt. Paste it to your agent.",
+  starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
+  starterPrompt: (workspace) =>
+    `Record this work with the orca-progress skill (or the orca-progress command) in this worktree:\n` +
+    `- orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
+    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then move the one you are on with orca-progress ticket update <id> --status working --stage <name>.\n` +
+    `- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter>.\n` +
+    `- When something is ready to review: orca-progress deliverable add "<title>" <path>.\n` +
+    `- Close it with orca-progress finish "<outcome>".\n` +
+    `Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>".`,
+  setupDetails: "Commands and paths",
+  // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
+  notifications: "Notifications",
+  notifyQuestions: "Notify me when an agent asks a question",
+  notifyQuestionsHint: "A desktop notification for each new question, in every workspace where an agent records progress.",
+  switchOn: "On",
+  switchOff: "Off",
   resetTo: (label: string) => `Go back to ${label}`,
   ago: (duration: string) => `${duration} ago`,
   workDone: (done: string, total: string) => `${done} of ${total}`,
@@ -289,4 +319,24 @@ export const messages: ProgressMessages = {
   minutes: (minutes: number) => `${minutes}m`,
   hours: (hours: number) => `${hours}h`,
   hoursMinutes: (hours: number, minutes: number) => `${hours}h ${minutes}m`,
+  searchItems: (label: string) => `Search ${label.toLowerCase()}s by title or ID`,
+  allItems: "All",
+  clear: "Clear",
+  clearFilters: "Clear search and filters",
+  noFilteredItems: (query: string, filter: string, label: string) => {
+    const items = `${label.toLowerCase()}s`;
+    if (query && filter) return `No ${items} match “${query}” in ${filter}.`;
+    if (query) return `No ${items} match “${query}”.`;
+    if (filter) return `No ${items} ${filter.toLowerCase()} right now.`;
+    return `No ${items}.`;
+  },
+  filterItems: (label: string) => `Filter ${label.toLowerCase()}s`,
+  // Orca (#58): what the last save into the repo's chosen folder actually did.
+  historySaveOk: (when: string) => `Last saved ${when}.`,
+  historySaveFailed: (folder: string) => `The last save failed, so ${folder} may not have this run.`,
+  historySaveFailedFolder: (folder: string) => `The last save failed: ${folder} is a file or a link, so nothing was written.`,
+  historySaveFailedWrite: (folder: string) => `The last save failed: nothing could be written in ${folder}.`,
+  historyNotSavedYet: "No run has been saved here yet.",
+  retry: "Retry",
+  suggestedFolder: (folder: string) => `Suggested: ${folder}`,
 };
