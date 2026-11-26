@@ -6,7 +6,7 @@
 // leaves the Progress agent tools off, because Orca plugins can't contribute
 // tools to agents. Agents use the `orca-progress` command instead.
 import { readFile, realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, relative, resolve } from "node:path";
+import { basename, relative, resolve } from "node:path";
 import { findRoot, outside } from "../server/paths.ts";
 import { readLatestRun, readProgress } from "../server/progress-file.ts";
 import { findStore } from "../server/store.ts";
@@ -221,6 +221,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   orca.panels.handle("adapter.read-page", async (input) => {
     const target = await insideFocused((input as { path?: unknown } | undefined)?.path);
     if (!target) return { error: "outside" };
+    // Web pages only, judged by the real file after links (#13).
+    if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
     const info = await stat(target.file).catch(() => null);
     if (!info?.isFile()) return { error: "missing" };
     if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
