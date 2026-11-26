@@ -81,6 +81,12 @@ test("a composer pill for the focused workspace shows in the strip, and its popo
   const pill = [...view.root.querySelectorAll("[role=button]")].find((element) => /1 question/.test(element.textContent ?? "")) as HTMLElement;
   await act(async () => void pill.click());
   assert.match(document.body.textContent ?? "", /Q1 waits for you/);
+  // Paseo draws it as a popover at most 440px wide, padding included; upstream's
+  // content is 360px wide with no padding of its own.
+  const dialog = document.querySelector("[role=dialog]") as HTMLElement;
+  assert.ok(parseFloat(dialog.style.maxWidth) <= 440, `popover is ${dialog.style.maxWidth} wide`);
+  const body = dialog.querySelector("p")!.parentElement as HTMLElement;
+  assert.ok(parseFloat(getComputedStyle(body).paddingLeft) >= 12, "the popover pads its content");
   await view.unmount();
 });
 

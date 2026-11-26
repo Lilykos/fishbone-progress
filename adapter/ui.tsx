@@ -27,6 +27,8 @@ export interface ModalProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   children: ReactNode;
+  /** Orca addition: narrower than the default 560px, as for the pill's popover. */
+  maxWidth?: number;
 }
 export interface ModalContentProps {
   children: ReactNode;
@@ -35,7 +37,7 @@ export interface ModalContentProps {
   scrollable?: boolean;
 }
 
-function ModalView({ title, icon, open, onOpenChange, children }: ModalProps) {
+function ModalView({ title, icon, open, onOpenChange, children, maxWidth = 560 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -56,7 +58,7 @@ function ModalView({ title, icon, open, onOpenChange, children }: ModalProps) {
           display: "flex",
           flexDirection: "column",
           width: "100%",
-          maxWidth: 560,
+          maxWidth,
           maxHeight: "100%",
           background: colors.surface0,
           color: colors.foreground,
