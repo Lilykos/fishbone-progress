@@ -226,4 +226,12 @@ export interface ProgressMessages {
   minutes: (minutes: number) => string;
   hours: (hours: number) => string;
   hoursMinutes: (hours: number, minutes: number) => string;
+  // Orca (#58): what the last save into the repo's chosen folder actually did.
+  historySaveOk: (when: string) => string;
+  historySaveFailed: (folder: string) => string;
+  historySaveFailedFolder: (folder: string) => string;
+  historySaveFailedWrite: (folder: string) => string;
+  historyNotSavedYet: string;
+  retry: string;
+  suggestedFolder: (folder: string) => string;
 }

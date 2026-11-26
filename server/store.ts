@@ -4,14 +4,18 @@
 // Only runs the user asks to save are written into the repo, one file per run.
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readdir, realpath, stat } from "node:fs/promises";
+import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, normalize, resolve } from "node:path";
 import { latestRun, parseProgress } from "../shared/dashboard.ts";
+import type { SaveStatus } from "../shared/rpc.ts";
 import { hasGitEntry, inGitFolder, outside } from "./paths.ts";
-import { makeFoldersIn, runProgram, writeFileIn } from "./system.ts";
+import { makeFolder, makeFoldersIn, runProgram, writeFileIn } from "./system.ts";
 
 const SAVE_RUNS_KEY = "orca-progress.saveRuns";
+// Orca (#58): the result of the last save of the run, beside the working file
+// and outside the repo, so the panel can say what actually happened.
+const SAVE_STATUS_NAME = "history-save.json";
 
 // `directory` holds the working files. `shown` names it for people.
 export type Store = { directory: string; shown: string };
@@ -131,12 +135,15 @@ export function runFileName(startedAt: string, title: string): string {
 
 // After each change: when the repo saves runs, rewrite the current run's file
 // with every event from its start. Runs before the first start aren't saved.
+// A save that can't happen is recorded, never thrown: the event itself is
+// already in the working file, and the agent's command must not fail for it.
 export async function saveRunCopy(root: string, text: string): Promise<void> {
   const folder = await historyFolder(root);
   if (!folder) return;
   // The run the dashboard shows. A start line it can't read is no run.
   const [start] = latestRun(parseProgress(text).events);
   if (start?.event.type !== "run.start") return;
+  const at = new Date().toISOString();
   const lines = text
     .split("\n")
     .slice(start.line - 1)
@@ -145,9 +152,42 @@ export async function saveRunCopy(root: string, text: string): Promise<void> {
   // when any step is a link or a file: a cloned repo can commit a link that
   // leads out of it.
   const directory = await makeFoldersIn(await realpath(root), folder);
-  if (!directory) return;
-  // A rename replaces a link at the run's file instead of writing through it.
-  await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}\n`, { atomic: true });
+  if (!directory) return recordSave(root, { folder, ok: false, at, problem: "folderUnusable" });
+  try {
+    // A rename replaces a link at the run's file instead of writing through it.
+    await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}\n`, { atomic: true });
+  } catch {
+    return recordSave(root, { folder, ok: false, at, problem: "writeFailed" });
+  }
+  await recordSave(root, { folder, ok: true, at });
+}
+
+// The last save of a run into the chosen folder, as the panel shows it. A
+// status file we can't read (an older or newer version's, a hand edit) is no
+// status rather than a crash.
+export async function lastSaveStatus(root: string): Promise<SaveStatus | null> {
+  const text = await readFile(join(findStore(root).directory, SAVE_STATUS_NAME), "utf8").catch(() => null);
+  if (!text) return null;
+  try {
+    const value = JSON.parse(text) as Partial<SaveStatus>;
+    if (typeof value.folder !== "string" || typeof value.ok !== "boolean" || typeof value.at !== "string") return null;
+    if (Number.isNaN(Date.parse(value.at))) return null;
+    if (value.ok) return { folder: value.folder, ok: true, at: value.at };
+    const problem = value.problem === "folderUnusable" || value.problem === "writeFailed" ? value.problem : undefined;
+    return { folder: value.folder, ok: false, at: value.at, ...(problem ? { problem } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+// Kept beside the working files. A status nobody can read must never make a
+// command fail, so this swallows its own errors.
+async function recordSave(root: string, status: SaveStatus): Promise<void> {
+  const { directory } = findStore(root);
+  try {
+    await makeFolder(directory);
+    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true });
+  } catch {}
 }
 
 // The folders directly inside one folder of the worktree ("" is the top), for

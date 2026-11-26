@@ -98,7 +98,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
             navigation={navigation}
           />
         ) : null}
-        {result?.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} /> : null}
+        {result?.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} /> : null}
       </ScrollView>
     </NarrowProvider>
   );

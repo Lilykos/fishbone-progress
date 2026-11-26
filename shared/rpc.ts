@@ -9,7 +9,9 @@ import type { WhatsNew } from "./whats-new.ts";
 // `file`: where the progress file is, for people. `savedTo`: the repo folder
 // each run is saved to, or null when history stays on this computer.
 // `inRepo`: saving history needs a git repo to keep the choice in.
-// `version` changes whenever anything else in the result does.
+// `lastSave`: what happened the last time the run was saved into `savedTo`,
+// or null when nothing was attempted. `version` changes whenever anything else
+// in the result does.
 export type DashboardResult = {
   configured: boolean;
   dashboard: Dashboard;
@@ -17,8 +19,20 @@ export type DashboardResult = {
   file: string;
   savedTo: string | null;
   inRepo: boolean;
+  lastSave: SaveStatus | null;
   root: string;
   version: string;
+};
+
+// Whether the last save of the run into the repo's chosen folder wrote its
+// file, when it was tried, and what stopped it when it didn't. The problem is
+// a name, not a sentence, so the panel says it in the reader's language.
+export type SaveStatus = {
+  folder: string;
+  ok: boolean;
+  at: string;
+  // Orca (#58): a folder step is a file or a link, or the file can't be written.
+  problem?: "folderUnusable" | "writeFailed";
 };
 
 export const getDashboard = defineRpc({
