@@ -65,3 +65,31 @@ test("the status item follows the focused workspace on every look", async () => 
   await watcher.tick();
   assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Progress needs you" });
 });
+
+// #10: a read that fails once doesn't forget that workspace's questions.
+test("a question doesn't notify again after one failed read of its workspace", async () => {
+  const reports = new Map([["w1", report()]]);
+  let failing = false;
+  const notified: unknown[] = [];
+  const stored = new Map<string, unknown>();
+  const watcher = createAttentionWatcher({
+    focused: async () => "w1",
+    workspaces: async () => [{ id: "w1", name: "ws w1", directory: "/w1" }],
+    read: async (directory) => {
+      if (failing) throw new Error("EBUSY");
+      return reports.get(directory.slice(1)) ?? null;
+    },
+    notify: async (notification) => void notified.push(notification),
+    status: async () => {},
+    setting: async () => undefined,
+    storage: { get: async (key) => stored.get(key) ?? null, set: async (key, value) => void stored.set(key, value) },
+  });
+  await watcher.tick();
+  reports.set("w1", report({ questions: [{ id: "Q1", question: "Ship it?" }] }));
+  await watcher.tick();
+  failing = true;
+  await watcher.tick();
+  failing = false;
+  await watcher.tick();
+  assert.deepEqual(notified, [{ title: "Question for you in ws w1", body: "Q1: Ship it?" }], "one notification, not two");
+});
