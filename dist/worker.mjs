@@ -19794,6 +19794,9 @@ var PROGRESS_FILE_NAME = "progress.jsonl";
 var PANEL_OPENED_NAME = "progress-panel-opened";
 var EVENT_VERSION = 1;
 var MAX_ANSWER_CHARS = 500;
+var MAX_REVIEW_COMMENT_CHARS = 500;
+var REVIEW_STATES = ["reviewed", "changes_requested"];
+var reviewStateSchema = external_exports.enum(REVIEW_STATES);
 var TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"];
 var ticketStatusSchema = external_exports.enum(TICKET_STATUSES);
 var text = external_exports.string().trim().min(1);
@@ -19924,6 +19927,18 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     ticket: text.optional(),
     kind: external_exports.enum(DELIVERABLE_KINDS).optional()
   }).refine((event) => Boolean(event.path) !== Boolean(event.url), "A deliverable has a path or a URL"),
+  // The owner's review of a deliverable (#53). Additive: an older log has none,
+  // and a reader older than this reports one line it can't use while loading the
+  // rest. `by` is left out when the panel records it, which is the owner's own
+  // review; a session names itself only if it writes the line itself.
+  external_exports.object({
+    ...base,
+    type: external_exports.literal("deliverable.review"),
+    id: text,
+    state: reviewStateSchema,
+    // What should change, for Changes requested, and optionally for Reviewed.
+    comment: external_exports.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional()
+  }),
   external_exports.object({ ...base, type: external_exports.literal("deliverable.remove"), id: text }),
   external_exports.object({ ...base, type: external_exports.literal("activity.add"), id: text, text, ticket: text.optional() }),
   external_exports.object({ ...base, type: external_exports.literal("activity.update"), id: text, text }),
@@ -20150,6 +20165,15 @@ function reduceProgress(parsed, now) {
           addedAt: event.ts
         });
         break;
+      case "deliverable.review": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        deliverable.review = { state: event.state, ...event.comment ? { comment: event.comment } : {}, at: event.ts, ...event.by ? { by: event.by } : {} };
+        break;
+      }
       case "deliverable.remove":
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;
@@ -20972,11 +20996,17 @@ function deliverableStateLine(state) {
   if (state === "outside") return "that path now leads outside the workspace";
   return "";
 }
+function reviewSummary(review) {
+  const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
+  const who = review.by ? ` by ${review.by}` : "";
+  return review.comment ? `${what}${who}: ${clipped(review.comment, RECAP_NOTE_CHARS)}` : `${what}${who}`;
+}
 function deliverableRecapLine(deliverable, files) {
   const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
   const parts = [`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${deliverable.url ?? deliverable.path}${ticket}`];
   const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
   if (state) parts.push(state);
+  if (deliverable.review) parts.push(reviewSummary(deliverable.review));
   return parts.join(" \u2014 ");
 }
 function moreLine(shown2, total, noun) {
@@ -21175,7 +21205,8 @@ function dashboardText(dashboard, nowMs) {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
       const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
-      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`);
+      const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
+      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
     }
   }
   if (dashboard.activity.length) {
@@ -22012,6 +22043,197 @@ if (isMain()) {
   );
 }
 
+// adapter/plugin.ts
+var RPC_NAME = /^[a-z][a-z0-9._-]*$/;
+function defineRpc(definition) {
+  const name = definition.name.trim();
+  if (!RPC_NAME.test(name)) throw new Error(`Invalid plugin RPC method: ${definition.name}`);
+  return { ...definition, name };
+}
+function defineSettings(definition) {
+  if (!/^[a-z][a-z0-9_-]*$/.test(definition.id)) throw new Error("Invalid settings ID");
+  if (definition.scope !== "host") throw new Error("Only host-scoped settings are supported");
+  if (!Number.isSafeInteger(definition.version) || definition.version < 1) throw new Error("Invalid settings version");
+  return definition;
+}
+
+// shared/rpc.ts
+var getDashboard = defineRpc({
+  name: "progress.get",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    // The version the caller already has; if it's current, the reply is `unchanged`.
+    since: external_exports.string().optional()
+  }),
+  output: external_exports.custom()
+});
+var getAttention = defineRpc({
+  name: "progress.attention",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.custom()
+});
+var reviewRequest = external_exports.object({
+  workspaceId: external_exports.string().min(1),
+  // A deliverable of the current run, like "D3".
+  deliverableId: external_exports.string().min(1),
+  state: external_exports.enum(REVIEW_STATES),
+  // Trimmed before the limit, so padding can't make an acceptable comment refused.
+  comment: external_exports.string().trim().max(MAX_REVIEW_COMMENT_CHARS).optional()
+});
+function planReview(deliverable, id, state, rawComment) {
+  if (!deliverable) return { kind: "invalid", message: `${id} isn't in this run.` };
+  const comment = rawComment?.trim() || void 0;
+  if (comment && comment.length > MAX_REVIEW_COMMENT_CHARS)
+    return { kind: "invalid", message: `A review comment is at most ${MAX_REVIEW_COMMENT_CHARS} characters; this one has ${comment.length}. Summarize it instead.` };
+  if (state === "changes_requested" && !comment) return { kind: "invalid", message: "Changes requested needs a short comment saying what should change." };
+  return { kind: "record", ...comment ? { comment } : {} };
+}
+var markPanelOpened2 = defineRpc({
+  name: "progress.panel.opened",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.object({})
+});
+var launcherStatus2 = external_exports.object({
+  path: external_exports.string(),
+  state: external_exports.enum(["missing", "current", "outdated", "foreign"]),
+  onPath: external_exports.boolean()
+});
+var getLauncherStatus = defineRpc({
+  name: "progress.launcher.status",
+  input: external_exports.object({}),
+  output: launcherStatus2
+});
+var installLauncher2 = defineRpc({
+  name: "progress.launcher.install",
+  input: external_exports.object({}),
+  output: launcherStatus2
+});
+var TOOLS_STATES = ["unsupported", "off", "on"];
+var getToolsStatus = defineRpc({
+  name: "progress.tools.status",
+  input: external_exports.object({}),
+  output: external_exports.object({ state: external_exports.enum(TOOLS_STATES) })
+});
+var skillState = external_exports.enum(["missing", "current", "outdated", "foreign"]);
+var skillStatus = external_exports.object({
+  state: skillState,
+  targets: external_exports.array(external_exports.object({ path: external_exports.string(), state: skillState })),
+  // Orca: "skillshare" when skillshare installs the skill for every agent (#1).
+  manager: external_exports.literal("skillshare").optional()
+});
+var getSkillStatus = defineRpc({
+  name: "progress.skill.status",
+  input: external_exports.object({}),
+  output: skillStatus
+});
+var installSkill = defineRpc({
+  name: "progress.skill.install",
+  input: external_exports.object({}),
+  output: skillStatus
+});
+var readSkill = defineRpc({
+  name: "progress.skill.read",
+  input: external_exports.object({}),
+  output: external_exports.object({ markdown: external_exports.string(), description: external_exports.string() })
+});
+var listFolders2 = defineRpc({
+  name: "progress.folders.list",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    folder: external_exports.string()
+  }),
+  output: external_exports.object({ folder: external_exports.string(), folders: external_exports.array(external_exports.string()) })
+});
+var setHistoryFolder2 = defineRpc({
+  name: "progress.history.set",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    folder: external_exports.string().nullable()
+  }),
+  output: external_exports.object({ savedTo: external_exports.string().nullable() })
+});
+var listRuns = defineRpc({
+  name: "progress.runs",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.custom()
+});
+var getRun = defineRpc({
+  name: "progress.run.get",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    runId: external_exports.number().int().min(1)
+  }),
+  output: external_exports.custom()
+});
+var openDeliverable = defineRpc({
+  name: "progress.deliverable.open",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    // A deliverable ("D3") or a question attachment ("Q7.2").
+    ref: external_exports.string().min(1)
+  }),
+  output: external_exports.object({ opened: external_exports.string() })
+});
+var canOpenOnHost = defineRpc({
+  name: "progress.host.can-open",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1)
+  }),
+  output: external_exports.object({ canOpen: external_exports.boolean() })
+});
+var previewDeliverable = defineRpc({
+  name: "progress.deliverable.preview",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    // A deliverable ("D3") or a question attachment ("Q7.2").
+    ref: external_exports.string().min(1)
+  }),
+  output: external_exports.discriminatedUnion("kind", [
+    external_exports.object({ kind: external_exports.literal("image"), dataUri: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("video"), mimeType: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("pdf"), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("text"), text: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
+    external_exports.object({ kind: external_exports.literal("markdown"), markdown: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
+    external_exports.object({ kind: external_exports.literal("folder"), entries: external_exports.array(external_exports.object({ name: external_exports.string(), folder: external_exports.boolean() })), truncated: external_exports.boolean() })
+  ])
+});
+var readDeliverablePiece = defineRpc({
+  name: "progress.deliverable.piece",
+  input: external_exports.object({
+    workspaceId: external_exports.string().min(1),
+    workspaceDirectory: external_exports.string().min(1),
+    ref: external_exports.string().min(1),
+    offset: external_exports.number().int().min(0)
+  }),
+  output: external_exports.object({ data: external_exports.string(), bytes: external_exports.number() })
+});
+var getWhatsNew = defineRpc({
+  name: "progress.whats-new.get",
+  input: external_exports.object({}),
+  output: external_exports.custom()
+});
+var dismissWhatsNew = defineRpc({
+  name: "progress.whats-new.dismiss",
+  input: external_exports.object({ version: external_exports.string().min(1) }),
+  output: external_exports.object({})
+});
+
 // adapter/client-core.ts
 function workspaceSnapshot(row) {
   const state = row.status?.state;
@@ -22136,14 +22358,14 @@ function registerOrcaRequests(orca) {
     return { opened: true };
   });
   const delivering = /* @__PURE__ */ new Set();
-  const answerStore = async (workspaceId) => {
+  const runStore = async (workspaceId) => {
     const workspace = await resolveWorkspace(orca, workspaceId);
     if ("unavailable" in workspace) return null;
     const root = findRoot(workspace.directory);
     return { root, store: findStore(root).directory };
   };
   const answerQuestion = async (workspaceId, questionId) => {
-    const place = await answerStore(workspaceId);
+    const place = await runStore(workspaceId);
     if (!place) return null;
     const asked = (await readLatestRun(place.store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
     const { dashboard } = await readProgress(place.store);
@@ -22172,7 +22394,7 @@ function registerOrcaRequests(orca) {
       return { state: "invalid", message: "The panel needs a workspace and a question." };
     }
     const choice = typeof option === "string" && option ? option : typeof text2 === "string" ? text2 : "";
-    const place = await answerStore(workspaceId);
+    const place = await runStore(workspaceId);
     if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
     const { root, store } = place;
     return appendProgress(
@@ -22194,6 +22416,35 @@ function registerOrcaRequests(orca) {
         };
       },
       (text3) => saveRunCopy(root, text3)
+    );
+  });
+  orca.panels.handle("adapter.record-review", async (input2) => {
+    const parsed = reviewRequest.safeParse(input2 ?? {});
+    if (!parsed.success) {
+      return { state: "invalid", message: parsed.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`).join("; ") };
+    }
+    const { workspaceId, deliverableId, state, comment } = parsed.data;
+    const place = await runStore(workspaceId);
+    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
+    const at = /* @__PURE__ */ new Date();
+    return appendProgress(
+      place.store,
+      () => at,
+      ({ dashboard }) => {
+        const plan = planReview(
+          dashboard.deliverables.find((deliverable) => deliverable.id === deliverableId),
+          deliverableId,
+          state,
+          comment
+        );
+        if (plan.kind === "invalid") return { event: null, result: { state: "invalid", message: plan.message } };
+        return {
+          // No `by`: the panel recorded it, so the log says the owner reviewed it.
+          event: { type: "deliverable.review", id: deliverableId, state, comment: plan.comment },
+          result: { state: "recorded", review: { state, ...plan.comment ? { comment: plan.comment } : {}, at: at.toISOString() } }
+        };
+      },
+      (text2) => saveRunCopy(place.root, text2)
     );
   });
   orca.panels.handle("adapter.deliver-answer", async (input2) => {
@@ -22753,7 +23004,7 @@ async function resolveAttachment(directory, ref, verb) {
   if (outside(inside)) throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
   return { path, realTarget, worktree };
 }
-async function openDeliverable(directory, id, opener) {
+async function openDeliverable2(directory, id, opener) {
   const { path, realTarget } = await resolveAttachment(directory, id, "opened");
   if (!(await stat6(realTarget)).isFile() || !opensOnHost(realTarget))
     throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
@@ -22768,7 +23019,7 @@ var PIECED_LIMIT_BYTES = {
 };
 var PIECE_BYTES = 512 * 1024;
 var MAX_FOLDER_ENTRIES = 500;
-async function previewDeliverable(directory, id) {
+async function previewDeliverable2(directory, id) {
   const { path, realTarget, worktree } = await resolveAttachment(directory, id, "previewed");
   const stats = await stat6(realTarget);
   if (stats.isDirectory()) return { kind: "folder", ...await listFolder(realTarget) };
@@ -22812,7 +23063,7 @@ function tooLarge(path, size) {
 function formatBytes(size) {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
-async function readDeliverablePiece(directory, id, offset) {
+async function readDeliverablePiece2(directory, id, offset) {
   const { path, realTarget } = await resolveAttachment(directory, id, "previewed");
   const kind = previewKind(realTarget);
   if (!isPieced(kind)) throw new Error(`${path} isn't a video or PDF.`);
@@ -22829,13 +23080,13 @@ async function readDeliverablePiece(directory, id, offset) {
   }
 }
 async function handlePreviewDeliverable(input2, _context) {
-  return previewDeliverable(input2.workspaceDirectory, input2.ref);
+  return previewDeliverable2(input2.workspaceDirectory, input2.ref);
 }
 async function handleReadDeliverablePiece(input2, _context) {
-  return readDeliverablePiece(input2.workspaceDirectory, input2.ref, input2.offset);
+  return readDeliverablePiece2(input2.workspaceDirectory, input2.ref, input2.offset);
 }
 async function handleOpenDeliverable(input2, _context) {
-  return openDeliverable(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env));
+  return openDeliverable2(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env));
 }
 async function handleCanOpenOnHost(_input, _context) {
   return { canOpen: canOpenFiles(process.platform, process.env) };
@@ -22971,7 +23222,7 @@ function defaultSkillPaths(home = homedir6()) {
 function skillSource(pluginDirectory) {
   return join11(pluginDirectory, "skills", SKILL_NAME);
 }
-async function skillState(path, pluginDirectory) {
+async function skillState2(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats) return "missing";
   if (!stats.isSymbolicLink()) return "foreign";
@@ -22992,15 +23243,15 @@ async function isCopyOfThisPlugin(root, pluginDirectory) {
 async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
   for (const path of paths) {
-    if (await skillState(path, pluginDirectory) !== "outdated") continue;
+    if (await skillState2(path, pluginDirectory) !== "outdated") continue;
     await removeLinkIn(dirname6(path), basename5(path));
     await link(path, pluginDirectory);
     wrote = true;
   }
   return wrote;
 }
-async function installSkill(paths, pluginDirectory) {
-  const states = await Promise.all(paths.map((path) => skillState(path, pluginDirectory)));
+async function installSkill2(paths, pluginDirectory) {
+  const states = await Promise.all(paths.map((path) => skillState2(path, pluginDirectory)));
   if (states.every((state) => state === "foreign")) throw new Error(`${paths.join(", ")} already exist and were not linked by this plugin.`);
   let wrote = await relinkSkill(paths, pluginDirectory);
   for (const [index, path] of paths.entries()) {
@@ -23013,8 +23264,8 @@ async function installSkill(paths, pluginDirectory) {
 async function link(path, pluginDirectory) {
   await linkFolderIn(dirname6(path), basename5(path), skillSource(pluginDirectory));
 }
-async function skillStatus(paths, pluginDirectory) {
-  const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState(path, pluginDirectory) })));
+async function skillStatus2(paths, pluginDirectory) {
+  const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState2(path, pluginDirectory) })));
   const states = targets.map((target) => target.state);
   const state = states.includes("outdated") ? "outdated" : states.includes("missing") ? "missing" : states.includes("current") ? "current" : "foreign";
   return { state, targets };
@@ -23031,7 +23282,7 @@ function repairSkill() {
 async function handleSkillStatus() {
   await repairSkill();
   const directory = await findPluginDirectory();
-  return await skillshareStatus(directory) ?? skillStatus(defaultSkillPaths(), directory);
+  return await skillshareStatus(directory) ?? skillStatus2(defaultSkillPaths(), directory);
 }
 function skillDocument(text2) {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text2);
@@ -23045,8 +23296,8 @@ async function handleInstallSkill() {
   await repairSkill();
   const pluginDirectory = await findPluginDirectory();
   if (await skillshareStatus(pluginDirectory)) return installWithSkillshare(pluginDirectory);
-  await installSkill(defaultSkillPaths(), pluginDirectory);
-  return skillStatus(defaultSkillPaths(), pluginDirectory);
+  await installSkill2(defaultSkillPaths(), pluginDirectory);
+  return skillStatus2(defaultSkillPaths(), pluginDirectory);
 }
 
 // shared/tools.ts
@@ -23385,181 +23636,6 @@ async function handleDismissWhatsNew(input2) {
   return {};
 }
 
-// adapter/plugin.ts
-var RPC_NAME = /^[a-z][a-z0-9._-]*$/;
-function defineRpc(definition) {
-  const name = definition.name.trim();
-  if (!RPC_NAME.test(name)) throw new Error(`Invalid plugin RPC method: ${definition.name}`);
-  return { ...definition, name };
-}
-function defineSettings(definition) {
-  if (!/^[a-z][a-z0-9_-]*$/.test(definition.id)) throw new Error("Invalid settings ID");
-  if (definition.scope !== "host") throw new Error("Only host-scoped settings are supported");
-  if (!Number.isSafeInteger(definition.version) || definition.version < 1) throw new Error("Invalid settings version");
-  return definition;
-}
-
-// shared/rpc.ts
-var getDashboard = defineRpc({
-  name: "progress.get",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    // The version the caller already has; if it's current, the reply is `unchanged`.
-    since: external_exports.string().optional()
-  }),
-  output: external_exports.custom()
-});
-var getAttention = defineRpc({
-  name: "progress.attention",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1)
-  }),
-  output: external_exports.custom()
-});
-var markPanelOpened2 = defineRpc({
-  name: "progress.panel.opened",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1)
-  }),
-  output: external_exports.object({})
-});
-var launcherStatus2 = external_exports.object({
-  path: external_exports.string(),
-  state: external_exports.enum(["missing", "current", "outdated", "foreign"]),
-  onPath: external_exports.boolean()
-});
-var getLauncherStatus = defineRpc({
-  name: "progress.launcher.status",
-  input: external_exports.object({}),
-  output: launcherStatus2
-});
-var installLauncher2 = defineRpc({
-  name: "progress.launcher.install",
-  input: external_exports.object({}),
-  output: launcherStatus2
-});
-var TOOLS_STATES = ["unsupported", "off", "on"];
-var getToolsStatus = defineRpc({
-  name: "progress.tools.status",
-  input: external_exports.object({}),
-  output: external_exports.object({ state: external_exports.enum(TOOLS_STATES) })
-});
-var skillState2 = external_exports.enum(["missing", "current", "outdated", "foreign"]);
-var skillStatus2 = external_exports.object({
-  state: skillState2,
-  targets: external_exports.array(external_exports.object({ path: external_exports.string(), state: skillState2 })),
-  // Orca: "skillshare" when skillshare installs the skill for every agent (#1).
-  manager: external_exports.literal("skillshare").optional()
-});
-var getSkillStatus = defineRpc({
-  name: "progress.skill.status",
-  input: external_exports.object({}),
-  output: skillStatus2
-});
-var installSkill2 = defineRpc({
-  name: "progress.skill.install",
-  input: external_exports.object({}),
-  output: skillStatus2
-});
-var readSkill = defineRpc({
-  name: "progress.skill.read",
-  input: external_exports.object({}),
-  output: external_exports.object({ markdown: external_exports.string(), description: external_exports.string() })
-});
-var listFolders2 = defineRpc({
-  name: "progress.folders.list",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    folder: external_exports.string()
-  }),
-  output: external_exports.object({ folder: external_exports.string(), folders: external_exports.array(external_exports.string()) })
-});
-var setHistoryFolder2 = defineRpc({
-  name: "progress.history.set",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    folder: external_exports.string().nullable()
-  }),
-  output: external_exports.object({ savedTo: external_exports.string().nullable() })
-});
-var listRuns = defineRpc({
-  name: "progress.runs",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1)
-  }),
-  output: external_exports.custom()
-});
-var getRun = defineRpc({
-  name: "progress.run.get",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    runId: external_exports.number().int().min(1)
-  }),
-  output: external_exports.custom()
-});
-var openDeliverable2 = defineRpc({
-  name: "progress.deliverable.open",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    // A deliverable ("D3") or a question attachment ("Q7.2").
-    ref: external_exports.string().min(1)
-  }),
-  output: external_exports.object({ opened: external_exports.string() })
-});
-var canOpenOnHost = defineRpc({
-  name: "progress.host.can-open",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1)
-  }),
-  output: external_exports.object({ canOpen: external_exports.boolean() })
-});
-var previewDeliverable2 = defineRpc({
-  name: "progress.deliverable.preview",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    // A deliverable ("D3") or a question attachment ("Q7.2").
-    ref: external_exports.string().min(1)
-  }),
-  output: external_exports.discriminatedUnion("kind", [
-    external_exports.object({ kind: external_exports.literal("image"), dataUri: external_exports.string(), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("video"), mimeType: external_exports.string(), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("pdf"), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("text"), text: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
-    external_exports.object({ kind: external_exports.literal("markdown"), markdown: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
-    external_exports.object({ kind: external_exports.literal("folder"), entries: external_exports.array(external_exports.object({ name: external_exports.string(), folder: external_exports.boolean() })), truncated: external_exports.boolean() })
-  ])
-});
-var readDeliverablePiece2 = defineRpc({
-  name: "progress.deliverable.piece",
-  input: external_exports.object({
-    workspaceId: external_exports.string().min(1),
-    workspaceDirectory: external_exports.string().min(1),
-    ref: external_exports.string().min(1),
-    offset: external_exports.number().int().min(0)
-  }),
-  output: external_exports.object({ data: external_exports.string(), bytes: external_exports.number() })
-});
-var getWhatsNew = defineRpc({
-  name: "progress.whats-new.get",
-  input: external_exports.object({}),
-  output: external_exports.custom()
-});
-var dismissWhatsNew = defineRpc({
-  name: "progress.whats-new.dismiss",
-  input: external_exports.object({ version: external_exports.string().min(1) }),
-  output: external_exports.object({})
-});
-
 // shared/settings.ts
 var questionSettings = defineSettings({
   id: "questions",
@@ -23581,12 +23657,12 @@ function contribute(server) {
   server.handle(markPanelOpened2, handleMarkPanelOpened);
   server.handle(getLauncherStatus, handleLauncherStatus);
   server.handle(installLauncher2, handleInstallLauncher);
-  server.handle(openDeliverable2, handleOpenDeliverable);
+  server.handle(openDeliverable, handleOpenDeliverable);
   server.handle(canOpenOnHost, handleCanOpenOnHost);
-  server.handle(previewDeliverable2, handlePreviewDeliverable);
-  server.handle(readDeliverablePiece2, handleReadDeliverablePiece);
+  server.handle(previewDeliverable, handlePreviewDeliverable);
+  server.handle(readDeliverablePiece, handleReadDeliverablePiece);
   server.handle(getSkillStatus, handleSkillStatus);
-  server.handle(installSkill2, handleInstallSkill);
+  server.handle(installSkill, handleInstallSkill);
   server.handle(readSkill, handleReadSkill);
   server.handle(listFolders2, handleListFolders);
   server.handle(setHistoryFolder2, handleSetHistoryFolder);
@@ -23695,6 +23771,23 @@ var messages = {
   noActivity: "No activity yet.",
   noAnswers: "No answered questions yet.",
   noDeliverables: "No deliverables yet.",
+  // #53: the owner's review of what the agent produced.
+  reviewReady: "Ready to review",
+  reviewReviewed: "Reviewed",
+  reviewChanges: "Changes requested",
+  reviewHeading: "To review",
+  reviewMarkReviewed: "Mark reviewed",
+  reviewRequestChanges: "Request changes",
+  reviewRecord: "Record review",
+  reviewRecording: "Recording\u2026",
+  reviewRecorded: "Review recorded",
+  reviewFailure: "Could not record the review.",
+  reviewFailureWith: (error62) => `Could not record the review: ${error62}`,
+  reviewAsReviewed: (title) => `Mark ${title} reviewed`,
+  reviewAsChanges: (title) => `Mark ${title} as needing changes`,
+  reviewComment: (title) => `What should change in ${title}?`,
+  reviewCommentPlaceholder: "What should change?",
+  cancelReviewComment: (title) => `Cancel the changes request for ${title}`,
   workDoneShort: "done",
   workDoneLong: "of estimated work done",
   stuck: "Stuck",
@@ -23815,6 +23908,8 @@ var messages = {
   fitToWidth: "Fit to width",
   fitToScreen: "Fit to screen",
   fileChanged: "the file changed while it was loading. Try again.",
+  refresh: "Refresh",
+  refreshPreview: "Read the file again",
   openInTab: (title) => `Open ${title} in a tab`,
   localHistory: "Run history stays on this computer.",
   historyStopped: "Runs will stay on this computer. Files already saved stay in the repo.",
@@ -24079,6 +24174,23 @@ var messages2 = {
   noActivity: "\u6682\u65E0\u52A8\u6001\u3002",
   noAnswers: "\u6682\u65E0\u5DF2\u56DE\u7B54\u7684\u95EE\u9898\u3002",
   noDeliverables: "\u6682\u65E0\u4EA4\u4ED8\u7269\u3002",
+  // #53：所有者对交付物的审核状态。
+  reviewReady: "\u5F85\u5BA1\u6838",
+  reviewReviewed: "\u5DF2\u5BA1\u6838",
+  reviewChanges: "\u8981\u6C42\u4FEE\u6539",
+  reviewHeading: "\u5F85\u5BA1\u6838",
+  reviewMarkReviewed: "\u6807\u8BB0\u4E3A\u5DF2\u5BA1\u6838",
+  reviewRequestChanges: "\u8981\u6C42\u4FEE\u6539",
+  reviewRecord: "\u8BB0\u5F55\u5BA1\u6838",
+  reviewRecording: "\u6B63\u5728\u8BB0\u5F55\u2026",
+  reviewRecorded: "\u5BA1\u6838\u5DF2\u8BB0\u5F55",
+  reviewFailure: "\u65E0\u6CD5\u8BB0\u5F55\u5BA1\u6838\u3002",
+  reviewFailureWith: (error62) => `\u65E0\u6CD5\u8BB0\u5F55\u5BA1\u6838\uFF1A${error62}`,
+  reviewAsReviewed: (title) => `\u5C06 ${title} \u6807\u8BB0\u4E3A\u5DF2\u5BA1\u6838`,
+  reviewAsChanges: (title) => `\u5C06 ${title} \u6807\u8BB0\u4E3A\u9700\u8981\u4FEE\u6539`,
+  reviewComment: (title) => `${title} \u9700\u8981\u4FEE\u6539\u4EC0\u4E48\uFF1F`,
+  reviewCommentPlaceholder: "\u9700\u8981\u4FEE\u6539\u4EC0\u4E48\uFF1F",
+  cancelReviewComment: (title) => `\u53D6\u6D88\u5BF9 ${title} \u7684\u4FEE\u6539\u8981\u6C42`,
   workDoneShort: "\u5DF2\u5B8C\u6210",
   workDoneLong: "\u7684\u9884\u8BA1\u5DE5\u4F5C\u5DF2\u5B8C\u6210",
   stuck: "\u5361\u4F4F",
@@ -24199,6 +24311,8 @@ var messages2 = {
   fitToWidth: "\u9002\u5E94\u5BBD\u5EA6",
   fitToScreen: "\u9002\u5E94\u5C4F\u5E55",
   fileChanged: "\u6587\u4EF6\u5728\u52A0\u8F7D\u8FC7\u7A0B\u4E2D\u53D1\u751F\u4E86\u53D8\u5316\u3002\u8BF7\u91CD\u8BD5\u3002",
+  refresh: "\u5237\u65B0",
+  refreshPreview: "\u91CD\u65B0\u8BFB\u53D6\u6587\u4EF6",
   openInTab: (title) => `\u5728\u6807\u7B7E\u9875\u4E2D\u6253\u5F00 ${title}`,
   localHistory: "\u8FD0\u884C\u8BB0\u5F55\u4FDD\u5B58\u5728\u8FD9\u53F0\u7535\u8111\u4E0A\u3002",
   historyStopped: "\u8FD0\u884C\u8BB0\u5F55\u5C06\u4FDD\u5B58\u5728\u8FD9\u53F0\u7535\u8111\u4E0A\u3002\u5DF2\u4FDD\u5B58\u7684\u6587\u4EF6\u4F1A\u4FDD\u7559\u5728\u4ED3\u5E93\u4E2D\u3002",

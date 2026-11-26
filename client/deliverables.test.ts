@@ -34,7 +34,8 @@ function linkTargets(platform: string, deliverables = [deliverable("D1", "docs/M
     if (!node || typeof node !== "object") return;
     const element = node as Element;
     if (element.type === Markdown) links.push(element.props.children.replace(/^\[[^\]]*\]\((.*)\)$/, "$1"));
-    if (typeof element.type === "function" && ("target" in element.props || "link" in element.props))
+    // A row is its own component now that it carries the owner's review (#53).
+    if (typeof element.type === "function" && ("target" in element.props || "link" in element.props || "deliverable" in element.props))
       walk((element.type as (props: unknown) => unknown)(element.props));
     walk(element.props?.children);
   };
@@ -80,4 +81,103 @@ test("in a browser a page row's press clicks its hidden link once, and the click
   assert.equal(followPageLink(link), true);
   assert.equal(clicks, 1);
   assert.deepEqual(echoes, [false]);
+});
+
+// #53: a deliverable distinguishes Ready to review, Reviewed and Changes
+// requested; the state is the owner's, recorded elsewhere and drawn as it is.
+const reviewed = (id: string, title: string, review?: Record<string, unknown>) => ({
+  id,
+  title,
+  path: `out/${id}.md`,
+  kind: "report",
+  addedAt: "2026-10-30T00:00:00Z",
+  ...(review ? { review } : {}),
+});
+
+type Element2 = { type: unknown; props: Record<string, any> };
+
+// Enough of a theme for the review tag's tint and the row's depth.
+const testColors = {
+  surface0: "#111111",
+  surface1: "#222222",
+  surface2: "#333333",
+  border: "#444444",
+  foreground: "#ffffff",
+  foregroundMuted: "#aaaaaa",
+  statusSuccess: "#33aa33",
+  statusWarning: "#aaaa33",
+  statusDanger: "#aa3333",
+};
+
+// Renders one of the deliverables views with its props, and returns the text it
+// drew plus the deliverable titles it drew.
+function draw(component: "DeliverablesList" | "ReviewableOutputs", deliverables: unknown[]): { texts: string[] } {
+  let messages: unknown;
+  const h = clientHarness(directory, {
+    react: { ...React, useState: (initial: unknown) => [initial, () => {}], useContext: () => ({ locale: "en", messages }) },
+    "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text", TextInput: "TextInput" },
+    "@getpaseo/plugin/client": { useRpc: () => async () => ({}), orcaFrame: () => ({ plugin: { request: async () => ({ state: "recorded" }) } }) },
+    "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown, useToast: () => ({ show() {}, error() {} }), copyText: async () => {} },
+    "@tanstack/react-query": { useQueryClient: () => ({ invalidateQueries: async () => {} }) },
+  });
+  messages = h.load("client/i18n.ts").messagesFor("en");
+  const view = h.load("client/deliverables.tsx")[component];
+  const drawn = view({ colors: testColors, now: Date.parse("2026-10-30T01:00:00Z"), workspaceId: "w", workspaceDirectory: "/repo", deliverables });
+  const texts: string[] = [];
+  const walk = (node: unknown) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    const element = node as Element2;
+    if (element.type === "Text") {
+      const children = element.props?.children;
+      for (const child of Array.isArray(children) ? children : [children]) if (typeof child === "string") texts.push(child);
+    }
+    // Draw the plain components the rows are built from; the animation helpers
+    // read react-native internals the stub lacks, and draw no text.
+    if (typeof element.type === "function") {
+      try {
+        walk((element.type as (props: unknown) => unknown)(element.props));
+      } catch {
+        // nothing drawn by this helper matters to the test
+      }
+    }
+    walk(element.props?.children);
+  };
+  // The row helpers read react-native internals the stub lacks; their complaint
+  // is noise, and what they draw is not what this test checks.
+  const complaint = console.error;
+  console.error = () => {};
+  try {
+    walk(drawn);
+  } finally {
+    console.error = complaint;
+  }
+  return { texts };
+}
+
+test("each deliverable row says whether it is Ready to review, Reviewed, or needs changes, with the comment", () => {
+  const { texts } = draw("DeliverablesList", [
+    reviewed("D1", "First", undefined),
+    reviewed("D2", "Second", { state: "reviewed", at: "2026-10-30T00:30:00Z" }),
+    reviewed("D3", "Third", { state: "changes_requested", comment: "Use the Orca mark", at: "2026-10-30T00:40:00Z" }),
+  ]);
+  assert.ok(texts.includes("Ready to review"), "an unreviewed deliverable says so");
+  assert.ok(texts.includes("Reviewed"));
+  assert.ok(texts.includes("Changes requested"));
+  assert.ok(texts.includes("Use the Orca mark"), "the comment the owner asked for is on the row");
+});
+
+test("the top-of-panel list shows the newest outputs nobody has reviewed yet, and nothing once they are reviewed", () => {
+  const { texts } = draw("ReviewableOutputs", [
+    reviewed("D4", "Newest", { state: "reviewed", at: "2026-10-30T00:40:00Z" }),
+    reviewed("D3", "Needs work", { state: "changes_requested", comment: "Rename it", at: "2026-10-30T00:30:00Z" }),
+    reviewed("D2", "Waiting", undefined),
+    reviewed("D1", "Older", undefined),
+  ]);
+  assert.ok(texts.includes("To review"), "the compact list has a heading");
+  const shown = ["Needs work", "Waiting", "Older", "Newest"].filter((title) => texts.includes(title));
+  assert.deepEqual(shown, ["Needs work", "Waiting", "Older"], "newest first, reviewed ones left out, at most three");
+  assert.ok(texts.includes("Rename it"), "the changes request is readable without opening the item");
+  const empty = draw("ReviewableOutputs", [reviewed("D1", "All done", { state: "reviewed", at: "2026-10-30T00:30:00Z" })]);
+  assert.deepEqual(empty.texts, [], "nothing to review draws nothing");
 });

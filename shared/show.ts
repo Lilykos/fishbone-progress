@@ -1,4 +1,4 @@
-import type { Dashboard, Deliverable, Question, Ticket } from "./dashboard.ts";
+import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from "./dashboard.ts";
 import { headlineText, isSettled, shortTitle } from "./dashboard.ts";
 import { formatAgo, formatClock, formatMinutes, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
@@ -105,11 +105,21 @@ function deliverableStateLine(state: string): string {
   return "";
 }
 
+// The owner's review (#53) as one short phrase: what they decided, and what they
+// asked to change. The agent reads this to act on Changes requested.
+function reviewSummary(review: DeliverableReview): string {
+  const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
+  const who = review.by ? ` by ${review.by}` : "";
+  return review.comment ? `${what}${who}: ${clipped(review.comment, RECAP_NOTE_CHARS)}` : `${what}${who}`;
+}
+
 function deliverableRecapLine(deliverable: Deliverable, files: readonly RecapFileState[]): string {
   const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
   const parts = [`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${deliverable.url ?? deliverable.path}${ticket}`];
   const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
   if (state) parts.push(state);
+  // Ready to review is the default, so only a recorded review is worth a word.
+  if (deliverable.review) parts.push(reviewSummary(deliverable.review));
   return parts.join(" — ");
 }
 
@@ -331,7 +341,8 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
       const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
-      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`);
+      const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
+      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
     }
   }
   if (dashboard.activity.length) {

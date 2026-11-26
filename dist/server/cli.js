@@ -19757,6 +19757,9 @@ var PROGRESS_FILE_NAME = "progress.jsonl";
 var PANEL_OPENED_NAME = "progress-panel-opened";
 var EVENT_VERSION = 1;
 var MAX_ANSWER_CHARS = 500;
+var MAX_REVIEW_COMMENT_CHARS = 500;
+var REVIEW_STATES = ["reviewed", "changes_requested"];
+var reviewStateSchema = external_exports.enum(REVIEW_STATES);
 var TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"];
 var ticketStatusSchema = external_exports.enum(TICKET_STATUSES);
 var text = external_exports.string().trim().min(1);
@@ -19887,6 +19890,18 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     ticket: text.optional(),
     kind: external_exports.enum(DELIVERABLE_KINDS).optional()
   }).refine((event) => Boolean(event.path) !== Boolean(event.url), "A deliverable has a path or a URL"),
+  // The owner's review of a deliverable (#53). Additive: an older log has none,
+  // and a reader older than this reports one line it can't use while loading the
+  // rest. `by` is left out when the panel records it, which is the owner's own
+  // review; a session names itself only if it writes the line itself.
+  external_exports.object({
+    ...base,
+    type: external_exports.literal("deliverable.review"),
+    id: text,
+    state: reviewStateSchema,
+    // What should change, for Changes requested, and optionally for Reviewed.
+    comment: external_exports.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional()
+  }),
   external_exports.object({ ...base, type: external_exports.literal("deliverable.remove"), id: text }),
   external_exports.object({ ...base, type: external_exports.literal("activity.add"), id: text, text, ticket: text.optional() }),
   external_exports.object({ ...base, type: external_exports.literal("activity.update"), id: text, text }),
@@ -20113,6 +20128,15 @@ function reduceProgress(parsed, now) {
           addedAt: event.ts
         });
         break;
+      case "deliverable.review": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        deliverable.review = { state: event.state, ...event.comment ? { comment: event.comment } : {}, at: event.ts, ...event.by ? { by: event.by } : {} };
+        break;
+      }
       case "deliverable.remove":
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;
@@ -20847,11 +20871,17 @@ function deliverableStateLine(state) {
   if (state === "outside") return "that path now leads outside the workspace";
   return "";
 }
+function reviewSummary(review) {
+  const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
+  const who = review.by ? ` by ${review.by}` : "";
+  return review.comment ? `${what}${who}: ${clipped(review.comment, RECAP_NOTE_CHARS)}` : `${what}${who}`;
+}
 function deliverableRecapLine(deliverable, files) {
   const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
   const parts = [`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${deliverable.url ?? deliverable.path}${ticket}`];
   const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
   if (state) parts.push(state);
+  if (deliverable.review) parts.push(reviewSummary(deliverable.review));
   return parts.join(" \u2014 ");
 }
 function moreLine(shown2, total, noun) {
@@ -21050,7 +21080,8 @@ function dashboardText(dashboard, nowMs) {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
       const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
-      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`);
+      const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
+      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
     }
   }
   if (dashboard.activity.length) {

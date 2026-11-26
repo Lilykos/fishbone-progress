@@ -1,6 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
-import type { Dashboard } from "./dashboard.ts";
+import { MAX_REVIEW_COMMENT_CHARS, REVIEW_STATES, type ReviewState } from "./events.ts";
+import type { Dashboard, Deliverable } from "./dashboard.ts";
 import type { WhatsNew } from "./whats-new.ts";
 
 // `panelOpened`: the Progress panel has been opened for this worktree before.
@@ -57,6 +58,41 @@ export const getAttention = defineRpc({
   }),
   output: z.custom<AttentionResult>(),
 });
+
+// The owner's review of one deliverable (#53), recorded through the worker's
+// `adapter.record-review` route rather than an upstream RPC, so upstream's
+// `index.server.ts` keeps its own list. The panel names the deliverable and the
+// state; the worker proves both against the run it resolves and appends the
+// event itself.
+export const reviewRequest = z.object({
+  workspaceId: z.string().min(1),
+  // A deliverable of the current run, like "D3".
+  deliverableId: z.string().min(1),
+  state: z.enum(REVIEW_STATES),
+  // Trimmed before the limit, so padding can't make an acceptable comment refused.
+  comment: z.string().trim().max(MAX_REVIEW_COMMENT_CHARS).optional(),
+});
+export type ReviewRequest = z.infer<typeof reviewRequest>;
+
+// What the log now holds for that deliverable.
+export type ReviewRecord = { state: ReviewState; comment?: string; at: string };
+export type ReviewReply = { state: "recorded"; review: ReviewRecord } | { state: "invalid"; message: string };
+
+// Why a review can't be recorded, or the comment to keep. Changes requested is
+// an instruction to the agent, so it needs a comment; Reviewed may carry one.
+export function planReview(
+  deliverable: Deliverable | undefined,
+  id: string,
+  state: ReviewState,
+  rawComment?: string,
+): { kind: "record"; comment?: string } | { kind: "invalid"; message: string } {
+  if (!deliverable) return { kind: "invalid", message: `${id} isn't in this run.` };
+  const comment = rawComment?.trim() || undefined;
+  if (comment && comment.length > MAX_REVIEW_COMMENT_CHARS)
+    return { kind: "invalid", message: `A review comment is at most ${MAX_REVIEW_COMMENT_CHARS} characters; this one has ${comment.length}. Summarize it instead.` };
+  if (state === "changes_requested" && !comment) return { kind: "invalid", message: "Changes requested needs a short comment saying what should change." };
+  return { kind: "record", ...(comment ? { comment } : {}) };
+}
 
 // Records that the Progress panel was opened, so the "Progress" pill goes away for good.
 export const markPanelOpened = defineRpc({

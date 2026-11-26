@@ -45,6 +45,10 @@ Move each ticket through `--status working --stage Build`, then the stages `Revi
 - An Orca worker you dispatch to another worktree records on this worktree's dashboard too: put this worktree's path in its prompt and have it run the command from there, as in `cd "<this worktree's path>" && orca-progress ticket update T03 --stage Build`.
 - Claim the ticket you are working on: `orca-progress ticket claim T03`, run from the same place you record that ticket. The dashboard then shows your agent and your workspace on the ticket while it isn't finished. Claim when you start the work and again when review starts, and note in your dispatch prompt that the worker claims its own ticket. If you only coordinate, don't claim: the ticket keeps its worker's owner through your status, stage and note updates, so the dashboard never says the coordinator is doing the work.
 
+### Reviews
+
+A deliverable you add is "Ready to review" until the owner says otherwise in the panel, where it becomes "Reviewed" or "Changes requested" with a short comment. Only the owner records that, and recording it messages nobody: run `orca-progress show`, or `orca-progress recap`, to read the state and any comment, then address every changes request with a new or corrected deliverable. A review is not the agent's job and not a ticket's completion, so keep working the ticket and closing it yourself.
+
 ### Signs of life
 
 Touching a ticket counts as a sign of life. `orca-progress ticket update T03 --status working --stage Build` restarts the ticket's freshness clock even when it repeats the status and stage the ticket already has, and `orca-progress activity add "Resumed after the pause" --ticket T03` does the same. A working ticket that goes quiet for longer than its estimate shows "No Progress update for …": after a pause, touch every ticket that is still running before you carry on, and a coordinator should touch each running ticket on behalf of its worker. Set `orca-progress ticker set "<what you are doing now>"` after the activity it summarizes: a later ticket update or activity entry clears an older "Now" line.
