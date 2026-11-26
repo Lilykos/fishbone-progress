@@ -257,8 +257,9 @@ export function createAttentionWatcher(deps: AttentionDeps) {
       const baseline = seen === null;
       const next = new Set<string>();
       const notifyOn = (await host("settings.get", () => deps.setting("notifications.questions"))) !== false;
-      // The plugin is English only (#83), so the status bar and notifications
-      // never follow Display → Language, even with an old stored preference.
+      // The plugin is English only (#83, #91): the status bar and the
+      // notifications use the one English catalog, never a stored language
+      // preference an older build left in Orca's settings.
       const m = messages;
       // The same look the panel's request runs, without its side effects.
       const result = await look({

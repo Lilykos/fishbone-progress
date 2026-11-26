@@ -25,8 +25,10 @@ test("there is one English catalog and no language selection left", async () => 
 });
 
 // #91: the guard the parity test became. Every key the client speaks through a
-// catalog must exist in en.ts, so a missing English string fails the suite
-// instead of costing a Chinese twin nobody reviews.
+// catalog must exist in en.ts, whether it reads `m.<key>` (the usual panel
+// habit) or the catalog directly (`messages.<key>`, as client/i18n.ts does), so
+// a missing English string fails the suite instead of costing a Chinese twin
+// nobody reviews.
 test("every message key used in the client exists in the English catalog", () => {
   const { messages } = clientHarness(directory).load("client/i18n.ts");
   const client = join(directory, "client");
@@ -38,13 +40,16 @@ test("every message key used in the client exists in the English catalog", () =>
   ];
   const used = new Map<string, Set<string>>();
   for (const file of files) {
-    for (const match of readFileSync(join(directory, file), "utf8").matchAll(/\bm\.([A-Za-z][A-Za-z0-9]*)/g)) {
+    for (const match of readFileSync(join(directory, file), "utf8").matchAll(/\b(?:m|messages)\.([A-Za-z][A-Za-z0-9]*)/g)) {
       const where = used.get(match[1]) ?? new Set<string>();
       where.add(file);
       used.set(match[1], where);
     }
   }
   assert.ok(used.size > 300, `the scan found the client's message reads (${used.size})`);
+  // `lessThanMinute` is only ever read as `messages.lessThanMinute` in
+  // client/i18n.ts; seeing it proves the scan covers direct catalog reads too.
+  assert.ok(used.has("lessThanMinute"), "the scan covers messages.<key> reads, not only m.<key>");
   const missing = [...used].filter(([key]) => !(key in messages)).map(([key, where]) => `${key} (${[...where].join(", ")})`);
   assert.deepEqual(missing, [], "a key the client speaks must exist in the English catalog");
 });
