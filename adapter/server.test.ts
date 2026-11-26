@@ -132,11 +132,13 @@ test("an invalid stored value reads as invalid, so upstream falls back to its de
 // The worker side of useWorkspace and useAgent: panels can't list workspaces or sessions.
 import { registerOrcaRequests } from "@getpaseo/plugin/server";
 
-function fakeHost(calls: Record<string, (params: any) => unknown>, logs: string[] = []) {
+function fakeHost(calls: Record<string, (params: any) => unknown>, logs: string[] = [], has?: (method: string) => boolean) {
   const handlers = new Map<string, (input: unknown) => unknown>();
   const orca = {
     panels: { handle: (name: string, handler: (input: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
-    host: { call: async (method: string, params: unknown) => calls[method]?.(params) },
+    // #54: `has` is Orca's own feature detection, host API 1.2. A host without it
+    // (older Orca) leaves it out, as the real one does.
+    host: { call: async (method: string, params: unknown) => calls[method]?.(params), ...(has ? { has } : {}) },
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: (message: string) => void logs.push(message),
   } as unknown as OrcaServerApi;
@@ -611,14 +613,65 @@ test("adapter.workspaces lists this computer's workspaces for the pills, leaving
   assert.deepEqual(rows.map((row) => [row.id, row.status]), [["a", "running"], ["b", "done"]]);
 });
 
-test("adapter.open-agent shows the terminal of the live agent with that session id", async () => {
+// #54: Orca has no plugin route that focuses a native chat, and a chat has no
+// terminal to focus, so the supported route is the workspace the chat lives in.
+// The session is found by its Orca session id, never by title or agent kind.
+const openScan = (agents: unknown[]) => ({
+  "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: "/r", branch: "w", hostId: "local" }] }),
+  "agents.list": () => ({ agents }),
+});
+
+const terminalAgent = { terminalId: "t7", title: "Terminal", state: "working", stateStartedAt: 0, sessionId: "s-7" };
+// A native chat: a live agent row with no terminal, as `agents.list` reports one.
+const chatAgent = { terminalId: null, title: "Chat", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "s-chat" };
+
+test("adapter.open-agent focuses a terminal agent's pane and shows a chat's workspace, by session id only", async () => {
   const focused: unknown[] = [];
+  const opened: unknown[] = [];
   const request = fakeHost({
-    "agents.list": () => ({ agents: [{ terminalId: "t7", title: "x", state: "working", stateStartedAt: 0, sessionId: "s-7" }] }),
+    ...openScan([terminalAgent, chatAgent]),
     "terminal.focus": (params) => (focused.push(params), { focused: true }),
+    "workspace.open": (params) => (opened.push(params), { opened: true }),
   });
   assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: true });
+  assert.deepEqual(focused, [{ terminalId: "t7" }]);
+  assert.deepEqual(opened, [], "a terminal agent's workspace is not what a person asked for");
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-chat" }), { opened: true });
+  assert.deepEqual(opened, [{ workspaceId: "w" }], "a chat has no pane: its workspace is shown instead");
+  assert.deepEqual(focused, [{ terminalId: "t7" }], "no other agent is focused");
   assert.deepEqual(await request("adapter.open-agent", { agentId: "gone" }), { opened: false });
+  assert.deepEqual(await request("adapter.open-agent", {}), { opened: false });
+});
+
+// #54 F4: the shared scan is up to five seconds old, and a person's press must
+// not move the window to a row the agent has already left.
+test("adapter.open-agent re-reads the agents when its scan is older than a press", async (t) => {
+  const clock = fakeClock(t);
+  const opened: unknown[] = [];
+  const focused: unknown[] = [];
+  let agents: unknown[] = [terminalAgent, chatAgent];
+  const request = fakeHost({
+    "workspace.list": openScan([])["workspace.list"],
+    "agents.list": () => ({ agents }),
+    "terminal.focus": (params) => (focused.push(params), { focused: true }),
+    "workspace.open": (params) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-chat" }), { opened: true });
+  assert.deepEqual(opened, [{ workspaceId: "w" }]);
+  // The chat leaves, and no poll gets in between.
+  agents = [];
+  clock(1_500);
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-chat" }), { opened: false }, "a stale row never moves the window again");
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: false }, "nor does any other stale row");
+  assert.deepEqual(opened, [{ workspaceId: "w" }]);
+  assert.deepEqual(focused, []);
+});
+
+test("adapter.open-agent claims no navigation its host can't do", async () => {
+  const focused: unknown[] = [];
+  const request = fakeHost({ ...openScan([terminalAgent, chatAgent]), "terminal.focus": (params) => (focused.push(params), { focused: true }) }, [], (method) => method !== "workspace.open");
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-chat" }), { opened: false }, "the chat route is absent on this host");
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: true }, "the terminal route is still there");
   assert.deepEqual(focused, [{ terminalId: "t7" }]);
 });
 
@@ -644,10 +697,33 @@ test("an answer reaches the panel as the JSON Paseo's transport would send: date
   assert.equal(Object.getPrototypeOf(result), Object.prototype);
 });
 
-// A workspace whose run has Q1, asked by agent session s1, with options A and B.
-async function askedRun(t: test.TestContext, title = "Ship it") {
+// The agent's own resumable session id, which is what `agents.list` reports and
+// what a question records when its environment publishes one (#96). Claude has
+// one; Pi has none, which is the fallback `place` in the tests that need it.
+const ASKER_NATIVE_ID = "claude-native-s1";
+
+// A run whose Q1 was asked by `place`'s session, recorded the way `question ask`
+// records an asker (#54 fix 2): `orca agent show` says where the session is and
+// which agent kind runs it, and the environment may say which of the agent's own
+// session ids it is. Real Orca never reports Orca's session id in `agents.list`,
+// so `live()` rows carry the agent's own (native) session id.
+async function askedRun(
+  t: test.TestContext,
+  title = "Ship it",
+  place: { workspaceId?: string; path?: string; agentKind?: string } | null = { workspaceId: "w", agentKind: "claude" },
+  nativeId: string | undefined = ASKER_NATIVE_ID,
+) {
   const { root } = await gitDir(t);
-  const as = (agentId: string, ...argv: string[]) => runCli(argv, { cwd: root, out: () => {}, agentId });
+  const as = (agentId: string, ...argv: string[]) => runCli(argv, { cwd: root, out: () => {}, agentId, agentShow: async () => place });
+  // The agent's own session id comes from its harness's environment (#96); a
+  // test sets it for the run and puts back whatever was there.
+  const previous = process.env.CLAUDE_CODE_SESSION_ID;
+  if (nativeId === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+  else process.env.CLAUDE_CODE_SESSION_ID = nativeId;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+    else process.env.CLAUDE_CODE_SESSION_ID = previous;
+  });
   await as("s1", "start", "Run");
   await as("s1", "question", "ask", title, "Ship it now?", "--option", "A=Yes | ship", "--option", "B=No | wait", "--recommend", "A");
   return root;
@@ -663,22 +739,51 @@ async function answerEvents(root: string, id = "Q1") {
     .filter((event) => (event.type === "question.answer" || event.type === "question.update") && event.id === id);
 }
 
-function answerHost(root: string, live: () => unknown[], sent: unknown[] = [], send?: (params: unknown) => unknown) {
-  return fakeHost({
-    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
-    "agents.list": () => ({ agents: live() }),
-    "terminal.sendText": (params) => (sent.push(params), send ? send(params) : { accepted: true }),
-  });
+// A fake Orca for the answer routes, scoped the way the real one is: the panel's
+// workspace is `w` at `root`, `live()` is what `w` lists, and `others` are the
+// worktrees an asker of its own may run in (#54 fix 2), keyed by workspace id.
+function answerHost(
+  root: string,
+  live: () => unknown[],
+  sent: unknown[] = [],
+  send?: (params: unknown) => unknown,
+  has?: (method: string) => boolean,
+  others: Record<string, unknown[]> = {},
+) {
+  return fakeHost(
+    {
+      "workspace.list": () => ({
+        workspaces: [
+          { id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" },
+          ...Object.keys(others).map((id) => ({ id, kind: "worktree", name: id, path: `/repo/worktrees/${id}`, branch: id, hostId: "local" })),
+        ],
+      }),
+      "agents.list": (params: { workspaceId?: string } | undefined) => ({
+        agents: params?.workspaceId === "w" ? live() : (others[params?.workspaceId ?? ""] ?? []),
+      }),
+      "terminal.sendText": (params) => (sent.push(params), send ? send(params) : { accepted: true }),
+      "workspace.open": () => ({ opened: true }),
+      "terminal.focus": () => ({ focused: true }),
+    },
+    [],
+    has,
+  );
 }
 
-const asker = { terminalId: "t1", title: "Asker", state: "waiting", stateStartedAt: 0, sessionId: "s1" };
+// What a live terminal asker row looks like: Orca's plugin API reports the
+// agent's own session id, a kind, and (for a terminal agent) its terminal.
+const asker = { terminalId: "t1", title: "Asker", agent: "claude", state: "waiting", stateStartedAt: 0, sessionId: ASKER_NATIVE_ID };
 
 test("adapter.answer-target says why there is no terminal, and never picks another agent's", async (t) => {
+  // The worker answers from a scan it keeps for a few seconds, so a test moves
+  // its own clock rather than waiting (#96).
+  const clock = fakeClock(t);
   const root = await askedRun(t);
-  let live: unknown[] = [asker, { terminalId: "t2", title: "Other", state: "working", stateStartedAt: 0, sessionId: "s2" }];
+  let live: unknown[] = [asker, { terminalId: "t2", title: "Other", agent: "claude", state: "working", stateStartedAt: 0, sessionId: "claude-native-s2" }];
   const request = answerHost(root, () => live);
   assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: true, terminalId: "t1", title: "Asker" });
   live = [];
+  clock(6_000);
   assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "asker_gone" }, "the asker closed: no one else gets its answer");
   assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q9" }), { available: false, reason: "not_open" });
   assert.deepEqual(await request("adapter.answer-target", { workspaceId: "nope", questionId: "Q1" }), { available: false, reason: "unknown" });
@@ -786,6 +891,135 @@ test("adapter.deliver-answer types the recorded answer into the asker's terminal
   const { dashboard } = await readProgress(findStore(root).directory);
   assert.equal(dashboard.questions.answered[0].answer?.delivery?.state, "accepted");
   assert.equal(dashboard.questions.answered[0].answer?.acknowledgedAt, undefined, "Orca taking the text is not the agent acting on it");
+});
+
+// #54: the agent that asked is a native chat (a live session with no terminal)
+// and Orca's plugin host API has no method that puts text in a chat. The panel
+// is told that plainly, the answer stays saved, and no other agent's terminal is
+// ever a stand-in for it.
+test("an answer is never typed into another agent's terminal for a native chat", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  // Same title and same agent kind as the asker, with a terminal, in another
+  // worktree: an answer only ever reaches the agent in its recorded workspace,
+  // never a lookalike elsewhere.
+  const lookalike = { terminalId: "t2", title: "Asker", agent: "claude", state: "working", stateStartedAt: 0, sessionId: "claude-native-other" };
+  const chatAsker = { terminalId: null, title: "Asker", agent: "claude", state: "waiting", stateStartedAt: 0, sessionId: ASKER_NATIVE_ID };
+  const request = answerHost(root, () => [chatAsker], sent, undefined, undefined, { "w-other": [lookalike] });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "chat_unsupported" });
+  assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" }), {
+    state: "recorded",
+    answer: { choice: "A", source: "panel" },
+  });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "chat_unsupported" });
+  assert.deepEqual(sent, [], "the lookalike's terminal is never a stand-in");
+  assert.equal((await answerEvents(root)).length, 1, "the answer is saved; nothing claims a delivery");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.choice, "A");
+  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+  // #54: a chat's answer follows the same durable contract. Only the agent's own
+  // `question answer` acknowledges it, and delivery is still never claimed.
+  await runCli(["question", "answer", "Q1", "A"], { cwd: root, out: () => {}, agentId: "s1" });
+  const acknowledged = (await readProgress(findStore(root).directory)).dashboard.questions.answered[0].answer;
+  assert.equal(acknowledged?.choice, "A");
+  assert.notEqual(acknowledged?.acknowledgedAt, undefined);
+  assert.equal(acknowledged?.delivery, undefined);
+});
+
+// #54 fix 2: `agents.list` publishes the agent's own session id, never Orca's
+// (#96), and an asker usually runs in its own worktree. The question's record of
+// where and which kind it is, is what finds it — across workspaces.
+// #54 fix 3: but finding it that way is not proof it is the same agent, and an
+// answer is keystrokes in a terminal, so a fallback match is never typed into.
+test("an asker found only by its workspace and kind is not typed into: unconfirmed", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "pi" }, undefined);
+  const sent: unknown[] = [];
+  const elsewhere = { terminalId: "t9", title: "Pi owner", agent: "pi", state: "waiting", stateStartedAt: 0, sessionId: "pi-native-9" };
+  const request = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [elsewhere] });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "unconfirmed" });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "unconfirmed" });
+  assert.deepEqual(sent, [], "only an exact native id may be typed into");
+  assert.equal((await answerEvents(root)).length, 1, "the answer is saved; nothing claims a delivery");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+});
+
+// #54 fix 3 / R1: the asker ended and a same-kind agent is now the only one in
+// its workspace. #96's rule would show that agent's dots; an answer must not
+// reach its terminal.
+test("a same-kind agent that outlived the asker never receives the answer", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "pi" }, undefined);
+  const sent: unknown[] = [];
+  const successor = { terminalId: "t9", title: "Someone else", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "pi-native-later" };
+  const request = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [successor] });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "unconfirmed" });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "unconfirmed" });
+  assert.deepEqual(sent, [], "the successor's terminal is never a stand-in");
+});
+
+// #54 fix 2: several live agents of the recorded kind in the recorded workspace
+// is its own answer (#96 N1): not "gone", and never a reason to pick one.
+test("two live agents of the asker's kind are reported as can't tell, never guessed", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "pi" });
+  const sent: unknown[] = [];
+  const first = { terminalId: "t8", title: "One", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "pi-native-a" };
+  const second = { terminalId: "t9", title: "Two", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "pi-native-b" };
+  const request = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [first, second] });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "ambiguous" });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "ambiguous" });
+  assert.deepEqual(sent, [], "neither of them is chosen");
+  assert.equal((await answerEvents(root)).length, 1, "the answer is saved; nothing claims a delivery");
+});
+
+// #54 fix 2: a recorded native id is exact (#96 F1): it finds its agent even
+// beside another of the same kind, and a miss is a miss, never a substitute.
+test("a recorded native id finds the asker exactly, and a miss is never another agent", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "claude" }, "claude-native-asker");
+  const sent: unknown[] = [];
+  const mine = { terminalId: "t8", title: "Mine", agent: "claude", state: "waiting", stateStartedAt: 0, sessionId: "claude-native-asker" };
+  const other = { terminalId: "t9", title: "Other", agent: "claude", state: "working", stateStartedAt: 0, sessionId: "claude-native-other" };
+  const request = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [other, mine] });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: true, terminalId: "t8", title: "Mine" });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
+  assert.deepEqual(sent, [{ terminalId: "t8", text: "Q1 (Ship it): A", enter: true }], "an exact native id is the one case that may be typed into");
+  const gone = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [other] });
+  assert.deepEqual(await gone("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "asker_gone" }, "the native id is exact: no fallback to the other claude");
+});
+
+// #54 fix 2: a question asked before the asker was recorded keeps `by` alone,
+// and reads as one the panel can't place rather than as an agent that has gone.
+test("a question from before the fix can't be placed, and says so", async (t) => {
+  const { root } = await gitDir(t);
+  const as = (agentId: string, ...argv: string[]) => runCli(argv, { cwd: root, out: () => {}, agentId });
+  await as("orca-old", "start", "Run");
+  await as("orca-old", "question", "ask", "Ship it", "Ship it now?", "--option", "A=Yes | ship", "--recommend", "A");
+  const sent: unknown[] = [];
+  // The live agent's own id is not Orca's, which is all an old question recorded.
+  const request = answerHost(root, () => [{ terminalId: "t1", title: "Asker", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "pi-native-1" }], sent);
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "no_session" });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "no_session" });
+  assert.deepEqual(sent, []);
+});
+
+// #54: feature detection. `orca.host.has` is host API 1.2; an older Orca has no
+// `has`, and then the call itself is the only way to know, which is what #47 did.
+test("a host without the terminal route is told apart, and an older host still gets the call", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  const withoutSend = answerHost(root, () => [asker], sent, undefined, (method) => method !== "terminal.sendText");
+  assert.deepEqual(await withoutSend("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "no_host_route" });
+  await withoutSend("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await withoutSend("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "no_host_route" });
+  assert.deepEqual(sent, [], "an unsupported route is never called");
+  assert.equal((await answerEvents(root)).length, 1, "saying the route is missing claims no delivery");
+  const older = answerHost(root, () => [asker], sent);
+  assert.deepEqual(await older("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
+  assert.deepEqual(sent, [{ terminalId: "t1", text: "Q1 (Ship it): A", enter: true }], "a host with no `has` keeps #47's behavior");
 });
 
 test("delivery to a closed agent types nothing, says why, and is not recorded as delivered", async (t) => {

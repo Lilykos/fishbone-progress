@@ -7,12 +7,18 @@
 // the answer is saved, Orca accepted the text for the terminal, and the agent
 // recorded the answer itself with `orca-progress question answer`. A closed
 // asking agent is explained rather than replaced by another terminal.
+//
+// #54: most agents in Orca are native chats, and a chat has no terminal (and no
+// Orca plugin route that puts text in one). A chat's answer is still saved
+// durably, is never claimed as delivered, and its reply is offered as copy — the
+// panel says that plainly instead of hiding or disabling the action.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orcaFrame, type PluginTheme } from "@getpaseo/plugin/client";
-import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
 import type { Question } from "../shared/dashboard";
+import { answerReply, type AnswerUnavailable } from "../adapter/client-core";
 import { MAX_ANSWER_CHARS } from "../shared/events";
 import { useProgressLanguage } from "./language";
 import { PressScale } from "./motion";
@@ -23,7 +29,7 @@ import { raised } from "./surfaces";
 type Colors = PluginTheme["colors"];
 
 // Why the answer can't be typed into a terminal, as the worker explains it.
-export type AnswerUnavailable = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel";
+export type { AnswerUnavailable };
 type Target = { available: true; terminalId: string; title: string | null } | { available: false; reason: AnswerUnavailable };
 
 type RecordResult =
@@ -126,17 +132,40 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
 
   const busy = record.isPending;
   const answer = question.answer;
+  // Nothing supported can type this answer anywhere: the asking agent is a native
+  // chat, this Orca has no plugin route that types into a terminal at all, or the
+  // agent found isn't confirmed to be the one that asked (#54, fix 3). Either way
+  // the answer is saved here and copied by the user, so the chat wording is kept
+  // apart from the neutral one.
+  const chatOnly = target.data?.available === false && target.data.reason === "chat_unsupported";
+  const copyOnly =
+    target.data?.available === false &&
+    (target.data.reason === "chat_unsupported" || target.data.reason === "no_host_route" || target.data.reason === "unconfirmed");
+  const copyAnswer = async () => {
+    if (!answer) return;
+    try {
+      await copyText(answerReply(question, answer.choice));
+      toast.show(m.copiedChoice(question.id, answer.choice), { variant: "success" });
+    } catch {
+      toast.error(m.copyFailure);
+    }
+  };
   if (answer && !changing) {
     const delivery = accepted ? { state: "accepted" as const } : answer.delivery;
     // An answer the agent recorded needs no delivery line: the summary says it.
     if (answer.source !== "panel" && !delivery) return null;
     const failed = delivery?.state === "failed" ? delivery.reason : problem;
-    const unavailable = !delivery && target.data && !target.data.available ? `${m.answerNoTarget[target.data.reason]} ${m.answerCopyInstead}` : null;
+    // Why the saved answer can't be typed anywhere, in the words for that reason.
+    const unavailable = !delivery && target.data && !target.data.available
+      ? chatOnly
+        ? `${m.answerNoTarget.chat_unsupported} ${m.answerChatNoSend}`
+        : `${m.answerNoTarget[target.data.reason]} ${m.answerCopyInstead}`
+      : null;
     return (
       <View style={{ gap: 4 }}>
         <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>
           {delivery?.state === "accepted" ? m.answerDelivered : stage === "delivering" ? m.answerDelivering : failed ? m.answerDeliverFailed(failed) : m.answerSaved}
-          {delivery?.state === "accepted" || stage === "delivering" || failed ? null : (
+          {chatOnly || delivery?.state === "accepted" || stage === "delivering" || failed ? null : (
             <Text style={{ color: colors.foregroundMuted }}>{` ${m.answerNotDelivered}`}</Text>
           )}
         </Text>
@@ -150,7 +179,26 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
         ) : null}
         {unavailable ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{unavailable}</Text> : null}
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          {delivery?.state === "accepted" ? null : (
+          {copyOnly ? (
+            <PressScale
+              accessibilityRole="button"
+              onPress={() => void copyAnswer()}
+              hitSlop={4}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderRadius: 4,
+                ...raised(colors),
+                backgroundColor: pressed ? button.pressed : button.rest,
+              })}
+            >
+              <Icon name="Copy" size={12} color={colors.foreground} />
+              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{m.answerCopy}</Text>
+            </PressScale>
+          ) : delivery?.state === "accepted" ? null : (
             <PressScale
               accessibilityRole="button"
               disabled={deliver.isPending || !target.data?.available}
@@ -277,7 +325,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
         ) : null}
         {target.data && !target.data.available ? (
           <Text style={{ flex: 1, minWidth: 120, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {m.answerNoTarget[target.data.reason]} {m.answerCopyInstead}
+            {m.answerNoTarget[target.data.reason]}{chatOnly ? ` ${m.answerChatNoSend}` : ` ${m.answerCopyInstead}`}
           </Text>
         ) : target.data?.available ? (
           <Text style={{ flex: 1, minWidth: 120, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
