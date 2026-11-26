@@ -1,4 +1,5 @@
 import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from "./dashboard.ts";
+import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { headlineText, isSettled, shortTitle } from "./dashboard.ts";
 import { formatAgo, formatClock, formatMinutes, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
@@ -105,12 +106,29 @@ function deliverableStateLine(state: string): string {
   return "";
 }
 
-// The owner's review (#53) as one short phrase: what they decided, and what they
-// asked to change. The agent reads this to act on Changes requested.
+// The owner's review (#53) as one phrase: what they decided, and what they asked
+// to change. A review comment gets its own, larger clip (the comment's own limit)
+// rather than a note's: it is the only instruction the owner ever sends, so a
+// clipped one would send the agent to fix the wrong thing (fix round 1, F1).
 function reviewSummary(review: DeliverableReview): string {
   const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
   const who = review.by ? ` by ${review.by}` : "";
-  return review.comment ? `${what}${who}: ${clipped(review.comment, RECAP_NOTE_CHARS)}` : `${what}${who}`;
+  return review.comment ? `${what}${who}: ${clipped(review.comment, MAX_REVIEW_COMMENT_CHARS)}` : `${what}${who}`;
+}
+
+// Every deliverable the owner asked to change, in full and regardless of the
+// deliverable list's cap: one hidden past the newest five would otherwise never
+// reach the agent (#53 fix round 1, F1).
+function changesRequested(dashboard: Dashboard): Deliverable[] {
+  return dashboard.deliverables.filter((deliverable) => deliverable.review?.state === "changes_requested");
+}
+
+function changesRequestedRecapLines(dashboard: Dashboard): string[] {
+  const waiting = changesRequested(dashboard);
+  if (!waiting.length) return [];
+  const lines = ["", `Changes requested (${waiting.length})`];
+  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${clipped(deliverable.review!.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
+  return lines;
 }
 
 function deliverableRecapLine(deliverable: Deliverable, files: readonly RecapFileState[]): string {
@@ -242,6 +260,8 @@ export function recapText(options: RecapOptions): string {
     if (more) lines.push(more);
   }
 
+  lines.push(...changesRequestedRecapLines(dashboard));
+
   lines.push("", "What to do next");
   const next: string[] = [];
   if (run.finished) {
@@ -250,6 +270,11 @@ export function recapText(options: RecapOptions): string {
     if (dashboard.questions.open.length) next.push(`- Ask the owner to answer ${dashboard.questions.open.map((question) => question.id).join(", ")}: the questions and their options are above.`);
     const blocked = dashboard.stuck.flatMap((item) => (item.kind === "blocked" ? [item.ticketId] : []));
     if (blocked.length) next.push(`- Unblock ${[...new Set(blocked)].join(", ")}.`);
+    const waitingOnReview = changesRequested(dashboard);
+    if (waitingOnReview.length)
+      next.push(
+        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path>. Only the owner marks a review.`,
+      );
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
       if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
     }
@@ -343,6 +368,12 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
       const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
       const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
       lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
+    }
+    // Independent of the five above, and in full: every request reaches the agent.
+    const waiting = changesRequested(dashboard);
+    if (waiting.length) {
+      lines.push("", `Changes requested (${waiting.length})`);
+      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${clipped(deliverable.review!.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
     }
   }
   if (dashboard.activity.length) {

@@ -45,6 +45,11 @@ export interface ProgressMessages {
   reviewReviewed: string;
   reviewChanges: string;
   reviewHeading: string;
+  // The two quiet disclosures: the strip's Review, and Change on a reviewed row.
+  reviewAction: string;
+  reviewActionFor: (title: string) => string;
+  reviewChange: string;
+  reviewChangeFor: (title: string) => string;
   reviewMarkReviewed: string;
   reviewRequestChanges: string;
   reviewRecord: string;

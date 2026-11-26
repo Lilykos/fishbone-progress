@@ -98,10 +98,48 @@ test("`show` and the recap tell the agent what the owner asked for, so it can ac
   assert.match(text, /changes requested: Use the Orca mark, not the Paseo one/);
 });
 
-test("a reviewed deliverable says so in the agent's text, and a comment is clipped instead of blowing the budget", () => {
-  const dashboard = reduce([...run(), review("D1", "reviewed"), review("D2", "changes_requested", "x".repeat(MAX_REVIEW_COMMENT_CHARS))]);
+test("a reviewed deliverable says so in the agent's text, and a full comment is carried, not clipped", () => {
+  const comment = "x".repeat(MAX_REVIEW_COMMENT_CHARS);
+  const dashboard = reduce([...run(), review("D1", "reviewed"), review("D2", "changes_requested", comment)]);
   const recap = recapText({ dashboard, nowMs: NOW, workspace: "/repo/worktree" });
   assert.match(recap, /D1 Panel screenshot: shots\/panel\.png \(T01\) — reviewed/);
-  assert.ok(recap.length < 4 * 1024, "the recap keeps its budget");
-  for (const line of recap.split("\n")) assert.ok(line.length < 400, `a clipped comment: ${line.slice(0, 40)}…`);
+  // Fix round 1, F1: a comment's own limit is its clip, so the agent gets the
+  // whole instruction; the section lists it even when the deliverables cap hides it.
+  assert.ok(recap.includes(comment), "the recap carries every character of the request");
+  assert.match(recap, /Changes requested \(1\)/);
+  assert.ok(recap.length < 8 * 1024, "the recap stays small enough to paste");
+  for (const line of recap.split("\n")) assert.ok(line.length < MAX_REVIEW_COMMENT_CHARS + 120, `a bounded line: ${line.slice(0, 40)}…`);
+});
+
+// F1 (fix round 1): the changes request is the only channel by which the agent
+// learns what the owner wants changed, so it must not be clipped to a note or
+// fall off the deliverables cap. Every one is listed in full.
+const LONG_COMMENT = `START ${"x".repeat(470)} END-OF-REQUEST`;
+
+test("every changes request reaches the agent in full, even the oldest of many deliverables", () => {
+  const lines = [...run()];
+  // Seven deliverables, so the oldest falls outside the five the lists show, and
+  // a second request rides along with a full-length comment.
+  for (let index = 3; index <= 7; index++) lines.push(event("deliverable.add", at(index), { id: `D${index}`, title: `Output ${index}`, path: `out/${index}.md` }));
+  lines.push(review("D1", "changes_requested", LONG_COMMENT, at(20)));
+  lines.push(review("D6", "changes_requested", "Rename the heading", at(21)));
+  const dashboard = reduce(lines);
+  for (const [name, text] of [
+    ["recap", recapText({ dashboard, nowMs: NOW, workspace: "/repo/worktree" })],
+    ["show", dashboardText(dashboard, NOW)],
+  ] as const) {
+    assert.match(text, /Changes requested/, `${name} names the section`);
+    assert.match(text, /D1\b/, `${name} lists the oldest deliverable's request`);
+    assert.ok(text.includes(LONG_COMMENT), `${name} carries the whole comment, not a clipped note`);
+    assert.match(text, /D6\b/, `${name} lists every changes request, not just one`);
+    assert.match(text, /Rename the heading/, `${name} carries the second comment`);
+  }
+});
+
+test("a deliverable with no changes request is not listed in the changes-requested section", () => {
+  const dashboard = reduce([...run(), review("D1", "reviewed"), review("D2", "changes_requested", "Add the missing row")]);
+  const recap = recapText({ dashboard, nowMs: NOW, workspace: "/repo/worktree" });
+  const section = recap.slice(recap.indexOf("Changes requested"));
+  assert.ok(section.includes("D2") && section.includes("Add the missing row"));
+  assert.doesNotMatch(section.slice(0, section.indexOf("\n\n") === -1 ? undefined : section.indexOf("\n\n")), /D1/, "a reviewed deliverable has nothing to change");
 });

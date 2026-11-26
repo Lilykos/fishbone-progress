@@ -19936,7 +19936,9 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     type: external_exports.literal("deliverable.review"),
     id: text,
     state: reviewStateSchema,
-    // What should change, for Changes requested, and optionally for Reviewed.
+    // What should change, from a changes request. The field is optional so the
+    // saved format stays tolerant, but the panel only ever writes one with
+    // Changes requested (#53 fix round 1, F5).
     comment: external_exports.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("deliverable.remove"), id: text }),
@@ -20999,7 +21001,17 @@ function deliverableStateLine(state) {
 function reviewSummary(review) {
   const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
   const who = review.by ? ` by ${review.by}` : "";
-  return review.comment ? `${what}${who}: ${clipped(review.comment, RECAP_NOTE_CHARS)}` : `${what}${who}`;
+  return review.comment ? `${what}${who}: ${clipped(review.comment, MAX_REVIEW_COMMENT_CHARS)}` : `${what}${who}`;
+}
+function changesRequested(dashboard) {
+  return dashboard.deliverables.filter((deliverable) => deliverable.review?.state === "changes_requested");
+}
+function changesRequestedRecapLines(dashboard) {
+  const waiting = changesRequested(dashboard);
+  if (!waiting.length) return [];
+  const lines = ["", `Changes requested (${waiting.length})`];
+  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${clipped(deliverable.review.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
+  return lines;
 }
 function deliverableRecapLine(deliverable, files) {
   const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
@@ -21112,6 +21124,7 @@ function recapText(options) {
     const more = moreLine(RECAP_MAX_DELIVERABLES, dashboard.deliverables.length, "deliverables");
     if (more) lines.push(more);
   }
+  lines.push(...changesRequestedRecapLines(dashboard));
   lines.push("", "What to do next");
   const next = [];
   if (run2.finished) {
@@ -21120,6 +21133,11 @@ function recapText(options) {
     if (dashboard.questions.open.length) next.push(`- Ask the owner to answer ${dashboard.questions.open.map((question) => question.id).join(", ")}: the questions and their options are above.`);
     const blocked = dashboard.stuck.flatMap((item) => item.kind === "blocked" ? [item.ticketId] : []);
     if (blocked.length) next.push(`- Unblock ${[...new Set(blocked)].join(", ")}.`);
+    const waitingOnReview = changesRequested(dashboard);
+    if (waitingOnReview.length)
+      next.push(
+        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path>. Only the owner marks a review.`
+      );
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
       if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
     }
@@ -21207,6 +21225,11 @@ function dashboardText(dashboard, nowMs) {
       const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
       const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
       lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
+    }
+    const waiting = changesRequested(dashboard);
+    if (waiting.length) {
+      lines.push("", `Changes requested (${waiting.length})`);
+      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${clipped(deliverable.review.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
     }
   }
   if (dashboard.activity.length) {
@@ -22080,12 +22103,17 @@ var reviewRequest = external_exports.object({
   workspaceId: external_exports.string().min(1),
   // A deliverable of the current run, like "D3".
   deliverableId: external_exports.string().min(1),
+  // When the panel saw that deliverable added. Ids restart with every run, so this
+  // is what tells this run's D1 from a newer run's reused id (fix round 1, F2).
+  expectAddedAt: external_exports.string().trim().min(1),
   state: external_exports.enum(REVIEW_STATES),
   // Trimmed before the limit, so padding can't make an acceptable comment refused.
+  // Only Changes requested is offered a comment by the panel (#53 fix round 1, F5).
   comment: external_exports.string().trim().max(MAX_REVIEW_COMMENT_CHARS).optional()
 });
-function planReview(deliverable, id, state, rawComment) {
+function planReview(deliverable, id, state, expectAddedAt, rawComment) {
   if (!deliverable) return { kind: "invalid", message: `${id} isn't in this run.` };
+  if (deliverable.addedAt !== expectAddedAt) return { kind: "invalid", message: "This run has changed; reopen the deliverable." };
   const comment = rawComment?.trim() || void 0;
   if (comment && comment.length > MAX_REVIEW_COMMENT_CHARS)
     return { kind: "invalid", message: `A review comment is at most ${MAX_REVIEW_COMMENT_CHARS} characters; this one has ${comment.length}. Summarize it instead.` };
@@ -22423,7 +22451,7 @@ function registerOrcaRequests(orca) {
     if (!parsed.success) {
       return { state: "invalid", message: parsed.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`).join("; ") };
     }
-    const { workspaceId, deliverableId, state, comment } = parsed.data;
+    const { workspaceId, deliverableId, state, expectAddedAt, comment } = parsed.data;
     const place = await runStore(workspaceId);
     if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
     const at = /* @__PURE__ */ new Date();
@@ -22435,6 +22463,7 @@ function registerOrcaRequests(orca) {
           dashboard.deliverables.find((deliverable) => deliverable.id === deliverableId),
           deliverableId,
           state,
+          expectAddedAt,
           comment
         );
         if (plan.kind === "invalid") return { event: null, result: { state: "invalid", message: plan.message } };
@@ -23776,6 +23805,10 @@ var messages = {
   reviewReviewed: "Reviewed",
   reviewChanges: "Changes requested",
   reviewHeading: "To review",
+  reviewAction: "Review",
+  reviewActionFor: (title) => `Review ${title}`,
+  reviewChange: "Change",
+  reviewChangeFor: (title) => `Change the review of ${title}`,
   reviewMarkReviewed: "Mark reviewed",
   reviewRequestChanges: "Request changes",
   reviewRecord: "Record review",
@@ -24179,6 +24212,10 @@ var messages2 = {
   reviewReviewed: "\u5DF2\u5BA1\u6838",
   reviewChanges: "\u8981\u6C42\u4FEE\u6539",
   reviewHeading: "\u5F85\u5BA1\u6838",
+  reviewAction: "Review",
+  reviewActionFor: (title) => `Review ${title}`,
+  reviewChange: "Change",
+  reviewChangeFor: (title) => `Change the review of ${title}`,
   reviewMarkReviewed: "\u6807\u8BB0\u4E3A\u5DF2\u5BA1\u6838",
   reviewRequestChanges: "\u8981\u6C42\u4FEE\u6539",
   reviewRecord: "\u8BB0\u5F55\u5BA1\u6838",

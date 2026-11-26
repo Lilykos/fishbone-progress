@@ -681,7 +681,16 @@ async function deliverableRun(t: test.TestContext) {
   await as("s1", "start", "Review run");
   assert.equal(await as("s1", "ticket", "add", "Panel work", "--estimate", "60", "--status", "working"), 0);
   assert.equal(await as("s1", "deliverable", "add", "Panel screenshot", "shots/panel.png", "--ticket", "T01"), 0);
-  return root;
+  // What the panel saw: the deliverable's own add time, echoed back with a review
+  // so a stale dashboard can't review a new run's reused id (F2, fix round 1).
+  return { root, addedAt: await deliverableAddedAt(root, "D1") };
+}
+
+// When the log added a deliverable: the expectation a panel sends with a review.
+async function deliverableAddedAt(root: string, id: string) {
+  const text = await readFile(join(findStore(root).directory, "progress.jsonl"), "utf8");
+  const events = text.trim().split("\n").map((line) => JSON.parse(line));
+  return events.filter((event) => event.type === "deliverable.add" && event.id === id).at(-1).ts as string;
 }
 
 // The host calls a review must never make: a review is the owner's record, not a
@@ -712,10 +721,10 @@ async function reviewEvents(root: string) {
 }
 
 test("adapter.record-review records Ready to review becoming Reviewed, attributed to the panel, and durable", async (t) => {
-  const root = await deliverableRun(t);
+  const { root, addedAt } = await deliverableRun(t);
   const calls: string[] = [];
   const request = reviewHost(root, calls);
-  const at = (await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed" })) as {
+  const at = (await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt })) as {
     state: string;
     review: { state: string; at: string };
   };
@@ -735,20 +744,20 @@ test("adapter.record-review records Ready to review becoming Reviewed, attribute
 });
 
 test("adapter.record-review keeps Changes requested with its short comment, and a later Reviewed replaces it", async (t) => {
-  const root = await deliverableRun(t);
+  const { root, addedAt } = await deliverableRun(t);
   const request = reviewHost(root);
-  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "  Use the Orca mark  " });
+  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "  Use the Orca mark  ", expectAddedAt: addedAt });
   let { dashboard } = await readProgress(findStore(root).directory);
   assert.deepEqual(dashboard.deliverables[0].review?.comment, "Use the Orca mark", "the comment is trimmed, not stored with padding");
   assert.equal(dashboard.deliverables[0].review?.state, "changes_requested");
-  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed" });
+  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt });
   ({ dashboard } = await readProgress(findStore(root).directory));
   assert.deepEqual(dashboard.deliverables[0].review, { state: "reviewed", at: dashboard.deliverables[0].review!.at }, "Reviewed drops the older request");
   assert.equal((await reviewEvents(root)).length, 2, "both reviews stay in the log");
 });
 
 test("adapter.record-review refuses a deliverable that isn't in the run, an unknown state and a comment past its limit", async (t) => {
-  const root = await deliverableRun(t);
+  const { root, addedAt } = await deliverableRun(t);
   const request = reviewHost(root);
   for (const input of [
     { deliverableId: "D9", state: "reviewed" },
@@ -758,8 +767,11 @@ test("adapter.record-review refuses a deliverable that isn't in the run, an unkn
     { deliverableId: "D1", state: "changes_requested", comment: "x".repeat(MAX_REVIEW_COMMENT_CHARS + 1) },
     { deliverableId: "D1", state: "reviewed", comment: "x".repeat(MAX_REVIEW_COMMENT_CHARS + 1) },
     { state: "reviewed" },
+    // F2, fix round 1: without the expectation the worker can't tell this run's
+    // D1 from a newer run's.
+    { deliverableId: "D1", state: "reviewed", expectAddedAt: "" },
   ]) {
-    const result = (await request("adapter.record-review", { workspaceId: "w", ...input })) as { state: string; message: string };
+    const result = (await request("adapter.record-review", { workspaceId: "w", expectAddedAt: addedAt, ...input })) as { state: string; message: string };
     assert.equal(result.state, "invalid", JSON.stringify(input));
     assert.ok(result.message.length > 0);
   }
@@ -767,22 +779,25 @@ test("adapter.record-review refuses a deliverable that isn't in the run, an unkn
 });
 
 test("adapter.record-review takes a comment at its limit and refuses a workspace Orca doesn't list", async (t) => {
-  const root = await deliverableRun(t);
+  const { root, addedAt } = await deliverableRun(t);
   const request = reviewHost(root);
   const comment = "y".repeat(MAX_REVIEW_COMMENT_CHARS);
-  assert.equal(((await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment })) as { state: string }).state, "recorded");
+  assert.equal(
+    ((await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment, expectAddedAt: addedAt })) as { state: string }).state,
+    "recorded",
+  );
   assert.equal((await reviewEvents(root))[0].comment.length, MAX_REVIEW_COMMENT_CHARS);
-  const elsewhere = (await request("adapter.record-review", { workspaceId: "nope", deliverableId: "D1", state: "reviewed" })) as { state: string; message: string };
+  const elsewhere = (await request("adapter.record-review", { workspaceId: "nope", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt })) as { state: string; message: string };
   assert.equal(elsewhere.state, "invalid");
   assert.match(elsewhere.message, /isn't a workspace Orca knows/);
   assert.equal((await reviewEvents(root)).length, 1);
 });
 
 test("a review never completes a ticket or starts an agent", async (t) => {
-  const root = await deliverableRun(t);
+  const { root, addedAt } = await deliverableRun(t);
   const calls: string[] = [];
   const request = reviewHost(root, calls);
-  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Rename the header" });
+  await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Rename the header", expectAddedAt: addedAt });
   const { dashboard } = await readProgress(findStore(root).directory);
   assert.equal(dashboard.tickets[0].status, "working", "the ticket is the agent's to finish, not the review's");
   assert.equal(dashboard.run?.finished, undefined, "the run stays open");
@@ -790,11 +805,34 @@ test("a review never completes a ticket or starts an agent", async (t) => {
 });
 
 test("a review only lands on a deliverable of the current run", async (t) => {
-  const root = await deliverableRun(t);
+  const { root, addedAt } = await deliverableRun(t);
   const request = reviewHost(root);
   await runCli(["start", "Another run", "--replace"], { cwd: root, out: () => {} });
-  const result = (await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed" })) as { state: string; message: string };
+  const result = (await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt })) as { state: string; message: string };
   assert.equal(result.state, "invalid", "an earlier run's deliverable is read-only history");
   assert.match(result.message, /D1 isn't in this run/);
   assert.deepEqual(await reviewEvents(root), []);
+});
+
+// F2 (fix round 1): ids restart with every run, so a panel still holding an old
+// run's D1 must not review the new run's D1. The panel echoes back the add time
+// it drew, and a different one is refused instead of silently landing.
+test("a review carries the deliverable it drew: a new run's reused D1 refuses the stale press", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  await runCli(["start", "Another run", "--replace"], { cwd: root, out: () => {} });
+  const as = (agentId: string, ...argv: string[]) => runCli(argv, { cwd: root, out: () => {}, agentId });
+  assert.equal(await as("s2", "deliverable", "add", "Fresh screenshot", "shots/fresh.png"), 0);
+  const fresh = await deliverableAddedAt(root, "D1");
+  assert.notEqual(fresh, addedAt, "the reused id was added in the new run");
+
+  const stale = (await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt })) as { state: string; message: string };
+  assert.equal(stale.state, "invalid");
+  assert.equal(stale.message, "This run has changed; reopen the deliverable.");
+  assert.deepEqual(await reviewEvents(root), [], "the stale press records nothing");
+
+  // The panel that drew the new run's D1 can review it.
+  assert.equal(((await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: fresh })) as { state: string }).state, "recorded");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.deliverables[0].review?.state, "reviewed");
 });

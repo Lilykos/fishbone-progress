@@ -167,7 +167,7 @@ test("each deliverable row says whether it is Ready to review, Reviewed, or need
   assert.ok(texts.includes("Use the Orca mark"), "the comment the owner asked for is on the row");
 });
 
-test("the top-of-panel list shows the newest outputs nobody has reviewed yet, and nothing once they are reviewed", () => {
+test("the top-of-panel list offers only the newest outputs still waiting for a first look", () => {
   const { texts } = draw("ReviewableOutputs", [
     reviewed("D4", "Newest", { state: "reviewed", at: "2026-10-30T00:40:00Z" }),
     reviewed("D3", "Needs work", { state: "changes_requested", comment: "Rename it", at: "2026-10-30T00:30:00Z" }),
@@ -176,8 +176,26 @@ test("the top-of-panel list shows the newest outputs nobody has reviewed yet, an
   ]);
   assert.ok(texts.includes("To review"), "the compact list has a heading");
   const shown = ["Needs work", "Waiting", "Older", "Newest"].filter((title) => texts.includes(title));
-  assert.deepEqual(shown, ["Needs work", "Waiting", "Older"], "newest first, reviewed ones left out, at most three");
-  assert.ok(texts.includes("Rename it"), "the changes request is readable without opening the item");
-  const empty = draw("ReviewableOutputs", [reviewed("D1", "All done", { state: "reviewed", at: "2026-10-30T00:30:00Z" })]);
-  assert.deepEqual(empty.texts, [], "nothing to review draws nothing");
+  assert.deepEqual(shown, ["Waiting", "Older"], "only Ready to review, newest first");
+  assert.ok(!texts.includes("Rename it"), "a changes request is with the agent, so it leaves the strip");
+  assert.ok(!texts.includes("Ready to review"), "a calm row: the state tag waits until Review is pressed");
+  assert.ok(texts.includes("Review"), "one small Review press per row");
+  assert.ok(!texts.includes("Mark reviewed"), "the actions wait behind that press");
+});
+
+test("the strip draws nothing when every output is reviewed or already needs changes", () => {
+  const allReviewed = draw("ReviewableOutputs", [reviewed("D1", "All done", { state: "reviewed", at: "2026-10-30T00:30:00Z" })]);
+  assert.deepEqual(allReviewed.texts, [], "nothing to review draws nothing");
+  const withChanges = draw("ReviewableOutputs", [reviewed("D1", "Needs work", { state: "changes_requested", comment: "Rename it", at: "2026-10-30T00:30:00Z" })]);
+  assert.deepEqual(withChanges.texts, [], "a deliverable already with the agent is not waiting for a first look");
+});
+
+test("a reviewed row in the Deliverables tab keeps its actions behind one Change press", () => {
+  const { texts } = draw("DeliverablesList", [
+    reviewed("D1", "First", undefined),
+    reviewed("D2", "Second", { state: "reviewed", at: "2026-10-30T00:30:00Z" }),
+  ]);
+  assert.ok(texts.includes("Reviewed"));
+  assert.ok(texts.includes("Change"), "a reviewed row offers Change");
+  assert.equal(texts.filter((text) => text === "Mark reviewed").length, 1, "only the unreviewed row draws the actions");
 });

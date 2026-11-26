@@ -67,18 +67,29 @@ export function ReviewState({ colors, review, compact = false }: { colors: Color
 // Two presses and, for Changes requested, a short comment: the whole review.
 // The buttons sit outside the deliverable's own row, so pressing one never opens
 // the file as well.
+//
+// The panel stays calm (owner direction, fix round 1): `variant: "collapsed"` is
+// the compact To review strip, where a row is the title and one Review press, and
+// a reviewed row in the tab keeps its actions behind a small Change press. A row
+// that needs a first look or has a changes request shows them at once.
 export function ReviewControls({
   colors,
   workspaceId,
   deliverableId,
   title,
+  addedAt,
   review,
+  variant = "inline",
 }: {
   colors: Colors;
   workspaceId: string;
   deliverableId: string;
   title: string;
+  // When the panel saw this deliverable added, sent with the review so a stale
+  // dashboard can't review a newer run's reused id (fix round 1, F2).
+  addedAt: string;
   review?: DeliverableReview;
+  variant?: "inline" | "collapsed";
 }) {
   const { messages: m } = useProgressLanguage();
   const toast = useToast();
@@ -89,6 +100,8 @@ export function ReviewControls({
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // A strip row and a reviewed row wait behind one press.
+  const [revealed, setRevealed] = useState(variant !== "collapsed" && review?.state !== "reviewed");
   const text = comment.trim();
   const record = async (state: ReviewStateName, comment?: string) => {
     if (busy) return;
@@ -98,6 +111,7 @@ export function ReviewControls({
       const reply = (await orcaFrame().plugin.request("adapter.record-review", {
         workspaceId,
         deliverableId,
+        expectAddedAt: addedAt,
         state,
         ...(comment ? { comment } : {}),
       })) as ReviewReply | null;
@@ -108,6 +122,8 @@ export function ReviewControls({
       toast.show(m.reviewRecorded, { variant: "success" });
       setComposing(false);
       setComment("");
+      // Reviewed goes quiet again; a changes request keeps its words in view.
+      setRevealed(variant !== "collapsed" && state === "changes_requested");
       // The log is the truth; read it again now instead of waiting for the poll.
       void queryClient.invalidateQueries({ queryKey: ["progress", "dashboard"] });
     } catch (error) {
@@ -116,6 +132,20 @@ export function ReviewControls({
       setBusy(false);
     }
   };
+  if (!revealed) {
+    // The strip shows nothing but the one press; a reviewed row keeps its state.
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {variant === "inline" ? <ReviewState colors={colors} review={review} /> : null}
+        <ReviewButton
+          colors={colors}
+          label={variant === "collapsed" ? m.reviewAction : m.reviewChange}
+          accessibilityLabel={variant === "collapsed" ? m.reviewActionFor(title) : m.reviewChangeFor(title)}
+          onPress={() => setRevealed(true)}
+        />
+      </View>
+    );
+  }
   return (
     <View style={{ gap: 4, alignItems: "flex-start" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>

@@ -254,8 +254,9 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
 
   // The history card opens on Activity, so this is the top of the panel, not the
   // Deliverables tab.
-  const shown = await waitFor(/Ready to review/);
+  const shown = await waitFor(/To review/);
   assert.match(shown, /To review/, "the compact list is at the top of the panel");
+  assert.doesNotMatch(shown, /Ready to review/, "the strip offers a first look without a state tag on the row");
   assert.match(shown, /Report draft/);
   const press = async (name: RegExp) => {
     let button: HTMLElement | undefined;
@@ -267,6 +268,8 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
     assert.ok(button, `a button labelled ${name} shows`);
     await act(async () => void button!.click());
   };
+  // The strip stays calm: one Review press per row, then the actions.
+  await press(/^Review Report draft/);
   await press(/^Mark Report draft reviewed/);
   // Nothing awaits the owner any more, so the strip goes away: the press was
   // recorded and the panel read the log again rather than guessing.

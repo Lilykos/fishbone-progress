@@ -178,7 +178,9 @@ export const eventSchema = z.discriminatedUnion("type", [
     type: z.literal("deliverable.review"),
     id: text,
     state: reviewStateSchema,
-    // What should change, for Changes requested, and optionally for Reviewed.
+    // What should change, from a changes request. The field is optional so the
+    // saved format stays tolerant, but the panel only ever writes one with
+    // Changes requested (#53 fix round 1, F5).
     comment: z.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional(),
   }),
   z.object({ ...base, type: z.literal("deliverable.remove"), id: text }),

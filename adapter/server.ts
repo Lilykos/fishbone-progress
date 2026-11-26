@@ -295,7 +295,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (!parsed.success) {
       return { state: "invalid", message: parsed.error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ") } satisfies ReviewReply;
     }
-    const { workspaceId, deliverableId, state, comment } = parsed.data;
+    const { workspaceId, deliverableId, state, expectAddedAt, comment } = parsed.data;
     const place = await runStore(workspaceId);
     if (!place) return { state: "invalid", message: UNAVAILABLE.unknown } satisfies ReviewReply;
     // One clock reading for the event and the reply, so the panel is told the
@@ -309,6 +309,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
           dashboard.deliverables.find((deliverable) => deliverable.id === deliverableId),
           deliverableId,
           state,
+          expectAddedAt,
           comment,
         );
         if (plan.kind === "invalid") return { event: null, result: { state: "invalid", message: plan.message } };

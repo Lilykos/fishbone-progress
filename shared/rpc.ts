@@ -68,8 +68,12 @@ export const reviewRequest = z.object({
   workspaceId: z.string().min(1),
   // A deliverable of the current run, like "D3".
   deliverableId: z.string().min(1),
+  // When the panel saw that deliverable added. Ids restart with every run, so this
+  // is what tells this run's D1 from a newer run's reused id (fix round 1, F2).
+  expectAddedAt: z.string().trim().min(1),
   state: z.enum(REVIEW_STATES),
   // Trimmed before the limit, so padding can't make an acceptable comment refused.
+  // Only Changes requested is offered a comment by the panel (#53 fix round 1, F5).
   comment: z.string().trim().max(MAX_REVIEW_COMMENT_CHARS).optional(),
 });
 export type ReviewRequest = z.infer<typeof reviewRequest>;
@@ -79,14 +83,19 @@ export type ReviewRecord = { state: ReviewState; comment?: string; at: string };
 export type ReviewReply = { state: "recorded"; review: ReviewRecord } | { state: "invalid"; message: string };
 
 // Why a review can't be recorded, or the comment to keep. Changes requested is
-// an instruction to the agent, so it needs a comment; Reviewed may carry one.
+// an instruction to the agent, so it needs a comment; Reviewed has none in the
+// panel (the schema stays tolerant of one in a hand-written log). A review of the
+// wrong telling of a reused id is refused rather than written to the new run.
 export function planReview(
   deliverable: Deliverable | undefined,
   id: string,
   state: ReviewState,
+  expectAddedAt: string,
   rawComment?: string,
 ): { kind: "record"; comment?: string } | { kind: "invalid"; message: string } {
   if (!deliverable) return { kind: "invalid", message: `${id} isn't in this run.` };
+  // The panel names the deliverable it drew; a new run reusing D1 has its own.
+  if (deliverable.addedAt !== expectAddedAt) return { kind: "invalid", message: "This run has changed; reopen the deliverable." };
   const comment = rawComment?.trim() || undefined;
   if (comment && comment.length > MAX_REVIEW_COMMENT_CHARS)
     return { kind: "invalid", message: `A review comment is at most ${MAX_REVIEW_COMMENT_CHARS} characters; this one has ${comment.length}. Summarize it instead.` };

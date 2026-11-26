@@ -47,7 +47,7 @@ Move each ticket through `--status working --stage Build`, then the stages `Revi
 
 ### Reviews
 
-A deliverable you add is "Ready to review" until the owner says otherwise in the panel, where it becomes "Reviewed" or "Changes requested" with a short comment. Only the owner records that, and recording it messages nobody: run `orca-progress show`, or `orca-progress recap`, to read the state and any comment, then address every changes request with a new or corrected deliverable. A review is not the agent's job and not a ticket's completion, so keep working the ticket and closing it yourself.
+A deliverable you add is "Ready to review" until the owner says otherwise in the panel: either "Reviewed", or "Changes requested" with a short comment. Only a changes request carries a comment, and only the owner records either; recording one messages nobody. Run `orca-progress show`, or `orca-progress recap`, to read the state and every changes request in full, then address each one with a new or corrected deliverable. A review is not the agent's job and not a ticket's completion, so keep working the ticket and closing it yourself.
 
 ### Signs of life
 

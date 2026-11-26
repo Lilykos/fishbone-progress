@@ -83,10 +83,11 @@ export function DeliverablesList({
   );
 }
 
-// The newest outputs nobody has reviewed yet (#53), near the top of the panel: a
-// deliverable waiting for the owner is not something to go looking for in
-// another tab. Kept out of the history card, so collapsing that card hides none
-// of it.
+// The newest outputs still waiting for a first look (#53), near the top of the
+// panel: a deliverable the owner has not seen is not something to go looking for
+// in another tab. Kept out of the history card, so collapsing that card hides
+// none of it. A recorded changes request leaves the strip (it is with the agent)
+// and stays visible in the Deliverables tab.
 export function ReviewableOutputs({
   colors,
   deliverables,
@@ -105,9 +106,9 @@ export function ReviewableOutputs({
   const { messages: m } = useProgressLanguage();
   const [previewing, setPreviewing] = useState<Attachment | null>(null);
   const { open, copyPath } = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation, onPreview: setPreviewing });
-  const awaiting = deliverables.filter((deliverable) => deliverable.review?.state !== "reviewed");
+  const awaiting = deliverables.filter((deliverable) => deliverable.review === undefined);
   const waiting = awaiting.slice(0, REVIEW_STRIP_MAX);
-  // Everything reviewed: the strip has nothing to say, so it draws nothing.
+  // Nothing waiting for a first look: the strip has nothing to say, so it draws nothing.
   if (!waiting.length) return null;
   return (
     <View style={{ margin: 12, marginBottom: 0, borderRadius: 6, overflow: "hidden", ...raised(colors) }}>
@@ -125,6 +126,7 @@ export function ReviewableOutputs({
           workspaceId={workspaceId}
           workspaceDirectory={workspaceDirectory}
           divider
+          compact
           open={open}
           copyPath={copyPath}
         />
@@ -142,7 +144,8 @@ export function ReviewableOutputs({
 
 // One deliverable wherever it is drawn: what opens it and its file actions in the
 // row, and the owner's review underneath it, so a review press never opens the
-// file as well.
+// file as well. `compact` is the To review strip's calm row: the title and one
+// Review press, with the file actions left to the tab (fix round 1, F3).
 function DeliverableRow({
   colors,
   deliverable,
@@ -150,6 +153,7 @@ function DeliverableRow({
   workspaceId,
   workspaceDirectory,
   divider,
+  compact = false,
   open,
   copyPath,
 }: {
@@ -159,6 +163,7 @@ function DeliverableRow({
   workspaceId: string;
   workspaceDirectory: string;
   divider: boolean;
+  compact?: boolean;
   open(attachment: Attachment): void | Promise<void>;
   copyPath(attachment: Attachment, prefix?: string): void | Promise<void>;
 }) {
@@ -193,18 +198,20 @@ function DeliverableRow({
             {deliverable.title}
           </Text>
           {/* Just the name, ticket and age. The full path is one press of Copy away. */}
-          <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {[shortName(attachment), deliverable.ticketLabel ?? deliverable.ticketId, formatClientAgo(locale, deliverable.addedAt, now)]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
+          {compact ? null : (
+            <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+              {[shortName(attachment), deliverable.ticketLabel ?? deliverable.ticketId, formatClientAgo(locale, deliverable.addedAt, now)]
+                .filter(Boolean)
+                .join(" · ")}
+            </Text>
+          )}
         </View>
         {/* Under Copy, so Copy still takes its own presses. */}
         {link ? <PageLink link={link} path={absolutePath(deliverable.path!, workspaceDirectory)} /> : null}
-        {tab ? (
+        {tab && !compact ? (
           <TabButton colors={colors} label={m.openInTab(deliverable.title)} target={localLinkTarget(absolutePath(deliverable.path!, workspaceDirectory))} />
         ) : null}
-        {deliverable.path ? (
+        {compact ? null : deliverable.path ? (
           // Optical: the 22px button centers on the 18px title line.
           <PressScale
             accessibilityRole="button"
@@ -230,7 +237,15 @@ function DeliverableRow({
       {/* The owner's verdict, under the row rather than inside it: a review press
           is never also a press that opens the file. */}
       <View style={{ paddingHorizontal: 10, paddingStart: 10 + 14 + ROW_GAP, paddingBottom: 8 }}>
-        <ReviewControls colors={colors} workspaceId={workspaceId} deliverableId={deliverable.id} title={deliverable.title} review={deliverable.review} />
+        <ReviewControls
+          colors={colors}
+          workspaceId={workspaceId}
+          deliverableId={deliverable.id}
+          title={deliverable.title}
+          addedAt={deliverable.addedAt}
+          review={deliverable.review}
+          variant={compact ? "collapsed" : "inline"}
+        />
       </View>
     </View>
   );

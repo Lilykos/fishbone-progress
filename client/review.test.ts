@@ -80,6 +80,10 @@ const typeInto = async (node: HTMLInputElement | HTMLTextAreaElement, value: str
 };
 const textbox = (container: HTMLElement) => container.querySelector("input,textarea") as HTMLInputElement | HTMLTextAreaElement | null;
 
+// The add time the panel drew, echoed back so a stale dashboard can't review a
+// newer run's reused id (F2, fix round 1).
+const ADDED_AT = "2026-11-26T09:00:00.000Z";
+
 const review = (state: DeliverableReview["state"], comment?: string): DeliverableReview => ({
   state,
   ...(comment ? { comment } : {}),
@@ -102,9 +106,9 @@ test("a deliverable's review state is drawn as words, with the comment the owner
 
 test("Reviewed is one press: the panel names the deliverable and the worker records it", async () => {
   const requests = await panel((_name, input) => ({ state: "recorded", review: { state: input.state, at: "2026-11-26T10:10:00.000Z" } }));
-  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", review: undefined }));
+  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: undefined }));
   await press(button(view.container, /Mark Panel screenshot reviewed/));
-  assert.deepEqual(requests, [["adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed" }]]);
+  assert.deepEqual(requests, [["adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: ADDED_AT }]]);
   assert.ok(
     view.validated.some((filters) => JSON.stringify(filters) === JSON.stringify({ queryKey: ["progress", "dashboard"] })),
     "the dashboard is read again, so the state comes from the log",
@@ -114,7 +118,7 @@ test("Reviewed is one press: the panel names the deliverable and the worker reco
 
 test("Changes requested asks for the comment first: an empty one records nothing", async () => {
   const requests = await panel(() => ({ state: "recorded", review: review("changes_requested", "x") }));
-  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", review: undefined }));
+  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: undefined }));
   await press(button(view.container, /Mark Panel screenshot as needing changes/));
   assert.deepEqual(requests, [], "opening the comment field is not a review");
   const field = textbox(view.container);
@@ -131,20 +135,22 @@ test("Changes requested asks for the comment first: an empty one records nothing
 
 test("a comment is recorded with Changes requested, trimmed and within the limit", async () => {
   const requests = await panel(() => ({ state: "recorded", review: review("changes_requested", "Use the Orca mark") }));
-  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", review: undefined }));
+  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: undefined }));
   await press(button(view.container, /Mark Panel screenshot as needing changes/));
   const field = textbox(view.container)!;
   await typeInto(field, ` ${"Use the Orca mark"} `);
   assert.match(view.text(), new RegExp(`17/${MAX_REVIEW_COMMENT_CHARS}`), "the counter counts what will be sent");
   await press(button(view.container, /Record review/));
-  assert.deepEqual(requests, [["adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Use the Orca mark" }]]);
+  assert.deepEqual(requests, [
+    ["adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Use the Orca mark", expectAddedAt: ADDED_AT }],
+  ]);
   assert.ok(view.validated.some((filters) => JSON.stringify(filters) === JSON.stringify({ queryKey: ["progress", "dashboard"] })));
   await view.unmount();
 });
 
 test("a review the worker refuses says why, and nothing claims it was recorded", async () => {
   const requests = await panel(() => ({ state: "invalid", message: "D1 isn't in this run." }));
-  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", review: undefined }));
+  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: undefined }));
   await press(button(view.container, /Mark Panel screenshot reviewed/));
   assert.equal(requests.length, 1);
   assert.match(view.text(), /D1 isn't in this run\./);
@@ -152,13 +158,42 @@ test("a review the worker refuses says why, and nothing claims it was recorded",
   await view.unmount();
 });
 
+test("a reviewed row keeps its press quiet: the actions wait behind Change", async () => {
+  await panel(() => ({ state: "recorded", review: review("reviewed") }));
+  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: review("reviewed") }));
+  assert.match(view.text(), /Reviewed/);
+  // Booleans, not the node itself: an assertion diff of a DOM node is unreadable
+  // and slow to serialize.
+  assert.equal(button(view.container, /Mark Panel screenshot reviewed/) === undefined, true, "a reviewed row draws no actions until asked");
+  await press(button(view.container, /Change the review of Panel screenshot/));
+  assert.ok(button(view.container, /Mark Panel screenshot reviewed/), "Change reveals them");
+  assert.ok(button(view.container, /Mark Panel screenshot as needing changes/));
+  await view.unmount();
+});
+
+test("a collapsed row (the To review strip) is one Review press, then its actions", async () => {
+  await panel(() => ({ state: "recorded", review: review("reviewed") }));
+  const view = await mount(
+    h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: undefined, variant: "collapsed" }),
+  );
+  assert.doesNotMatch(view.text(), /Mark reviewed/, "nothing but the one action is drawn at first");
+  assert.equal(button(view.container, /Mark Panel screenshot reviewed/) === undefined, true);
+  await press(button(view.container, /Review Panel screenshot/));
+  assert.ok(button(view.container, /Mark Panel screenshot reviewed/), "Review reveals Mark reviewed");
+  assert.ok(button(view.container, /Mark Panel screenshot as needing changes/));
+  await view.unmount();
+});
+
 test("an existing review can be changed: Changes requested is reachable from Reviewed", async () => {
   const requests = await panel(() => ({ state: "recorded", review: review("changes_requested", "Rename the header") }));
-  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", review: review("reviewed") }));
+  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: review("reviewed") }));
   assert.match(view.text(), /Reviewed/);
+  await press(button(view.container, /Change the review of Panel screenshot/));
   await press(button(view.container, /Mark Panel screenshot as needing changes/));
   await typeInto(textbox(view.container)!, "Rename the header");
   await press(button(view.container, /Record review/));
-  assert.deepEqual(requests, [["adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Rename the header" }]]);
+  assert.deepEqual(requests, [
+    ["adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Rename the header", expectAddedAt: ADDED_AT }],
+  ]);
   await view.unmount();
 });

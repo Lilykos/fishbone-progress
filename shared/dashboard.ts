@@ -105,7 +105,8 @@ export interface Question {
 // absence of one: a deliverable the owner has not looked at yet.
 export interface DeliverableReview {
   state: ReviewState;
-  // What should change, for Changes requested, and optionally for Reviewed.
+  // What should change, from a changes request. Optional only for a tolerant
+  // reader: the panel writes one with Changes requested alone (#53, F5).
   comment?: string;
   at: string;
   // The agent session that recorded it, when one did; the panel's own review
