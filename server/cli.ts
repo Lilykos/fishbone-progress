@@ -4,8 +4,8 @@ import { realpathSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { isSettled, type Dashboard, type NextIds, type Ticket } from "../shared/dashboard.ts";
-import { DELIVERABLE_KINDS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
+import { isSettled, type Dashboard, type NextIds, type Question, type Ticket } from "../shared/dashboard.ts";
+import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, readLatestRun, readProgress, type EventDraft } from "./progress-file.ts";
 import { outside, progressRoot } from "./paths.ts";
@@ -24,6 +24,9 @@ export interface CliOptions {
   // The Orca agent running the command, recorded on each event it writes.
   agentId?: string;
   agentCwd?: string;
+  // Who is answering, for the panel's worker (#47). An agent's command leaves
+  // this out, and its answer is the agent's.
+  answerFrom?: AnswerFrom;
 }
 
 class UsageError extends Error {}
@@ -44,7 +47,9 @@ interface Command {
     cwd: string;
     root: string;
     mode: QuestionMode;
-  }): { event: EventDraft; message: string };
+    // "panel" only from the panel's worker; an agent's command is "agent".
+    from: AnswerFrom;
+  }): { event: EventDraft | null; message: string };
 }
 
 const USAGE_NAME = "orca-progress";
@@ -127,6 +132,76 @@ function existingQuestion(state: State, id: string | undefined) {
     throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
   }
   return question;
+}
+
+// Who recorded an answer: the user's own click in the panel, or the agent's
+// command (#47).
+export type AnswerFrom = "panel" | "agent";
+
+// What recording an answer would do, decided once for both callers: the
+// panel's worker and the agent's command. Nothing is appended for a repeat or a
+// conflict; only "record" and "acknowledge" carry an event.
+export type AnswerPlan =
+  | { kind: "record"; source: AnswerFrom; choice: string; words?: string; changedCourse?: boolean; message: string }
+  // The agent confirming the answer the user recorded in the panel.
+  | { kind: "acknowledge"; choice: string; message: string }
+  | { kind: "unchanged"; message: string }
+  | { kind: "conflict"; message: string }
+  | { kind: "invalid"; message: string };
+
+// `replace` is the panel's second, deliberate click after a conflict: it may
+// replace the answer the user recorded there, never one the agent recorded.
+export function planAnswer(question: Question, rawChoice: string, rawWords: string | undefined, from: AnswerFrom, options: { replace?: boolean } = {}): AnswerPlan {
+  let choice = rawChoice.trim();
+  if (!choice) return { kind: "invalid", message: `Missing choice: an option letter or the user's own answer.` };
+  const letters = question.options.map((option) => option.letter);
+  if (/^[A-Za-z]$/.test(choice)) {
+    choice = choice.toUpperCase();
+    if (letters.length && !letters.includes(choice)) return { kind: "invalid", message: `${question.id} has options ${letters.join(", ")}, not ${choice}.` };
+  } else if (choice.length > MAX_ANSWER_CHARS) {
+    return { kind: "invalid", message: `An answer is at most ${MAX_ANSWER_CHARS} characters; this one has ${choice.length}. Summarize it instead.` };
+  }
+  const words = rawWords?.trim() || undefined;
+  if (words && words.length > MAX_ANSWER_CHARS) {
+    return { kind: "invalid", message: `--words is at most ${MAX_ANSWER_CHARS} characters; this one has ${words.length}.` };
+  }
+  const asRecommended = choice.toLowerCase() === question.recommended.toLowerCase();
+  const built = question.state === "building";
+  const next = !built ? "Build it now." : asRecommended ? "Carry on with it." : `Undo the work built on your recommendation and build ${choice} before anything else.`;
+  const recorded = question.answer;
+  if (recorded && recorded.choice.trim().toLowerCase() === choice.trim().toLowerCase()) {
+    return recorded.source === "panel" && from === "agent"
+      ? { kind: "acknowledge", choice, message: `Acknowledged ${question.id}: ${choice}, which the user recorded in the panel. ${next}` }
+      : { kind: "unchanged", message: `${question.id} is already answered ${recorded.choice}. Nothing new to record. ${next}` };
+  }
+  // A different answer never silently replaces a recorded one (#47). The panel
+  // replaces its own answer only after a second, deliberate click, which its
+  // worker records; an agent's command refuses and asks.
+  if (recorded && (recorded.source === "panel" || from === "panel")) {
+    if (from === "panel" && options.replace && recorded.source === "panel") {
+      return {
+        kind: "record",
+        source: from,
+        choice,
+        words,
+        changedCourse: built && !asRecommended ? true : undefined,
+        message: `Replaced ${question.id}'s answer with ${choice}. ${next}`,
+      };
+    }
+    const by = recorded.source === "panel" ? " in the panel" : "";
+    return {
+      kind: "conflict",
+      message: `${question.id} was already answered ${recorded.choice}${by}. Recording ${choice} would contradict it, so nothing was recorded. ${from === "panel" ? "Confirm the replacement to record it." : "Ask the user which one they meant."}`,
+    };
+  }
+  return {
+    kind: "record",
+    source: from,
+    choice,
+    words,
+    changedCourse: built && !asRecommended ? true : undefined,
+    message: `Answered ${question.id}: ${choice}${asRecommended ? " (as you recommended)" : ` (not your recommendation, ${question.recommended})`}. ${next}`,
+  };
 }
 
 function recommendOption(recommend: string, letters: string[]): string {
@@ -358,32 +433,24 @@ const commands: Record<string, Command> = {
   },
   "question answer": {
     usage: `question answer <id> <choice> [--words "<what the user said>"]`,
-    summary: "Record the user's answer. Choice is an option letter or the user's own short answer.",
+    summary:
+      "Record the user's answer. Choice is an option letter or the user's own short answer. An answer the user already recorded in the panel is never overwritten: the same choice records your acknowledgment, a different one asks you to check with them.",
     options: { words: { type: "string" } },
-    run({ positionals, values, state }) {
+    run({ positionals, values, state, from }) {
       const question = existingQuestion(state, positionals[0]);
-      let choice = required(positionals[1], "choice");
-      const letters = question.options.map((option) => option.letter);
-      if (/^[A-Za-z]$/.test(choice)) {
-        choice = choice.toUpperCase();
-        if (letters.length && !letters.includes(choice)) throw new UsageError(`${question.id} has options ${letters.join(", ")}, not ${choice}.`);
-      }
-      const asRecommended = choice.toLowerCase() === question.recommended.toLowerCase();
-      const built = question.state === "building";
-      const next = !built
-        ? "Build it now."
-        : asRecommended
-          ? "Carry on with it."
-          : `Undo the work built on your recommendation and build ${choice} before anything else.`;
+      const plan = planAnswer(question, required(positionals[1], "choice"), stringOption(values.words), from);
+      if (plan.kind === "conflict" || plan.kind === "invalid") throw new UsageError(plan.message);
+      if (plan.kind === "unchanged") return { event: null, message: plan.message };
       return {
         event: {
           type: "question.answer",
           id: question.id,
-          choice,
-          words: stringOption(values.words),
-          changedCourse: built && !asRecommended ? true : undefined,
+          choice: plan.choice,
+          words: plan.kind === "record" ? plan.words : undefined,
+          changedCourse: plan.kind === "record" ? plan.changedCourse : undefined,
+          source: plan.kind === "record" ? plan.source : "agent",
         },
-        message: `Answered ${question.id}: ${choice}${asRecommended ? " (as you recommended)" : ` (not your recommendation, ${question.recommended})`}. ${next}`,
+        message: plan.message,
       };
     },
   },
@@ -628,6 +695,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     const root = progressRoot(options.cwd, options.agentCwd);
     const store = await findStore(root);
     const mode = await readQuestionMode();
+    const from: AnswerFrom = options.answerFrom ?? "agent";
     const message = await appendProgress(
       store.directory,
       now,
@@ -636,9 +704,9 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         if (finished && command !== commands.start) {
           throw new UsageError(`The run "${state.dashboard.run!.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
-        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode });
+        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode, from });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: { ...event, by: options.agentId }, result: `${summary}${added}` };
+        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
       },
       (text) => saveRunCopy(root, text),
     );

@@ -52,6 +52,8 @@ When a decision belongs to the user, ask it with `question ask`, lettered `--opt
 
 The user picks the question mode in Orca's Settings, and `question ask` prints what that mode means for this question. Do what it prints. Record the user's reply ("Q7 A", or their own words) with `question answer Q7 A --words "<their words>"`, and do what that prints too.
 
+The user can also answer in the Progress panel. That records the answer before typing it into your terminal, so it may reach you as text in your terminal while `show` already lists it as answered. `show` marks answers recorded in the panel that you haven't confirmed, like `(recorded in the panel; confirm it with: question answer Q7 A)`: run that, and do what it prints. Never overwrite a panel answer with another choice; the command refuses it, and only the user can replace their own answer in the panel. The reverse holds too: the panel never replaces an answer you recorded, so if the user wants a different answer than one you already recorded, they'll tell you and you record it with `question answer`.
+
 - When the question is about how something looks, attach the screenshot or link with `--file`.
 - When the user asks about a question, answer in chat and add the explanation with `question update Q7 --background`. If explaining it changes your mind, also pass `--recommend` with the new option, say in `--background` what changed, and do what it prints.
 

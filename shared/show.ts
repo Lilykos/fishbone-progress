@@ -10,6 +10,15 @@ const QUESTION_STATE: Record<QuestionState, string> = {
   building: "building with it",
 };
 
+// A recorded choice as one pasteable command argument: an option letter stands
+// alone; the user's own words are double-quoted, with what a shell would read
+// inside them escaped, so a hint like `question answer Q1 "say \"hi\""` works.
+function pasteable(choice: string): string {
+  if (/^[A-Z]$/.test(choice)) return choice;
+  const escaped = choice.replace(/[\\"$`]/g, (character) => `\\${character}`).replace(/\s*\r?\n\s*/g, " ");
+  return `"${escaped}"`;
+}
+
 // The dashboard as plain text, so an agent can check what the user sees.
 export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
@@ -64,7 +73,11 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.questions.answered.length) {
     lines.push("", "Answered");
     for (const question of dashboard.questions.answered) {
-      lines.push(`  ${question.id} (${question.title}): ${question.answer!.choice}${question.answer!.changedCourse ? " (changed course)" : ""}`);
+      const answer = question.answer!;
+      // The user can answer in the panel (#47); the agent confirms it with its
+      // own command, so it has to know which answers are still unconfirmed.
+      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with: question answer ${question.id} ${pasteable(answer.choice)})` : "";
+      lines.push(`  ${question.id} (${question.title}): ${answer.choice}${answer.changedCourse ? " (changed course)" : ""}${confirm}`);
     }
   }
   if (dashboard.deliverables.length) {

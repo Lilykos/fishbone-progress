@@ -12,8 +12,8 @@ __export(server_exports, {
   registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
-import { readFile as readFile3, realpath as realpath2, stat as stat4 } from "node:fs/promises";
-import { basename as basename3, relative, resolve as resolve3 } from "node:path";
+import { readFile as readFile5, realpath as realpath2, stat as stat4 } from "node:fs/promises";
+import { basename as basename4, relative as relative2, resolve as resolve4 } from "node:path";
 
 // server/paths.ts
 import { existsSync } from "node:fs";
@@ -19793,6 +19793,7 @@ var QUESTION_MODE_RULES = {
 var PROGRESS_FILE_NAME = "progress.jsonl";
 var PANEL_OPENED_NAME = "progress-panel-opened";
 var EVENT_VERSION = 1;
+var MAX_ANSWER_CHARS = 500;
 var TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"];
 var ticketStatusSchema = external_exports.enum(TICKET_STATUSES);
 var text = external_exports.string().trim().min(1);
@@ -19880,7 +19881,12 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     // The user's own words, quoted under the answer.
     words: text.optional(),
     // True when the agent had to undo work built on another option.
-    changedCourse: external_exports.boolean().optional()
+    changedCourse: external_exports.boolean().optional(),
+    // Who recorded it: "panel" is the user's own click in Orca (#47). The
+    // agent's command, and every log written before #47, leaves it out; the
+    // reader takes that as the agent. An optional field, not a new event, so
+    // a 1.0.0 reader keeps loading the file instead of reporting a bad line.
+    source: external_exports.enum(["panel", "agent"]).optional()
   }),
   external_exports.object({
     ...base,
@@ -19889,7 +19895,11 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     question: text.optional(),
     background: text.optional(),
     files: external_exports.array(fileLinkSchema).optional(),
-    recommend: text.optional()
+    recommend: text.optional(),
+    // How typing the recorded answer into the asking agent's terminal went
+    // (#47). "accepted" is Orca taking the text, never the agent acting on it.
+    // An optional field, not a new event, so older readers ignore it.
+    delivery: external_exports.object({ state: external_exports.enum(["accepted", "failed"]), reason: text.optional() }).optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("question.remove"), id: text }),
   // `path` is relative to the worktree root, or absolute when outside it.
@@ -20049,8 +20059,25 @@ function reduceProgress(parsed, now) {
         break;
       case "question.answer": {
         const question = questions.get(event.id);
-        if (!question) issues.push({ line, reason: `unknown question ${event.id}` });
-        else question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts };
+        if (!question) {
+          issues.push({ line, reason: `unknown question ${event.id}` });
+          break;
+        }
+        const source = event.source ?? "agent";
+        const recorded = question.answer;
+        if (!recorded) {
+          question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts, source };
+          break;
+        }
+        if (recorded.choice.trim().toLowerCase() === event.choice.trim().toLowerCase()) {
+          if (source === "agent" && recorded.source === "panel") recorded.acknowledgedAt = event.ts;
+          break;
+        }
+        if (source === "panel" || recorded.source !== "panel") {
+          question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts, source };
+          break;
+        }
+        issues.push({ line, reason: `question ${question.id} was answered ${recorded.choice} and then ${event.choice}; keeping ${recorded.choice}` });
         break;
       }
       case "question.update": {
@@ -20063,6 +20090,7 @@ function reduceProgress(parsed, now) {
         if (event.background !== void 0) question.background = event.background;
         if (event.files !== void 0) question.files = [...question.files, ...event.files];
         if (event.recommend !== void 0) question.recommended = event.recommend;
+        if (event.delivery && question.answer) question.answer.delivery = { ...event.delivery, at: event.ts };
         break;
       }
       case "question.remove":
@@ -20389,6 +20417,7 @@ async function appendProgress(directory, now, write, after) {
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
     const { event, result } = write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
+    if (event === null) return result;
     const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: now().toISOString(), ...withoutUndefined(event) });
     if (!checked.success) {
       throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
@@ -20594,253 +20623,22 @@ async function listFolders(root, folder) {
   return { folder: checked.folder, folders: folders.toSorted((a, b) => a.localeCompare(b)) };
 }
 
-// adapter/client-core.ts
-function workspaceSnapshot(row) {
-  const state = row.status?.state;
-  return {
-    id: row.id,
-    projectId: row.projectId ?? "",
-    projectDisplayName: row.project ?? row.name,
-    projectRootPath: row.path,
-    directory: row.path,
-    projectKind: row.kind === "worktree" ? "git" : "directory",
-    kind: row.kind === "worktree" ? "worktree" : "directory",
-    name: row.name,
-    title: null,
-    status: state === "working" ? "running" : state === "permission" ? "needs_input" : "done"
-  };
-}
-function agentSnapshot(agent) {
-  const blocked = agent.state === "blocked";
-  return {
-    title: agent.title,
-    requiresAttention: blocked,
-    attentionReason: blocked ? "permission" : null,
-    status: agent.state === "working" || blocked ? "running" : "idle"
-  };
-}
-
-// adapter/server.ts
-var RequestError = class extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-};
-async function resolveWorkspace(orca, workspaceId) {
-  const list = await orca.host.call("workspace.list", {});
-  const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
-  if (!row) return { unavailable: "unknown" };
-  if (row.hostId !== null && row.hostId !== "local") return { unavailable: "remote" };
-  return { directory: row.path };
-}
-var UNAVAILABLE = {
-  unknown: "This isn't a workspace Orca knows on this computer.",
-  remote: "Progress isn't available for remote workspaces yet."
-};
-function createServerContext(orca) {
-  return {
-    before: () => () => {
-    },
-    after: () => () => {
-    },
-    handle(contract, handler) {
-      orca.panels.handle(contract.name, async (raw) => {
-        const parsed = await contract.input.safeParseAsync(raw ?? {});
-        if (!parsed.success) throw new RequestError("invalid_params", parsed.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`).join("; "));
-        const input2 = parsed.data;
-        if (typeof input2.workspaceId === "string") {
-          const workspace = await resolveWorkspace(orca, input2.workspaceId);
-          if ("unavailable" in workspace) throw new RequestError("unavailable", UNAVAILABLE[workspace.unavailable]);
-          input2.workspaceDirectory = workspace.directory;
-        }
-        const output2 = await handler(input2, {});
-        return output2 === void 0 ? null : JSON.parse(JSON.stringify(output2));
-      });
-    },
-    registerSettings(definition) {
-      const fields = Object.keys(definition.schema.shape ?? {});
-      const prefix = `${definition.id}.`;
-      const read = async () => {
-        const stored = {};
-        for (const field of fields) {
-          const value = await orca.settings.get(prefix + field);
-          if (value !== void 0) stored[field] = value;
-        }
-        const revision = JSON.stringify(stored);
-        const parsed = definition.schema.safeParse(stored);
-        if (!parsed.success) return { status: "invalid", revision, error: parsed.error.message };
-        return { status: "ready", revision: JSON.stringify(parsed.data), values: parsed.data };
-      };
-      return {
-        read,
-        subscribe(listener) {
-          const subscription = orca.settings.onDidChange(({ key }) => {
-            if (key.startsWith(prefix)) void read().then(listener);
-          });
-          return () => subscription.dispose();
-        }
-      };
-    }
-  };
-}
-var MAX_PAGE_BYTES = 900 * 1024;
-function registerOrcaRequests(orca) {
-  orca.panels.handle("adapter.workspace", async (input2) => {
-    const { workspaceId } = input2 ?? {};
-    const list = await orca.host.call("workspace.list", { includeStatus: true });
-    const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
-    return row ? workspaceSnapshot(row) : null;
-  });
-  orca.panels.handle("adapter.workspaces", async () => {
-    const list = await orca.host.call("workspace.list", { includeStatus: true });
-    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
-  });
-  orca.panels.handle("adapter.open-agent", async (input2) => {
-    const { agentId } = input2 ?? {};
-    const live = await orca.host.call("agents.list", {}).catch(() => null);
-    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
-    if (!agentId || !terminalId) return { opened: false };
-    await orca.host.call("terminal.focus", { terminalId });
-    return { opened: true };
-  });
-  const answerTarget = async (workspaceId, questionId) => {
-    if (typeof workspaceId !== "string" || typeof questionId !== "string") return null;
-    const workspace = await resolveWorkspace(orca, workspaceId);
-    if ("unavailable" in workspace) return null;
-    const store = findStore(findRoot(workspace.directory)).directory;
-    const asked = (await readLatestRun(store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
-    const open3 = (await readProgress(store)).dashboard.questions.open.find((question) => question.id === questionId);
-    if (!asked?.by || !open3) return null;
-    const live = await orca.host.call("agents.list", { workspaceId }).catch(() => null);
-    const agent = live?.agents?.find((each) => each.sessionId === asked.by && each.terminalId);
-    return agent ? { terminalId: agent.terminalId, title: agent.title, question: open3 } : null;
-  };
-  orca.panels.handle("adapter.answer-target", async (input2) => {
-    const { workspaceId, questionId } = input2 ?? {};
-    const target = await answerTarget(workspaceId, questionId);
-    return target ? { terminalId: target.terminalId, title: target.title } : null;
-  });
-  orca.panels.handle("adapter.send-answer", async (input2) => {
-    const { workspaceId, questionId, letter } = input2 ?? {};
-    const target = await answerTarget(workspaceId, questionId);
-    if (!target || typeof letter !== "string" || !target.question.options.some((option) => option.letter === letter)) return { sent: false };
-    const title = target.question.title.replace(/[\u0000-\u001f\u007f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
-    const reply = `${target.question.id} (${title}): ${letter}`;
-    const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
-    return { sent: Boolean(result?.accepted) };
-  });
-  const insideFocused = async (path, pinned) => {
-    if (typeof path !== "string" || !path) return null;
-    const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
-    if (!context?.workspaceId) return null;
-    if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
-    const workspace = await resolveWorkspace(orca, context.workspaceId);
-    if ("unavailable" in workspace) return null;
-    const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve3(workspace.directory, path)).catch(() => null)]);
-    if (!file2) return null;
-    const inside = relative(root, file2);
-    if (!inside || outside(inside)) return null;
-    return { workspaceId: context.workspaceId, file: file2, inside };
-  };
-  orca.panels.handle("adapter.open-file", async (input2) => {
-    const { path, workspaceId } = input2 ?? {};
-    const target = await insideFocused(path, workspaceId);
-    if (!target) return { opened: false };
-    await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
-    return { opened: true };
-  });
-  orca.panels.handle("adapter.read-page", async (input2) => {
-    const { path, workspaceId } = input2 ?? {};
-    const target = await insideFocused(path, workspaceId);
-    if (!target) return { error: "outside" };
-    if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
-    const info = await stat4(target.file).catch(() => null);
-    if (!info?.isFile()) return { error: "missing" };
-    if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
-    const html = await readFile3(target.file, "utf8");
-    const reply = { html, name: basename3(target.file) };
-    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
-    return reply;
-  });
-  orca.panels.handle("adapter.agent", async (input2) => {
-    const { workspaceId, agentId } = input2 ?? {};
-    if (!agentId) return null;
-    const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null);
-    const agent = live?.agents?.find((each) => each.sessionId === agentId);
-    if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };
-    const history = await orca.host.call("agent.listSessions", { ...workspaceId ? { workspaceId } : {}, limit: 200 }).catch(() => null);
-    const session = history?.sessions?.find((each) => each.sessionId === agentId);
-    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
-  });
-}
-
-// server/dashboard.ts
-import { createHash as createHash2 } from "node:crypto";
-import { readFile as readFile4 } from "node:fs/promises";
-import { join as join6 } from "node:path";
-var versions = /* @__PURE__ */ new WeakMap();
-async function handleMarkPanelOpened(input2, _context) {
-  await markPanelOpened((await findStore(findRoot(input2.workspaceDirectory))).directory);
-  return {};
-}
-async function handleGetDashboard(input2, _context) {
-  const root = findRoot(input2.workspaceDirectory);
-  const store = await findStore(root);
-  const result = await readProgress(store.directory);
-  const file2 = join6(store.shown, PROGRESS_FILE_NAME);
-  const savedTo = await historyFolder(root);
-  const inRepo = await inGitRepo(root);
-  const lastSave = savedTo ? await lastSaveStatus(root) : null;
-  const key = JSON.stringify([result.panelOpened, file2, savedTo, inRepo, lastSave]);
-  let cached2 = versions.get(result.dashboard);
-  if (!cached2 || cached2.key !== key) {
-    cached2 = {
-      key,
-      version: createHash2("sha1").update(JSON.stringify(result) + key).digest("base64url")
-    };
-    versions.set(result.dashboard, cached2);
-  }
-  const { version: version2 } = cached2;
-  return input2.since === version2 ? { unchanged: true, version: version2 } : { ...result, file: file2, savedTo, inRepo, lastSave, root, version: version2 };
-}
-async function handleGetAttention(input2, _context) {
-  const { configured, dashboard, panelOpened } = await readProgress((await findStore(findRoot(input2.workspaceDirectory))).directory);
-  return {
-    configured,
-    questions: dashboard.questions.open.length,
-    stuck: dashboard.stuck.length,
-    run: runState(dashboard),
-    panelOpened
-  };
-}
-function runState(dashboard) {
-  if (!dashboard.run || dashboard.run.finished) return "closed";
-  return hasTicketsAndAllSettled(dashboard.tickets) ? "ticketsSettled" : "ticketsLeft";
-}
-async function handleListFolders(input2, _context) {
-  return listFolders(findRoot(input2.workspaceDirectory), input2.folder);
-}
-async function handleSetHistoryFolder(input2, _context) {
-  const root = findRoot(input2.workspaceDirectory);
-  const savedTo = await setHistoryFolder(root, input2.folder);
-  if (savedTo) {
-    const text2 = await readFile4(join6(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
-    if (text2) await saveRunCopy(root, text2);
-  }
-  return { savedTo };
-}
+// server/cli.ts
+import { realpathSync as realpathSync2, statSync } from "node:fs";
+import { relative, resolve as resolve3 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { parseArgs } from "node:util";
 
 // server/launcher.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { readFile as readFile5 } from "node:fs/promises";
+import { readFile as readFile3 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
-import { basename as basename4, dirname as dirname3, join as join7, posix, win32 } from "node:path";
+import { basename as basename3, dirname as dirname3, join as join6, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "progress";
 function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
   let directory = from;
-  while (!existsSync2(join7(directory, "orca-plugin.json"))) {
+  while (!existsSync2(join6(directory, "orca-plugin.json"))) {
     const parent = dirname3(directory);
     if (parent === directory) return dirname3(from);
     directory = parent;
@@ -20877,7 +20675,7 @@ process.exit(run.status === null ? 1 : run.status);
 }
 var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
 function defaultLauncherPath(home = homedir2()) {
-  return join7(home, ".local", "bin", "orca-progress");
+  return join6(home, ".local", "bin", "orca-progress");
 }
 function launcherFiles(path, platform) {
   const files = [{ path, content: launcherScript() }];
@@ -20888,9 +20686,9 @@ function launcherFiles(path, platform) {
     files.push({
       path: `${path}.cmd`,
       content: `@echo off\r
-rem ${MARKER}. Lets PowerShell and cmd run ${basename4(path)}.\r
+rem ${MARKER}. Lets PowerShell and cmd run ${basename3(path)}.\r
 setlocal\r
-${asNode}"${node2}" "%~dp0${basename4(path)}" %*\r
+${asNode}"${node2}" "%~dp0${basename3(path)}" %*\r
 exit /b %errorlevel%\r
 `
     });
@@ -20898,7 +20696,7 @@ exit /b %errorlevel%\r
   return files;
 }
 async function fileState(file2) {
-  const current = await readFile5(file2.path, "utf8").catch(() => null);
+  const current = await readFile3(file2.path, "utf8").catch(() => null);
   if (current === null) return "missing";
   if (current === file2.content) return "current";
   return current.includes(MARKER) ? "outdated" : "foreign";
@@ -20915,7 +20713,7 @@ async function installLauncher(path, platform = process.platform) {
   let wrote = false;
   for (const file2 of files) {
     if (file2.state === "current") continue;
-    await writeFileIn(dirname3(file2.path), basename4(file2.path), file2.content, { executable: true });
+    await writeFileIn(dirname3(file2.path), basename3(file2.path), file2.content, { executable: true });
     wrote = true;
   }
   return wrote;
@@ -20942,11 +20740,158 @@ async function handleInstallLauncher() {
   return launcherStatus(path);
 }
 
-// server/open.ts
-import { existsSync as existsSync3 } from "node:fs";
-import { readdir as readdir2, readFile as readFile6, realpath as realpath3, stat as stat5 } from "node:fs/promises";
-import { homedir as homedir3, hostname as hostname3 } from "node:os";
-import nodePath, { delimiter, dirname as dirname4, join as join8, relative as relative2, resolve as resolve4 } from "node:path";
+// server/question-mode.ts
+import { readFile as readFile4 } from "node:fs/promises";
+import { homedir as homedir3 } from "node:os";
+import { join as join7 } from "node:path";
+var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
+var SETTINGS_NAME = "settings.json";
+function questionModePath(home = homedir3()) {
+  return join7(stateRoot(home), SETTINGS_NAME);
+}
+async function readQuestionMode(home = homedir3()) {
+  try {
+    return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
+  } catch {
+    return DEFAULT_QUESTION_MODE;
+  }
+}
+async function writeQuestionMode(mode, home = homedir3()) {
+  await writeFileIn(stateRoot(home), SETTINGS_NAME, `${JSON.stringify({ questionMode: mode })}
+`, { atomic: true });
+}
+function mirrorQuestionMode(settings, home = homedir3()) {
+  let writes = Promise.resolve();
+  let changed = false;
+  const write = (state) => {
+    const mode = state?.status === "ready" ? state.values.mode : DEFAULT_QUESTION_MODE;
+    writes = writes.then(() => writeQuestionMode(mode, home)).catch(() => {
+    });
+    return writes;
+  };
+  const unsubscribe = settings.subscribe((state) => {
+    changed = true;
+    return write(state);
+  });
+  const settled = settings.read().catch(() => null).then((state) => changed ? writes : write(state));
+  return {
+    settled,
+    async stop() {
+      await unsubscribe();
+      await settled;
+      await writes;
+      await removeIn(stateRoot(home), SETTINGS_NAME);
+    }
+  };
+}
+
+// shared/format.ts
+var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function formatMinutes(totalMin) {
+  const whole = Math.max(0, Math.floor(totalMin));
+  if (whole < 1) return "<1m";
+  const hours = Math.floor(whole / 60);
+  const minutes2 = whole % 60;
+  if (!hours) return `${minutes2}m`;
+  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
+}
+function formatWorkDone(doneMin, totalMin, tookMin) {
+  if (tookMin !== void 0) return formatMinutes(tookMin);
+  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
+}
+function formatClock(iso) {
+  const date5 = new Date(iso);
+  const hours = date5.getHours();
+  const minutes2 = String(date5.getMinutes()).padStart(2, "0");
+  return `${MONTHS[date5.getMonth()]} ${date5.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
+}
+function formatAgo(iso, nowMs) {
+  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
+  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
+}
+function minutesSince(iso, nowMs) {
+  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
+}
+
+// shared/show.ts
+var STATUS = { not_started: "Not started", working: "Working", blocked: "Blocked", done: "Done", skipped: "Skipped" };
+var QUESTION_STATE = {
+  stopped: "agent stopped until the answer",
+  waiting: "waiting for the answer",
+  building: "building with it"
+};
+function pasteable(choice) {
+  if (/^[A-Z]$/.test(choice)) return choice;
+  const escaped2 = choice.replace(/[\\"$`]/g, (character) => `\\${character}`).replace(/\s*\r?\n\s*/g, " ");
+  return `"${escaped2}"`;
+}
+function dashboardText(dashboard, nowMs) {
+  if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
+  const lines = [];
+  const when = (iso) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
+  lines.push(dashboard.run?.title ?? "Progress");
+  if (dashboard.run?.subtitle) lines.push(dashboard.run.subtitle);
+  lines.push(headlineText(dashboard));
+  if (dashboard.run?.finished) {
+    lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
+    lines.push(`This run is closed. Start new work with: orca-progress start "<title>"`);
+  }
+  if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
+  if (dashboard.updatedAt) lines.push(`Last updated ${when(dashboard.updatedAt)}`);
+  if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.progress.totalMin) {
+    lines.push(
+      `${dashboard.progress.percent}% of estimated work done, ${dashboard.progress.tookMin !== void 0 ? "took " : ""}${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`
+    );
+  }
+  if (dashboard.issues.length) {
+    lines.push("", `Skipped lines: ${dashboard.issues.map((issue2) => `line ${issue2.line} (${issue2.reason})`).join(", ")}`);
+  }
+  if (dashboard.stuck.length) {
+    lines.push("", "Stuck");
+    for (const item of dashboard.stuck) {
+      const detail = item.kind === "overdue" ? `no update for longer than its ${formatMinutes(item.estimateMin)} estimate` : item.kind === "blocked" ? `blocked${item.note ? `: ${item.note}` : ""}` : `${item.id}: ${item.reason}`;
+      lines.push(`  ${item.title} (${detail}), since ${when(item.since)}`);
+    }
+  }
+  lines.push("", `${dashboard.run?.itemLabel ?? "Ticket"}s`);
+  for (const ticket of dashboard.tickets) {
+    const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
+    const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${formatMinutes(ticket.estimateMin)}  ${ticket.title}`);
+    if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
+  }
+  if (dashboard.questions.open.length) {
+    lines.push("", "Questions waiting");
+    for (const question of dashboard.questions.open) {
+      lines.push(
+        `  ${question.id} ${question.ticketId ? `[${question.ticketId}] ` : ""}(${question.title}): ${question.question} You recommended ${question.recommended}, ${QUESTION_STATE[question.state]}${question.big ? `. Big: ${question.big}` : ""}`
+      );
+      for (const option of question.options) lines.push(`      ${option.letter}) ${option.label}${option.consequence ? `: ${option.consequence}` : ""}`);
+    }
+  }
+  if (dashboard.questions.answered.length) {
+    lines.push("", "Answered");
+    for (const question of dashboard.questions.answered) {
+      const answer = question.answer;
+      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with: question answer ${question.id} ${pasteable(answer.choice)})` : "";
+      lines.push(`  ${question.id} (${question.title}): ${answer.choice}${answer.changedCourse ? " (changed course)" : ""}${confirm}`);
+    }
+  }
+  if (dashboard.deliverables.length) {
+    lines.push("", "Latest deliverables");
+    for (const deliverable of dashboard.deliverables.slice(0, 5)) {
+      const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
+      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`);
+    }
+  }
+  if (dashboard.activity.length) {
+    lines.push("", "Activity");
+    for (const entry of dashboard.activity.slice(0, 5))
+      lines.push(`  ${entry.id}  ${entry.ticketId ? `[${entry.ticketId}] ` : ""}${entry.text} (${formatAgo(entry.at, nowMs)})`);
+  }
+  return lines.join("\n");
+}
 
 // shared/attachments.ts
 function deliverableAttachment(deliverable) {
@@ -21041,6 +20986,961 @@ function splitRef(ref) {
   const [base2, ...rest] = ref.split("/");
   return { base: base2, inner: rest.join("/") };
 }
+
+// server/cli.ts
+import { homedir as homedir4 } from "node:os";
+var UsageError = class extends Error {
+};
+var USAGE_NAME = "orca-progress";
+function modeLine(mode) {
+  return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
+}
+function required2(value, name) {
+  if (!value?.trim()) throw new UsageError(`Missing ${name}.`);
+  return value.trim();
+}
+function minutesOption(value, name) {
+  if (value === void 0) return void 0;
+  const number4 = Number(value);
+  if (!Number.isInteger(number4) || number4 <= 0) throw new UsageError(`--${name} must be a whole number of minutes, like 90.`);
+  return number4;
+}
+function statusOption(value) {
+  if (value === void 0) return void 0;
+  const status = String(value).replace(/-/g, "_");
+  if (!TICKET_STATUSES.includes(status)) {
+    throw new UsageError(`--status must be one of: ${TICKET_STATUSES.join(", ")}.`);
+  }
+  return status;
+}
+function stringOption(value) {
+  return typeof value === "string" ? value : void 0;
+}
+function listOption(value) {
+  return Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : [];
+}
+function parseOption(raw) {
+  const match = /^\s*([A-Za-z])\s*=\s*(.+)$/.exec(raw);
+  if (!match) throw new UsageError(`--option must look like "A=<label> | <consequence>", got "${raw}".`);
+  const [label, ...rest] = match[2].split("|").map((part) => part.trim());
+  if (!label) throw new UsageError(`--option ${match[1].toUpperCase()} needs a label.`);
+  return { letter: match[1].toUpperCase(), label, consequence: rest.join(" | ") || void 0 };
+}
+var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
+function parseFile(raw, cwd, root) {
+  const isUrl = URL_PATTERN.test(raw);
+  let index = isUrl ? raw.lastIndexOf("=") : raw.indexOf("=");
+  if (isUrl) while (index !== -1 && /[?&][^=&#]*$/.test(raw.slice(0, index))) index = raw.lastIndexOf("=", index - 1);
+  const target = (index === -1 ? raw : raw.slice(0, index)).trim();
+  const label = index === -1 ? void 0 : raw.slice(index + 1).trim() || void 0;
+  if (!target) throw new UsageError(`--file needs a path or URL, got "${raw}".`);
+  if (!isUrl) return { path: rootRelative(target, cwd, root), label };
+  if (!/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
+  return { url: target, label };
+}
+function existingActivity(state, id) {
+  const wanted = required2(id, "activity id").toUpperCase();
+  const entry = state.dashboard.activity.find((candidate) => candidate.id === wanted);
+  if (!entry) {
+    const known = state.dashboard.activity.map((candidate) => candidate.id).join(", ") || "none";
+    throw new UsageError(`No activity ${wanted} in this run. Activity: ${known}.`);
+  }
+  return entry;
+}
+function existingQuestion(state, id) {
+  const wanted = required2(id, "question id").toUpperCase();
+  const { open: open3, answered } = state.dashboard.questions;
+  const question = [...open3, ...answered].find((candidate) => candidate.id === wanted);
+  if (!question) {
+    const known = [...open3, ...answered].map((candidate) => candidate.id).join(", ") || "none";
+    throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
+  }
+  return question;
+}
+function planAnswer(question, rawChoice, rawWords, from, options = {}) {
+  let choice = rawChoice.trim();
+  if (!choice) return { kind: "invalid", message: `Missing choice: an option letter or the user's own answer.` };
+  const letters = question.options.map((option) => option.letter);
+  if (/^[A-Za-z]$/.test(choice)) {
+    choice = choice.toUpperCase();
+    if (letters.length && !letters.includes(choice)) return { kind: "invalid", message: `${question.id} has options ${letters.join(", ")}, not ${choice}.` };
+  } else if (choice.length > MAX_ANSWER_CHARS) {
+    return { kind: "invalid", message: `An answer is at most ${MAX_ANSWER_CHARS} characters; this one has ${choice.length}. Summarize it instead.` };
+  }
+  const words = rawWords?.trim() || void 0;
+  if (words && words.length > MAX_ANSWER_CHARS) {
+    return { kind: "invalid", message: `--words is at most ${MAX_ANSWER_CHARS} characters; this one has ${words.length}.` };
+  }
+  const asRecommended = choice.toLowerCase() === question.recommended.toLowerCase();
+  const built = question.state === "building";
+  const next = !built ? "Build it now." : asRecommended ? "Carry on with it." : `Undo the work built on your recommendation and build ${choice} before anything else.`;
+  const recorded = question.answer;
+  if (recorded && recorded.choice.trim().toLowerCase() === choice.trim().toLowerCase()) {
+    return recorded.source === "panel" && from === "agent" ? { kind: "acknowledge", choice, message: `Acknowledged ${question.id}: ${choice}, which the user recorded in the panel. ${next}` } : { kind: "unchanged", message: `${question.id} is already answered ${recorded.choice}. Nothing new to record. ${next}` };
+  }
+  if (recorded && (recorded.source === "panel" || from === "panel")) {
+    if (from === "panel" && options.replace && recorded.source === "panel") {
+      return {
+        kind: "record",
+        source: from,
+        choice,
+        words,
+        changedCourse: built && !asRecommended ? true : void 0,
+        message: `Replaced ${question.id}'s answer with ${choice}. ${next}`
+      };
+    }
+    const by = recorded.source === "panel" ? " in the panel" : "";
+    return {
+      kind: "conflict",
+      message: `${question.id} was already answered ${recorded.choice}${by}. Recording ${choice} would contradict it, so nothing was recorded. ${from === "panel" ? "Confirm the replacement to record it." : "Ask the user which one they meant."}`
+    };
+  }
+  return {
+    kind: "record",
+    source: from,
+    choice,
+    words,
+    changedCourse: built && !asRecommended ? true : void 0,
+    message: `Answered ${question.id}: ${choice}${asRecommended ? " (as you recommended)" : ` (not your recommendation, ${question.recommended})`}. ${next}`
+  };
+}
+function recommendOption(recommend, letters) {
+  if (!letters.length) return recommend;
+  if (!/^[A-Za-z]$/.test(recommend) || !letters.includes(recommend.toUpperCase())) {
+    throw new UsageError(`--recommend must be one of the option letters: ${letters.join(", ")}.`);
+  }
+  return recommend.toUpperCase();
+}
+function existingTicket(state, id) {
+  const wanted = required2(id, "ticket id").toUpperCase();
+  const ticket = state.dashboard.tickets.find((candidate) => candidate.id.toUpperCase() === wanted);
+  if (!ticket) {
+    const known = state.dashboard.tickets.map((candidate) => candidate.id).join(", ") || "none";
+    throw new UsageError(`No ticket ${wanted} in this run. Tickets: ${known}.`);
+  }
+  return ticket;
+}
+function unfinishedWork(dashboard) {
+  const label = (dashboard.run?.itemLabel ?? "Ticket").toLowerCase();
+  const tickets = dashboard.tickets.filter((ticket) => !isSettled(ticket));
+  const flagged = dashboard.stuck.filter((item) => item.kind === "manual");
+  return [
+    dashboard.questions.open.length ? `open questions ${dashboard.questions.open.map((question) => question.id).join(", ")} (record the answer with "question answer", or withdraw with "question remove")` : "",
+    tickets.length ? `${label}s not done or skipped: ${tickets.map((ticket) => ticket.id).join(", ")}` : "",
+    flagged.length ? `flagged blockers ${flagged.map((item) => item.id).join(", ")} (clear with "stuck clear")` : ""
+  ].filter(Boolean);
+}
+function startRefusal(dashboard, title) {
+  const details = unfinishedWork(dashboard);
+  const opening = details.length ? `unfinished, with ${details.join("; ")}` : "still open, but it has nothing left to do";
+  const next = details.length ? `See what is left with "${USAGE_NAME} show", or keep working on that run and close it with "${USAGE_NAME} finish".` : `It only needs ${USAGE_NAME} finish "<outcome>" before you start a new run.`;
+  return new UsageError(
+    [
+      `Can't start "${title}": the run "${dashboard.run.title}" is ${opening}.`,
+      next,
+      `Only if the user wants to abandon the open run, replace it with: ${USAGE_NAME} start "${title}" --replace`
+    ].join("\n")
+  );
+}
+function addedByOthers(events, dashboard, agentId) {
+  if (!agentId) return [];
+  const since = events.findLastIndex((event) => event.by === agentId);
+  if (since === -1) return [];
+  const added = new Set(events.slice(since + 1).flatMap((event) => event.type === "ticket.add" && event.by !== agentId ? [event.id] : []));
+  return dashboard.tickets.filter((ticket) => added.has(ticket.id) && !isSettled(ticket));
+}
+function addedByOthersText(tickets, dashboard) {
+  if (!tickets.length) return "";
+  const label = (dashboard.run?.itemLabel ?? "Ticket").toLowerCase();
+  const one = tickets.length === 1;
+  return [
+    "",
+    "",
+    `Another session added ${one ? `a ${label}` : `${tickets.length} ${label}s`} since your last update:`,
+    ...tickets.map((ticket) => `  ${ticket.id}  ${ticket.title}`),
+    `${one ? "It is" : "They are"} part of this run: work ${one ? "it" : "them"} in order after your current ${label}.`
+  ].join("\n");
+}
+function shown(value) {
+  return typeof value === "object" ? value.path ?? value.url : value;
+}
+function clearTicker() {
+  return { event: { type: "ticker.clear" }, message: "Ticker cleared" };
+}
+var commands = {
+  start: {
+    usage: `start "<title>" [--subtitle <text>] [--item-label <word>] [--replace]`,
+    summary: "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over.",
+    options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
+    run({ positionals, values, state, mode }) {
+      const title = required2(positionals[0], "run title");
+      if (state.dashboard.run && !state.dashboard.run.finished && values.replace !== true) throw startRefusal(state.dashboard, title);
+      return {
+        event: { type: "run.start", title, subtitle: stringOption(values.subtitle), itemLabel: stringOption(values["item-label"]) },
+        message: `Started run: ${title}
+${modeLine(mode)}`
+      };
+    }
+  },
+  finish: {
+    usage: `finish "<outcome>"`,
+    summary: "Close the run with a one-line outcome. Every ticket must be done or skipped, no question open, nothing flagged stuck. New work after this needs start.",
+    run({ positionals, state }) {
+      const outcome = required2(positionals[0], "outcome");
+      if (!state.dashboard.run) throw new UsageError("No run to finish.");
+      const left = unfinishedWork(state.dashboard);
+      if (left.length) throw new UsageError(`Can't finish yet. Still open: ${left.join("; ")}.`);
+      return { event: { type: "run.finish", outcome }, message: `Finished run: ${state.dashboard.run.title}` };
+    }
+  },
+  "ticket add": {
+    usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
+    summary: "Add a ticket. Prints its id (T01, T02, ...). --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
+    options: {
+      estimate: { type: "string" },
+      status: { type: "string" },
+      stage: { type: "string" },
+      "waits-for": { type: "string" },
+      source: { type: "string" }
+    },
+    run({ positionals, values, state, cwd, root }) {
+      const waitsFor = values["waits-for"] === void 0 ? void 0 : existingTicket(state, stringOption(values["waits-for"])).id;
+      const title = required2(positionals[0], "ticket title");
+      const estimateMin = minutesOption(values.estimate, "estimate");
+      if (estimateMin === void 0) throw new UsageError("Missing --estimate <minutes>.");
+      const source = values.source === void 0 ? void 0 : parseFile(String(values.source), cwd, root);
+      const stage = stringOption(values.stage)?.trim() || void 0;
+      const id = state.nextIds.ticket;
+      return {
+        event: { type: "ticket.add", id, title, estimateMin, status: statusOption(values.status), stage, waitsFor, source },
+        message: `Added ${id}: ${title} (${formatMinutes(estimateMin)})${stage ? `, stage ${stage}` : ""}${waitsFor ? `, waits for ${waitsFor}` : ""}${source ? `, source ${source.path ?? source.url}` : ""}`
+      };
+    }
+  },
+  "ticket update": {
+    usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
+    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    options: {
+      status: { type: "string" },
+      stage: { type: "string" },
+      title: { type: "string" },
+      estimate: { type: "string" },
+      note: { type: "string" },
+      "waits-for": { type: "string" },
+      source: { type: "string" }
+    },
+    run({ positionals, values, state, cwd, root }) {
+      const ticket = existingTicket(state, positionals[0]);
+      const rawWaitsFor = values["waits-for"] === void 0 ? void 0 : String(values["waits-for"]).trim();
+      const waitsFor = rawWaitsFor === void 0 || rawWaitsFor === "" ? rawWaitsFor : existingTicket(state, rawWaitsFor).id;
+      if (waitsFor && waitsFor === ticket.id) throw new UsageError(`${ticket.id} can't wait for itself.`);
+      for (let next = waitsFor ? state.dashboard.tickets.find((entry) => entry.id === waitsFor) : void 0, seen = 0; next?.waitsFor && seen < 1e3; seen++) {
+        if (next.waitsFor === ticket.id)
+          throw new UsageError(`${ticket.id} can't wait for ${waitsFor}: ${next.id} already waits for ${ticket.id}, so neither could start.`);
+        next = state.dashboard.tickets.find((entry) => entry.id === next.waitsFor);
+      }
+      const event = {
+        type: "ticket.update",
+        id: ticket.id,
+        title: stringOption(values.title),
+        estimateMin: minutesOption(values.estimate, "estimate"),
+        status: statusOption(values.status),
+        stage: stringOption(values.stage),
+        note: stringOption(values.note),
+        waitsFor,
+        source: values.source === void 0 ? void 0 : String(values.source).trim() === "" ? "" : parseFile(String(values.source), cwd, root)
+      };
+      const changes = Object.entries(event).filter(([key, value]) => key !== "type" && key !== "id" && value !== void 0);
+      if (!changes.length) throw new UsageError("Nothing to change. Pass --status, --stage, --title, --estimate, --note, --waits-for, or --source.");
+      return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}` };
+    }
+  },
+  "ticket remove": {
+    usage: `ticket remove <id>`,
+    summary: "Remove a ticket from the dashboard.",
+    run({ positionals, state }) {
+      const ticket = existingTicket(state, positionals[0]);
+      return { event: { type: "ticket.remove", id: ticket.id }, message: `Removed ${ticket.id}: ${ticket.title}` };
+    }
+  },
+  "question ask": {
+    usage: `question ask "<short title>" "<question>" [--option "A=<label> | <consequence>" ...] --recommend <letter or word> [--big "<why, in a few plain words>"] [--background <text>] [--file <path or http(s) URL>[=<label>] ...] [--raised-by <text>] [--ticket <id>]`,
+    summary: "Ask the user a question. Prints its reference (Q1, Q2, ...) and what to do until the answer, which depends on the question mode the user picks in Orca's Settings: Stop (stop all work until an answer), Work around (build nothing the question affects, work on the rest), or Keep building (build your recommendation now, change course if the user picks another). --recommend is the option you would pick. Add --big with the reason when the question is big; it only changes what you do in Keep building, where a big question holds like Work around. A question is big when one of these holds, and only then: (1) building your recommendation before the answer would mean something leaves this computer: pushing, publishing, deploying, changing live data, sending messages, spending money; (2) the answer sets something people or programs outside this repo will rely on: a saved data format, a database schema, a public API, command or setting name, or removing or renaming something people already use; (3) most of the tickets or steps still ahead would be built on the answer. Every other question is small, large code changes included. When you can't name the test it meets, it's small. Name the test in the --big reason.",
+    options: {
+      option: { type: "string", multiple: true },
+      recommend: { type: "string" },
+      big: { type: "string" },
+      background: { type: "string" },
+      file: { type: "string", multiple: true },
+      "raised-by": { type: "string" },
+      ticket: { type: "string" }
+    },
+    run({ positionals, values, state, cwd, root, mode }) {
+      const title = required2(positionals[0], "short title");
+      const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
+      const question = required2(positionals[1], "question");
+      const options = listOption(values.option).map(parseOption);
+      const letters = options.map((option) => option.letter);
+      const duplicate = letters.find((letter, index) => letters.indexOf(letter) !== index);
+      if (duplicate) throw new UsageError(`Option ${duplicate} is given twice.`);
+      const recommend = recommendOption(required2(stringOption(values.recommend), "--recommend (the option you would pick)"), letters);
+      const id = state.nextIds.question;
+      const big = values.big === void 0 ? void 0 : required2(stringOption(values.big), "--big reason (why the question is big)");
+      const rules = QUESTION_MODE_RULES[mode];
+      const rule = `Mode: ${rules.label}. ${rules.askRule({ recommend, big: Boolean(big) })}`;
+      return {
+        event: {
+          type: "question.ask",
+          id,
+          title,
+          question,
+          options: options.length ? options : void 0,
+          recommend,
+          mode,
+          big,
+          background: stringOption(values.background),
+          files: listOption(values.file).length ? listOption(values.file).map((raw) => parseFile(raw, cwd, root)) : void 0,
+          raisedBy: stringOption(values["raised-by"]),
+          ticket: ticket?.id
+        },
+        message: `Asked ${id} (${title}). You recommend ${recommend}. ${rule}`
+      };
+    }
+  },
+  "question answer": {
+    usage: `question answer <id> <choice> [--words "<what the user said>"]`,
+    summary: "Record the user's answer. Choice is an option letter or the user's own short answer. An answer the user already recorded in the panel is never overwritten: the same choice records your acknowledgment, a different one asks you to check with them.",
+    options: { words: { type: "string" } },
+    run({ positionals, values, state, from }) {
+      const question = existingQuestion(state, positionals[0]);
+      const plan = planAnswer(question, required2(positionals[1], "choice"), stringOption(values.words), from);
+      if (plan.kind === "conflict" || plan.kind === "invalid") throw new UsageError(plan.message);
+      if (plan.kind === "unchanged") return { event: null, message: plan.message };
+      return {
+        event: {
+          type: "question.answer",
+          id: question.id,
+          choice: plan.choice,
+          words: plan.kind === "record" ? plan.words : void 0,
+          changedCourse: plan.kind === "record" ? plan.changedCourse : void 0,
+          source: plan.kind === "record" ? plan.source : "agent"
+        },
+        message: plan.message
+      };
+    }
+  },
+  "question update": {
+    usage: `question update <id> [--recommend <letter or word>] [--background <text>] [--question <text>] [--file <path or http(s) URL>[=<label>] ...]`,
+    summary: "Add detail to a question: change your recommendation while it's open, replace its background or wording, or add files. Its reference stays.",
+    options: { recommend: { type: "string" }, background: { type: "string" }, question: { type: "string" }, file: { type: "string", multiple: true } },
+    run({ positionals, values, state, cwd, root, mode }) {
+      const question = existingQuestion(state, positionals[0]);
+      const files = listOption(values.file).map((raw) => parseFile(raw, cwd, root));
+      let recommend;
+      if (values.recommend !== void 0) {
+        if (question.answer) throw new UsageError(`${question.id} was already answered, so its recommendation can't change.`);
+        const letters = question.options.map((option) => option.letter);
+        recommend = recommendOption(required2(stringOption(values.recommend), "--recommend (the option you would pick)"), letters);
+        if (recommend === question.recommended) throw new UsageError(`${question.id} already recommends ${recommend}.`);
+      }
+      const event = {
+        type: "question.update",
+        id: question.id,
+        question: stringOption(values.question),
+        background: stringOption(values.background),
+        files: files.length ? files : void 0,
+        recommend
+      };
+      if (!event.question && !event.background && !event.files && !recommend)
+        throw new UsageError("Nothing to change. Pass --recommend, --background, --question, or --file.");
+      if (!recommend) return { event, message: `Updated ${question.id} (${question.title})` };
+      const rules = QUESTION_MODE_RULES[mode];
+      const next = question.state === "building" ? `Undo the work built on ${question.recommended} and build ${recommend} instead.` : `Mode: ${rules.label}. ${rules.askRule({ recommend, big: Boolean(question.big) })}`;
+      return { event, message: `${question.id} now recommends ${recommend} (was ${question.recommended}). ${next}` };
+    }
+  },
+  "question remove": {
+    usage: `question remove <id>`,
+    summary: "Withdraw a question. Its reference is not reused.",
+    run({ positionals, state }) {
+      const question = existingQuestion(state, positionals[0]);
+      return { event: { type: "question.remove", id: question.id }, message: `Removed ${question.id} (${question.title})` };
+    }
+  },
+  "deliverable add": {
+    usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
+    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
+    options: { ticket: { type: "string" }, kind: { type: "string" } },
+    run({ positionals, values, state, cwd, root }) {
+      const title = required2(positionals[0], "deliverable title");
+      const target = required2(positionals[1], "path or URL");
+      const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
+      const kind = stringOption(values.kind);
+      if (kind !== void 0 && !DELIVERABLE_KINDS.includes(kind)) {
+        throw new UsageError(`--kind must be one of: ${DELIVERABLE_KINDS.join(", ")}.`);
+      }
+      const isUrl = URL_PATTERN.test(target);
+      if (isUrl && !/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
+      const id = state.nextIds.deliverable;
+      return {
+        event: {
+          type: "deliverable.add",
+          id,
+          title,
+          ...isUrl ? { url: target } : { path: rootRelative(target, cwd, root) },
+          ticket: ticket?.id,
+          kind: kind ?? guessKind(target, isUrl, cwd)
+        },
+        message: `Added ${id}: ${title}`
+      };
+    }
+  },
+  "deliverable remove": {
+    usage: `deliverable remove <id>`,
+    summary: "Remove a deliverable from the dashboard.",
+    run({ positionals, state }) {
+      const wanted = required2(positionals[0], "deliverable id").toUpperCase();
+      const deliverable = state.dashboard.deliverables.find((candidate) => candidate.id === wanted);
+      if (!deliverable) {
+        const known = state.dashboard.deliverables.map((candidate) => candidate.id).join(", ") || "none";
+        throw new UsageError(`No deliverable ${wanted} in this run. Deliverables: ${known}.`);
+      }
+      return { event: { type: "deliverable.remove", id: deliverable.id }, message: `Removed ${deliverable.id}: ${deliverable.title}` };
+    }
+  },
+  "activity add": {
+    usage: `activity add "<text>" [--ticket <id>]`,
+    summary: "Log a short note in the Activity feed, on the ticket it is about. Prints its id (A1, A2, ...).",
+    options: { ticket: { type: "string" } },
+    run({ positionals, values, state }) {
+      const text2 = required2(positionals[0], "activity text");
+      const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
+      const id = state.nextIds.activity;
+      return { event: { type: "activity.add", id, text: text2, ticket: ticket?.id }, message: `Logged ${id}${ticket ? ` on ${ticket.id}` : ""}: ${text2}` };
+    }
+  },
+  "activity update": {
+    usage: `activity update <id> "<text>"`,
+    summary: "Reword an activity note.",
+    run({ positionals, state }) {
+      const entry = existingActivity(state, positionals[0]);
+      const text2 = required2(positionals[1], "activity text");
+      return { event: { type: "activity.update", id: entry.id, text: text2 }, message: `Updated ${entry.id}: ${text2}` };
+    }
+  },
+  "activity remove": {
+    usage: `activity remove <id>`,
+    summary: "Remove an activity note.",
+    run({ positionals, state }) {
+      const entry = existingActivity(state, positionals[0]);
+      return { event: { type: "activity.remove", id: entry.id }, message: `Removed ${entry.id}: ${entry.text}` };
+    }
+  },
+  "ticker set": {
+    usage: `ticker set "<text>"`,
+    summary: 'Show one line at the top saying what you are doing right now. Pass "" to hide it.',
+    run({ positionals }) {
+      if (positionals[0]?.trim() === "") return clearTicker();
+      const text2 = required2(positionals[0], "ticker text");
+      return { event: { type: "ticker.set", text: text2 }, message: `Ticker: ${text2}` };
+    }
+  },
+  "ticker clear": {
+    usage: `ticker clear`,
+    summary: "Hide the ticker line.",
+    run: clearTicker
+  },
+  "stuck set": {
+    usage: `stuck set "<reason>" [--ticket <id>]`,
+    summary: "Flag a blocker that is not a ticket status. Prints its id (S1, S2, ...).",
+    options: { ticket: { type: "string" } },
+    run({ positionals, values, state }) {
+      const reason = required2(positionals[0], "reason");
+      const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
+      const id = state.nextIds.stuck;
+      return { event: { type: "stuck.set", id, reason, ticket: ticket?.id }, message: `Flagged ${id}: ${reason}` };
+    }
+  },
+  "stuck clear": {
+    usage: `stuck clear <id>`,
+    summary: "Clear a flagged blocker.",
+    run({ positionals, state }) {
+      const wanted = required2(positionals[0], "stuck id").toUpperCase();
+      const item = state.dashboard.stuck.find((candidate) => candidate.kind === "manual" && candidate.id === wanted);
+      if (!item || item.kind !== "manual") {
+        const known = state.dashboard.stuck.flatMap((candidate) => candidate.kind === "manual" ? [candidate.id] : []).join(", ") || "none";
+        throw new UsageError(`No flagged blocker ${wanted}. Flagged: ${known}.`);
+      }
+      return { event: { type: "stuck.clear", id: item.id }, message: `Cleared ${item.id}: ${item.reason}` };
+    }
+  }
+};
+function rootRelative(target, cwd, root) {
+  const absolute = resolve3(cwd, target);
+  const inside = relative(root, absolute);
+  const suffix = target.endsWith("/") || statSync(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  if (!inside) return "./";
+  return outside(inside) ? absolute + suffix : inside + suffix;
+}
+function guessKind(target, isUrl, cwd) {
+  if (isUrl) return "link";
+  if (target.endsWith("/") || statSync(resolve3(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (imageMimeType(target)) return "screenshot";
+  return "file";
+}
+var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
+var INSTALL_SUMMARY = "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
+var DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
+function commandSummary(name) {
+  if (name === "show") return SHOW_SUMMARY;
+  const command = commands[name];
+  if (!command) throw new Error(`No command named ${name}.`);
+  return command.summary;
+}
+function help() {
+  return [
+    `Usage: ${USAGE_NAME} <command>`,
+    "",
+    `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
+    `Add --help after any command for its options.`,
+    "",
+    ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
+    `  show`,
+    `      ${SHOW_SUMMARY}`,
+    `  install-launcher [path]`,
+    `      ${INSTALL_SUMMARY}`
+  ].join("\n");
+}
+async function runCli(argv, options) {
+  const out = options.out ?? ((line) => console.log(line));
+  const now = options.now ?? (() => /* @__PURE__ */ new Date());
+  const [first, second] = argv;
+  if (!first || first === "--help" || first === "-h" || first === "help") {
+    out(help());
+    return first ? 0 : 1;
+  }
+  if (first === "show" || first === "install-launcher") {
+    if (argv.slice(1).includes("--help") || argv.slice(1).includes("-h")) {
+      out(first === "show" ? `Usage: ${USAGE_NAME} show
+
+${SHOW_SUMMARY}` : `Usage: ${USAGE_NAME} install-launcher [path]
+
+${INSTALL_SUMMARY}`);
+      return 0;
+    }
+    if (first === "show") {
+      const root = progressRoot(options.cwd, options.agentCwd);
+      const store = await findStore(root);
+      const { dashboard } = await readProgress(store.directory, now());
+      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
+      out(`Worktree: ${root}
+${modeLine(await readQuestionMode())}
+
+${dashboardText(dashboard, now().getTime())}${added}`);
+      return 0;
+    }
+    const target = resolve3(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir4()));
+    out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
+    return 0;
+  }
+  const twoWord = commands[`${first} ${second}`];
+  const command = twoWord ?? commands[first];
+  if (!command) {
+    out(`Unknown command: ${[first, second].filter(Boolean).join(" ")}
+
+${help()}`);
+    return 1;
+  }
+  const rest = argv.slice(twoWord ? 2 : 1);
+  if (rest.includes("--help") || rest.includes("-h")) {
+    out(`Usage: ${USAGE_NAME} ${command.usage}
+
+${command.summary}`);
+    return 0;
+  }
+  try {
+    let parsed;
+    try {
+      parsed = parseArgs({ args: rest, options: command.options ?? {}, allowPositionals: true, strict: true });
+    } catch (error62) {
+      throw new UsageError(error62.message);
+    }
+    const root = progressRoot(options.cwd, options.agentCwd);
+    const store = await findStore(root);
+    const mode = await readQuestionMode();
+    const from = options.answerFrom ?? "agent";
+    const message = await appendProgress(
+      store.directory,
+      now,
+      (state) => {
+        const finished = state.dashboard.run?.finished;
+        if (finished && command !== commands.start) {
+          throw new UsageError(`The run "${state.dashboard.run.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
+        }
+        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode, from });
+        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
+        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
+      },
+      (text2) => saveRunCopy(root, text2)
+    );
+    out(message);
+    return 0;
+  } catch (error62) {
+    if (error62 instanceof UsageError || error62 instanceof InvalidEvent) {
+      out(`${error62.message}
+Usage: ${USAGE_NAME} ${command.usage}`);
+      return 1;
+    }
+    throw error62;
+  }
+}
+function isMain() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync2(process.argv[1]) === realpathSync2(fileURLToPath2(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+if (isMain()) {
+  runCli(process.argv.slice(2), {
+    cwd: process.cwd(),
+    // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
+    // agent-launch hook sets the workspace for subagents in their own checkouts.
+    agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
+    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0
+  }).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error62) => {
+      console.error(error62 instanceof Error ? error62.message : error62);
+      process.exitCode = 1;
+    }
+  );
+}
+
+// adapter/client-core.ts
+function workspaceSnapshot(row) {
+  const state = row.status?.state;
+  return {
+    id: row.id,
+    projectId: row.projectId ?? "",
+    projectDisplayName: row.project ?? row.name,
+    projectRootPath: row.path,
+    directory: row.path,
+    projectKind: row.kind === "worktree" ? "git" : "directory",
+    kind: row.kind === "worktree" ? "worktree" : "directory",
+    name: row.name,
+    title: null,
+    status: state === "working" ? "running" : state === "permission" ? "needs_input" : "done"
+  };
+}
+function agentSnapshot(agent) {
+  const blocked = agent.state === "blocked";
+  return {
+    title: agent.title,
+    requiresAttention: blocked,
+    attentionReason: blocked ? "permission" : null,
+    status: agent.state === "working" || blocked ? "running" : "idle"
+  };
+}
+
+// adapter/server.ts
+var RequestError = class extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+};
+async function resolveWorkspace(orca, workspaceId) {
+  const list = await orca.host.call("workspace.list", {});
+  const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+  if (!row) return { unavailable: "unknown" };
+  if (row.hostId !== null && row.hostId !== "local") return { unavailable: "remote" };
+  return { directory: row.path };
+}
+var UNAVAILABLE = {
+  unknown: "This isn't a workspace Orca knows on this computer.",
+  remote: "Progress isn't available for remote workspaces yet."
+};
+function createServerContext(orca) {
+  return {
+    before: () => () => {
+    },
+    after: () => () => {
+    },
+    handle(contract, handler) {
+      orca.panels.handle(contract.name, async (raw) => {
+        const parsed = await contract.input.safeParseAsync(raw ?? {});
+        if (!parsed.success) throw new RequestError("invalid_params", parsed.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`).join("; "));
+        const input2 = parsed.data;
+        if (typeof input2.workspaceId === "string") {
+          const workspace = await resolveWorkspace(orca, input2.workspaceId);
+          if ("unavailable" in workspace) throw new RequestError("unavailable", UNAVAILABLE[workspace.unavailable]);
+          input2.workspaceDirectory = workspace.directory;
+        }
+        const output2 = await handler(input2, {});
+        return output2 === void 0 ? null : JSON.parse(JSON.stringify(output2));
+      });
+    },
+    registerSettings(definition) {
+      const fields = Object.keys(definition.schema.shape ?? {});
+      const prefix = `${definition.id}.`;
+      const read = async () => {
+        const stored = {};
+        for (const field of fields) {
+          const value = await orca.settings.get(prefix + field);
+          if (value !== void 0) stored[field] = value;
+        }
+        const revision = JSON.stringify(stored);
+        const parsed = definition.schema.safeParse(stored);
+        if (!parsed.success) return { status: "invalid", revision, error: parsed.error.message };
+        return { status: "ready", revision: JSON.stringify(parsed.data), values: parsed.data };
+      };
+      return {
+        read,
+        subscribe(listener) {
+          const subscription = orca.settings.onDidChange(({ key }) => {
+            if (key.startsWith(prefix)) void read().then(listener);
+          });
+          return () => subscription.dispose();
+        }
+      };
+    }
+  };
+}
+var MAX_PAGE_BYTES = 900 * 1024;
+function answerReply(question, choice) {
+  const oneLine = (value) => value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
+  return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
+}
+function registerOrcaRequests(orca) {
+  orca.panels.handle("adapter.workspace", async (input2) => {
+    const { workspaceId } = input2 ?? {};
+    const list = await orca.host.call("workspace.list", { includeStatus: true });
+    const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+    return row ? workspaceSnapshot(row) : null;
+  });
+  orca.panels.handle("adapter.workspaces", async () => {
+    const list = await orca.host.call("workspace.list", { includeStatus: true });
+    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
+  });
+  orca.panels.handle("adapter.open-agent", async (input2) => {
+    const { agentId } = input2 ?? {};
+    const live = await orca.host.call("agents.list", {}).catch(() => null);
+    const terminalId = live?.agents?.find((agent) => agent.sessionId === agentId)?.terminalId;
+    if (!agentId || !terminalId) return { opened: false };
+    await orca.host.call("terminal.focus", { terminalId });
+    return { opened: true };
+  });
+  const delivering = /* @__PURE__ */ new Set();
+  const answerStore = async (workspaceId) => {
+    const workspace = await resolveWorkspace(orca, workspaceId);
+    if ("unavailable" in workspace) return null;
+    const root = findRoot(workspace.directory);
+    return { root, store: findStore(root).directory };
+  };
+  const answerQuestion = async (workspaceId, questionId) => {
+    const place = await answerStore(workspaceId);
+    if (!place) return null;
+    const asked = (await readLatestRun(place.store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
+    const { dashboard } = await readProgress(place.store);
+    const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
+    return { ...place, asked, question };
+  };
+  const answerTarget = async (workspaceId, questionId) => {
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { available: false, reason: "unknown" };
+    const found = await answerQuestion(workspaceId, questionId);
+    if (!found) return { available: false, reason: "unknown" };
+    if (!found.question) return { available: false, reason: "not_open" };
+    if (!found.asked?.by) return { available: false, reason: "no_session" };
+    const live = await orca.host.call("agents.list", { workspaceId }).catch(() => null);
+    const agent = live?.agents?.find((each) => each.sessionId === found.asked.by && each.terminalId);
+    if (!agent) return { available: false, reason: "asker_gone" };
+    return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
+  };
+  orca.panels.handle("adapter.answer-target", async (input2) => {
+    const { workspaceId, questionId } = input2 ?? {};
+    const target = await answerTarget(workspaceId, questionId);
+    return target.available ? { available: true, terminalId: target.terminalId, title: target.title } : { available: false, reason: target.reason };
+  });
+  orca.panels.handle("adapter.record-answer", async (input2) => {
+    const { workspaceId, questionId, option, text: text2, replace } = input2 ?? {};
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) {
+      return { state: "invalid", message: "The panel needs a workspace and a question." };
+    }
+    const choice = typeof option === "string" && option ? option : typeof text2 === "string" ? text2 : "";
+    const place = await answerStore(workspaceId);
+    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
+    const { root, store } = place;
+    return appendProgress(
+      store,
+      () => /* @__PURE__ */ new Date(),
+      ({ dashboard }) => {
+        const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
+        if (!question) return { event: null, result: { state: "invalid", message: `${questionId} isn't open in this run.` } };
+        const plan = planAnswer(question, choice, void 0, "panel", { replace: replace === true });
+        if (plan.kind === "invalid" || plan.kind === "acknowledge") return { event: null, result: { state: "invalid", message: plan.message } };
+        if (plan.kind === "unchanged") return { event: null, result: { state: "unchanged" } };
+        if (plan.kind === "conflict") {
+          const recorded = question.answer;
+          return { event: null, result: { state: "conflict", recorded: { choice: recorded.choice, source: recorded.source ?? "agent" } } };
+        }
+        return {
+          event: { type: "question.answer", id: question.id, choice: plan.choice, words: plan.words, changedCourse: plan.changedCourse, source: "panel" },
+          result: { state: "recorded", answer: { choice: plan.choice, source: "panel" } }
+        };
+      },
+      (text3) => saveRunCopy(root, text3)
+    );
+  });
+  orca.panels.handle("adapter.deliver-answer", async (input2) => {
+    const { workspaceId, questionId } = input2 ?? {};
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { state: "unavailable", reason: "unknown" };
+    const key = `${workspaceId}:${questionId}`;
+    if (delivering.has(key)) return { state: "in_progress" };
+    delivering.add(key);
+    try {
+      const target = await answerTarget(workspaceId, questionId);
+      if (!target.available) return { state: "unavailable", reason: target.reason };
+      const answer = target.question.answer;
+      if (!answer) return { state: "unavailable", reason: "not_answered" };
+      if (answer.source !== "panel") return { state: "unavailable", reason: "not_panel" };
+      if (answer.delivery?.state === "accepted") return { state: "already" };
+      const askedAt = target.question.askedAt;
+      const answeredAt = answer.at;
+      const reply = answerReply(target.question, answer.choice);
+      let reason = null;
+      try {
+        const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
+        if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
+      } catch (error62) {
+        reason = (error62 instanceof Error ? error62.message : String(error62)).slice(0, 200);
+      }
+      const delivery = reason ? { state: "failed", reason } : { state: "accepted" };
+      await appendProgress(
+        target.store,
+        () => /* @__PURE__ */ new Date(),
+        ({ dashboard }) => {
+          const question = dashboard.questions.answered.find(
+            (candidate) => candidate.id === questionId && candidate.askedAt === askedAt && candidate.answer?.at === answeredAt
+          );
+          return question ? { event: { type: "question.update", id: question.id, delivery }, result: null } : { event: null, result: null };
+        },
+        (text2) => saveRunCopy(target.root, text2)
+      );
+      return reason ? { state: "failed", reason } : { state: "accepted" };
+    } finally {
+      delivering.delete(key);
+    }
+  });
+  const insideFocused = async (path, pinned) => {
+    if (typeof path !== "string" || !path) return null;
+    const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
+    if (!context?.workspaceId) return null;
+    if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
+    const workspace = await resolveWorkspace(orca, context.workspaceId);
+    if ("unavailable" in workspace) return null;
+    const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve4(workspace.directory, path)).catch(() => null)]);
+    if (!file2) return null;
+    const inside = relative2(root, file2);
+    if (!inside || outside(inside)) return null;
+    return { workspaceId: context.workspaceId, file: file2, inside };
+  };
+  orca.panels.handle("adapter.open-file", async (input2) => {
+    const { path, workspaceId } = input2 ?? {};
+    const target = await insideFocused(path, workspaceId);
+    if (!target) return { opened: false };
+    await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+    return { opened: true };
+  });
+  orca.panels.handle("adapter.read-page", async (input2) => {
+    const { path, workspaceId } = input2 ?? {};
+    const target = await insideFocused(path, workspaceId);
+    if (!target) return { error: "outside" };
+    if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
+    const info = await stat4(target.file).catch(() => null);
+    if (!info?.isFile()) return { error: "missing" };
+    if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
+    const html = await readFile5(target.file, "utf8");
+    const reply = { html, name: basename4(target.file) };
+    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
+    return reply;
+  });
+  orca.panels.handle("adapter.agent", async (input2) => {
+    const { workspaceId, agentId } = input2 ?? {};
+    if (!agentId) return null;
+    const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null);
+    const agent = live?.agents?.find((each) => each.sessionId === agentId);
+    if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };
+    const history = await orca.host.call("agent.listSessions", { ...workspaceId ? { workspaceId } : {}, limit: 200 }).catch(() => null);
+    const session = history?.sessions?.find((each) => each.sessionId === agentId);
+    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
+  });
+}
+
+// server/dashboard.ts
+import { createHash as createHash2 } from "node:crypto";
+import { readFile as readFile6 } from "node:fs/promises";
+import { join as join8 } from "node:path";
+var versions = /* @__PURE__ */ new WeakMap();
+async function handleMarkPanelOpened(input2, _context) {
+  await markPanelOpened((await findStore(findRoot(input2.workspaceDirectory))).directory);
+  return {};
+}
+async function handleGetDashboard(input2, _context) {
+  const root = findRoot(input2.workspaceDirectory);
+  const store = await findStore(root);
+  const result = await readProgress(store.directory);
+  const file2 = join8(store.shown, PROGRESS_FILE_NAME);
+  const savedTo = await historyFolder(root);
+  const inRepo = await inGitRepo(root);
+  const lastSave = savedTo ? await lastSaveStatus(root) : null;
+  const key = JSON.stringify([result.panelOpened, file2, savedTo, inRepo, lastSave]);
+  let cached2 = versions.get(result.dashboard);
+  if (!cached2 || cached2.key !== key) {
+    cached2 = {
+      key,
+      version: createHash2("sha1").update(JSON.stringify(result) + key).digest("base64url")
+    };
+    versions.set(result.dashboard, cached2);
+  }
+  const { version: version2 } = cached2;
+  return input2.since === version2 ? { unchanged: true, version: version2 } : { ...result, file: file2, savedTo, inRepo, lastSave, root, version: version2 };
+}
+async function handleGetAttention(input2, _context) {
+  const { configured, dashboard, panelOpened } = await readProgress((await findStore(findRoot(input2.workspaceDirectory))).directory);
+  return {
+    configured,
+    questions: dashboard.questions.open.length,
+    stuck: dashboard.stuck.length,
+    run: runState(dashboard),
+    panelOpened
+  };
+}
+function runState(dashboard) {
+  if (!dashboard.run || dashboard.run.finished) return "closed";
+  return hasTicketsAndAllSettled(dashboard.tickets) ? "ticketsSettled" : "ticketsLeft";
+}
+async function handleListFolders(input2, _context) {
+  return listFolders(findRoot(input2.workspaceDirectory), input2.folder);
+}
+async function handleSetHistoryFolder(input2, _context) {
+  const root = findRoot(input2.workspaceDirectory);
+  const savedTo = await setHistoryFolder(root, input2.folder);
+  if (savedTo) {
+    const text2 = await readFile6(join8(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    if (text2) await saveRunCopy(root, text2);
+  }
+  return { savedTo };
+}
+
+// server/open.ts
+import { existsSync as existsSync3 } from "node:fs";
+import { readdir as readdir2, readFile as readFile7, realpath as realpath3, stat as stat5 } from "node:fs/promises";
+import { homedir as homedir5, hostname as hostname3 } from "node:os";
+import nodePath, { delimiter, dirname as dirname4, join as join9, relative as relative3, resolve as resolve5 } from "node:path";
 
 // shared/markdown.ts
 var LINE_SEARCH_BYTES = 8 * 1024;
@@ -21358,7 +22258,7 @@ function openCommand(path, platform, browser) {
 }
 async function defaultBrowser() {
   try {
-    const plist = join8(homedir3(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
+    const plist = join9(homedir5(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
     const { stdout } = await runProgram("plutil", ["-convert", "json", "-o", "-", plist]);
     const handlers = JSON.parse(stdout).LSHandlers ?? [];
     return handlers.find((handler) => handler.LSHandlerURLScheme === "https")?.LSHandlerRoleAll ?? null;
@@ -21369,7 +22269,7 @@ async function defaultBrowser() {
 function canOpenFiles(platform, env) {
   if (platform === "darwin" || platform === "win32") return true;
   if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
-  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync3(join8(directory, "xdg-open")));
+  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync3(join9(directory, "xdg-open")));
 }
 function hostOpener(platform, env) {
   return async (path) => {
@@ -21385,12 +22285,12 @@ async function resolveAttachment(directory, ref, verb) {
   const { dashboard } = await readProgress((await findStore(worktree)).directory);
   const folder = findAttachment(dashboard, base2)?.path;
   if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
-  const path = inner ? join8(folder, inner) : folder;
-  if (outside(relative2(resolve4(worktree, folder), resolve4(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  const path = inner ? join9(folder, inner) : folder;
+  if (outside(relative3(resolve5(worktree, folder), resolve5(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
   const realRoot = await realpath3(worktree);
-  const realTarget = await realpath3(resolve4(realRoot, path)).catch(() => null);
+  const realTarget = await realpath3(resolve5(realRoot, path)).catch(() => null);
   if (!realTarget) throw new Error(`${path} no longer exists.`);
-  const inside = relative2(realRoot, realTarget);
+  const inside = relative3(realRoot, realTarget);
   if (outside(inside)) throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
   return { path, realTarget, worktree };
 }
@@ -21427,21 +22327,21 @@ async function previewDeliverable(directory, id) {
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
       if (textFormat(realTarget) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
-      const where = { root: worktree, folder: dirname4(resolve4(worktree, path)), path: nodePath };
+      const where = { root: worktree, folder: dirname4(resolve5(worktree, path)), path: nodePath };
       return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
     } finally {
       await file2.close();
     }
   }
   if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
-  const data = await readFile6(realTarget);
+  const data = await readFile7(realTarget);
   return { kind, dataUri: `data:${imageMimeType(realTarget)};base64,${data.toString("base64")}`, bytes: size };
 }
 async function listFolder(target) {
   const entries = [];
   for (const entry of await readdir2(target, { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
-    const linkedFolder = entry.isSymbolicLink() && (await stat5(join8(target, entry.name)).catch(() => null))?.isDirectory();
+    const linkedFolder = entry.isSymbolicLink() && (await stat5(join9(target, entry.name)).catch(() => null))?.isDirectory();
     entries.push({ name: entry.name, folder: entry.isDirectory() || Boolean(linkedFolder) });
   }
   entries.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
@@ -21482,55 +22382,10 @@ async function handleCanOpenOnHost(_input, _context) {
   return { canOpen: canOpenFiles(process.platform, process.env) };
 }
 
-// server/question-mode.ts
-import { readFile as readFile7 } from "node:fs/promises";
-import { homedir as homedir4 } from "node:os";
-import { join as join9 } from "node:path";
-var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
-var SETTINGS_NAME = "settings.json";
-function questionModePath(home = homedir4()) {
-  return join9(stateRoot(home), SETTINGS_NAME);
-}
-async function readQuestionMode(home = homedir4()) {
-  try {
-    return mirrorSchema.parse(JSON.parse(await readFile7(questionModePath(home), "utf8"))).questionMode;
-  } catch {
-    return DEFAULT_QUESTION_MODE;
-  }
-}
-async function writeQuestionMode(mode, home = homedir4()) {
-  await writeFileIn(stateRoot(home), SETTINGS_NAME, `${JSON.stringify({ questionMode: mode })}
-`, { atomic: true });
-}
-function mirrorQuestionMode(settings, home = homedir4()) {
-  let writes = Promise.resolve();
-  let changed = false;
-  const write = (state) => {
-    const mode = state?.status === "ready" ? state.values.mode : DEFAULT_QUESTION_MODE;
-    writes = writes.then(() => writeQuestionMode(mode, home)).catch(() => {
-    });
-    return writes;
-  };
-  const unsubscribe = settings.subscribe((state) => {
-    changed = true;
-    return write(state);
-  });
-  const settled = settings.read().catch(() => null).then((state) => changed ? writes : write(state));
-  return {
-    settled,
-    async stop() {
-      await unsubscribe();
-      await settled;
-      await writes;
-      await removeIn(stateRoot(home), SETTINGS_NAME);
-    }
-  };
-}
-
 // server/skill.ts
 import { lstat as lstat2, readFile as readFile9, readlink } from "node:fs/promises";
-import { homedir as homedir5 } from "node:os";
-import { basename as basename5, dirname as dirname6, join as join11, resolve as resolve5 } from "node:path";
+import { homedir as homedir6 } from "node:os";
+import { basename as basename5, dirname as dirname6, join as join11, resolve as resolve6 } from "node:path";
 
 // server/skillshare.ts
 import { readFile as readFile8 } from "node:fs/promises";
@@ -21651,7 +22506,7 @@ async function refreshSkillshare(pluginDirectory, run2 = runSkillshare) {
 
 // server/skill.ts
 var SKILL_NAME = "orca-progress";
-function defaultSkillPaths(home = homedir5()) {
+function defaultSkillPaths(home = homedir6()) {
   return [".agents", ".claude", ".codex"].map((folder) => join11(home, folder, "skills", SKILL_NAME));
 }
 function skillSource(pluginDirectory) {
@@ -21661,7 +22516,7 @@ async function skillState(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats) return "missing";
   if (!stats.isSymbolicLink()) return "foreign";
-  const target = resolve5(dirname6(path), await readlink(path));
+  const target = resolve6(dirname6(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
   if (basename5(target) !== SKILL_NAME || basename5(dirname6(target)) !== "skills") return "foreign";
   return await isCopyOfThisPlugin(dirname6(dirname6(target)), pluginDirectory) ? "outdated" : "foreign";
@@ -21749,703 +22604,6 @@ var PROGRESS_TOOL_NAMES = [
   "progress_finish",
   "paseo_progress"
 ];
-
-// server/cli.ts
-import { realpathSync as realpathSync2, statSync } from "node:fs";
-import { relative as relative3, resolve as resolve6 } from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
-import { parseArgs } from "node:util";
-
-// shared/format.ts
-var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function formatMinutes(totalMin) {
-  const whole = Math.max(0, Math.floor(totalMin));
-  if (whole < 1) return "<1m";
-  const hours = Math.floor(whole / 60);
-  const minutes2 = whole % 60;
-  if (!hours) return `${minutes2}m`;
-  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
-}
-function formatWorkDone(doneMin, totalMin, tookMin) {
-  if (tookMin !== void 0) return formatMinutes(tookMin);
-  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
-}
-function formatClock(iso) {
-  const date5 = new Date(iso);
-  const hours = date5.getHours();
-  const minutes2 = String(date5.getMinutes()).padStart(2, "0");
-  return `${MONTHS[date5.getMonth()]} ${date5.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
-}
-function formatAgo(iso, nowMs) {
-  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
-  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
-}
-function minutesSince(iso, nowMs) {
-  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
-}
-
-// shared/show.ts
-var STATUS = { not_started: "Not started", working: "Working", blocked: "Blocked", done: "Done", skipped: "Skipped" };
-var QUESTION_STATE = {
-  stopped: "agent stopped until the answer",
-  waiting: "waiting for the answer",
-  building: "building with it"
-};
-function dashboardText(dashboard, nowMs) {
-  if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
-  const lines = [];
-  const when = (iso) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
-  lines.push(dashboard.run?.title ?? "Progress");
-  if (dashboard.run?.subtitle) lines.push(dashboard.run.subtitle);
-  lines.push(headlineText(dashboard));
-  if (dashboard.run?.finished) {
-    lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
-    lines.push(`This run is closed. Start new work with: orca-progress start "<title>"`);
-  }
-  if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
-  if (dashboard.updatedAt) lines.push(`Last updated ${when(dashboard.updatedAt)}`);
-  if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
-  if (dashboard.progress.totalMin) {
-    lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${dashboard.progress.tookMin !== void 0 ? "took " : ""}${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`
-    );
-  }
-  if (dashboard.issues.length) {
-    lines.push("", `Skipped lines: ${dashboard.issues.map((issue2) => `line ${issue2.line} (${issue2.reason})`).join(", ")}`);
-  }
-  if (dashboard.stuck.length) {
-    lines.push("", "Stuck");
-    for (const item of dashboard.stuck) {
-      const detail = item.kind === "overdue" ? `no update for longer than its ${formatMinutes(item.estimateMin)} estimate` : item.kind === "blocked" ? `blocked${item.note ? `: ${item.note}` : ""}` : `${item.id}: ${item.reason}`;
-      lines.push(`  ${item.title} (${detail}), since ${when(item.since)}`);
-    }
-  }
-  lines.push("", `${dashboard.run?.itemLabel ?? "Ticket"}s`);
-  for (const ticket of dashboard.tickets) {
-    const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
-    const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${formatMinutes(ticket.estimateMin)}  ${ticket.title}`);
-    if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
-  }
-  if (dashboard.questions.open.length) {
-    lines.push("", "Questions waiting");
-    for (const question of dashboard.questions.open) {
-      lines.push(
-        `  ${question.id} ${question.ticketId ? `[${question.ticketId}] ` : ""}(${question.title}): ${question.question} You recommended ${question.recommended}, ${QUESTION_STATE[question.state]}${question.big ? `. Big: ${question.big}` : ""}`
-      );
-      for (const option of question.options) lines.push(`      ${option.letter}) ${option.label}${option.consequence ? `: ${option.consequence}` : ""}`);
-    }
-  }
-  if (dashboard.questions.answered.length) {
-    lines.push("", "Answered");
-    for (const question of dashboard.questions.answered) {
-      lines.push(`  ${question.id} (${question.title}): ${question.answer.choice}${question.answer.changedCourse ? " (changed course)" : ""}`);
-    }
-  }
-  if (dashboard.deliverables.length) {
-    lines.push("", "Latest deliverables");
-    for (const deliverable of dashboard.deliverables.slice(0, 5)) {
-      const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
-      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`);
-    }
-  }
-  if (dashboard.activity.length) {
-    lines.push("", "Activity");
-    for (const entry of dashboard.activity.slice(0, 5))
-      lines.push(`  ${entry.id}  ${entry.ticketId ? `[${entry.ticketId}] ` : ""}${entry.text} (${formatAgo(entry.at, nowMs)})`);
-  }
-  return lines.join("\n");
-}
-
-// server/cli.ts
-import { homedir as homedir6 } from "node:os";
-var UsageError = class extends Error {
-};
-var USAGE_NAME = "orca-progress";
-function modeLine(mode) {
-  return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
-}
-function required2(value, name) {
-  if (!value?.trim()) throw new UsageError(`Missing ${name}.`);
-  return value.trim();
-}
-function minutesOption(value, name) {
-  if (value === void 0) return void 0;
-  const number4 = Number(value);
-  if (!Number.isInteger(number4) || number4 <= 0) throw new UsageError(`--${name} must be a whole number of minutes, like 90.`);
-  return number4;
-}
-function statusOption(value) {
-  if (value === void 0) return void 0;
-  const status = String(value).replace(/-/g, "_");
-  if (!TICKET_STATUSES.includes(status)) {
-    throw new UsageError(`--status must be one of: ${TICKET_STATUSES.join(", ")}.`);
-  }
-  return status;
-}
-function stringOption(value) {
-  return typeof value === "string" ? value : void 0;
-}
-function listOption(value) {
-  return Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : [];
-}
-function parseOption(raw) {
-  const match = /^\s*([A-Za-z])\s*=\s*(.+)$/.exec(raw);
-  if (!match) throw new UsageError(`--option must look like "A=<label> | <consequence>", got "${raw}".`);
-  const [label, ...rest] = match[2].split("|").map((part) => part.trim());
-  if (!label) throw new UsageError(`--option ${match[1].toUpperCase()} needs a label.`);
-  return { letter: match[1].toUpperCase(), label, consequence: rest.join(" | ") || void 0 };
-}
-var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
-function parseFile(raw, cwd, root) {
-  const isUrl = URL_PATTERN.test(raw);
-  let index = isUrl ? raw.lastIndexOf("=") : raw.indexOf("=");
-  if (isUrl) while (index !== -1 && /[?&][^=&#]*$/.test(raw.slice(0, index))) index = raw.lastIndexOf("=", index - 1);
-  const target = (index === -1 ? raw : raw.slice(0, index)).trim();
-  const label = index === -1 ? void 0 : raw.slice(index + 1).trim() || void 0;
-  if (!target) throw new UsageError(`--file needs a path or URL, got "${raw}".`);
-  if (!isUrl) return { path: rootRelative(target, cwd, root), label };
-  if (!/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
-  return { url: target, label };
-}
-function existingActivity(state, id) {
-  const wanted = required2(id, "activity id").toUpperCase();
-  const entry = state.dashboard.activity.find((candidate) => candidate.id === wanted);
-  if (!entry) {
-    const known = state.dashboard.activity.map((candidate) => candidate.id).join(", ") || "none";
-    throw new UsageError(`No activity ${wanted} in this run. Activity: ${known}.`);
-  }
-  return entry;
-}
-function existingQuestion(state, id) {
-  const wanted = required2(id, "question id").toUpperCase();
-  const { open: open3, answered } = state.dashboard.questions;
-  const question = [...open3, ...answered].find((candidate) => candidate.id === wanted);
-  if (!question) {
-    const known = [...open3, ...answered].map((candidate) => candidate.id).join(", ") || "none";
-    throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
-  }
-  return question;
-}
-function recommendOption(recommend, letters) {
-  if (!letters.length) return recommend;
-  if (!/^[A-Za-z]$/.test(recommend) || !letters.includes(recommend.toUpperCase())) {
-    throw new UsageError(`--recommend must be one of the option letters: ${letters.join(", ")}.`);
-  }
-  return recommend.toUpperCase();
-}
-function existingTicket(state, id) {
-  const wanted = required2(id, "ticket id").toUpperCase();
-  const ticket = state.dashboard.tickets.find((candidate) => candidate.id.toUpperCase() === wanted);
-  if (!ticket) {
-    const known = state.dashboard.tickets.map((candidate) => candidate.id).join(", ") || "none";
-    throw new UsageError(`No ticket ${wanted} in this run. Tickets: ${known}.`);
-  }
-  return ticket;
-}
-function unfinishedWork(dashboard) {
-  const label = (dashboard.run?.itemLabel ?? "Ticket").toLowerCase();
-  const tickets = dashboard.tickets.filter((ticket) => !isSettled(ticket));
-  const flagged = dashboard.stuck.filter((item) => item.kind === "manual");
-  return [
-    dashboard.questions.open.length ? `open questions ${dashboard.questions.open.map((question) => question.id).join(", ")} (record the answer with "question answer", or withdraw with "question remove")` : "",
-    tickets.length ? `${label}s not done or skipped: ${tickets.map((ticket) => ticket.id).join(", ")}` : "",
-    flagged.length ? `flagged blockers ${flagged.map((item) => item.id).join(", ")} (clear with "stuck clear")` : ""
-  ].filter(Boolean);
-}
-function startRefusal(dashboard, title) {
-  const details = unfinishedWork(dashboard);
-  const opening = details.length ? `unfinished, with ${details.join("; ")}` : "still open, but it has nothing left to do";
-  const next = details.length ? `See what is left with "${USAGE_NAME} show", or keep working on that run and close it with "${USAGE_NAME} finish".` : `It only needs ${USAGE_NAME} finish "<outcome>" before you start a new run.`;
-  return new UsageError(
-    [
-      `Can't start "${title}": the run "${dashboard.run.title}" is ${opening}.`,
-      next,
-      `Only if the user wants to abandon the open run, replace it with: ${USAGE_NAME} start "${title}" --replace`
-    ].join("\n")
-  );
-}
-function addedByOthers(events, dashboard, agentId) {
-  if (!agentId) return [];
-  const since = events.findLastIndex((event) => event.by === agentId);
-  if (since === -1) return [];
-  const added = new Set(events.slice(since + 1).flatMap((event) => event.type === "ticket.add" && event.by !== agentId ? [event.id] : []));
-  return dashboard.tickets.filter((ticket) => added.has(ticket.id) && !isSettled(ticket));
-}
-function addedByOthersText(tickets, dashboard) {
-  if (!tickets.length) return "";
-  const label = (dashboard.run?.itemLabel ?? "Ticket").toLowerCase();
-  const one = tickets.length === 1;
-  return [
-    "",
-    "",
-    `Another session added ${one ? `a ${label}` : `${tickets.length} ${label}s`} since your last update:`,
-    ...tickets.map((ticket) => `  ${ticket.id}  ${ticket.title}`),
-    `${one ? "It is" : "They are"} part of this run: work ${one ? "it" : "them"} in order after your current ${label}.`
-  ].join("\n");
-}
-function shown(value) {
-  return typeof value === "object" ? value.path ?? value.url : value;
-}
-function clearTicker() {
-  return { event: { type: "ticker.clear" }, message: "Ticker cleared" };
-}
-var commands = {
-  start: {
-    usage: `start "<title>" [--subtitle <text>] [--item-label <word>] [--replace]`,
-    summary: "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over.",
-    options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
-    run({ positionals, values, state, mode }) {
-      const title = required2(positionals[0], "run title");
-      if (state.dashboard.run && !state.dashboard.run.finished && values.replace !== true) throw startRefusal(state.dashboard, title);
-      return {
-        event: { type: "run.start", title, subtitle: stringOption(values.subtitle), itemLabel: stringOption(values["item-label"]) },
-        message: `Started run: ${title}
-${modeLine(mode)}`
-      };
-    }
-  },
-  finish: {
-    usage: `finish "<outcome>"`,
-    summary: "Close the run with a one-line outcome. Every ticket must be done or skipped, no question open, nothing flagged stuck. New work after this needs start.",
-    run({ positionals, state }) {
-      const outcome = required2(positionals[0], "outcome");
-      if (!state.dashboard.run) throw new UsageError("No run to finish.");
-      const left = unfinishedWork(state.dashboard);
-      if (left.length) throw new UsageError(`Can't finish yet. Still open: ${left.join("; ")}.`);
-      return { event: { type: "run.finish", outcome }, message: `Finished run: ${state.dashboard.run.title}` };
-    }
-  },
-  "ticket add": {
-    usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: "Add a ticket. Prints its id (T01, T02, ...). --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
-    options: {
-      estimate: { type: "string" },
-      status: { type: "string" },
-      stage: { type: "string" },
-      "waits-for": { type: "string" },
-      source: { type: "string" }
-    },
-    run({ positionals, values, state, cwd, root }) {
-      const waitsFor = values["waits-for"] === void 0 ? void 0 : existingTicket(state, stringOption(values["waits-for"])).id;
-      const title = required2(positionals[0], "ticket title");
-      const estimateMin = minutesOption(values.estimate, "estimate");
-      if (estimateMin === void 0) throw new UsageError("Missing --estimate <minutes>.");
-      const source = values.source === void 0 ? void 0 : parseFile(String(values.source), cwd, root);
-      const stage = stringOption(values.stage)?.trim() || void 0;
-      const id = state.nextIds.ticket;
-      return {
-        event: { type: "ticket.add", id, title, estimateMin, status: statusOption(values.status), stage, waitsFor, source },
-        message: `Added ${id}: ${title} (${formatMinutes(estimateMin)})${stage ? `, stage ${stage}` : ""}${waitsFor ? `, waits for ${waitsFor}` : ""}${source ? `, source ${source.path ?? source.url}` : ""}`
-      };
-    }
-  },
-  "ticket update": {
-    usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
-    options: {
-      status: { type: "string" },
-      stage: { type: "string" },
-      title: { type: "string" },
-      estimate: { type: "string" },
-      note: { type: "string" },
-      "waits-for": { type: "string" },
-      source: { type: "string" }
-    },
-    run({ positionals, values, state, cwd, root }) {
-      const ticket = existingTicket(state, positionals[0]);
-      const rawWaitsFor = values["waits-for"] === void 0 ? void 0 : String(values["waits-for"]).trim();
-      const waitsFor = rawWaitsFor === void 0 || rawWaitsFor === "" ? rawWaitsFor : existingTicket(state, rawWaitsFor).id;
-      if (waitsFor && waitsFor === ticket.id) throw new UsageError(`${ticket.id} can't wait for itself.`);
-      for (let next = waitsFor ? state.dashboard.tickets.find((entry) => entry.id === waitsFor) : void 0, seen = 0; next?.waitsFor && seen < 1e3; seen++) {
-        if (next.waitsFor === ticket.id)
-          throw new UsageError(`${ticket.id} can't wait for ${waitsFor}: ${next.id} already waits for ${ticket.id}, so neither could start.`);
-        next = state.dashboard.tickets.find((entry) => entry.id === next.waitsFor);
-      }
-      const event = {
-        type: "ticket.update",
-        id: ticket.id,
-        title: stringOption(values.title),
-        estimateMin: minutesOption(values.estimate, "estimate"),
-        status: statusOption(values.status),
-        stage: stringOption(values.stage),
-        note: stringOption(values.note),
-        waitsFor,
-        source: values.source === void 0 ? void 0 : String(values.source).trim() === "" ? "" : parseFile(String(values.source), cwd, root)
-      };
-      const changes = Object.entries(event).filter(([key, value]) => key !== "type" && key !== "id" && value !== void 0);
-      if (!changes.length) throw new UsageError("Nothing to change. Pass --status, --stage, --title, --estimate, --note, --waits-for, or --source.");
-      return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}` };
-    }
-  },
-  "ticket remove": {
-    usage: `ticket remove <id>`,
-    summary: "Remove a ticket from the dashboard.",
-    run({ positionals, state }) {
-      const ticket = existingTicket(state, positionals[0]);
-      return { event: { type: "ticket.remove", id: ticket.id }, message: `Removed ${ticket.id}: ${ticket.title}` };
-    }
-  },
-  "question ask": {
-    usage: `question ask "<short title>" "<question>" [--option "A=<label> | <consequence>" ...] --recommend <letter or word> [--big "<why, in a few plain words>"] [--background <text>] [--file <path or http(s) URL>[=<label>] ...] [--raised-by <text>] [--ticket <id>]`,
-    summary: "Ask the user a question. Prints its reference (Q1, Q2, ...) and what to do until the answer, which depends on the question mode the user picks in Orca's Settings: Stop (stop all work until an answer), Work around (build nothing the question affects, work on the rest), or Keep building (build your recommendation now, change course if the user picks another). --recommend is the option you would pick. Add --big with the reason when the question is big; it only changes what you do in Keep building, where a big question holds like Work around. A question is big when one of these holds, and only then: (1) building your recommendation before the answer would mean something leaves this computer: pushing, publishing, deploying, changing live data, sending messages, spending money; (2) the answer sets something people or programs outside this repo will rely on: a saved data format, a database schema, a public API, command or setting name, or removing or renaming something people already use; (3) most of the tickets or steps still ahead would be built on the answer. Every other question is small, large code changes included. When you can't name the test it meets, it's small. Name the test in the --big reason.",
-    options: {
-      option: { type: "string", multiple: true },
-      recommend: { type: "string" },
-      big: { type: "string" },
-      background: { type: "string" },
-      file: { type: "string", multiple: true },
-      "raised-by": { type: "string" },
-      ticket: { type: "string" }
-    },
-    run({ positionals, values, state, cwd, root, mode }) {
-      const title = required2(positionals[0], "short title");
-      const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
-      const question = required2(positionals[1], "question");
-      const options = listOption(values.option).map(parseOption);
-      const letters = options.map((option) => option.letter);
-      const duplicate = letters.find((letter, index) => letters.indexOf(letter) !== index);
-      if (duplicate) throw new UsageError(`Option ${duplicate} is given twice.`);
-      const recommend = recommendOption(required2(stringOption(values.recommend), "--recommend (the option you would pick)"), letters);
-      const id = state.nextIds.question;
-      const big = values.big === void 0 ? void 0 : required2(stringOption(values.big), "--big reason (why the question is big)");
-      const rules = QUESTION_MODE_RULES[mode];
-      const rule = `Mode: ${rules.label}. ${rules.askRule({ recommend, big: Boolean(big) })}`;
-      return {
-        event: {
-          type: "question.ask",
-          id,
-          title,
-          question,
-          options: options.length ? options : void 0,
-          recommend,
-          mode,
-          big,
-          background: stringOption(values.background),
-          files: listOption(values.file).length ? listOption(values.file).map((raw) => parseFile(raw, cwd, root)) : void 0,
-          raisedBy: stringOption(values["raised-by"]),
-          ticket: ticket?.id
-        },
-        message: `Asked ${id} (${title}). You recommend ${recommend}. ${rule}`
-      };
-    }
-  },
-  "question answer": {
-    usage: `question answer <id> <choice> [--words "<what the user said>"]`,
-    summary: "Record the user's answer. Choice is an option letter or the user's own short answer.",
-    options: { words: { type: "string" } },
-    run({ positionals, values, state }) {
-      const question = existingQuestion(state, positionals[0]);
-      let choice = required2(positionals[1], "choice");
-      const letters = question.options.map((option) => option.letter);
-      if (/^[A-Za-z]$/.test(choice)) {
-        choice = choice.toUpperCase();
-        if (letters.length && !letters.includes(choice)) throw new UsageError(`${question.id} has options ${letters.join(", ")}, not ${choice}.`);
-      }
-      const asRecommended = choice.toLowerCase() === question.recommended.toLowerCase();
-      const built = question.state === "building";
-      const next = !built ? "Build it now." : asRecommended ? "Carry on with it." : `Undo the work built on your recommendation and build ${choice} before anything else.`;
-      return {
-        event: {
-          type: "question.answer",
-          id: question.id,
-          choice,
-          words: stringOption(values.words),
-          changedCourse: built && !asRecommended ? true : void 0
-        },
-        message: `Answered ${question.id}: ${choice}${asRecommended ? " (as you recommended)" : ` (not your recommendation, ${question.recommended})`}. ${next}`
-      };
-    }
-  },
-  "question update": {
-    usage: `question update <id> [--recommend <letter or word>] [--background <text>] [--question <text>] [--file <path or http(s) URL>[=<label>] ...]`,
-    summary: "Add detail to a question: change your recommendation while it's open, replace its background or wording, or add files. Its reference stays.",
-    options: { recommend: { type: "string" }, background: { type: "string" }, question: { type: "string" }, file: { type: "string", multiple: true } },
-    run({ positionals, values, state, cwd, root, mode }) {
-      const question = existingQuestion(state, positionals[0]);
-      const files = listOption(values.file).map((raw) => parseFile(raw, cwd, root));
-      let recommend;
-      if (values.recommend !== void 0) {
-        if (question.answer) throw new UsageError(`${question.id} was already answered, so its recommendation can't change.`);
-        const letters = question.options.map((option) => option.letter);
-        recommend = recommendOption(required2(stringOption(values.recommend), "--recommend (the option you would pick)"), letters);
-        if (recommend === question.recommended) throw new UsageError(`${question.id} already recommends ${recommend}.`);
-      }
-      const event = {
-        type: "question.update",
-        id: question.id,
-        question: stringOption(values.question),
-        background: stringOption(values.background),
-        files: files.length ? files : void 0,
-        recommend
-      };
-      if (!event.question && !event.background && !event.files && !recommend)
-        throw new UsageError("Nothing to change. Pass --recommend, --background, --question, or --file.");
-      if (!recommend) return { event, message: `Updated ${question.id} (${question.title})` };
-      const rules = QUESTION_MODE_RULES[mode];
-      const next = question.state === "building" ? `Undo the work built on ${question.recommended} and build ${recommend} instead.` : `Mode: ${rules.label}. ${rules.askRule({ recommend, big: Boolean(question.big) })}`;
-      return { event, message: `${question.id} now recommends ${recommend} (was ${question.recommended}). ${next}` };
-    }
-  },
-  "question remove": {
-    usage: `question remove <id>`,
-    summary: "Withdraw a question. Its reference is not reused.",
-    run({ positionals, state }) {
-      const question = existingQuestion(state, positionals[0]);
-      return { event: { type: "question.remove", id: question.id }, message: `Removed ${question.id} (${question.title})` };
-    }
-  },
-  "deliverable add": {
-    usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
-    options: { ticket: { type: "string" }, kind: { type: "string" } },
-    run({ positionals, values, state, cwd, root }) {
-      const title = required2(positionals[0], "deliverable title");
-      const target = required2(positionals[1], "path or URL");
-      const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
-      const kind = stringOption(values.kind);
-      if (kind !== void 0 && !DELIVERABLE_KINDS.includes(kind)) {
-        throw new UsageError(`--kind must be one of: ${DELIVERABLE_KINDS.join(", ")}.`);
-      }
-      const isUrl = URL_PATTERN.test(target);
-      if (isUrl && !/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
-      const id = state.nextIds.deliverable;
-      return {
-        event: {
-          type: "deliverable.add",
-          id,
-          title,
-          ...isUrl ? { url: target } : { path: rootRelative(target, cwd, root) },
-          ticket: ticket?.id,
-          kind: kind ?? guessKind(target, isUrl, cwd)
-        },
-        message: `Added ${id}: ${title}`
-      };
-    }
-  },
-  "deliverable remove": {
-    usage: `deliverable remove <id>`,
-    summary: "Remove a deliverable from the dashboard.",
-    run({ positionals, state }) {
-      const wanted = required2(positionals[0], "deliverable id").toUpperCase();
-      const deliverable = state.dashboard.deliverables.find((candidate) => candidate.id === wanted);
-      if (!deliverable) {
-        const known = state.dashboard.deliverables.map((candidate) => candidate.id).join(", ") || "none";
-        throw new UsageError(`No deliverable ${wanted} in this run. Deliverables: ${known}.`);
-      }
-      return { event: { type: "deliverable.remove", id: deliverable.id }, message: `Removed ${deliverable.id}: ${deliverable.title}` };
-    }
-  },
-  "activity add": {
-    usage: `activity add "<text>" [--ticket <id>]`,
-    summary: "Log a short note in the Activity feed, on the ticket it is about. Prints its id (A1, A2, ...).",
-    options: { ticket: { type: "string" } },
-    run({ positionals, values, state }) {
-      const text2 = required2(positionals[0], "activity text");
-      const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
-      const id = state.nextIds.activity;
-      return { event: { type: "activity.add", id, text: text2, ticket: ticket?.id }, message: `Logged ${id}${ticket ? ` on ${ticket.id}` : ""}: ${text2}` };
-    }
-  },
-  "activity update": {
-    usage: `activity update <id> "<text>"`,
-    summary: "Reword an activity note.",
-    run({ positionals, state }) {
-      const entry = existingActivity(state, positionals[0]);
-      const text2 = required2(positionals[1], "activity text");
-      return { event: { type: "activity.update", id: entry.id, text: text2 }, message: `Updated ${entry.id}: ${text2}` };
-    }
-  },
-  "activity remove": {
-    usage: `activity remove <id>`,
-    summary: "Remove an activity note.",
-    run({ positionals, state }) {
-      const entry = existingActivity(state, positionals[0]);
-      return { event: { type: "activity.remove", id: entry.id }, message: `Removed ${entry.id}: ${entry.text}` };
-    }
-  },
-  "ticker set": {
-    usage: `ticker set "<text>"`,
-    summary: 'Show one line at the top saying what you are doing right now. Pass "" to hide it.',
-    run({ positionals }) {
-      if (positionals[0]?.trim() === "") return clearTicker();
-      const text2 = required2(positionals[0], "ticker text");
-      return { event: { type: "ticker.set", text: text2 }, message: `Ticker: ${text2}` };
-    }
-  },
-  "ticker clear": {
-    usage: `ticker clear`,
-    summary: "Hide the ticker line.",
-    run: clearTicker
-  },
-  "stuck set": {
-    usage: `stuck set "<reason>" [--ticket <id>]`,
-    summary: "Flag a blocker that is not a ticket status. Prints its id (S1, S2, ...).",
-    options: { ticket: { type: "string" } },
-    run({ positionals, values, state }) {
-      const reason = required2(positionals[0], "reason");
-      const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
-      const id = state.nextIds.stuck;
-      return { event: { type: "stuck.set", id, reason, ticket: ticket?.id }, message: `Flagged ${id}: ${reason}` };
-    }
-  },
-  "stuck clear": {
-    usage: `stuck clear <id>`,
-    summary: "Clear a flagged blocker.",
-    run({ positionals, state }) {
-      const wanted = required2(positionals[0], "stuck id").toUpperCase();
-      const item = state.dashboard.stuck.find((candidate) => candidate.kind === "manual" && candidate.id === wanted);
-      if (!item || item.kind !== "manual") {
-        const known = state.dashboard.stuck.flatMap((candidate) => candidate.kind === "manual" ? [candidate.id] : []).join(", ") || "none";
-        throw new UsageError(`No flagged blocker ${wanted}. Flagged: ${known}.`);
-      }
-      return { event: { type: "stuck.clear", id: item.id }, message: `Cleared ${item.id}: ${item.reason}` };
-    }
-  }
-};
-function rootRelative(target, cwd, root) {
-  const absolute = resolve6(cwd, target);
-  const inside = relative3(root, absolute);
-  const suffix = target.endsWith("/") || statSync(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
-  if (!inside) return "./";
-  return outside(inside) ? absolute + suffix : inside + suffix;
-}
-function guessKind(target, isUrl, cwd) {
-  if (isUrl) return "link";
-  if (target.endsWith("/") || statSync(resolve6(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
-  if (imageMimeType(target)) return "screenshot";
-  return "file";
-}
-var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
-var INSTALL_SUMMARY = "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
-var DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
-function commandSummary(name) {
-  if (name === "show") return SHOW_SUMMARY;
-  const command = commands[name];
-  if (!command) throw new Error(`No command named ${name}.`);
-  return command.summary;
-}
-function help() {
-  return [
-    `Usage: ${USAGE_NAME} <command>`,
-    "",
-    `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
-    `Add --help after any command for its options.`,
-    "",
-    ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
-    `  show`,
-    `      ${SHOW_SUMMARY}`,
-    `  install-launcher [path]`,
-    `      ${INSTALL_SUMMARY}`
-  ].join("\n");
-}
-async function runCli(argv, options) {
-  const out = options.out ?? ((line) => console.log(line));
-  const now = options.now ?? (() => /* @__PURE__ */ new Date());
-  const [first, second] = argv;
-  if (!first || first === "--help" || first === "-h" || first === "help") {
-    out(help());
-    return first ? 0 : 1;
-  }
-  if (first === "show" || first === "install-launcher") {
-    if (argv.slice(1).includes("--help") || argv.slice(1).includes("-h")) {
-      out(first === "show" ? `Usage: ${USAGE_NAME} show
-
-${SHOW_SUMMARY}` : `Usage: ${USAGE_NAME} install-launcher [path]
-
-${INSTALL_SUMMARY}`);
-      return 0;
-    }
-    if (first === "show") {
-      const root = progressRoot(options.cwd, options.agentCwd);
-      const store = await findStore(root);
-      const { dashboard } = await readProgress(store.directory, now());
-      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
-      out(`Worktree: ${root}
-${modeLine(await readQuestionMode())}
-
-${dashboardText(dashboard, now().getTime())}${added}`);
-      return 0;
-    }
-    const target = resolve6(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir6()));
-    out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
-    return 0;
-  }
-  const twoWord = commands[`${first} ${second}`];
-  const command = twoWord ?? commands[first];
-  if (!command) {
-    out(`Unknown command: ${[first, second].filter(Boolean).join(" ")}
-
-${help()}`);
-    return 1;
-  }
-  const rest = argv.slice(twoWord ? 2 : 1);
-  if (rest.includes("--help") || rest.includes("-h")) {
-    out(`Usage: ${USAGE_NAME} ${command.usage}
-
-${command.summary}`);
-    return 0;
-  }
-  try {
-    let parsed;
-    try {
-      parsed = parseArgs({ args: rest, options: command.options ?? {}, allowPositionals: true, strict: true });
-    } catch (error62) {
-      throw new UsageError(error62.message);
-    }
-    const root = progressRoot(options.cwd, options.agentCwd);
-    const store = await findStore(root);
-    const mode = await readQuestionMode();
-    const message = await appendProgress(
-      store.directory,
-      now,
-      (state) => {
-        const finished = state.dashboard.run?.finished;
-        if (finished && command !== commands.start) {
-          throw new UsageError(`The run "${state.dashboard.run.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
-        }
-        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode });
-        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: { ...event, by: options.agentId }, result: `${summary}${added}` };
-      },
-      (text2) => saveRunCopy(root, text2)
-    );
-    out(message);
-    return 0;
-  } catch (error62) {
-    if (error62 instanceof UsageError || error62 instanceof InvalidEvent) {
-      out(`${error62.message}
-Usage: ${USAGE_NAME} ${command.usage}`);
-      return 1;
-    }
-    throw error62;
-  }
-}
-function isMain() {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync2(process.argv[1]) === realpathSync2(fileURLToPath2(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-if (isMain()) {
-  runCli(process.argv.slice(2), {
-    cwd: process.cwd(),
-    // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
-    // agent-launch hook sets the workspace for subagents in their own checkouts.
-    agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
-    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0
-  }).then(
-    (code) => {
-      process.exitCode = code;
-    },
-    (error62) => {
-      console.error(error62 instanceof Error ? error62.message : error62);
-      process.exitCode = 1;
-    }
-  );
-}
 
 // server/tool.ts
 var agentToolsSupported = "defineAgentTool" in server_exports;
@@ -23090,6 +23248,37 @@ var messages = {
   listSeparator: ", ",
   sentenceBreak: ". ",
   yourAnswer: "Your answer",
+  recordAnswer: "Record answer",
+  recordingAnswer: "Recording\u2026",
+  answerOther: "Or write your own answer",
+  answerYourOwn: "Your own answer",
+  answerPlaceholder: "A sentence is enough",
+  answerTarget: (agent) => `It is saved here and typed into ${agent}'s terminal.`,
+  answerSaved: "Saved here.",
+  answerSavedToast: (id, choice) => `Saved ${id}: ${choice}`,
+  answerNotDelivered: "It isn't in the agent's terminal yet.",
+  answerDelivering: "Typing it into the agent's terminal\u2026",
+  answerDelivered: "Delivered to the agent's terminal.",
+  answerWaitingForAgent: "The agent hasn't recorded it yet.",
+  answerAcknowledged: "The agent recorded this answer ",
+  answerDeliverFailed: (reason) => `Couldn't type it into the agent's terminal: ${reason}`,
+  answerFailure: "Couldn't record the answer. Nothing was saved.",
+  answerRetry: "Try again",
+  answerDeliver: "Type it into the terminal",
+  answerChange: "Change answer",
+  answerConflict: (id, choice) => `${id} already has ${choice} recorded. Recording another answer would contradict it.`,
+  answerReplace: (choice) => `Record ${choice} instead`,
+  answerCopyInstead: "Copy it instead.",
+  answerNoTarget: {
+    unknown: "This workspace isn't available on this computer.",
+    not_open: "This question isn't open in this run.",
+    no_session: "Progress doesn't know which agent asked, so there's no terminal to type it into.",
+    asker_gone: "The agent that asked isn't running in this workspace.",
+    not_answered: "There's no recorded answer to type yet.",
+    not_panel: "The agent recorded this answer itself, so the panel doesn't type it again."
+  },
+  chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
+  agent: "the agent",
   asked: "Asked ",
   openProgress: "Open Progress",
   needsYou: "Progress needs you",
@@ -23394,6 +23583,37 @@ var messages2 = {
   listSeparator: "\uFF0C",
   sentenceBreak: "\u3002",
   yourAnswer: "\u4F60\u7684\u56DE\u7B54",
+  recordAnswer: "\u8BB0\u5F55\u56DE\u7B54",
+  recordingAnswer: "\u6B63\u5728\u8BB0\u5F55\u2026",
+  answerOther: "\u6216\u8005\u5199\u4E0B\u4F60\u81EA\u5DF1\u7684\u56DE\u7B54",
+  answerYourOwn: "\u4F60\u81EA\u5DF1\u7684\u56DE\u7B54",
+  answerPlaceholder: "\u4E00\u53E5\u8BDD\u5C31\u591F\u4E86",
+  answerTarget: (agent) => `\u5148\u4FDD\u5B58\u5728\u8FD9\u91CC\uFF0C\u7136\u540E\u8F93\u5165\u5230 ${agent} \u7684\u7EC8\u7AEF\u3002`,
+  answerSaved: "\u5DF2\u4FDD\u5B58\u5728\u8FD9\u91CC\u3002",
+  answerSavedToast: (id, choice) => `\u5DF2\u8BB0\u5F55 ${id}\uFF1A${choice}`,
+  answerNotDelivered: "\u8FD8\u6CA1\u6709\u8F93\u5165\u5230\u667A\u80FD\u4F53\u7684\u7EC8\u7AEF\u3002",
+  answerDelivering: "\u6B63\u5728\u8F93\u5165\u5230\u667A\u80FD\u4F53\u7684\u7EC8\u7AEF\u2026",
+  answerDelivered: "\u5DF2\u8F93\u5165\u5230\u667A\u80FD\u4F53\u7684\u7EC8\u7AEF\u3002",
+  answerWaitingForAgent: "\u667A\u80FD\u4F53\u8FD8\u6CA1\u6709\u8BB0\u5F55\u8FD9\u4E2A\u56DE\u7B54\u3002",
+  answerAcknowledged: "\u667A\u80FD\u4F53\u8BB0\u5F55\u4E86\u8FD9\u4E2A\u56DE\u7B54 ",
+  answerDeliverFailed: (reason) => `\u65E0\u6CD5\u8F93\u5165\u5230\u667A\u80FD\u4F53\u7684\u7EC8\u7AEF\uFF1A${reason}`,
+  answerFailure: "\u65E0\u6CD5\u8BB0\u5F55\u8FD9\u4E2A\u56DE\u7B54\u3002\u4EC0\u4E48\u90FD\u6CA1\u6709\u4FDD\u5B58\u3002",
+  answerRetry: "\u91CD\u8BD5",
+  answerDeliver: "\u8F93\u5165\u5230\u7EC8\u7AEF",
+  answerChange: "\u66F4\u6539\u56DE\u7B54",
+  answerConflict: (id, choice) => `${id} \u5DF2\u7ECF\u8BB0\u5F55\u4E86 ${choice}\u3002\u518D\u8BB0\u5F55\u4E00\u4E2A\u56DE\u7B54\u4F1A\u4E0E\u5B83\u51B2\u7A81\u3002`,
+  answerReplace: (choice) => `\u6539\u4E3A\u8BB0\u5F55 ${choice}`,
+  answerCopyInstead: "\u8BF7\u6539\u7528\u590D\u5236\u3002",
+  answerNoTarget: {
+    unknown: "\u8FD9\u53F0\u7535\u8111\u4E0A\u6CA1\u6709\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u3002",
+    not_open: "\u8FD9\u4E2A\u95EE\u9898\u5728\u8FD9\u6B21\u8FD0\u884C\u4E2D\u5DF2\u7ECF\u4E0D\u518D\u5F00\u653E\u3002",
+    no_session: "Progress \u4E0D\u77E5\u9053\u662F\u54EA\u4E2A\u667A\u80FD\u4F53\u5728\u63D0\u95EE\uFF0C\u6240\u4EE5\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u7EC8\u7AEF\u3002",
+    asker_gone: "\u63D0\u95EE\u7684\u667A\u80FD\u4F53\u6CA1\u6709\u5728\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD0\u884C\u3002",
+    not_answered: "\u8FD8\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u56DE\u7B54\u3002",
+    not_panel: "\u8FD9\u4E2A\u56DE\u7B54\u662F\u667A\u80FD\u4F53\u81EA\u5DF1\u8BB0\u5F55\u7684\uFF0C\u9762\u677F\u4E0D\u4F1A\u518D\u8F93\u5165\u4E00\u6B21\u3002"
+  },
+  chooseAnswer: (id, letter) => `\u4E3A ${id} \u9009\u62E9 ${letter}`,
+  agent: "\u667A\u80FD\u4F53",
   asked: "\u63D0\u51FA\u4E8E ",
   openProgress: "\u6253\u5F00 Progress",
   needsYou: "Progress \u9700\u8981\u4F60\u5904\u7406",
