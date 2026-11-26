@@ -36,6 +36,15 @@ export function hasPlace(ticket: Ticket): boolean {
   return Boolean(ticket.owner?.workspaceId || ticket.owner?.path);
 }
 
+// The workspace ids this panel can ask Orca about: the ones its own workspace API
+// answers for. A #96 claim records Orca's CLI form (`<setup>::<path>`) as data,
+// which that API does not know, so it is never turned into a request — the worker
+// hands back the id it resolved instead (#96 F2). A claim recorded before that,
+// or from an environment naming the plugin's own id, still resolves.
+export function pluginWorkspaceId(workspaceId: string | undefined): string | undefined {
+  return workspaceId && !workspaceId.includes("::") ? workspaceId : undefined;
+}
+
 // Where a claimed ticket is worked, as Orca knows it now: a renamed worktree
 // shows its new name. A workspace Orca no longer lists falls back to the path
 // the claim recorded, so a removed worktree still says where the work happened.
@@ -44,10 +53,12 @@ export function hasPlace(ticket: Ticket): boolean {
 // The live session wins (#89): a worker runs in its own worktree, and the claim
 // can name the coordinator's checkout, or no workspace at all, when the command
 // was run from there. Orca's answer about where the session actually is beats
-// both.
+// both, and is the only id the row ever offers to open (#96 F2).
 export function useOwnerPlace(ticket: Ticket): Place | null {
-  const session = useAgentQuery(ticket.owner?.agentId ?? "").snapshot?.workspace;
-  const workspaceId = ticket.owner?.workspaceId;
+  // The whole owner record, not just its Orca id: that id is not the one Orca's
+  // plugin API reports a live agent by (#96).
+  const session = useAgentQuery(ticket.owner ?? "").snapshot?.workspace;
+  const workspaceId = pluginWorkspaceId(ticket.owner?.workspaceId);
   const recorded = ticket.owner?.path;
   const claim = useWorkspace(workspaceId ?? "", (workspace) => ({ name: workspace.name, path: workspace.directory }), {
     enabled: Boolean(workspaceId),
@@ -138,9 +149,9 @@ export function TicketOrigin({
 export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket: Ticket; place: Place | null }) {
   const { messages: m } = useProgressLanguage();
   if (!place) return null;
-  // The live session's workspace is the one to show (#89); the claim's id is the
-  // fallback for a ticket whose owner Orca has no live agent for.
-  const openId = place.id ?? ticket.owner?.workspaceId;
+  // Only an id the worker or the plugin's own workspace API resolved: the raw id
+  // a #96 claim recorded is Orca's CLI form, which the plugin can't open (#96 F2).
+  const openId = place.id ?? pluginWorkspaceId(ticket.owner?.workspaceId);
   return (
     <View style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

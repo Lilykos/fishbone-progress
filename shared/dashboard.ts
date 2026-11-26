@@ -16,6 +16,12 @@ export interface TicketOwner {
   // worktree path, for a session outside Orca.
   workspaceId?: string;
   path?: string;
+  // What the claim recorded so the panel can find the live agent at all (#96):
+  // Orca's agent kind, and the agent's own resumable session id when its
+  // environment publishes one. Orca's plugin API reports agents by that id,
+  // never by `agentId`, so a claim with neither is unknown to the panel.
+  agentKind?: string;
+  nativeAgentId?: string;
   // True when the session claimed the ticket rather than having set it working.
   claimed: boolean;
 }
@@ -319,7 +325,7 @@ export function reduceProgress(
   const manualStuck = new Map<string, { id: string; reason: string; ticket?: string; since: string }>();
   // Who is working each ticket (#74): an explicit claim, and the last session
   // that set it working, which is the fallback for agents that never claim.
-  const claims = new Map<string, { agentId: string; workspaceId?: string; path?: string }>();
+  const claims = new Map<string, Omit<TicketOwner, "claimed">>();
   const workingBy = new Map<string, string>();
   let updatedAt: string | null = null;
 
@@ -399,7 +405,15 @@ export function reduceProgress(
           issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
           break;
         }
-        claims.set(ticket.id, { agentId: event.by, workspaceId: event.workspaceId, path: event.path });
+        claims.set(ticket.id, {
+          agentId: event.by,
+          workspaceId: event.workspaceId,
+          path: event.path,
+          // Only a claim that recorded them carries these, so an older log's
+          // owner keeps exactly the shape it had (#96).
+          ...(event.agentKind ? { agentKind: event.agentKind } : {}),
+          ...(event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}),
+        });
         ticket.lastUpdateAt = event.ts;
         break;
       }

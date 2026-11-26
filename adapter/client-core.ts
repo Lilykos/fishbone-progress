@@ -213,6 +213,17 @@ export type AgentSnapshot = ReturnType<typeof agentSnapshot> & {
 // or archived session should exist for one it does.
 export type AgentActivity = "working" | "permission" | "idle" | "unavailable";
 
+// What a panel tells the worker about a ticket's owner (#96): the Orca session
+// id the claim recorded, and where and how it recorded the work. Orca's plugin
+// API reports a live agent by the agent's own session id, never by the Orca one,
+// so a claim with no workspace and kind is unknown to the panel.
+export type AgentOwnerLookup = {
+  agentId: string;
+  workspaceId?: string;
+  agentKind?: string;
+  nativeAgentId?: string;
+};
+
 // What a panel can honestly say about a recorded session (#74). Orca answers
 // null for a session it never knew, such as a structured chat with no agent
 // terminal, as much as for one that ended, so "unavailable" is kept for a
@@ -221,7 +232,16 @@ export type AgentActivity = "working" | "permission" | "idle" | "unavailable";
 // which shows nothing about the agent.
 export type AgentPresence = AgentActivity | "unknown";
 
-export function presenceOf(agentId: string, query: { pending: boolean; snapshot: AgentSnapshot | null }, seen: Set<string>): AgentPresence {
+// What the worker answered about an owner (#96): its snapshot, or "a claim whose
+// workspace has several agents of its kind, so which one is this ticket's can't be
+// told". Ambiguity is not absence: a session this panel saw live must not read as
+// gone just because a second agent of that kind turned up (#96 N1).
+export type AgentLookupQuery = { pending: boolean; snapshot: AgentSnapshot | null; ambiguous?: boolean };
+
+export function presenceOf(agentId: string, query: AgentLookupQuery, seen: Set<string>): AgentPresence {
+  // Nothing is recorded as seen for an uncertain answer: the panel still doesn't
+  // know this session, so a later absence is its first.
+  if (query.ambiguous) return "unknown";
   if (!query.snapshot) return !query.pending && seen.has(agentId) ? "unavailable" : "unknown";
   seen.add(agentId);
   return agentActivityOf(query.snapshot);
