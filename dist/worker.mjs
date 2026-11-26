@@ -21905,11 +21905,13 @@ function unfinishedWork(dashboard) {
 }
 function startRefusal(dashboard, title) {
   const details = unfinishedWork(dashboard);
+  const opening = details.length ? `unfinished, with ${details.join("; ")}` : "still open, but it has nothing left to do";
+  const next = details.length ? `See what is left with "${USAGE_NAME} show", or keep working on that run and close it with "${USAGE_NAME} finish".` : `It only needs ${USAGE_NAME} finish "<outcome>" before you start a new run.`;
   return new UsageError(
     [
-      `Can't start "${title}": the run "${dashboard.run.title}" is ${details.length ? `unfinished, with ${details.join("; ")}` : "still open"}.`,
-      `See what is left with "${USAGE_NAME} show", or keep working on that run and close it with "${USAGE_NAME} finish".`,
-      `To replace it with a new run anyway, pass --replace: ${USAGE_NAME} start "${title}" --replace`
+      `Can't start "${title}": the run "${dashboard.run.title}" is ${opening}.`,
+      next,
+      `Only if the user wants to abandon the open run, replace it with: ${USAGE_NAME} start "${title}" --replace`
     ].join("\n")
   );
 }

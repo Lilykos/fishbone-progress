@@ -184,7 +184,11 @@ test("an ordinary start refuses to replace an unfinished run, and says how to in
   assert.match(refused.text, /tickets not done or skipped: T01/);
   assert.match(refused.text, /orca-progress show/, "how to inspect it");
   assert.match(refused.text, /orca-progress finish/, "how to continue and close it");
-  assert.match(refused.text, /--replace/);
+  assert.match(
+    refused.text,
+    /Only if the user wants to abandon the open run, replace it with: orca-progress start "Next job" --replace/,
+    "the paste-ready command says the user must want to abandon the run",
+  );
   assert.equal(await readFile(join(w.store, "progress.jsonl"), "utf8"), before, "a refused start writes nothing");
   const { dashboard } = await w.dashboard();
   assert.equal(dashboard.run?.title, "Export");
@@ -193,13 +197,21 @@ test("an ordinary start refuses to replace an unfinished run, and says how to in
   assert.deepEqual(dashboard.questions.open.map((question) => question.id), ["Q1"]);
 });
 
-test("a run with nothing recorded yet still blocks a second ordinary start", async (t) => {
+test("an open run with nothing unsettled says it only needs finish before a new start", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Export");
-  const refused = await w.run("start", "Next job");
-  assert.equal(refused.code, 1);
-  assert.match(refused.text, /the run "Export" is still open/);
-  assert.match(refused.text, /--replace/);
+  const empty = await w.run("start", "Next job");
+  assert.equal(empty.code, 1);
+  assert.match(empty.text, /^Can't start "Next job": the run "Export" is still open, but it has nothing left to do\.$/m);
+  assert.match(empty.text, /It only needs orca-progress finish "<outcome>" before you start a new run\./);
+  assert.match(empty.text, /Only if the user wants to abandon the open run, replace it with: orca-progress start "Next job" --replace/);
+  assert.equal((await w.dashboard()).dashboard.run?.title, "Export");
+
+  await w.run("ticket", "add", "Ticket 01: CSV", "--estimate", "30", "--status", "done");
+  const settled = await w.run("start", "Next job");
+  assert.equal(settled.code, 1);
+  assert.match(settled.text, /the run "Export" is still open, but it has nothing left to do/, "finished tickets leave nothing unsettled");
+  assert.match(settled.text, /It only needs orca-progress finish "<outcome>" before you start a new run\./);
   assert.equal((await w.dashboard()).dashboard.run?.title, "Export");
 });
 
