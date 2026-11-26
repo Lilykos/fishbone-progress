@@ -2,7 +2,7 @@
 // client imports, drawn with react-native-web in Orca's theme colors.
 import createDOMPurify from "dompurify";
 import { marked } from "marked";
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { orcaTheme } from "./client.tsx";
@@ -38,21 +38,21 @@ export interface ModalContentProps {
 }
 
 function ModalView({ title, icon, open, onOpenChange, children, maxWidth = 560 }: ModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onOpenChange(false);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onOpenChange]);
+  const layerRoot = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const callback = useRef(onOpenChange);
+  callback.current = onOpenChange;
+  useModalLayer(open, layerRoot, dialogRef, callback);
   if (!open) return null;
   return createPortal(
-    <div style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+    <div ref={layerRoot} style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
       <div data-modal-backdrop="" onClick={() => onOpenChange(false)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.45)" }} />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-label={title}
+        aria-modal="true"
+        tabIndex={-1}
         style={{
           position: "relative",
           display: "flex",
@@ -82,6 +82,165 @@ function ModalView({ title, icon, open, onOpenChange, children, maxWidth = 560 }
     </div>,
     document.body,
   );
+}
+
+type ModalLayer = {
+  root: HTMLElement;
+  dialog: HTMLElement;
+  opener: HTMLElement | null;
+  callback: { current: ModalProps["onOpenChange"] };
+};
+
+const modalLayers: ModalLayer[] = [];
+const inertBeforeModal = new Map<HTMLElement, { inert: boolean; inertAttribute: boolean; ariaHidden: string | null }>();
+let modalBodyObserver: MutationObserver | null = null;
+
+function syncModalBackground() {
+  const top = modalLayers.at(-1);
+  const activeRoot = top?.root;
+  if (!top) {
+    for (const element of [...inertBeforeModal.keys()]) restoreModalBackground(element);
+    modalBodyObserver?.disconnect();
+    modalBodyObserver = null;
+    return;
+  }
+  if (!modalBodyObserver) {
+    modalBodyObserver = new MutationObserver(() => syncModalBackground());
+    modalBodyObserver.observe(document.body, { childList: true });
+  }
+  for (const element of [...document.body.children] as HTMLElement[]) {
+    if (element === activeRoot) {
+      restoreModalBackground(element);
+    } else {
+      if (!inertBeforeModal.has(element)) {
+        inertBeforeModal.set(element, { inert: element.inert, inertAttribute: element.hasAttribute("inert"), ariaHidden: element.getAttribute("aria-hidden") });
+      }
+      element.inert = true;
+      element.setAttribute("inert", "");
+      element.setAttribute("aria-hidden", "true");
+    }
+  }
+  for (const element of [...inertBeforeModal.keys()]) {
+    if (!element.isConnected || element === activeRoot) restoreModalBackground(element);
+  }
+}
+
+function restoreModalBackground(element: HTMLElement) {
+  const original = inertBeforeModal.get(element);
+  if (!original) return;
+  element.inert = original.inert;
+  if (original.inertAttribute) element.setAttribute("inert", "");
+  else element.removeAttribute("inert");
+  if (original.ariaHidden === null) element.removeAttribute("aria-hidden");
+  else element.setAttribute("aria-hidden", original.ariaHidden);
+  inertBeforeModal.delete(element);
+}
+
+function focusWithoutScroll(element: HTMLElement) {
+  try {
+    element.focus({ preventScroll: true });
+  } catch {
+    element.focus();
+  }
+}
+
+function modalFocusables(dialog: HTMLElement) {
+  return [...dialog.querySelectorAll<HTMLElement>(
+    'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, object, embed, [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
+  )].filter((element) => element.isConnected && element.tabIndex >= 0 && isVisibleInModal(element, dialog) && !element.closest("[hidden], [inert], [aria-hidden='true']") && element.getAttribute("aria-hidden") !== "true");
+}
+
+function isVisibleInModal(element: HTMLElement, dialog: HTMLElement) {
+  let current: HTMLElement | null = element;
+  while (current) {
+    if (current.hidden) return false;
+    const style = window.getComputedStyle(current);
+    if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || style.contentVisibility === "hidden") return false;
+    if (current === dialog) break;
+    current = current.parentElement;
+  }
+  return true;
+}
+
+function focusModal(layer: ModalLayer) {
+  const focusable = modalFocusables(layer.dialog);
+  const heading = layer.dialog.querySelector<HTMLElement>("h1, h2, h3, h4, [data-modal-heading]");
+  const target = focusable.find((element) => element.hasAttribute("autofocus")) ?? focusable[0] ?? (heading && isVisibleInModal(heading, layer.dialog) ? heading : layer.dialog);
+  if (target === heading && !heading?.hasAttribute("tabindex")) heading?.setAttribute("tabindex", "-1");
+  focusWithoutScroll(target);
+}
+
+function useModalLayer(
+  open: boolean,
+  root: RefObject<HTMLDivElement | null>,
+  dialog: RefObject<HTMLDivElement | null>,
+  callback: RefObject<ModalProps["onOpenChange"]>,
+) {
+  useLayoutEffect(() => {
+    if (!open || !root.current || !dialog.current) return;
+    const layer: ModalLayer = {
+      root: root.current,
+      dialog: dialog.current,
+      opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      callback,
+    };
+    modalLayers.push(layer);
+    syncModalBackground();
+    focusModal(layer);
+
+    const onKey = (event: KeyboardEvent) => {
+      if (modalLayers.at(-1) !== layer) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        layer.callback.current(false);
+      } else if (event.key === "Tab") {
+        const focusable = modalFocusables(layer.dialog);
+        if (!focusable.length) {
+          event.preventDefault();
+          focusWithoutScroll(layer.dialog);
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable.at(-1)!;
+        const active = document.activeElement;
+        if (!layer.dialog.contains(active)) {
+          event.preventDefault();
+          focusWithoutScroll(event.shiftKey ? last : first);
+        } else if (event.shiftKey && (active === first || active === layer.dialog)) {
+          event.preventDefault();
+          focusWithoutScroll(last);
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          focusWithoutScroll(first);
+        }
+      }
+    };
+    const onFocus = (event: FocusEvent) => {
+      if (modalLayers.at(-1) === layer && !layer.dialog.contains(event.target as Node)) focusModal(layer);
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("focusin", onFocus, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("focusin", onFocus, true);
+      const wasTop = modalLayers.at(-1) === layer;
+      const index = modalLayers.indexOf(layer);
+      if (!wasTop) {
+        for (const remaining of modalLayers) {
+          if (remaining !== layer && remaining.opener && layer.dialog.contains(remaining.opener)) remaining.opener = layer.opener;
+        }
+      }
+      if (index >= 0) modalLayers.splice(index, 1);
+      syncModalBackground();
+      if (wasTop) {
+        const next = modalLayers.at(-1);
+        const opener = layer.opener;
+        if (opener?.isConnected && (!next || next.dialog.contains(opener))) focusWithoutScroll(opener);
+        else if (next) focusModal(next);
+      }
+    };
+  }, [open]);
 }
 
 function ModalContent({ children, style, contentContainerStyle, scrollable = true }: ModalContentProps) {
