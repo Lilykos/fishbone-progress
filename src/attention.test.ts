@@ -105,3 +105,25 @@ test("the status item and the notification title follow the language setting", a
   assert.deepEqual(status.at(-1), { visible: true, text: `Progress · ${zh.questionCount(1)} · ${zh.stuckCount(1)}`, tone: "danger", tooltip: zh.needsYou });
   assert.deepEqual(notified, [{ title: zh.questionForYouIn("ws w1"), body: "Q1: 发布吗？" }]);
 });
+
+// #15: storage is written only when the seen questions change, not every look.
+test("the seen questions are stored only when they change", async () => {
+  const reports = new Map([["w1", report({ questions: [{ id: "Q1", question: "a" }] })]]);
+  let writes = 0;
+  const watcher = createAttentionWatcher({
+    focused: async () => "w1",
+    workspaces: async () => [{ id: "w1", name: "ws w1", directory: "/w1" }],
+    read: async (directory) => reports.get(directory.slice(1)) ?? null,
+    notify: async () => {},
+    status: async () => {},
+    setting: async () => undefined,
+    storage: { get: async () => null, set: async () => void writes++ },
+  });
+  await watcher.tick();
+  await watcher.tick();
+  await watcher.tick();
+  assert.equal(writes, 1, "once for the first look, then nothing while nothing changes");
+  reports.set("w1", report({ questions: [{ id: "Q1", question: "a" }, { id: "Q2", question: "b" }] }));
+  await watcher.tick();
+  assert.equal(writes, 2);
+});

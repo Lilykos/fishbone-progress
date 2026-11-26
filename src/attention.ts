@@ -77,8 +77,10 @@ export function createAttentionWatcher(deps: AttentionDeps) {
       }
       // A focused workspace Orca doesn't list here (remote) shows nothing.
       await deps.status(statusItem(focusedReport, m)).catch(() => {});
+      // Written only when it changed, not every look (#15).
+      const changed = baseline || next.size !== seen!.size || [...next].some((key) => !seen!.has(key));
       seen = next;
-      await deps.storage.set(SEEN_KEY, [...next]).catch(() => {});
+      if (changed) await deps.storage.set(SEEN_KEY, [...next]).catch(() => {});
     },
   };
 }
