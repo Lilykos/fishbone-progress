@@ -140,3 +140,66 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
   assert.match(after, /This isn't a workspace Orca knows on this computer/);
   assert.doesNotMatch(after, /Soon gone/, "the old dashboard is gone");
 });
+
+// #60: the fake transport is the headless Orca boundary. An over-budget reply is
+// refused there, the panel's real query retries, and the next (bounded) reply draws.
+test("an over-budget panel reply is refused and the next poll recovers", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  execFileSync("git", ["init", "-q", root]);
+  await runCli(["start", "Recovered run"], { cwd: root, out: () => {} });
+
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const row = { id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } };
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: [row] } : method === "agents.list" ? { agents: [] } : { sessions: [] }) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+
+  let dashboardRequests = 0;
+  let refused = 0;
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: {
+      request: async (name: string, input: unknown) => {
+        const output = await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" });
+        if (name === "progress.get") {
+          dashboardRequests++;
+          if (dashboardRequests === 1) {
+            try {
+              // The real reply plus one field over Orca's 1 MiB encoded limit: the
+              // transport must refuse it before the panel ever sees the value.
+              return orcaReply({ ...(output as Record<string, unknown>), ticker: "x".repeat(1024 * 1024) });
+            } catch (error) {
+              refused++;
+              throw error;
+            }
+          }
+        }
+        return orcaReply(output);
+      },
+    },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+  const waitFor = async (pattern: RegExp, tries = 100) => {
+    for (let wait = 0; wait < tries && !pattern.test(element.textContent ?? ""); wait++) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    }
+    return element.textContent ?? "";
+  };
+
+  assert.match(await waitFor(/Recovered run/), /Recovered run/, "the retry after the refused reply draws the dashboard");
+  assert.equal(refused, 1, "the transport refused the over-budget reply");
+  assert.ok(dashboardRequests >= 2, `the panel retried (${dashboardRequests} progress.get requests)`);
+});
