@@ -32,17 +32,6 @@
         "default": "work-around"
       },
       {
-        "key": "display.language",
-        "title": "Language",
-        "type": "string",
-        "enum": [
-          "system",
-          "en",
-          "zh-CN"
-        ],
-        "default": "system"
-      },
-      {
         "key": "notifications.questions",
         "title": "Notify me when an agent asks a question",
         "type": "boolean",

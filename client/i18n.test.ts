@@ -5,7 +5,6 @@ import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 import type { TimelineStep } from "../shared/ticket-story.ts";
-import type { ProgressLocale } from "./i18n.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -20,15 +19,17 @@ test("explicit preferences override system locale without selecting Simplified f
   assert.equal(resolveLocale("zh-CN", "en-US"), "zh-CN");
 });
 
-test("display preferences and question behavior have separate documents and defaults", () => {
-  const { displaySettings, questionSettings } = clientHarness(directory).load("shared/settings.ts");
-  assert.equal(displaySettings.id, "display");
-  assert.equal(displaySettings.scope, "host");
+// #83: the panel is English only, so the display-language document is gone.
+// The catalogs and the locale helpers stay for the parts the panel still reads.
+test("question behavior and notifications have separate documents and defaults, with no display language", () => {
+  const { displaySettings, questionSettings, notificationsSettings } = clientHarness(directory).load("shared/settings.ts");
+  assert.equal(displaySettings, undefined, "there is no display language setting any more");
   assert.equal(questionSettings.id, "questions");
-  assert.deepEqual(plain(displaySettings.schema.parse({})), { language: "system" });
+  assert.equal(questionSettings.scope, "host");
   assert.deepEqual(plain(questionSettings.schema.parse({})), { mode: "work-around" });
-  assert.equal(displaySettings.schema.safeParse({ language: "fr" }).success, false);
-  assert.deepEqual(plain(questionSettings.schema.parse({ mode: "stop", language: "zh-CN" })), { mode: "stop" });
+  assert.deepEqual(plain(questionSettings.schema.parse({ mode: "stop", language: "zh-CN" })), { mode: "stop" }, "an old language field is ignored");
+  assert.equal(notificationsSettings.id, "notifications");
+  assert.deepEqual(plain(notificationsSettings.schema.parse({})), { questions: true });
 });
 
 test("catalogs cover statuses, modes and note kinds while preserving authored interpolation", () => {
@@ -152,8 +153,6 @@ test("timeline descriptors preserve English labels and distinguish Added from la
 });
 
 function languageHarness() {
-  let preference: ProgressLocale = "en";
-  let status = "ready";
   let current: unknown;
   const effects: Array<() => void> = [];
   const cleanups: Array<() => void> = [];
@@ -169,9 +168,10 @@ function languageHarness() {
       },
     },
     "@getpaseo/plugin/client": {
+      // A stored language from an older build is still there; the panel must not read it.
       useSettings: (definition: { id: string }) => {
         definitions.push(definition.id);
-        return status === "ready" ? { status, values: { language: preference }, revision: "r1" } : { status, error: "Raw host error" };
+        return { status: "ready", values: { language: "zh-CN" }, revision: "r1" };
       },
     },
   });
@@ -180,39 +180,27 @@ function languageHarness() {
     current = rendered.props.value;
     return rendered.props.value;
   }
-  return {
-    h,
-    effects,
-    cleanups,
-    definitions,
-    renderProvider,
-    setLanguage(value: ProgressLocale) {
-      preference = value;
-      renderProvider();
-    },
-    setStatus(value: string) {
-      status = value;
-      return renderProvider();
-    },
-  };
+  return { h, effects, cleanups, definitions, renderProvider };
 }
 
-test("pending and failed settings reads leave content usable, and a saved override updates the provider", () => {
+test("the language provider renders English and never reads the removed display setting", () => {
   const h = languageHarness();
-  for (const status of ["loading", "error", "invalid"]) {
-    const language = h.setStatus(status);
-    assert.ok(language.messages.questions);
-    assert.equal(language.settings.status, status);
-  }
-  h.setStatus("ready");
-  h.setLanguage("zh-CN");
-  assert.equal(h.renderProvider().messages.questions, "问题");
-  assert.ok(h.definitions.every((id) => id === "display"));
+  const language = h.renderProvider();
+  assert.equal(language.locale, "en", "the panel locale is English");
+  assert.equal(language.messages.questions, "Questions", "the English catalog is used even with zh-CN stored");
+  assert.equal(language.messages.noProgress, "No progress recorded yet");
+  assert.deepEqual(h.definitions, [], "no display.language read, so an old stored value can't break the panel");
 });
 
-test("pill icons update same-mode titles and labels without extra polls and ignore late effects after cleanup", async () => {
+// #83: the pills read the panel's language provider, which is English only now,
+// so a stored language no longer relabels them. The in-place update still holds.
+test("pill icons keep English copy, update a same-mode label in place and ignore late effects after cleanup", async () => {
   for (const attention of [true, false]) {
-    const { h, effects, cleanups, setLanguage } = languageHarness();
+    const harness = languageHarness();
+    const { h, effects, cleanups } = harness;
+    // The icon reads the provider's value through the harness's useContext stub.
+    harness.renderProvider();
+    const { contributePills, PILL_POLL_MS } = h.load("client/pills.tsx");
     h.responses["progress.attention"] = {
       configured: true,
       questions: attention ? 2 : 0,
@@ -220,15 +208,13 @@ test("pill icons update same-mode titles and labels without extra polls and igno
       run: "ticketsLeft",
       panelOpened: attention,
     };
-    const stop = h.load("client/pills.tsx").contributePills(h.client);
+    const stop = contributePills(h.client);
     h.agents.bootstrap([{ agent: { id: "a", workspaceId: "w" } }]);
     h.workspaces.bootstrap([{ id: "w", workspaceDirectory: "/w", projectRootPath: "/w" }]);
     await h.flush();
     const [pill] = h.registrations;
     assert.equal(pill.button.title, attention ? "Progress needs you" : "Open Progress");
     assert.equal(pill.button.label, attention ? "2Q · 1 stuck" : "Progress");
-    const timers = h.timers.size;
-    setLanguage("zh-CN");
     const renderIcon = () => {
       const icon = pill.button.icon({ workspaceId: "w", size: 12, color: "gray", theme: { colors: {} } });
       const child = icon.props.children;
@@ -236,22 +222,23 @@ test("pill icons update same-mode titles and labels without extra polls and igno
     };
     renderIcon();
     effects.shift()?.();
-    assert.equal(pill.button.title, attention ? "Progress 需要你处理" : "打开 Progress");
-    assert.equal(pill.button.label, attention ? "2 问 · 1 项卡住" : "Progress");
+    assert.equal(pill.button.title, attention ? "Progress needs you" : "Open Progress", "the pill stays English");
+    assert.equal(pill.button.label, attention ? "2Q · 1 stuck" : "Progress");
     assert.equal(h.registrations.length, 1);
     assert.equal(pill.removed, false);
-    assert.equal(h.timers.size, timers);
-    setLanguage("en");
-    renderIcon();
-    effects.shift()?.();
-    assert.equal(pill.button.title, attention ? "Progress needs you" : "Open Progress");
-    assert.equal(pill.button.label, attention ? "2Q · 1 stuck" : "Progress");
-    setLanguage("zh-CN");
+    const timers = h.timers.size;
+    // A later look in the same mode changes the count in place, not the pill.
+    h.responses["progress.attention"] = { configured: true, questions: attention ? 3 : 0, stuck: attention ? 1 : 0, run: "ticketsLeft", panelOpened: attention };
+    await h.tick(PILL_POLL_MS);
+    await h.flush();
+    assert.equal(pill.button.label, attention ? "3Q · 1 stuck" : "Progress");
+    assert.equal(h.registrations.length, 1, "an in-place update, not a new pill");
+    assert.equal(h.timers.size, timers, "the update schedules nothing extra");
     renderIcon();
     const updates = pill.updates;
     stop();
     effects.shift()?.();
-    assert.equal(pill.updates, updates);
+    assert.equal(pill.updates, updates, "a late effect after cleanup changes nothing");
     for (const cleanup of cleanups) cleanup();
     assert.equal(h.timers.size, 0);
     assert.equal(h.agents.listenerCount, 0);

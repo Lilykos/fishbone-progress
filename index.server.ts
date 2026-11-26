@@ -35,7 +35,7 @@ import {
   readDeliverablePiece,
   setHistoryFolder,
 } from "./shared/rpc";
-import { displaySettings, questionSettings } from "./shared/settings";
+import { questionSettings } from "./shared/settings";
 
 export default function contribute(server: PluginServerContext) {
   server.handle(getDashboard, handleGetDashboard);
@@ -63,7 +63,8 @@ export default function contribute(server: PluginServerContext) {
   void handleGetWhatsNew().catch(() => {});
   void repairSkill();
   attachProgressTools(server);
-  server.registerSettings(displaySettings);
+  // Orca (#83): no display-language setting is registered any more; the panel
+  // always renders English and ignores a value an older build stored.
   const mirror = mirrorQuestionMode(server.registerSettings(questionSettings));
   return mirror.stop;
 }
