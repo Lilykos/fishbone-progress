@@ -31,6 +31,8 @@ npm run typecheck   # must be 0 errors
 npm run build       # regenerates dist/ and panel/app.js: commit them with the source
 ```
 
+Run these checks locally. CI was dropped at the owner's request because GitHub Actions credits are unavailable (#20, PR #35); do not add a workflow unless asked.
+
 In Orca (dev copy, key `local.progress`):
 
 ```sh

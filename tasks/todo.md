@@ -163,4 +163,6 @@ The 15 tasks above are done (1.0.0 on `main`, 303 tests). Everything left is a G
 - Milestone: https://github.com/Lilykos/orca-progress/milestone/1
 - How to work on the repo: [CLAUDE.md](../CLAUDE.md)
 
-Order: (1) check it in a real Orca: #2 #3 #4 #5 #8 #6 · (2) skillshare: #9 then #1 · (3) review fixes: #10 #11 #12 #13 #14 #16 · (4) keep it stable: #20 #17 #7 #18 · (5) release: #19 #21 #22 (publish only on the owner's word). Later: #15 #23 #24.
+Order: (1) check it in a real Orca: #2 #3 #4 #5 #8 #6 · (2) skillshare: #9 then #1 · (3) review fixes: #10 #11 #12 #13 #14 #16 · (4) keep it stable: #17 #7 #18 · (5) release: #19 #21 #22 (publish only on the owner's word). Later: #15 #23 #24.
+
+CI (#20, PR #35) was dropped at the owner's request because GitHub Actions credits are unavailable. Run checks locally.
