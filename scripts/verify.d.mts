@@ -1,5 +1,5 @@
-/** Committed bundles the freshness step compares after a build. */
-export const BUNDLE_PATHS: string[];
+/** SHA-256 of every bundle file (dist/ plus panel/app.js) under `root`. */
+export function digestBundles(root: string): Promise<Record<string, string>>;
 
-/** Bundle paths changed according to `git status --porcelain` output. */
-export function staleBundles(porcelain: string): string[];
+/** Bundle paths a build rewrote, removed or added; empty means every bundle is fresh. */
+export function changedBundles(before: Record<string, string>, after: Record<string, string>): string[];

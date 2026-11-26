@@ -2,6 +2,10 @@
 // no sequential Tab navigation and no `inert` focus blocking. Run the adapter's real
 // Modal in headless Chrome/Chromium, where those browser behaviors exist. The page is
 // a local fixture on 127.0.0.1; no Orca window or network is touched.
+//
+// A Chrome that starts but stalls must fail the check instead of hanging the suite:
+// every step waits with a timeout, the test itself is bounded, and `t.after` still
+// kills Chrome, closes the fixture server and removes the temporary profile.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -17,6 +21,15 @@ import { build } from "esbuild";
 const fixture = fileURLToPath(new URL("./browser-focus-fixture.tsx", import.meta.url));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The whole test is bounded; the per-step waits below are bounded too. The fake
+// Chrome checks in browser-focus-timeout.test.ts lower the overall timeout.
+const OVERALL_TIMEOUT_MS = Number(process.env.ORCA_BROWSER_TIMEOUT_MS ?? "") || 60_000;
+const bound = (ms: number) => Math.min(ms, OVERALL_TIMEOUT_MS);
+const PORT_TIMEOUT_MS = bound(10_000);
+const CONNECT_TIMEOUT_MS = bound(10_000);
+const SEND_TIMEOUT_MS = bound(5_000);
+const LOAD_TIMEOUT_MS = bound(10_000);
+
 type Active = { id: string; label: string | null; text: string; inTopDialog: boolean; dialogs: number };
 
 type Socket = {
@@ -27,10 +40,26 @@ type Socket = {
 
 type CdpMessage = { id?: number; method?: string; params?: unknown; result?: unknown; error?: { message?: string } };
 
+function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolveWork, rejectWork) => {
+    const timer = setTimeout(() => rejectWork(new Error(`Timed out after ${ms}ms waiting for ${label}`)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolveWork(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        rejectWork(error);
+      },
+    );
+  });
+}
+
 class Devtools {
   readonly socket: Socket;
   private nextId = 1;
-  private pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+  private pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   private listeners = new Map<string, Array<(params: unknown) => void>>();
 
   constructor(socket: Socket) {
@@ -40,6 +69,7 @@ class Devtools {
       if (message.id && this.pending.has(message.id)) {
         const waiting = this.pending.get(message.id)!;
         this.pending.delete(message.id);
+        clearTimeout(waiting.timer);
         if (message.error) waiting.reject(new Error(message.error.message ?? "DevTools error"));
         else waiting.resolve(message.result);
       } else if (message.method) {
@@ -52,33 +82,51 @@ class Devtools {
     const WebSocket = (globalThis as unknown as { WebSocket?: new (url: string) => Socket }).WebSocket;
     assert.ok(WebSocket, "Node's built-in WebSocket is needed for the browser checks");
     const socket = new WebSocket(url);
-    const opened = new Promise<void>((resolve, reject) => {
-      socket.addEventListener("open", () => resolve());
-      socket.addEventListener("error", () => reject(new Error(`Could not connect to ${url}`)));
+    const opened = new Promise<void>((resolveSocket, rejectSocket) => {
+      socket.addEventListener("open", () => resolveSocket());
+      socket.addEventListener("error", () => rejectSocket(new Error(`Could not connect to ${url}`)));
     });
-    await opened;
+    try {
+      await withTimeout(opened, CONNECT_TIMEOUT_MS, "Chrome's DevTools WebSocket");
+    } catch (error) {
+      socket.close();
+      throw error;
+    }
     return new Devtools(socket);
   }
 
   send(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
     const id = this.nextId++;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.socket.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolveSend, rejectSend) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        rejectSend(new Error(`Timed out after ${SEND_TIMEOUT_MS}ms waiting for Chrome to answer ${method}`));
+      }, SEND_TIMEOUT_MS);
+      this.pending.set(id, { resolve: resolveSend, reject: rejectSend, timer });
+      try {
+        this.socket.send(JSON.stringify({ id, method, params }));
+      } catch (error) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        rejectSend(error as Error);
+      }
     });
   }
 
   once(method: string): Promise<unknown> {
-    return new Promise((resolve) => {
+    const listened = new Promise<unknown>((resolveOnce) => {
       const handler = (params: unknown) => {
         this.listeners.set(method, (this.listeners.get(method) ?? []).filter((item) => item !== handler));
-        resolve(params);
+        resolveOnce(params);
       };
       this.listeners.set(method, [...(this.listeners.get(method) ?? []), handler]);
     });
+    return withTimeout(listened, LOAD_TIMEOUT_MS, method);
   }
 
   close() {
+    for (const waiting of this.pending.values()) clearTimeout(waiting.timer);
+    this.pending.clear();
     this.socket.close();
   }
 }
@@ -100,7 +148,17 @@ async function findChrome(): Promise<string | null> {
   return null;
 }
 
-async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, label: string, timeout = 8_000): Promise<T> {
+async function fetchJson(url: string, label: string): Promise<unknown> {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS) });
+    return await response.json();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Chrome did not answer ${label} within ${CONNECT_TIMEOUT_MS}ms: ${reason}`);
+  }
+}
+
+async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, label: string, timeout = bound(8_000)): Promise<T> {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const value = await read();
@@ -110,7 +168,7 @@ async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, l
   throw new Error(`Timed out after ${timeout}ms waiting for ${label}`);
 }
 
-test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless browser", async (t) => {
+test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless browser", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const chromePath = await findChrome();
   if (!chromePath) {
     t.skip("Chrome/Chromium is not installed; browser focus checks were skipped (Windows/Linux manual coverage stays #18).");
@@ -141,7 +199,11 @@ test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless br
     cdp?.close();
     if (chrome && chrome.exitCode === null) chrome.kill("SIGKILL");
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    await rm(work, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  });
+  // The test timeout/cancellation also kills Chrome, before the after hook runs.
+  t.signal.addEventListener("abort", () => {
+    if (chrome && chrome.exitCode === null) chrome.kill("SIGKILL");
   });
 
   await build({
@@ -175,15 +237,24 @@ test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless br
     "about:blank",
   ], { stdio: "ignore" });
 
+  // Fail fast on a spawn error or a Chrome that exits before it opens its port.
+  const chromeFailed = new Promise<never>((_, rejectChrome) => {
+    chrome!.once("error", (error) => rejectChrome(new Error(`Chrome could not start: ${error.message}`)));
+    chrome!.once("exit", (code, signal) => rejectChrome(new Error(`Chrome exited (code ${code}, signal ${signal}) before opening its DevTools port`)));
+  });
+
   const activePort = join(profile, "DevToolsActivePort");
-  const started = await waitFor(
-    async () => (existsSync(activePort) ? (await readFile(activePort, "utf8")).trim().split("\n") : null),
-    (value) => Boolean(value?.[0]),
-    "Chrome's DevTools port",
-    10_000,
-  );
+  const started = await Promise.race([
+    waitFor(
+      async () => (existsSync(activePort) ? (await readFile(activePort, "utf8")).trim().split("\n") : null),
+      (value) => Boolean(value?.[0]),
+      "Chrome's DevTools port",
+      PORT_TIMEOUT_MS,
+    ),
+    chromeFailed,
+  ]);
   const browserPort = started![0];
-  const targets = (await (await fetch(`http://127.0.0.1:${browserPort}/json/list`)).json()) as Array<{ type: string; webSocketDebuggerUrl: string }>;
+  const targets = (await fetchJson(`http://127.0.0.1:${browserPort}/json/list`, "/json/list")) as Array<{ type: string; webSocketDebuggerUrl: string }>;
   const page = targets.find((target) => target.type === "page");
   assert.ok(page, "Chrome exposes one page target");
 
@@ -219,15 +290,16 @@ test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless br
     const params = { key, code: key, windowsVirtualKeyCode: key === "Tab" ? 9 : 27, nativeVirtualKeyCode: key === "Tab" ? 9 : 27, modifiers: shift ? 8 : 0 };
     await cdp!.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...params });
     await cdp!.send("Input.dispatchKeyEvent", { type: "keyUp", ...params });
-    await sleep(30);
   };
+  // Wait for the browser (or the handler) to settle focus instead of sleeping.
+  const focusedWhen = (done: (active: Active) => boolean, label: string) => waitFor(focused, done, label, bound(2_000));
 
   await waitFor(() => evaluate<boolean>('Boolean(document.getElementById("opener"))'), Boolean, "the fixture to mount");
 
   // Opening with a real click moves focus to the dialog and makes the page behind inert.
   await evaluate('document.getElementById("opener").focus(); document.getElementById("opener").click(); true');
   await waitFor(async () => (await focused()).dialogs, (count) => count === 1, "the outer dialog");
-  let current = await focused();
+  let current = await focusedWhen((active) => active.label === "Close", "the dialog's first control to take focus");
   assert.equal(current.label, "Close", "the dialog's first control takes focus");
   assert.equal(await evaluate('document.querySelector(\'[role="dialog"]\').getAttribute("aria-modal")'), "true");
   assert.equal(await evaluate('document.getElementById("root").hasAttribute("inert")'), true, "the page behind is inert");
@@ -237,32 +309,39 @@ test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless br
   // Real Tab navigation wraps instead of leaving the top layer.
   await evaluate('document.getElementById("outer-last").focus(); true');
   await press("Tab");
-  assert.equal((await focused()).label, "Close", "Tab from the last control wraps to the first");
+  current = await focusedWhen((active) => active.label === "Close", "Tab from the last control to wrap to the first");
+  assert.equal(current.label, "Close", "Tab from the last control wraps to the first");
   await press("Tab");
-  assert.equal((await focused()).id, "outer-first", "Tab then moves forward inside the dialog");
+  current = await focusedWhen((active) => active.id === "outer-first", "Tab to move forward inside the dialog");
+  assert.equal(current.id, "outer-first", "Tab then moves forward inside the dialog");
   await evaluate('document.querySelector(\'[aria-label="Close"]\').focus(); true');
   await press("Tab", true);
-  assert.equal((await focused()).id, "outer-last", "Shift+Tab from the first control wraps to the last");
+  current = await focusedWhen((active) => active.id === "outer-last", "Shift+Tab from the first control to wrap to the last");
+  assert.equal(current.id, "outer-last", "Shift+Tab from the first control wraps to the last");
   for (let step = 0; step < 5; step++) {
     await press("Tab");
-    assert.equal((await focused()).inTopDialog, true, `Tab ${step + 1} stays inside the dialog`);
+    current = await focusedWhen((active) => active.inTopDialog, `Tab ${step + 1} to stay inside the dialog`);
+    assert.equal(current.inTopDialog, true, `Tab ${step + 1} stays inside the dialog`);
   }
 
   // Escape closes the only layer and returns focus to the opener.
   await press("Escape");
   await waitFor(async () => (await focused()).dialogs, (count) => count === 0, "the outer dialog to close");
-  assert.equal((await focused()).id, "opener", "focus returns to the opener");
+  current = await focusedWhen((active) => active.id === "opener", "focus to return to the opener");
+  assert.equal(current.id, "opener", "focus returns to the opener");
 
   // Nested layers: Escape closes only the top one, then the remaining one.
   await evaluate('document.getElementById("opener").click(); true');
   await waitFor(async () => (await focused()).dialogs, (count) => count === 1, "the outer dialog again");
   await evaluate('document.getElementById("outer-last").focus(); document.getElementById("outer-last").click(); true');
   await waitFor(async () => (await focused()).dialogs, (count) => count === 2, "the inner dialog");
-  assert.equal((await focused()).inTopDialog, true, "focus moves into the inner dialog");
+  assert.equal((await focusedWhen((active) => active.inTopDialog, "focus to move into the inner dialog")).inTopDialog, true, "focus moves into the inner dialog");
   await press("Escape");
   await waitFor(async () => (await focused()).dialogs, (count) => count === 1, "only the inner dialog to close");
-  assert.equal((await focused()).id, "outer-last", "focus returns to the inner dialog's opener");
+  current = await focusedWhen((active) => active.id === "outer-last", "focus to return to the inner dialog's opener");
+  assert.equal(current.id, "outer-last", "focus returns to the inner dialog's opener");
   await press("Escape");
   await waitFor(async () => (await focused()).dialogs, (count) => count === 0, "the outer dialog to close too");
-  assert.equal((await focused()).id, "opener", "focus returns to the page opener");
+  current = await focusedWhen((active) => active.id === "opener", "focus to return to the page opener");
+  assert.equal(current.id, "opener", "focus returns to the page opener");
 });

@@ -33,7 +33,7 @@ npm run typecheck   # must be 0 errors
 npm run build       # regenerates dist/ and panel/app.js: commit them with the source
 ```
 
-`npm run verify` runs typecheck, build, committed-bundle freshness, tests, `git diff --check` and `orca plugin validate . --json` / `orca plugin check . --json`; it skips manifest validation with a message when the `orca` CLI is absent, and the browser checks skip without Chrome/Chromium. `--only=<step>` runs a subset. CI was dropped at the owner's request because GitHub Actions credits are unavailable (#20, PR #35); do not add a workflow unless asked.
+`npm run verify` runs typecheck, build plus committed-bundle freshness (hashes before and after the build), tests, `git diff --check` and `git diff --cached --check`, and `orca plugin validate . --json` / `orca plugin check . --json`; it skips manifest validation with a message when the `orca` CLI is absent, and the browser checks skip without Chrome/Chromium. `--only=<step>` runs a subset. CI was dropped at the owner's request because GitHub Actions credits are unavailable (#20, PR #35); do not add a workflow unless asked.
 
 In Orca (dev copy, key `local.progress`):
 

@@ -4,37 +4,45 @@
 // the test suite, a whitespace check, and the Orca manifest when the CLI is present.
 // Nothing here touches a live Orca window or installs anything.
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-/** The bundles Orca installs from Git; the build must leave them as committed. */
-export const BUNDLE_PATHS = ["dist/worker.mjs", "dist/server/cli.js", "panel/app.js"];
-
-/** Paths whose changes a fresh build is allowed to produce (all committed). */
-function isBundle(path) {
-  return path === "panel/app.js" || path === "dist" || path.startsWith("dist/");
+/** Every committed bundle file, relative to the checkout (dist/ plus panel/app.js). */
+async function bundleFiles(root) {
+  const files = [];
+  try {
+    const entries = await readdir(join(root, "dist"), { recursive: true, withFileTypes: true });
+    for (const entry of entries) if (entry.isFile()) files.push(relative(root, join(entry.parentPath, entry.name)));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  try {
+    await readFile(join(root, "panel", "app.js"));
+    files.push("panel/app.js");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  return files.sort();
 }
 
-/**
- * Committed bundles that a fresh build changed, from `git status --porcelain`.
- * Any change under dist/ or to panel/app.js counts; unrelated edits do not.
- */
-export function staleBundles(porcelain) {
-  const stale = [];
-  for (const line of porcelain.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    // Porcelain is `XY path`; tolerate a status space trimmed off the first line.
-    const match = /^\s*[ MADRCU?!]{1,2}\s+(.+)$/.exec(line);
-    if (!match) continue;
-    let path = match[1];
-    const rename = path.indexOf(" -> ");
-    if (rename >= 0) path = path.slice(rename + 4);
-    path = path.replace(/^"(.*)"$/, "$1");
-    if (isBundle(path) && !stale.includes(path)) stale.push(path);
+/** SHA-256 of every bundle file in the working tree, so a build can be compared. */
+export async function digestBundles(root) {
+  const digests = {};
+  for (const path of await bundleFiles(root)) {
+    digests[path] = createHash("sha256").update(await readFile(join(root, path))).digest("hex");
   }
-  return stale;
+  return digests;
+}
+
+/** Bundle paths a build rewrote, removed or added; empty means every bundle is fresh. */
+export function changedBundles(before, after) {
+  const paths = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...paths].filter((path) => before[path] !== after[path]).sort();
 }
 
 function needsShell(command) {
@@ -64,21 +72,22 @@ function isGitCheckout() {
   return execute("git", "git", ["rev-parse", "--is-inside-work-tree"]).ok;
 }
 
-function checkBundles() {
-  if (!isGitCheckout()) {
-    return { name: "bundles", ok: true, skipped: "not a Git checkout, so there are no committed bundles to compare" };
-  }
-  const status = execute("bundles", "git", ["status", "--porcelain", "--", "dist", "panel/app.js"]);
-  if (!status.ok) return status;
-  const stale = staleBundles(status.output);
-  if (!stale.length) return status;
+// Hash the working-tree bundles before the build and after it: identical bytes mean
+// the bundles were fresh (committed or not); a change means they were stale and the
+// build rewrote them, so they must be reviewed and committed with the source.
+async function checkBuild() {
+  const before = await digestBundles(ROOT);
+  const result = execute("build", npmCommand(), ["run", "build"]);
+  if (!result.ok) return result;
+  const changed = changedBundles(before, await digestBundles(ROOT));
+  if (!changed.length) return result;
   return {
-    name: "bundles",
+    name: "build",
     ok: false,
     output: [
-      "A fresh build changed committed bundles:",
-      ...stale.map((path) => `  ${path}`),
-      "Commit them with the source (npm run build), so Orca installs what this checkout tests.",
+      "The build changed committed bundles:",
+      ...changed.map((path) => `  ${path}`),
+      "They were stale and this run rebuilt them; review and commit them with the source (npm run build).",
     ].join("\n"),
   };
 }
@@ -87,9 +96,15 @@ function checkDiff() {
   if (!isGitCheckout()) {
     return { name: "diff", ok: true, skipped: "not a Git checkout; whitespace check skipped" };
   }
-  const result = execute("diff", "git", ["diff", "--check"]);
-  if (result.ok || !result.output) return result;
-  return { ...result, output: `git diff --check found whitespace errors:\n${result.output}` };
+  const unstaged = execute("diff", "git", ["diff", "--check"]);
+  if (!unstaged.ok) {
+    return { ...unstaged, output: `git diff --check found whitespace errors:\n${unstaged.output.trim()}` };
+  }
+  const staged = execute("diff", "git", ["diff", "--cached", "--check"]);
+  if (!staged.ok) {
+    return { ...staged, output: `git diff --cached --check found staged whitespace errors:\n${staged.output.trim()}` };
+  }
+  return staged;
 }
 
 function checkManifest() {
@@ -108,8 +123,7 @@ function checkManifest() {
 
 const STEPS = [
   { name: "typecheck", describe: "TypeScript types (tsc --noEmit)", run: () => execute("typecheck", npmCommand(), ["run", "typecheck"]) },
-  { name: "build", describe: "worker and panel bundles (scripts/build.mjs)", run: () => execute("build", npmCommand(), ["run", "build"]) },
-  { name: "bundles", describe: "committed bundles match the source", run: checkBundles },
+  { name: "build", describe: "rebuild the bundles and check they were fresh", run: checkBuild },
   { name: "test", describe: "node:test suite, which builds first", run: () => execute("test", npmCommand(), ["test"]) },
   { name: "diff", describe: "whitespace (git diff --check)", run: checkDiff },
   { name: "manifest", describe: "Orca manifest (orca plugin validate and check)", run: checkManifest },
@@ -129,10 +143,9 @@ Usage:
 
 Steps:
   typecheck  tsc --noEmit
-  build      rebuild dist/ and panel/app.js from the source
-  bundles    fail when a fresh build changes a committed bundle
+  build      rebuild dist/ and panel/app.js; fail when the build changed a committed bundle
   test       the node:test suite (includes the headless browser focus checks)
-  diff       git diff --check
+  diff       git diff --check and git diff --cached --check
   manifest   orca plugin validate and check, skipped when the orca CLI is absent
 
 It runs on this machine only. The browser checks use headless Chrome/Chromium and
@@ -140,7 +153,7 @@ skip with a message when it is not installed; Windows/Linux manual coverage stay
 tracked by #18 and is not claimed by this command.`);
 }
 
-function main(argv) {
+async function main(argv) {
   if (argv.includes("--help") || argv.includes("-h")) {
     printHelp();
     return 0;
@@ -161,7 +174,7 @@ function main(argv) {
   const skipped = [];
   for (const step of selected) {
     console.log(`▶ ${step.name}: ${step.describe}`);
-    const result = step.run();
+    const result = await step.run();
     if (!result.ok) {
       console.error(`\n✘ ${step.name} failed${result.status ? ` (exit ${result.status})` : ""}`);
       if (result.output.trim()) console.error(`\n${result.output.trim()}`);
@@ -185,5 +198,6 @@ function main(argv) {
   return 0;
 }
 
-const invoked = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
-if (import.meta.url === invoked) process.exitCode = main(process.argv.slice(2));
+// Compare real paths: macOS temp dirs are symlinked, and argv[1] may keep the symlink.
+const invoked = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : "";
+if (import.meta.url === invoked) process.exitCode = await main(process.argv.slice(2));

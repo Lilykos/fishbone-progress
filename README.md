@@ -80,7 +80,7 @@ npm run verify    # typecheck, build, committed bundles, tests, diff check, Orca
 orca plugin dev load .
 ```
 
-`npm run verify` is the single local check, standing in for the CI this repo dropped (#20). It fails when a fresh build changes a committed bundle (commit `dist/` and `panel/app.js` with the source), when whitespace errors are present, or when `orca plugin validate`/`check` fail; it skips manifest validation with a message when the `orca` CLI is not on `PATH`. The steps still run on their own as `npm test`, `npm run typecheck` and `npm run build`, and `npm run verify -- --only=test` runs one of them.
+`npm run verify` is the single local check, standing in for the CI this repo dropped (#20). It hashes `dist/` and `panel/app.js`, builds, and fails when that build changed them: they were stale, so they were rebuilt and need committing with the source (a correct build that is merely uncommitted passes). It also fails on staged or unstaged whitespace errors and on `orca plugin validate`/`check` failures; it skips manifest validation with a message when the `orca` CLI is not on `PATH`. The steps still run on their own as `npm test`, `npm run typecheck` and `npm run build`, and `npm run verify -- --only=test` runs one of them.
 
 The suite includes headless browser focus checks that jsdom cannot reproduce (real Tab/Shift+Tab, `inert`, Escape and nested dialogs). They use the installed Chrome/Chromium and skip with a message when it is absent. Everything here runs on the machine you are on: Windows/Linux manual coverage is tracked by [#18](https://github.com/Lilykos/orca-progress/issues/18), not claimed by these checks.
 
