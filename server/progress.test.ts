@@ -2318,6 +2318,17 @@ test("saving run history is opt-in: one file per run in the chosen folder, in ev
   assert.ok(await readFile(join(repo.directory, "history", first), "utf8"), "files already saved stay");
 });
 
+// Orca: picking a folder saves the run on screen at once, so the choice shows
+// in the repo straight away instead of after the agent's next update.
+test("picking a folder saves the current run there right away", async (t) => {
+  const repo = await newRepo(t);
+  await repo.run(repo.directory, "start", "Current run");
+  await repo.run(repo.directory, "activity", "add", "Before saving");
+  await handleSetHistoryFolder({ workspaceId: "ws-1", workspaceDirectory: repo.directory, folder: "history" }, context);
+  const saved = await readFile(join(repo.directory, "history", runFileName(minutes(0).toISOString(), "Current run")), "utf8");
+  assert.match(saved, /Before saving/);
+});
+
 test("run history only goes to folders inside the repo", async (t) => {
   const repo = await newRepo(t);
   for (const folder of [

@@ -1,12 +1,13 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hasTicketsAndAllSettled, type Dashboard } from "../shared/dashboard.ts";
 import { PROGRESS_FILE_NAME } from "../shared/events.ts";
 import type { AttentionResult, DashboardResult, RunState } from "../shared/rpc.ts";
 import { markPanelOpened, readProgress } from "./progress-file.ts";
 import { findRoot } from "./paths.ts";
-import { findStore, historyFolder, inGitRepo, listFolders, setHistoryFolder } from "./store.ts";
+import { findStore, historyFolder, inGitRepo, listFolders, saveRunCopy, setHistoryFolder } from "./store.ts";
 
 const versions = new WeakMap<Dashboard, { key: string; version: string }>();
 
@@ -68,5 +69,12 @@ export async function handleSetHistoryFolder(
   input: { workspaceId: string; workspaceDirectory: string; folder: string | null },
   _context: PluginHandlerContext,
 ) {
-  return { savedTo: await setHistoryFolder(findRoot(input.workspaceDirectory), input.folder) };
+  const root = findRoot(input.workspaceDirectory);
+  const savedTo = await setHistoryFolder(root, input.folder);
+  // Orca: save the run on screen now, so the choice shows in the repo at once.
+  if (savedTo) {
+    const text = await readFile(join(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    if (text) await saveRunCopy(root, text);
+  }
+  return { savedTo };
 }
