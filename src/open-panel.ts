@@ -13,9 +13,24 @@ export function pluginKey(root: string): string {
   return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.progress";
 }
 
-export async function openPanel(root: string, run: Run = runProgram, platform: NodeJS.Platform = process.platform): Promise<string> {
+// Where Orca's CLI may be, in order. Orca names it in ORCA_CLI_COMMAND when it
+// sets that. On Linux a bare `orca` is usually the GNOME screen reader, so only
+// Orca's own `orca-ide` is tried there (#18).
+export function cliCandidates(platform: NodeJS.Platform, env: Record<string, string | undefined> = process.env): string[] {
+  const own = env.ORCA_CLI_COMMAND ? [env.ORCA_CLI_COMMAND] : [];
+  if (platform === "linux") return [...own, "orca-ide"];
+  if (platform === "win32") return [...own, "orca", ...(env.LOCALAPPDATA ? [`${env.LOCALAPPDATA}\\Programs\\Orca\\resources\\bin\\orca.cmd`] : [])];
+  return [...own, "orca", ...(platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : [])];
+}
+
+export async function openPanel(
+  root: string,
+  run: Run = runProgram,
+  platform: NodeJS.Platform = process.platform,
+  env: Record<string, string | undefined> = process.env,
+): Promise<string> {
   const args = ["plugin", "open", pluginKey(root), "--panel", "progress", "--json"];
-  const commands = ["orca", ...(platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : [])];
+  const commands = cliCandidates(platform, env);
   for (const command of commands) {
     try {
       await run(command, args);
