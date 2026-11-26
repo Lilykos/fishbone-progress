@@ -312,9 +312,10 @@ export const messages: ProgressMessages = {
   readFailedCount: (count: number) => `${count} read failed`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "Needs you",
-  // #55: what the stacked section covers, stated once instead of behind a tab.
-  needsYouScope: "Every local workspace on this computer",
-  needsYouChecking: "Checking every local workspace…",
+  // #55: what the stacked section covers. It lists the *other* local
+  // workspaces; the focused one's own questions are shown in its dashboard.
+  needsYouScope: "Other local workspaces on this computer",
+  needsYouChecking: "Checking your other local workspaces…",
   needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
   needsYouReadError: "Couldn't read this workspace's progress.",
   needsYouTruncated: "Some workspaces weren't checked",

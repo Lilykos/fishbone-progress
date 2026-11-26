@@ -308,8 +308,8 @@ export const messages: ProgressMessages = {
   readFailedCount: (count: number) => `${count} 个读取失败`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "需要你处理",
-  // #55: the scope the stacked section covers.
-  needsYouScope: "Every local workspace on this computer",
+  // #55: the scope the stacked section covers: every local workspace but the focused one.
+  needsYouScope: "Other local workspaces on this computer",
   needsYouChecking: "正在检查本机的工作区…",
   needsYouUnavailable: "无法检查其他工作区中需要你处理的事项。",
   needsYouReadError: "无法读取此工作区的进度。",

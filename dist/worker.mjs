@@ -24580,9 +24580,10 @@ var messages = {
   readFailedCount: (count) => `${count} read failed`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "Needs you",
-  // #55: what the stacked section covers, stated once instead of behind a tab.
-  needsYouScope: "Every local workspace on this computer",
-  needsYouChecking: "Checking every local workspace\u2026",
+  // #55: what the stacked section covers. It lists the *other* local
+  // workspaces; the focused one's own questions are shown in its dashboard.
+  needsYouScope: "Other local workspaces on this computer",
+  needsYouChecking: "Checking your other local workspaces\u2026",
   needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
   needsYouReadError: "Couldn't read this workspace's progress.",
   needsYouTruncated: "Some workspaces weren't checked",
@@ -25035,8 +25036,8 @@ var messages2 = {
   readFailedCount: (count) => `${count} \u4E2A\u8BFB\u53D6\u5931\u8D25`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "\u9700\u8981\u4F60\u5904\u7406",
-  // #55: the scope the stacked section covers.
-  needsYouScope: "Every local workspace on this computer",
+  // #55: the scope the stacked section covers: every local workspace but the focused one.
+  needsYouScope: "Other local workspaces on this computer",
   needsYouChecking: "\u6B63\u5728\u68C0\u67E5\u672C\u673A\u7684\u5DE5\u4F5C\u533A\u2026",
   needsYouUnavailable: "\u65E0\u6CD5\u68C0\u67E5\u5176\u4ED6\u5DE5\u4F5C\u533A\u4E2D\u9700\u8981\u4F60\u5904\u7406\u7684\u4E8B\u9879\u3002",
   needsYouReadError: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u5DE5\u4F5C\u533A\u7684\u8FDB\u5EA6\u3002",

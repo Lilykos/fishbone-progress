@@ -72,7 +72,7 @@ function App() {
                 <RunIdentity colors={colors} workspace={workspace} startedAt={startedAt} />
               </View>
               <Text id="scope" style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16 }}>
-                Every local workspace on this computer
+                Other local workspaces on this computer
               </Text>
               <View id="question-card" style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 6, padding: 8 }}>
                 <QuestionDetail

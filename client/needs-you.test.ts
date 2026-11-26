@@ -130,7 +130,7 @@ const WEB = {
 test("the view shows what waits in the other workspaces, with branch, age and whether work continues", () => {
   const drawn = render(report({ count: 2, workspaces: [API, WEB] }));
   assert.match(drawn.text, /Needs you/);
-  assert.match(drawn.text, /Every local workspace on this computer/, "the section says what it covers, without a tab");
+  assert.match(drawn.text, /Other local workspaces on this computer/, "the section says it covers the other workspaces, without a tab");
   assert.match(drawn.text, /web/);
   assert.match(drawn.text, /feat\/web/);
   assert.match(drawn.text, /work stopped/);
@@ -161,7 +161,7 @@ test("a read that failed shows as unknown, not as a settled workspace", () => {
 test("a cut workspace list says some workspaces weren't checked", () => {
   const drawn = render(report({ count: 0, workspaces: [], truncated: true }));
   assert.match(drawn.text, /Needs you/, "the section is drawn even when nothing else is");
-  assert.match(drawn.text, /Every local workspace on this computer/);
+  assert.match(drawn.text, /Other local workspaces on this computer/);
   assert.match(drawn.text, /Some workspaces weren't checked/);
 });
 
@@ -172,7 +172,7 @@ test("remote workspaces are counted as not supported yet", () => {
 
 test("before the first look the view says it is checking, not that nothing waits", () => {
   const drawn = render(null);
-  assert.match(drawn.text, /Checking every local workspace/);
+  assert.match(drawn.text, /Checking your other local workspaces/);
   assert.doesNotMatch(drawn.text, /Needs you/);
 });
 
