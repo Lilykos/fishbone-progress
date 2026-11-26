@@ -10,8 +10,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { ProgressLanguageProvider } from "./language.tsx";
 import { PressableRow } from "./row.tsx";
-import { elsewhere, sourceShort, TicketOrigin, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
-import type { Ticket } from "../shared/dashboard.ts";
+import { elsewhere, githubSource, sourceShort, TicketOrigin, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
+import { TicketStoryView } from "./ticket-dialog.tsx";
+import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 
 const colors = orcaTheme.colors;
 
@@ -272,7 +273,7 @@ test("line 3 names the owner's mark, its worktree and the write-up, joined and e
     }),
   );
   assert.equal(view.text(), "", "a link glyph carries no text, only its name");
-  assert.equal((view.container.querySelector("[role=link]") as HTMLElement).getAttribute("aria-label"), "Open the source link");
+  assert.equal((view.container.querySelector("[role=link]") as HTMLElement).getAttribute("aria-label"), "Open source");
   // Nothing to say: no mark, no place, no write-up.
   await view.rerender(h(TicketOrigin, { colors, ticket: ticket({ owner: undefined }), place: null, ownRoot: "/repo/main" }));
   assert.equal(view.container.childElementCount, 0);
@@ -297,7 +298,7 @@ test("pressing the source on the row opens the source, not the ticket it sits on
   );
   const link = view.container.querySelector("[role=link]") as HTMLElement;
   assert.ok(link, "the source is its own pressable link");
-  assert.equal(link.getAttribute("aria-label"), "Open #47");
+  assert.equal(link.getAttribute("aria-label"), "Open issue #47 on GitHub");
   await act(async () => void link.click());
   assert.equal(opened, 1, "the source opens");
   assert.equal(rowPresses, 0, "the ticket's own row press did not also fire");
@@ -327,4 +328,128 @@ test("the dialog gives the full path, and shows the workspace only when a person
   await view.rerender(h(TicketWhere, { colors, ticket: ticket({ owner: undefined }), place: null }));
   assert.equal(view.container.childElementCount, 0);
   await view.unmount();
+});
+
+// #110: the source is a link you can tell is one. The number takes the theme
+// accent, a small muted external-link glyph follows it, hover underlines it and
+// keyboard focus draws #59's ring. The name says what it opens.
+function decoration(node: HTMLElement): string {
+  return node.style.getPropertyValue("text-decoration-line") || node.style.textDecorationLine || node.style.textDecoration || "";
+}
+function ring(node: HTMLElement): string {
+  return `${node.style.outline} ${node.style.outlineWidth} ${node.style.outlineStyle} ${node.style.outlineColor}`;
+}
+
+test("the row's source looks like a link, with the accent, glyph, pointer, hover and focus ring (#110)", async (t) => {
+  const view = await mount(
+    h(TicketOrigin, {
+      colors,
+      ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/49" } }),
+      place: null,
+      ownRoot: "/repo/main",
+      onOpenSource() {},
+    }),
+  );
+  t.after(() => view.unmount());
+  const link = view.container.querySelector("[role=link]") as HTMLElement;
+  assert.ok(link, "the source is its own link");
+  assert.equal(link.getAttribute("aria-label"), "Open issue #49 on GitHub");
+  const number = [...link.querySelectorAll("*")].find((node) => node.textContent === "#49" && node.children.length === 0) as HTMLElement;
+  assert.ok(number, "the issue number is the link's text");
+  assert.equal(number.style.color, colors.accent, "the number takes the theme accent, a concrete style value");
+  assert.equal(number.style.fontSize, "12px", "and stays compact for line 3");
+  assert.equal(decoration(number), "none", "no underline at rest");
+  const glyph = link.querySelector("svg") as SVGElement | null;
+  assert.ok(glyph, "an external-link glyph follows the number");
+  assert.equal(glyph.getAttribute("width"), "10", "the glyph is small");
+  assert.equal(glyph.getAttribute("stroke"), colors.foregroundMuted, "and stays muted");
+  assert.equal(link.style.cursor, "pointer", "the pointer says it can be pressed");
+  await act(async () => void link.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false })));
+  assert.equal(decoration(number), "underline", "hover underlines the number");
+  await act(async () => void link.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false })));
+  assert.equal(decoration(number), "none", "the underline leaves with the pointer");
+  assert.doesNotMatch(ring(link), /2px/, "no ring before focus");
+  await act(async () => void link.focus());
+  assert.match(ring(link), /2px/, "keyboard focus draws a visible ring");
+  assert.match(ring(link), /solid/, "a solid outline, not a browser default");
+  assert.ok(ring(link).includes(colors.accent), "the ring is the theme accent");
+  await act(async () => void link.blur());
+  assert.doesNotMatch(ring(link), /2px/, "the ring leaves with focus");
+});
+
+test("a pull request says so, and any other source keeps the glyph alone with a plain name (#110)", async (t) => {
+  const view = await mount(
+    h(TicketOrigin, {
+      colors,
+      ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/pull/74/files" } }),
+      place: null,
+      ownRoot: "/repo/main",
+      onOpenSource() {},
+    }),
+  );
+  t.after(() => view.unmount());
+  assert.equal((view.container.querySelector("[role=link]") as HTMLElement).getAttribute("aria-label"), "Open pull request #74 on GitHub");
+  // A non-GitHub link has no short number to draw: the glyph carries the name.
+  await view.rerender(
+    h(TicketOrigin, {
+      colors,
+      ticket: ticket({ source: { url: "https://linear.app/acme/issue/ENG-12" } }),
+      place: null,
+      ownRoot: "/repo/main",
+      onOpenSource() {},
+    }),
+  );
+  const link = view.container.querySelector("[role=link]") as HTMLElement;
+  assert.equal(link.getAttribute("aria-label"), "Open source");
+  assert.equal(link.textContent, "", "the glyph carries no text");
+  const glyph = link.querySelector("svg") as SVGElement;
+  assert.equal(glyph.getAttribute("stroke"), colors.accent, "with no text, the glyph itself takes the accent so it reads as a link");
+  assert.deepEqual(githubSource({ url: "https://github.com/o/r/issues/3#issuecomment-1" }), { kind: "issue", number: "3" });
+  assert.equal(githubSource({ url: "https://github.com/o/r/discussions/9" }), null);
+});
+
+// The dialog's source is drawn by its write-up tab's footer (#74). It gets the
+// same link treatment, and pressing it still opens the source itself.
+function dashboardFor(value: Ticket): Dashboard {
+  return {
+    run: { title: "Run", itemLabel: "Ticket", startedAt: "2026-11-26T09:00:00.000Z" },
+    updatedAt: "2026-11-26T10:00:00.000Z",
+    stale: false,
+    headline: [],
+    reporting: [],
+    stuck: [],
+    questions: { open: [], answered: [] },
+    deliverables: [],
+    activity: [],
+    ticker: null,
+    progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+    tickets: [value],
+    issues: [],
+  };
+}
+
+test("the ticket dialog's source is the same link, and pressing it opens the source (#110)", async (t) => {
+  const opened: [string, string][] = [];
+  const value = ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/49" } });
+  const view = await mount(
+    h(TicketStoryView, {
+      colors,
+      dashboard: dashboardFor(value),
+      ticket: value,
+      now: Date.parse("2026-11-26T10:00:00.000Z"),
+      liveness: "running",
+      compact: false,
+      context: { workspaceId: "w-1", workspaceDirectory: "/repo/main" },
+      onOpenAttachment: (attachment: { ref: string; title: string }) => void opened.push([attachment.ref, attachment.title]),
+      onOpenQuestion() {},
+    }),
+  );
+  t.after(() => view.unmount());
+  const link = view.container.querySelector("[role=link][aria-label=\"Open issue #49 on GitHub\"]") as HTMLElement | null;
+  assert.ok(link, "the dialog's source is a link with the same name");
+  const number = [...link.querySelectorAll("*")].find((node) => node.textContent === "#49" && node.children.length === 0) as HTMLElement;
+  assert.equal(number.style.color, colors.accent);
+  assert.equal((link.querySelector("svg") as SVGElement).getAttribute("stroke"), colors.foregroundMuted);
+  await act(async () => void link.click());
+  assert.deepEqual(opened, [["T01.source", "49"]], "the press opens the source itself");
 });

@@ -160,6 +160,10 @@ export interface ProgressMessages {
   workspaceGone: string;
   sourceLink: string;
   openSource: (label: string) => string;
+  // The source link's own name (#110).
+  openIssueOnGitHub: (number: string) => string;
+  openPullOnGitHub: (number: string) => string;
+  openSourceLink: string;
   lastProgressUpdate: string;
   noRecentUpdate: (duration: string) => string;
   writeUp: string;
