@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, realpath } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -546,4 +546,110 @@ test("adapter.open-file asks Orca once, with the path relative to the workspace"
   });
   await assert.rejects(async () => request("adapter.open-file", { path: join(root, "docs", "notes.md") }), /not_found/);
   assert.deepEqual(opened, [{ workspaceId: "w", path: join("docs", "notes.md") }], "no second try with the full path");
+});
+
+test("two overlapping deliveries type the text once, and the second says one is already running", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  let release!: () => void;
+  const typed = new Promise<void>((resolve) => (release = resolve));
+  const request = answerHost(root, () => [asker], sent, async () => {
+    await typed;
+    return { accepted: true };
+  });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  const first = request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" });
+  // Let the first request reach the terminal.
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "in_progress" }, "the panel and the popover can both ask at once");
+  release();
+  assert.deepEqual(await first, { state: "accepted" });
+  assert.equal(sent.length, 1, "one answer, one line typed");
+});
+
+test("a finished delivery releases the guard, so a retry after a failure still types", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  let broken = true;
+  const request = answerHost(root, () => [asker], sent, () => {
+    if (broken) throw new Error("the terminal is gone");
+    return { accepted: true };
+  });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "failed", reason: "the terminal is gone" });
+  broken = false;
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" }, "the guard is released even when the call throws");
+  assert.equal(sent.length, 2);
+});
+
+test("C1 control characters are dropped from the text typed into the terminal", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  const request = answerHost(root, () => [asker], sent);
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", text: "ship\u009bit\u009f\u0085now" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
+  assert.deepEqual(sent, [{ terminalId: "t1", text: "Q1 (Ship it): shipitnow", enter: true }], "8-bit escape sequences are dropped too");
+});
+
+test("the panel types only the answer the user recorded, never one the agent recorded", async (t) => {
+  const root = await askedRun(t);
+  await runCli(["question", "answer", "Q1", "A"], { cwd: root, out: () => {}, agentId: "s1" });
+  const sent: unknown[] = [];
+  const request = answerHost(root, () => [asker], sent);
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "not_panel" });
+  assert.deepEqual(sent, []);
+});
+
+test("an answer the user replaced while the text was in flight records no delivery against the new one", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  let release!: () => void;
+  const typed = new Promise<void>((resolve) => (release = resolve));
+  const request = answerHost(root, () => [asker], sent, async () => {
+    await typed;
+    return { accepted: true };
+  });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  const delivery = request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  // The user changes their mind before the text lands.
+  const replaced = (await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "B", replace: true })) as { state: string };
+  assert.equal(replaced.state, "recorded");
+  release();
+  assert.deepEqual(await delivery, { state: "accepted" }, "the answer it typed was the one the user had recorded");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.choice, "B");
+  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "the answer it replaced is not marked delivered");
+});
+
+test("a later run that asks Q1 again while the text is in flight records no delivery against it", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  let release!: () => void;
+  const typed = new Promise<void>((resolve) => (release = resolve));
+  const request = answerHost(root, () => [asker], sent, async () => {
+    await typed;
+    return { accepted: true };
+  });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  const delivery = request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  // A hand-edited or older log can reuse a question id in a new run, answered the
+  // same way: only the answer's own identity tells the two apart.
+  const later = (minute: number) => new Date(Date.parse("2030-01-01T00:00:00Z") + minute * 60_000).toISOString();
+  await appendFile(
+    join(findStore(root).directory, "progress.jsonl"),
+    [
+      { v: 1, ts: later(0), type: "run.start", title: "Another run" },
+      { v: 1, ts: later(1), type: "question.ask", id: "Q1", title: "Again", question: "Again?", options: [{ letter: "A", label: "Yes" }], recommend: "A" },
+      { v: 1, ts: later(2), type: "question.answer", id: "Q1", choice: "A", source: "panel" },
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n") + "\n",
+  );
+  release();
+  assert.deepEqual(await delivery, { state: "accepted" }, "the old asker still got the answer it was waiting for");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.at, later(2), "the new run's Q1 is the one on the dashboard");
+  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "and it is not marked delivered");
 });

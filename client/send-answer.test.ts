@@ -238,3 +238,14 @@ test("an answer the agent already confirmed is not offered for changing in the p
   assert.equal(view.container.querySelectorAll("[role=radio]").length, 0, "the agent built it: the answer stands");
   await view.unmount();
 });
+
+test("another panel already typing the answer is not reported as a failure", async () => {
+  const requests = await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.deliver-answer" ? { state: "in_progress" } : null));
+  const saved = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  await act(async () => void byText(view.container, /Type it into the terminal/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.doesNotMatch(text(view.container), /Couldn't type it into the agent's terminal/, "the other panel's typing is not this panel's failure");
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.deliver-answer"), [["adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }]]);
+  await view.unmount();
+});

@@ -116,6 +116,7 @@ export const messages: ProgressMessages = {
     no_session: "Progress 不知道是哪个智能体在提问，所以没有可以输入的终端。",
     asker_gone: "提问的智能体没有在这个工作区运行。",
     not_answered: "还没有可以输入的回答。",
+    not_panel: "这个回答是智能体自己记录的，面板不会再输入一次。",
   },
   chooseAnswer: (id, letter) => `为 ${id} 选择 ${letter}`,
   agent: "智能体",

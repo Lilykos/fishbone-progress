@@ -23,7 +23,7 @@ import { raised } from "./surfaces";
 type Colors = PluginTheme["colors"];
 
 // Why the answer can't be typed into a terminal, as the worker explains it.
-export type AnswerUnavailable = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered";
+export type AnswerUnavailable = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel";
 type Target = { available: true; terminalId: string; title: string | null } | { available: false; reason: AnswerUnavailable };
 
 type RecordResult =
@@ -32,7 +32,13 @@ type RecordResult =
   | { state: "conflict"; recorded: { choice: string; source: "panel" | "agent" } }
   | { state: "invalid"; message: string };
 
-type DeliveryResult = { state: "accepted" } | { state: "already" } | { state: "failed"; reason: string } | { state: "unavailable"; reason: AnswerUnavailable };
+type DeliveryResult =
+  | { state: "accepted" }
+  | { state: "already" }
+  // Another panel (or the popover) is typing this answer right now.
+  | { state: "in_progress" }
+  | { state: "failed"; reason: string }
+  | { state: "unavailable"; reason: AnswerUnavailable };
 
 type AnswerFlowProps = {
   question: Question;

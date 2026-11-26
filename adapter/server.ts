@@ -141,11 +141,12 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
 const MAX_PAGE_BYTES = 900 * 1024;
 
 // An answer's reply, as upstream's Copy button writes it (replyWithChoice),
-// on one line, with nothing that a terminal would take as a key.
+// on one line, with nothing that a terminal would take as a key: C0 controls,
+// DEL and the C1 controls (8-bit escapes such as U+009B) go.
 function answerReply(question: { id: string; title: string }, choice: string): string {
   const oneLine = (value: string) =>
     value
-      .replace(/[\u0000-\u001f\u007f]+/g, (run) => (/[\r\n\t]/.test(run) ? " " : ""))
+      .replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => (/[\r\n\t]/.test(run) ? " " : ""))
       .replace(/ +/g, " ")
       .trim();
   return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
@@ -177,7 +178,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // it into the terminal of the agent that asked (#47). The log records who
   // asked (each event's `by`, the agent's Orca session). When no such terminal
   // is live the panel is told why, and never sends the answer elsewhere.
-  type AnswerReason = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered";
+  type AnswerReason = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel";
   type AnswerRecordResult =
     | { state: "recorded"; answer: { choice: string; source: "panel" } }
     | { state: "unchanged" }
@@ -186,6 +187,12 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   type AnswerTarget =
     | { available: true; terminalId: string; title: string | null; question: Question; root: string; store: string }
     | { available: false; reason: AnswerReason };
+  // The deliveries running right now, by workspace and question. One worker
+  // serves the panel and the status-bar popover, and both can ask at once;
+  // without this, two host calls could type the same answer twice (#47 review).
+  // Kept in memory, not on disk: the progress-file lock must not be held across
+  // a host call, which would block the agent's own `question answer`.
+  const delivering = new Set<string>();
   // Where a panel's question lives: the workspace's own worktree, and the log
   // the command writes. The panel's path is never used.
   const answerStore = async (workspaceId: string) => {
@@ -272,31 +279,51 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // it; the agent's own `question answer` is the acknowledgment (#47).
   orca.panels.handle("adapter.deliver-answer", async (input) => {
     const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
-    const target = await answerTarget(workspaceId, questionId);
-    if (!target.available) return { state: "unavailable", reason: target.reason };
-    const answer = target.question.answer;
-    if (!answer) return { state: "unavailable", reason: "not_answered" };
-    if (answer.delivery?.state === "accepted") return { state: "already" };
-    const reply = answerReply(target.question, answer.choice);
-    let reason: string | null = null;
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { state: "unavailable", reason: "unknown" };
+    const key = `${workspaceId}:${questionId}`;
+    if (delivering.has(key)) return { state: "in_progress" };
+    delivering.add(key);
     try {
-      const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
-      if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
-    } catch (error) {
-      reason = (error instanceof Error ? error.message : String(error)).slice(0, 200);
+      const target = await answerTarget(workspaceId, questionId);
+      if (!target.available) return { state: "unavailable", reason: target.reason };
+      const answer = target.question.answer;
+      if (!answer) return { state: "unavailable", reason: "not_answered" };
+      // Only the user's own recorded answer is typed: an answer the agent wrote
+      // with its command is the agent's, not something the panel repeats.
+      if (answer.source !== "panel") return { state: "unavailable", reason: "not_panel" };
+      if (answer.delivery?.state === "accepted") return { state: "already" };
+      // Which telling of Q1 this is: a hand-edited or older log can reuse a
+      // question id in a new run, and answer it the same way, while the text is
+      // on its way.
+      const askedAt = target.question.askedAt;
+      const answeredAt = answer.at;
+      const reply = answerReply(target.question, answer.choice);
+      let reason: string | null = null;
+      try {
+        const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
+        if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
+      } catch (error) {
+        reason = (error instanceof Error ? error.message : String(error)).slice(0, 200);
+      }
+      const delivery = reason ? { state: "failed" as const, reason } : { state: "accepted" as const };
+      await appendProgress(
+        target.store,
+        () => new Date(),
+        ({ dashboard }) => {
+          // The question or its answer changed while the text was on its way:
+          // record nothing against a telling of Q1 that never got the text.
+          const question = dashboard.questions.answered.find(
+            (candidate) => candidate.id === questionId && candidate.askedAt === askedAt && candidate.answer?.at === answeredAt,
+          );
+          return question ? { event: { type: "question.update" as const, id: question.id, delivery }, result: null } : { event: null, result: null };
+        },
+        (text) => saveRunCopy(target.root, text),
+      );
+      return reason ? { state: "failed", reason } : { state: "accepted" };
+    } finally {
+      // A failure releases it too, so a retry can try again.
+      delivering.delete(key);
     }
-    const delivery = reason ? { state: "failed" as const, reason } : { state: "accepted" as const };
-    await appendProgress(
-      target.store,
-      () => new Date(),
-      ({ dashboard }) => {
-        // The answer changed while the text was on its way: record nothing over it.
-        const question = dashboard.questions.answered.find((candidate) => candidate.id === questionId && candidate.answer?.choice === answer.choice);
-        return question ? { event: { type: "question.update" as const, id: question.id, delivery }, result: null } : { event: null, result: null };
-      },
-      (text) => saveRunCopy(target.root, text),
-    );
-    return reason ? { state: "failed", reason } : { state: "accepted" };
   });
   // A path a panel names, if it is inside the focused workspace on this
   // computer: the workspace and the path relative to it. Links are resolved,

@@ -20672,6 +20672,11 @@ var QUESTION_STATE = {
   waiting: "waiting for the answer",
   building: "building with it"
 };
+function pasteable(choice) {
+  if (/^[A-Z]$/.test(choice)) return choice;
+  const escaped = choice.replace(/[\\"$`]/g, (character) => `\\${character}`).replace(/\s*\r?\n\s*/g, " ");
+  return `"${escaped}"`;
+}
 function dashboardText(dashboard, nowMs) {
   if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
   const lines = [];
@@ -20721,7 +20726,7 @@ function dashboardText(dashboard, nowMs) {
     lines.push("", "Answered");
     for (const question of dashboard.questions.answered) {
       const answer = question.answer;
-      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with "question answer ${question.id} ${answer.choice}")` : "";
+      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with: question answer ${question.id} ${pasteable(answer.choice)})` : "";
       lines.push(`  ${question.id} (${question.title}): ${answer.choice}${answer.changedCourse ? " (changed course)" : ""}${confirm}`);
     }
   }

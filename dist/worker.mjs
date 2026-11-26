@@ -20775,6 +20775,11 @@ var QUESTION_STATE = {
   waiting: "waiting for the answer",
   building: "building with it"
 };
+function pasteable(choice) {
+  if (/^[A-Z]$/.test(choice)) return choice;
+  const escaped2 = choice.replace(/[\\"$`]/g, (character) => `\\${character}`).replace(/\s*\r?\n\s*/g, " ");
+  return `"${escaped2}"`;
+}
 function dashboardText(dashboard, nowMs) {
   if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
   const lines = [];
@@ -20824,7 +20829,7 @@ function dashboardText(dashboard, nowMs) {
     lines.push("", "Answered");
     for (const question of dashboard.questions.answered) {
       const answer = question.answer;
-      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with "question answer ${question.id} ${answer.choice}")` : "";
+      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with: question answer ${question.id} ${pasteable(answer.choice)})` : "";
       lines.push(`  ${question.id} (${question.title}): ${answer.choice}${answer.changedCourse ? " (changed course)" : ""}${confirm}`);
     }
   }
@@ -21662,7 +21667,7 @@ function createServerContext(orca) {
 }
 var MAX_PAGE_BYTES = 900 * 1024;
 function answerReply(question, choice) {
-  const oneLine = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
+  const oneLine = (value) => value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
   return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
 }
 function registerOrcaRequests(orca) {
@@ -21684,6 +21689,7 @@ function registerOrcaRequests(orca) {
     await orca.host.call("terminal.focus", { terminalId });
     return { opened: true };
   });
+  const delivering = /* @__PURE__ */ new Set();
   const answerStore = async (workspaceId) => {
     const workspace = await resolveWorkspace(orca, workspaceId);
     if ("unavailable" in workspace) return null;
@@ -21746,30 +21752,43 @@ function registerOrcaRequests(orca) {
   });
   orca.panels.handle("adapter.deliver-answer", async (input2) => {
     const { workspaceId, questionId } = input2 ?? {};
-    const target = await answerTarget(workspaceId, questionId);
-    if (!target.available) return { state: "unavailable", reason: target.reason };
-    const answer = target.question.answer;
-    if (!answer) return { state: "unavailable", reason: "not_answered" };
-    if (answer.delivery?.state === "accepted") return { state: "already" };
-    const reply = answerReply(target.question, answer.choice);
-    let reason = null;
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { state: "unavailable", reason: "unknown" };
+    const key = `${workspaceId}:${questionId}`;
+    if (delivering.has(key)) return { state: "in_progress" };
+    delivering.add(key);
     try {
-      const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
-      if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
-    } catch (error62) {
-      reason = (error62 instanceof Error ? error62.message : String(error62)).slice(0, 200);
+      const target = await answerTarget(workspaceId, questionId);
+      if (!target.available) return { state: "unavailable", reason: target.reason };
+      const answer = target.question.answer;
+      if (!answer) return { state: "unavailable", reason: "not_answered" };
+      if (answer.source !== "panel") return { state: "unavailable", reason: "not_panel" };
+      if (answer.delivery?.state === "accepted") return { state: "already" };
+      const askedAt = target.question.askedAt;
+      const answeredAt = answer.at;
+      const reply = answerReply(target.question, answer.choice);
+      let reason = null;
+      try {
+        const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
+        if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
+      } catch (error62) {
+        reason = (error62 instanceof Error ? error62.message : String(error62)).slice(0, 200);
+      }
+      const delivery = reason ? { state: "failed", reason } : { state: "accepted" };
+      await appendProgress(
+        target.store,
+        () => /* @__PURE__ */ new Date(),
+        ({ dashboard }) => {
+          const question = dashboard.questions.answered.find(
+            (candidate) => candidate.id === questionId && candidate.askedAt === askedAt && candidate.answer?.at === answeredAt
+          );
+          return question ? { event: { type: "question.update", id: question.id, delivery }, result: null } : { event: null, result: null };
+        },
+        (text2) => saveRunCopy(target.root, text2)
+      );
+      return reason ? { state: "failed", reason } : { state: "accepted" };
+    } finally {
+      delivering.delete(key);
     }
-    const delivery = reason ? { state: "failed", reason } : { state: "accepted" };
-    await appendProgress(
-      target.store,
-      () => /* @__PURE__ */ new Date(),
-      ({ dashboard }) => {
-        const question = dashboard.questions.answered.find((candidate) => candidate.id === questionId && candidate.answer?.choice === answer.choice);
-        return question ? { event: { type: "question.update", id: question.id, delivery }, result: null } : { event: null, result: null };
-      },
-      (text2) => saveRunCopy(target.root, text2)
-    );
-    return reason ? { state: "failed", reason } : { state: "accepted" };
   });
   const insideFocused = async (path, pinned) => {
     if (typeof path !== "string" || !path) return null;
@@ -23203,7 +23222,8 @@ var messages = {
     not_open: "This question isn't open in this run.",
     no_session: "Progress doesn't know which agent asked, so there's no terminal to type it into.",
     asker_gone: "The agent that asked isn't running in this workspace.",
-    not_answered: "There's no recorded answer to type yet."
+    not_answered: "There's no recorded answer to type yet.",
+    not_panel: "The agent recorded this answer itself, so the panel doesn't type it again."
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
@@ -23488,7 +23508,8 @@ var messages2 = {
     not_open: "\u8FD9\u4E2A\u95EE\u9898\u5728\u8FD9\u6B21\u8FD0\u884C\u4E2D\u5DF2\u7ECF\u4E0D\u518D\u5F00\u653E\u3002",
     no_session: "Progress \u4E0D\u77E5\u9053\u662F\u54EA\u4E2A\u667A\u80FD\u4F53\u5728\u63D0\u95EE\uFF0C\u6240\u4EE5\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u7EC8\u7AEF\u3002",
     asker_gone: "\u63D0\u95EE\u7684\u667A\u80FD\u4F53\u6CA1\u6709\u5728\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD0\u884C\u3002",
-    not_answered: "\u8FD8\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u56DE\u7B54\u3002"
+    not_answered: "\u8FD8\u6CA1\u6709\u53EF\u4EE5\u8F93\u5165\u7684\u56DE\u7B54\u3002",
+    not_panel: "\u8FD9\u4E2A\u56DE\u7B54\u662F\u667A\u80FD\u4F53\u81EA\u5DF1\u8BB0\u5F55\u7684\uFF0C\u9762\u677F\u4E0D\u4F1A\u518D\u8F93\u5165\u4E00\u6B21\u3002"
   },
   chooseAnswer: (id, letter) => `\u4E3A ${id} \u9009\u62E9 ${letter}`,
   agent: "\u667A\u80FD\u4F53",

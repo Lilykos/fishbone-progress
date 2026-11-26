@@ -121,10 +121,18 @@ test("show names the answers recorded in the panel that the agent hasn't confirm
   const w = await worktree(t);
   await w.recordedByPanel("Q1", "A");
   const before = await w.run("show");
-  assert.match(before.text, /Q1 \(Visibility\): A \(recorded in the panel; confirm it with "question answer Q1 A"\)/);
+  assert.match(before.text, /Q1 \(Visibility\): A \(recorded in the panel; confirm it with: question answer Q1 A\)/);
   await w.run("question", "answer", "Q1", "A");
   const after = await w.run("show");
   assert.match(after.text, /Q1 \(Visibility\): A$/m, "no nag once the agent confirmed it");
+});
+
+test("the confirm hint quotes the user's own words, so it can be pasted as one argument", async (t) => {
+  const w = await worktree(t);
+  await w.recordedByPanel("Q1", String.raw`say "hi" $HOME\next`);
+  const shown = await w.run("show");
+  const expected = String.raw`confirm it with: question answer Q1 "say \"hi\" \$HOME\\next"`;
+  assert.ok(shown.text.includes(expected), shown.text);
 });
 
 test("a free-text answer has a length limit, so the log stays a log", async (t) => {

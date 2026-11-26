@@ -85,7 +85,7 @@ export interface ProgressMessages {
   answerReplace: (choice: string) => string;
   answerCopyInstead: string;
   // Why there is no terminal to type the answer into.
-  answerNoTarget: Record<"unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered", string>;
+  answerNoTarget: Record<"unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel", string>;
   chooseAnswer: (id: string, letter: string) => string;
   agent: string;
   asked: string;

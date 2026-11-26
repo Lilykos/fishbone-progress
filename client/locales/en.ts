@@ -117,6 +117,7 @@ export const messages: ProgressMessages = {
     no_session: "Progress doesn't know which agent asked, so there's no terminal to type it into.",
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
+    not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
