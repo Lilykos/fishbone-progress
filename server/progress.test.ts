@@ -1921,9 +1921,10 @@ test("an HTML report opens in Paseo's own preview, so Progress neither previews 
 test("a video previews as its type and size, then arrives in pieces", async (t) => {
   const w = await screenshotRun(t);
   await mkdir(join(w.directory, "clips"), { recursive: true });
-  const clip = Buffer.alloc(PIECE_BYTES + 10, 7);
+  const oldPieceBytes = 4 * 1024 * 1024;
+  const clip = Buffer.alloc(oldPieceBytes + 10, 7);
   clip[0] = 1;
-  clip[PIECE_BYTES] = 2;
+  clip[oldPieceBytes] = 2;
   await writeFile(join(w.directory, "clips", "demo.MOV"), clip);
   await writeFile(join(w.directory, "clips", "huge.mp4"), Buffer.alloc(0));
   await truncate(join(w.directory, "clips", "huge.mp4"), PIECED_LIMIT_BYTES.video + 1);
@@ -1938,15 +1939,35 @@ test("a video previews as its type and size, then arrives in pieces", async (t) 
   assert.equal(canPreview(demo, { browser: true }), true);
   assert.equal(canPreview(demo, { browser: false }), false, "the phone apps have no video player");
   assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "video", mimeType: "video/quicktime", bytes: clip.length });
-  const first = await readDeliverablePiece(w.directory, "D1", 0);
-  const second = await readDeliverablePiece(w.directory, "D1", PIECE_BYTES);
-  assert.equal(first.bytes, clip.length);
-  assert.deepEqual(Buffer.concat([Buffer.from(first.data, "base64"), Buffer.from(second.data, "base64")]), clip);
+  assert.equal(PIECE_BYTES, 512 * 1024);
+  assert.ok(clip.length > oldPieceBytes, "the fixture crosses one old 4 MiB piece boundary");
+  const pieces: Array<{ data: string; bytes: number }> = [];
+  for (let offset = 0; offset < clip.length; offset += PIECE_BYTES) {
+    const piece = await readDeliverablePiece(w.directory, "D1", offset);
+    pieces.push(piece);
+    assert.equal(piece.bytes, clip.length);
+    assert.ok(Buffer.byteLength(JSON.stringify({ output: piece }), "utf8") <= 1024 * 1024, `piece at ${offset} fits Orca's encoded reply budget`);
+  }
+  assert.equal(Buffer.from(pieces.at(-1)!.data, "base64").length, 10, "the final piece is partial");
+  assert.deepEqual(Buffer.concat(pieces.map((piece) => Buffer.from(piece.data, "base64"))), clip, "every piece reassembles byte-for-byte across the old boundary");
   assert.deepEqual(await readDeliverablePiece(w.directory, "D1", clip.length), { data: "", bytes: clip.length }, "past the end is empty, not an error");
   await assert.rejects(previewDeliverable(w.directory, "D2"), /too large to preview/);
   await assert.rejects(readDeliverablePiece(w.directory, "D2", 0), /too large to preview/);
   await assert.rejects(readDeliverablePiece(w.directory, "D3", 0), /isn't a video or PDF/, "pieces are only for videos and PDFs");
   await assert.rejects(readDeliverablePiece(w.directory, "D9", 0), /No local deliverable D9/);
+});
+
+test("inline images stop at 720 KiB", async (t) => {
+  const w = await screenshotRun(t);
+  await mkdir(join(w.directory, "shots"), { recursive: true });
+  await writeFile(join(w.directory, "shots", "limit.png"), Buffer.alloc(720 * 1024));
+  await writeFile(join(w.directory, "shots", "over.png"), Buffer.alloc(720 * 1024 + 1));
+  await w.run("deliverable", "add", "Limit", "shots/limit.png");
+  await w.run("deliverable", "add", "Over", "shots/over.png");
+  const inline = await previewDeliverable(w.directory, "D1");
+  assert.equal(inline.kind, "image");
+  assert.ok(Buffer.byteLength(JSON.stringify({ output: inline }), "utf8") <= 1024 * 1024, "the inline image plus output envelope fits Orca's reply budget");
+  await assert.rejects(previewDeliverable(w.directory, "D2"), /720 KiB|too large to preview/);
 });
 
 // Orca: a PDF never previews in the panel; its row opens it in Orca's own viewer.
