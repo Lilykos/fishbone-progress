@@ -300,6 +300,10 @@ export interface ProgressMessages {
   // Orca (#50): browsing earlier runs and their tickets, decisions and deliverables.
   runsHint: string;
   browseRuns: string;
+  // Orca (#52): copying a handoff recap for another agent.
+  copyRecap: string;
+  recapCopied: string;
+  recapCopyFailed: string;
   runsTitle: string;
   runsIntro: string;
   noRuns: string;

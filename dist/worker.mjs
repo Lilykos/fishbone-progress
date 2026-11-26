@@ -20874,6 +20874,21 @@ function minutesSince(iso, nowMs) {
 }
 
 // shared/show.ts
+var RECAP_MAX_TICKETS = 8;
+var RECAP_MAX_QUESTIONS = 3;
+var RECAP_MAX_ANSWERS = 3;
+var RECAP_MAX_BLOCKERS = 4;
+var RECAP_MAX_DELIVERABLES = 5;
+var RECAP_MAX_REPORTING = 3;
+var RECAP_NOTE_CHARS = 100;
+var RECAP_TITLE_CHARS = 72;
+var RECAP_SETTLED_NAMES = 8;
+var RECAP_SETTLED_TITLE_CHARS = 60;
+var RECAP_SUBTITLE_CHARS = 100;
+var RECAP_QUESTION_CHARS = 200;
+var RECAP_OPTION_CHARS = 60;
+var RECAP_CONSEQUENCE_CHARS = 80;
+var RECAP_BIG_CHARS = 160;
 var STATUS = { not_started: "Not started", working: "Working", blocked: "Blocked", done: "Done", skipped: "Skipped" };
 var QUESTION_STATE = {
   stopped: "agent stopped until the answer",
@@ -20884,6 +20899,178 @@ function pasteable(choice) {
   if (/^[A-Z]$/.test(choice)) return choice;
   const escaped2 = choice.replace(/[\\"$`]/g, (character) => `\\${character}`).replace(/\s*\r?\n\s*/g, " ");
   return `"${escaped2}"`;
+}
+function clipped(text2, max) {
+  return text2.length <= max ? text2 : `${text2.slice(0, max - 1).trimEnd()}\u2026`;
+}
+function choiceLabel(question, choice) {
+  const option = question.options.find((entry) => entry.letter === choice);
+  return option ? `${choice} (${option.label})` : choice;
+}
+var RECAP_STATUS = { not_started: "not started", working: "working", blocked: "blocked", done: "done", skipped: "skipped" };
+function ticketStatusLine(ticket) {
+  if (ticket.waitingFor) return `waiting for ${ticket.waitingFor.id}`;
+  if (ticket.status === "working" && ticket.stage) return `working, ${ticket.stage} stage`;
+  return RECAP_STATUS[ticket.status] ?? ticket.status;
+}
+function ticketRecapLine(ticket) {
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (estimate ${formatMinutes(ticket.estimateMin)})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
+  if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
+  if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
+  return parts.join(" \u2014 ");
+}
+function answerStateLine(answer) {
+  if (answer.acknowledgedAt) return "acknowledged by the agent";
+  if (answer.delivery?.state === "failed")
+    return `delivery to the agent's terminal failed${answer.delivery.reason ? `: ${clipped(answer.delivery.reason, RECAP_NOTE_CHARS)}` : ""}, so the agent may not have it`;
+  if (answer.delivery?.state === "accepted") return "typed into the agent's terminal (accepted by Orca, not necessarily read)";
+  if (answer.source === "panel") return "saved in the panel, not yet typed into the agent's terminal";
+  return "recorded by the agent";
+}
+function deliverableStateLine(state) {
+  if (state === "missing") return "no file at that path any more";
+  if (state === "outside") return "that path now leads outside the workspace";
+  return "";
+}
+function deliverableRecapLine(deliverable, files) {
+  const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
+  const parts = [`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${deliverable.url ?? deliverable.path}${ticket}`];
+  const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
+  if (state) parts.push(state);
+  return parts.join(" \u2014 ");
+}
+function moreLine(shown2, total, noun) {
+  return total > shown2 ? `(+${total - shown2} more ${noun} not shown; open the dashboard for the rest.)` : null;
+}
+function recapText(options) {
+  const { dashboard, nowMs, workspace, historical = false } = options;
+  const files = options.files;
+  const command = options.command ?? "orca-progress";
+  const lines = [];
+  const run2 = dashboard.run;
+  if (!run2) {
+    lines.push("# Handoff recap", `Workspace: ${workspace}`, "", `No run recorded in this workspace yet. Start one with: ${command} start "<title>"`);
+    return lines.join("\n");
+  }
+  const label = run2.itemLabel;
+  const settled = dashboard.tickets.filter((ticket) => ticket.status === "done" || ticket.status === "skipped").length;
+  lines.push(
+    `# Handoff recap: ${run2.title}`,
+    `Workspace: ${workspace}`,
+    `Run: ${run2.title} (${label}s)${run2.subtitle ? ` \u2014 ${clipped(run2.subtitle, RECAP_SUBTITLE_CHARS)}` : ""} \u2014 started ${formatClock(run2.startedAt)} (${formatAgo(run2.startedAt, nowMs)})`
+  );
+  if (run2.finished) {
+    lines.push(`Status: finished ${formatClock(run2.finished.at)} \u2014 ${run2.finished.outcome}`);
+  } else {
+    const working = dashboard.tickets.some((ticket) => ticket.status === "working");
+    const progress2 = dashboard.progress.totalMin ? `, ${dashboard.progress.percent}% of estimated work` : "";
+    lines.push(`Status: ${working ? "Working" : "Open"}, ${settled} of ${dashboard.tickets.length} ${label.toLowerCase()}${dashboard.tickets.length === 1 ? "" : "s"} done or skipped${progress2}`);
+  }
+  if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
+  lines.push(
+    "",
+    `Everything below comes from the progress log only: no file contents, no environment, no AI. Minutes are estimates, not measurements.`,
+    `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
+  );
+  if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
+  if (dashboard.stale && dashboard.updatedAt && !run2.finished) lines.push(`Possibly stalled: no Progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
+  if (dashboard.reporting.length) {
+    const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (estimate ${formatMinutes(gap.estimateMin)}, last update ${formatAgo(gap.since, nowMs)})`);
+    lines.push(`No recent Progress update: ${gaps.join("; ")}`);
+  }
+  if (dashboard.tickets.length) {
+    lines.push("", `${label}s (${dashboard.tickets.length})`);
+    if (dashboard.tickets.length <= RECAP_MAX_TICKETS) {
+      lines.push(...dashboard.tickets.map(ticketRecapLine));
+    } else {
+      const remaining = dashboard.tickets.filter((ticket) => !isSettled(ticket));
+      const finished = dashboard.tickets.filter(isSettled);
+      if (remaining.length) {
+        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map(ticketRecapLine));
+        const more = moreLine(RECAP_MAX_TICKETS, remaining.length, `${label.toLowerCase()}s`);
+        if (more) lines.push(more);
+      } else {
+        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map(ticketRecapLine));
+      }
+      if (finished.length) {
+        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(ticket.title, RECAP_SETTLED_TITLE_CHARS)}`);
+        const rest = finished.slice(RECAP_SETTLED_NAMES).map((ticket) => ticket.id);
+        lines.push(`Done or skipped (${finished.length}): ${[...named, rest.join(", ")].filter(Boolean).join("; ")}.`);
+      }
+    }
+  }
+  if (dashboard.questions.open.length) {
+    lines.push("", `Open questions (${dashboard.questions.open.length})`);
+    for (const question of dashboard.questions.open.slice(0, RECAP_MAX_QUESTIONS)) {
+      const ticket = question.ticketId ? ` [${question.ticketId}]` : "";
+      const recommended = question.options.find((option) => option.letter === question.recommended);
+      const big = question.big ? `. Big: ${clipped(question.big, RECAP_BIG_CHARS)}` : "";
+      lines.push(
+        `- ${question.id} (${clipped(question.title, RECAP_TITLE_CHARS)})${ticket}: ${clipped(question.question, RECAP_QUESTION_CHARS)} Recommended: ${question.recommended}${recommended ? ` (${clipped(recommended.label, RECAP_OPTION_CHARS)})` : ""}, ${QUESTION_STATE[question.state]}${big}`
+      );
+      for (const option of question.options) lines.push(`  ${option.letter}) ${clipped(option.label, RECAP_OPTION_CHARS)}${option.consequence ? `: ${clipped(option.consequence, RECAP_CONSEQUENCE_CHARS)}` : ""}`);
+    }
+    const more = moreLine(RECAP_MAX_QUESTIONS, dashboard.questions.open.length, "open questions");
+    if (more) lines.push(more);
+  }
+  if (dashboard.questions.answered.length) {
+    lines.push("", `Answers recorded (${dashboard.questions.answered.length})`);
+    for (const question of dashboard.questions.answered.slice(0, RECAP_MAX_ANSWERS)) {
+      const answer = question.answer;
+      const parts = [`- ${question.id} (${clipped(question.title, RECAP_TITLE_CHARS)}): ${choiceLabel(question, answer.choice)}`];
+      if (answer.words) parts.push(`words: "${clipped(answer.words, RECAP_NOTE_CHARS)}"`);
+      if (answer.changedCourse) parts.push("changed course");
+      parts.push(answerStateLine(answer));
+      lines.push(parts.join(" \u2014 "));
+    }
+    const more = moreLine(RECAP_MAX_ANSWERS, dashboard.questions.answered.length, "answers");
+    if (more) lines.push(more);
+  }
+  if (dashboard.stuck.length) {
+    lines.push("", `Blockers (${dashboard.stuck.length})`);
+    for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
+      if (item.kind === "blocked") lines.push(`- ${item.ticketId} ${clipped(item.title, RECAP_TITLE_CHARS)} \u2014 blocked${item.note ? `: ${clipped(item.note, RECAP_NOTE_CHARS)}` : ""} (since ${formatClock(item.since)})`);
+      else lines.push(`- ${item.id} ${clipped(item.reason, RECAP_NOTE_CHARS)}${item.ticketId ? ` (${item.ticketId})` : ""} (since ${formatClock(item.since)})`);
+    }
+    const more = moreLine(RECAP_MAX_BLOCKERS, dashboard.stuck.length, "blockers");
+    if (more) lines.push(more);
+  }
+  if (dashboard.deliverables.length) {
+    lines.push("", `Deliverables (${dashboard.deliverables.length})`);
+    for (const deliverable of dashboard.deliverables.slice(0, RECAP_MAX_DELIVERABLES)) lines.push(deliverableRecapLine(deliverable, files ?? []));
+    const more = moreLine(RECAP_MAX_DELIVERABLES, dashboard.deliverables.length, "deliverables");
+    if (more) lines.push(more);
+  }
+  lines.push("", "What to do next");
+  const next = [];
+  if (run2.finished) {
+    next.push(`- The run is finished. Start new work with: ${command} start "<title>".`);
+  } else {
+    if (dashboard.questions.open.length) next.push(`- Ask the owner to answer ${dashboard.questions.open.map((question) => question.id).join(", ")}: the questions and their options are above.`);
+    const blocked = dashboard.stuck.flatMap((item) => item.kind === "blocked" ? [item.ticketId] : []);
+    if (blocked.length) next.push(`- Unblock ${[...new Set(blocked)].join(", ")}.`);
+    for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
+      if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
+    }
+    const working = dashboard.tickets.filter((ticket) => ticket.status === "working");
+    if (working.length) {
+      const named = working.slice(0, 3).map((ticket) => ticket.stage ? `${ticket.id} (${ticket.stage} stage)` : ticket.id);
+      next.push(`- Continue ${named.join(", ")}${working.length > 3 ? ` and ${working.length - 3} more` : ""}.`);
+    }
+    const unstarted = dashboard.tickets.filter((ticket) => ticket.status === "not_started" && !ticket.waitingFor);
+    if (unstarted.length) next.push(`- Start ${unstarted.slice(0, 3).map((ticket) => ticket.id).join(", ")}${unstarted.length > 3 ? ` and ${unstarted.length - 3} more` : ""}.`);
+    const held = dashboard.tickets.filter((ticket) => ticket.waitingFor);
+    if (held.length) {
+      const waits = [...new Set(held.flatMap((ticket) => ticket.waitingFor ? [ticket.waitingFor.id] : []))];
+      next.push(`- ${held.map((ticket) => ticket.id).join(", ")} ${held.length === 1 ? "starts" : "start"} after ${waits.join(", ")}.`);
+    }
+    if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ticket add "<title>" --estimate <minutes>.`);
+    if (dashboard.tickets.length && settled === dashboard.tickets.length) next.push(`- Every ${label.toLowerCase()} is done or skipped: close the run with ${command} finish "<outcome>".`);
+    next.push(`- Record updates as you work with ${command} ticket update <id> --status working --stage <stage>; this recap is a snapshot of the log.`);
+  }
+  lines.push(...next);
+  return lines.join("\n");
 }
 function dashboardText(dashboard, nowMs) {
   if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
@@ -21555,6 +21742,8 @@ function guessKind(target, isUrl, cwd) {
   return "file";
 }
 var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
+var RECAP_USAGE = "recap [--run <title>]";
+var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, or a number counting back from the newest (2 is the run before the newest), among the newest ${MAX_RUNS} runs.`;
 var INSTALL_SUMMARY = "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 var DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
 function commandSummary(name) {
@@ -21573,6 +21762,8 @@ function help() {
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
     `  show`,
     `      ${SHOW_SUMMARY}`,
+    `  ${RECAP_USAGE}`,
+    `      ${RECAP_SUMMARY}`,
     `  install-launcher [path]`,
     `      ${INSTALL_SUMMARY}`
   ].join("\n");
@@ -21585,13 +21776,68 @@ async function runCli(argv, options) {
     out(help());
     return first ? 0 : 1;
   }
-  if (first === "show" || first === "install-launcher") {
-    if (argv.slice(1).includes("--help") || argv.slice(1).includes("-h")) {
-      out(first === "show" ? `Usage: ${USAGE_NAME} show
+  if (first === "show" || first === "install-launcher" || first === "recap") {
+    const requested = argv.slice(1);
+    if (requested.includes("--help") || requested.includes("-h")) {
+      if (first === "show") out(`Usage: ${USAGE_NAME} show
 
-${SHOW_SUMMARY}` : `Usage: ${USAGE_NAME} install-launcher [path]
+${SHOW_SUMMARY}`);
+      else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}
+
+${RECAP_SUMMARY}`);
+      else out(`Usage: ${USAGE_NAME} install-launcher [path]
 
 ${INSTALL_SUMMARY}`);
+      return 0;
+    }
+    if (first === "recap") {
+      let wanted;
+      try {
+        wanted = stringOption(parseArgs({ args: requested, options: { run: { type: "string" } }, allowPositionals: false, strict: true }).values.run);
+      } catch (error62) {
+        out(`${error62.message}
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      const root = progressRoot(options.cwd, options.agentCwd);
+      const store = await findStore(root);
+      const recapAt = now();
+      const { runs } = await readRuns(store.directory, recapAt);
+      const title = wanted?.trim();
+      if (!title) {
+        const { dashboard } = await readProgress(store.directory, recapAt);
+        out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root }));
+        return 0;
+      }
+      const listed = (run3) => `"${run3.title}" (started ${formatClock(run3.startedAt)})`;
+      const index = /^\d+$/.test(title) ? Number(title) : void 0;
+      let match = index === void 0 ? void 0 : runs[index - 1];
+      if (index !== void 0 && (!match || index < 1)) {
+        const why = index < 1 ? `--run ${title} starts at 1 for the newest run.` : `This worktree has ${runs.length} run${runs.length === 1 ? "" : "s"} among the newest ${MAX_RUNS}.`;
+        out(`${why}
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      if (!match) {
+        if (title.toLowerCase() === "latest") match = runs[0];
+        const folded = title.toLowerCase();
+        const matches = match ? [match] : runs.filter((run3) => run3.title.toLowerCase().includes(folded));
+        const exact = matches.filter((run3) => run3.title.toLowerCase() === folded);
+        match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : void 0;
+        if (!match) {
+          const why = matches.length > 1 ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.` : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
+          out(`${why}
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+          return 1;
+        }
+      }
+      const run2 = await readRun(store.directory, match.id, recapAt);
+      if (!run2) {
+        out(`The run "${match.title}" is no longer in this worktree's progress file.
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
+      out(recapText({ dashboard: run2.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id }));
       return 0;
     }
     if (first === "show") {
@@ -23641,6 +23887,10 @@ Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's 
   // Orca (#50): browsing earlier runs.
   runsHint: "Every run this worktree recorded is still here.",
   browseRuns: "Browse runs",
+  // Orca (#52): copying a handoff recap for another agent.
+  copyRecap: "Copy recap",
+  recapCopied: "Copied the recap. Paste it to another agent.",
+  recapCopyFailed: "Couldn't copy the recap.",
   runsTitle: "Runs",
   runsIntro: "Past runs open read-only, so the dashboard keeps showing the current one.",
   noRuns: "No runs recorded in this worktree yet.",
@@ -24002,6 +24252,10 @@ var messages2 = {
   // Orca (#50): browsing earlier runs.
   runsHint: "\u6B64\u5DE5\u4F5C\u533A\u8BB0\u5F55\u8FC7\u7684\u6BCF\u6B21\u8FD0\u884C\u90FD\u4ECD\u4FDD\u5B58\u5728\u8FD9\u91CC\u3002",
   browseRuns: "\u6D4F\u89C8\u8FD0\u884C",
+  // Orca (#52)：复制用于交接给其他智能体的运行摘要。
+  copyRecap: "\u590D\u5236\u6458\u8981",
+  recapCopied: "\u5DF2\u590D\u5236\u6458\u8981\uFF0C\u8BF7\u7C98\u8D34\u7ED9\u53E6\u4E00\u4E2A\u667A\u80FD\u4F53\u3002",
+  recapCopyFailed: "\u65E0\u6CD5\u590D\u5236\u6458\u8981\u3002",
   runsTitle: "\u8FD0\u884C\u8BB0\u5F55",
   runsIntro: "\u5386\u53F2\u8FD0\u884C\u4EE5\u53EA\u8BFB\u65B9\u5F0F\u6253\u5F00\uFF0C\u4EEA\u8868\u76D8\u59CB\u7EC8\u663E\u793A\u5F53\u524D\u8FD0\u884C\u3002",
   noRuns: "\u6B64\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u8BB0\u5F55\u4EFB\u4F55\u8FD0\u884C\u3002",

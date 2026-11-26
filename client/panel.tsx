@@ -4,6 +4,7 @@ import { DeliverablesList } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
+import { CopyRecapButton } from "./recap";
 import { RunHistoryRow } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
@@ -288,6 +289,8 @@ function DashboardView({
             <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
               {dashboard.run?.title ?? "Progress"}
             </Text>
+            {/* #52: one press puts a handoff recap of this run on the clipboard. */}
+            <CopyRecapButton colors={colors} dashboard={dashboard} workspace={workspaceDirectory} />
             <SettingsButton colors={colors} onPress={openSettings} />
           </View>
           {dashboard.run?.subtitle ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{dashboard.run.subtitle}</Text> : null}
