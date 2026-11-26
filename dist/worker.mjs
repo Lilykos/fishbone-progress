@@ -24795,20 +24795,44 @@ async function look(deps) {
   return { focused, readings, report: needsReport(readings, (/* @__PURE__ */ new Date()).toISOString(), truncated) };
 }
 var SEEN_KEY = "attention.seenQuestions";
+var RefusedHostCall = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "RefusedHostCall";
+  }
+};
 function createAttentionWatcher(deps) {
   let seen = null;
   let last = null;
+  const refused = /* @__PURE__ */ new Set();
+  const host = async (call, run2) => {
+    try {
+      return await run2();
+    } catch (error62) {
+      const message = error62 instanceof Error ? error62.message : String(error62);
+      const key = `${call}\0${message}`;
+      if (!refused.has(key)) {
+        refused.add(key);
+        deps.log?.(`attention: ${call} refused: ${message}`);
+      }
+      throw new RefusedHostCall(message);
+    }
+  };
   return {
     async tick() {
       if (!seen) {
-        const stored = await deps.storage.get(SEEN_KEY);
+        const stored = await host("storage.get", () => deps.storage.get(SEEN_KEY));
         seen = Array.isArray(stored) ? new Set(stored) : null;
       }
       const baseline = seen === null;
       const next = /* @__PURE__ */ new Set();
-      const notifyOn = await deps.setting("notifications.questions") !== false;
+      const notifyOn = await host("settings.get", () => deps.setting("notifications.questions")) !== false;
       const m = messagesFor("en");
-      const { focused, readings, report: found } = await look(deps);
+      const { focused, readings, report: found } = await look({
+        focused: () => host("workspace.readContext", () => deps.focused()),
+        workspaces: () => host("workspace.list", () => deps.workspaces()),
+        read: deps.read
+      });
       for (const { workspace, attention, failed } of readings) {
         if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
@@ -24817,7 +24841,7 @@ function createAttentionWatcher(deps) {
           const key = `${workspace.id} ${question.id}`;
           next.add(key);
           if (!baseline && !seen.has(key) && notifyOn) {
-            await deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` }).catch(() => {
+            await host("notifications.show", () => deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` })).catch(() => {
             });
           }
         }
@@ -24826,21 +24850,24 @@ function createAttentionWatcher(deps) {
       const focusedReport = readings.find((reading) => reading.workspace.id === focused)?.attention ?? null;
       const own2 = found.workspaces.find((workspace) => workspace.workspaceId === focused);
       const others = found.workspaces.filter((workspace) => workspace.workspaceId !== focused);
-      await deps.status(
-        statusItem(focusedReport, m, {
-          permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
-          elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
-          readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
-          truncated: Boolean(found.truncated),
-          // A permission wait is waiting, not stuck; a blocker or a failed
-          // read elsewhere is what turns the badge red.
-          danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
-        })
+      await host(
+        "statusBar.update",
+        () => deps.status(
+          statusItem(focusedReport, m, {
+            permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
+            elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
+            readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
+            truncated: Boolean(found.truncated),
+            // A permission wait is waiting, not stuck; a blocker or a failed
+            // read elsewhere is what turns the badge red.
+            danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
+          })
+        )
       ).catch(() => {
       });
       const changed = baseline || next.size !== seen.size || [...next].some((key) => !seen.has(key));
       seen = next;
-      if (changed) await deps.storage.set(SEEN_KEY, [...next]).catch(() => {
+      if (changed) await host("storage.set", () => deps.storage.set(SEEN_KEY, [...next])).catch(() => {
       });
       return last;
     },
@@ -24920,11 +24947,14 @@ function activate(orca) {
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
       status: async (item) => void await orca.host.call("statusBar.update", { id: "progress", ...item }),
       setting: (key) => orca.settings.get(key),
-      storage: orca.storage
+      storage: orca.storage,
+      log: (message) => orca.log(message)
     });
     const poll = () => {
       if (looking || stopping) return;
-      looking = looked.tick().then(() => void 0).catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
+      looking = looked.tick().then(() => void 0).catch((error62) => {
+        if (!(error62 instanceof RefusedHostCall)) orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`);
+      }).finally(() => looking = null);
     };
     poll();
     attentionTimer = setInterval(poll, ATTENTION_POLL_MS);

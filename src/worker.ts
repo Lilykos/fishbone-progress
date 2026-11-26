@@ -3,7 +3,7 @@ import { createServerContext, registerOrcaRequests, resolveWorkspace, type OrcaS
 import contribute from "../index.server.ts";
 import { pluginRoot } from "../server/launcher.ts";
 import { openPanel } from "./open-panel.ts";
-import { createAttentionWatcher, look, type AttentionWorkspace, type WorkspaceAttention, type WorkspaceList } from "./attention.ts";
+import { createAttentionWatcher, look, RefusedHostCall, type AttentionWorkspace, type WorkspaceAttention, type WorkspaceList } from "./attention.ts";
 import { getNeedsYou, type NeedsYouReport } from "../shared/rpc.ts";
 import { handleGetAttention } from "../server/dashboard.ts";
 import { readProgress } from "../server/progress-file.ts";
@@ -121,13 +121,17 @@ export default function activate(
       status: async (item) => void (await orca.host.call("statusBar.update", { id: "progress", ...item })),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
+      log: (message) => orca.log(message),
     });
     const poll = () => {
       if (looking || stopping) return;
       looking = looked
         .tick()
         .then(() => undefined)
-        .catch((error) => orca.log(`attention: ${error instanceof Error ? error.message : error}`))
+        .catch((error) => {
+          // #97: the watcher names the refused call once; don't repeat it here.
+          if (!(error instanceof RefusedHostCall)) orca.log(`attention: ${error instanceof Error ? error.message : error}`);
+        })
         .finally(() => (looking = null));
     };
     poll();

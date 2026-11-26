@@ -257,3 +257,31 @@ test("deactivate disposes what the worker registered and waits for a look in fli
   assert.deepEqual(disposed.toSorted(), ["agent.launch.before", "progress.open", "workspace.changed"]);
   assert.deepEqual(late, [], "nothing after deactivate resolved");
 });
+
+// #97: real Orca refuses a dev plugin's timer host calls with
+// "plugin is not enabled with current consent". The worker names the refused
+// call once, rather than writing only the host's message on every poll.
+test("the worker logs a refused timer host call once per call and reason", async (t) => {
+  const logs: string[] = [];
+  let changed: (() => void) | undefined;
+  activate({
+    panels: { handle: () => ({ dispose() {} }) },
+    host: {
+      call: async (method: string) => {
+        if (method === "workspace.readContext") throw new Error("plugin is not enabled with current consent");
+        return {};
+      },
+    },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    storage: { get: async () => null, set: async () => {} },
+    events: { on: (_event: string, handler: () => void) => ((changed = handler), { dispose() {} }) },
+    log: (message: string) => logs.push(message),
+  } as never);
+  t.after(() => deactivate());
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  changed?.();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.deepEqual(logs.filter((line) => line.startsWith("attention: workspace.readContext refused")), [
+    "attention: workspace.readContext refused: plugin is not enabled with current consent",
+  ]);
+});
