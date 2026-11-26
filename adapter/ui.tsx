@@ -29,7 +29,30 @@ function ensureFocusStyle() {
   document.head.append(style);
 }
 
-if (typeof document !== "undefined") ensureFocusStyle();
+// #108: the panel shows content, not scrollbars. Every scroll box keeps scrolling
+// by wheel, trackpad, touch and keyboard; only the bar is hidden, so nothing shifts
+// sideways when content starts to overflow. The rule is document-wide on purpose:
+// the panel's ScrollViews, FlatLists, horizontal tab strips, Markdown code blocks
+// and portaled dialogs are different elements. A frame's own document (the
+// sandboxed HTML preview, the deliverable's page) is a separate document and is
+// not touched.
+const SCROLLBAR_STYLE = `
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+`;
+
+function ensureScrollbarStyle() {
+  if (typeof document === "undefined" || document.getElementById("orca-scrollbar-style")) return;
+  const style = document.createElement("style");
+  style.id = "orca-scrollbar-style";
+  style.textContent = SCROLLBAR_STYLE;
+  document.head.append(style);
+}
+
+if (typeof document !== "undefined") {
+  ensureFocusStyle();
+  ensureScrollbarStyle();
+}
 
 export type IconProps = { name?: string; icon?: unknown; size?: number; color?: string; strokeWidth?: number };
 
