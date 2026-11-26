@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ACTIVE_GAP_MIN, parseProgress, reduceProgress, suggestedEstimate, ticketTime, type Ticket } from "./dashboard.ts";
 import { formatActual, formatMinutes, formatWorkDone } from "./format.ts";
+import { orcaReply } from "../test-support/orca-transport.ts";
 import { dashboardText, recapText } from "./show.ts";
 
 const T0 = Date.parse("2026-11-26T09:00:00.000Z");
@@ -72,11 +73,26 @@ test("a still-working ticket stops counting once it has been silent for the limi
   assert.equal(ticketTime(ticket, now(200)).elapsedMin, 200, "elapsed still says how long it has been open");
 });
 
-test("a live owner keeps its own open period counting, silence or not", () => {
+test("a live owner explains the open tail, never the silence before it", () => {
   const { dashboard } = reduce([start, working("T01", 120)], 90);
   const ticket = dashboard.tickets[0];
-  assert.equal(ticketTime(ticket, now(90)).activeMin, ACTIVE_GAP_MIN, "without a live owner, a 90 minute silence stops at the limit");
-  assert.equal(ticketTime(ticket, now(90), { live: true }).activeMin, 90, "an owner Orca reports running is a sign of life on its own");
+  assert.equal(ticketTime(ticket, now(90)).activeMin, ACTIVE_GAP_MIN, "a 90 minute silence stops at the limit with or without an owner");
+  assert.equal(ticketTime(ticket, now(90), { live: true }).activeMin, ACTIVE_GAP_MIN, "a live owner is one more sign of life at now, not a licence for the whole period");
+});
+
+// Review fix round 1, finding 2: worked an hour, then silent for ten hours
+// overnight, and the owner is running now. Presence now says nothing about the
+// night, so the panel must say about an hour plus the capped tail, not eleven.
+test("an overnight silence is not credited just because the owner is live now", () => {
+  const events: Line[] = [start, working("T01", 120)];
+  for (const minute of [15, 30, 45, 60]) events.push({ type: "ticket.update", ts: at(minute), id: "T01", stage: "Build" });
+  const { dashboard } = reduce(events, 660);
+  const ticket = dashboard.tickets[0];
+  const live = ticketTime(ticket, now(660), { live: true });
+  assert.equal(live.activeMin, 60 + ACTIVE_GAP_MIN, "the hour worked, plus at most the last 30 minutes before now");
+  assert.ok(live.activeMin < 11 * 60, "not the ten hour silence as well");
+  assert.equal(live.activeMin, ticketTime(ticket, now(660)).activeMin, "the panel and the CLI agree about the same ticket");
+  assert.equal(live.elapsedMin, 660, "elapsed still says how long it has been open");
 });
 
 test("a reopened ticket counts each working period, and only those", () => {
@@ -105,7 +121,7 @@ test("a ticket with no history still counts from workingSince", () => {
     statusSince: at(50),
     workingSince: at(5),
     lastUpdateAt: at(40),
-    signals: [at(5), at(40)],
+    awake: [[at(5), at(5)], [at(40), at(40)]],
     history: [],
   };
   const time = ticketTime(ticket, now(200));
@@ -204,4 +220,24 @@ test("the event format is unchanged: no new event type carries the time", () => 
   const { events } = parseProgress(`${JSON.stringify({ v: 1, type: "run.start", ts: at(0), title: "Run" })}\n${JSON.stringify({ v: 1, type: "ticket.add", ts: at(0), id: "T01", title: "T01: Work", estimateMin: 60, status: "working" })}\n`);
   assert.deepEqual(events.map(({ event }) => event.type), ["run.start", "ticket.add"]);
   assert.equal("signals" in events[1].event, false, "signs of life are derived, never written");
+  assert.equal("awake" in events[1].event, false, "and the intervals are derived too");
+});
+
+// Review fix round 1, finding 1: the dashboard is a panel reply, capped at 1 MiB
+// by Orca. A heartbeat per minute for a long run must not push it over, so the
+// reducer collapses signs of life into awake intervals instead of keeping a
+// point per event, and the panel-visible answer is the same.
+test("a long run's dashboard stays inside Orca's 1 MiB reply budget", () => {
+  const count = 40_000;
+  const lines: Line[] = [start, working("T01", 120)];
+  for (let minute = 1; minute <= count; minute++) lines.push({ type: "ticket.update", ts: at(minute), id: "T01", status: "working" });
+  const { dashboard } = reduce(lines, count);
+  // The reply the panel would actually receive, through the transport guard.
+  const reply = orcaReply(JSON.parse(JSON.stringify(dashboard)));
+  assert.equal(reply.tickets.length, 1, "the whole dashboard fits, not a failure the panel can't show");
+
+  const ticket = reply.tickets[0];
+  assert.equal(ticket.awake?.length, 1, "one awake interval, not one point per heartbeat");
+  assert.deepEqual(ticket.awake?.[0], [at(0), at(count)], "reaching the last sign of life");
+  assert.equal(ticketTime(ticket, now(count)).activeMin, count, "and the active time is unchanged by the collapse");
 });

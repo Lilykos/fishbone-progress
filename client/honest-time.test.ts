@@ -133,7 +133,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
     stage: "Build",
     stageSince: at(30),
     lastUpdateAt: at(30),
-    signals: [at(0), at(30)],
+    awake: [[at(0), at(30)]],
     history: [{ at: at(0), status: "working" }, { at: at(30), stage: "Build" }],
     ...overrides,
   };
@@ -154,13 +154,15 @@ test("a working row shows actual time against the estimate, labelled", () => {
   );
 });
 
-test("a live owner keeps the open period counting on the row too", () => {
+// Review fix round 1, finding 2: presence now says nothing about the hour since
+// the last update, so a running owner may explain the open tail and no more.
+test("a live owner cannot credit the silence since the last update", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
-  const row = TicketRow({ colors, ticket: ticket({ owner: { agentId: "agent-a", claimed: false }, lastUpdateAt: at(0), signals: [at(0)], history: [{ at: at(0), status: "working" }], stage: undefined, stageSince: undefined }), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  assert.match(text(expand(row)), /1h of est 2h/, "the running owner is a sign of life, so the whole hour is active");
+  const row = TicketRow({ colors, ticket: ticket({ owner: { agentId: "agent-a", claimed: false }, lastUpdateAt: at(0), awake: [[at(0), at(0)]], history: [{ at: at(0), status: "working" }], stage: undefined, stageSince: undefined }), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
+  assert.match(text(expand(row)), /30m of est 2h \(1h elapsed\)/, "the running owner adds at most the capped tail, and elapsed keeps the hour");
 });
 
 test("a done row says how long it took against the estimate, and how much was elapsed", () => {
@@ -173,7 +175,7 @@ test("a done row says how long it took against the estimate, and how much was el
     stage: undefined,
     stageSince: undefined,
     lastUpdateAt: at(60),
-    signals: [at(0), at(20), at(60)],
+    awake: [[at(0), at(20)], [at(60), at(60)]],
     history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }],
   });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
@@ -232,7 +234,7 @@ test("the dialog's done summary says what it took against the estimate", () => {
     stage: undefined,
     stageSince: undefined,
     lastUpdateAt: at(60),
-    signals: [at(0), at(20), at(60)],
+    awake: [[at(0), at(20)], [at(60), at(60)]],
     history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }],
   });
   const view = text(story(h, done, 200));
@@ -258,7 +260,7 @@ test("a done ticket with no usable estimate shows its time without inventing one
   const h = harness();
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
-  const done = ticket({ estimateMin: 0, status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, lastUpdateAt: at(60), signals: [at(0), at(20), at(60)], history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
+  const done = ticket({ estimateMin: 0, status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, lastUpdateAt: at(60), awake: [[at(0), at(20)], [at(60), at(60)]], history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   assert.match(text(expand(row)), /took 50m/);
   assert.doesNotMatch(text(expand(row)), /est 0m|estimated 0m/);

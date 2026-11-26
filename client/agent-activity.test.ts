@@ -285,7 +285,9 @@ test("a working ticket's meta line carries its stage, working time and last upda
   );
   assert.equal(row.dots, 1, "the thinking dots while its own agent works");
   assert.equal(row.spinners, 0, "the dots replace the spinner");
-  assert.match(row.text, /Build 2h · 3h of est 1h · updated 3h ago/, "one meta line, joined (extra 3), with the real active time beside its estimate (#85)");
+  // #85 fix round 1: a live owner cannot credit the silence since the last
+  // update, so the active time stops at the limit and elapsed keeps the 3h.
+  assert.match(row.text, /Build 2h · 30m of est 1h \(3h elapsed\) · updated 3h ago/, "one meta line, joined (extra 3), with the real active time beside its estimate");
   // The agent's state is in words on the row's label, with the exact times.
   assert.ok(
     row.labels.some((label) => /^T01 details, Pi is working on T01: Signed URLs, Build stage since .*2h so far/.test(String(label))),
