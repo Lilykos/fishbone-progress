@@ -63,6 +63,14 @@ export function useToolsState(hostId: string): ToolsState | null {
 export function skillNotice(status: SkillStatus, m: ProgressMessages = messagesFor("en")): { text: string; action?: string } | null {
   const folders = (state: string) => status.targets.filter((target) => target.state === state).map((target) => target.path.replace(/[\\/]orca-progress$/, ""));
   const skipped = folders("foreign").length ? m.skillSkipped(folders("foreign").join(m.listSeparator)) : "";
+  // Orca (#1): skillshare installs it for every agent it manages.
+  if (status.manager === "skillshare") {
+    const source = status.targets[0]?.path.replace(/[\\/]orca-progress$/, "") ?? "";
+    if (status.state === "missing") return { text: m.skillshareMissing(source), action: m.installSkill };
+    if (status.state === "outdated") return { text: m.skillshareOutdated(source), action: m.updateSkill };
+    if (status.state === "foreign") return { text: m.skillshareForeign(source) };
+    return null;
+  }
   switch (status.state) {
     case "missing":
       return { text: m.skillMissing(folders("missing").join(m.listSeparator), skipped), action: m.installSkill };

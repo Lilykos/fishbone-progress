@@ -330,6 +330,23 @@ test("the skill banner names the agent folders, without the skill's own folder n
   assert.doesNotMatch(notice.text, /skills\/orca-progress/);
 });
 
+// Orca (#1): with skillshare, the banner says skillshare links it for every agent.
+test("with skillshare, the skill banner offers to add it to skillshare", () => {
+  const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
+  const { skillNotice } = h.load("client/launcher.tsx");
+  const path = "/h/.config/skillshare/skills/orca-progress";
+  const status = (state: string) => ({ state, targets: [{ path, state }], manager: "skillshare" });
+  const missing = skillNotice(status("missing"));
+  assert.match(missing.text, /skillshare/);
+  assert.match(missing.text, /\/h\/\.config\/skillshare\/skills/);
+  assert.equal(missing.action, "Install skill");
+  assert.match(skillNotice(status("outdated")).text, /skillshare/);
+  assert.equal(skillNotice(status("outdated")).action, "Update skill");
+  assert.match(skillNotice(status("foreign")).text, /skillshare already has/);
+  assert.equal(skillNotice(status("foreign")).action, undefined);
+  assert.equal(skillNotice(status("current")), null);
+});
+
 test("with Paseo tools on, the command banner only offers an optional install; on 0.13 or with tools off it reads as before", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
   const { launcherNotice, setupNotice } = h.load("client/launcher.tsx");

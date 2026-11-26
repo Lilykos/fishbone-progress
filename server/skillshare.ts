@@ -1,0 +1,98 @@
+// Orca: the skill through skillshare (https://github.com/runkids/skillshare),
+// when it's on this computer. skillshare keeps one source of skills and links it
+// into every agent it manages, so the skill goes into that source, installed
+// from Orca's `current` copy of the plugin (updates follow it), and a sync links
+// it everywhere. Only skillshare's CLI is used, never its files or config.
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { isCopyOfThisPlugin, SKILL_NAME, type SkillState, skillSource } from "./skill.ts";
+import { runProgram } from "./system.ts";
+
+export type SkillshareRun = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
+export type SkillshareStatus = { state: SkillState; targets: { path: string; state: SkillState }[]; manager: "skillshare" };
+
+export const runSkillshare: SkillshareRun = async (args) => {
+  try {
+    const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 60_000 });
+    return { code: 0, stdout, stderr };
+  } catch (error) {
+    const failed = error as { code?: number | string; stdout?: string; stderr?: string; message?: string };
+    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "", stderr: failed.stderr || failed.message || "" };
+  }
+};
+
+function json(stdout: string): unknown {
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+}
+
+// The global source folder, or null when skillshare isn't there or isn't set up.
+async function sourceFolder(run: SkillshareRun): Promise<string | null> {
+  const { code, stdout } = await run(["status", "--json", "-g"]);
+  const path = code === 0 ? (json(stdout) as { source?: { path?: unknown } } | null)?.source?.path : null;
+  return typeof path === "string" && path ? path : null;
+}
+
+async function recordedSource(run: SkillshareRun): Promise<string | null | undefined> {
+  const { code, stdout } = await run(["list", "--json", "-g"]);
+  if (code !== 0) return undefined;
+  const entries = json(stdout);
+  if (!Array.isArray(entries)) return undefined;
+  const entry = entries.find((item: { name?: unknown }) => item?.name === SKILL_NAME) as { source?: unknown } | undefined;
+  return entry ? (typeof entry.source === "string" ? entry.source : "") : null;
+}
+
+async function sameSkill(a: string, b: string): Promise<boolean> {
+  const [left, right] = await Promise.all([a, b].map((folder) => readFile(join(folder, "SKILL.md"), "utf8").catch(() => null)));
+  return left !== null && left === right;
+}
+
+// null when skillshare isn't available: the agent-folder install applies then.
+export async function skillshareStatus(pluginDirectory: string, run: SkillshareRun = runSkillshare): Promise<SkillshareStatus | null> {
+  const source = await sourceFolder(run);
+  if (!source) return null;
+  const path = join(source, SKILL_NAME);
+  const recorded = await recordedSource(run);
+  const result = (state: SkillState): SkillshareStatus => ({ state, targets: [{ path, state }], manager: "skillshare" });
+  if (recorded === undefined) return null;
+  if (recorded === null) {
+    // Something by that name that skillshare didn't install is someone else's.
+    const there = await readFile(join(path, "SKILL.md")).then(
+      () => true,
+      () => false,
+    );
+    return result(there ? "foreign" : "missing");
+  }
+  const ours = recorded === skillSource(pluginDirectory) || (recorded !== "" && (await isCopyOfThisPlugin(dirname(dirname(recorded)), pluginDirectory)));
+  if (!ours) return result("foreign");
+  return result(recorded === skillSource(pluginDirectory) && (await sameSkill(path, skillSource(pluginDirectory))) ? "current" : "outdated");
+}
+
+async function installAndSync(pluginDirectory: string, run: SkillshareRun): Promise<void> {
+  // --update replaces an earlier install of this skill; never --force, which
+  // would also override skillshare's security audit.
+  const install = await run(["install", skillSource(pluginDirectory), "--name", SKILL_NAME, "--update", "-g", "--json"]);
+  if (install.code !== 0) throw new Error(`skillshare install failed: ${(install.stderr || install.stdout).trim()}`);
+  const sync = await run(["sync", "-g", "--json"]);
+  if (sync.code !== 0) throw new Error(`skillshare sync failed: ${(sync.stderr || sync.stdout).trim()}`);
+}
+
+// Install skill, with skillshare.
+export async function installWithSkillshare(pluginDirectory: string, run: SkillshareRun = runSkillshare): Promise<SkillshareStatus> {
+  const status = await skillshareStatus(pluginDirectory, run);
+  if (!status) throw new Error("skillshare isn't available.");
+  if (status.state === "foreign") throw new Error(`skillshare already has an orca-progress skill that this plugin didn't install (${status.targets[0].path}).`);
+  if (status.state !== "current") await installAndSync(pluginDirectory, run);
+  return (await skillshareStatus(pluginDirectory, run)) ?? status;
+}
+
+// At start: an install the user asked for follows the plugin's updates.
+// Returns whether it wrote.
+export async function refreshSkillshare(pluginDirectory: string, run: SkillshareRun = runSkillshare): Promise<boolean> {
+  if ((await skillshareStatus(pluginDirectory, run))?.state !== "outdated") return false;
+  await installAndSync(pluginDirectory, run);
+  return true;
+}
