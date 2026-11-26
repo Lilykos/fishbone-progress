@@ -2,7 +2,7 @@ import { useAgentQuery } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
-import { presenceOf, type AgentPresence, type AgentSnapshot } from "../adapter/client-core";
+import { presenceOf, type AgentOwnerLookup, type AgentPresence, type AgentSnapshot } from "../adapter/client-core";
 import type { Liveness } from "../shared/dashboard";
 import { agentIconOf, type AgentIcon } from "./agent-icons";
 import type { ProgressMessages } from "./messages";
@@ -243,8 +243,11 @@ export function ownerPresence(agentId: string, query: { pending: boolean; snapsh
 }
 
 // What the panel can say about the ticket's owner, and its snapshot for the mark.
-export function useOwnerPresence(agentId: string | undefined): { presence: AgentPresence | null; snapshot: AgentSnapshot | null } {
-  const query = useAgentQuery(agentId ?? "");
-  if (!agentId) return { presence: null, snapshot: null };
-  return { presence: ownerPresence(agentId, query), snapshot: query.pending ? null : query.snapshot };
+// The owner record goes to the worker whole (#96): Orca's plugin API knows the
+// agent by its own session id, so the claim's workspace and kind are what let the
+// worker find it at all. A bare id still asks, for a caller that has only that.
+export function useOwnerPresence(owner: AgentOwnerLookup | string | null | undefined): { presence: AgentPresence | null; snapshot: AgentSnapshot | null } {
+  const query = useAgentQuery(owner ?? "");
+  if (!owner) return { presence: null, snapshot: null };
+  return { presence: ownerPresence(typeof owner === "string" ? owner : owner.agentId, query), snapshot: query.pending ? null : query.snapshot };
 }

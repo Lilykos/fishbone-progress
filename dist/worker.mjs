@@ -19849,12 +19849,22 @@ var eventSchema = external_exports.discriminatedUnion("type", [
   // `workspaceId` is the Orca workspace it works in; `path` is its worktree,
   // for a session outside Orca or a workspace Orca no longer lists. Later
   // updates never move it; only another claim does.
+  //
+  // `agentKind` and `nativeAgentId` are the additive answer to #96: Orca's
+  // plugin API reports a live agent by the id its own harness uses (Claude's
+  // CLAUDE_CODE_SESSION_ID, Pi's session file), never by the Orca session id
+  // `by` carries. A reader older than #96 drops the two fields and still reads
+  // the claim, which is why they are fields and not a new event.
   external_exports.object({
     ...base,
     type: external_exports.literal("ticket.claim"),
     id: text,
     workspaceId: text.optional(),
-    path: text.optional()
+    path: text.optional(),
+    // Which agent works it: Orca's kind (`claude`, `codex`, `pi`, ...).
+    agentKind: text.optional(),
+    // The agent's own resumable session id, when its environment has one.
+    nativeAgentId: text.optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
@@ -20074,7 +20084,15 @@ function reduceProgress(parsed, now) {
           issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
           break;
         }
-        claims.set(ticket.id, { agentId: event.by, workspaceId: event.workspaceId, path: event.path });
+        claims.set(ticket.id, {
+          agentId: event.by,
+          workspaceId: event.workspaceId,
+          path: event.path,
+          // Only a claim that recorded them carries these, so an older log's
+          // owner keeps exactly the shape it had (#96).
+          ...event.agentKind ? { agentKind: event.agentKind } : {},
+          ...event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}
+        });
         ticket.lastUpdateAt = event.ts;
         break;
       }
@@ -20729,6 +20747,7 @@ async function listFolders(root, folder) {
 }
 
 // server/cli.ts
+import { execFile as execFile2 } from "node:child_process";
 import { realpathSync as realpathSync2, statSync } from "node:fs";
 import { relative, resolve as resolve3 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
@@ -21287,6 +21306,50 @@ function splitRef(ref) {
 
 // server/cli.ts
 import { homedir as homedir4 } from "node:os";
+import { promisify as promisify2 } from "node:util";
+var AGENT_SHOW_TIMEOUT_MS = 2e3;
+var NATIVE_SESSION_ENV = {
+  claude: "CLAUDE_CODE_SESSION_ID",
+  codex: "CODEX_SESSION_ID",
+  opencode: "OPENCODE_SESSION_ID"
+};
+function nativeAgentIdOf(agentKind, env = process.env) {
+  const names = agentKind ? [NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()]] : Object.values(NATIVE_SESSION_ENV);
+  for (const name of names) {
+    const value = name ? env[name]?.trim() : void 0;
+    if (value) return value;
+  }
+  return void 0;
+}
+function placementOf(shown2) {
+  const places = shown2?.result?.places;
+  if (!Array.isArray(places) || !places.length) return null;
+  const local = places.filter((place2) => {
+    const host = place2?.hostId;
+    return host === void 0 || host === null || host === "local";
+  });
+  const place = local[0] ?? places[0];
+  const textOf = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
+  const worktreeId = textOf(place.worktreeId);
+  const at = worktreeId ? worktreeId.indexOf("::") : -1;
+  return {
+    workspaceId: worktreeId,
+    path: at >= 0 ? textOf(worktreeId.slice(at + 2)) : void 0,
+    agentKind: textOf(place.agent)
+  };
+}
+async function lookupAgentPlacement(sessionId) {
+  const command = process.env.ORCA_CLI_COMMAND?.trim() || "orca";
+  try {
+    const { stdout } = await promisify2(execFile2)(command, ["agent", "show", sessionId, "--json"], {
+      timeout: AGENT_SHOW_TIMEOUT_MS,
+      maxBuffer: 256 * 1024
+    });
+    return placementOf(JSON.parse(stdout));
+  } catch {
+    return null;
+  }
+}
 var UsageError = class extends Error {
 };
 var USAGE_NAME = "orca-progress";
@@ -21564,13 +21627,16 @@ ${modeLine(mode)}`
   "ticket claim": {
     usage: `ticket claim <id>`,
     summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
+    run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
-      const workspaceId = workspace?.id;
-      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? void 0 : root);
-      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path };
+      const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
+      const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
+      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : void 0) ?? (workspaceId ? void 0 : root);
+      const agentKind = agentPlace?.agentKind;
+      const nativeAgentId = nativeAgentIdOf(agentKind);
+      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
       const started = ticket.status === "not_started";
       return {
         event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,
@@ -21947,6 +22013,14 @@ ${command.summary}`);
     } catch (error62) {
       throw new UsageError(error62.message);
     }
+    let agentPlace = null;
+    if (command === commands["ticket claim"] && options.agentId && options.agentShow) {
+      try {
+        agentPlace = await options.agentShow(options.agentId);
+      } catch {
+        agentPlace = null;
+      }
+    }
     const root = progressRoot(options.cwd, options.agentCwd);
     const store = await findStore(root);
     const mode = await readQuestionMode();
@@ -21969,7 +22043,8 @@ ${command.summary}`);
           from,
           session: options.agentId,
           agentCwd: options.agentCwd,
-          workspace: options.workspace
+          workspace: options.workspace,
+          agentPlace
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
         const by = (draft) => ({ ...draft, by: options.agentId });
@@ -22004,6 +22079,9 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
+    // Where Orca's own CLI says this session is, which is what a ticket claim
+    // needs for the panel to find its live agent (#96).
+    agentShow: lookupAgentPlacement,
     // The workspace Orca opened the session's terminal in, which is where the
     // work happens even when the command runs in the coordinator's checkout.
     workspace: {
@@ -22351,7 +22429,7 @@ function registerOrcaRequests(orca) {
     }
     const history = answered(await answerInTime(orca.host.call("agent.listSessions", { limit: 200 })));
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
-    return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, past };
+    return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
   };
   const currentScan = async () => {
     if (scan && Date.now() - scan.at < AGENT_SCAN_TTL_MS) return scan;
@@ -22380,13 +22458,46 @@ function registerOrcaRequests(orca) {
     }
     return previous;
   };
+  const STATE_RANK = { working: 0, blocked: 1, waiting: 2, done: 3 };
+  const bestOf = (rows) => rows.slice().sort((a, b) => STATE_RANK[a.agent.state] - STATE_RANK[b.agent.state] || (b.agent.stateStartedAt ?? 0) - (a.agent.stateStartedAt ?? 0))[0] ?? null;
+  const sameKind = (kind, wanted) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
+  const trimSlash = (path) => path.replace(/[\\/]+$/, "");
+  const claimedWorkspace = (snapshot, workspaceId) => {
+    if (snapshot.paths.has(workspaceId)) return workspaceId;
+    const at = workspaceId.indexOf("::");
+    if (at < 0) return null;
+    const path = trimSlash(workspaceId.slice(at + 2));
+    for (const [id, listed] of snapshot.paths) if (trimSlash(listed) === path) return id;
+    return null;
+  };
+  const placedAgent = (snapshot, agentId, workspaceId, kind) => {
+    const previous = lastSeen.get(agentId);
+    const workspace = claimedWorkspace(snapshot, workspaceId);
+    if (workspace) {
+      const found = bestOf([...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind)));
+      if (found) {
+        lastSeen.set(agentId, found);
+        return found;
+      }
+      if (snapshot.listed.has(workspace)) {
+        lastSeen.delete(agentId);
+        return null;
+      }
+      return previous ?? null;
+    }
+    if (snapshot.known === null) return previous ?? null;
+    if (previous) lastSeen.delete(agentId);
+    return null;
+  };
   orca.panels.handle("adapter.agent", async (input2) => {
-    const { agentId } = input2 ?? {};
+    const { agentId, workspaceId, agentKind, nativeAgentId } = input2 ?? {};
     if (!agentId) return null;
     const snapshot = await currentScan();
-    const found = liveAgent(snapshot, agentId);
+    const byNative = nativeAgentId ? liveAgent(snapshot, nativeAgentId) : null;
+    const byPlace = byNative ?? (workspaceId && agentKind ? placedAgent(snapshot, agentId, workspaceId, agentKind) : null);
+    const found = byPlace ?? liveAgent(snapshot, agentId);
     if (found) return { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place };
-    const title = snapshot.past.get(agentId);
+    const title = snapshot.past.get(nativeAgentId ?? agentId);
     return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
   });
 }
@@ -23714,8 +23825,8 @@ function contribute(server) {
 }
 
 // src/open-panel.ts
-import { execFile as execFile2 } from "node:child_process";
-var runProgram2 = (command, args) => new Promise((resolve8, reject) => execFile2(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve8(stdout)));
+import { execFile as execFile3 } from "node:child_process";
+var runProgram2 = (command, args) => new Promise((resolve8, reject) => execFile3(command, args, { timeout: 1e4 }, (error62, stdout) => error62 ? reject(error62) : resolve8(stdout)));
 function pluginKey(root) {
   return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.progress";
 }

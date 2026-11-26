@@ -46,7 +46,9 @@ export function hasPlace(ticket: Ticket): boolean {
 // was run from there. Orca's answer about where the session actually is beats
 // both.
 export function useOwnerPlace(ticket: Ticket): Place | null {
-  const session = useAgentQuery(ticket.owner?.agentId ?? "").snapshot?.workspace;
+  // The whole owner record, not just its Orca id: that id is not the one Orca's
+  // plugin API reports a live agent by (#96).
+  const session = useAgentQuery(ticket.owner ?? "").snapshot?.workspace;
   const workspaceId = ticket.owner?.workspaceId;
   const recorded = ticket.owner?.path;
   const claim = useWorkspace(workspaceId ?? "", (workspace) => ({ name: workspace.name, path: workspace.directory }), {

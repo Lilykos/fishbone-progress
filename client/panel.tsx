@@ -273,20 +273,23 @@ function DashboardView({
   // whose owners all stopped (or none is recorded) is possibly stalled (#48).
   // The claimed owner where there is one, else the session that last set the
   // ticket working (#74), so a coordinator's bookkeeping no longer speaks for it.
-  const ownerIds = [
-    ...new Set(
+  // Each working ticket's owner record, not only its session id: Orca's plugin
+  // API reports an agent by its own id, and the claim's workspace and kind are
+  // what place it (#96). Deduplicated by session so one agent polls once.
+  const ownerLookups = [
+    ...new Map(
       dashboard.tickets.flatMap((ticket) => {
-        const owner = ticket.owner?.agentId ?? ticket.agentId;
-        return ticket.status === "working" && owner ? [owner] : [];
+        const owner = ticket.owner ?? (ticket.agentId ? { agentId: ticket.agentId, claimed: false } : undefined);
+        return ticket.status === "working" && owner ? [[owner.agentId, owner] as const] : [];
       }),
-    ),
+    ).values(),
   ];
-  const owners = useAgentQueries(ownerIds);
+  const owners = useAgentQueries(ownerLookups);
   // An owner Orca can't place is no evidence either way, exactly as #48 treats a
   // pending first poll, so the run holds still instead of claiming a stall (#74,
   // M1). Only owners Orca answers for decide: running keeps it alive, and a stale
   // run whose owners are all answered and stopped is possibly stalled.
-  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerIds[index], owner)));
+  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerLookups[index].agentId, owner)));
   const liveness = livenessOf(
     dashboard,
     states.includes("running"),
@@ -863,7 +866,7 @@ export function TicketRow({
   // The ticket's owner (#74): the session that claimed it, else the last one to
   // set it working, never whoever merely noted something on it (#48). A session
   // Orca can't place is unknown, which says nothing about the agent.
-  const { presence, snapshot } = useOwnerPresence(ticket.owner?.agentId);
+  const { presence, snapshot } = useOwnerPresence(ticket.owner);
   const agent = snapshot ? agentNameOf(m, snapshot.agent) : m.agentNames.other;
   const muted = ticket.status === "skipped";
   const working = ticket.status === "working";

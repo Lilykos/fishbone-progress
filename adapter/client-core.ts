@@ -213,6 +213,17 @@ export type AgentSnapshot = ReturnType<typeof agentSnapshot> & {
 // or archived session should exist for one it does.
 export type AgentActivity = "working" | "permission" | "idle" | "unavailable";
 
+// What a panel tells the worker about a ticket's owner (#96): the Orca session
+// id the claim recorded, and where and how it recorded the work. Orca's plugin
+// API reports a live agent by the agent's own session id, never by the Orca one,
+// so a claim with no workspace and kind is unknown to the panel.
+export type AgentOwnerLookup = {
+  agentId: string;
+  workspaceId?: string;
+  agentKind?: string;
+  nativeAgentId?: string;
+};
+
 // What a panel can honestly say about a recorded session (#74). Orca answers
 // null for a session it never knew, such as a structured chat with no agent
 // terminal, as much as for one that ended, so "unavailable" is kept for a

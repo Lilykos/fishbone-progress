@@ -92,8 +92,11 @@ function harness() {
   // The panel reads `useAgentQuery` at call time, so swapping its value swaps the
   // answer a render sees, as Orca's poll would. `pending` is the first poll.
   let answer: { pending: boolean; snapshot: AgentSnapshot | null } = { pending: false, snapshot: null };
+  // What the panel asked the worker about, so a row that forgets where its owner
+  // claimed to work is visible (#96).
+  const asked: unknown[] = [];
   const pluginClient: Record<string, unknown> = {
-    useAgentQuery: () => answer,
+    useAgentQuery: (owner: unknown) => (asked.push(owner), answer),
     useAgentQueries: () => [],
     useAgent: () => null,
     // The claim's workspace, as Orca names it now (#74).
@@ -140,6 +143,7 @@ function harness() {
   return {
     h,
     core: h.load("adapter/client-core.ts"),
+    asked,
     setAgent(next: AgentSnapshot | null) {
       answer = { pending: false, snapshot: next };
     },
@@ -220,10 +224,11 @@ test("a ticket's first poll is not a claim that its agent is gone", () => {
   assert.ok(render(h, ticket({ owner: { agentId: "agent-a", claimed: false } })).labels.some((label) => /Pi is working on /.test(String(label))));
 });
 
-// #89: the owner's session runs in another worktree, so Orca finds it there and
-// says which. The row draws its live mark and thinking dots and names that
-// worktree, not the one the claim recorded.
-test("an owner in another worktree shows its live mark, dots and that worktree", () => {
+// #89 and #96: the owner's session runs in another worktree, so Orca finds it
+// there and says which. The row draws its live mark and thinking dots and names
+// that worktree, not the one the panel or the claim names. A Pi claim carries
+// the workspace and kind because agents.list never publishes Orca's session id.
+test("a Pi owner in another worktree gets its mark, dots and workspace name (#96)", () => {
   const h = harness();
   h.setAgent({
     title: "Pi",
@@ -233,7 +238,8 @@ test("an owner in another worktree shows its live mark, dots and that worktree",
     status: "running",
     workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
   });
-  const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: true } }));
+  const row = render(h, ticket({ owner: { agentId: "51c9abe0-orca", workspaceId: "w-ticket", agentKind: "pi", claimed: true } }));
+  assert.deepEqual(h.asked.at(-1), { agentId: "51c9abe0-orca", workspaceId: "w-ticket", agentKind: "pi", claimed: true }, "the row asks about its owner with where it claimed to work");
   assert.equal(row.dots, 1, "the thinking dots for a live working owner");
   assert.deepEqual(row.marks, ["Pi"], "the owner's own brand mark");
   assert.match(row.text, /ticket-tabs/, "line 3 names the worktree Orca found it in");

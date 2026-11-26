@@ -100,7 +100,9 @@ export function TicketStoryView({
   const place = useOwnerPlace(ticket);
   // The timeline's live step follows this ticket's own owner, so an idle owner's
   // step does not look active; a ticket with no owner still follows the run (#74, M5).
-  const owner = useOwnerPresence(ticket.owner?.agentId);
+  // The ticket's owner record, so the worker can place a session Orca publishes
+  // only by the agent's own id (#96).
+  const owner = useOwnerPresence(ticket.owner);
   const stepLiveness = ownerLiveness(owner.presence, liveness);
   // Who is on the ticket: its claimed owner where there is one, else whoever
   // last wrote it (#74, #48).
