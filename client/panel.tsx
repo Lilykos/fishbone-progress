@@ -8,6 +8,7 @@ import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { IconSwap, PressScale, Presence, StaggerRoot, nativeDriver } from "./motion";
 import { SectionTitle } from "./section-title";
+import { NeedsYouSection } from "./needs-you";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
@@ -77,6 +78,10 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         <WhatsNewBanner colors={colors} host={host} />
         {/* #57: one checklist for the command, the skill source and its sync. */}
         <SetupChecklist colors={colors} hostId={host.id} />
+        {/* #49: what waits in the other local workspaces, above this one's own
+            dashboard so a decision elsewhere is not lost. It draws nothing when
+            nothing needs you. */}
+        <NeedsYouSection colors={colors} workspaceId={workspaceId} navigation={navigation} />
         {/* Fades in like the dashboard's sections instead of popping in after the spinner. */}
         <Presence show={Boolean(result && !result.configured)}>
           {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} openSettings={openSettings} /> : null}

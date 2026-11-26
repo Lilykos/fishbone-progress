@@ -201,6 +201,20 @@ export interface ProgressMessages {
   questionCount: (count: number) => string;
   shortQuestions: (count: number) => string;
   stuckCount: (count: number) => string;
+  // #49: the status bar's counts for waits outside the focused workspace.
+  permissionCount: (count: number) => string;
+  elsewhereCount: (count: number) => string;
+  readFailedCount: (count: number) => string;
+  // #49: the Needs you view across local workspaces.
+  needsYouHeading: string;
+  needsYouChecking: string;
+  needsYouUnavailable: string;
+  needsYouReadError: string;
+  needsYouPermission: string;
+  needsYouRemote: (count: number) => string;
+  needsYouOpen: (workspace: string) => string;
+  workContinuing: string;
+  workStopped: string;
   waitingCount: (count: number) => string;
   questionsWaiting: (count: number) => string;
   headlineDone: (done: number, total: number, label: string) => string;

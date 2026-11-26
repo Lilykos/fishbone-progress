@@ -58,6 +58,47 @@ export const getAttention = defineRpc({
   output: z.custom<AttentionResult>(),
 });
 
+// #49: the attention queue across every local workspace, so a decision made
+// elsewhere is not lost while the panel shows one workspace. Items are plain
+// JSON and bounded by what the dashboard already holds.
+export type NeedsYouItem = {
+  kind: "question" | "blocker" | "permission";
+  // The question's id, the stuck item's key, or "permission" for a wait.
+  id: string;
+  // The question or blocker as written. Null for a permission wait, which the
+  // panel words in the reader's language.
+  title: string | null;
+  // When it started waiting, as an ISO time, when the dashboard or Orca says.
+  since: string | null;
+};
+
+// One workspace's place in the queue. `state: "error"` means the read failed:
+// that is unknown, not a settled workspace.
+export type NeedsYouWorkspace = {
+  workspaceId: string;
+  name: string;
+  branch: string | null;
+  state: "ok" | "error";
+  // Whether its work is stopped or still going; absent when the read failed.
+  work?: "stopped" | "continuing";
+  items: NeedsYouItem[];
+};
+
+// `at` is when the last look finished; without one the queue is unknown, not
+// empty. `remote` counts workspaces Orca runs elsewhere, which this cannot read.
+export type NeedsYouReport = {
+  at: string | null;
+  count: number;
+  remote: number;
+  workspaces: NeedsYouWorkspace[];
+};
+
+export const getNeedsYou = defineRpc({
+  name: "progress.needs-you",
+  input: z.object({}),
+  output: z.custom<NeedsYouReport>(),
+});
+
 // Records that the Progress panel was opened, so the "Progress" pill goes away for good.
 export const markPanelOpened = defineRpc({
   name: "progress.panel.opened",

@@ -27,6 +27,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     "adapter.deliver-answer",
     "adapter.open-agent",
     "adapter.open-file",
+    "adapter.open-workspace",
     "adapter.read-page",
     "adapter.record-answer",
     "adapter.workspace",
@@ -41,6 +42,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     "progress.host.can-open",
     "progress.launcher.install",
     "progress.launcher.status",
+    "progress.needs-you",
     "progress.panel.opened",
     "progress.skill.install",
     "progress.skill.read",
@@ -116,6 +118,67 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
     "statusBar.update",
     { id: "progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Progress needs you" },
   ]);
+});
+
+// #49: the worker's own look supplies the Needs you view; a click opens a
+// workspace, and the worker never opens one on its own.
+async function workerHandlers(t: { after: (fn: () => unknown) => void }, workspaces: unknown[]) {
+  const handlers = new Map<string, (input: unknown) => unknown>();
+  const calls: [string, unknown][] = [];
+  activate({
+    panels: {
+      handle: (name: string, handler: (input: unknown) => unknown) => {
+        handlers.set(name, handler);
+        return { dispose() {} };
+      },
+    },
+    host: {
+      call: async (method: string, params?: unknown) => {
+        calls.push([method, params]);
+        if (method === "workspace.list") return { workspaces };
+        if (method === "workspace.readContext") return { workspaceId: "w1" };
+        return null;
+      },
+    },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    storage: { get: async () => null, set: async () => {} },
+    log: () => {},
+  } as never);
+  t.after(() => deactivate());
+  return { handlers, calls };
+}
+
+test("the Needs you view reads the worker's last look, not a second scan", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-"));
+  t.after(() => (process.env.HOME = previous));
+  const { handlers } = await workerHandlers(t, []);
+  const answer = handlers.get("progress.needs-you");
+  assert.ok(answer, "the panel's Needs you view has a request to make");
+  const before = (await answer({})) as { at: string | null };
+  assert.equal(before.at, null, "before the first look the queue is unknown, not empty");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const after = (await answer({})) as { at: string | null; count: number };
+  assert.ok(after.at, "after a look the report says when it was made");
+  assert.equal(after.count, 0);
+});
+
+test("a click opens a known local workspace; the worker opens nothing else", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-open-"));
+  t.after(() => (process.env.HOME = previous));
+  const { handlers, calls } = await workerHandlers(t, [
+    { id: "w1", kind: "worktree", name: "w1", path: "/tmp/w1", branch: "main", hostId: "local" },
+    { id: "remote", kind: "worktree", name: "remote", path: "/tmp/remote", branch: "main", hostId: "ssh:box" },
+  ]);
+  const open = handlers.get("adapter.open-workspace");
+  assert.ok(open, "the panel's click has a request to make");
+  assert.deepEqual(await open({ workspaceId: "w1" }), { opened: true });
+  assert.deepEqual(calls.filter(([method]) => method === "workspace.open"), [["workspace.open", { workspaceId: "w1" }]]);
+  for (const workspaceId of ["remote", "missing", 7]) {
+    assert.deepEqual(await open({ workspaceId }), { opened: false }, `nothing opens for ${String(workspaceId)}`);
+  }
+  assert.equal(calls.filter(([method]) => method === "workspace.open").length, 1, "only the person's click opened a workspace");
 });
 
 test("if Orca can't list workspaces, an agent still starts, unchanged", async () => {

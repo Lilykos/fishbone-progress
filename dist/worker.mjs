@@ -22976,6 +22976,11 @@ var getAttention = defineRpc({
   }),
   output: external_exports.custom()
 });
+var getNeedsYou = defineRpc({
+  name: "progress.needs-you",
+  input: external_exports.object({}),
+  output: external_exports.custom()
+});
 var markPanelOpened2 = defineRpc({
   name: "progress.panel.opened",
   input: external_exports.object({
@@ -23407,6 +23412,20 @@ var messages = {
   questionCount: (count) => `${count} ${count === 1 ? "question" : "questions"}`,
   shortQuestions: (count) => `${count}Q`,
   stuckCount: (count) => `${count} stuck`,
+  // #49: the status bar's counts for waits outside the focused workspace.
+  permissionCount: (count) => `${count} waiting for permission`,
+  elsewhereCount: (count) => `${count} elsewhere`,
+  readFailedCount: (count) => `${count} read failed`,
+  // #49: the Needs you view across local workspaces.
+  needsYouHeading: "Needs you",
+  needsYouChecking: "Checking every local workspace\u2026",
+  needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
+  needsYouReadError: "Couldn't read this workspace's progress.",
+  needsYouPermission: "Waiting for your permission",
+  needsYouRemote: (count) => `${count} remote ${count === 1 ? "workspace is" : "workspaces are"} not supported yet`,
+  needsYouOpen: (workspace) => `Open ${workspace}`,
+  workContinuing: "work continuing",
+  workStopped: "work stopped",
   waitingCount: (count) => `${count} waiting`,
   questionsWaiting: (count) => `${count} ${count === 1 ? "question" : "questions"} waiting for you`,
   headlineDone: (done, total, label) => `${done} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} done`,
@@ -23746,6 +23765,20 @@ var messages2 = {
   questionCount: (count) => `${count} \u4E2A\u95EE\u9898`,
   shortQuestions: (count) => `${count} \u95EE`,
   stuckCount: (count) => `${count} \u9879\u5361\u4F4F`,
+  // #49: the status bar's counts for waits outside the focused workspace.
+  permissionCount: (count) => `${count} \u4E2A\u7B49\u5F85\u6388\u6743`,
+  elsewhereCount: (count) => `\u53E6\u6709 ${count} \u9879`,
+  readFailedCount: (count) => `${count} \u4E2A\u8BFB\u53D6\u5931\u8D25`,
+  // #49: the Needs you view across local workspaces.
+  needsYouHeading: "\u9700\u8981\u4F60\u5904\u7406",
+  needsYouChecking: "\u6B63\u5728\u68C0\u67E5\u672C\u673A\u7684\u5DE5\u4F5C\u533A\u2026",
+  needsYouUnavailable: "\u65E0\u6CD5\u68C0\u67E5\u5176\u4ED6\u5DE5\u4F5C\u533A\u4E2D\u9700\u8981\u4F60\u5904\u7406\u7684\u4E8B\u9879\u3002",
+  needsYouReadError: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u5DE5\u4F5C\u533A\u7684\u8FDB\u5EA6\u3002",
+  needsYouPermission: "\u6B63\u5728\u7B49\u5F85\u4F60\u7684\u6388\u6743",
+  needsYouRemote: (count) => `${count} \u4E2A\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u5C1A\u4E0D\u652F\u6301`,
+  needsYouOpen: (workspace) => `\u6253\u5F00 ${workspace}`,
+  workContinuing: "\u5DE5\u4F5C\u7EE7\u7EED\u4E2D",
+  workStopped: "\u5DE5\u4F5C\u5DF2\u505C\u6B62",
   waitingCount: (count) => `${count} \u4E2A\u5F85\u56DE\u7B54`,
   questionsWaiting: (count) => `${count} \u4E2A\u95EE\u9898\u7B49\u5F85\u4F60\u7684\u56DE\u7B54`,
   headlineDone: (done, total, label) => `${label} \u5DF2\u5B8C\u6210 ${done}/${total}`,
@@ -23853,46 +23886,73 @@ var messages2 = {
 };
 
 // client/i18n.ts
-function systemLocale() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().locale;
-  } catch {
-    return "en";
-  }
-}
-function resolveLocale(preference, system = systemLocale()) {
-  if (preference !== "system") return preference;
-  const [language, ...rest] = system.replaceAll("_", "-").toLowerCase().split("-");
-  const singleton = rest.findIndex((part) => part.length === 1);
-  const subtags = singleton === -1 ? rest : rest.slice(0, singleton);
-  if (language !== "zh") return "en";
-  if (subtags.includes("hans")) return "zh-CN";
-  if (subtags.includes("hant")) return "en";
-  return subtags.length === 0 || subtags.some((part) => ["cn", "sg"].includes(part)) ? "zh-CN" : "en";
-}
 function messagesFor(locale) {
   return locale === "zh-CN" ? messages2 : messages;
 }
 
 // src/attention.ts
-function statusItem(report, m = messagesFor("en")) {
-  if (!report?.configured) return { visible: false };
-  const questions = report.questions.length;
-  if (!questions && !report.stuck && report.run === "closed") return { visible: false };
+function statusItem(report, m = messagesFor("en"), more = {}) {
+  const questions = report?.questions.length ?? 0;
+  const stuck = report?.stuck ?? 0;
+  const permission = more.permission ?? 0;
+  const elsewhere = more.elsewhere ?? 0;
+  const readFailed = more.readFailed ?? 0;
+  const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed);
+  if (!report?.configured && !waiting) return { visible: false };
+  if (!waiting && report?.run === "closed") return { visible: false };
   const parts = ["Progress"];
   if (questions) parts.push(m.questionCount(questions));
-  if (report.stuck) parts.push(m.stuckCount(report.stuck));
-  const needsYou = Boolean(questions || report.stuck);
+  if (stuck) parts.push(m.stuckCount(stuck));
+  if (permission) parts.push(m.permissionCount(permission));
+  if (elsewhere) parts.push(m.elsewhereCount(elsewhere));
+  if (readFailed) parts.push(m.readFailedCount(readFailed));
   return {
     visible: true,
     text: parts.join(" \xB7 "),
-    tone: report.stuck ? "danger" : questions ? "warning" : "neutral",
-    tooltip: needsYou ? m.needsYou : m.openProgress
+    tone: stuck || readFailed || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
+    tooltip: waiting ? m.needsYou : m.openProgress
   };
+}
+function permissionItem(workspace) {
+  return { kind: "permission", id: "permission", title: null, since: isoOrNull(workspace.lastActivityAt) };
+}
+function isoOrNull(ms) {
+  return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+}
+function needsReport(readings, at) {
+  const workspaces = [];
+  let remote = 0;
+  for (const reading of readings) {
+    const { workspace } = reading;
+    if (workspace.remote) {
+      remote++;
+      continue;
+    }
+    if (reading.failed) {
+      workspaces.push({ workspaceId: workspace.id, name: workspace.name, branch: workspace.branch ?? null, state: "error", items: [] });
+      continue;
+    }
+    if (!reading.attention?.configured) continue;
+    const items = [
+      ...reading.attention.questions.map((question) => ({ kind: "question", id: question.id, title: question.question, since: question.askedAt ?? null })),
+      ...(reading.attention.blockers ?? []).map((blocker) => ({ kind: "blocker", id: blocker.id, title: blocker.title, since: blocker.since }))
+    ];
+    if (workspace.state === "permission") items.push(permissionItem(workspace));
+    workspaces.push({
+      workspaceId: workspace.id,
+      name: workspace.name,
+      branch: workspace.branch ?? null,
+      state: "ok",
+      work: workspace.state === "working" ? "continuing" : "stopped",
+      items
+    });
+  }
+  return { at, count: workspaces.reduce((total, workspace) => total + workspace.items.length, 0), remote, workspaces };
 }
 var SEEN_KEY = "attention.seenQuestions";
 function createAttentionWatcher(deps) {
   let seen = null;
+  let last = null;
   return {
     async tick() {
       if (!seen) {
@@ -23902,15 +23962,24 @@ function createAttentionWatcher(deps) {
       const baseline = seen === null;
       const next = /* @__PURE__ */ new Set();
       const notifyOn = await deps.setting("notifications.questions") !== false;
-      const language = await deps.setting("display.language").catch(() => void 0);
-      const m = messagesFor(resolveLocale(language === "en" || language === "zh-CN" ? language : "system"));
+      const m = messagesFor("en");
       const focused = await deps.focused();
+      const readings = [];
       let focusedReport = null;
       for (const workspace of await deps.workspaces()) {
-        const report = await deps.read(workspace.directory).catch(() => void 0);
-        if (report === void 0) {
-          for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
+        if (workspace.remote) {
+          readings.push({ workspace, attention: null });
           continue;
+        }
+        let report = null;
+        let failed = false;
+        try {
+          report = await deps.read(workspace.directory);
+        } catch {
+          failed = true;
+        }
+        if (failed) {
+          for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
         }
         if (workspace.id === focused) focusedReport = report;
         for (const question of report?.questions ?? []) {
@@ -23921,13 +23990,31 @@ function createAttentionWatcher(deps) {
             });
           }
         }
+        readings.push({ workspace, attention: report, failed });
       }
-      await deps.status(statusItem(focusedReport, m)).catch(() => {
+      last = needsReport(readings, (/* @__PURE__ */ new Date()).toISOString());
+      const own2 = last.workspaces.find((workspace) => workspace.workspaceId === focused);
+      const others = last.workspaces.filter((workspace) => workspace.workspaceId !== focused);
+      await deps.status(
+        statusItem(focusedReport, m, {
+          permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
+          elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
+          readFailed: last.workspaces.filter((workspace) => workspace.state === "error").length,
+          // A permission wait is waiting, not stuck; a blocker or a failed
+          // read elsewhere is what turns the badge red.
+          danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
+        })
+      ).catch(() => {
       });
       const changed = baseline || next.size !== seen.size || [...next].some((key) => !seen.has(key));
       seen = next;
       if (changed) await deps.storage.set(SEEN_KEY, [...next]).catch(() => {
       });
+      return last;
+    },
+    // The last completed look, or null before the first one (#49).
+    report() {
+      return last;
     }
   };
 }
@@ -23935,6 +24022,7 @@ function createAttentionWatcher(deps) {
 // src/worker.ts
 var stop;
 var attentionTimer;
+var watcher = null;
 var disposables = [];
 var looking = null;
 var stopping = false;
@@ -23942,33 +24030,60 @@ function keep(registration) {
   if (registration && typeof registration.dispose === "function") disposables.push(registration);
 }
 var ATTENTION_POLL_MS = 3e3;
+async function workspacesOf(orca) {
+  const list = await orca.host.call("workspace.list", { includeStatus: true });
+  return (list?.workspaces ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    directory: row.path,
+    branch: row.branch ?? null,
+    state: row.status?.state,
+    lastActivityAt: row.status?.lastActivityAt ?? null,
+    remote: row.hostId !== null && row.hostId !== "local"
+  }));
+}
 async function attentionOf(directory) {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
   if (!report.configured) return null;
   const { dashboard } = await readProgress(findStore(findRoot(directory)).directory);
-  return { configured: true, run: report.run, stuck: report.stuck, questions: dashboard.questions.open.map(({ id, question }) => ({ id, question })) };
+  return {
+    configured: true,
+    run: report.run,
+    stuck: report.stuck,
+    questions: dashboard.questions.open.map(({ id, question, askedAt }) => ({ id, question, askedAt })),
+    // Both blocked tickets and blockers the agent flagged are explicit waits.
+    blockers: dashboard.stuck.map(({ key, title, since }) => ({ id: key, title, since }))
+  };
 }
 function activate(orca) {
   stopping = false;
-  stop = contribute(createServerContext(orca));
+  const server = createServerContext(orca);
+  stop = contribute(server);
   registerOrcaRequests(orca);
+  server.handle(getNeedsYou, () => watcher?.report() ?? { at: null, count: 0, remote: 0, workspaces: [] });
+  orca.panels.handle("adapter.open-workspace", async (input2) => {
+    const workspaceId = input2?.workspaceId;
+    if (typeof workspaceId !== "string") return { opened: false };
+    const workspace = await resolveWorkspace(orca, workspaceId).catch(() => null);
+    if (!workspace || "unavailable" in workspace) return { opened: false };
+    await orca.host.call("workspace.open", { workspaceId });
+    return { opened: true };
+  });
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
-    const watcher = createAttentionWatcher({
+    const looked = createAttentionWatcher({
       focused: async () => (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null,
-      workspaces: async () => {
-        const list = await orca.host.call("workspace.list", {});
-        return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map((row) => ({ id: row.id, name: row.name, directory: row.path }));
-      },
+      workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
       status: async (item) => void await orca.host.call("statusBar.update", { id: "progress", ...item }),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage
     });
+    watcher = looked;
     const look = () => {
       if (looking || stopping) return;
-      looking = watcher.tick().catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
+      looking = looked.tick().then(() => void 0).catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
     };
     look();
     attentionTimer = setInterval(look, ATTENTION_POLL_MS);
@@ -23983,6 +24098,7 @@ function activate(orca) {
 }
 async function deactivate() {
   stopping = true;
+  watcher = null;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = void 0;
   for (const registration of disposables.splice(0)) {

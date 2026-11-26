@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAttentionWatcher, statusItem, type WorkspaceAttention } from "./attention.ts";
+import { createAttentionWatcher, needsReport, statusItem, type AttentionWorkspace, type WorkspaceAttention } from "./attention.ts";
 
 const report = (over: Partial<WorkspaceAttention> = {}): WorkspaceAttention => ({
   configured: true,
@@ -37,6 +37,22 @@ function harness(reports: Map<string, WorkspaceAttention>, settings: Record<stri
     storage: { get: async (key) => stored.get(key) ?? null, set: async (key, value) => void stored.set(key, value) },
   });
   return { watcher, notified, status };
+}
+
+// A watcher over named rows, for the cross-workspace badge (#49).
+function needsHarness(rows: AttentionWorkspace[], reports: Map<string, WorkspaceAttention>, focus = "api") {
+  const state = { focused: focus };
+  const status: unknown[] = [];
+  const watcher = createAttentionWatcher({
+    focused: async () => state.focused,
+    workspaces: async () => rows,
+    read: async (directory) => reports.get(directory.slice(1)) ?? null,
+    notify: async () => {},
+    status: async (item) => void status.push(item),
+    setting: async () => undefined,
+    storage: { get: async () => null, set: async () => {} },
+  });
+  return { watcher, status, state };
 }
 
 test("a new question anywhere raises one notification; ones open before the first look don't", async () => {
@@ -94,16 +110,194 @@ test("a question doesn't notify again after one failed read of its workspace", a
   assert.deepEqual(notified, [{ title: "Question for you in ws w1", body: "Q1: Ship it?" }], "one notification, not two");
 });
 
-// #16: the status bar and notifications follow Display → Language, as the panel does.
-test("the status item and the notification title follow the language setting", async () => {
+// #83: the plugin is English only. A stored zh-CN preference no longer reaches
+// the status bar or the notifications, and the setting is not read at all.
+test("a stored zh-CN language setting no longer localizes the status bar or notifications", async () => {
   const reports = new Map([["w1", report({ stuck: 1 })]]);
-  const { watcher, notified, status } = harness(reports, { "display.language": "zh-CN" });
+  const settings: string[] = [];
+  const notified: unknown[] = [];
+  const status: unknown[] = [];
+  const watcher = createAttentionWatcher({
+    focused: async () => "w1",
+    workspaces: async () => [{ id: "w1", name: "ws w1", directory: "/w1" }],
+    read: async (directory) => reports.get(directory.slice(1)) ?? null,
+    notify: async (notification) => void notified.push(notification),
+    status: async (item) => void status.push(item),
+    setting: async (key) => {
+      settings.push(key);
+      return key === "display.language" ? "zh-CN" : undefined;
+    },
+    storage: { get: async () => null, set: async () => {} },
+  });
   await watcher.tick();
   reports.set("w1", report({ stuck: 1, questions: [{ id: "Q1", question: "发布吗？" }] }));
   await watcher.tick();
-  const zh = (await import("../client/i18n.ts")).messagesFor("zh-CN");
-  assert.deepEqual(status.at(-1), { visible: true, text: `Progress · ${zh.questionCount(1)} · ${zh.stuckCount(1)}`, tone: "danger", tooltip: zh.needsYou });
-  assert.deepEqual(notified, [{ title: zh.questionForYouIn("ws w1"), body: "Q1: 发布吗？" }]);
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 question · 1 stuck", tone: "danger", tooltip: "Progress needs you" });
+  assert.deepEqual(notified, [{ title: "Question for you in ws w1", body: "Q1: 发布吗？" }]);
+  assert.deepEqual(settings.filter((key) => key === "display.language"), [], "the language setting is never read");
+});
+
+// #49: one report over every local workspace, so the panel can show what waits
+// elsewhere. A workspace with no Progress file is left out; a remote one is
+// counted as unsupported; a read that failed is unknown, never resolved.
+const API: AttentionWorkspace = { id: "api", name: "api", directory: "/api", branch: "main", state: "working" };
+const WEB: AttentionWorkspace = { id: "web", name: "web", directory: "/web", branch: "feat/web", state: "permission", lastActivityAt: Date.parse("2026-11-26T11:00:00.000Z") };
+const DONE: AttentionWorkspace = { id: "done", name: "done", directory: "/done", branch: "main", state: "done" };
+const BARE: AttentionWorkspace = { id: "bare", name: "bare", directory: "/bare", branch: null };
+const SSH: AttentionWorkspace = { id: "ssh", name: "ssh", directory: "/ssh", remote: true };
+
+test("the needs report aggregates questions, blockers and permission waits by local workspace", () => {
+  const readings = [
+    {
+      workspace: API,
+      attention: report({
+        questions: [
+          { id: "Q1", question: "Ship the rename?", askedAt: "2026-11-26T10:00:00.000Z" },
+          { id: "Q2", question: "Keep the old path?", askedAt: "2026-11-26T10:05:00.000Z" },
+        ],
+        blockers: [{ id: "blocked:T2", title: "Ticket 02: Deploy", since: "2026-11-26T09:00:00.000Z" }],
+        stuck: 1,
+      }),
+    },
+    { workspace: WEB, attention: report({ questions: [], blockers: [], stuck: 0 }) },
+    { workspace: DONE, attention: report({ questions: [], blockers: [], stuck: 0 }) },
+    { workspace: BARE, attention: null },
+    { workspace: SSH, attention: null },
+    { workspace: { ...DONE, id: "broken", name: "broken", directory: "/broken" }, attention: null, failed: true },
+  ];
+  assert.deepEqual(needsReport(readings, "2026-11-26T12:00:00.000Z"), {
+    at: "2026-11-26T12:00:00.000Z",
+    count: 4,
+    remote: 1,
+    workspaces: [
+      {
+        workspaceId: "api",
+        name: "api",
+        branch: "main",
+        state: "ok",
+        work: "continuing",
+        items: [
+          { kind: "question", id: "Q1", title: "Ship the rename?", since: "2026-11-26T10:00:00.000Z" },
+          { kind: "question", id: "Q2", title: "Keep the old path?", since: "2026-11-26T10:05:00.000Z" },
+          { kind: "blocker", id: "blocked:T2", title: "Ticket 02: Deploy", since: "2026-11-26T09:00:00.000Z" },
+        ],
+      },
+      {
+        workspaceId: "web",
+        name: "web",
+        branch: "feat/web",
+        state: "ok",
+        work: "stopped",
+        items: [{ kind: "permission", id: "permission", title: null, since: "2026-11-26T11:00:00.000Z" }],
+      },
+      { workspaceId: "done", name: "done", branch: "main", state: "ok", work: "stopped", items: [] },
+      { workspaceId: "broken", name: "broken", branch: "main", state: "error", items: [] },
+    ],
+  });
+});
+
+// A report with no look behind it is unknown, not an empty queue.
+test("a report before the first look says unknown, not resolved", () => {
+  assert.deepEqual(needsReport([], "2026-11-26T12:00:00.000Z"), { at: "2026-11-26T12:00:00.000Z", count: 0, remote: 0, workspaces: [] });
+});
+
+// The badge outside the panel counts what waits elsewhere, in upstream's words.
+test("the badge follows the focused workspace and counts what waits elsewhere", async () => {
+  const reports = new Map([
+    ["api", report({ questions: [{ id: "Q1", question: "Ship it?", askedAt: "2026-11-26T10:00:00.000Z" }] })],
+    ["web", report({ questions: [], blockers: [], stuck: 0 })],
+  ]);
+  const { watcher, status, state } = needsHarness([API, WEB], reports);
+  await watcher.tick();
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 question · 1 elsewhere", tone: "warning", tooltip: "Progress needs you" });
+  state.focused = "web";
+  await watcher.tick();
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 waiting for permission · 1 elsewhere", tone: "warning", tooltip: "Progress needs you" });
+  assert.equal(watcher.report()?.count, 2, "the report does not depend on which workspace is focused");
+});
+
+// A workspace that leaves the list takes its items with it, and the badge follows.
+test("a workspace that leaves the list stops counting", async () => {
+  const reports = new Map([
+    ["api", report({ questions: [{ id: "Q1", question: "Ship it?" }] })],
+    ["web", report({ questions: [{ id: "Q2", question: "Also?" }] })],
+  ]);
+  // A row without a permission wait, so the count is only the two questions.
+  const rows = [API, { ...WEB, state: "working" as const }];
+  const { watcher, status } = needsHarness(rows, reports);
+  await watcher.tick();
+  assert.equal(watcher.report()?.count, 2);
+  rows.pop();
+  await watcher.tick();
+  assert.equal(watcher.report()?.count, 1);
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Progress needs you" });
+});
+
+// An answered question leaves the queue and the badge clears.
+test("a resolved question leaves the report and the badge", async () => {
+  const reports = new Map([["api", report({ questions: [{ id: "Q1", question: "Ship it?" }] })]]);
+  const { watcher, status } = needsHarness([API], reports);
+  await watcher.tick();
+  assert.equal(watcher.report()?.count, 1);
+  reports.set("api", report({ questions: [], run: "closed" }));
+  await watcher.tick();
+  assert.equal(watcher.report()?.count, 0);
+  assert.deepEqual(status.at(-1), { visible: false });
+});
+
+// A workspace Orca runs elsewhere cannot be read from this computer: it is
+// counted so the view can say it is unsupported, and its questions never notify.
+test("a remote workspace is counted, not read, and never notifies", async () => {
+  const reports = new Map([["api", report({ questions: [{ id: "Q1", question: "Ship it?" }] })]]);
+  const read: string[] = [];
+  const notified: unknown[] = [];
+  const watcher = createAttentionWatcher({
+    focused: async () => "api",
+    workspaces: async () => [API, SSH],
+    read: async (directory) => {
+      read.push(directory);
+      return reports.get(directory.slice(1)) ?? null;
+    },
+    notify: async (notification) => void notified.push(notification),
+    status: async () => {},
+    setting: async () => undefined,
+    storage: { get: async () => null, set: async () => {} },
+  });
+  await watcher.tick();
+  assert.deepEqual(read, ["/api"], "a remote workspace is not read here");
+  assert.equal(watcher.report()?.remote, 1);
+  assert.equal(watcher.report()?.count, 1);
+  assert.deepEqual(watcher.report()?.workspaces.map((workspace) => workspace.workspaceId), ["api"], "remote workspaces are not drawn as read");
+  assert.deepEqual(notified, [], "nothing is notified from a workspace it cannot read");
+});
+
+// A read that fails once is unknown, not resolved, and the next look recovers.
+test("a transient read error shows as unknown and recovers on the next look", async () => {
+  const reports = new Map([["api", report({ questions: [{ id: "Q1", question: "Ship it?" }] })]]);
+  let failing = false;
+  const status: unknown[] = [];
+  const watcher = createAttentionWatcher({
+    focused: async () => "api",
+    workspaces: async () => [API],
+    read: async (directory) => {
+      if (failing) throw new Error("EBUSY");
+      return reports.get(directory.slice(1)) ?? null;
+    },
+    notify: async () => {},
+    status: async (item) => void status.push(item),
+    setting: async () => undefined,
+    storage: { get: async () => null, set: async () => {} },
+  });
+  await watcher.tick();
+  assert.equal(watcher.report()?.workspaces[0].state, "ok");
+  failing = true;
+  await watcher.tick();
+  assert.equal(watcher.report()?.workspaces[0].state, "error", "a failed read is not resolved");
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 read failed", tone: "danger", tooltip: "Progress needs you" });
+  failing = false;
+  await watcher.tick();
+  assert.equal(watcher.report()?.workspaces[0].state, "ok");
+  assert.equal(watcher.report()?.count, 1);
 });
 
 // #15: storage is written only when the seen questions change, not every look.
