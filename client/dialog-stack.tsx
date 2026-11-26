@@ -12,7 +12,9 @@ import { TicketStoryView } from "./ticket-dialog";
 import { ProgressLanguageProvider } from "./language";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
-type AttachmentContext = { workspaceId: string; workspaceDirectory: string; navigation?: PluginWorkspacePanelProps["navigation"] };
+// `runId` reads an earlier run's deliverable (the run browser): the same
+// preview dialog, scoped to the run whose ids and files it names.
+type AttachmentContext = { workspaceId: string; workspaceDirectory: string; navigation?: PluginWorkspacePanelProps["navigation"]; runId?: number };
 
 // What the dialog is showing. A preview keeps the files beside it for Previous and Next,
 // and whether its image fills the window. `leftFullScreen` puts focus back on the
@@ -124,6 +126,7 @@ export function StackedDialog({
                 attachment={preview.attachment}
                 workspaceId={context.workspaceId}
                 workspaceDirectory={context.workspaceDirectory}
+                runId={context.runId}
                 onOpenOnHost={() => {
                   onClose();
                   void opener.openOnHost(preview.attachment);

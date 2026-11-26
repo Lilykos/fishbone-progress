@@ -14,7 +14,7 @@ The user watches a live dashboard in Orca for this worktree. Keep it live: recor
 The workflow is stated once here and in `docs/workflow.md`; the starter prompt, the dispatch template and `--help` quote it.
 
 - **Coordinator:** one ticket per unit of work, with an honest `--estimate` and `--source <issue URL>`; dispatch workers with the ticket id and the dashboard path; never claim; update status and stage only at handoffs.
-- **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it also starts the ticket); record each stage Build → Verify → Review; `activity add --ticket` at milestones; re-estimate with `ticket update --estimate` when you learn more; `deliverable add` for reports (one recorded from your own worktree is copied into the dashboard's attachments, so it previews there; `deliverable import <id>` copies the file of one recorded before that). Record from your own worktree with `--dashboard`, never `cd`.
+- **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it also starts the ticket); record each stage Build → Verify → Review; `activity add --ticket` at milestones; re-estimate with `ticket update --estimate` when you learn more; `deliverable add` for reports (one recorded from your own worktree is copied into the dashboard's attachments, so it previews there; `deliverable import <id> --source <the path it recorded> [--run <title or number>]` copies the file of one recorded before that). Record from your own worktree with `--dashboard`, never `cd`.
 - **Reviewer:** claim the ticket when review starts, and record findings as activity or a deliverable.
 
 ## 1. Set up
@@ -46,7 +46,7 @@ Move each ticket through `--status working --stage Build`, then the stages `Veri
   ```
 
 - An HTML deliverable opens in the Progress panel's preview, a sandboxed frame. Write the page for it:
-  - Keep it self-contained, with its CSS in the page and images embedded as data URIs. The preview blocks every script, style and image from the web.
+  - Keep it self-contained, with its CSS in the page and images embedded as data URIs. The frame's own policy allows inline styles and scripts and data: images, fonts and media, and blocks everything from the web.
   - Keep the page's state in variables: localStorage, sessionStorage, cookies and IndexedDB throw. Show messages in the page: `alert`, `confirm`, `prompt` and `window.open` do nothing (`confirm` false, `prompt` null), and a form never submits.
   - To copy text, select a hidden textarea and call `document.execCommand("copy")`; `navigator.clipboard` throws. Check that each script parses first: one syntax error stops that whole script, and the page can open blank.
 

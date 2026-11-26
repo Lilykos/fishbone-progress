@@ -1,6 +1,7 @@
 // End to end: run the agent's commands in a throwaway worktree, then read the
 // dashboard the panel would get.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
@@ -2191,7 +2192,7 @@ test("deliverable import copies a report recorded before the fix, and keeps its 
       .join("\n")}\n`,
   );
   await assert.rejects(previewDeliverable(w.directory, "D1"), /is outside this worktree/);
-  const imported = await w.run("deliverable", "import", "D1");
+  const imported = await w.run("deliverable", "import", "D1", "--source", join(scratch, "t03-review.md"));
   assert.equal(imported.code, 0, imported.text);
   assert.match(imported.text, /Imported D1: .*copied .* into this dashboard's attachments/);
   const { dashboard } = await readProgress(w.store);
@@ -2227,7 +2228,11 @@ test("a report recorded in a finished run is repaired too, and that run's record
     [{ id: "D1", state: "outside" }],
     "an earlier run's report is outside the worktree, as recorded",
   );
-  const imported = await w.run("deliverable", "import", "D1");
+  // The run browser reads a deliverable through its own run, so the report is
+  // inspectable there once it is a copy — and the live run's ids never leak in.
+  await assert.rejects(previewDeliverable(w.directory, "D1", finishedRun.id), /is outside this worktree/);
+  await assert.rejects(previewDeliverable(w.directory, "D1"), /No local deliverable D1/);
+  const imported = await w.run("deliverable", "import", "D1", "--source", report);
   assert.equal(imported.code, 0, imported.text);
   assert.match(imported.text, /Copied .* into this dashboard's attachments, for the run "Phase 1: rename"/);
   assert.equal(await readFile(recorded, "utf8"), before, "a finished run's log is left exactly as written");
@@ -2236,6 +2241,10 @@ test("a report recorded in a finished run is repaired too, and that run's record
     [{ id: "D1", state: "present" }],
     "the run browser reads the copy by the name the run recorded",
   );
+  const archived = await previewDeliverable(w.directory, "D1", finishedRun.id);
+  assert.equal(archived.kind, "markdown");
+  assert.match((archived as { markdown: string }).markdown, /Ships as it is\./, "the archived run's report can be read from its own run");
+  await assert.rejects(previewDeliverable(w.directory, "D1", 999), /That run isn't in this worktree's progress file any more/);
   const copy = join(w.store, "attachments", snapshotName(report));
   assert.equal(await readFile(copy, "utf8"), "# Review\n\nShips as it is.\n", "the report is safe in the dashboard's own folder");
   // The copy answers for that one path only: another path outside is still
@@ -2246,6 +2255,48 @@ test("a report recorded in a finished run is repaired too, and that run's record
   assert.deepEqual(resolveRecordedFile(w.directory, join(scratch, "gone.md")), { state: "missing" });
 });
 
+test("deliverable import names an earlier run when the live one reuses the id", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "t03-review.md");
+  await writeFile(report, "# Review\n\nTwo nits.\n");
+  await w.run("start", "Phase 1: review");
+  await w.run("ticket", "add", "Ticket 03: Review", "--estimate", "30", "--status", "done");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Review of PR #870", path: report, ticket: "T01", kind: "file" })}\n`,
+  );
+  await w.run("finish", "Reviewed");
+  await w.run("start", "Phase 2: release");
+  await mkdir(join(w.directory, "reports"));
+  await writeFile(join(w.directory, "reports", "live.md"), "# Live\n");
+  await w.run("deliverable", "add", "Live report", "reports/live.md");
+
+  // Without --run the id in the run the panel shows wins: it is already readable.
+  const shadowed = await w.run("deliverable", "import", "D1", "--source", report);
+  assert.equal(shadowed.code, 1, shadowed.text);
+  assert.match(shadowed.text, /D1 already points inside this worktree/);
+  const typo = await w.run("deliverable", "import", "D1", "--source", report, "--run", "no such run");
+  assert.equal(typo.code, 1, typo.text);
+  assert.match(typo.text, /No run matches "no such run"\. Runs: "Phase 2: release", "Phase 1: review"/);
+  const absent = await w.run("deliverable", "import", "D5", "--run", "1");
+  assert.equal(absent.code, 1, absent.text);
+  assert.match(absent.text, /The run "Phase 2: release" has no deliverable D5\. Its deliverables: D1\./);
+
+  const before = await readFile(join(w.store, "progress.jsonl"), "utf8");
+  const archived = await w.run("deliverable", "import", "D1", "--source", report, "--run", "2");
+  assert.equal(archived.code, 0, archived.text);
+  assert.match(archived.text, /Copied .* into this dashboard's attachments, for the run "Phase 1: review"/);
+  assert.equal(await readFile(join(w.store, "progress.jsonl"), "utf8"), before, "an earlier run's log is left as written");
+  const runs = (await readRuns(w.store)).runs;
+  const phase1 = runs.find((run) => run.title.startsWith("Phase 1"))!;
+  const preview = await previewDeliverable(w.directory, "D1", phase1.id);
+  assert.equal(preview.kind, "markdown");
+  assert.match((preview as { markdown: string }).markdown, /Two nits\./);
+  assert.equal((await readProgress(w.store)).dashboard.deliverables.find((entry) => entry.id === "D1")!.path, "reports/live.md", "the live run's D1 is untouched");
+});
+
 test("deliverable import refuses a link, a file that is already readable, and one that is gone", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
@@ -2253,7 +2304,10 @@ test("deliverable import refuses a link, a file that is already readable, and on
   await writeFile(join(w.directory, "reports", "kept.md"), "# Kept\n");
   await w.run("deliverable", "add", "Kept", "reports/kept.md");
   await w.run("deliverable", "add", "Site", "https://example.com/pr/870");
-  const quote = await w.run("deliverable", "import", "D1");
+  const nothingToCopy = await w.run("deliverable", "import", "D1");
+  assert.equal(nothingToCopy.code, 1, nothingToCopy.text);
+  assert.match(nothingToCopy.text, /D1 already points inside this worktree/, "a file the panel can already read needs no confirmed source");
+  const quote = await w.run("deliverable", "import", "D1", "--source", "reports/kept.md");
   assert.equal(quote.code, 1, quote.text);
   assert.match(quote.text, /D1 already points inside this worktree/);
   const link = await w.run("deliverable", "import", "D2");
@@ -2265,7 +2319,15 @@ test("deliverable import refuses a link, a file that is already readable, and on
     join(w.store, "progress.jsonl"),
     `${JSON.stringify({ v: 1, ts: minutes(4).toISOString(), type: "deliverable.add", id: "D3", title: "Gone", path: join(away, "gone.md"), kind: "file" })}\n`,
   );
-  const gone = await w.run("deliverable", "import", "D3");
+  const unconfirmed = await w.run("deliverable", "import", "D3");
+  assert.equal(unconfirmed.code, 1, unconfirmed.text);
+  assert.match(unconfirmed.text, /D3 was recorded at .*gone\.md/, "a log never picks the file on its own");
+  assert.match(unconfirmed.text, /--source /, "the command says how to confirm it");
+  const wrong = await w.run("deliverable", "import", "D3", "--source", join(w.directory, "reports", "kept.md"));
+  assert.equal(wrong.code, 1, wrong.text);
+  assert.match(wrong.text, /D3 was recorded at .*gone\.md, not .*kept\.md\. Nothing was copied\./);
+  assert.equal(existsSync(join(w.store, "attachments", snapshotName(join(away, "gone.md")))), false, "a refused source copies nothing");
+  const gone = await w.run("deliverable", "import", "D3", "--source", join(away, "gone.md"));
   assert.equal(gone.code, 1, gone.text);
   assert.match(gone.text, /no longer exists, so there is nothing to copy/);
   assert.match(gone.text, /deliverable add/);

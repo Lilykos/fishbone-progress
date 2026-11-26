@@ -32,6 +32,8 @@ type PreviewProps = {
   attachment: Attachment;
   workspaceId: string;
   workspaceDirectory: string;
+  // Reading an earlier run's file: its deliverable ids live in that run.
+  runId?: number;
   onOpenOnHost(): void;
   onOpenInOrca(): void;
   onCopyPath(): void;
@@ -47,6 +49,7 @@ export function PreviewContent({
   attachment,
   workspaceId,
   workspaceDirectory,
+  runId,
   onOpenOnHost,
   onOpenInOrca,
   onCopyPath,
@@ -76,22 +79,22 @@ export function PreviewContent({
       queryFn: () => checkHost({ workspaceId, workspaceDirectory }),
       staleTime: Infinity,
     }).data?.canOpen === true && isHostOpenable(attachment);
-  const loadingKey = (target: Attachment) => ["progress", "preview-loading", workspaceId, target.ref, target.path];
+  const loadingKey = (target: Attachment) => ["progress", "preview-loading", workspaceId, runId ?? "current", target.ref, target.path];
   const previewQuery = (target: Attachment) => ({
-    queryKey: ["progress", "preview", workspaceId, target.ref, target.path],
+    queryKey: ["progress", "preview", workspaceId, runId ?? "current", target.ref, target.path],
     // An image or video's shape is measured here and cached with it, not held in
     // this component: Paseo remounts it when `onLong` flips the host's scrolling,
     // and a remount that forgot the shape fell back to 16:10, flipped `long` back,
     // and so on, so a tall image made the dialog jump between two sizes until closed.
     queryFn: async () => {
-      const data = await fetchPreview({ workspaceId, workspaceDirectory, ref: target.ref });
+      const data = await fetchPreview({ workspaceId, workspaceDirectory, ref: target.ref, ...(runId === undefined ? {} : { runId }) });
       if (data.kind === "image") return { ...data, ...(await imageSize(data.dataUri)) };
       if (data.kind !== "video" && data.kind !== "pdf") return data;
       queryClient.setQueryData(loadingKey(target), 0);
       const blob = await loadPieces({
         bytes: data.bytes,
         mimeType: data.kind === "video" ? data.mimeType : PDF_MIME_TYPE,
-        readPiece: (offset) => readPiece({ workspaceId, workspaceDirectory, ref: target.ref, offset }),
+        readPiece: (offset) => readPiece({ workspaceId, workspaceDirectory, ref: target.ref, offset, ...(runId === undefined ? {} : { runId }) }),
         onProgress: (loaded) => queryClient.setQueryData(loadingKey(target), loaded / data.bytes),
       });
       return data.kind === "video" ? { ...data, blob, ratio: await videoRatio(blob) } : { ...data, blob };

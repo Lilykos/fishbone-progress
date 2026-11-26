@@ -900,3 +900,34 @@ export function SettingsAction({ actionLabel, onPress, disabled, ...row }: Setti
     </SettingsRow>
   );
 }
+
+// The page a report opens in: the panel's own sandboxed frame. A sandbox takes
+// away the frame's same-origin powers but still lets it load from the web, so a
+// Content-Security-Policy travels inside the document: a report may draw itself
+// with inline styles and inline scripts, and load images, fonts and media as
+// data URIs, and nothing else. A report's own policy can only add to this one.
+export const PAGE_SANDBOX = "allow-scripts";
+export const PAGE_POLICY = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'";
+
+// The policy has to stand before the content it applies to, so it goes into the
+// head, or where the parser will make one: after the doctype, before anything
+// else.
+export function pageDocument(html: string): string {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`;
+  const head = /<head(?:\s[^>]*)?>/i.exec(html);
+  const htmlTag = /<html(?:\s[^>]*)?>/i.exec(html);
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+  const at = head ? head.index + head[0].length : htmlTag ? htmlTag.index + htmlTag[0].length : doctype ? doctype[0].length : 0;
+  return html.slice(0, at) + meta + html.slice(at);
+}
+
+export function PageFrame({ page }: { page: { name: string; html: string } }) {
+  return (
+    <iframe
+      title={page.name}
+      sandbox={PAGE_SANDBOX}
+      srcDoc={pageDocument(page.html)}
+      style={{ width: "100%", height: "70vh", border: 0, background: "#fff" }}
+    />
+  );
+}

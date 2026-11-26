@@ -1,0 +1,105 @@
+// Reading a file the plugin has decided it may read. The decision is about a
+// path — inside the worktree, or inside the dashboard's own attachments — and a
+// path can be swapped between the decision and the read (a file replaced by a
+// link, a folder on the way replaced by one). So the file is opened once, then
+// the opened handle is proven to be the file the validated path still names, and
+// to still be inside the root; every byte comes from that handle, and the size
+// comes from it too, so a swap can neither widen the read nor slip past a limit.
+import { constants } from "node:fs";
+import { type Stats } from "node:fs";
+import { open, realpath, stat, type FileHandle } from "node:fs/promises";
+import { relative } from "node:path";
+import { outside } from "./paths.ts";
+
+export type OpenedFile =
+  | { state: "opened"; handle: FileHandle; real: string; info: Stats }
+  // A folder: opening it proves it is inside the root, but Node reads names
+  // through a path, so a listing stays path-based (names only, never content).
+  | { state: "directory"; real: string; info: Stats }
+  | { state: "missing" }
+  | { state: "outside" };
+
+// A seam for the race that can't be reproduced otherwise: `beforeOpen` runs
+// after the path is validated and before it is opened, `afterOpen` right after.
+// A test swaps the path there and proves the read is refused. Nothing in the
+// plugin passes one.
+export type OpenTrace = { beforeOpen?(real: string): void; afterOpen?(real: string): void };
+
+// Open `path` and prove the handle may be read from. `root` is the folder the
+// file has to be inside when the decision came from one; a caller that already
+// knows it may read the file (the CLI copying a source an operator named) leaves
+// it out. Links are resolved to find the file and refused at the last step, so a
+// file swapped for a link is not read through it.
+export async function openVerified(path: string, options: { root?: string; trace?: OpenTrace } = {}): Promise<OpenedFile> {
+  const root = options.root === undefined ? null : await realpath(options.root).catch(() => null);
+  if (options.root !== undefined && !root) return { state: "missing" };
+  const real = await realpath(path).catch(() => null);
+  if (!real) return { state: "missing" };
+  if (root && outside(relative(root, real))) return { state: "outside" };
+  options.trace?.beforeOpen?.(real);
+  let handle: FileHandle;
+  try {
+    handle = await open(real, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // ELOOP: the name that was a file is a link now, so nothing is read through it.
+    if (code === "ELOOP" || code === "EMLINK") return { state: "outside" };
+    // Windows can't open a folder as a file; it is named as one after the same checks.
+    if (code === "EISDIR") return directoryAt(real, root);
+    return { state: "missing" };
+  }
+  const close = () => handle.close().catch(() => {});
+  try {
+    options.trace?.afterOpen?.(real);
+    const info = await handle.stat().catch(() => null);
+    if (!info) {
+      await close();
+      return { state: "missing" };
+    }
+    // The file on the handle must be the file the validated path names now, and
+    // still inside the root: a folder on the way swapped for a link is caught
+    // here even though the open itself followed it.
+    const again = await realpath(real).catch(() => null);
+    if (!again || (root && outside(relative(root, again)))) {
+      await close();
+      return { state: "outside" };
+    }
+    const current = await stat(again).catch(() => null);
+    if (!current || current.dev !== info.dev || current.ino !== info.ino) {
+      await close();
+      return { state: "outside" };
+    }
+    if (info.isDirectory()) {
+      await close();
+      return { state: "directory", real: again, info };
+    }
+    return { state: "opened", handle, real: again, info };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+// A folder, after the same resolution and containment, without a handle Node
+// could read names through.
+async function directoryAt(real: string, root: string | null): Promise<OpenedFile> {
+  const again = await realpath(real).catch(() => null);
+  if (!again) return { state: "missing" };
+  if (root && outside(relative(root, again))) return { state: "outside" };
+  const info = await stat(again).catch(() => null);
+  if (!info) return { state: "missing" };
+  return info.isDirectory() ? { state: "directory", real: again, info } : { state: "missing" };
+}
+
+// Exactly the bytes the handle reported: content appended after the size was
+// read is never returned, so a limit checked on the handle holds for the read.
+export async function readExactly(handle: FileHandle, size: number): Promise<Buffer> {
+  const content = Buffer.alloc(size);
+  let read = 0;
+  while (read < size) {
+    const { bytesRead } = await handle.read(content, read, size - read, read);
+    if (!bytesRead) break;
+    read += bytesRead;
+  }
+  return content.subarray(0, read);
+}

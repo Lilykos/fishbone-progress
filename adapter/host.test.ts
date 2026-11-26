@@ -168,7 +168,9 @@ test("an HTML page opens in a sandboxed preview over the panel, scripts on and n
   const frame = document.querySelector("iframe") as HTMLIFrameElement;
   assert.ok(frame, "the preview is open");
   assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
-  assert.equal(frame.getAttribute("srcdoc"), "<h1>Report</h1>");
+  const srcdoc = frame.getAttribute("srcdoc") ?? "";
+  assert.match(srcdoc, /^<meta http-equiv="Content-Security-Policy" content="default-src 'none'/, "the page carries its own policy before any content");
+  assert.match(srcdoc, /<h1>Report<\/h1>/);
   assert.match(document.body.textContent ?? "", /report\.html/);
   await view.unmount();
 });
@@ -394,7 +396,9 @@ test("a rejected read shows why, and Retry reads the page again", async () => {
     await act(async () => void button(view.root, /Retry/)!.click());
     await settle();
     assert.equal(reads, 2);
-    assert.equal(document.querySelector("iframe")?.getAttribute("srcdoc"), "<h1>Recovered</h1>");
+    const recovered = document.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
+    assert.match(recovered, /Content-Security-Policy/, "the retry keeps the page's policy");
+    assert.match(recovered, /<h1>Recovered<\/h1>/);
     assert.doesNotMatch(view.root.textContent ?? "", /Couldn't read this page/);
   } finally {
     await view.unmount();
@@ -492,6 +496,34 @@ test("a newer notice clears the previous success note's dismiss timer", async (t
     assert.doesNotMatch(view.root.textContent ?? "", /Opened big\.html in an Orca tab/, "the new note's own timer still dismisses it");
   } finally {
     t.mock.timers.reset();
+    await view.unmount();
+  }
+});
+
+// A page too large to preview that lives outside the workspace has no Orca tab
+// to open in, so its way out is the path itself, not a button that cannot work.
+test("an oversized copied page offers its path instead of a dead Open in Orca", async () => {
+  const { requests } = stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ error: "too_large_copy" }) });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  const copied: string[] = [];
+  const exec = document.execCommand;
+  document.execCommand = ((command: string) => {
+    copied.push(document.querySelector("textarea")?.value ?? "");
+    return command === "copy";
+  }) as typeof document.execCommand;
+  try {
+    await act(async () => openPage("/state/attachments/review-1a2b3c4d.html"));
+    await settle();
+    assert.match(view.root.textContent ?? "", /too large to preview here, and a copy outside the workspace has no Orca tab/);
+    assert.equal(button(view.root, /Open in Orca/), undefined, "nothing offers a tab that cannot open a copy");
+    await act(async () => void button(view.root, /Copy path/)!.click());
+    await settle();
+    assert.deepEqual(copied, ["/state/attachments/review-1a2b3c4d.html"], "the path itself is what the fallback gives");
+    assert.match(view.root.textContent ?? "", /Copied this page's path/);
+    assert.deepEqual(requests.filter(([name]) => name === "adapter.open-file"), [], "no tab was asked for");
+  } finally {
+    document.execCommand = exec;
     await view.unmount();
   }
 });

@@ -128,6 +128,8 @@ function runHarness() {
     "@getpaseo/plugin/client/ui": {
       Modal: Object.assign(({ open, children }: any) => (open ? children : null), { Content: ({ children }: any) => children }),
       Icon: () => null,
+      // The archived rows use the panel's own opener, which reads the toast API.
+      useToast: () => ({ show: () => {}, error: () => {} }),
     },
   });
   messages = h.load("client/i18n.ts").messages;
@@ -474,5 +476,40 @@ test("an earlier run keeps the reviews it was given, read-only (#53)", () => {
     elements(tree).filter((element) => element.props?.accessibilityRole === "button").map((element) => texts(element).join("").trim()),
     [m.allRuns],
     "an old run offers no way to review again: only going back",
+  );
+});
+
+// The recovered report: a deliverable an earlier run recorded from another
+// worktree, copied into this workspace's attachments, is inspectable again from
+// that run's own record — and the preview is scoped to that run, whose D1 is not
+// the live run's D1.
+test("an archived deliverable that is still there opens the preview for its own run", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const result = fixture(archived, [{ id: "D1", state: "present" }]);
+  const opened: Array<{ ref: string; group: string[] }> = [];
+  const props = {
+    colors: {},
+    workspaceId: "ws-1",
+    runId: 3,
+    directory: "/repo",
+    historical: true,
+    result,
+    isPending: false,
+    error: null,
+    onBack: () => {},
+    onOpenDeliverable: (attachment: any, group: any[]) => opened.push({ ref: attachment.ref, group: group.map((item) => item.ref) }),
+  };
+  const tree = harness.render(RunDetail, props);
+  const row = elements(tree).find((element) => element.props?.accessibilityRole === "button" && texts(element).join("").includes("Archived report"));
+  assert.ok(row, "a file that is still there is a press");
+  row!.props.onPress();
+  assert.deepEqual(plain(opened), [{ ref: "D1", group: ["D1"] }], "the preview is asked for the archived run's deliverable");
+  // A file that is gone, moved outside, or a link is still only explained.
+  const gone = fixture(archived, [{ id: "D1", state: "missing" }]);
+  const quiet = harness.render(RunDetail, { ...props, result: gone });
+  assert.equal(
+    elements(quiet).filter((element) => element.props?.accessibilityRole === "button" && texts(element).join("").includes("Archived report")).length,
+    0,
   );
 });

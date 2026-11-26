@@ -13,8 +13,8 @@ __export(server_exports, {
   resolveWorkspace: () => resolveWorkspace
 });
 import { realpathSync as realpathSync5 } from "node:fs";
-import { readFile as readFile5, realpath as realpath2, stat as stat4 } from "node:fs/promises";
-import { basename as basename5, relative as relative4, resolve as resolve5 } from "node:path";
+import { realpath as realpath3 } from "node:fs/promises";
+import { basename as basename5, relative as relative5, resolve as resolve5 } from "node:path";
 
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
@@ -20076,21 +20076,21 @@ function markAwake(ticket, ts) {
 }
 function workingSpans(ticket, nowMs) {
   const spans2 = [];
-  let open3 = null;
+  let open5 = null;
   let status = "not_started";
   for (const change of ticket.history) {
     const at = Date.parse(change.at);
     if (change.status !== void 0) status = change.status;
     if (status === "working") {
-      if (open3 === null) open3 = at;
-    } else if (open3 !== null) {
-      spans2.push({ from: open3, to: Math.max(open3, at), open: false });
-      open3 = null;
+      if (open5 === null) open5 = at;
+    } else if (open5 !== null) {
+      spans2.push({ from: open5, to: Math.max(open5, at), open: false });
+      open5 = null;
     }
   }
-  if (open3 !== null) {
+  if (open5 !== null) {
     const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
-    spans2.push({ from: open3, to: Math.max(open3, end), open: ticket.status === "working" });
+    spans2.push({ from: open5, to: Math.max(open5, end), open: ticket.status === "working" });
   }
   if (!spans2.length && ticket.workingSince) {
     const from = Date.parse(ticket.workingSince);
@@ -20386,16 +20386,16 @@ function reduceProgress(parsed, now) {
   const stuck = stuckItems(list, [...manualStuck.values()]);
   const reporting = finished ? [] : reportingGaps(list, time3.reached);
   const allQuestions = [...questions.values()];
-  const open3 = allQuestions.filter((question) => !question.answer);
+  const open5 = allQuestions.filter((question) => !question.answer);
   const answered = allQuestions.filter((question) => question.answer).sort((a, b) => Date.parse(b.answer.at) - Date.parse(a.answer.at));
   const dashboard = {
     run: run2,
     updatedAt,
     stale: !finished && updatedAt !== null && time3.reached(Date.parse(updatedAt) + STALE_AFTER_MIN * 6e4),
-    headline: headline(list, itemLabel, open3.length, stuck.length),
+    headline: headline(list, itemLabel, open5.length, stuck.length),
     reporting,
     stuck,
-    questions: { open: open3, answered },
+    questions: { open: open5, answered },
     activity: [...activity.values()].reverse(),
     ticker,
     deliverables: [...deliverables.values()].reverse().map((deliverable) => {
@@ -20528,9 +20528,6 @@ import { promisify } from "node:util";
 var LAUNCH_FOLDER = dirname2(process.execPath);
 function runProgram(program, args, { cwd = LAUNCH_FOLDER, ...options } = {}) {
   return promisify(execFile)(program, args, { ...options, cwd, encoding: "utf8" });
-}
-function openToRead(path) {
-  return open2(path, "r");
 }
 function stepsOf(folder, name) {
   if (isAbsolute2(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
@@ -20763,15 +20760,85 @@ function withoutUndefined(value) {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== void 0));
 }
 
+// server/safe-open.ts
+import { constants } from "node:fs";
+import { open as open3, realpath, stat as stat3 } from "node:fs/promises";
+import { relative as relative2 } from "node:path";
+async function openVerified(path, options = {}) {
+  const root = options.root === void 0 ? null : await realpath(options.root).catch(() => null);
+  if (options.root !== void 0 && !root) return { state: "missing" };
+  const real = await realpath(path).catch(() => null);
+  if (!real) return { state: "missing" };
+  if (root && outside(relative2(root, real))) return { state: "outside" };
+  options.trace?.beforeOpen?.(real);
+  let handle;
+  try {
+    handle = await open3(real, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error62) {
+    const code = error62.code;
+    if (code === "ELOOP" || code === "EMLINK") return { state: "outside" };
+    if (code === "EISDIR") return directoryAt(real, root);
+    return { state: "missing" };
+  }
+  const close = () => handle.close().catch(() => {
+  });
+  try {
+    options.trace?.afterOpen?.(real);
+    const info = await handle.stat().catch(() => null);
+    if (!info) {
+      await close();
+      return { state: "missing" };
+    }
+    const again = await realpath(real).catch(() => null);
+    if (!again || root && outside(relative2(root, again))) {
+      await close();
+      return { state: "outside" };
+    }
+    const current = await stat3(again).catch(() => null);
+    if (!current || current.dev !== info.dev || current.ino !== info.ino) {
+      await close();
+      return { state: "outside" };
+    }
+    if (info.isDirectory()) {
+      await close();
+      return { state: "directory", real: again, info };
+    }
+    return { state: "opened", handle, real: again, info };
+  } catch (error62) {
+    await close();
+    throw error62;
+  }
+}
+async function directoryAt(real, root) {
+  const again = await realpath(real).catch(() => null);
+  if (!again) return { state: "missing" };
+  if (root && outside(relative2(root, again))) return { state: "outside" };
+  const info = await stat3(again).catch(() => null);
+  if (!info) return { state: "missing" };
+  return info.isDirectory() ? { state: "directory", real: again, info } : { state: "missing" };
+}
+async function readExactly(handle, size) {
+  const content = Buffer.alloc(size);
+  let read = 0;
+  while (read < size) {
+    const { bytesRead } = await handle.read(content, read, size - read, read);
+    if (!bytesRead) break;
+    read += bytesRead;
+  }
+  return content.subarray(0, read);
+}
+
 // server/snapshot.ts
 import { createHash as createHash2 } from "node:crypto";
-import { copyFileSync, mkdirSync, realpathSync as realpathSync3, renameSync, statSync as statSync2 } from "node:fs";
-import { basename as basename3, extname, join as join6, relative as relative2, resolve as resolve3 } from "node:path";
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { mkdirSync, realpathSync as realpathSync3 } from "node:fs";
+import { rename as rename2, rm as rm2, writeFile as writeFile2 } from "node:fs/promises";
+import { basename as basename3, extname, join as join6, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync as realpathSync2 } from "node:fs";
-import { readFile as readFile2, readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { readFile as readFile2, readdir, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename2, join as join5, normalize, resolve as resolve2 } from "node:path";
 var SAVE_RUNS_KEY = "orca-progress.saveRuns";
@@ -20818,7 +20885,7 @@ async function inGitRepo(root) {
 async function historyFolder(root) {
   const file2 = await configFile(root);
   if (file2 === null) return null;
-  const mtimeMs = (await stat3(file2).catch(() => null))?.mtimeMs ?? 0;
+  const mtimeMs = (await stat4(file2).catch(() => null))?.mtimeMs ?? 0;
   const cached2 = savedFolders.get(file2);
   if (cached2 && cached2.mtimeMs === mtimeMs) return cached2.folder;
   const { stdout } = await git(root, ["config", "--get", SAVE_RUNS_KEY]);
@@ -20862,7 +20929,7 @@ async function saveRunCopy(root, text2) {
   const lines = text2.split("\n").slice(start.line - 1).filter((line) => line.trim());
   let directory = null;
   try {
-    directory = await makeFoldersIn(await realpath(root), folder);
+    directory = await makeFoldersIn(await realpath2(root), folder);
   } catch (error62) {
     return recordSave(root, { folder, ok: false, at, problem: saveProblem(error62) });
   }
@@ -20930,27 +20997,39 @@ function snapshotName(recorded) {
   const stem = basename3(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
   return `${stem}-${hash2}${extension2}`;
 }
-function copyIntoAttachments(worktree, source, name = snapshotName(source)) {
-  let real;
+async function copyIntoAttachments(worktree, source, name = snapshotName(source)) {
+  const opened = await openVerified(source);
+  if (opened.state === "missing") return { state: "missing" };
+  if (opened.state === "outside") return { state: "changed" };
+  if (opened.state === "directory") return { state: "folder" };
+  const { handle, real, info } = opened;
   try {
-    real = realpathSync3(source);
-  } catch {
-    return { state: "missing" };
+    if (!info.isFile()) return { state: "missing" };
+    const folder = snapshotFolder(worktree);
+    const already = realAttachmentFolder(worktree);
+    if (already && !outside(relative3(already, real))) return { state: "inside", path: real };
+    if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
+    mkdirSync(folder, { recursive: true, mode: 448 });
+    const content = Buffer.alloc(info.size);
+    let read = 0;
+    while (read < content.length) {
+      const { bytesRead } = await handle.read(content, read, content.length - read, read);
+      if (!bytesRead) break;
+      read += bytesRead;
+    }
+    const target = join6(folder, name);
+    const temporary = join6(folder, `.${name}.${randomUUID2()}.tmp`);
+    try {
+      await writeFile2(temporary, content.subarray(0, read));
+      await rename2(temporary, target);
+    } finally {
+      await rm2(temporary, { force: true });
+    }
+    return { state: "copied", path: target, bytes: read };
+  } finally {
+    await handle.close().catch(() => {
+    });
   }
-  const info = statSync2(real, { throwIfNoEntry: false });
-  if (!info) return { state: "missing" };
-  if (info.isDirectory()) return { state: "folder" };
-  if (!info.isFile()) return { state: "missing" };
-  const folder = snapshotFolder(worktree);
-  const already = realAttachmentFolder(worktree);
-  if (already && !outside(relative2(already, real))) return { state: "inside", path: real };
-  if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
-  mkdirSync(folder, { recursive: true, mode: 448 });
-  const target = join6(folder, name);
-  const temporary = join6(folder, `.${name}.${process.pid}.tmp`);
-  copyFileSync(real, temporary);
-  renameSync(temporary, target);
-  return { state: "copied", path: target, bytes: info.size };
 }
 function realAttachmentFolder(worktree) {
   try {
@@ -20972,9 +21051,9 @@ function resolveRecordedFile(worktree, recorded) {
   } catch {
     realTarget = null;
   }
-  if (realTarget && !outside(relative2(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
+  if (realTarget && !outside(relative3(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
   const folder = realAttachmentFolder(worktree);
-  if (realTarget && folder && !outside(relative2(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
+  if (realTarget && folder && !outside(relative3(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
   let repaired = null;
   if (folder) {
     try {
@@ -20983,14 +21062,14 @@ function resolveRecordedFile(worktree, recorded) {
       repaired = null;
     }
   }
-  if (folder && repaired && !outside(relative2(folder, repaired))) return { state: "present", real: repaired, root: folder, copy: true, repaired: true };
+  if (folder && repaired && !outside(relative3(folder, repaired))) return { state: "present", real: repaired, root: folder, copy: true, repaired: true };
   return realTarget ? { state: "outside" } : { state: "missing" };
 }
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync3 } from "node:fs";
-import { relative as relative3, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
+import { relative as relative4, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -21738,7 +21817,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative3(workspace, resolve4(cwd))) ? void 0 : workspace;
+  return outside(relative4(workspace, resolve4(cwd))) ? void 0 : workspace;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -21762,10 +21841,10 @@ function existingActivity(state, id) {
 }
 function existingQuestion(state, id) {
   const wanted = required2(id, "question id").toUpperCase();
-  const { open: open3, answered } = state.dashboard.questions;
-  const question = [...open3, ...answered].find((candidate) => candidate.id === wanted);
+  const { open: open5, answered } = state.dashboard.questions;
+  const question = [...open5, ...answered].find((candidate) => candidate.id === wanted);
   if (!question) {
-    const known = [...open3, ...answered].map((candidate) => candidate.id).join(", ") || "none";
+    const known = [...open5, ...answered].map((candidate) => candidate.id).join(", ") || "none";
     throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
   }
   return question;
@@ -22121,7 +22200,7 @@ ${modeLine(mode)}`
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
     summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
-    run({ positionals, values, state, cwd, root }) {
+    async run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
       const target = required2(positionals[1], "path or URL");
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
@@ -22132,7 +22211,7 @@ ${modeLine(mode)}`
       const isUrl = URL_PATTERN.test(target);
       if (isUrl && !/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
       const id = state.nextIds.deliverable;
-      const recorded = isUrl ? { path: void 0, note: "" } : recordPath(target, cwd, root, id);
+      const recorded = isUrl ? { path: void 0, note: "" } : await recordPath(target, cwd, root, id);
       return {
         event: {
           type: "deliverable.add",
@@ -22153,23 +22232,35 @@ ${modeLine(mode)}`
   // deliverable itself stays: its title, ticket and the owner's review are
   // untouched.
   "deliverable import": {
-    usage: `deliverable import <id>`,
-    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree): the file has to still be there, and only the file is copied, never a link. Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy by name.",
+    usage: `deliverable import <id> --source <the path it recorded> [--run <title, number or latest>]`,
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy by name.",
+    options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
-    async run({ positionals, state, root }) {
+    async run({ positionals, values, state, root }) {
       const wanted = required2(positionals[0], "deliverable id").toUpperCase();
-      const current = state.dashboard.deliverables.find((candidate) => candidate.id === wanted);
-      let deliverable = current;
-      let earlier = "";
+      const { directory } = findStore(root);
+      const { runs } = await readRuns(directory);
+      const named = stringOption(values.run)?.trim();
+      let deliverable;
+      let from;
+      if (named !== void 0) {
+        from = pickRun(runs, named);
+        if (!from) throw new UsageError(`No run matches "${named}". Runs: ${runs.map((run2) => `"${run2.title}"`).join(", ") || "none"}. Use --run <title>, --run latest, or --run <number> (1 is the newest).`);
+        const found2 = await readRun(directory, from.id);
+        deliverable = found2?.dashboard.deliverables.find((entry) => entry.id === wanted);
+        if (!deliverable)
+          throw new UsageError(`The run "${from.title}" has no deliverable ${wanted}. Its deliverables: ${found2?.dashboard.deliverables.map((entry) => entry.id).join(", ") || "none"}.`);
+      } else {
+        deliverable = state.dashboard.deliverables.find((candidate) => candidate.id === wanted);
+        if (deliverable) from = runs[0];
+      }
       if (!deliverable) {
-        const { directory } = findStore(root);
-        const { runs } = await readRuns(directory);
-        for (const summary of runs) {
+        for (const summary of runs.slice(1)) {
           const found2 = await readRun(directory, summary.id);
           const candidate = found2?.dashboard.deliverables.find((entry) => entry.id === wanted);
           if (!candidate) continue;
           deliverable = candidate;
-          earlier = summary.title;
+          from = summary;
           break;
         }
       }
@@ -22177,6 +22268,7 @@ ${modeLine(mode)}`
         const known = state.dashboard.deliverables.map((candidate) => candidate.id).join(", ") || "none";
         throw new UsageError(`No deliverable ${wanted} in this run or an earlier one. This run's deliverables: ${known}.`);
       }
+      const earlier = from && from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
       const found = resolveRecordedFile(root, deliverable.path);
       if (found.state === "present" && !found.repaired) {
@@ -22184,7 +22276,14 @@ ${modeLine(mode)}`
           found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
         );
       }
-      const copied = copyOrExplain(root, resolve4(root, deliverable.path), snapshotName(deliverable.path));
+      const source = stringOption(values.source);
+      if (source === void 0)
+        throw new UsageError(
+          `${deliverable.id} was recorded at ${deliverable.path}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(deliverable.path)}`
+        );
+      if (source.trim() !== deliverable.path)
+        throw new UsageError(`${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.`);
+      const copied = await copyOrExplain(root, resolve4(root, deliverable.path), snapshotName(deliverable.path));
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
@@ -22193,17 +22292,19 @@ ${modeLine(mode)}`
         );
       }
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
+      if (copied.state === "changed")
+        throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
       if (copied.state === "tooLarge")
         throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
-      const panelShowsThisRun = current !== void 0 && !state.dashboard.run?.finished;
+      const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
       if (!panelShowsThisRun)
         return {
           event: null,
-          message: `Copied ${deliverable.path} into this dashboard's attachments${earlier ? `, for the run "${earlier}"` : ""}. Its record keeps the path it was given, and the panel reads the copy by name.`
+          message: `Copied ${sourceOf(root, deliverable.path)} into this dashboard's attachments${earlier ? `, for the run "${earlier}"` : ""}. Its record keeps the path it was given, and the panel reads the copy by name.`
         };
       return {
         event: { type: "deliverable.update", id: deliverable.id, path: copied.path },
-        message: `Imported ${deliverable.id}: ${deliverable.title} (copied ${deliverable.path} into this dashboard's attachments)`
+        message: `Imported ${deliverable.id}: ${deliverable.title} (copied ${sourceOf(root, deliverable.path)} into this dashboard's attachments)`
       };
     }
   },
@@ -22289,18 +22390,20 @@ ${modeLine(mode)}`
 };
 function rootRelative(target, cwd, root) {
   const absolute = resolve4(cwd, target);
-  const inside = relative3(root, absolute);
-  const suffix = target.endsWith("/") || statSync3(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  const inside = relative4(root, absolute);
+  const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
-function recordPath(target, cwd, root, id) {
+async function recordPath(target, cwd, root, id) {
   const absolute = resolve4(cwd, target);
-  if (!outside(relative3(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
-  const copied = copyOrExplain(root, absolute);
+  if (!outside(relative4(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
+  const copied = await copyOrExplain(root, absolute);
   if (copied.state === "copied")
     return { path: copied.path, note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree)` };
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
+  if (copied.state === "changed")
+    throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
   if (copied.state === "folder")
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")
@@ -22309,14 +22412,32 @@ function recordPath(target, cwd, root, id) {
     );
   return {
     path: rootRelative(target, cwd, root),
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${id})`
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${id} --source ${quoteArg(absolute)})`
   };
 }
-function copyOrExplain(worktree, source, name) {
+async function copyOrExplain(worktree, source, name) {
   try {
-    return copyIntoAttachments(worktree, source, name);
+    return await copyIntoAttachments(worktree, source, name);
   } catch (error62) {
     throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${error62.message}. Record it from inside this worktree instead.`);
+  }
+}
+function pickRun(runs, wanted) {
+  if (/^\d+$/.test(wanted)) return runs[Number(wanted) - 1];
+  const folded = wanted.toLowerCase();
+  if (folded === "latest") return runs[0];
+  const matches = runs.filter((run2) => run2.title.toLowerCase().includes(folded));
+  const exact = matches.filter((run2) => run2.title.toLowerCase() === folded);
+  return exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : void 0;
+}
+function quoteArg(value) {
+  return /^[A-Za-z0-9._/:-]+$/.test(value) ? value : `"${value.replace(/[\\"]/g, (character) => `\\${character}`)}"`;
+}
+function sourceOf(root, recorded) {
+  try {
+    return realpathSync4(resolve4(root, recorded));
+  } catch {
+    return recorded;
   }
 }
 function mib(bytes) {
@@ -22324,7 +22445,7 @@ function mib(bytes) {
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync3(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync2(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -22737,7 +22858,9 @@ var openDeliverable = defineRpc({
     workspaceId: external_exports.string().min(1),
     workspaceDirectory: external_exports.string().min(1),
     // A deliverable ("D3") or a question attachment ("Q7.2").
-    ref: external_exports.string().min(1)
+    ref: external_exports.string().min(1),
+    // The run to read it from, when it is an earlier run the browser shows.
+    runId: external_exports.number().int().min(1).optional()
   }),
   output: external_exports.object({ opened: external_exports.string() })
 });
@@ -22755,7 +22878,9 @@ var previewDeliverable = defineRpc({
     workspaceId: external_exports.string().min(1),
     workspaceDirectory: external_exports.string().min(1),
     // A deliverable ("D3") or a question attachment ("Q7.2").
-    ref: external_exports.string().min(1)
+    ref: external_exports.string().min(1),
+    // The run to read it from, when it is an earlier run the browser shows.
+    runId: external_exports.number().int().min(1).optional()
   }),
   output: external_exports.discriminatedUnion("kind", [
     external_exports.object({ kind: external_exports.literal("image"), dataUri: external_exports.string(), bytes: external_exports.number() }),
@@ -22772,6 +22897,8 @@ var readDeliverablePiece = defineRpc({
     workspaceId: external_exports.string().min(1),
     workspaceDirectory: external_exports.string().min(1),
     ref: external_exports.string().min(1),
+    // The run to read it from, when it is an earlier run the browser shows.
+    runId: external_exports.number().int().min(1).optional(),
     offset: external_exports.number().int().min(0)
   }),
   output: external_exports.object({ data: external_exports.string(), bytes: external_exports.number() })
@@ -23082,9 +23209,9 @@ function registerOrcaRequests(orca) {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    const [root, file2] = await Promise.all([realpath2(focused.directory), realpath2(resolve5(focused.directory, path)).catch(() => null)]);
+    const [root, file2] = await Promise.all([realpath3(focused.directory), realpath3(resolve5(focused.directory, path)).catch(() => null)]);
     if (!file2) return null;
-    const inside = relative4(root, file2);
+    const inside = relative5(root, file2);
     if (!inside || outside(inside)) return null;
     return { workspaceId: focused.workspaceId, file: file2, inside };
   };
@@ -23092,13 +23219,13 @@ function registerOrcaRequests(orca) {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    const file2 = await realpath2(resolve5(focused.directory, path)).catch(() => null);
-    if (!file2) return null;
-    const root = await realpath2(focused.directory).catch(() => null);
-    if (!root) return null;
-    if (!outside(relative4(root, file2))) return file2;
-    const copies = await realpath2(snapshotFolder(focused.directory)).catch(() => null);
-    if (copies && !outside(relative4(copies, file2))) return file2;
+    for (const root of [focused.directory, snapshotFolder(focused.directory)]) {
+      const opened = await openVerified(resolve5(focused.directory, path), { root });
+      if (opened.state === "opened") return { ...opened, copy: root !== focused.directory };
+      if (opened.state === "directory") return { state: "directory" };
+      if (opened.state === "outside") continue;
+      return null;
+    }
     return null;
   };
   orca.panels.handle("adapter.open-file", async (input2) => {
@@ -23110,16 +23237,21 @@ function registerOrcaRequests(orca) {
   });
   orca.panels.handle("adapter.read-page", async (input2) => {
     const { path, workspaceId } = input2 ?? {};
-    const file2 = await insideFocusedPage(path, workspaceId);
-    if (!file2) return { error: "outside" };
-    if (!/\.html?$/i.test(file2)) return { error: "not_page" };
-    const info = await stat4(file2).catch(() => null);
-    if (!info?.isFile()) return { error: "missing" };
-    if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
-    const html = await readFile5(file2, "utf8");
-    const reply = { html, name: basename5(file2) };
-    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
-    return reply;
+    const page = await insideFocusedPage(path, workspaceId);
+    if (!page) return { error: "outside" };
+    if (page.state === "directory") return { error: "missing" };
+    const { handle, real, info, copy } = page;
+    try {
+      if (!/\.html?$/i.test(real)) return { error: "not_page" };
+      if (info.size > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large" };
+      const html = (await readExactly(handle, info.size)).toString("utf8");
+      const reply = { html, name: basename5(real) };
+      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large" };
+      return reply;
+    } finally {
+      await handle.close().catch(() => {
+      });
+    }
   });
   const AGENT_SCAN_TTL_MS = 5e3;
   const OPEN_AGENT_SCAN_MS = 1e3;
@@ -23292,7 +23424,7 @@ function registerOrcaRequests(orca) {
 
 // server/dashboard.ts
 import { createHash as createHash3 } from "node:crypto";
-import { readFile as readFile6, stat as stat5 } from "node:fs/promises";
+import { readFile as readFile5, stat as stat5 } from "node:fs/promises";
 import { join as join9 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
@@ -23397,7 +23529,7 @@ async function handleSetHistoryFolder(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const savedTo = await setHistoryFolder(root, input2.folder);
   if (savedTo) {
-    const text2 = await readFile6(join9(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    const text2 = await readFile5(join9(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
     if (text2) await saveRunCopy(root, text2);
   }
   return { savedTo };
@@ -23405,9 +23537,9 @@ async function handleSetHistoryFolder(input2, _context) {
 
 // server/open.ts
 import { existsSync as existsSync4 } from "node:fs";
-import { readdir as readdir2, readFile as readFile7, stat as stat6 } from "node:fs/promises";
+import { readdir as readdir2, stat as statFile } from "node:fs/promises";
 import { homedir as homedir6, hostname as hostname3 } from "node:os";
-import nodePath, { delimiter, dirname as dirname4, join as join10, relative as relative5, resolve as resolve6 } from "node:path";
+import nodePath, { delimiter, dirname as dirname4, join as join10, relative as relative6, resolve as resolve6 } from "node:path";
 
 // shared/markdown.ts
 var LINE_SEARCH_BYTES = 8 * 1024;
@@ -23441,14 +23573,14 @@ function prepareMarkdown(bytes, truncated, where) {
 }
 function fenceFrontMatter(text2) {
   const close = /^(?:---|\.\.\.)[ \t]*$/m;
-  const open3 = /^---[ \t]*\n/.exec(text2);
-  if (!open3) return text2;
-  const end = close.exec(text2.slice(open3[0].length));
+  const open5 = /^---[ \t]*\n/.exec(text2);
+  if (!open5) return text2;
+  const end = close.exec(text2.slice(open5[0].length));
   if (!end) return text2;
-  const body = text2.slice(open3[0].length, open3[0].length + end.index);
+  const body = text2.slice(open5[0].length, open5[0].length + end.index);
   const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/^[ \t]*(`+)/gm), (match) => match[1].length + 1)));
   return `${fence}yaml
-${body}${fence}${text2.slice(open3[0].length + end.index + end[0].length)}`;
+${body}${fence}${text2.slice(open5[0].length + end.index + end[0].length)}`;
 }
 var QUOTES = /^(?:[ ]{0,3}>[ ]?)*/;
 var FENCE = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/;
@@ -23592,10 +23724,10 @@ function rewriteTargets(source, where) {
 function inlineTargets(text2, mask, add) {
   for (let close = text2.indexOf("]("); close >= 0; close = text2.indexOf("](", close + 1)) {
     if (mask[close] || escaped(text2, close)) continue;
-    const open3 = linkOpen(text2, mask, close);
-    if (open3 < 0) continue;
+    const open5 = linkOpen(text2, mask, close);
+    if (open5 < 0) continue;
     const destination = inlineDestination(text2, close + 2);
-    if (destination) add(destination.start, destination.end, destination.target, open3 > 0 && text2[open3 - 1] === "!" && !escaped(text2, open3 - 1));
+    if (destination) add(destination.start, destination.end, destination.target, open5 > 0 && text2[open5 - 1] === "!" && !escaped(text2, open5 - 1));
   }
 }
 function linkOpen(text2, mask, close) {
@@ -23652,17 +23784,17 @@ function definitionTarget(line) {
   if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
   return { start, end, target: unescape(line[start] === "<" ? line.slice(start + 1, end - 1) : line.slice(start, end)) };
 }
-function angleEnd(text2, open3) {
-  for (let index = open3 + 1; index < text2.length; index++) {
+function angleEnd(text2, open5) {
+  for (let index = open5 + 1; index < text2.length; index++) {
     if (text2[index] === "\\") index++;
     else if (text2[index] === ">") return index;
     else if (text2[index] === "<" || text2[index] === "\n") return -1;
   }
   return -1;
 }
-function titleEnd(text2, open3) {
-  const close = text2[open3] === "(" ? ")" : text2[open3];
-  for (let index = open3 + 1; index < text2.length; index++) {
+function titleEnd(text2, open5) {
+  const close = text2[open5] === "(" ? ")" : text2[open5];
+  for (let index = open5 + 1; index < text2.length; index++) {
     if (text2[index] === "\\") index++;
     else if (text2[index] === close) return index + 1;
   }
@@ -23686,10 +23818,10 @@ function localTarget(written, where, image) {
   if (!path) return null;
   const hash2 = written.indexOf("#");
   const fragment = image || hash2 < 0 ? "" : written.slice(hash2 + 1);
-  const { resolve: resolve8, relative: relative6, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
+  const { resolve: resolve8, relative: relative7, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
   const decoded = decode3(path);
   const absolute = resolve8(where.folder, decoded);
-  const inside = relative6(where.root, absolute);
+  const inside = relative7(where.root, absolute);
   if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute3(inside)) return null;
   const folder = decoded.endsWith("/") || decoded.endsWith(sep3);
   const slashed = absolute.split(sep3).join("/") + (folder && !absolute.endsWith(sep3) ? "/" : "");
@@ -23746,25 +23878,36 @@ function hostOpener(platform, env) {
     await runProgram(command, args);
   };
 }
-async function resolveAttachment(directory, ref, verb) {
+async function attachmentDashboard(store, runId) {
+  if (runId === void 0) return (await readProgress(store)).dashboard;
+  const found = await readRun(store, runId);
+  if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
+  return found.dashboard;
+}
+async function resolveAttachment(directory, ref, verb, runId) {
   const { base: base2, inner } = splitRef(ref);
   const worktree = findRoot(directory);
-  const { dashboard } = await readProgress((await findStore(worktree)).directory);
+  const dashboard = await attachmentDashboard((await findStore(worktree)).directory, runId);
   const folder = findAttachment(dashboard, base2)?.path;
   if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
   const path = inner ? join10(folder, inner) : folder;
-  if (outside(relative5(resolve6(worktree, folder), resolve6(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  if (outside(relative6(resolve6(worktree, folder), resolve6(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
   const found = resolveRecordedFile(worktree, path);
   if (found.state === "missing") throw new Error(`${path} no longer exists.`);
   if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget: found.real, worktree: found.root };
+  return { path, realTarget: found.real, root: found.root };
 }
-async function openDeliverable2(directory, id, opener) {
-  const { path, realTarget } = await resolveAttachment(directory, id, "opened");
-  if (!(await stat6(realTarget)).isFile() || !opensOnHost(realTarget))
+async function openDeliverable2(directory, id, opener, runId) {
+  const { path, realTarget, root } = await resolveAttachment(directory, id, "opened", runId);
+  const opened = await openVerified(realTarget, { root });
+  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
+  if (opened.state === "directory" || !opensOnHost(opened.real))
     throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
-  await opener(realTarget);
-  return { opened: realTarget };
+  await opened.handle.close().catch(() => {
+  });
+  await opener(opened.real);
+  return { opened: opened.real };
 }
 var MAX_PREVIEW_BYTES = 720 * 1024;
 var MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
@@ -23774,39 +23917,42 @@ var PIECED_LIMIT_BYTES = {
 };
 var PIECE_BYTES = 512 * 1024;
 var MAX_FOLDER_ENTRIES = 500;
-async function previewDeliverable2(directory, id) {
-  const { path, realTarget, worktree } = await resolveAttachment(directory, id, "previewed");
-  const stats = await stat6(realTarget);
-  if (stats.isDirectory()) return { kind: "folder", ...await listFolder(realTarget) };
-  const kind = previewKind(realTarget);
-  if (!kind || kind === "html") throw new Error(`${path} isn't an image, video, PDF or text file, so it can't be previewed.`);
-  const { size } = stats;
-  if (isPieced(kind)) {
-    if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
-    return kind === "video" ? { kind, mimeType: videoMimeType(realTarget), bytes: size } : { kind, bytes: size };
-  }
-  if (kind === "text") {
-    const file2 = await openToRead(realTarget);
-    try {
-      const { buffer, bytesRead } = await file2.read({ buffer: Buffer.alloc(Math.min(size, MAX_PREVIEW_TEXT_BYTES)), position: 0 });
+async function previewDeliverable2(directory, id, runId) {
+  const { path, realTarget, root } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { root });
+  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "directory") return { kind: "folder", ...await listFolder(opened.real) };
+  const { handle, real, info } = opened;
+  try {
+    const kind = previewKind(real);
+    if (!kind || kind === "html") throw new Error(`${path} isn't an image, video, PDF or text file, so it can't be previewed.`);
+    const { size } = info;
+    if (isPieced(kind)) {
+      if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
+      return kind === "video" ? { kind, mimeType: videoMimeType(real), bytes: size } : { kind, bytes: size };
+    }
+    if (kind === "text") {
+      const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(Math.min(size, MAX_PREVIEW_TEXT_BYTES)), position: 0 });
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
-      if (textFormat(realTarget) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
-      const where = { root: worktree, folder: dirname4(resolve6(worktree, path)), path: nodePath };
+      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
+      const where = { root, folder: dirname4(resolve6(root, path)), path: nodePath };
       return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
-    } finally {
-      await file2.close();
     }
+    if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
+    const data = await readExactly(handle, size);
+    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size };
+  } finally {
+    await handle.close().catch(() => {
+    });
   }
-  if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
-  const data = await readFile7(realTarget);
-  return { kind, dataUri: `data:${imageMimeType(realTarget)};base64,${data.toString("base64")}`, bytes: size };
 }
 async function listFolder(target) {
   const entries = [];
   for (const entry of await readdir2(target, { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
-    const linkedFolder = entry.isSymbolicLink() && (await stat6(join10(target, entry.name)).catch(() => null))?.isDirectory();
+    const linkedFolder = entry.isSymbolicLink() && (await statFile(join10(target, entry.name)).catch(() => null))?.isDirectory();
     entries.push({ name: entry.name, folder: entry.isDirectory() || Boolean(linkedFolder) });
   }
   entries.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
@@ -23818,42 +23964,51 @@ function tooLarge(path, size) {
 function formatBytes(size) {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
-async function readDeliverablePiece2(directory, id, offset) {
-  const { path, realTarget } = await resolveAttachment(directory, id, "previewed");
-  const kind = previewKind(realTarget);
-  if (!isPieced(kind)) throw new Error(`${path} isn't a video or PDF.`);
-  const file2 = await openToRead(realTarget);
+async function readDeliverablePiece2(directory, id, offset, runId) {
+  const { path, realTarget, root } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { root });
+  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);
+  const kind = previewKind(opened.real);
+  if (!isPieced(kind)) {
+    await opened.handle.close().catch(() => {
+    });
+    throw new Error(`${path} isn't a video or PDF.`);
+  }
+  const { handle, info } = opened;
   try {
-    const { size } = await file2.stat();
+    const { size } = info;
     if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
     const length = Math.max(0, Math.min(PIECE_BYTES, size - offset));
     if (!length) return { data: "", bytes: size };
-    const { buffer, bytesRead } = await file2.read({ buffer: Buffer.alloc(length), position: offset });
+    const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(length), position: offset });
     return { data: buffer.subarray(0, bytesRead).toString("base64"), bytes: size };
   } finally {
-    await file2.close();
+    await handle.close().catch(() => {
+    });
   }
 }
 async function handlePreviewDeliverable(input2, _context) {
-  return previewDeliverable2(input2.workspaceDirectory, input2.ref);
+  return previewDeliverable2(input2.workspaceDirectory, input2.ref, input2.runId);
 }
 async function handleReadDeliverablePiece(input2, _context) {
-  return readDeliverablePiece2(input2.workspaceDirectory, input2.ref, input2.offset);
+  return readDeliverablePiece2(input2.workspaceDirectory, input2.ref, input2.offset, input2.runId);
 }
 async function handleOpenDeliverable(input2, _context) {
-  return openDeliverable2(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env));
+  return openDeliverable2(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env), input2.runId);
 }
 async function handleCanOpenOnHost(_input, _context) {
   return { canOpen: canOpenFiles(process.platform, process.env) };
 }
 
 // server/skill.ts
-import { lstat as lstat2, readFile as readFile9, readlink } from "node:fs/promises";
+import { lstat as lstat2, readFile as readFile7, readlink } from "node:fs/promises";
 import { homedir as homedir7 } from "node:os";
 import { basename as basename6, dirname as dirname6, join as join12, resolve as resolve7 } from "node:path";
 
 // server/skillshare.ts
-import { readFile as readFile8 } from "node:fs/promises";
+import { readFile as readFile6 } from "node:fs/promises";
 import { dirname as dirname5, join as join11 } from "node:path";
 var runSkillshare = async (args) => {
   try {
@@ -23885,7 +24040,7 @@ async function recordedSource(run2) {
   return entry ? typeof entry.source === "string" ? entry.source : "" : null;
 }
 async function sameSkill(a, b) {
-  const [left, right] = await Promise.all([a, b].map((folder) => readFile8(join11(folder, "SKILL.md"), "utf8").catch(() => null)));
+  const [left, right] = await Promise.all([a, b].map((folder) => readFile6(join11(folder, "SKILL.md"), "utf8").catch(() => null)));
   return left !== null && left === right;
 }
 async function syncDiff(run2) {
@@ -23922,7 +24077,7 @@ async function skillshareStatus(pluginDirectory, run2 = runSkillshare) {
   const result = (state) => ({ state, targets: [{ path, state }], manager: "skillshare" });
   if (recorded === void 0) return null;
   if (recorded === null) {
-    const there = await readFile8(join11(path, "SKILL.md")).then(
+    const there = await readFile6(join11(path, "SKILL.md")).then(
       () => true,
       () => false
     );
@@ -23988,7 +24143,7 @@ async function skillState2(path, pluginDirectory) {
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
   if (basename6(pluginDirectory) === "current" && dirname6(root) === dirname6(pluginDirectory)) return true;
-  const manifest = await readFile9(join12(root, "orca-plugin.json"), "utf8").catch(() => null);
+  const manifest = await readFile7(join12(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && JSON.parse(manifest).id === "progress";
   } catch {
@@ -24045,7 +24200,7 @@ function skillDocument(text2) {
   return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }
 async function handleReadSkill() {
-  return skillDocument(await readFile9(join12(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
+  return skillDocument(await readFile7(join12(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
 }
 async function handleInstallSkill() {
   await repairSkill();
@@ -24257,7 +24412,7 @@ async function handleToolsStatus(_input, { paseo }) {
 }
 
 // server/whats-new.ts
-import { readdir as readdir3, readFile as readFile10 } from "node:fs/promises";
+import { readdir as readdir3, readFile as readFile8 } from "node:fs/promises";
 import { homedir as homedir8 } from "node:os";
 import { join as join13 } from "node:path";
 
@@ -24345,7 +24500,7 @@ function headline2(note) {
 }
 async function readSeen(home) {
   try {
-    return seenSchema.parse(JSON.parse(await readFile10(whatsNewPath(home), "utf8"))).seen;
+    return seenSchema.parse(JSON.parse(await readFile8(whatsNewPath(home), "utf8"))).seen;
   } catch {
     return null;
   }
@@ -24375,8 +24530,8 @@ async function whatsNew({ version: version2, readme }, home = homedir8()) {
 var release = null;
 function currentRelease() {
   release ??= findPluginDirectory().then(async (directory) => ({
-    version: packageSchema.parse(JSON.parse(await readFile10(join13(directory, "package.json"), "utf8"))).version,
-    readme: await readFile10(join13(directory, "README.md"), "utf8").catch(() => null)
+    version: packageSchema.parse(JSON.parse(await readFile8(join13(directory, "package.json"), "utf8"))).version,
+    readme: await readFile8(join13(directory, "README.md"), "utf8").catch(() => null)
   }));
   release.catch(() => {
     release = null;

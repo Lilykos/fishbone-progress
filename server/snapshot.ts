@@ -5,9 +5,12 @@
 // reads that folder and the worktree, nothing else, and the copy is what the
 // user sees, so the report outlives the worktree that wrote it.
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, realpathSync, renameSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, realpathSync } from "node:fs";
+import { open, rename, rm, writeFile } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
 import { outside } from "./paths.ts";
+import { openVerified } from "./safe-open.ts";
 import { findStore } from "./store.ts";
 
 export const SNAPSHOT_FOLDER = "attachments";
@@ -41,36 +44,53 @@ export type CopyResult =
   | { state: "inside"; path: string }
   | { state: "missing" }
   | { state: "folder" }
-  | { state: "tooLarge"; bytes: number };
+  | { state: "tooLarge"; bytes: number }
+  // The source changed into a link or another file while it was being opened.
+  | { state: "changed" };
 
-// Copy one file into the dashboard's attachment folder. Links are followed, so
-// the copy holds the file itself; the copy is written under a temporary name
+// Copy one file into the dashboard's attachment folder. The source is opened
+// once and the copy is made from that handle, of exactly the size the handle
+// reported, so a file or folder swapped for a link mid-copy can neither widen
+// the copy nor slip past the limit. The copy is written under a temporary name
 // and renamed, so a half-written report never looks finished and a link left at
 // the name is replaced instead of written through. `name` is the name to give
 // the copy, which a repair sets to what `resolveRecordedFile` looks up.
-export function copyIntoAttachments(worktree: string, source: string, name = snapshotName(source)): CopyResult {
-  let real: string;
+export async function copyIntoAttachments(worktree: string, source: string, name = snapshotName(source)): Promise<CopyResult> {
+  const opened = await openVerified(source);
+  if (opened.state === "missing") return { state: "missing" };
+  if (opened.state === "outside") return { state: "changed" };
+  if (opened.state === "directory") return { state: "folder" };
+  const { handle, real, info } = opened;
   try {
-    real = realpathSync(source);
-  } catch {
-    return { state: "missing" };
+    // Anything that isn't a regular file (a socket, a pipe, a device) has no
+    // content to copy.
+    if (!info.isFile()) return { state: "missing" };
+    const folder = snapshotFolder(worktree);
+    const already = realAttachmentFolder(worktree);
+    if (already && !outside(relative(already, real))) return { state: "inside", path: real };
+    if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    // The size the handle reported is the whole copy: content appended after
+    // the check is not read, so the limit means what it says.
+    const content = Buffer.alloc(info.size);
+    let read = 0;
+    while (read < content.length) {
+      const { bytesRead } = await handle.read(content, read, content.length - read, read);
+      if (!bytesRead) break;
+      read += bytesRead;
+    }
+    const target = join(folder, name);
+    const temporary = join(folder, `.${name}.${randomUUID()}.tmp`);
+    try {
+      await writeFile(temporary, content.subarray(0, read));
+      await rename(temporary, target);
+    } finally {
+      await rm(temporary, { force: true });
+    }
+    return { state: "copied", path: target, bytes: read };
+  } finally {
+    await handle.close().catch(() => {});
   }
-  const info = statSync(real, { throwIfNoEntry: false });
-  if (!info) return { state: "missing" };
-  if (info.isDirectory()) return { state: "folder" };
-  // Anything that isn't a regular file (a socket, a pipe, a device) has no
-  // content to copy.
-  if (!info.isFile()) return { state: "missing" };
-  const folder = snapshotFolder(worktree);
-  const already = realAttachmentFolder(worktree);
-  if (already && !outside(relative(already, real))) return { state: "inside", path: real };
-  if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const target = join(folder, name);
-  const temporary = join(folder, `.${name}.${process.pid}.tmp`);
-  copyFileSync(real, temporary);
-  renameSync(temporary, target);
-  return { state: "copied", path: target, bytes: info.size };
 }
 
 function realAttachmentFolder(worktree: string): string | null {

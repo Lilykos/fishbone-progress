@@ -1173,6 +1173,13 @@ test("adapter.read-page reads a page copied into the workspace's Progress attach
     "the pin still decides which workspace's copies count",
   );
   assert.deepEqual(await request("adapter.read-page", { path: join(copies, "review-1a2b3c4d.html"), workspaceId: "other" }), { error: "outside" });
+  // A copy over the page budget is named as one: the panel can offer the path,
+  // because no Orca tab can open a file outside the workspace.
+  await write(join(copies, "huge-1a2b3c4d.html"), "x".repeat(900 * 1024 + 1));
+  assert.deepEqual(await request("adapter.read-page", { path: join(copies, "huge-1a2b3c4d.html") }), { error: "too_large_copy" });
+  // A workspace page over the budget stays the plain too_large: Orca can open it in a tab.
+  await write(join(root, "huge.html"), "x".repeat(900 * 1024 + 1));
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "huge.html") }), { error: "too_large" });
 });
 
 // #46: a request that outlived a focus switch is refused, so it can neither

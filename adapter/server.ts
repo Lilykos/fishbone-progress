@@ -6,10 +6,11 @@
 // leaves the Progress agent tools off, because Orca plugins can't contribute
 // tools to agents. Agents use the `orca-progress` command instead.
 import { realpathSync } from "node:fs";
-import { readFile, realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
+import { readExactly, openVerified } from "../server/safe-open.ts";
 import { snapshotFolder } from "../server/snapshot.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
@@ -495,13 +496,16 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    const file = await realpath(resolve(focused.directory, path)).catch(() => null);
-    if (!file) return null;
-    const root = await realpath(focused.directory).catch(() => null);
-    if (!root) return null;
-    if (!outside(relative(root, file))) return file;
-    const copies = await realpath(snapshotFolder(focused.directory)).catch(() => null);
-    if (copies && !outside(relative(copies, file))) return file;
+    // The workspace first, then its own attachments folder. Both opens prove the
+    // handle is the file that path names, so a path swapped for a link after the
+    // checks is refused instead of read.
+    for (const root of [focused.directory, snapshotFolder(focused.directory)]) {
+      const opened = await openVerified(resolve(focused.directory, path), { root });
+      if (opened.state === "opened") return { ...opened, copy: root !== focused.directory };
+      if (opened.state === "directory") return { state: "directory" as const };
+      if (opened.state === "outside") continue;
+      return null;
+    }
     return null;
   };
   // Paseo opens a local Markdown link in a tab; Orca opens it in an editor tab.
@@ -517,20 +521,27 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // be shown there (the panel then opens it in an Orca tab).
   orca.panels.handle("adapter.read-page", async (input) => {
     const { path, workspaceId } = (input ?? {}) as { path?: unknown; workspaceId?: unknown };
-    const file = await insideFocusedPage(path, workspaceId);
-    if (!file) return { error: "outside" };
-    // Web pages only, judged by the real file after links (#13).
-    if (!/\.html?$/i.test(file)) return { error: "not_page" };
-    const info = await stat(file).catch(() => null);
-    if (!info?.isFile()) return { error: "missing" };
-    // A file over the budget can't come back under it: JSON only adds bytes.
-    if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
-    const html = await readFile(file, "utf8");
-    const reply = { html, name: basename(file) };
-    // Orca carries the whole reply as UTF-8 JSON, where non-ASCII characters
-    // and escaped quotes take more than one byte (#46).
-    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
-    return reply;
+    const page = await insideFocusedPage(path, workspaceId);
+    if (!page) return { error: "outside" };
+    // A folder named .html is no page, exactly like a missing one (#13).
+    if (page.state === "directory") return { error: "missing" };
+    const { handle, real, info, copy } = page;
+    try {
+      // Web pages only, judged by the real file after links (#13).
+      if (!/\.html?$/i.test(real)) return { error: "not_page" };
+      // A file over the budget can't come back under it: JSON only adds bytes.
+      if (info.size > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large" };
+      // Exactly the bytes the handle measured, so a file that grew behind the
+      // check is not read past the budget.
+      const html = (await readExactly(handle, info.size)).toString("utf8");
+      const reply = { html, name: basename(real) };
+      // Orca carries the whole reply as UTF-8 JSON, where non-ASCII characters
+      // and escaped quotes take more than one byte (#46).
+      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large" };
+      return reply;
+    } finally {
+      await handle.close().catch(() => {});
+    }
   });
   // A ticket's owner works in its own worktree, not in the workspace the panel
   // shows, and Orca's `agents.list` answers for one workspace at a time (#89).

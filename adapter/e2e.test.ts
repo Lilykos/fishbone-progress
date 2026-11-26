@@ -375,10 +375,21 @@ test("an HTML report recorded from another worktree previews in the panel's sand
 
   await panel.press(/Deliverables/);
   await panel.press(/Review page/);
-  const shown = await panel.textWhen((text) => /review-[0-9a-f]{8}\.html/.test(text), "the copied page's name over the preview");
+  // The frame itself is what proves the preview: the row already carries the
+  // file's name, so waiting for the name would race the read.
+  const frame = await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      return [...document.querySelectorAll("iframe")].find((node) => /^review-[0-9a-f]{8}\.html$/.test(node.getAttribute("title") ?? "")) ?? null;
+    },
+    (node) => Boolean(node),
+    "the copied page's preview",
+    { step: 0 },
+  );
+  const shown = element.textContent ?? "";
   assert.doesNotMatch(shown, /isn't in the focused workspace/, "the copy is read, not refused as outside the workspace");
-  const frame = document.querySelector("iframe");
-  assert.ok(frame, "the page is drawn in the panel's sandboxed frame");
-  assert.equal(frame.getAttribute("sandbox"), "allow-scripts", "the page's sandbox is unchanged");
-  assert.match(frame.getAttribute("srcdoc") ?? "", /<h1>Review of PR 870<\/h1>/, "the copy's own content is what the panel draws");
+  assert.equal(frame!.getAttribute("sandbox"), "allow-scripts", "the page's sandbox is unchanged");
+  const srcdoc = frame!.getAttribute("srcdoc") ?? "";
+  assert.match(srcdoc, /Content-Security-Policy" content="default-src 'none'/, "the frame's policy travels with the page");
+  assert.match(srcdoc, /<h1>Review of PR 870<\/h1>/, "the copy's own content is what the panel draws");
 });
