@@ -1,9 +1,10 @@
 import { useAgentQuery } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
 import { presenceOf, type AgentLookupQuery, type AgentOwnerLookup, type AgentPresence, type AgentSnapshot } from "../adapter/client-core";
 import type { Liveness } from "../shared/dashboard";
+import { DEFAULT_WORKING_INDICATOR, type WorkingIndicatorStyle } from "../shared/settings";
 import { agentIconOf, type AgentIcon } from "./agent-icons";
 import type { ProgressMessages } from "./messages";
 import { nativeDriver, useReducedMotion } from "./motion";
@@ -158,6 +159,168 @@ export function ThinkingDots({ color, size = 16, reduced: known }: { color: stri
       {values.map((value, index) => (
         <Animated.View key={index} style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: value }} />
       ))}
+    </View>
+  );
+}
+
+// ---- #103: the working indicator ----
+// The owner's own choice of mark for an agent at work. Every style draws the same
+// fact; the words beside it carry the state, so none of them is the only signal.
+export const SPARKLE_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽"] as const;
+export const BRAILLE_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+// A concrete warm accent, never a CSS colour function (#93).
+export const SPARKLE_COLOR = "#f59e0b";
+// One glyph every 120ms, the pace terminal agents use while thinking.
+const GLYPH_MS = 120;
+
+// What "Agent's own" resolves to, following the brand the mark already names, so
+// wrappers and forks (openclaude, omp, claude-agent-teams) come along.
+export function agentIndicatorOf(kind: string | null | undefined): Exclude<WorkingIndicatorStyle, "agent"> {
+  const title = agentIconOf(kind)?.title;
+  if (title === "Claude") return "sparkle";
+  if (title === "Codex" || title === "Pi") return "braille";
+  return "spinner";
+}
+
+// The style a row actually draws: the explicit choice, the agent's own, or the
+// default spinner for a value this build doesn't know.
+export function workingIndicatorOf(
+  style: WorkingIndicatorStyle | undefined,
+  agentKind: string | null | undefined,
+): Exclude<WorkingIndicatorStyle, "agent"> {
+  if (style === "spinner" || style === "sparkle" || style === "braille" || style === "pulse" || style === "dots") return style;
+  if (style === "agent") return agentIndicatorOf(agentKind);
+  return DEFAULT_WORKING_INDICATOR;
+}
+
+// One ring turning in place. Under reduced motion it rests at 0deg: a still ring
+// still says which state the row is in (#59).
+function SpinningRing({ color, size, reduced }: { color: string; size: number; reduced: boolean }) {
+  const turn = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) {
+      turn.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: nativeDriver() }));
+    loop.start();
+    return () => loop.stop();
+  }, [reduced, turn]);
+  return (
+    <Animated.View
+      aria-hidden
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: Math.max(1.5, Math.round(size / 7)),
+        borderColor: color,
+        // The gap that makes a ring read as turning rather than as a circle.
+        borderTopColor: "transparent",
+        transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }],
+      }}
+    />
+  );
+}
+
+// One dot fading in and out in a fixed box.
+function PulsingDot({ color, size, reduced }: { color: string; size: number; reduced: boolean }) {
+  const value = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduced) {
+      value.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(value, { toValue: 0.3, duration: 650, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver() }),
+        Animated.timing(value, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver() }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduced, value]);
+  const dot = Math.max(4, Math.round(size * 0.5));
+  return (
+    <View aria-hidden style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Animated.View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: value }} />
+    </View>
+  );
+}
+
+// The sparkle and braille frames, one at a time, in a box fixed at the row's size
+// so a wider or narrower glyph never shifts the line.
+function CyclingGlyph({
+  frames,
+  color,
+  size,
+  reduced,
+}: {
+  frames: readonly string[];
+  color: string;
+  size: number;
+  reduced: boolean;
+}) {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    if (reduced) {
+      setFrame(0);
+      return;
+    }
+    const timer = setInterval(() => setFrame((current) => (current + 1) % frames.length), GLYPH_MS);
+    return () => clearInterval(timer);
+  }, [reduced, frames]);
+  return (
+    <View aria-hidden style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Text numberOfLines={1} style={{ width: size, textAlign: "center", fontFamily: mono(), fontSize: size, lineHeight: size, color }}>
+        {frames[reduced ? 0 : frame]}
+      </Text>
+    </View>
+  );
+}
+
+// #103: what a working ticket's row draws beside its owner's mark, in the style
+// the owner picked. The caller only mounts it while Orca reports the owner
+// working, so permission, idle and unknown keep clock, ring and plain dot.
+export function WorkingIndicator({
+  style,
+  color,
+  agentKind,
+  size = 14,
+  reduced: known,
+}: {
+  style: WorkingIndicatorStyle | undefined;
+  color: string;
+  agentKind?: string | null;
+  size?: number;
+  // The caller's reduced-motion reading, when it already has one.
+  reduced?: boolean;
+}) {
+  const motionReduced = useReducedMotion();
+  const reduced = known ?? motionReduced;
+  const resolved = workingIndicatorOf(style, agentKind);
+  // The dots are the old mark, kept whole: three dots at their own width.
+  if (resolved === "dots") return <ThinkingDots color={color} size={16} reduced={reduced} />;
+  // One fixed box for every other style, whatever glyph or ring it draws inside,
+  // so the row's text never moves.
+  return (
+    <View
+      aria-hidden
+      testID={reduced ? `working-indicator-${resolved}-still` : `working-indicator-${resolved}`}
+      style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
+    >
+      {resolved === "spinner" ? (
+        <SpinningRing color={color} size={size} reduced={reduced} />
+      ) : resolved === "pulse" ? (
+        <PulsingDot color={color} size={size} reduced={reduced} />
+      ) : (
+        <CyclingGlyph
+          frames={resolved === "sparkle" ? SPARKLE_FRAMES : BRAILLE_FRAMES}
+          color={resolved === "sparkle" ? SPARKLE_COLOR : color}
+          size={size}
+          reduced={reduced}
+        />
+      )}
     </View>
   );
 }

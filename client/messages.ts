@@ -2,6 +2,7 @@ import type { AnswerUnavailable } from "../adapter/client-core";
 import type { PiecedKind } from "../shared/attachments";
 import type { TicketStatus } from "../shared/events";
 import type { QuestionMode } from "../shared/question-modes";
+import type { WorkingIndicatorStyle } from "../shared/settings";
 import type { NoteKind } from "../shared/whats-new";
 import type { ProgressToolName } from "../shared/tools";
 
@@ -11,6 +12,10 @@ export type Around = readonly [before: string, after: string];
 export interface ProgressMessages {
   status: Record<TicketStatus, string>;
   questionModes: Record<QuestionMode, { label: string; hint: string }>;
+  // #103: the Display section's working indicator, one card per style.
+  workingIndicator: string;
+  workingIndicatorHint: string;
+  workingIndicators: Record<WorkingIndicatorStyle, { label: string; hint: string }>;
   noteKinds: Record<NoteKind, string>;
   loading: string;
   loadingProgress: string;
