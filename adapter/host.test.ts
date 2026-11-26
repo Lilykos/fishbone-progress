@@ -52,6 +52,26 @@ test("with no workspace focused, the panel says to open one", async () => {
   await view.unmount();
 });
 
+// #49: a click in the Needs you view opens the workspace through the worker,
+// and nothing opens a workspace before the person clicks.
+test("a click in the panel opens another workspace through the worker", async () => {
+  const { requests } = stubOrca({ workspaceId: "w-1" });
+  const view = await mount((client) =>
+    client.addWorkspacePanel({
+      id: "progress",
+      title: "Progress",
+      icon: "ListChecks",
+      Component: (props: { navigation?: { openWorkspace(workspace: { workspaceId: string }): void } }) =>
+        h("button", { onClick: () => props.navigation?.openWorkspace({ workspaceId: "w-2" }) }, "Open w-2"),
+    } as never),
+  );
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace"), [], "nothing opens on its own");
+  const button = view.root.querySelector("button") as HTMLElement;
+  await act(async () => void button.click());
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace"), [["adapter.open-workspace", { workspaceId: "w-2" }]]);
+  await view.unmount();
+});
+
 test("openSettings shows the settings screen over the panel", async () => {
   stubOrca({ workspaceId: "w-1" });
   let open!: () => void;

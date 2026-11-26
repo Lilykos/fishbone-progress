@@ -184,7 +184,7 @@ test("a healthy setup stays quiet and never installs, syncs or opens an agent", 
   assert.doesNotMatch(view.text(), /Setup/, "the panel does not announce a healthy setup");
   assert.ok(view.button("Copy a starter prompt for an agent"), "the starter prompt is still the empty state's lead");
   assert.deepEqual(
-    requests.map((request) => request.name).filter((name) => !/^(adapter\.workspaces?|progress\.(get|attention|whats-new\.get|launcher\.status|tools\.status|skill\.status))$/.test(name)),
+    requests.map((request) => request.name).filter((name) => !/^(adapter\.workspaces?|progress\.(get|attention|needs-you|whats-new\.get|launcher\.status|tools\.status|skill\.status))$/.test(name)),
     [],
     "opening the panel only reads",
   );
