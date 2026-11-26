@@ -297,4 +297,32 @@ export interface ProgressMessages {
   historyNotSavedYet: string;
   retry: string;
   suggestedFolder: (folder: string) => string;
+  // Orca (#50): browsing earlier runs and their tickets, decisions and deliverables.
+  runsHint: string;
+  browseRuns: string;
+  // Orca (#52): copying a handoff recap for another agent.
+  copyRecap: string;
+  recapCopied: string;
+  recapCopyFailed: string;
+  runsTitle: string;
+  runsIntro: string;
+  noRuns: string;
+  runsTruncated: (count: number) => string;
+  runsFailure: string;
+  currentRun: string;
+  runStarted: (when: string) => string;
+  runFinished: (when: string) => string;
+  runOutcome: string;
+  runUnfinishedLabel: string;
+  runTickets: (unfinished: number, total: number, label: string) => string;
+  readOnly: string;
+  runReadOnlyNote: string;
+  allRuns: string;
+  runFailure: string;
+  runActivityShown: (shown: number, total: number) => string;
+  runFileMissing: (path: string) => string;
+  runFileOutside: (path: string) => string;
+  // A question the run left open: a record here, not something to answer.
+  runNoAnswer: string;
+  runHistoryTrimmed: (shown: number, total: number) => string;
 }

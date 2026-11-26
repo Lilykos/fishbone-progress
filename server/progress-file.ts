@@ -4,12 +4,20 @@
 // the panel's RPC handlers go through here, so they agree on how they're read.
 import { access, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { EMPTY_DASHBOARD, latestRun, parseProgress, reduceProgress, type Dashboard, type NextIds } from "../shared/dashboard.ts";
+import { EMPTY_DASHBOARD, isSettled, latestRun, parseProgress, reduceProgress, type Dashboard, type FileIssue, type NextIds, type ParsedLine } from "../shared/dashboard.ts";
 import { EVENT_VERSION, eventSchema, PANEL_OPENED_NAME, PROGRESS_FILE_NAME, type ProgressEvent } from "../shared/events.ts";
+import type { RunSummary } from "../shared/rpc.ts";
 import { withLock } from "./lock.ts";
 import { appendFileIn, makeFolder, writeFileIn } from "./system.ts";
 
 const LOCK_NAME = `${PROGRESS_FILE_NAME}.lock`;
+
+// Orca (#50): how much of an earlier run travels with one reply. The selector
+// lists the newest runs; one run's activity is trimmed to its newest updates, and
+// the handler shrinks it further until the JSON fits below Orca's 1 MiB ceiling.
+export const MAX_RUNS = 50;
+export const RUN_ACTIVITY_LIMIT = 40;
+export const RUN_REPLY_BYTES = 900 * 1024;
 
 // An event as a command builds it; `append` stamps the version and time.
 export type EventDraft = { [K in ProgressEvent["type"]]: Omit<Extract<ProgressEvent, { type: K }>, "v" | "ts"> }[ProgressEvent["type"]];
@@ -51,6 +59,73 @@ export async function readProgress(directory: string, now = new Date()): Promise
 // The events of the latest run, oldest first.
 export async function readLatestRun(directory: string): Promise<ProgressEvent[]> {
   return latestRun((await readParsed(directory))?.events ?? []).map(({ event }) => event);
+}
+
+// One run's own lines, and the lines the file couldn't use inside it. A run is
+// named by the line its start event sits on: the file only grows, so that stays
+// the same for as long as the panel can show the run.
+interface RunSlice {
+  id: number;
+  events: ParsedLine[];
+  issues: FileIssue[];
+}
+
+function runSlices(parsed: { events: ParsedLine[]; issues: FileIssue[] }): RunSlice[] {
+  const starts = parsed.events.filter(({ event }) => event.type === "run.start");
+  return starts.map((start, index) => {
+    const until = starts[index + 1]?.line ?? Infinity;
+    return {
+      id: start.line,
+      events: parsed.events.filter(({ line }) => line >= start.line && line < until),
+      // A line the file couldn't use is the issue of the run it sits in. Lines
+      // before the first start stay on the first run, exactly as the current
+      // run's dashboard already shows them.
+      issues: parsed.issues.filter(({ line }) => line >= (index === 0 ? 0 : start.line) && line < until),
+    };
+  });
+}
+
+function dashboardOf(slice: RunSlice, now: Date): Dashboard {
+  return reduceProgress({ events: slice.events, issues: slice.issues }, now).dashboard;
+}
+
+function summarize(slice: RunSlice, dashboard: Dashboard): RunSummary {
+  // A slice starts with its own run.start, so the derived run is never null.
+  const run = dashboard.run!;
+  return {
+    id: slice.id,
+    title: run.title,
+    ...(run.subtitle ? { subtitle: run.subtitle } : {}),
+    itemLabel: run.itemLabel,
+    startedAt: run.startedAt,
+    finishedAt: run.finished?.at ?? null,
+    outcome: run.finished?.outcome ?? null,
+    tickets: dashboard.tickets.length,
+    unfinished: dashboard.tickets.filter((ticket) => !isSettled(ticket)).length,
+    questions: dashboard.questions.open.length,
+  };
+}
+
+// Every run in the file, newest first and capped. Summaries only: the panel
+// loads one run at a time, so its polls never carry old history.
+export async function readRuns(directory: string, now = new Date()): Promise<{ configured: boolean; runs: RunSummary[]; truncated: boolean }> {
+  const parsed = await readParsed(directory);
+  if (parsed === null) return { configured: false, runs: [], truncated: false };
+  const runs = runSlices(parsed)
+    .map((slice) => summarize(slice, dashboardOf(slice, now)))
+    .reverse();
+  return { configured: true, runs: runs.slice(0, MAX_RUNS), truncated: runs.length > MAX_RUNS };
+}
+
+// One earlier run's dashboard, from its own events only, or null when the file
+// no longer holds that run.
+export async function readRun(directory: string, id: number, now = new Date()): Promise<{ summary: RunSummary; dashboard: Dashboard } | null> {
+  const parsed = await readParsed(directory);
+  if (parsed === null) return null;
+  const slice = runSlices(parsed).find((run) => run.id === id);
+  if (!slice) return null;
+  const dashboard = dashboardOf(slice, now);
+  return { summary: summarize(slice, dashboard), dashboard };
 }
 
 // Appends the one event `write` builds from the file as it is now. Commands

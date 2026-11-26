@@ -2,7 +2,7 @@
 // client imports, drawn with react-native-web in Orca's theme colors.
 import createDOMPurify from "dompurify";
 import { marked } from "marked";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { orcaTheme } from "./client.tsx";
@@ -598,6 +598,230 @@ export function SettingsRow({ label, hint, error, children }: SettingsRowProps) 
       </View>
       {children}
     </View>
+  );
+}
+
+// Orca (#83): a sliding on/off switch, for a boolean host setting. The panel's
+// own reduced-motion hook lives in client/motion.tsx, which is app code this
+// SDK stand-in shouldn't import, so read the same platform preference here.
+function prefersReducedMotion(): boolean {
+  try {
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return typeof globalThis.matchMedia === "function" ? globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches : false;
+  } catch {
+    return false;
+  }
+}
+
+function useReducedMotionPreference(): boolean {
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  useEffect(() => {
+    let match: MediaQueryList | null = null;
+    try {
+      match =
+        typeof window !== "undefined" && typeof window.matchMedia === "function"
+          ? window.matchMedia("(prefers-reduced-motion: reduce)")
+          : typeof globalThis.matchMedia === "function"
+            ? (globalThis.matchMedia("(prefers-reduced-motion: reduce)") as MediaQueryList)
+            : null;
+    } catch {
+      match = null;
+    }
+    if (!match) return;
+    const update = () => setReduced(match!.matches);
+    update();
+    if (typeof match.addEventListener === "function") {
+      match.addEventListener("change", update);
+      return () => match!.removeEventListener("change", update);
+    }
+    match.addListener(update);
+    return () => match!.removeListener(update);
+  }, []);
+  return reduced;
+}
+
+export interface SwitchProps {
+  checked: boolean;
+  onCheckedChange(checked: boolean): void;
+  label: string;
+  disabled?: boolean;
+}
+
+export function Switch({ checked, onCheckedChange, label, disabled = false }: SwitchProps) {
+  const reduced = useReducedMotionPreference();
+  const [focused, setFocused] = useState(false);
+  const toggle = () => {
+    if (!disabled) onCheckedChange(!checked);
+  };
+  return (
+    <div
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      tabIndex={disabled ? -1 : 0}
+      data-orca-switch=""
+      onClick={toggle}
+      onKeyDown={(event) => {
+        if (event.key !== " " && event.key !== "Spacebar" && event.key !== "Enter") return;
+        event.preventDefault();
+        toggle();
+      }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        width: 34,
+        height: 20,
+        padding: 3,
+        boxSizing: "border-box",
+        borderRadius: 999,
+        cursor: disabled ? "default" : "pointer",
+        backgroundColor: checked ? colors.accent : colors.surface2,
+        opacity: disabled ? 0.6 : 1,
+        outline: focused ? `2px solid ${colors.accent}` : "none",
+        outlineOffset: 2,
+        transition: reduced ? "none" : "background-color 150ms ease",
+      }}
+    >
+      <span
+        aria-hidden
+        data-orca-switch-knob=""
+        style={{
+          display: "block",
+          width: 14,
+          height: 14,
+          borderRadius: 999,
+          backgroundColor: checked ? colors.accentForeground : colors.foregroundMuted,
+          transform: `translateX(${checked ? 14 : 0}px)`,
+          transition: reduced ? "none" : "transform 150ms ease",
+        }}
+      />
+    </div>
+  );
+}
+
+// Orca (#83): radio cards for a small set of choices, each with a one-line
+// explanation. Standard radio-group semantics: one tab stop, arrow keys move
+// the selection and the focus, Space/Enter pick the focused card.
+export interface RadioCardOption<Value extends string> {
+  value: Value;
+  label: string;
+  description?: string;
+}
+
+export interface RadioCardsProps<Value extends string> {
+  value: Value;
+  label: string;
+  options: readonly RadioCardOption<Value>[];
+  onValueChange(value: Value): void;
+  disabled?: boolean;
+}
+
+export function RadioCards<Value extends string>({ value, label, options, onValueChange, disabled = false }: RadioCardsProps<Value>) {
+  const [focused, setFocused] = useState<number | null>(null);
+  const cards = useRef<Array<HTMLDivElement | null>>([]);
+  const descriptionPrefix = useId();
+  const checkedIndex = options.findIndex((option) => option.value === value);
+  // An unknown stored value (settings report invalid upstream) keeps the first
+  // card as the group's single tab stop, without claiming it is checked.
+  const tabStop = checkedIndex >= 0 ? checkedIndex : 0;
+  const pick = (index: number) => {
+    const option = options[index];
+    if (!disabled && option) onValueChange(option.value);
+  };
+  const move = (index: number, step: number) => {
+    const target = (index + step + options.length) % options.length;
+    pick(target);
+    cards.current[target]?.focus();
+  };
+  const onKeyDown = (index: number, event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      event.preventDefault();
+      move(index, 1);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      move(index, -1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      pick(0);
+      cards.current[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      pick(options.length - 1);
+      cards.current[options.length - 1]?.focus();
+    } else if (event.key === " " || event.key === "Spacebar" || event.key === "Enter") {
+      event.preventDefault();
+      pick(index);
+    }
+  };
+  return (
+    <div role="radiogroup" aria-label={label} style={{ display: "grid", gap: 8 }}>
+      {options.map((option, index) => {
+        const selected = index === checkedIndex;
+        const isTabStop = index === tabStop;
+        const descriptionId = option.description ? `${descriptionPrefix}-${index}` : undefined;
+        return (
+          <div
+            key={option.value}
+            ref={(element) => {
+              cards.current[index] = element;
+            }}
+            role="radio"
+            aria-checked={selected}
+            aria-label={option.label}
+            aria-describedby={descriptionId}
+            aria-disabled={disabled || undefined}
+            tabIndex={disabled ? -1 : isTabStop ? 0 : -1}
+            onClick={() => pick(index)}
+            onKeyDown={(event) => onKeyDown(index, event)}
+            onFocus={() => setFocused(index)}
+            onBlur={() => setFocused(null)}
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+              padding: "10px 12px",
+              border: `1px solid ${selected ? colors.accent : colors.border}`,
+              borderRadius: 8,
+              backgroundColor: selected ? colors.surface2 : colors.surface0,
+              cursor: disabled ? "default" : "pointer",
+              opacity: disabled ? 0.6 : 1,
+              outline: focused === index ? `2px solid ${colors.accent}` : "none",
+              outlineOffset: 2,
+            }}
+          >
+            <span
+              aria-hidden
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 14,
+                height: 14,
+                marginTop: 2,
+                boxSizing: "border-box",
+                borderRadius: 999,
+                border: `1px solid ${selected ? colors.accent : colors.border}`,
+                flexShrink: 0,
+              }}
+            >
+              {selected ? <span style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: colors.accent }} /> : null}
+            </span>
+            <span style={{ display: "grid", gap: 2 }}>
+              <span style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? 600 : 400 }}>{option.label}</span>
+              {option.description ? (
+                <span id={descriptionId} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: "17px" }}>
+                  {option.description}
+                </span>
+              ) : null}
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
