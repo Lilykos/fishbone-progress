@@ -5,7 +5,7 @@ import { ActivityIndicator, Animated, Easing, Platform, View } from "react-nativ
 import { useProgressLanguage } from "./language";
 import { nativeDriver, useReducedMotion } from "./motion";
 import type { ProgressMessages } from "./messages";
-import { workingIndicatorColor } from "./ticket-colors";
+import { useWorkingInk } from "./theme-ink";
 import type { Liveness } from "../shared/dashboard";
 import type { AgentActivity } from "../adapter/client-core";
 
@@ -84,11 +84,14 @@ export function HollowDot({ color, label, size = 12 }: { color: string; label: s
 // background. The warning a stalled run shows stays the warning colour.
 export function WorkingIcon({ liveness, colors, size = 12 }: { liveness: Liveness; colors: Colors; size?: number }) {
   const { messages: m } = useProgressLanguage();
+  // Read before the switch, so every branch that draws the mark reads the same
+  // value and the hook runs on every render (#111).
+  const ink = useWorkingInk(colors);
   switch (liveness) {
     case "running":
-      return <Spinner color={workingIndicatorColor(colors)} size={size} />;
+      return <Spinner color={ink} size={size} />;
     case "paused":
-      return <StillDot color={workingIndicatorColor(colors)} label={m.paused} size={size} />;
+      return <StillDot color={ink} label={m.paused} size={size} />;
     case "stalled":
       return <StalledPulse color={colors.statusWarning} size={size} />;
   }
@@ -113,9 +116,10 @@ export function agentActivityLabel(m: ProgressMessages, activity: AgentActivity)
 export function AgentActivityIcon({ activity, colors, size = 12 }: { activity: AgentActivity; colors: Colors; size?: number }) {
   const { messages: m } = useProgressLanguage();
   const label = agentActivityLabel(m, activity);
+  const ink = useWorkingInk(colors);
   switch (activity) {
     case "working":
-      return <Spinner color={workingIndicatorColor(colors)} size={size} />;
+      return <Spinner color={ink} size={size} />;
     case "permission":
       // A user wait: the warning color, but never the blocked icon.
       return (

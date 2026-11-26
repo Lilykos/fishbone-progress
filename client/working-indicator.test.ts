@@ -292,6 +292,70 @@ test("the sparkle keeps its frames and draws in the panel's ink, with no warm ac
   }
 });
 
+// The review of T37 found two holes in the concrete ink: a mid-gray panel was
+// classified by `isLight`'s 0.4 cutoff and got white at 2.6:1, and a mounted panel
+// kept the old ink after Orca swapped its theme variables.
+test("a mid-gray panel gets the ink that actually reads on it, not a light-or-dark cutoff", async () => {
+  const { workingIndicatorColor } = tokens();
+  // #a0a0a0 is the pane: luminance about 0.35, so a 0.4 cutoff called it dark and
+  // painted white at 2.6:1, under the 3:1 a graphical mark needs (WCAG 1.4.11).
+  const cases: [string, string][] = [
+    ["#ffffff", "#000000"],
+    ["#f4f4f5", "#000000"],
+    ["#d4d4d8", "#000000"],
+    ["#a0a0a0", "#000000"],
+    ["#808080", "#000000"],
+    ["#3f3f46", "#ffffff"],
+    ["#101014", "#ffffff"],
+    ["#000000", "#ffffff"],
+  ];
+  for (const [background, ink] of cases) {
+    assert.equal(workingIndicatorColor({ ...LIGHT, surface0: background }, null), ink, `${background} takes ${ink}`);
+  }
+  assert.ok(contrastRatio("#ffffff", "#a0a0a0") < 3, "the white this used to draw is under 3:1");
+  // Every gray clears a mark's contrast with the ink it gets, from black to white.
+  for (let channel = 0; channel <= 255; channel += 3) {
+    const gray = `#${[channel, channel, channel].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+    const ink = workingIndicatorColor({ ...LIGHT, surface0: gray }, null);
+    assert.ok(contrastRatio(ink, gray) >= 4.5, `${gray} takes ${ink} at ${contrastRatio(ink, gray).toFixed(2)}:1`);
+  }
+  const mid = await mount(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0" }, reduced: true }));
+  assert.deepEqual(painted(mid.container), [rgb("#000000")], "on #a0a0a0 the mark is black");
+  await mid.stop();
+});
+
+test("a mounted mark follows Orca changing the theme's variables, without remounting", async () => {
+  const root = document.documentElement;
+  const wrote = () => root.hasAttribute("style");
+  try {
+    root.style.setProperty("--orca-background", "#101014");
+    const view = await mount(h(WorkingIndicator, { style: "spinner", colors: THEMED, reduced: true }));
+    assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a dark panel opens white");
+    // Orca switches the panel to a light theme under the mounted row.
+    await act(async () => {
+      root.style.setProperty("--orca-background", "#ffffff");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.deepEqual(painted(view.container), [rgb("#000000")], "the same mounted mark turns black with the panel");
+    // A mid-gray theme gets the ink that reads on it.
+    await act(async () => {
+      root.style.setProperty("--orca-background", "#a0a0a0");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.deepEqual(painted(view.container), [rgb("#000000")], "a mid-gray panel takes black");
+    // A theme that paints its background instead of naming a variable counts too.
+    await act(async () => {
+      root.style.removeProperty("--orca-background");
+      root.style.backgroundColor = "#0b0b0d";
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a painted dark theme turns it white again");
+    await view.stop();
+  } finally {
+    if (wrote()) root.removeAttribute("style");
+  }
+});
+
 // #93: in the real panel the theme is CSS variables, so the mark's colour is
 // chosen from the background the browser resolves, never passed as a CSS function.
 test("a CSS-variable theme still gets a real ink, from the background the panel resolves", () => {

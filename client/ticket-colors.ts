@@ -1,5 +1,5 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import { isLight } from "./surfaces";
+import { isLight, luminance } from "./surfaces";
 import type { TicketCategory, TicketFilter } from "./ticket-filter";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -79,27 +79,40 @@ export function infoColor(colors: Colors, page: PanelPage | null = livePanel()):
   return light === false ? INFO.dark : INFO.light;
 }
 
-// Which side of the theme the panel is on, from the background it paints; null
-// when nothing readable says.
-function panelIsLight(colors: Colors, page: PanelPage | null): boolean | null {
-  const background = panelBackground(colors, page);
-  return background === null ? null : isLight({ ...colors, surface0: background });
+// WCAG contrast between two readable colors, or null when either is unreadable.
+function contrast(a: string, b: string): number | null {
+  const [one, two] = [luminance(a), luminance(b)];
+  if (one === null || two === null) return null;
+  const [high, low] = one > two ? [one, two] : [two, one];
+  return (high + 0.05) / (low + 0.05);
 }
 
 // The mark beside an agent at work — the ring, the dot, the braille glyph, the
 // sparkle and the thinking dots — is ink, not a fill: the panel's own black on a
 // light panel and white on a dark one. The accent is a fill token (buttons paint
 // it behind `accentForeground` text), and a theme can make it as dark as its
-// background, which loses a thin ring entirely; the ink clears 3:1 on either side
-// (WCAG 1.4.11), and the owner asked for white in a dark theme and black in a
-// light one for every working style, the sparkle included. The theme's own
-// foreground is the same answer, and stands in when the panel's background cannot
-// be read at all.
+// background, which loses a thin ring entirely. The owner asked for white in a
+// dark theme and black in a light one for every working style, and the choice is
+// made by contrast rather than by a light-or-dark cutoff: a mid-gray panel
+// (#a0a0a0, luminance about 0.35) is neither side, and white on it is only 2.6:1,
+// under the 3:1 a graphical mark needs (WCAG 1.4.11). Whichever of black and
+// white reads better is never worse than 4.5:1. The theme's own foreground is the
+// same answer, and stands in when the panel's background cannot be read at all.
 export const WORKING_INK = { light: "#000000", dark: "#ffffff" } as const;
 
+// The ink for a background: the one of the panel's black and white that reads on
+// it, never the one that happens to match a guessed mode.
+function inkOn(background: string): string | null {
+  const black = contrast(WORKING_INK.light, background);
+  const white = contrast(WORKING_INK.dark, background);
+  if (black === null || white === null) return null;
+  return black > white ? WORKING_INK.light : WORKING_INK.dark;
+}
+
 export function workingIndicatorColor(colors: Colors, page: PanelPage | null = livePanel()): string {
-  const light = panelIsLight(colors, page);
-  return light === null ? colors.foreground : light ? WORKING_INK.light : WORKING_INK.dark;
+  const background = panelBackground(colors, page);
+  const ink = background === null ? null : inkOn(background);
+  return ink ?? colors.foreground;
 }
 
 // The row marks and the filter underlines read states the same way: a finished

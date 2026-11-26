@@ -8,7 +8,7 @@ import { DEFAULT_WORKING_INDICATOR, type WorkingIndicatorStyle } from "../shared
 import { agentIconOf, type AgentIcon } from "./agent-icons";
 import type { ProgressMessages } from "./messages";
 import { nativeDriver, useReducedMotion } from "./motion";
-import { workingIndicatorColor } from "./ticket-colors";
+import { useWorkingInk } from "./theme-ink";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -306,7 +306,9 @@ export function WorkingIndicator({
   const motionReduced = useReducedMotion();
   const reduced = known ?? motionReduced;
   const resolved = workingIndicatorOf(style, agentKind);
-  const ink = workingIndicatorColor(colors);
+  // Kept current with the panel's theme (#111): Orca can switch it under a
+  // mounted row without re-rendering anything.
+  const ink = useWorkingInk(colors);
   // The dots are the old mark, kept whole: three dots at their own width.
   if (resolved === "dots") return <ThinkingDots color={ink} size={16} reduced={reduced} />;
   // One fixed box for every other style, whatever glyph or ring it draws inside,
