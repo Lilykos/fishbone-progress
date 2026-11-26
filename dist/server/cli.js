@@ -20587,7 +20587,12 @@ async function saveRunCopy(root, text2) {
   if (start?.event.type !== "run.start") return;
   const at = (/* @__PURE__ */ new Date()).toISOString();
   const lines = text2.split("\n").slice(start.line - 1).filter((line) => line.trim());
-  const directory = await makeFoldersIn(await realpath(root), folder);
+  let directory = null;
+  try {
+    directory = await makeFoldersIn(await realpath(root), folder);
+  } catch (error62) {
+    return recordSave(root, { folder, ok: false, at, problem: saveProblem(error62) });
+  }
   if (!directory) return recordSave(root, { folder, ok: false, at, problem: "folderUnusable" });
   try {
     await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
@@ -20596,6 +20601,10 @@ async function saveRunCopy(root, text2) {
     return recordSave(root, { folder, ok: false, at, problem: "writeFailed" });
   }
   await recordSave(root, { folder, ok: true, at });
+}
+function saveProblem(error62) {
+  const code = error62?.code;
+  return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
 }
 async function recordSave(root, status) {
   const { directory } = findStore(root);

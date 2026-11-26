@@ -3,7 +3,7 @@
 // retry after the repo is fixed saves it (#58).
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -172,4 +172,60 @@ test("stopping saving keeps the files already written", async (t) => {
   assert.equal(await readFile(file, "utf8"), saved, "the file is as it was");
   assert.equal((await repo.dashboard()).savedTo, null);
   assert.deepEqual(await repo.visible(), [`${SUGGESTED}/${SAVED_NAME}`], "the folder and its file stay in the repo");
+});
+
+// Review 1 (I1): a folder that can't be made (a read-only parent, a full disk)
+// is a failed save like any other. It is recorded and never thrown, so the
+// agent's command still succeeds with its event saved.
+test("a folder that can't be made never fails the command, and a retry saves once it can", async (t) => {
+  // POSIX folder permissions only, and root ignores them.
+  if (process.platform === "win32" || process.getuid?.() === 0) {
+    t.skip("needs POSIX folder permissions and a non-root user");
+    return;
+  }
+  const repo = await newRepo(t);
+  await repo.start();
+  await repo.set(SUGGESTED);
+  assert.equal((await lastSaveStatus(repo.directory))?.ok, true);
+
+  // A parent the user can't write to, so the folder below it can't be made.
+  const blocked = join(repo.directory, "hist");
+  await mkdir(blocked);
+  await chmod(blocked, 0o555);
+  t.after(() => chmod(blocked, 0o755).catch(() => {}));
+
+  assert.deepEqual(await repo.set("hist/runs"), { savedTo: "hist/runs" }, "picking the folder still works");
+  const failed = await lastSaveStatus(repo.directory);
+  assert.deepEqual(
+    { folder: failed?.folder, ok: failed?.ok, problem: failed?.problem },
+    { folder: "hist/runs", ok: false, problem: "writeFailed" },
+    "the failure replaces the earlier success instead of leaving it",
+  );
+
+  await repo.activity("Still recorded");
+  assert.match(await readFile(join(findStore(repo.directory).directory, "progress.jsonl"), "utf8"), /Still recorded/, "the event still went in");
+  assert.deepEqual(await readdir(blocked), [], "nothing was made in the read-only folder");
+
+  // Retry once the parent can be written to.
+  await chmod(blocked, 0o755);
+  assert.deepEqual(await repo.set("hist/runs"), { savedTo: "hist/runs" });
+  assert.equal((await lastSaveStatus(repo.directory))?.ok, true, "the retry's result replaces the failure");
+  assert.match(await readFile(join(repo.directory, "hist", "runs", SAVED_NAME), "utf8"), /Still recorded/);
+});
+
+// Review 1 (M1): stopping forgets the last save, so picking the folder again
+// doesn't show an old "Last saved" until a save actually happens again.
+test("stopping saving forgets the last save, so the folder starts clean next time", async (t) => {
+  const repo = await newRepo(t);
+  await repo.start();
+  await repo.set(SUGGESTED);
+  assert.equal((await lastSaveStatus(repo.directory))?.ok, true);
+
+  assert.deepEqual(await repo.set(null), { savedTo: null });
+  assert.equal(await lastSaveStatus(repo.directory), null, "stopping forgets the old result");
+
+  // No run on screen: picking the folder again saves nothing and claims nothing.
+  await rm(join(findStore(repo.directory).directory, "progress.jsonl"));
+  assert.deepEqual(await repo.set(SUGGESTED), { savedTo: SUGGESTED });
+  assert.equal(await lastSaveStatus(repo.directory), null, "no stale success from before the stop");
 });

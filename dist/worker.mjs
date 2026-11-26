@@ -20515,6 +20515,7 @@ async function setHistoryFolder(root, raw) {
   if (raw === null) {
     const { code: code2 } = await git(root, ["config", "--local", "--unset-all", SAVE_RUNS_KEY]);
     if (code2 !== 0 && code2 !== 5) throw new Error("Could not change this repo's git settings.");
+    await forgetSave(root);
     return null;
   }
   const checked = checkFolder(raw);
@@ -20535,7 +20536,12 @@ async function saveRunCopy(root, text2) {
   if (start?.event.type !== "run.start") return;
   const at = (/* @__PURE__ */ new Date()).toISOString();
   const lines = text2.split("\n").slice(start.line - 1).filter((line) => line.trim());
-  const directory = await makeFoldersIn(await realpath(root), folder);
+  let directory = null;
+  try {
+    directory = await makeFoldersIn(await realpath(root), folder);
+  } catch (error62) {
+    return recordSave(root, { folder, ok: false, at, problem: saveProblem(error62) });
+  }
   if (!directory) return recordSave(root, { folder, ok: false, at, problem: "folderUnusable" });
   try {
     await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
@@ -20544,6 +20550,10 @@ async function saveRunCopy(root, text2) {
     return recordSave(root, { folder, ok: false, at, problem: "writeFailed" });
   }
   await recordSave(root, { folder, ok: true, at });
+}
+function saveProblem(error62) {
+  const code = error62?.code;
+  return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
 }
 async function lastSaveStatus(root) {
   const text2 = await readFile2(join5(findStore(root).directory, SAVE_STATUS_NAME), "utf8").catch(() => null);
@@ -20557,6 +20567,12 @@ async function lastSaveStatus(root) {
     return { folder: value.folder, ok: false, at: value.at, ...problem ? { problem } : {} };
   } catch {
     return null;
+  }
+}
+async function forgetSave(root) {
+  try {
+    await removeIn(findStore(root).directory, SAVE_STATUS_NAME);
+  } catch {
   }
 }
 async function recordSave(root, status) {
