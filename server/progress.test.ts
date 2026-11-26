@@ -171,6 +171,92 @@ test("finish closes the run only once everything is settled, and keeps it on the
   assert.equal((await w.dashboard()).dashboard.run?.finished, undefined, "a new run starts open");
 });
 
+test("an ordinary start refuses to replace an unfinished run, and says how to inspect or continue it", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Export");
+  await w.run("ticket", "add", "Ticket 01: CSV", "--estimate", "30");
+  await w.run("question", "ask", "Format", "CSV or JSON?", "--recommend", "CSV");
+  const before = await readFile(join(w.store, "progress.jsonl"), "utf8");
+  const refused = await w.run("start", "Next job");
+  assert.equal(refused.code, 1);
+  assert.match(refused.text, /^Can't start "Next job": the run "Export" is unfinished/);
+  assert.match(refused.text, /open questions Q1/);
+  assert.match(refused.text, /tickets not done or skipped: T01/);
+  assert.match(refused.text, /orca-progress show/, "how to inspect it");
+  assert.match(refused.text, /orca-progress finish/, "how to continue and close it");
+  assert.match(refused.text, /--replace/);
+  assert.equal(await readFile(join(w.store, "progress.jsonl"), "utf8"), before, "a refused start writes nothing");
+  const { dashboard } = await w.dashboard();
+  assert.equal(dashboard.run?.title, "Export");
+  assert.equal(dashboard.run?.finished, undefined);
+  assert.deepEqual(dashboard.tickets.map((ticket) => ticket.id), ["T01"]);
+  assert.deepEqual(dashboard.questions.open.map((question) => question.id), ["Q1"]);
+});
+
+test("a run with nothing recorded yet still blocks a second ordinary start", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Export");
+  const refused = await w.run("start", "Next job");
+  assert.equal(refused.code, 1);
+  assert.match(refused.text, /the run "Export" is still open/);
+  assert.match(refused.text, /--replace/);
+  assert.equal((await w.dashboard()).dashboard.run?.title, "Export");
+});
+
+test("--replace starts over unfinished work, keeps the earlier events, and closes the old run", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Export");
+  await w.run("ticket", "add", "Ticket 01: CSV", "--estimate", "30", "--status", "working");
+  await w.run("question", "ask", "Format", "CSV or JSON?", "--recommend", "CSV");
+  w.at(10);
+  assert.deepEqual(await w.run("start", "Next job", "--replace"), { code: 0, text: `Started run: Next job\n${WORK_AROUND_LINE}` });
+  const { dashboard } = await w.dashboard();
+  assert.equal(dashboard.run?.title, "Next job");
+  assert.equal(dashboard.run?.finished, undefined);
+  assert.deepEqual([dashboard.tickets, dashboard.questions.open], [[], []]);
+  assert.match((await w.run("ticket", "add", "Fresh", "--estimate", "5")).text, /^Added T01/, "ticket ids restart for the new run");
+  assert.match((await w.run("ticket", "update", "T02", "--status", "done")).text, /No ticket T02 in this run/, "the old run's tickets are not addressable");
+  await w.run("ticket", "update", "T01", "--status", "done");
+  await w.run("finish", "Done with the new run");
+  assert.equal((await w.dashboard(20)).dashboard.run?.finished?.outcome, "Done with the new run");
+  const history = (await readFile(join(w.store, "progress.jsonl"), "utf8"))
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(
+    history.filter((event) => event.type === "run.start").map((event) => event.title),
+    ["Export", "Next job"],
+    "both starts stay in the file, in order",
+  );
+  assert.ok(history.some((event) => event.type === "ticket.add" && event.title === "Ticket 01: CSV"), "the replaced run's events stay");
+  assert.ok(history.some((event) => event.type === "question.ask" && event.title === "Format"), "its question stays too");
+});
+
+test("two ordinary starts at once cannot both win", async (t) => {
+  const w = await worktree(t);
+  const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
+  // Separate processes, as two agents are: the folder lock serializes them.
+  const start = (title: string) =>
+    promisify(execFile)(process.execPath, [cli, "start", title], { cwd: w.directory }).then(
+      ({ stdout }) => ({ code: 0, text: stdout }),
+      (error: { code?: number; stdout?: string }) => ({ code: error.code ?? -1, text: error.stdout ?? "" }),
+    );
+  const results = await Promise.all([start("Alpha"), start("Beta")]);
+  assert.deepEqual(results.map((result) => result.code).sort(), [0, 1]);
+  const winner = results.find((result) => result.code === 0)!;
+  const loser = results.find((result) => result.code === 1)!;
+  const winnerTitle = /^Started run: (.+)$/m.exec(winner.text)![1];
+  assert.match(loser.text, new RegExp(`the run "${winnerTitle}" is still open`));
+  assert.match(loser.text, /--replace/);
+  const starts = (await readFile(join(w.store, "progress.jsonl"), "utf8"))
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((event) => event.type === "run.start");
+  assert.deepEqual(starts.map((event) => event.title), [winnerTitle], "only the winner recorded a start");
+  assert.equal((await w.dashboard()).dashboard.run?.title, winnerTitle);
+});
+
 test("a ticket's story: its stages with durations, and what belongs to it exactly or by time", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Export");
@@ -288,7 +374,7 @@ test("opening the panel is remembered in the worktree", async (t) => {
   assert.equal((await w.dashboard()).panelOpened, false);
   await markPanelOpened(w.store);
   assert.equal((await w.dashboard()).panelOpened, true);
-  await w.run("start", "Another run");
+  await w.run("start", "Another run", "--replace");
   assert.equal((await w.dashboard()).panelOpened, true, "a new run doesn't bring the pill back");
 });
 
@@ -704,7 +790,7 @@ test("an agent new to the run, a command outside Paseo, and a new run hear nothi
   assert.doesNotMatch((await w.runAs("b", "show")).text, /Another session/);
   await w.runAs("b", "ticket", "add", "Second", "--estimate", "30");
   assert.doesNotMatch((await w.run("ticker", "set", "From a terminal")).text, /Another session/);
-  assert.doesNotMatch((await w.runAs("a", "start", "Next run", "--item-label", "Step")).text, /Another session/);
+  assert.doesNotMatch((await w.runAs("a", "start", "Next run", "--item-label", "Step", "--replace")).text, /Another session/);
   await w.runAs("b", "ticket", "add", "Third", "--estimate", "30");
   assert.match(
     (await w.runAs("a", "ticker", "set", "Back")).text,
@@ -1086,7 +1172,7 @@ test("in Stop mode the agent asks what it has, then stops all work until an answ
   await questionMode(t, "stop");
   const w = await screenshotRun(t);
   assert.equal(
-    (await w.run("start", "Next")).text,
+    (await w.run("start", "Next", "--replace")).text,
     `Started run: Next\nQuestion mode: Stop, set by the user in Orca's Settings. For each question, do what "question ask" prints.`,
   );
   const ask = await w.run("question", "ask", "Spacing", "Even it out?", "--option", "A=Yes", "--option", "B=No", "--recommend", "A");
@@ -1141,7 +1227,7 @@ test("with no question mode set, the agent works around questions", async (t) =>
 test("in Keep building mode the agent builds its recommendation, and changes course when the answer differs", async (t) => {
   await questionMode(t, "keep-building");
   const w = await screenshotRun(t);
-  assert.match((await w.run("start", "Next")).text, /^Started run: Next\nQuestion mode: Keep building, set by the user in Orca's Settings\./);
+  assert.match((await w.run("start", "Next", "--replace")).text, /^Started run: Next\nQuestion mode: Keep building, set by the user in Orca's Settings\./);
   const ask = await w.run("question", "ask", "Row spacing", "Even out the spacing?", "--option", "A=Even it out", "--option", "B=Leave it", "--recommend", "A");
   assert.equal(
     ask.text,
@@ -1349,7 +1435,7 @@ test("question references are never reused and bad questions are refused", async
   await w.run("question", "ask", "One", "First?", "--recommend", "Yes");
   assert.equal((await w.run("question", "remove", "Q1")).text, "Removed Q1 (One)");
   assert.match((await w.run("question", "ask", "Two", "Second?", "--recommend", "Yes")).text, /^Asked Q2/);
-  await w.run("start", "Next run");
+  await w.run("start", "Next run", "--replace");
   assert.match((await w.run("question", "ask", "Three", "Third?", "--recommend", "Yes")).text, /^Asked Q3/, "references stay unique across runs");
   const cases: Array<[string[], RegExp]> = [
     [["question", "ask", "T", "Q?", "--option", "A=One", "--option", "B=Two", "--recommend", "C"], /--recommend must be one of the option letters: A, B/],
@@ -1471,7 +1557,7 @@ test("a new run shows a fresh dashboard while the old history stays in the file"
   const w = await screenshotRun(t);
   await w.run("question", "ask", "Old", "Old question?", "--recommend", "Yes");
   w.at(30);
-  await w.run("start", "Second run");
+  await w.run("start", "Second run", "--replace");
   const { dashboard } = await w.dashboard();
   assert.equal(dashboard.run?.title, "Second run");
   assert.deepEqual([dashboard.tickets, dashboard.questions.open, dashboard.stuck], [[], [], []]);
@@ -2358,7 +2444,7 @@ test("saving run history is opt-in: one file per run in the chosen folder, in ev
   assert.deepEqual(await repo.visible(), [`history/${first}`], "only the run file; no lock or marker");
   assert.deepEqual(await repo.visible(repo.linked), [`history/${runFileName(minutes(0).toISOString(), "Linked run")}`], "the setting covers every worktree");
 
-  await repo.run(repo.directory, "start", "Second run");
+  await repo.run(repo.directory, "start", "Second run", "--replace");
   assert.deepEqual(
     (await readdir(join(repo.directory, "history"))).toSorted(),
     [first, runFileName(minutes(0).toISOString(), "Second run")].toSorted(),
@@ -2583,12 +2669,14 @@ test("the shipped skill teaches the orca-progress command only, with no Paseo to
   assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);
   assert.match(text, /orca-progress --help/);
   assert.match(text, /orca-progress ticket update T03 --stage <stage>/, "the subagent prompt");
+  assert.match(text, /`start` refuses while a run is unfinished/, "the skill keeps an open run visible");
+  assert.match(text, /`--replace` only when the user asks to abandon that run/, "replacement is the user's call");
 });
 
 test("every command and flag the skill teaches is one orca-progress accepts", async () => {
   const commands: [string[], string[]][] = [
     [["show"], []],
-    [["start"], ["--item-label"]],
+    [["start"], ["--item-label", "--replace"]],
     [["ticket", "add"], ["--estimate", "--waits-for", "--source"]],
     [["ticket", "update"], ["--status", "--stage", "--estimate"]],
     [["deliverable", "add"], ["--ticket"]],

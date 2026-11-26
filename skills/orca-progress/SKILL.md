@@ -16,6 +16,7 @@ Run `show` and continue an open run for this job. A Finished run is closed, so `
 - Title each `"Ticket 01: <title>"`. The dashboard shortens titles to that prefix.
 - Give each an `--estimate`, plus `--waits-for` when it can't start before another and `--source` when a spec file or issue describes it.
 - For a job without tickets, add its steps and pass `--item-label Step` to `start`.
+- `start` refuses while a run is unfinished and prints what is still open, with how to inspect or continue it. Pass `--replace` only when the user asks to abandon that run; its events stay in the file but leave the dashboard.
 
 Done when `show` lists every ticket with an estimate.
 
