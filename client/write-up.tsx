@@ -6,8 +6,9 @@ import { Text, View } from "react-native";
 import { previewKind } from "../shared/attachments";
 import { previewDeliverable } from "../shared/rpc";
 import { flattenHeadings, dropTitle, markdownExcerpt, textExcerpt } from "../shared/markdown";
-import { type Attachment, absolutePath, attachmentIcon, followPageLink, PageLink, pageLinkRef } from "./attachments";
+import { type Attachment, absolutePath, followPageLink, PageLink, pageLinkRef } from "./attachments";
 import { PressableRow } from "./row";
+import { SourceLink } from "./ticket-origin";
 import { errorText } from "./errors";
 import { useProgressLanguage } from "./language";
 
@@ -78,19 +79,19 @@ export function WriteUp({
       {preview.error ? <Text style={muted}>{m.readError(errorText(preview.error, m.unknownError))}</Text> : null}
       {/* The file on the left, opening it whole; expanding in place on the right. */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <TextButton
+        {/* The dialog's source gets #110's link treatment, drawn by the same
+            component as the row's, and still opens what it always did. */}
+        <SourceLink
           colors={colors}
-          icon={attachmentIcon(source)}
+          source={source}
           label={source.title}
-          accessibilityLabel={m.openItem(source.title)}
           onPress={() => {
             if (link && !followPageLink(link)) return;
             onOpen(source, [source]);
           }}
-          grow
         >
           {link ? <PageLink link={link} path={absolutePath(source.path!, workspaceDirectory)} /> : null}
-        </TextButton>
+        </SourceLink>
         <View style={{ flex: 1 }} />
         {parts?.more ? <TextButton colors={colors} label={all ? m.showLess : m.readMore} onPress={() => setAll(!all)} expanded={all} /> : null}
       </View>

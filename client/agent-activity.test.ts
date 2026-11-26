@@ -60,6 +60,7 @@ const DRAWN = new Set([
   "AgentMark",
   "NamedMark",
   "TicketOrigin",
+  "SourceLink",
   "TicketMeta",
   "When",
 ]);
@@ -475,7 +476,7 @@ test("a ticket worked elsewhere names its worktree and its source, and the sourc
   assert.match(row.text, /ticket-search-filters/, "the worktree it is worked in");
   assert.match(row.text, /#47/, "its GitHub issue");
   assert.equal(row.links.length, 1);
-  assert.equal(row.links[0].props.accessibilityLabel, "Open #47");
+  assert.equal(row.links[0].props.accessibilityLabel, "Open issue #47 on GitHub");
   row.links[0].props.onPress({ stopPropagation() {} });
   assert.equal(opened, 1, "the row's source opens the write-up");
 });

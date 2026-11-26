@@ -1,7 +1,7 @@
 import { orcaFrame, type PluginWorkspacePanelProps, useAgentQuery, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React from "react";
-import { Text, View } from "react-native";
+import React, { useState } from "react";
+import { Pressable, Text, View, type ViewStyle } from "react-native";
 import type { Ticket } from "../shared/dashboard";
 import type { FileLink } from "../shared/events";
 import { AgentMark } from "./agent-mark";
@@ -13,12 +13,18 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // Orca still lists it.
 type Place = { name: string; path: string; id?: string };
 
+// The GitHub issue or pull request a source URL names, if it is one.
+export function githubSource(source: FileLink | undefined): { kind: "issue" | "pull"; number: string } | null {
+  if (!source?.url) return null;
+  const match = /^https?:\/\/(?:www\.)?github\.com\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)(?:[/?#]|$)/i.exec(source.url);
+  return match ? { kind: match[1].toLowerCase() === "pull" ? "pull" : "issue", number: match[2] } : null;
+}
+
 // A GitHub issue or pull request URL reads as its number on the row (#47 for
 // issue 47); any other write-up or link keeps a link glyph (#74).
 export function sourceShort(source: FileLink | undefined): string | null {
-  if (!source?.url) return null;
-  const match = /^https?:\/\/(?:www\.)?github\.com\/[^/]+\/[^/]+\/(?:issues|pull)\/(\d+)(?:[/?#]|$)/i.exec(source.url);
-  return match ? `#${match[1]}` : null;
+  const github = githubSource(source);
+  return github ? `#${github.number}` : null;
 }
 
 // The last part of a worktree path, which is what Orca names its worktrees.
@@ -96,7 +102,6 @@ export function TicketOrigin({
 }) {
   const { messages: m } = useProgressLanguage();
   const worktree = elsewhere(place, ownRoot);
-  const short = sourceShort(ticket.source);
   const dry = !agentKind && !worktree && !ticket.source;
   if (dry) return null;
   const parts: React.ReactNode[] = [];
@@ -118,29 +123,94 @@ export function TicketOrigin({
   if (ticket.source) {
     if (parts.length) separate();
     parts.push(
-      <PressableRow
+      <SourceLink
         key="source"
         colors={colors}
-        accessibilityRole="link"
-        accessibilityLabel={m.openSource(short ?? m.sourceLink)}
-        hitSlop={4}
+        source={ticket.source}
         // The row opens the ticket; this press opens the source, and must not
         // also reach the row's own press handler.
-        onPress={(event) => {
-          stopPress(event);
-          onOpenSource?.();
-        }}
-        style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 2, marginHorizontal: -2, borderRadius: 4 }}
-      >
-        {short ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17, fontVariant: ["tabular-nums"] }}>{short}</Text>
-        ) : (
-          <Icon name="ExternalLink" size={11} color={colors.foregroundMuted} />
-        )}
-      </PressableRow>,
+        onPress={() => onOpenSource?.()}
+      />,
     );
   }
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{parts}</View>;
+}
+
+// The ticket's source as a link you can tell is one (#110): the number (or the
+// source's title, in the dialog) in the theme accent, a small muted external-link
+// glyph after it, a pointer cursor, an underline on hover and #59's accent focus
+// ring. Its name says what it opens, and pressing it does exactly what it did
+// before; the row's own press is swallowed.
+export function SourceLink({
+  colors,
+  source,
+  label,
+  onPress,
+  children,
+}: {
+  colors: Colors;
+  source: FileLink;
+  // What to say when the source is not a GitHub issue or pull request.
+  label?: string;
+  onPress(): void;
+  // A page's hidden Markdown link, kept inside the pressable it backs.
+  children?: React.ReactNode;
+}) {
+  const { messages: m } = useProgressLanguage();
+  const github = githubSource(source);
+  const text = github ? `#${github.number}` : label;
+  const name = github ? (github.kind === "pull" ? m.openPullOnGitHub(github.number) : m.openIssueOnGitHub(github.number)) : m.openSourceLink;
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={name}
+      hitSlop={4}
+      onPress={(event) => {
+        stopPress(event);
+        onPress();
+      }}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        flexShrink: 1,
+        minWidth: 0,
+        gap: 2,
+        paddingHorizontal: 2,
+        marginHorizontal: -2,
+        borderRadius: 4,
+        cursor: "pointer" as unknown as ViewStyle["cursor"],
+        outlineStyle: "solid",
+        outlineWidth: focused ? 2 : 0,
+        outlineColor: colors.accent,
+        outlineOffset: 2,
+      }}
+    >
+      {text ? (
+        <Text
+          numberOfLines={1}
+          style={{
+            flexShrink: 1,
+            color: colors.accent,
+            fontSize: 12,
+            lineHeight: 17,
+            fontVariant: github ? ["tabular-nums"] : undefined,
+            textDecorationLine: hovered ? "underline" : "none",
+          }}
+        >
+          {text}
+        </Text>
+      ) : null}
+      {/* No text to carry the accent: the lone glyph is the link. */}
+      <Icon name="ExternalLink" size={10} color={text ? colors.foregroundMuted : colors.accent} />
+      {children}
+    </Pressable>
+  );
 }
 
 // What the dialog says about where a ticket is worked: the short name, the full
