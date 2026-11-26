@@ -346,3 +346,64 @@ test("a chosen Settings option with a transparent fill reads the card behind it,
   });
   if (!ran) return t.skip("no Chrome installed");
 });
+
+// Every state a Settings preview can be in: the chosen card paints surface2 and an
+// unchosen one surface0, both on the SettingsCard's surface1; any of the three can
+// be a colour or transparent. The mark must read the surface actually painted under
+// it in each one — including the document, when all three paint nothing.
+test("every Settings preview state reads the surface actually painted under it", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    const first = await page.waitFor(() => mark(page, "#settings-chosen"), (drawn) => drawn.found, "the Settings previews to draw");
+    const unchosenFirst = await page.waitFor(() => mark(page, "#settings-unchosen"), (drawn) => drawn.found, "the unchosen preview to draw");
+    await viewport(page, 430);
+
+    // The page background and the card are what the two cards rest on; the
+    // document behind everything is dark, so any mistake shows up as white-on-white
+    // or black-on-black rather than as a near miss.
+    const state = async (css: string, unchosenBackground: string, label: string) => {
+      await page.evaluate(css);
+      const unchosen = await page.waitFor(() => mark(page, "#settings-unchosen"), (drawn) => drawn.background === unchosenBackground, label, 8_000);
+      const chosen = await mark(page, "#settings-chosen");
+      for (const [name, drawn] of [["chosen", chosen], ["unchosen", unchosen]] as const) {
+        assert.notEqual(drawn.background, null, `the ${name} preview has a painted surface in ${label}`);
+        assert.ok(contrast(drawn.ink[0], drawn.background!) >= 4.5, `the ${name} preview reads in ${label} (${drawn.ink[0]} on ${drawn.background}: ${contrast(drawn.ink[0], drawn.background!).toFixed(2)}:1)`);
+      }
+      return { chosen, unchosen };
+    };
+
+    assert.ok(first.found && unchosenFirst.found, "both cards draw a preview");
+    await page.evaluate('document.body.style.backgroundColor = "#050505"; true');
+
+    // Both filled: each card reads its own fill (surface2 #e4e4e7, surface0 #ffffff).
+    let drawn = await state('true', "rgb(255, 255, 255)", "both cards filled");
+    assert.deepEqual(drawn.unchosen.ink, ["rgb(0, 0, 0)"], "the unchosen card reads the page colour it paints");
+    assert.deepEqual(drawn.chosen.ink, ["rgb(0, 0, 0)"], "the chosen card reads its own fill");
+
+    // The chosen card transparent: the SettingsCard's surface1 shows.
+    drawn = await state('document.body.style.setProperty("--orca-muted", "transparent"); true', "rgb(255, 255, 255)", "the chosen card transparent");
+    assert.deepEqual(drawn.chosen.ink, ["rgb(0, 0, 0)"], "the chosen card reads the card it rests on");
+
+    // Sol's case: the page token transparent too, so the unchosen card paints
+    // nothing and the SettingsCard is what is under it. The document is dark.
+    drawn = await state(
+      'document.body.style.setProperty("--orca-background", "transparent"); document.body.style.setProperty("--orca-card", "#ffffff"); true',
+      "rgb(255, 255, 255)",
+      "both option cards transparent, white card",
+    );
+    assert.deepEqual(drawn.unchosen.ink, ["rgb(0, 0, 0)"], "the unchosen card reads the white card, not the dark document");
+
+    // Everything transparent: the document is what is left, so the marks are white.
+    drawn = await state('document.body.style.setProperty("--orca-card", "transparent"); true', "rgb(5, 5, 5)", "nothing painted but the document");
+    assert.deepEqual(drawn.unchosen.ink, ["rgb(255, 255, 255)"], "with every surface transparent the document's ink is used");
+    assert.deepEqual(drawn.chosen.ink, ["rgb(255, 255, 255)"], "for both cards");
+
+    // And back: the light theme's own fills again.
+    drawn = await state(
+      'document.body.style.removeProperty("--orca-muted"); document.body.style.removeProperty("--orca-background"); document.body.style.removeProperty("--orca-card"); true',
+      "rgb(255, 255, 255)",
+      "the light theme back",
+    );
+    assert.deepEqual(drawn.unchosen.ink, ["rgb(0, 0, 0)"], "the unchosen card is the page colour again");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});

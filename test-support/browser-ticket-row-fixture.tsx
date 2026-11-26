@@ -89,10 +89,27 @@ function App() {
                   value="sparkle"
                   options={[
                     {
+                      // The chosen card paints surface2 (adapter/ui.tsx RadioCards).
                       value: "sparkle",
                       label: "Sparkle",
                       description: "A four-point sparkle, turning.",
-                      preview: <WorkingIndicator style="sparkle" colors={colors} surface="surface2" restsOn="surface1" reduced />,
+                      preview: (
+                        <View id="settings-chosen">
+                          <WorkingIndicator style="sparkle" colors={colors} surface="surface2" restsOn="surface1" reduced />
+                        </View>
+                      ),
+                    },
+                    {
+                      // An unchosen card paints surface0 — the page token — on the
+                      // same SettingsCard.
+                      value: "braille",
+                      label: "Braille",
+                      description: "A braille spinner.",
+                      preview: (
+                        <View id="settings-unchosen">
+                          <WorkingIndicator style="braille" colors={colors} surface="surface0" restsOn="surface1" reduced />
+                        </View>
+                      ),
                     },
                   ]}
                   onValueChange={() => {}}

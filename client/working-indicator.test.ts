@@ -379,6 +379,17 @@ test("the ink is chosen from the surface the mark is drawn on, not the page behi
   );
   assert.equal(workingIndicatorColor(THEMED, settings, "surface2"), "#000000", "resting on the page, a transparent surface reads the page");
   assert.equal(workingIndicatorColor(THEMED, settings, "surface2", "surface1"), "#ffffff", "a Settings option card rests on its card instead");
+  // Sol's surface0 case: the *unchosen* option card paints surface0 — the page
+  // token — on the same SettingsCard. With that token transparent, the card under
+  // it is what is painted, while the document behind everything is dark: reading
+  // the document put a white mark on a white card.
+  const unchosen = page({ "--orca-background": "transparent", "--orca-card": "#ffffff" }, { body: "#050505" }, "", { "--orca-background": "transparent", "--orca-card": "#ffffff" });
+  assert.equal(workingIndicatorColor(THEMED, unchosen, "surface0", "surface1"), "#000000", "a transparent page token over a white card takes black");
+  assert.equal(workingIndicatorColor(THEMED, unchosen, "surface0"), "#ffffff", "on the document itself the same token takes white");
+  // …and when the card it rests on paints nothing too, the document is what is
+  // left, so the chain has to end there rather than stop at the first surface.
+  const bare = page({ "--orca-background": "transparent", "--orca-card": "transparent" }, { body: "#050505" }, "", { "--orca-background": "transparent", "--orca-card": "transparent" });
+  assert.equal(workingIndicatorColor(THEMED, bare, "surface0", "surface1"), "#ffffff", "nothing painted at all leaves the document, and its white ink");
   // And the fallback is resolved the same way, body first: a white page under a
   // cleared card takes black, never the white the root's dark card would.
   const white = page({ "--orca-background": "#ffffff", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#ffffff" });

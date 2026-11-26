@@ -99,9 +99,11 @@ export function surfaceBackground(colors: Colors, page: PanelPage | null = liveP
   const painted = readable(colors, token ?? undefined);
   if (painted) return painted;
   // The token paints nothing (`transparent`), so the surface it rests on shows:
-  // a row's tints sit on the panel (the default), and a Settings option card sits
-  // on its SettingsCard, which a caller that knows the composition says.
-  if (surface !== "surface0") {
+  // a row's tints sit on the panel (the default), a Settings option card on its
+  // SettingsCard — including an unchosen one, which paints surface0 itself — and
+  // the panel on the page behind it. The chain ends where a surface names itself,
+  // and the page's own painted background is what is left after that.
+  if (behind !== surface) {
     const under = surfaceBackground(colors, page, behind);
     if (under) return under;
   }
