@@ -19,6 +19,9 @@ let attentionTimer: ReturnType<typeof setInterval> | undefined;
 // same scan. Short: a couple of seconds old is stale enough to look again.
 const NEEDS_YOU_CACHE_MS = 2_000;
 let needsYou: { at: number; report: NeedsYouReport } | null = null;
+// A look already running, so panels that poll together share it rather than
+// each scanning every workspace.
+let needsYouLook: Promise<NeedsYouReport> | null = null;
 // What deactivate undoes (#14): Orca's subscriptions, and a look in flight.
 let disposables: { dispose(): void }[] = [];
 let looking: Promise<void> | null = null;
@@ -93,9 +96,18 @@ export default function activate(
   // A short cache keeps several panels from multiplying the same scan.
   server.handle(getNeedsYou, async () => {
     if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
-    const { report } = await look({ workspaces: () => workspacesOf(orca), read: attentionOf });
-    needsYou = { at: Date.now(), report };
-    return report;
+    if (!needsYouLook) {
+      const running = look({ workspaces: () => workspacesOf(orca), read: attentionOf })
+        .then(({ report }) => {
+          if (!stopping) needsYou = { at: Date.now(), report };
+          return report;
+        })
+        .finally(() => {
+          if (needsYouLook === running) needsYouLook = null;
+        });
+      needsYouLook = running;
+    }
+    return needsYouLook;
   });
   // Upstream's Command Center item, "Open Progress".
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
@@ -137,6 +149,7 @@ export default function activate(
 export async function deactivate(): Promise<void> {
   stopping = true;
   needsYou = null;
+  needsYouLook = null;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = undefined;
   for (const registration of disposables.splice(0)) {

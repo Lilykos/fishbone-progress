@@ -24856,6 +24856,7 @@ var stop;
 var attentionTimer;
 var NEEDS_YOU_CACHE_MS = 2e3;
 var needsYou = null;
+var needsYouLook = null;
 var disposables = [];
 var looking = null;
 var stopping = false;
@@ -24899,9 +24900,16 @@ function activate(orca) {
   registerOrcaRequests(orca);
   server.handle(getNeedsYou, async () => {
     if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
-    const { report } = await look({ workspaces: () => workspacesOf(orca), read: attentionOf });
-    needsYou = { at: Date.now(), report };
-    return report;
+    if (!needsYouLook) {
+      const running = look({ workspaces: () => workspacesOf(orca), read: attentionOf }).then(({ report }) => {
+        if (!stopping) needsYou = { at: Date.now(), report };
+        return report;
+      }).finally(() => {
+        if (needsYouLook === running) needsYouLook = null;
+      });
+      needsYouLook = running;
+    }
+    return needsYouLook;
   });
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
@@ -24932,6 +24940,7 @@ function activate(orca) {
 async function deactivate() {
   stopping = true;
   needsYou = null;
+  needsYouLook = null;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = void 0;
   for (const registration of disposables.splice(0)) {

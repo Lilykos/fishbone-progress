@@ -131,7 +131,8 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
   const handlers = new Map<string, (input: unknown) => Promise<unknown>>();
   const refused: string[] = [];
   const served: string[] = [];
-  let serving = false;
+  // Requests in flight: only calls made while one is running succeed.
+  let serving = 0;
   const started = activate({
     panels: {
       handle: (name: string, handler: (input: unknown) => Promise<unknown>) => {
@@ -141,7 +142,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
     },
     host: {
       call: async (method: string) => {
-        if (!serving) {
+        if (serving === 0) {
           refused.push(method);
           throw new Error("plugin is not enabled with current consent");
         }
@@ -162,11 +163,11 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
   const answer = handlers.get("progress.needs-you");
   assert.ok(answer, "the panel's Needs you view has a request to make");
   const request = async () => {
-    serving = true;
+    serving += 1;
     try {
       return (await answer({})) as { at: string | null; count: number; truncated?: boolean; workspaces: { workspaceId: string; items: { kind: string }[] }[] };
     } finally {
-      serving = false;
+      serving -= 1;
     }
   };
   return { request, refused, served };
@@ -189,9 +190,14 @@ test("the panel's request builds the Needs you report when the timer's calls are
   assert.equal(report.count, 1, "the workspace's open question is in the report");
   assert.deepEqual(report.workspaces.map((workspace) => workspace.workspaceId), ["w1"]);
   assert.ok(served.includes("workspace.list"), "the request's own host call succeeded");
-  // Several panels open at once share one look for a couple of seconds.
+  // Several panels open at once share one look, and a poll a moment later
+  // reuses it for a couple of seconds.
+  const [first, second] = await Promise.all([request(), request()]);
+  assert.deepEqual(first, report);
+  assert.deepEqual(second, report);
+  assert.equal(served.filter((method) => method === "workspace.list").length, 1, "concurrent panels shared one look");
   const again = await request();
-  assert.equal(served.filter((method) => method === "workspace.list").length, 1, "the second panel reused the first look");
+  assert.equal(served.filter((method) => method === "workspace.list").length, 1, "the cached look was reused");
   assert.deepEqual(again, report);
 });
 
