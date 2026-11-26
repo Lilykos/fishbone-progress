@@ -4,7 +4,7 @@
 
 **Goal:** Fix the six reproduced reliability defects before building the approved feature and UI improvements.
 
-**Architecture:** Preserve the current client/worker/CLI architecture and event format. Fix limits and host behavior at the shared boundaries, then cover them with realistic transport and interaction tests. Each task is an independent branch/PR and receives a fresh Terra review after a Luna implementation.
+**Architecture:** Preserve the current client/worker/CLI architecture and event format. Fix limits and host behavior at the shared boundaries, then cover them with realistic transport and interaction tests. Each task is an independent branch/PR and receives a fresh independent review (Terra for Tasks 1–5, Sonnet medium afterwards).
 
 **Tech Stack:** TypeScript, React 19, react-native-web, TanStack Query, Zod, node:test/jsdom, esbuild, Orca CLI/worker API.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Already assigned Tasks 1–5 finish with Orca worker `codex`, `gpt-6-luna`, effort `high`. After those assignments finish, unassigned Task 6 and subsequent implementation use Orca worker `pi`, `openrouter/deepseek/deepseek-v4.1-flash-1017`, effort `medium`. Reviewers remain Orca worker `codex`, `gpt-6.1-terra`, effort `medium`.
+- Already assigned Tasks 1–5 finish with Orca worker `codex`, `gpt-6-luna`, effort `high`. After those assignments finish, unassigned Task 6 and subsequent implementation use Orca worker `pi`, `openrouter/deepseek/deepseek-v4.1-flash-1017`, effort `medium`. Reviewers of Tasks 1–5 were Orca worker `codex`, `gpt-6.1-terra`, effort `medium`; Terra is no longer available, so Task 6 and later reviews use Orca worker `claude`, `claude-sonnet-5-5`, effort `medium`.
 - One issue per branch; use an isolated Orca-managed worktree. Workers do not dispatch subagents, push, merge, or close issues.
 - No CI, GitHub Actions, paid infrastructure, framework rewrite, or new runtime dependency.
 - No real Orca GUI interaction, workspace focus switching, unrelated-agent input, global installation changes, or publishing without separate approval.
@@ -123,6 +123,6 @@
 
 ## Integration and subsequent work
 
-The coordinator records BASE before dispatch, receives the report, prepares a full BASE..HEAD review package, and starts a fresh Terra medium worker for spec compliance and code quality. Fixes return to the original Luna worker, followed by scoped re-review. Only approved changes are pushed/merged; tick #61 and any applicable #25 item after integration. Follow the review skill's bounded fix loop rather than silently accepting important findings.
+The coordinator records BASE before dispatch, receives the report, prepares a full BASE..HEAD review package, and starts a fresh independent reviewer (Sonnet medium from Task 6 on) for spec compliance and code quality. Fixes return to the original implementation worker, followed by scoped re-review. Only approved changes are pushed/merged; tick #61 and any applicable #25 item after integration. Follow the review skill's bounded fix loop rather than silently accepting important findings.
 
 The owner requested parallel implementation after the initial dispatch: independent tasks run in isolated Orca worktrees, up to four active workers including reviews. Integrate approved branches sequentially and verify their combined source and regenerated bundles. Later #47–#60 work receives separate subsystem plans against the approved design and issue acceptance criteria; do not accidentally expand a reliability fix into those features. Manual/platform checks remain explicit, and publishing stays blocked until requested.
