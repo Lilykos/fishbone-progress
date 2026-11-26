@@ -20706,6 +20706,7 @@ function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.read-page", async (input2) => {
     const target = await insideFocused(input2?.path);
     if (!target) return { error: "outside" };
+    if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
     const info = await stat4(target.file).catch(() => null);
     if (!info?.isFile()) return { error: "missing" };
     if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
@@ -21268,11 +21269,11 @@ function localTarget(written, where, image) {
   if (!path) return null;
   const hash2 = written.indexOf("#");
   const fragment = image || hash2 < 0 ? "" : written.slice(hash2 + 1);
-  const { resolve: resolve7, relative: relative4, isAbsolute: isAbsolute4, sep: sep3 } = where.path;
+  const { resolve: resolve7, relative: relative4, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
   const decoded = decode3(path);
   const absolute = resolve7(where.folder, decoded);
   const inside = relative4(where.root, absolute);
-  if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute4(inside)) return null;
+  if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute3(inside)) return null;
   const folder = decoded.endsWith("/") || decoded.endsWith(sep3);
   const slashed = absolute.split(sep3).join("/") + (folder && !absolute.endsWith(sep3) ? "/" : "");
   if (slashed.startsWith("//")) return null;

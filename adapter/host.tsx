@@ -93,6 +93,7 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     too_large: "This page is too large to preview here, so it opened in a tab.",
     missing: "This page couldn't be read, so Progress tried opening it in a tab.",
     outside: "This page isn't in the focused workspace, so it can't be previewed.",
+    not_page: "This file isn't a web page, so it opened in a tab.",
   };
   // A preview and the pill's popover belong to the workspace they were opened
   // in: a focus switch closes them (#11).

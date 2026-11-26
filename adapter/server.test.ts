@@ -278,6 +278,23 @@ test("adapter.read-page reads an HTML deliverable of the focused workspace for t
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "big.html") }), { error: "too_large" });
 });
 
+// #13: the preview reads web pages only, so nothing else in the workspace
+// (an .env, say) can be read through it, even through a link named .html.
+test("adapter.read-page reads only .html and .htm files", async (t) => {
+  const { root } = await gitDir(t);
+  const { symlink: link, writeFile: write } = await import("node:fs/promises");
+  await write(join(root, ".env"), "SECRET=1");
+  await write(join(root, "page.HTM"), "<p>ok</p>");
+  await link(join(root, ".env"), join(root, "trick.html"));
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+  });
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, ".env") }), { error: "not_page" });
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "trick.html") }), { error: "not_page" }, "a link is judged by what it leads to");
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "page.HTM") }), { html: "<p>ok</p>", name: "page.HTM" });
+});
+
 // #12: a relative link resolves against the focused workspace, not the worker's folder.
 test("adapter.open-file resolves a relative path inside the focused workspace", async (t) => {
   const { root } = await gitDir(t);
