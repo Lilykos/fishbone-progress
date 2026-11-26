@@ -12,6 +12,7 @@ __export(server_exports, {
   registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
+import { realpathSync as realpathSync3 } from "node:fs";
 import { readFile as readFile5, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { basename as basename4, relative as relative2, resolve as resolve4 } from "node:path";
 
@@ -21374,12 +21375,12 @@ var NATIVE_SESSION_ENV = {
   opencode: "OPENCODE_SESSION_ID"
 };
 function nativeAgentIdOf(agentKind, env = process.env) {
-  const names = agentKind ? [NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()]] : Object.values(NATIVE_SESSION_ENV);
-  for (const name of names) {
-    const value = name ? env[name]?.trim() : void 0;
-    if (value) return value;
-  }
-  return void 0;
+  const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : void 0;
+  if (!name) return void 0;
+  const value = env[name]?.trim();
+  if (!value) return void 0;
+  if (env.CLAUDE_CODE_CHILD_SESSION?.trim()) return void 0;
+  return value;
 }
 function placementOf(shown2) {
   const places = shown2?.result?.places;
@@ -21388,7 +21389,8 @@ function placementOf(shown2) {
     const host = place2?.hostId;
     return host === void 0 || host === null || host === "local";
   });
-  const place = local[0] ?? places[0];
+  if (!local.length) return null;
+  const place = local[0];
   const textOf = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
   const worktreeId = textOf(place.worktreeId);
   const at = worktreeId ? worktreeId.indexOf("::") : -1;
@@ -22743,26 +22745,38 @@ function registerOrcaRequests(orca) {
     }
     return previous;
   };
-  const STATE_RANK = { working: 0, blocked: 1, waiting: 2, done: 3 };
-  const bestOf = (rows) => rows.slice().sort((a, b) => STATE_RANK[a.agent.state] - STATE_RANK[b.agent.state] || (b.agent.stateStartedAt ?? 0) - (a.agent.stateStartedAt ?? 0))[0] ?? null;
   const sameKind = (kind, wanted) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
-  const trimSlash = (path) => path.replace(/[\\/]+$/, "");
+  const canonicalPaths = /* @__PURE__ */ new Map();
+  const canonicalPath = (path) => {
+    const trimmed = path.replace(/[\\/]+$/, "");
+    const cached2 = canonicalPaths.get(trimmed);
+    if (cached2 !== void 0) return cached2;
+    let resolved = trimmed;
+    try {
+      resolved = realpathSync3(trimmed).replace(/[\\/]+$/, "");
+    } catch {
+    }
+    if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
+    if (canonicalPaths.size >= 512) canonicalPaths.clear();
+    canonicalPaths.set(trimmed, resolved);
+    return resolved;
+  };
   const claimedWorkspace = (snapshot, workspaceId) => {
     if (snapshot.paths.has(workspaceId)) return workspaceId;
     const at = workspaceId.indexOf("::");
     if (at < 0) return null;
-    const path = trimSlash(workspaceId.slice(at + 2));
-    for (const [id, listed] of snapshot.paths) if (trimSlash(listed) === path) return id;
+    const wanted = canonicalPath(workspaceId.slice(at + 2));
+    for (const [id, listed] of snapshot.paths) if (canonicalPath(listed) === wanted) return id;
     return null;
   };
   const placedAgent = (snapshot, agentId, workspaceId, kind) => {
     const previous = lastSeen.get(agentId);
     const workspace = claimedWorkspace(snapshot, workspaceId);
     if (workspace) {
-      const found = bestOf([...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind)));
-      if (found) {
-        lastSeen.set(agentId, found);
-        return found;
+      const candidates = [...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind));
+      if (candidates.length === 1) {
+        lastSeen.set(agentId, candidates[0]);
+        return candidates[0];
       }
       if (snapshot.listed.has(workspace)) {
         lastSeen.delete(agentId);
@@ -22778,12 +22792,20 @@ function registerOrcaRequests(orca) {
     const { agentId, workspaceId, agentKind, nativeAgentId } = input2 ?? {};
     if (!agentId) return null;
     const snapshot = await currentScan();
-    const byNative = nativeAgentId ? liveAgent(snapshot, nativeAgentId) : null;
-    const byPlace = byNative ?? (workspaceId && agentKind ? placedAgent(snapshot, agentId, workspaceId, agentKind) : null);
-    const found = byPlace ?? liveAgent(snapshot, agentId);
-    if (found) return { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place };
-    const title = snapshot.past.get(nativeAgentId ?? agentId);
-    return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
+    const archived = () => {
+      const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : void 0) ?? snapshot.past.get(agentId);
+      return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
+    };
+    if (nativeAgentId) {
+      const found2 = liveAgent(snapshot, nativeAgentId);
+      return found2 ? { ...agentSnapshot(found2.agent), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
+    }
+    if (workspaceId && agentKind) {
+      const found2 = placedAgent(snapshot, agentId, workspaceId, agentKind);
+      return found2 ? { ...agentSnapshot(found2.agent), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
+    }
+    const found = liveAgent(snapshot, agentId);
+    return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   });
 }
 

@@ -5,6 +5,7 @@
 // No `defineAgentTool` export: upstream's server/tool.ts checks for it and
 // leaves the Progress agent tools off, because Orca plugins can't contribute
 // tools to agents. Agents use the `orca-progress` command instead.
+import { realpathSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
 import { oneLine } from "../shared/format.ts";
@@ -428,9 +429,6 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     agent?: string | null;
     state: "working" | "blocked" | "waiting" | "done";
     sessionId?: string | null;
-    // When the agent entered that state, for choosing between several agents
-    // of one kind in a workspace (#96).
-    stateStartedAt?: number | null;
   };
   type AgentPlace = { id: string; name: string; path: string };
   type LiveAgentRow = { agent: LiveAgent; place: AgentPlace };
@@ -607,16 +605,29 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // its environment published one. Every field but the first is optional, so a
   // panel that knows only the id still asks.
   type OwnerLookup = { agentId?: string; workspaceId?: string; agentKind?: string; nativeAgentId?: string };
-  // A working agent is who the ticket has, then one waiting on the user or
-  // blocked, and only last one that has finished. Several of a kind: the one
-  // that started its state most recently.
-  const STATE_RANK: Record<LiveAgent["state"], number> = { working: 0, blocked: 1, waiting: 2, done: 3 };
-  const bestOf = (rows: LiveAgentRow[]): LiveAgentRow | null =>
-    rows
-      .slice()
-      .sort((a, b) => STATE_RANK[a.agent.state] - STATE_RANK[b.agent.state] || (b.agent.stateStartedAt ?? 0) - (a.agent.stateStartedAt ?? 0))[0] ?? null;
   const sameKind = (kind: string | null | undefined, wanted: string) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
-  const trimSlash = (path: string) => path.replace(/[\\/]+$/, "");
+  // A path as the filesystem means it: symlinks resolved when the path is there,
+  // trailing separators gone, and the same case on a volume that ignores case.
+  // Compared by string, so this is what lets a claim's pane path meet the path
+  // `workspace.list` names (#96 F3). The cache is small and cleared rather than
+  // grown: a claim names one workspace, and a scan lists a few.
+  const canonicalPaths = new Map<string, string>();
+  const canonicalPath = (path: string): string => {
+    const trimmed = path.replace(/[\\/]+$/, "");
+    const cached = canonicalPaths.get(trimmed);
+    if (cached !== undefined) return cached;
+    let resolved = trimmed;
+    try {
+      resolved = realpathSync(trimmed).replace(/[\\/]+$/, "");
+    } catch {
+      // A worktree that is gone, or a path this worker can't read: compare what
+      // was recorded, which only ever matches an identical record.
+    }
+    if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
+    if (canonicalPaths.size >= 512) canonicalPaths.clear();
+    canonicalPaths.set(trimmed, resolved);
+    return resolved;
+  };
   // The workspace a claim points at, by the id the panel knows it by (#96).
   // Orca's CLI names a worktree `<id>::<path>` while `workspace.list` calls the
   // same one `identity:…`, so the recorded id, and the path it encodes, are both
@@ -625,25 +636,28 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (snapshot.paths.has(workspaceId)) return workspaceId;
     const at = workspaceId.indexOf("::");
     if (at < 0) return null;
-    const path = trimSlash(workspaceId.slice(at + 2));
-    for (const [id, listed] of snapshot.paths) if (trimSlash(listed) === path) return id;
+    const wanted = canonicalPath(workspaceId.slice(at + 2));
+    for (const [id, listed] of snapshot.paths) if (canonicalPath(listed) === wanted) return id;
     return null;
   };
 
-  // A claim's workspace and kind, with #89's rules stated for a workspace we
-  // know by name rather than for a session Orca publishes no id for (#96): a
-  // scan that can't read the workspace keeps the last known row, and one that
-  // reads it and lists no agent of that kind means the agent has gone.
+  // A claim's workspace and kind, with #89's rules stated for a workspace we know
+  // by name rather than for a session Orca publishes no id for (#96). The claim
+  // has no way to say *which* agent of that kind is its own, so it is answered
+  // only when exactly one is there: two Pi agents in one worktree (an
+  // implementer whose agent finished, then a reviewer) would otherwise put the
+  // reviewer's dots on the implementer's ticket (#96 F1).
   const placedAgent = (snapshot: AgentScan, agentId: string, workspaceId: string, kind: string): LiveAgentRow | null => {
     const previous = lastSeen.get(agentId);
     const workspace = claimedWorkspace(snapshot, workspaceId);
     if (workspace) {
-      const found = bestOf([...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind)));
-      if (found) {
-        lastSeen.set(agentId, found);
-        return found;
+      const candidates = [...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind));
+      if (candidates.length === 1) {
+        lastSeen.set(agentId, candidates[0]);
+        return candidates[0];
       }
-      // Its workspace answered and lists no such agent now: it has gone.
+      // Its workspace answered: with no such agent it has gone, and with several
+      // the claim can't tell them apart. Neither is a row to show.
       if (snapshot.listed.has(workspace)) {
         lastSeen.delete(agentId);
         return null;
@@ -663,18 +677,29 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const { agentId, workspaceId, agentKind, nativeAgentId } = (input ?? {}) as OwnerLookup;
     if (!agentId) return null;
     const snapshot = await currentScan();
+    // An archived session, for an id Orca remembers but no longer runs. Orca's
+    // history may key it either way, so the claim's two ids are both tried (#96 F6).
+    const archived = () => {
+      const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : undefined) ?? snapshot.past.get(agentId);
+      return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
+    };
     // Orca's plugin API names an agent by its own session id, so that is the one
-    // id a row can be found by (#96). A claim that recorded it is answered from
-    // the scan alone; whose session id it is doesn't matter to the lookup.
-    const byNative = nativeAgentId ? liveAgent(snapshot, nativeAgentId) : null;
-    // No native id, or none this scan lists: the workspace and kind the claim
-    // recorded, in that workspace only. A claim from before #96 has neither, so
-    // its owner stays unknown instead of guessing another agent's row.
-    const byPlace = byNative ?? (workspaceId && agentKind ? placedAgent(snapshot, agentId, workspaceId, agentKind) : null);
-    const found = byPlace ?? liveAgent(snapshot, agentId);
-    if (found) return { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place };
-    // An archived session, for an exact id Orca remembers but no longer runs.
-    const title = snapshot.past.get(nativeAgentId ?? agentId);
-    return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
+    // id a row can be found by (#96). A recorded native id is an exact identity:
+    // a miss says Orca has no such agent, and the claim's workspace and kind are
+    // never a substitute (#96 F1).
+    if (nativeAgentId) {
+      const found = liveAgent(snapshot, nativeAgentId);
+      return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
+    }
+    // No native id: the workspace and kind the claim recorded, in that workspace
+    // only. A claim from before #96 has neither, so its owner stays unknown
+    // rather than guessing another agent's row.
+    if (workspaceId && agentKind) {
+      const found = placedAgent(snapshot, agentId, workspaceId, agentKind);
+      return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
+    }
+    // A claim or a caller that knows only Orca's session id.
+    const found = liveAgent(snapshot, agentId);
+    return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   });
 }

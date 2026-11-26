@@ -41,16 +41,18 @@ const NATIVE_SESSION_ENV: Record<string, string> = {
   opencode: "OPENCODE_SESSION_ID",
 };
 
-// The agent's own session id, when this environment has one. A kind we know
-// reads only its own variable; an unknown kind (no lookup answered) reads any
-// of them, since a native id places the agent on its own.
+// The agent's own session id, when this environment has one. Only a kind we know
+// reads a variable: with no lookup answer the kind is unknown, and guessing among
+// three variables could record a nested launch's parent id (#96 F5). Claude also
+// names the *parent* session to a child, so a child records none: that id would
+// put the parent's row on the child's ticket.
 function nativeAgentIdOf(agentKind: string | undefined, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const names = agentKind ? [NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()]] : Object.values(NATIVE_SESSION_ENV);
-  for (const name of names) {
-    const value = name ? env[name]?.trim() : undefined;
-    if (value) return value;
-  }
-  return undefined;
+  const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : undefined;
+  if (!name) return undefined;
+  const value = env[name]?.trim();
+  if (!value) return undefined;
+  if (env.CLAUDE_CODE_CHILD_SESSION?.trim()) return undefined;
+  return value;
 }
 
 // What `orca agent show <session> --json` says about a session, in the shape the
@@ -59,13 +61,15 @@ function nativeAgentIdOf(agentKind: string | undefined, env: NodeJS.ProcessEnv =
 export function placementOf(shown: unknown): AgentPlacement | null {
   const places = (shown as { result?: { places?: unknown[] } } | null)?.result?.places;
   if (!Array.isArray(places) || !places.length) return null;
-  // This computer's place is the one a Progress workspace runs on; another
-  // host's would name a workspace id this plugin can't read.
+  // This computer's place is the one a Progress workspace runs on; a session only
+  // on another host names a workspace id this plugin can't read, so it is no
+  // answer at all (#96 F4).
   const local = places.filter((place) => {
     const host = (place as { hostId?: unknown } | null)?.hostId;
     return host === undefined || host === null || host === "local";
   });
-  const place = (local[0] ?? places[0]) as { worktreeId?: unknown; agent?: unknown };
+  if (!local.length) return null;
+  const place = local[0] as { worktreeId?: unknown; agent?: unknown };
   // The claim's schema refuses an empty string, so every field is either a real
   // value or left out.
   const textOf = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);

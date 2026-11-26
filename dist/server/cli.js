@@ -21171,12 +21171,12 @@ var NATIVE_SESSION_ENV = {
   opencode: "OPENCODE_SESSION_ID"
 };
 function nativeAgentIdOf(agentKind, env = process.env) {
-  const names = agentKind ? [NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()]] : Object.values(NATIVE_SESSION_ENV);
-  for (const name of names) {
-    const value = name ? env[name]?.trim() : void 0;
-    if (value) return value;
-  }
-  return void 0;
+  const name = agentKind ? NATIVE_SESSION_ENV[agentKind.trim().toLowerCase()] : void 0;
+  if (!name) return void 0;
+  const value = env[name]?.trim();
+  if (!value) return void 0;
+  if (env.CLAUDE_CODE_CHILD_SESSION?.trim()) return void 0;
+  return value;
 }
 function placementOf(shown2) {
   const places = shown2?.result?.places;
@@ -21185,7 +21185,8 @@ function placementOf(shown2) {
     const host = place2?.hostId;
     return host === void 0 || host === null || host === "local";
   });
-  const place = local[0] ?? places[0];
+  if (!local.length) return null;
+  const place = local[0];
   const textOf = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
   const worktreeId = textOf(place.worktreeId);
   const at = worktreeId ? worktreeId.indexOf("::") : -1;

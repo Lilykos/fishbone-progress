@@ -122,6 +122,48 @@ test("a live agent in another worktree is found through the claim's workspace an
   await view.unmount();
 });
 
+// #96 F2: the id a #96 claim records is Orca's CLI form (`<setup>::<path>`), which
+// the plugin's workspace API does not answer for. The client must not turn it into
+// a workspace request, and the Open button must only ever receive the plugin id
+// the worker resolved.
+test("a CLI-form claim id never becomes a workspace request (#96 F2)", async () => {
+  requests.length = 0;
+  const Probe = ({ value }: { value: Ticket }) => h("span", null, JSON.stringify(useOwnerPlace(value)));
+  const Where = ({ value }: { value: Ticket }) => h(TicketWhere, { colors, ticket: value, place: useOwnerPlace(value) });
+  const claim = { agentId: "pi-cli", workspaceId: "p-setup::/repo/worktrees/recorded-ticket", path: "/repo/worktrees/recorded-ticket", agentKind: "pi", claimed: true };
+  const view = await mount(h(Probe, { value: ticket({ owner: claim }) }));
+  assert.deepEqual(JSON.parse(view.text()), { name: "recorded-ticket", path: "/repo/worktrees/recorded-ticket" }, "the recorded worktree, from its path");
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.workspace"), [], "a claimed ticket asks Orca for no workspace of its own");
+  // No agent placed, so no way to show it: the dialog names the path and offers no button.
+  await view.rerender(h(Where, { value: ticket({ owner: claim }) }));
+  assert.match(view.text(), /recorded-ticket/);
+  assert.equal([...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")), undefined, "no button for an id the worker did not resolve");
+  await view.unmount();
+});
+
+test("the Open workspace button receives the plugin id the worker resolved (#96 F2)", async (t) => {
+  requests.length = 0;
+  liveAgents["pi-cli@@p-setup::/repo/worktrees/recorded-ticket"] = {
+    title: "Pi owner",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "identity:wt2:local:ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  };
+  const claim = { agentId: "pi-cli@", workspaceId: "p-setup::/repo/worktrees/recorded-ticket", path: "/repo/worktrees/recorded-ticket", agentKind: "pi", claimed: true };
+  const Where = ({ value }: { value: Ticket }) => h(TicketWhere, { colors, ticket: value, place: useOwnerPlace(value) });
+  const view = await mount(h(Where, { value: ticket({ owner: claim }) }));
+  t.after(() => view.unmount());
+  assert.match(view.text(), /ticket-tabs/, "the worktree the worker placed");
+  const open = [...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")) as HTMLElement | undefined;
+  assert.ok(open, "the resolved workspace is one a person can show");
+  await act(async () => void open.click());
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "identity:wt2:local:ticket" }]);
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.workspace"), [], "still no workspace request for the claim's own id");
+  delete liveAgents["pi-cli@@p-setup::/repo/worktrees/recorded-ticket"];
+});
+
 test("the owner's worktree comes from Orca's current name, or from the claim when Orca has forgotten it", async () => {
   requests.length = 0;
   const Probe = ({ value }: { value: Ticket }) => h("span", null, JSON.stringify(useOwnerPlace(value)));

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import test from "node:test";
 import { z } from "zod";
 import { defineRpc } from "@getpaseo/plugin";
@@ -321,20 +321,85 @@ test("a claim that recorded the agent's native id matches that row directly (#96
   });
 });
 
-test("among agents of the claimed kind, working before done, then the newest (#96)", async () => {
-  const older = { ...liveOwner, title: "Done earlier", state: "done" as const, stateStartedAt: 9_000, sessionId: "pi-old" };
-  const waiting = { ...liveOwner, title: "Waiting", state: "blocked" as const, stateStartedAt: 1_000, sessionId: "pi-waiting" };
-  const workingNew = { ...liveOwner, title: "Working now", state: "working" as const, stateStartedAt: 5_000, sessionId: "pi-new" };
+// #96 F1: a claim may place an agent only when there is exactly one candidate.
+// A worker whose own agent finished and a later reviewer of the same kind working
+// in that worktree is the usual pattern here, so picking the working one would
+// draw another agent's dots on this ticket.
+test("two agents of the claimed kind leave the owner unknown, never the working one (#96 F1)", async () => {
+  const mine = { ...liveOwner, title: "My done agent", state: "done" as const, stateStartedAt: 9_000, sessionId: "pi-mine" };
+  const later = { ...liveOwner, title: "Later reviewer", state: "working" as const, stateStartedAt: 5_000, sessionId: "pi-later" };
   const { request } = scopedOrca({
     workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
-    // A claude agent in the same workspace is never the Pi owner's row.
-    agents: { "w-ticket": [older, waiting, workingNew, { ...liveOwner, agent: "claude", title: "Claude", sessionId: "claude-here" }] },
+    agents: { "w-ticket": [mine, later] },
   });
-  assert.equal(((await request("adapter.agent", piClaim)) as { title: string }).title, "Working now", "a working agent wins over a blocked one and a done one");
-  // Two working agents of the kind: the one that started working most recently.
-  const second = { ...liveOwner, title: "Started later", state: "working" as const, stateStartedAt: 7_000, sessionId: "pi-later" };
-  const moved = scopedOrca({ workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")], agents: { "w-ticket": [workingNew, second] } });
-  assert.equal(((await moved.request("adapter.agent", piClaim)) as { title: string }).title, "Started later", "the most recent stateStartedAt breaks the tie");
+  assert.equal(await request("adapter.agent", piClaim), null, "two Pi agents in one worktree are not tellable apart");
+  // One of them is still unknown with no other kind mixed in, and with a done agent alone
+  // the single candidate is the ticket's.
+  const single = scopedOrca({ workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")], agents: { "w-ticket": [mine] } });
+  assert.deepEqual(await single.request("adapter.agent", piClaim), {
+    title: "My done agent",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "idle",
+    terminalId: "t9",
+    workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  });
+});
+
+test("a recorded native id that misses is unknown, never another agent of its kind (#96 F1)", async () => {
+  const { request, calls } = scopedOrca({
+    workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-ticket": [{ ...liveOwner, agent: "claude", title: "Someone else", sessionId: "claude-someone" }] },
+  });
+  // The native id is an exact identity: a miss says Orca has no such agent, so the
+  // claim's workspace and kind must not be consulted at all.
+  assert.equal(await request("adapter.agent", { ...piClaim, agentKind: "claude", nativeAgentId: "claude-gone" }), null);
+});
+
+test("an archived session is found by either id the claim recorded (#96 F6)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: {},
+    // Orca's history may key a session by the Orca id or the native one; the claim
+    // has both, so either has to find the archived title.
+    sessions: [{ sessionId: "pi-archived-orca", title: "Archived owner" }],
+  });
+  assert.deepEqual(await request("adapter.agent", { agentId: "pi-archived-orca", nativeAgentId: "native-miss", workspaceId: "w-ticket", agentKind: "pi" }), {
+    title: "Archived owner",
+    agent: null,
+    requiresAttention: false,
+    attentionReason: null,
+    status: "idle",
+    terminalId: null,
+  });
+});
+
+test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (t) => {
+  const real = await realpath(await mkdtemp(join(tmpdir(), "orca-owner-wt-")));
+  const linkDir = await realpath(await mkdtemp(join(tmpdir(), "orca-owner-link-")));
+  const link = join(linkDir, "linked-wt");
+  await symlink(real, link);
+  const { request } = scopedOrca({
+    // The workspace list has the real path with a trailing slash; the claim names
+    // the worktree through the symlink, as a hand-started agent's pane can.
+    workspaces: [fakeWorkspace("identity:wt2:local:1", "ticket-tabs", { path: `${real}${sep}` })],
+    agents: { "identity:wt2:local:1": [liveOwner] },
+  });
+  const found = (await request("adapter.agent", { ...piClaim, workspaceId: `p-setup::${link}` })) as { workspace: { id: string } } | null;
+  assert.equal(found?.workspace.id, "identity:wt2:local:1", "the plugin's workspace id, not the claim's CLI form");
+});
+
+// #96 F2: the id a claim recorded is Orca's CLI form; the panel must only ever
+// see the id the plugin lists.
+test("the agent snapshot names the workspace by the plugin's id, not the claim's (#96 F2)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("identity:wt2:local:ticket", "ticket-tabs", { path: "/repo/worktrees/ticket-tabs" })],
+    agents: { "identity:wt2:local:ticket": [liveOwner] },
+  });
+  const found = (await request("adapter.agent", piClaim)) as { workspace: { id: string; name: string; path: string } };
+  assert.deepEqual(found.workspace, { id: "identity:wt2:local:ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" });
+  assert.doesNotMatch(found.workspace.id, /::/, "never the CLI form the claim recorded");
 });
 
 test("a claim recorded before this fix names no workspace or kind, so its owner stays unknown (#96)", async (t) => {
