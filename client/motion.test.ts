@@ -14,7 +14,7 @@ type Element = { type: unknown; props: Record<string, any> };
 // with hooks stubbed so a test can settle the async reduced-motion read and
 // render again, and so every animation is recorded rather than played.
 function harness(reduced: boolean) {
-  const timings: Array<{ toValue: number }> = [];
+  const timings: Array<{ toValue: number; duration?: number }> = [];
   const loops: Array<{ started: number; stopped: number }> = [];
   let slots: unknown[] = [];
   let cursor = 0;
@@ -203,4 +203,55 @@ test("a loading mark keeps its named progress role with and without reduced moti
   const spinner: Element = moving.render(() => moving.h.load("client/motion.tsx").LoadingMark({ color: "#71717a", label: "Loading preview" }));
   assert.equal(spinner.type, "ActivityIndicator", "the normal spinner is its own named progressbar");
   assert.equal(spinner.props.accessibilityLabel, "Loading preview", "the name is back on the indicator, not a roleless wrapper");
+});
+
+// #84: the activity drawer's height eases from nothing to its measured content,
+// and changes at once when motion is reduced.
+test("the activity drawer eases to its measured height and is instant under reduced motion", async () => {
+  const h = harness(false);
+  const { Drawer } = h.h.load("client/motion.tsx");
+  const attributes: Record<string, string> = {};
+  const node = {
+    setAttribute: (name: string, value: string) => void (attributes[name] = value),
+    removeAttribute: (name: string) => void delete attributes[name],
+  };
+  let element: Element = h.render(() => Drawer({ open: false, children: "body" }));
+  element.props.ref.current = node;
+  await h.settle();
+  assert.equal(element.props["aria-hidden"], true, "a closed drawer is hidden from the accessibility tree");
+  assert.equal(attributes.inert, "", "a closed drawer is inert, so its contents cannot take focus");
+  assert.deepEqual(h.timings.map((timing) => timing.toValue), [0], "a closed drawer rests at zero height");
+
+  h.timings.length = 0;
+  element = h.render(() => Drawer({ open: false, children: "body" }));
+  element.props.children.props.onLayout({ nativeEvent: { layout: { height: 120 } } });
+  element = h.render(() => Drawer({ open: false, children: "body" }));
+  await h.settle();
+  assert.ok(h.timings.every((timing) => timing.toValue === 0), "measuring the closed drawer does not open it");
+
+  h.timings.length = 0;
+  element = h.render(() => Drawer({ open: true, children: "body" }));
+  await h.settle();
+  assert.equal(element.props["aria-hidden"], false, "an open drawer is exposed");
+  assert.equal(attributes.inert, undefined, "an open drawer leaves the tab order alone");
+  assert.deepEqual(h.timings.map((timing) => timing.toValue), [120], "opening eases to the measured height");
+  assert.ok((h.timings[0]?.duration ?? 0) > 0, "the height change is animated");
+
+  const still = harness(true);
+  const { Drawer: StillDrawer } = still.h.load("client/motion.tsx");
+  const stillAttributes: Record<string, string> = {};
+  const stillNode = {
+    setAttribute: (name: string, value: string) => void (stillAttributes[name] = value),
+    removeAttribute: (name: string) => void delete stillAttributes[name],
+  };
+  let stillElement: Element = still.render(() => StillDrawer({ open: false, children: "body" }));
+  stillElement.props.ref.current = stillNode;
+  await still.settle();
+  still.timings.length = 0;
+  stillElement = still.render(() => StillDrawer({ open: false, children: "body" }));
+  stillElement.props.children.props.onLayout({ nativeEvent: { layout: { height: 120 } } });
+  stillElement = still.render(() => StillDrawer({ open: true, children: "body" }));
+  await still.settle();
+  assert.deepEqual(still.timings, [], "reduced motion changes the height without animating");
+  assert.equal(stillElement.props.style[0].height.value, 120, "the drawer is already open at its measured height");
 });
