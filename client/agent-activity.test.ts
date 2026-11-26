@@ -56,6 +56,7 @@ const DRAWN = new Set([
   "OwnerState",
   "WorkingIcon",
   "ThinkingDots",
+  "WorkingIndicator",
   "AgentMark",
   "NamedMark",
   "TicketOrigin",
@@ -92,6 +93,8 @@ function harness() {
   // The panel reads `useAgentQuery` at call time, so swapping its value swaps the
   // answer a render sees, as Orca's poll would. `pending` is the first poll.
   let answer: { pending: boolean; snapshot: AgentSnapshot | null; ambiguous?: boolean } = { pending: false, snapshot: null, ambiguous: false };
+  // The owner's chosen working indicator (#103); the rows read it live.
+  let indicator = "spinner";
   // What the panel asked the worker about, so a row that forgets where its owner
   // claimed to work is visible (#96).
   const asked: unknown[] = [];
@@ -99,6 +102,7 @@ function harness() {
     useAgentQuery: (owner: unknown) => (asked.push(owner), answer),
     useAgentQueries: () => [],
     useAgent: () => null,
+    useSettings: () => ({ status: "ready", values: { workingIndicator: indicator }, revision: "r1", saving: false, saveError: null }),
     // The claim's workspace, as Orca names it now (#74).
     useWorkspace: (_id: string, select: (workspace: { name: string; directory: string }) => unknown) =>
       select({ name: "ticket-search-filters", directory: "/repo/worktrees/ticket-search-filters" }),
@@ -155,6 +159,10 @@ function harness() {
     setAmbiguous() {
       answer = { pending: false, snapshot: null, ambiguous: true };
     },
+    // The owner picks a style in Settings; the next render reads it (#103).
+    setIndicator(next: string) {
+      indicator = next;
+    },
     remount() {
       slots = [];
       cursor = 0;
@@ -190,9 +198,14 @@ function render(
     TicketRow({ colors, ticket: value, liveness: "running", now, onOpen() {}, deliverables: 0, reporting, ownRoot: "/repo/main", ...extra }),
   );
   return {
+    tree,
     text: text(tree),
     spinners: typeNames(tree).filter((name) => name === "ActivityIndicator").length,
-    // #74: a live working owner draws the three thinking dots instead of a spinner.
+    // #103: the owner's chosen working mark (default spinner); #74's three dots
+    // are one of the styles now, so they keep their own count as well.
+    working: findAll(tree, (props) => typeof props.testID === "string" && String(props.testID).startsWith("working-indicator-")).map(
+      (element) => String(element.props.testID),
+    ),
     dots: findAll(tree, (props) => props.testID === "thinking-dots").length,
     // A hollow ring: a border with no fill, unlike the working dot's fill.
     rings: findAll(tree, (props) => Number(props.style?.borderWidth) > 0 && props.style?.backgroundColor === "transparent").length,
@@ -221,7 +234,7 @@ test("a ticket's first poll is not a claim that its agent is gone", () => {
   // An unanswered poll is no more evidence than an unplaceable session: a still
   // dot, never an animation (I1), and no agent line.
   assert.equal(row.spinners, 0);
-  assert.equal(row.dots, 0);
+  assert.deepEqual(row.working, []);
   assert.equal(row.plainDots, 1);
   assert.doesNotMatch(row.text, /Agent unavailable|Agent working|Agent idle/, "no agent line before there is an answer");
   // The same row once the poll answers still tells the truth.
@@ -230,10 +243,11 @@ test("a ticket's first poll is not a claim that its agent is gone", () => {
 });
 
 // #89 and #96: the owner's session runs in another worktree, so Orca finds it
-// there and says which. The row draws its live mark and thinking dots and names
-// that worktree, not the one the panel or the claim names. A Pi claim carries
-// the workspace and kind because agents.list never publishes Orca's session id.
-test("a Pi owner in another worktree gets its mark, dots and workspace name (#96)", () => {
+// there and says which. The row draws its live mark and working indicator and
+// names that worktree, not the one the panel or the claim names. A Pi claim
+// carries the workspace and kind because agents.list never publishes Orca's
+// session id.
+test("a Pi owner in another worktree gets its mark, indicator and workspace name (#96)", () => {
   const h = harness();
   h.setAgent({
     title: "Pi",
@@ -245,7 +259,7 @@ test("a Pi owner in another worktree gets its mark, dots and workspace name (#96
   });
   const row = render(h, ticket({ owner: { agentId: "51c9abe0-orca", workspaceId: "w-ticket", agentKind: "pi", claimed: true } }));
   assert.deepEqual(h.asked.at(-1), { agentId: "51c9abe0-orca", workspaceId: "w-ticket", agentKind: "pi", claimed: true }, "the row asks about its owner with where it claimed to work");
-  assert.equal(row.dots, 1, "the thinking dots for a live working owner");
+  assert.deepEqual(row.working, ["working-indicator-spinner"], "the default spinner for a live working owner");
   assert.deepEqual(row.marks, ["Pi"], "the owner's own brand mark");
   assert.match(row.text, /ticket-tabs/, "line 3 names the worktree Orca found it in");
   assert.doesNotMatch(row.text, /ticket-search-filters/, "not the workspace the panel or its claim names");
@@ -283,8 +297,8 @@ test("a working ticket's meta line carries its stage, working time and last upda
     h,
     ticket({ owner: { agentId: "agent-a", claimed: false }, stage: "Build", stageSince: "2026-11-26T10:00:00.000Z" }),
   );
-  assert.equal(row.dots, 1, "the thinking dots while its own agent works");
-  assert.equal(row.spinners, 0, "the dots replace the spinner");
+  assert.deepEqual(row.working, ["working-indicator-spinner"], "the working indicator while its own agent works");
+  assert.equal(row.spinners, 0, "the working indicator replaces the run-level spinner");
   // #85 fix round 1: a live owner cannot credit the silence since the last
   // update, so the active time stops at the limit and elapsed keeps the 3h.
   assert.match(row.text, /Build 2h · 30m of est 1h \(3h elapsed\) · updated 3h ago/, "one meta line, joined (extra 3), with the real active time beside its estimate");
@@ -303,14 +317,14 @@ test("an owner that becomes ambiguous reads unknown, never Agent unavailable (#9
   const owner = { agentId: "agent-n1", workspaceId: "w-ticket", agentKind: "pi", claimed: true };
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   const matched = render(h, ticket({ owner }));
-  assert.equal(matched.dots, 1, "sanity: the owner is matched and working first");
+  assert.equal(matched.working.length, 1, "sanity: the owner is matched and working first");
   assert.deepEqual(matched.marks, ["Pi"]);
   // A second Pi agent appears in that worktree: the claim can no longer say which
   // is its own, so the worker answers "ambiguous".
   h.setAmbiguous();
   const ambiguous = render(h, ticket({ owner }));
   assert.equal(ambiguous.plainDots, 1, "one plain still dot");
-  assert.equal(ambiguous.dots, 0, "no thinking dots");
+  assert.deepEqual(ambiguous.working, [], "no working indicator");
   assert.deepEqual(ambiguous.marks, [], "no brand mark");
   assert.ok(ambiguous.labels.every((label) => !/Agent unavailable/.test(String(label))), "never called unavailable");
   assert.ok(ambiguous.labels.every((label) => !/is working on/.test(String(label))), "and no agent line");
@@ -336,7 +350,7 @@ test("an unrelated active agent does not imply the ticket's owner is working", (
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "idle" });
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0, "no spinner for an agent that is not working");
-  assert.equal(row.dots, 0, "no thinking dots either");
+  assert.deepEqual(row.working, [], "no working indicator either");
   assert.ok(row.labels.some((label) => /^Pi is idle on /.test(String(label))), "the row says the owner is idle");
   assert.ok(row.labels.every((label) => !/is working on /.test(String(label))));
 });
@@ -355,7 +369,7 @@ test("waiting for permission reads as a user wait, not as a blocked ticket", () 
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: true, attentionReason: "permission", status: "running" });
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0);
-  assert.equal(row.dots, 0, "no thinking dots while it waits on the user");
+  assert.deepEqual(row.working, [], "no working indicator while it waits on the user");
   assert.ok(
     row.labels.some((label) => /^Pi is waiting for your permission on /.test(String(label))),
     "the wait is in words, with the ticket it is on",
@@ -371,7 +385,7 @@ test("a session Orca cannot place says nothing about the agent", () => {
   h.setAgent(null);
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0, "no run-level spinner standing in for the agent");
-  assert.equal(row.dots, 0);
+  assert.deepEqual(row.working, []);
   assert.equal(row.plainDots, 1, "a plain still dot, with no animation (I1)");
   assert.deepEqual(row.marks, [], "no brand mark for a session Orca lost");
   assert.doesNotMatch(row.text, /Agent unavailable|Agent working|Agent idle/);
@@ -384,7 +398,7 @@ test("an unplaceable owner draws a plain dot, never the run-level spinner", () =
   const h = harness();
   h.setAgent(null);
   const row = render(h, ticket({ owner: { agentId: "unplaced", claimed: true }, stage: "Build", stageSince: "2026-11-26T10:00:00.000Z" }));
-  assert.equal(row.dots, 0, "no thinking dots");
+  assert.deepEqual(row.working, [], "no working indicator");
   assert.equal(row.spinners, 0, "and no spinner borrowed from the run");
   assert.equal(row.plainDots, 1);
   assert.match(row.text, /Build 2h/, "the ticket's own facts still show");
@@ -393,12 +407,12 @@ test("an unplaceable owner draws a plain dot, never the run-level spinner", () =
 test("a session this panel saw live and which has since gone reads as unavailable", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
-  assert.equal(render(h, ticket({ owner: { agentId: "agent-a", claimed: false } })).dots, 1);
+  assert.deepEqual(render(h, ticket({ owner: { agentId: "agent-a", claimed: false } })).working, ["working-indicator-spinner"]);
   // Orca stops listing it: the panel remembers it was here, so it is gone, not unknown.
   h.setAgent(null);
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0);
-  assert.equal(row.dots, 0);
+  assert.deepEqual(row.working, []);
   assert.ok(row.labels.includes("Agent unavailable"));
 });
 
@@ -420,13 +434,13 @@ test("a quiet ticket is phrased as uncertainty, next to the agent's own activity
   assert.ok(row.labels.some((label) => /Pi is working on /), "the agent can be working while Progress is quiet");
 });
 
-// #74: the row itself carries the owner's mark, the thinking dots, the worktree
-// it is worked in and its write-up link.
-test("a live working owner shows its mark and thinking dots in the row's status slot", () => {
+// #74: the row itself carries the owner's mark, the working indicator (#103), the
+// worktree it is worked in and its write-up link.
+test("a live working owner shows its mark and working indicator in the row's status slot", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: true } }));
-  assert.equal(row.dots, 1);
+  assert.equal(row.working.length, 1);
   assert.deepEqual(row.marks, ["Pi"], "the Pi brand mark is on the row's origin line");
   assert.ok(
     row.labels.some((label) => /^Pi is working on T01: Signed URLs$/.test(String(label))),
@@ -440,7 +454,7 @@ test("a live working owner shows its mark and thinking dots in the row's status 
   // A session Orca can't place draws no mark and no dots.
   h.setAgent(null);
   const unknown = render(h, ticket({ owner: { agentId: "never-seen", claimed: true } }));
-  assert.equal(unknown.dots, 0);
+  assert.deepEqual(unknown.working, []);
   assert.deepEqual(unknown.marks, []);
   assert.ok(unknown.labels.every((label) => !/is working on /.test(String(label))), "nothing invented about a session Orca lost");
 });
@@ -480,4 +494,81 @@ test("a note stays on the row only while line 3 has no worktree or write-up to n
   const sourced = render(h, ticket({ owner: { agentId: "agent-a", claimed: true }, note: "Long note", source: { url: "https://github.com/o/r/issues/9" } }));
   assert.match(sourced.text, /#9/);
   assert.doesNotMatch(sourced.text, /Long note/);
+});
+
+// #103: the working style only ever changes the mark a live working owner draws.
+// Permission, idle and unknown keep #74/#96's clock, ring and plain dot whatever
+// the owner picked, and the words never depend on the animation.
+test("the owner's chosen working style draws only while its owner works", () => {
+  const h = harness();
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  h.setIndicator("braille");
+  const working = render(h, ticket({ owner: { agentId: "agent-braille", claimed: false } }));
+  assert.deepEqual(working.working, ["working-indicator-braille"], "the chosen style is what a working row draws");
+  assert.ok(working.labels.some((label) => /^Pi is working on /.test(String(label))), "the state is still in words");
+  assert.equal(working.spinners, 0, "never the run-level spinner for a live owner");
+
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "idle" });
+  const idle = render(h, ticket({ owner: { agentId: "agent-braille", claimed: false } }));
+  assert.deepEqual(idle.working, [], "an idle owner draws no working style");
+  assert.equal(idle.rings, 1, "it keeps the hollow ring");
+
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: true, attentionReason: "permission", status: "running" });
+  const permission = render(h, ticket({ owner: { agentId: "agent-braille", claimed: false } }));
+  assert.deepEqual(permission.working, [], "a permission wait draws no working style");
+  assert.ok(permission.labels.some((label) => /waiting for your permission/.test(String(label))));
+
+  h.setAgent(null);
+  const unknown = render(h, ticket({ owner: { agentId: "agent-braille-never-seen", claimed: false } }));
+  assert.deepEqual(unknown.working, [], "a session Orca can't place still draws no animation");
+  assert.equal(unknown.plainDots, 1);
+
+  // Agent's own follows the brand of the owner Orca reports.
+  h.setIndicator("agent");
+  h.setAgent({ title: "Claude", agent: "claude", requiresAttention: false, attentionReason: null, status: "running" });
+  const claude = render(h, ticket({ owner: { agentId: "agent-claude", claimed: false } }));
+  assert.deepEqual(claude.working, ["working-indicator-sparkle"], "Claude's own is the sparkle");
+  h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
+  const pi = render(h, ticket({ owner: { agentId: "agent-pi", claimed: false } }));
+  assert.deepEqual(pi.working, ["working-indicator-braille"], "Pi's own is braille");
+  h.setAgent({ title: "OpenCode", agent: "opencode", requiresAttention: false, attentionReason: null, status: "running" });
+  const other = render(h, ticket({ owner: { agentId: "agent-opencode", claimed: false } }));
+  assert.deepEqual(other.working, ["working-indicator-spinner"], "any other brand keeps the spinner");
+});
+
+// Owner extra: the state column is centered both ways against the whole row, so
+// it sits at the row's middle whether the row is one, two or three lines tall;
+// the title, meta and owner lines stay left-aligned and the estimate stays right.
+test("the status column is centered against one-, two- and three-line rows", () => {
+  const h = harness();
+  // Not started: a working ticket always carries #85's meta line, so the one-line row is one that hasn't started.
+  const rows = render(h, ticket({ owner: undefined, status: "not_started", workingSince: undefined, lastUpdateAt: undefined }));
+  const columnOf = (tree: unknown) => {
+    const [column] = findAll(tree, (props) => props.style?.width === 16 && typeof props.accessibilityLabel === "string");
+    assert.ok(column, "the row has its fixed-width state column");
+    return column;
+  };
+  // Line counts differ: only the title; title plus the meta line; plus the write-up line.
+  const one = rows;
+  const two = render(h, ticket({ owner: undefined, stage: "Build", stageSince: "2026-11-26T10:00:00.000Z" }));
+  const three = render(h, ticket({ owner: undefined, stage: "Build", stageSince: "2026-11-26T10:00:00.000Z", source: { url: "https://github.com/Lilykos/orca-progress/issues/103" } }));
+  const content = (tree: unknown) => findAll(tree, (props) => props.style?.flex === 1 && props.style?.minWidth === 0)[0];
+  const lines = (tree: unknown) => ((content(tree)?.props.children ?? []) as unknown[]).filter(Boolean).length;
+  assert.equal(lines(one.tree), 1, "a one-line row");
+  assert.equal(lines(two.tree), 2, "a two-line row");
+  assert.equal(lines(three.tree), 3, "a three-line row");
+
+  for (const row of [one, two, three]) {
+    assert.equal((row.tree as Element).props.style.alignItems, "flex-start", "the text columns keep their top alignment");
+    const column = columnOf(row.tree);
+    assert.equal(column.props.style.alignSelf, "stretch", "the column fills the row's height");
+    assert.equal(column.props.style.justifyContent, "center", "and centers the mark vertically");
+    assert.equal(column.props.style.alignItems, "center", "and horizontally in its fixed width");
+    assert.equal(column.props.style.paddingTop, undefined, "no top padding to sit beside the title");
+    assert.equal(column.props.style.width, 16, "the fixed slot the other rows line up with");
+  }
+  for (const row of [one, two, three]) {
+    const estimate = findAll(row.tree, (props) => props.style?.minWidth === 44)[0];
+    assert.equal(estimate?.props.style.textAlign, "right", "the estimate stays right-aligned");
+  }
 });

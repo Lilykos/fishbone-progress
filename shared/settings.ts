@@ -23,3 +23,17 @@ export const notificationsSettings = defineSettings({
   version: 1,
   schema: z.object({ questions: z.boolean().default(true) }),
 });
+
+// Orca (#103): how a working ticket's row draws its agent at work. The panel's
+// Settings screen and Orca's own plugin settings both read and write this one
+// value; the row only ever draws it while Orca reports the owner working.
+export const WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "agent"] as const;
+export type WorkingIndicatorStyle = (typeof WORKING_INDICATORS)[number];
+export const DEFAULT_WORKING_INDICATOR: Exclude<WorkingIndicatorStyle, "agent"> = "spinner";
+
+export const workingIndicatorSettings = defineSettings({
+  id: "display",
+  scope: "host",
+  version: 1,
+  schema: z.object({ workingIndicator: z.enum(WORKING_INDICATORS).default(DEFAULT_WORKING_INDICATOR) }),
+});

@@ -5,7 +5,8 @@ import React, { type ReactNode, useState } from "react";
 import { Text, View } from "react-native";
 import { DEFAULT_QUESTION_MODE, QUESTION_MODES } from "../shared/question-modes";
 import { readSkill } from "../shared/rpc";
-import { notificationsSettings, questionSettings } from "../shared/settings";
+import { notificationsSettings, questionSettings, workingIndicatorSettings, WORKING_INDICATORS } from "../shared/settings";
+import { WorkingIndicator } from "./agent-mark";
 import { parseBlocks, withoutTitle } from "../shared/blocks";
 import { errorText } from "./errors";
 import { useProgressLanguage } from "./language";
@@ -16,6 +17,7 @@ export function QuestionSettings({ theme, host }: PluginSurfaceProps) {
   return (
     <>
       <SetupSettings colors={theme.colors} hostId={host.id} />
+      <WorkingIndicatorSettings colors={theme.colors} />
       <QuestionModeSettings theme={theme} />
       <NotificationSettings colors={theme.colors} />
       <SkillSettings colors={theme.colors} hostId={host.id} />
@@ -91,6 +93,44 @@ function NotificationSettings({ colors }: { colors: Colors }) {
               onCheckedChange={(questions) => void settings.save({ questions }, settings.revision)}
             />
           </SettingsRow>
+        </SettingsCard>
+      )}
+    </Section>
+  );
+}
+
+// #103: the owner picks how a working ticket's row draws its agent. Every card
+// carries a live preview of its own mark (still under reduced motion, #59), and
+// the save writes Orca's own `display.workingIndicator`, the setting the panel
+// reads for its rows.
+function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
+  const { messages: m } = useProgressLanguage();
+  const settings = useSettings(workingIndicatorSettings);
+  const muted = { color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 };
+  return (
+    <Section colors={colors} icon="Activity" title={m.display}>
+      {settings.status === "loading" ? (
+        <Text style={muted}>{m.loadingSettings}</Text>
+      ) : settings.status !== "ready" ? (
+        <SettingsRecovery colors={colors} settings={settings} resetLabel={m.resetTo(m.workingIndicators.spinner.label)} />
+      ) : (
+        <SettingsCard>
+          <View style={{ padding: 12, gap: 6 }}>
+            <Text style={{ ...muted, marginBottom: 2 }}>{m.workingIndicatorHint}</Text>
+            <RadioCards
+              label={m.workingIndicator}
+              value={settings.values.workingIndicator}
+              options={WORKING_INDICATORS.map((style) => ({
+                value: style,
+                label: m.workingIndicators[style].label,
+                description: m.workingIndicators[style].hint,
+                preview: <WorkingIndicator style={style} color={colors.accent} />,
+              }))}
+              disabled={settings.saving}
+              onValueChange={(workingIndicator) => void settings.save({ ...settings.values, workingIndicator }, settings.revision)}
+            />
+            {settings.saveError ? <Text style={{ color: colors.statusDanger, fontSize: 12 }}>{settings.saveError}</Text> : null}
+          </View>
         </SettingsCard>
       )}
     </Section>
