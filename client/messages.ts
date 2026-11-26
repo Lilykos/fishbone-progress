@@ -39,6 +39,29 @@ export interface ProgressMessages {
   noActivity: string;
   noAnswers: string;
   noDeliverables: string;
+  // #53: the owner's review of a deliverable: its three states, the two actions,
+  // the short comment a changes request carries, and what the panel says after.
+  reviewReady: string;
+  reviewReviewed: string;
+  reviewChanges: string;
+  reviewHeading: string;
+  // The two quiet disclosures: the strip's Review, and Change on a reviewed row.
+  reviewAction: string;
+  reviewActionFor: (title: string) => string;
+  reviewChange: string;
+  reviewChangeFor: (title: string) => string;
+  reviewMarkReviewed: string;
+  reviewRequestChanges: string;
+  reviewRecord: string;
+  reviewRecording: string;
+  reviewRecorded: string;
+  reviewFailure: string;
+  reviewFailureWith: (error: string) => string;
+  reviewAsReviewed: (title: string) => string;
+  reviewAsChanges: (title: string) => string;
+  reviewComment: (title: string) => string;
+  reviewCommentPlaceholder: string;
+  cancelReviewComment: (title: string) => string;
   workDoneShort: string;
   workDoneLong: string;
   stuck: string;
@@ -160,6 +183,9 @@ export interface ProgressMessages {
   fitToWidth: string;
   fitToScreen: string;
   fileChanged: string;
+  // #53: read the file again after a failure, without opening anything.
+  refresh: string;
+  refreshPreview: string;
   openInTab: (title: string) => string;
   localHistory: string;
   historyStopped: string;

@@ -10,12 +10,27 @@ const directory = fileURLToPath(new URL("..", import.meta.url));
 const NOW = Date.parse("2026-11-26T12:00:00.000Z");
 type Element = { type: unknown; props: Record<string, any> };
 
-// Every string under an element tree, in order.
+// Every string under an element tree, in order. The small presenters the rows
+// hand their state to are drawn too, so their words count.
 function texts(node: unknown): string[] {
   if (node === null || node === undefined || typeof node === "boolean") return [];
   if (typeof node === "string" || typeof node === "number") return [String(node)];
   if (Array.isArray(node)) return node.flatMap(texts);
-  return texts((node as Element).props?.children);
+  const element = node as Element;
+  const children = texts(element.props?.children);
+  // A leaf presenter (one handed props rather than children) draws its own words
+  // when it is called; a wrapper's words are already in its children.
+  if (typeof element.type !== "function" || element.props?.children !== undefined) return children;
+  const complaint = console.error;
+  console.error = () => {};
+  try {
+    return [...children, ...texts((element.type as (props: unknown) => unknown)(element.props))];
+  } catch {
+    // A helper with its own hooks isn't drawable here; its words are not this test's.
+    return children;
+  } finally {
+    console.error = complaint;
+  }
 }
 
 function elements(node: unknown): Element[] {
@@ -427,4 +442,37 @@ test("an empty file lists no runs, and a truncated list says how many it shows",
   const two = texts(RunList({ colors: {}, runs: [summary("Second job"), summary("First job")], truncated: true, currentStartedAt: null, onChoose: () => {} })).join("");
   assert.ok(two.includes(m.runsTruncated(2)), "older runs left out are named");
   assert.ok(!two.includes(m.currentRun), "with no current run named, nothing is marked current");
+});
+
+test("an earlier run keeps the reviews it was given, read-only (#53)", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const text = [
+    line(at(0), "run.start", { title: "First job" }),
+    line(at(1), "deliverable.add", { id: "D1", title: "Report", path: "reports/a.md", kind: "report" }),
+    line(at(2), "deliverable.add", { id: "D2", title: "Draft", path: "reports/b.md", kind: "report" }),
+    line(at(3), "deliverable.review", { id: "D1", state: "reviewed" }),
+    line(at(4), "deliverable.review", { id: "D2", state: "changes_requested", comment: "Use the Orca mark" }),
+  ].join("\n") + "\n";
+  const colors = {
+    surface0: "#111111",
+    surface1: "#222222",
+    surface2: "#333333",
+    border: "#444444",
+    foreground: "#ffffff",
+    foregroundMuted: "#aaaaaa",
+    statusSuccess: "#33aa33",
+    statusWarning: "#aaaa33",
+  };
+  const tree = RunDetail({ colors, directory: "/repo", historical: true, result: fixture(text, []), isPending: false, error: null, onBack: () => {} });
+  const body = texts(tree).join("");
+  assert.ok(body.includes(m.reviewReviewed), "the archived statement is shown");
+  assert.ok(body.includes(m.reviewChanges));
+  assert.ok(body.includes("Use the Orca mark"), "with the comment it carried");
+  assert.deepEqual(
+    elements(tree).filter((element) => element.props?.accessibilityRole === "button").map((element) => texts(element).join("").trim()),
+    [m.allRuns],
+    "an old run offers no way to review again: only going back",
+  );
 });

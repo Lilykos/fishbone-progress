@@ -3,6 +3,19 @@
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+// Text that is meant for an agent's terminal, on one line, carrying nothing a
+// terminal would take as a key: C0 controls, DEL and the C1 controls (8-bit
+// escapes such as U+009B). A line break becomes a space, so a bare CR can't
+// overwrite what was printed before it, and runs of spaces collapse.
+// One definition, used when an answer is typed into a terminal (#47) and when a
+// review comment is recorded and printed (#53, F6).
+export function oneLine(value: string): string {
+  return value
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => (/[\r\n\t]/.test(run) ? " " : ""))
+    .replace(/ +/g, " ")
+    .trim();
+}
+
 // Durations in the compact style the other plugins and most dashboards use:
 // "45m", "2h", "2h 15m". Minutes are whole, so estimates read exactly as set.
 export function formatMinutes(totalMin: number): string {

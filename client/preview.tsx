@@ -301,6 +301,11 @@ export function PreviewContent({
             onBlur={() => setQuiet(false)}
           />
         ) : null}
+        {preview.error ? (
+          // #53: a missing, changed or unreadable file is explicit, and reading it
+          // again is the owner's press; nothing re-reads or opens on its own.
+          <DialogButton colors={colors} icon="RotateCw" label={m.refresh} accessibilityLabel={m.refreshPreview} onPress={() => void preview.refetch()} />
+        ) : null}
         {preview.error && fileKind === "image" && isHostOpenable(attachment) ? (
           <DialogButton colors={colors} icon="ExternalLink" label={m.openInOrca} accessibilityLabel={m.openInOrca} onPress={onOpenInOrca} />
         ) : null}

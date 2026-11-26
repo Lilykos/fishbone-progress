@@ -19758,6 +19758,9 @@ var PROGRESS_FILE_NAME = "progress.jsonl";
 var PANEL_OPENED_NAME = "progress-panel-opened";
 var EVENT_VERSION = 1;
 var MAX_ANSWER_CHARS = 500;
+var MAX_REVIEW_COMMENT_CHARS = 500;
+var REVIEW_STATES = ["reviewed", "changes_requested"];
+var reviewStateSchema = external_exports.enum(REVIEW_STATES);
 var TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"];
 var ticketStatusSchema = external_exports.enum(TICKET_STATUSES);
 var text = external_exports.string().trim().min(1);
@@ -19898,6 +19901,20 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     ticket: text.optional(),
     kind: external_exports.enum(DELIVERABLE_KINDS).optional()
   }).refine((event) => Boolean(event.path) !== Boolean(event.url), "A deliverable has a path or a URL"),
+  // The owner's review of a deliverable (#53). Additive: an older log has none,
+  // and a reader older than this reports one line it can't use while loading the
+  // rest. `by` is left out when the panel records it, which is the owner's own
+  // review; a session names itself only if it writes the line itself.
+  external_exports.object({
+    ...base,
+    type: external_exports.literal("deliverable.review"),
+    id: text,
+    state: reviewStateSchema,
+    // What should change, from a changes request. The field is optional so the
+    // saved format stays tolerant, but the panel only ever writes one with
+    // Changes requested (#53 fix round 1, F5).
+    comment: external_exports.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional()
+  }),
   external_exports.object({ ...base, type: external_exports.literal("deliverable.remove"), id: text }),
   external_exports.object({ ...base, type: external_exports.literal("activity.add"), id: text, text, ticket: text.optional() }),
   external_exports.object({ ...base, type: external_exports.literal("activity.update"), id: text, text }),
@@ -20132,6 +20149,15 @@ function reduceProgress(parsed, now) {
           addedAt: event.ts
         });
         break;
+      case "deliverable.review": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        deliverable.review = { state: event.state, ...event.comment ? { comment: event.comment } : {}, at: event.ts, ...event.by ? { by: event.by } : {} };
+        break;
+      }
       case "deliverable.remove":
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;
@@ -20786,6 +20812,9 @@ async function readQuestionMode(home = homedir2()) {
 
 // shared/format.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function oneLine(value) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => /[\r\n\t]/.test(run) ? " " : "").replace(/ +/g, " ").trim();
+}
 function formatMinutes(totalMin) {
   const whole = Math.max(0, Math.floor(totalMin));
   if (whole < 1) return "<1m";
@@ -20871,11 +20900,30 @@ function deliverableStateLine(state) {
   if (state === "outside") return "that path now leads outside the workspace";
   return "";
 }
+function reviewSummary(review) {
+  const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
+  const who = review.by ? ` by ${review.by}` : "";
+  return review.comment ? `${what}${who}: ${printedComment(review.comment)}` : `${what}${who}`;
+}
+function printedComment(comment) {
+  return clipped(oneLine(comment), MAX_REVIEW_COMMENT_CHARS);
+}
+function changesRequested(dashboard) {
+  return dashboard.deliverables.filter((deliverable) => deliverable.review?.state === "changes_requested");
+}
+function changesRequestedRecapLines(dashboard) {
+  const waiting = changesRequested(dashboard);
+  if (!waiting.length) return [];
+  const lines = ["", `Changes requested (${waiting.length})`];
+  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${printedComment(deliverable.review.comment ?? "")}`);
+  return lines;
+}
 function deliverableRecapLine(deliverable, files) {
   const ticket = deliverable.ticketId ? ` (${deliverable.ticketId})` : "";
   const parts = [`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${deliverable.url ?? deliverable.path}${ticket}`];
   const state = deliverableStateLine(files.find((entry) => entry.id === deliverable.id)?.state ?? "present");
   if (state) parts.push(state);
+  if (deliverable.review) parts.push(reviewSummary(deliverable.review));
   return parts.join(" \u2014 ");
 }
 function moreLine(shown2, total, noun) {
@@ -20981,6 +21029,7 @@ function recapText(options) {
     const more = moreLine(RECAP_MAX_DELIVERABLES, dashboard.deliverables.length, "deliverables");
     if (more) lines.push(more);
   }
+  lines.push(...changesRequestedRecapLines(dashboard));
   lines.push("", "What to do next");
   const next = [];
   if (run.finished) {
@@ -20989,6 +21038,11 @@ function recapText(options) {
     if (dashboard.questions.open.length) next.push(`- Ask the owner to answer ${dashboard.questions.open.map((question) => question.id).join(", ")}: the questions and their options are above.`);
     const blocked = dashboard.stuck.flatMap((item) => item.kind === "blocked" ? [item.ticketId] : []);
     if (blocked.length) next.push(`- Unblock ${[...new Set(blocked)].join(", ")}.`);
+    const waitingOnReview = changesRequested(dashboard);
+    if (waitingOnReview.length)
+      next.push(
+        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path>. Only the owner marks a review.`
+      );
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
       if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
     }
@@ -21074,7 +21128,13 @@ function dashboardText(dashboard, nowMs) {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
       const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
-      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}`);
+      const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
+      lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
+    }
+    const waiting = changesRequested(dashboard);
+    if (waiting.length) {
+      lines.push("", `Changes requested (${waiting.length})`);
+      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${printedComment(deliverable.review.comment ?? "")}`);
     }
   }
   if (dashboard.activity.length) {
