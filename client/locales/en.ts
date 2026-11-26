@@ -342,6 +342,7 @@ export const messages: ProgressMessages = {
   hours: (hours: number) => `${hours}h`,
   hoursMinutes: (hours: number, minutes: number) => `${hours}h ${minutes}m`,
   searchItems: (label: string) => `Search ${label.toLowerCase()}s by title or ID`,
+  searchPlaceholder: "Search…",
   allItems: "All",
   clear: "Clear",
   clearFilters: "Clear search and filters",

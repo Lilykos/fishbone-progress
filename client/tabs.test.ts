@@ -260,6 +260,12 @@ test("a tab's selected underline can take its own state color while unselected t
   assert.equal(tabRuleColor(colors, plainTab, true), "#55f", "without one it keeps the theme accent");
   assert.equal(tabRuleColor(colors, done, false), "transparent", "an unselected tab stays neutral");
   assert.equal(tabRuleColor(colors, done, false, true), "#333", "hover and press stay neutral too");
+  // #93: the chosen tab's icon takes that same color, so the filter tabs' marks
+  // read their state beside the underline.
+  const { tabIconColor } = h.load("client/tabs.tsx");
+  assert.equal(tabIconColor(colors, done, true), "#15803d", "the chosen tab's icon is its state color");
+  assert.equal(tabIconColor(colors, plainTab, true), "#55f", "with none, the theme accent");
+  assert.equal(tabIconColor(colors, done, false), "#999", "unselected icons stay muted, like their labels");
 
   // The strip passes an entry's color through to its underline.
   let slots: unknown[] = [];

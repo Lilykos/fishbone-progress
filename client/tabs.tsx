@@ -27,6 +27,12 @@ export function tabRuleColor(colors: Colors, entry: { accent?: string }, selecte
   return selected ? entry.accent ?? colors.accent : active ? colors.border : "transparent";
 }
 
+// The color of a tab's icon: the chosen tab's icon takes its state color, as its
+// underline does (#93); an unselected one stays muted, like its label.
+export function tabIconColor(colors: Colors, entry: { accent?: string }, selected: boolean): string {
+  return selected ? entry.accent ?? colors.accent : colors.foregroundMuted;
+}
+
 // What the row does when its tabs don't fit on one line: wrap onto a second line,
 // drop the icons first and wrap only if that's still not enough, or scroll
 // sideways in one row, as on phones, where a faded edge and an arrow show there's more.
@@ -291,7 +297,7 @@ function Tab<Id extends string>({
         borderBottomColor: tabRuleColor(colors, entry, selected, pressed || hovered),
       })}
     >
-      {entry.icon ? <Icon name={entry.icon} size={14} color={selected ? colors.accent : colors.foregroundMuted} /> : null}
+      {entry.icon ? <Icon name={entry.icon} size={14} color={tabIconColor(colors, entry, selected)} /> : null}
       <Text style={{ color: selected || hovered ? colors.foreground : colors.foregroundMuted, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>
         {entry.label}
       </Text>

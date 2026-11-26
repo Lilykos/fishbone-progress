@@ -33,14 +33,26 @@ function text(node: unknown): string {
 // Renders the client components the way Paseo's web app would, one function call per
 // render, with React's hooks stubbed out so a test can render twice (a poll) or
 // start over with fresh slots (a workspace switch and back).
-function harness() {
+function harness({ narrow = true }: { narrow?: boolean } = {}) {
   let messages: unknown;
   let slots: unknown[] = [];
   let cursor = 0;
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useContext: () => ({ locale: "en", messages }),
+      // The panel reads two contexts here: the language, and the narrow flag that
+      // decides whether the filter tabs fit or scroll.
+      useContext: (context: unknown) => {
+        const { NarrowProvider } = h.load("client/narrow.tsx");
+        return context === NarrowProvider ? narrow : { locale: "en", messages };
+      },
+      useEffect() {},
+      useLayoutEffect() {},
+      useRef(initial: unknown) {
+        const slot = cursor++;
+        if (!(slot in slots)) slots[slot] = { current: typeof initial === "function" ? (initial as () => unknown)() : initial };
+        return slots[slot];
+      },
       useState(initial: unknown) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
@@ -63,6 +75,8 @@ function harness() {
       ActivityIndicator: "ActivityIndicator",
       // Only drawn by the panel's shimmer, which a list render never reaches.
       Animated: { Value: class {}, View: "AnimatedView", loop: () => ({ start() {}, stop() {} }), sequence: () => ({}), timing: () => ({}) },
+      // The shared tabs ask for the reduced-motion setting; a list render doesn't animate.
+      AccessibilityInfo: { isReduceMotionEnabled: async () => true, addEventListener: () => ({ remove() {} }) },
     },
     // The list asks the worker for the claimed worktree's name and opens a
     // ticket's write-up from its row (#74); neither is reached here.
@@ -105,6 +119,36 @@ const colors = {
 
 // The same panel in Orca's dark theme, for the state colors' contrast.
 const darkColors = { ...colors, surface0: "#101014", surface1: "#17171c", surface2: "#222228", border: "#33333b", foreground: "#ededf0", foregroundMuted: "#a1a1aa" };
+
+// The real panel's theme: Orca hands the plugin CSS variables (adapter/client.tsx),
+// which no style prop can read as a color (#93).
+const themed = {
+  surface0: "var(--orca-background)",
+  surface1: "var(--orca-card, var(--orca-background))",
+  surface2: "var(--orca-muted, var(--orca-card))",
+  border: "var(--orca-border)",
+  foreground: "var(--orca-foreground)",
+  foregroundMuted: "var(--orca-muted-foreground)",
+  accent: "var(--orca-primary)",
+  accentForeground: "var(--orca-primary-foreground)",
+  statusSuccess: "var(--orca-success, #30a46c)",
+  statusWarning: "var(--orca-warning, #e2a336)",
+  statusDanger: "var(--orca-destructive, #e5484d)",
+};
+
+// A page whose theme variables resolve the way a browser resolves Orca's: what
+// getComputedStyle answers, which the test realm has no document to ask.
+function page(vars: Record<string, string> = {}, painted: Record<string, string> = {}, scheme = "", bodyVars: Record<string, string> = vars) {
+  return {
+    documentElement: "html",
+    body: "body",
+    getComputedStyle: (element: string) => ({
+      getPropertyValue: (name: string) => (element === "body" ? bodyVars : vars)[name] ?? "",
+      backgroundColor: painted[element],
+      colorScheme: scheme,
+    }),
+  };
+}
 
 function ticket(id: string, title: string, status: Ticket["status"], waitsFor?: string): Ticket {
   return {
@@ -307,6 +351,40 @@ test("the ticket filters are counted tabs with the APG keyboard behavior, and Do
   assert.deepEqual(calls, ["filter:done"]);
 });
 
+// #93: each filter tab carries the mark its rows already draw, and the chosen
+// tab's icon takes its state color while the rest stay muted.
+test("every filter tab carries its row's mark, colored on the chosen tab and muted elsewhere", () => {
+  const panel = harness({ narrow: false });
+  const { TicketFilters } = panel.h.load("client/ticket-filters.tsx");
+  const { TabStrip } = panel.h.load("client/tabs.tsx");
+  const calls: string[] = [];
+  const tree = panel.render(() => TicketFilters({ colors, label: "Ticket", counts, view: filterView(calls, "", "working"), idBase: "ticket-filters-w" }));
+  assert.equal(tree.props.overflow, "fit", "a wide panel keeps the tabs on one line, icons and all");
+  assert.deepEqual(plain(tree.props.tabs.map((entry: { icon: string }) => entry.icon)), ["ListChecks", "Activity", "Clock", "Ban", "Check"], "All lists, Working pulses, Waiting is a clock, Blocked a ban, Done a check");
+  const strip = panel.render(() => TabStrip(tree.props));
+  // The strip hands each tab its icon; the tab is a component, so draw it.
+  const tabs = findAll(strip, (props) => typeof props.entry?.id === "string");
+  const drawn = tabs.flatMap((tab) => {
+    const element = (tab.type as (props: Record<string, unknown>) => unknown)(tab.props);
+    return findAll(element, (props) => typeof props.name === "string" && typeof props.size === "number");
+  });
+  assert.deepEqual(plain(drawn.map((icon) => icon.props.name)), ["ListChecks", "Activity", "Clock", "Ban", "Check"], "and each one is drawn");
+  assert.deepEqual(
+    plain(drawn.map((icon) => icon.props.color)),
+    [colors.foregroundMuted, "#3b82f6", colors.foregroundMuted, colors.foregroundMuted, colors.foregroundMuted],
+    "Working's chosen icon is its info blue; the unselected icons stay muted",
+  );
+
+  // A narrow panel scrolls the row, so the icons drop as they do today.
+  const scroller = harness();
+  const narrowTree = scroller.render(() => scroller.h.load("client/ticket-filters.tsx").TicketFilters({ colors, label: "Ticket", counts, view: filterView(calls, "", "working"), idBase: "ticket-filters-w" }));
+  assert.equal(narrowTree.props.overflow, "scroll");
+  const scrolling = scroller.render(() => scroller.h.load("client/tabs.tsx").TabStrip(narrowTree.props));
+  const scrolledTabs = findAll(scrolling, (props) => typeof props.entry?.id === "string");
+  assert.equal(scrolledTabs.length, 5, "the row still has every filter");
+  assert.ok(scrolledTabs.every((tab) => tab.props.entry.icon === null), "scrolling tabs keep no icons, as before");
+});
+
 test("the ticket search is a compact field beside the title, and Clear returns both the search and the filter", () => {
   const panel = harness();
   const { TicketSearch } = panel.h.load("client/ticket-filters.tsx");
@@ -315,15 +393,30 @@ test("the ticket search is a compact field beside the title, and Clear returns b
   const search = find(empty, (props) => props.accessibilityLabel === "Search tickets by title or ID");
   assert.equal(search?.type, "TextInput", "the search is a real text field");
   assert.equal(search?.props.value, "");
-  assert.equal(search?.props.placeholder, "Search tickets by title or ID");
+  assert.equal(search?.props.placeholder, "Search…", "the placeholder is one word");
+  assert.equal(search?.props.placeholderTextColor, colors.foregroundMuted, "faded, so the text being typed reads first");
   assert.ok(search!.props.style.width <= 160, "the field stays compact beside the title");
   assert.ok(search!.props.style.fontSize <= 12, "and subtle");
+  assert.equal(search!.props.style.borderRadius, 4, "a rectangular field, not a pill");
+  assert.equal(search!.props.style.borderWidth, 1);
+  assert.equal(search!.props.style.borderColor, colors.border, "a thin border at rest");
+  assert.ok(search!.props.style.lineHeight <= 18, "as tall as the title row it sits on");
+  const glyph = find(empty, (props) => props.name === "Search");
+  assert.equal(glyph?.props.color, colors.foregroundMuted, "the search glyph sits inside the field, muted");
   assert.equal(find(empty, (props) => props.accessibilityLabel === "Clear search and filters"), undefined, "nothing to clear yet");
 
+  // The chosen field shows a focus ring and a small × inside it while there is text.
+  search!.props.onFocus();
+  const focused = panel.render(() => TicketSearch({ colors, label: "Ticket", view: filterView(calls) }));
+  assert.equal(find(focused, (props) => props.accessibilityLabel === "Search tickets by title or ID")!.props.style.borderColor, colors.accent, "focus strengthens the border to the accent");
   const filtered = panel.render(() => TicketSearch({ colors, label: "Ticket", view: filterView(calls, "auth", "waiting") }));
   find(filtered, (props) => props.accessibilityLabel === "Search tickets by title or ID")!.props.onChangeText("stuck");
-  find(filtered, (props) => props.accessibilityLabel === "Clear search and filters")!.props.onPress();
-  assert.deepEqual(calls, ["query:stuck", "clear"], "typing reaches the view and Clear is beside the field");
+  const clear = find(filtered, (props) => props.accessibilityLabel === "Clear search and filters");
+  assert.ok(clear, "a × inside the field when there is text");
+  assert.equal(text(clear), "", "a glyph, not the word Clear");
+  assert.equal(find(clear, (props) => props.name === "X")?.props.color, colors.foregroundMuted);
+  clear!.props.onPress();
+  assert.deepEqual(calls, ["query:stuck", "clear"], "typing reaches the view and the × returns both the search and the filter");
 });
 
 test("the filter underline uses one shared state color mapping that meets contrast in both themes", () => {
@@ -342,9 +435,37 @@ test("the filter underline uses one shared state color mapping that meets contra
     ["dark", darkInfo, darkColors.surface0],
   ] as const) {
     const contrast = contrastRatio(color, surface);
-    assert.ok(contrast >= 4.5, `Working's ${name} info blue has ${contrast.toFixed(2)}:1 against the panel background`);
+    // The underline is a non-text mark: WCAG 1.4.11 asks 3:1. The dark blue also
+    // clears body-text contrast, which the next test checks against Orca's dark theme.
+    assert.ok(contrast >= 3, `Working's ${name} info blue has ${contrast.toFixed(2)}:1 against the panel background`);
   }
-  assert.equal(infoColor({ ...colors, surface0: "var(--orca-background)" }), "light-dark(#1d4ed8, #60a5fa)", "a themed CSS background follows Orca's color-scheme");
+});
+
+// #93: in the real panel the theme is CSS variables, so the old check read no
+// background and `light-dark(...)` reached the style prop, which rejected it and
+// drew black. The blue is now chosen from the background the browser resolves.
+test("a CSS-variable theme still gets a real Working blue, chosen from the panel's own background", () => {
+  const panel = harness();
+  const { infoColor, ticketFilterColor } = panel.h.load("client/ticket-colors.ts");
+  const dark = page({ "--orca-background": "#0b0b0d" });
+  const light = page({ "--orca-background": "#ffffff" });
+  assert.equal(infoColor(themed, dark), "#60a5fa", "a dark panel gets the light blue");
+  assert.equal(infoColor(themed, light), "#3b82f6", "a light panel gets the deeper blue");
+  assert.equal(infoColor(themed, null), "#3b82f6", "with no document to ask, the light blue, never a CSS function");
+  assert.equal(infoColor(themed, page({}, { html: "rgb(12, 12, 14)" })), "#60a5fa", "a painted dark background counts when the variable is unset");
+  assert.equal(infoColor(themed, page({}, { html: "rgba(0, 0, 0, 0)", body: "#fafafa" })), "#3b82f6", "a transparent background is no answer, so the body's shows through");
+  assert.equal(infoColor(themed, page({}, {}, "", { "--orca-background": "#0b0b0d" })), "#60a5fa", "a variable set on the body counts too");
+  assert.equal(infoColor(themed, page({}, {}, "dark")), "#60a5fa", "and Orca's color-scheme when nothing paints");
+  assert.ok(contrastRatio("#60a5fa", "#0b0b0d") >= 4.5, "the dark blue is readable on Orca's dark background");
+  // Every filter state is a string a style prop accepts: no `light-dark()` anywhere.
+  for (const background of [dark, light, null]) {
+    for (const filter of ["all", "working", "waiting", "blocked", "done"]) {
+      const color = ticketFilterColor(themed, filter, background);
+      assert.ok(typeof color === "string" && !color.includes("light-dark"), `${filter} on a themed panel: ${color}`);
+    }
+  }
+  assert.equal(ticketFilterColor(themed, "working", dark), "#60a5fa");
+  assert.equal(ticketFilterColor(themed, "working", light), "#3b82f6");
 });
 
 // WCAG relative luminance and contrast, for the underline's non-text contrast.
