@@ -57,29 +57,30 @@ export type PanelSurface = "surface0" | "surface1" | "surface2" | "border";
 // The style a theme element answers with, as the token resolver needs it.
 type PageStyle = ReturnType<PanelPage["getComputedStyle"]>;
 
-// Every colour a theme token can stand for, in the order the browser would try
-// them: a literal colour is itself, and `var(--x, var(--y, #fff))` is the first
-// variable that answers, then its fallback. Orca sets its theme on the root or on
-// the body, and the variable inherits either way.
-function* tokenValues(value: string, root: PageStyle, body: PageStyle | null, depth = 0): Generator<string> {
-  if (!value || depth > 4) return;
+// What a theme token stands for, following CSS: a literal colour is itself, and
+// `var(--x, fallback)` is the nearest declaration of `--x` when it declares
+// anything at all, else its fallback. Only the nearest element is asked, because
+// its computed value already carries what it inherits — a body that declares
+// nothing answers with the root's value and one that declares it overrides the
+// root. A declaration that is not a colour at all (`initial` leaves the
+// guaranteed-invalid value, which a browser answers as "") is what sends CSS to
+// the fallback; a declaration that *is* a colour but paints nothing
+// (`transparent`) is what the token resolves to, and the fallback is not used.
+// Both matter for the ink: asking the root again put white on white, and
+// following a transparent tint's fallback named a card that is never on screen
+// (#111 reviews).
+function tokenValue(value: string, root: PageStyle, body: PageStyle | null, depth = 0): string | null {
+  if (!value || depth > 4) return null;
   const match = /var\(\s*(--[\w-]+)\s*(?:,\s*([\s\S]*))?\)/.exec(value);
-  if (!match) {
-    yield value;
-    return;
-  }
+  if (!match) return value;
   const [, name, fallback] = match;
-  // Only the nearest element is asked, because its computed value already carries
-  // what it inherits: a body that declares nothing answers with the root's value,
-  // and a body Orca sets the variable on overrides the root. What a nearer
-  // declaration can also do is make the name unusable — `initial` leaves the
-  // guaranteed-invalid value (a browser answers "") and `transparent` paints
-  // nothing — and CSS then uses the var()'s own fallback, never the outer
-  // declaration. Asking the root again in those cases is what put white ink on a
-  // white surface (#111 review).
-  const nearest = (body ?? root).getPropertyValue(name) ?? "";
-  if (nearest.trim()) yield nearest.trim();
-  if (fallback) yield* tokenValues(fallback.trim(), root, body, depth + 1);
+  // The nearest element answers with its own declaration or with what it
+  // inherits, so its non-empty answer is the one CSS uses, transparent included.
+  // Nothing is asked of the root again: a body that declares `initial` answers ""
+  // and the fallback is what the browser paints, not the root's value.
+  const declared = ((body ?? root).getPropertyValue(name) ?? "").trim();
+  if (declared) return declared;
+  return fallback ? tokenValue(fallback.trim(), root, body, depth + 1) : null;
 }
 
 // The colour a theme surface is painted as in the live page: the token's own value
@@ -93,9 +94,14 @@ export function surfaceBackground(colors: Colors, page: PanelPage | null = liveP
   if (!page?.documentElement) return null;
   const root = page.getComputedStyle(page.documentElement);
   const body = page.body ? page.getComputedStyle(page.body) : null;
-  for (const candidate of tokenValues(colors[surface] ?? "", root, body)) {
-    const value = readable(colors, candidate);
-    if (value) return value;
+  const token = tokenValue(colors[surface] ?? "", root, body);
+  const painted = readable(colors, token ?? undefined);
+  if (painted) return painted;
+  // The token paints nothing (`transparent`), so what is behind it shows: a row's
+  // tints sit on the panel's own surface, which is what the ink must read on.
+  if (surface !== "surface0") {
+    const behind = surfaceBackground(colors, page, "surface0");
+    if (behind) return behind;
   }
   for (const candidate of [root.backgroundColor, body?.backgroundColor]) {
     const value = readable(colors, candidate);

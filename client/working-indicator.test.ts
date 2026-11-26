@@ -355,9 +355,19 @@ test("the ink is chosen from the surface the mark is drawn on, not the page behi
   // is painted, so the ink comes from the page.
   const cleared = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#a0a0a0" });
   assert.equal(workingIndicatorColor(THEMED, cleared, "surface1"), "#000000", "a cleared card falls to the page, not the root's card");
-  // `transparent` is a colour, but it paints nothing, so the page shows through.
+  // `transparent` is a colour, but it paints nothing, so what is behind it shows.
   const seeThrough = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#a0a0a0", "--orca-card": "transparent" });
   assert.equal(workingIndicatorColor(THEMED, seeThrough, "surface1"), "#000000", "a transparent card falls to the page too");
+  // The same for a tint: surface2's own fallback names the card, but a
+  // transparent `--orca-muted` paints nothing, so the row shows the panel — the
+  // fallback was a colour that is never on screen, and white ink came with it.
+  const seeThroughTint = page(
+    { "--orca-background": "#ffffff", "--orca-card": "#505050", "--orca-muted": "#eeeeee" },
+    {},
+    "",
+    { "--orca-background": "#ffffff", "--orca-card": "#505050", "--orca-muted": "transparent" },
+  );
+  assert.equal(workingIndicatorColor(THEMED, seeThroughTint, "surface2"), "#000000", "a transparent hover tint takes the panel's ink, not the card's");
   // And the fallback is resolved the same way, body first: a white page under a
   // cleared card takes black, never the white the root's dark card would.
   const white = page({ "--orca-background": "#ffffff", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#ffffff" });

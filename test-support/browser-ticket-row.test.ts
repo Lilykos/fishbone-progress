@@ -293,3 +293,31 @@ test("a cleared or empty card token resolves to the fallback the browser paints,
   });
   if (!ran) return t.skip("no Chrome installed");
 });
+
+test("a transparent hover tint resolves to the panel the row shows, not the card its fallback names", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    await page.waitFor(() => mark(page), (drawn) => drawn.found, "the working mark to draw");
+    await viewport(page, 430);
+    await page.evaluate('document.getElementById("theme").click(); document.getElementById("theme").click(); true');
+    await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the gray theme's card", 8_000);
+    // A white panel under a row whose hover step is transparent: the row paints
+    // nothing, so the panel is what the mark sits on. The var() fallback names the
+    // dark card, which is not painted at all — following it drew white on white.
+    await page.evaluate('document.body.style.setProperty("--orca-background", "#ffffff"); true');
+    const point = await rowPoint(page, true);
+    await pointer(page, "move", point.x, point.y);
+    await page.waitFor(() => mark(page), (state) => state.background === "rgb(238, 238, 238)", "the row's hover tint", 8_000);
+    await page.evaluate('document.body.style.setProperty("--orca-muted", "transparent"); true');
+    const seeThrough = await page.waitFor(() => mark(page), (state) => state.background === "rgb(255, 255, 255)", "the white panel under the transparent tint", 8_000);
+    assert.equal(seeThrough.background, "rgb(255, 255, 255)", "the hovered row paints nothing and the white panel shows");
+    assert.deepEqual(seeThrough.ink, ["rgb(0, 0, 0)"], "so the ink is the panel's, not the card's fallback");
+    assert.ok(contrast(seeThrough.ink[0], seeThrough.background!) >= 4.5, `and reads (the fallback card put white on white, 1:1)`);
+
+    // The resting card is still the card's own ink once the tint comes back.
+    await page.evaluate('document.body.style.removeProperty("--orca-muted"); document.body.style.removeProperty("--orca-background"); true');
+    await pointer(page, "move", 5, 400);
+    const back = await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the resting card", 8_000);
+    assert.deepEqual(back.ink, ["rgb(255, 255, 255)"], "the dark card takes white again");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
