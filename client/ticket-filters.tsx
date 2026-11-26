@@ -1,6 +1,6 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React from "react";
+import React, { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useProgressLanguage } from "./language";
 import { useNarrow } from "./narrow";
@@ -19,16 +19,26 @@ export function ticketFilterName(m: Messages, filter: TicketFilter): string {
 }
 
 // The search, small and quiet beside the list's title, so the rows keep the
-// width. A plain text field: Orca's panel is a web view, so typing works as it
-// does anywhere else. It narrows whatever filter tab is chosen.
+// width: a rectangular field at the title row's height, with the search glyph
+// inside it and a small × to clear while there is text (#93). A plain text field:
+// Orca's panel is a web view, so typing works as it does anywhere else. It
+// narrows whatever filter tab is chosen.
 export function TicketSearch({ colors, label, view }: { colors: Colors; label: string; view: TicketViewState }) {
   const { messages: m } = useProgressLanguage();
+  const [focused, setFocused] = useState(false);
+  const clearing = view.query.trim() !== "";
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 1, minWidth: 0 }}>
+    <View style={{ position: "relative", flexShrink: 1, minWidth: 0 }}>
+      <View pointerEvents="none" style={{ position: "absolute", left: 6, top: 0, bottom: 0, justifyContent: "center" }}>
+        <Icon name="Search" size={11} color={colors.foregroundMuted} />
+      </View>
       <TextInput
         value={view.query}
         onChangeText={view.setQuery}
-        placeholder={m.searchItems(label)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        placeholder={m.searchPlaceholder}
+        placeholderTextColor={colors.foregroundMuted}
         accessibilityLabel={m.searchItems(label)}
         autoCapitalize="none"
         autoCorrect={false}
@@ -40,24 +50,48 @@ export function TicketSearch({ colors, label, view }: { colors: Colors; label: s
           color: colors.foreground,
           fontSize: 11,
           lineHeight: 16,
-          paddingHorizontal: 7,
-          paddingVertical: 3,
-          borderRadius: 10,
+          paddingLeft: 22,
+          paddingRight: clearing ? 20 : 7,
+          paddingVertical: 2,
+          borderRadius: 4,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: focused ? colors.accent : colors.border,
           backgroundColor: colors.surface1,
         }}
       />
-      {view.filtering ? clearButton(colors, m.clearFilters, m.clear, view.clear) : null}
+      {clearing ? (
+        <View style={{ position: "absolute", right: 2, top: 0, bottom: 0, justifyContent: "center" }}>
+          <PressableRow
+            colors={colors}
+            accessibilityRole="button"
+            accessibilityLabel={m.clearFilters}
+            onPress={view.clear}
+            style={{ paddingHorizontal: 3, paddingVertical: 2, borderRadius: 3 }}
+          >
+            <Icon name="X" size={11} color={colors.foregroundMuted} />
+          </PressableRow>
+        </View>
+      ) : null}
     </View>
   );
 }
 
+// Each filter's mark, the same one its rows draw: All lists them, Working is the
+// activity pulse, Waiting a clock, Blocked a ban, Done a check (#93). A narrow
+// row scrolls, which drops the icons as it always has.
+const FILTER_ICONS: Record<TicketFilter, string> = {
+  all: "ListChecks",
+  working: "Activity",
+  waiting: "Clock",
+  blocked: "Ban",
+  done: "Check",
+};
+
 // The ticket list's filters, as the panel's real tabs: All, Working, Waiting,
-// Blocked and Done, each carrying how much it would show. All keeps the theme
-// accent; the others take their state's color on the selected underline only.
-// On a narrow panel the row scrolls sideways, like the history tabs, so every
-// count stays reachable and each tab keeps a full spoken name.
+// Blocked and Done, each with its row's mark and how much it would show. All keeps
+// the theme accent; the others take their state's color, on the selected underline
+// and its icon. On a narrow panel the row scrolls sideways, like the history tabs,
+// so every count stays reachable and each tab keeps a full spoken name.
 export function TicketFilters({
   colors,
   label,
@@ -81,6 +115,7 @@ export function TicketFilters({
         return {
           id: filter,
           label: name,
+          icon: FILTER_ICONS[filter],
           count: counts[filter],
           accessibilityLabel: `${name} ${counts[filter]} ${counts[filter] === 1 ? label.toLowerCase() : `${label.toLowerCase()}s`}`,
           accent: ticketFilterColor(colors, filter),

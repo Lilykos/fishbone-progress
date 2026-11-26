@@ -306,6 +306,7 @@ export interface ProgressMessages {
   hoursMinutes: (hours: number, minutes: number) => string;
   // The ticket list's search and status filters.
   searchItems: (label: string) => string;
+  searchPlaceholder: string;
   allItems: string;
   clear: string;
   clearFilters: string;
