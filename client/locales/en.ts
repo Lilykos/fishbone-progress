@@ -19,7 +19,7 @@ export const messages: ProgressMessages = {
     },
     "keep-building": {
       label: "Keep building",
-      hint: "Agents build their recommended option while you decide, and change course if you pick another. Big questions still wait.",
+      hint: "Agents build their recommended option while you decide, except big questions, which wait.",
     },
   },
   noteKinds: {

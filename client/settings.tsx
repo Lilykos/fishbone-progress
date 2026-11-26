@@ -1,17 +1,15 @@
 import { type PluginSurfaceProps, useRpc, useSettings } from "@getpaseo/plugin/client";
-import { Icon, Modal } from "@getpaseo/plugin/client/ui";
-import { SettingsAction, SettingsCard, SettingsRow, SettingsSelect } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal, RadioCards, SettingsAction, SettingsCard, SettingsRow, Switch } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import React, { type ReactNode, useState } from "react";
 import { Text, View } from "react-native";
 import { DEFAULT_QUESTION_MODE, QUESTION_MODES } from "../shared/question-modes";
 import { readSkill } from "../shared/rpc";
-import { notificationsSettings, questionSettings, LANGUAGE_PREFERENCES } from "../shared/settings";
+import { notificationsSettings, questionSettings } from "../shared/settings";
 import { parseBlocks, withoutTitle } from "../shared/blocks";
 import { errorText } from "./errors";
 import { useProgressLanguage } from "./language";
 import { useLauncher, useSkill, useToolsState, setupRows, type SetupRow } from "./launcher";
-import { PressScale } from "./motion";
 import { BlockView } from "./blocks";
 
 export function QuestionSettings({ theme, host }: PluginSurfaceProps) {
@@ -19,7 +17,6 @@ export function QuestionSettings({ theme, host }: PluginSurfaceProps) {
     <>
       <SetupSettings colors={theme.colors} hostId={host.id} />
       <QuestionModeSettings theme={theme} />
-      <DisplaySettings theme={theme} />
       <NotificationSettings colors={theme.colors} />
       <SkillSettings colors={theme.colors} hostId={host.id} />
       <ToolsSettings colors={theme.colors} hostId={host.id} />
@@ -87,26 +84,12 @@ function NotificationSettings({ colors }: { colors: Colors }) {
       ) : (
         <SettingsCard>
           <SettingsRow label={m.notifyQuestions} hint={m.notifyQuestionsHint} error={settings.saveError}>
-            <PressScale
-              accessibilityRole="switch"
-              accessibilityLabel={m.notifyQuestions}
-              aria-checked={settings.values.questions}
+            <Switch
+              label={m.notifyQuestions}
+              checked={settings.values.questions}
               disabled={settings.saving}
-              onPress={() => void settings.save({ questions: !settings.values.questions }, settings.revision)}
-              style={({ pressed, hovered }) => ({
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderRadius: 999,
-                borderWidth: 1,
-                borderColor: settings.values.questions ? colors.accent : colors.border,
-                backgroundColor: settings.values.questions ? colors.accent : "transparent",
-                opacity: pressed || settings.saving ? 0.7 : hovered ? 0.85 : 1,
-              })}
-            >
-              <Text style={{ color: settings.values.questions ? colors.accentForeground : colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
-                {settings.values.questions ? m.switchOn : m.switchOff}
-              </Text>
-            </PressScale>
+              onCheckedChange={(questions) => void settings.save({ questions }, settings.revision)}
+            />
           </SettingsRow>
         </SettingsCard>
       )}
@@ -126,33 +109,6 @@ function Section({ colors, icon, title, children }: { colors: Colors; icon: stri
       </View>
       <View style={{ gap: 12 }}>{children}</View>
     </View>
-  );
-}
-
-function DisplaySettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
-  const { messages: m, settings } = useProgressLanguage();
-  const muted = { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 19 };
-  const options = LANGUAGE_PREFERENCES.map((value) => ({ value, label: value === "system" ? m.systemLanguage : value === "en" ? "English" : "简体中文" }));
-  return (
-    <Section colors={theme.colors} icon="Languages" title={m.display}>
-      {settings.status === "loading" ? (
-        <Text style={muted}>{m.loadingSettings}</Text>
-      ) : settings.status !== "ready" ? (
-        <SettingsRecovery colors={theme.colors} settings={settings} />
-      ) : (
-        <SettingsCard>
-          <SettingsSelect
-            label={m.language}
-            hint={m.languageHint}
-            value={settings.values.language}
-            options={options}
-            disabled={settings.saving}
-            error={settings.saveError}
-            onValueChange={(language) => void settings.save({ ...settings.values, language }, settings.revision)}
-          />
-        </SettingsCard>
-      )}
-    </Section>
   );
 }
 
@@ -217,15 +173,16 @@ function QuestionModeSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
         <SettingsRecovery colors={theme.colors} settings={settings} resetLabel={m.resetTo(m.questionModes[DEFAULT_QUESTION_MODE].label)} />
       ) : (
         <SettingsCard>
-          <SettingsSelect
-            label={m.questionMode}
-            hint={m.questionModes[settings.values.mode].hint}
-            error={settings.saveError}
-            value={settings.values.mode}
-            options={QUESTION_MODES.map((value) => ({ value, label: m.questionModes[value].label }))}
-            disabled={settings.saving}
-            onValueChange={(mode) => void settings.save({ ...settings.values, mode }, settings.revision)}
-          />
+          <View style={{ padding: 12, gap: 6 }}>
+            <RadioCards
+              label={m.questionMode}
+              value={settings.values.mode}
+              options={QUESTION_MODES.map((mode) => ({ value: mode, label: m.questionModes[mode].label, description: m.questionModes[mode].hint }))}
+              disabled={settings.saving}
+              onValueChange={(mode) => void settings.save({ ...settings.values, mode }, settings.revision)}
+            />
+            {settings.saveError ? <Text style={{ color: theme.colors.statusDanger, fontSize: 12 }}>{settings.saveError}</Text> : null}
+          </View>
         </SettingsCard>
       )}
     </Section>

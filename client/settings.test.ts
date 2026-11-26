@@ -104,9 +104,10 @@ test("the cog's Settings keeps a healthy setup quiet and toggles notifications o
   const cog = element.querySelector<HTMLElement>('[aria-label="Open Progress settings"]');
   assert.ok(cog, "the empty state has the settings cog");
   await act(async () => void cog.click());
-  for (let wait = 0; wait < 80 && !/When an agent asks you a question/.test(document.body.textContent ?? ""); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  // #83: the question mode is a radio-card group now, so its options carry the text.
+  for (let wait = 0; wait < 80 && !/Keep building/.test(document.body.textContent ?? ""); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   const settingsText = () => document.body.textContent ?? "";
-  assert.match(settingsText(), /When an agent asks you a question/, "the cog opens Progress's Settings");
+  assert.match(settingsText(), /Keep building/, "the cog opens Progress's Settings");
 
   // A healthy setup says so once, quietly: no warning copy, no repair buttons.
   assert.match(settingsText(), /The orca-progress command, the agent skill and its sync are up to date\./);

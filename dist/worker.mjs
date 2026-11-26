@@ -23478,13 +23478,6 @@ var questionSettings = defineSettings({
   version: 1,
   schema: external_exports.object({ mode: external_exports.enum(QUESTION_MODES).default(DEFAULT_QUESTION_MODE) })
 });
-var LANGUAGE_PREFERENCES = ["system", "en", "zh-CN"];
-var displaySettings = defineSettings({
-  id: "display",
-  scope: "host",
-  version: 1,
-  schema: external_exports.object({ language: external_exports.enum(LANGUAGE_PREFERENCES).default("system") })
-});
 var notificationsSettings = defineSettings({
   id: "notifications",
   scope: "host",
@@ -23517,7 +23510,6 @@ function contribute(server) {
   });
   void repairSkill();
   attachProgressTools(server);
-  server.registerSettings(displaySettings);
   const mirror = mirrorQuestionMode(server.registerSettings(questionSettings));
   return mirror.stop;
 }
@@ -23567,7 +23559,7 @@ var messages = {
     },
     "keep-building": {
       label: "Keep building",
-      hint: "Agents build their recommended option while you decide, and change course if you pick another. Big questions still wait."
+      hint: "Agents build their recommended option while you decide, except big questions, which wait."
     }
   },
   noteKinds: {
