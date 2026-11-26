@@ -27,10 +27,34 @@ export function formatMinutes(totalMin: number): string {
   return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
 }
 
+// A measured duration, never "<1m" for nothing: a ticket that has not spent a
+// minute yet spent zero, and says so.
+export function formatSpent(totalMin: number): string {
+  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
+}
+
+// A ticket's real time beside its estimate (#85): "35m of est 2h" while it is
+// worked, "took 35m, estimated 2h" once it is done. Without a usable estimate
+// (an old log with none) the real time stands alone rather than "est 0m".
+export function formatActual(actualMin: number, estimateMin: number, done: boolean): string {
+  const actual = formatSpent(actualMin);
+  if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
+  return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
+}
+
+// The same, with elapsed time when a pause makes it differ from active time, so
+// the number nobody measured is never the only one shown: "took 50m, estimated
+// 2h (1h elapsed)". Everything else stays as compact as formatActual.
+export function formatTicketTime(time: { activeMin: number; elapsedMin: number }, estimateMin: number, done: boolean): string {
+  const line = formatActual(time.activeMin, estimateMin, done);
+  return time.elapsedMin - time.activeMin >= 1 ? `${line} (${formatMinutes(time.elapsedMin)} elapsed)` : line;
+}
+
 // Estimated work done out of the total: "5m of 10m", "1h 30m of 2h".
-// Once everything is done, how long it really took instead: "1h 20m".
+// Once everything is done, how long it really took, beside the estimate it is
+// measured against: "took 1h 20m, estimated 2h" (#85).
 export function formatWorkDone(doneMin: number, totalMin: number, tookMin?: number): string {
-  if (tookMin !== undefined) return formatMinutes(tookMin);
+  if (tookMin !== undefined) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
   return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
 }
 

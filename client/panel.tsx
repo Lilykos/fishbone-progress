@@ -33,11 +33,12 @@ import {
   type ReportingGap,
   type StuckItem,
   type Ticket,
+  ticketTime,
 } from "../shared/dashboard";
 import type { AgentPresence } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone } from "./i18n";
+import { clientHeadline, formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, formatClientWorkDone } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
@@ -992,7 +993,9 @@ export function TicketRow({
   // write-up. Everything the lines say is in the row's spoken label, in order.
   const place = useOwnerPlace(ticket);
   const worktree = elsewhere(place, ownRoot ?? "");
-  const meta = working ? ticketMetaParts({ m, locale, ticket, now, reporting }) : { visible: [], spoken: [] };
+  // #85: the real time is measured from signs of life; a live owner is one.
+  const live = presence === "working";
+  const meta = ticketMetaParts({ m, locale, ticket, now, reporting, live });
   const mark = ownerHasMark(presence) ? snapshot?.agent : null;
   // The note moves to the dialog once the row names where the ticket is worked
   // or where it is written up; the owner's mark alone is not a place (extra 3).
@@ -1085,7 +1088,7 @@ export function TicketRow({
       <Text
         style={{ minWidth: 44, flexShrink: 0, textAlign: "right", color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}
       >
-        {formatClientMinutes(locale, ticket.estimateMin)}
+        {ticket.estimateMin > 0 ? formatClientMinutes(locale, ticket.estimateMin) : ""}
       </Text>
       {narrow ? null : (
         <View style={{ paddingTop: 2 }}>
@@ -1096,35 +1099,48 @@ export function TicketRow({
   );
 }
 
-// Line 2 of a working row (extra 3): the stage and how long it has been in it,
-// how long it has been working, and when Progress last heard about it — or, past
-// its estimate, how long the silence is (#48). The same facts with exact clock
-// times go to screen readers, and the dialog keeps the full timeline.
+// Line 2 of a ticket row: a working ticket's stage and how long it has been in
+// it, its real time beside its estimate, and when Progress last heard about it —
+// or, past its estimate, how long the silence is (#48); a done ticket says what
+// it took against the estimate (#85). The same facts with exact clock times go
+// to screen readers, and the dialog keeps the full timeline.
 export function ticketMetaParts({
   m,
   locale,
   ticket,
   now,
   reporting,
+  live,
 }: {
   m: ProgressMessages;
   locale: Parameters<typeof formatClientMinutes>[0];
   ticket: Ticket;
   now: number;
   reporting?: ReportingGap;
+  // The ticket's owner agent is running now, which keeps its active clock going.
+  live?: boolean;
 }): { visible: string[]; spoken: string[] } {
   const duration = (iso: string) => unbroken(formatClientMinutes(locale, minutesSince(iso, now)));
   const clock = (iso: string) => formatClientTimeOfDay(locale, iso, now);
   const visible: string[] = [];
   const spoken: string[] = [];
-  if (ticket.stage && ticket.stageSince) {
+  const working = ticket.status === "working";
+  if (!working && ticket.status !== "done") return { visible, spoken };
+  const time = ticketTime(ticket, now, { live });
+  const took = formatClientTicketTime(locale, time, ticket.estimateMin, ticket.status === "done");
+  if (working && ticket.stage && ticket.stageSince) {
     visible.push(m.stageFor(ticket.stage, duration(ticket.stageSince)));
     spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
   }
-  if (ticket.workingSince) {
-    visible.push(m.workingFor(duration(ticket.workingSince)));
-    spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
-  }
+  // Active time and the estimate together, where the clock used to be: one
+  // number that can't be read as the estimate or as wall-clock hours. A done
+  // ticket says what it took against the estimate instead (#85).
+  visible.push(took);
+  const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(locale, time.activeMin);
+  spoken.push(ticket.estimateMin > 0 ? m.workedEstimate(active, formatClientMinutes(locale, ticket.estimateMin)) : m.actualOnly(active));
+  if (time.elapsedMin - time.activeMin >= 1) spoken.push(m.elapsedAside(formatClientMinutes(locale, time.elapsedMin)));
+  if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
+  if (!working) return { visible, spoken };
   if (reporting) {
     visible.push(m.noUpdateFor(duration(reporting.since)));
     spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));

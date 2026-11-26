@@ -1371,7 +1371,7 @@ test("display helpers format durations and hours the way the panel shows them", 
   assert.equal(formatWorkDone(0, 45), "0m of 45m");
   assert.equal(formatWorkDone(30, 120), "30m of 2h");
   assert.equal(formatWorkDone(90, 120), "1h 30m of 2h");
-  assert.equal(formatWorkDone(120, 120, 95), "1h 35m", "once done, the real time replaces the estimate");
+  assert.equal(formatWorkDone(120, 120, 95), "took 1h 35m, estimated 2h", "once done, the real time is shown beside the estimate (#85)");
 });
 
 test("a working ticket shows its stage and when that stage started", async (t) => {
@@ -1999,7 +1999,7 @@ test("show prints the dashboard as text for the agent", async (t) => {
     "POSSIBLY STALE: no update for 10h 17m.",
     "No recent Progress update",
     "Ticket 03: no Progress update for 10h 17m (its estimate is 2h), since",
-    "T03  Working, Fixes stage  2h  Ticket 03",
+    "T03  Working, Fixes stage  30m of est 2h (10h 17m elapsed)  Ticket 03",
     "Q1 (Row spacing): Even out the spacing? You recommended B",
     "      B) No",
     "D1  Screenshots: .scratch/shots/, Ticket 03",
@@ -3076,4 +3076,29 @@ test("every command and flag the skill teaches is one orca-progress accepts", as
     assert.equal(await runCli([...command, "--help"], { cwd: process.cwd(), out: (line) => output.push(line) }), 0, command.join(" "));
     for (const flag of flags) assert.match(output.join("\n"), new RegExp(`${flag}\\b`), `${command.join(" ")} ${flag}`);
   }
+});
+
+// #85: the time numbers a person acts on are honest. Active time is measured
+// from signs of life, the estimate is shown beside it, and a suggested estimate
+// is only ever printed: the log and the agent's own estimate are untouched.
+test("a suggested estimate is offered by show and never applied for the agent", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Honest time");
+  for (const [id, title] of [["T01", "One"], ["T02", "Two"], ["T03", "Three"]] as const) await w.run("ticket", "add", title, "--estimate", "60", "--status", "working");
+  w.at(10);
+  await w.run("ticket", "update", "T01", "--status", "done");
+  w.at(30);
+  await w.run("ticket", "update", "T02", "--status", "done");
+  w.at(60);
+  await w.run("ticket", "update", "T03", "--status", "done");
+  const shown = (await w.run("show")).text;
+  assert.match(shown, /100% of estimated work done/, "the percent line names the estimates it is based on");
+  assert.match(shown, /T01 {2}Done {2}took 10m, estimated 1h {2}One/, "each ticket shows its active time beside its estimate");
+  assert.match(shown, /Suggested estimate: 30m \(median active time of 3 finished tickets here\)/, "the median active time of the finished tickets");
+  assert.match(shown, /nothing is applied for you/);
+  await w.run("ticket", "add", "Four", "--estimate", "45");
+  const { dashboard } = await w.dashboard(60);
+  const added = dashboard.tickets.find((ticket) => ticket.title === "Four")!;
+  assert.equal(added.estimateMin, 45, "a new ticket keeps the estimate its author gave it, not the suggestion");
+  assert.equal(dashboard.tickets[0].estimateMin, 60, "and no finished ticket's estimate was rewritten");
 });

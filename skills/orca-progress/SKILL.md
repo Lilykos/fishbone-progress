@@ -32,6 +32,7 @@ Move each ticket through `--status working --stage Build`, then the stages `Revi
   - To copy text, select a hidden textarea and call `document.execCommand("copy")`. `navigator.clipboard` throws an error.
   - Check that each script parses before you add the page. One syntax error stops that whole script, and the page can open blank.
 - A ticket past its estimate with no recorded update shows "No Progress update for …" on the dashboard. That is uncertainty, not a blocker: keep recording, and leave `--estimate` as your honest estimate rather than inflating it to silence the line.
+- Keep estimates honest: the dashboard measures active time against them, and the percent done is only as good as they are. When you learn more, re-estimate with `orca-progress ticket update T03 --estimate <minutes>`; `show` offers the median active time of this worktree's finished tickets as a suggestion, and nothing applies one for you.
 - A ticket another session adds is part of the plan. Work it in order.
 - `--status blocked` and `stuck set` are for things outside the run, like a service that's down or missing access.
 - Put this in a subagent's prompt, with the ticket id filled in. While you wait on it, its updates are the dashboard's only sign the work is moving:
