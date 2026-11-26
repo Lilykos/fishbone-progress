@@ -22280,30 +22280,67 @@ function registerOrcaRequests(orca) {
   });
   const AGENT_SCAN_TTL_MS = 5e3;
   const AGENT_SCAN_LIMIT = 64;
+  const AGENT_SCAN_CONCURRENCY = 6;
+  const AGENT_CALL_TIMEOUT_MS = 2e3;
+  const AGENT_SCAN_DEADLINE_MS = 1e4;
+  const CAP_LOG_INTERVAL_MS = 6e4;
+  let capLog = { key: "", at: 0 };
   const lastSeen = /* @__PURE__ */ new Map();
   let scan = null;
   let scanInFlight = null;
+  const TIMED_OUT = Symbol("timed out");
+  const answerInTime = async (call) => {
+    let timer;
+    const late = new Promise((resolve8) => {
+      timer = setTimeout(() => resolve8(TIMED_OUT), AGENT_CALL_TIMEOUT_MS);
+    });
+    try {
+      return await Promise.race([call, late]);
+    } catch {
+      return TIMED_OUT;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+  const answered = (result) => result === TIMED_OUT ? null : result;
   const listAgents = async (workspaceId) => {
     try {
-      const live = await orca.host.call("agents.list", { workspaceId });
-      return live?.agents ?? [];
+      const live = answered(await answerInTime(orca.host.call("agents.list", { workspaceId })));
+      return live === null ? null : live?.agents ?? [];
     } catch {
       return null;
     }
   };
   const runScan = async () => {
     const at = Date.now();
-    const list = await orca.host.call("workspace.list", { includeStatus: true }).catch(() => null);
+    const deadline = at + AGENT_SCAN_DEADLINE_MS;
+    const list = answered(
+      await answerInTime(
+        orca.host.call("workspace.list", { includeStatus: true })
+      )
+    );
     const rows = list ? (list.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local") : [];
     const busy = (row) => row.status?.state === "working" || row.status?.state === "permission" ? 0 : 1;
     const ordered = rows.map((row, index) => ({ row, index })).sort((a, b) => busy(a.row) - busy(b.row) || a.index - b.index).map(({ row }) => row);
     const scanned = ordered.slice(0, AGENT_SCAN_LIMIT);
     if (list?.truncated || scanned.length < ordered.length) {
-      orca.log(
-        `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`
-      );
+      const key = `${scanned.length}/${ordered.length}${list?.truncated ? " truncated" : ""}`;
+      if (key !== capLog.key || Date.now() - capLog.at >= CAP_LOG_INTERVAL_MS) {
+        capLog = { key, at: Date.now() };
+        orca.log(
+          `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`
+        );
+      }
     }
-    const answers = await Promise.all(scanned.map(async (row) => ({ row, agents: await listAgents(row.id) })));
+    const answers = [];
+    let next = 0;
+    const readNext = async () => {
+      while (next < scanned.length && Date.now() < deadline) {
+        const row = scanned[next++];
+        answers.push({ row, agents: await listAgents(row.id) });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(AGENT_SCAN_CONCURRENCY, scanned.length) }, readNext));
     const live = /* @__PURE__ */ new Map();
     const listed = /* @__PURE__ */ new Set();
     for (const answer of answers) {
@@ -22312,7 +22349,7 @@ function registerOrcaRequests(orca) {
       const place = { id: answer.row.id, name: answer.row.name, path: answer.row.path };
       for (const agent of answer.agents) if (agent.sessionId) live.set(agent.sessionId, { agent, place });
     }
-    const history = await orca.host.call("agent.listSessions", { limit: 200 }).catch(() => null);
+    const history = answered(await answerInTime(orca.host.call("agent.listSessions", { limit: 200 })));
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
     return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, past };
   };

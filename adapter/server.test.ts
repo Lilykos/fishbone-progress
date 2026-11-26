@@ -213,10 +213,21 @@ function fakeClock(t: test.TestContext) {
   return (advance: number) => void (now += advance);
 }
 
-// `null` for a workspace's agents means Orca refused or failed that call.
-function scopedOrca(options: { workspaces: FakeWorkspaceRow[]; agents: Record<string, unknown[] | null>; sessions?: unknown[]; truncated?: boolean }) {
+// `null` for a workspace's agents means Orca refused or failed that call, and
+// "hang" means the call never settles, as a stuck Orca would leave it.
+function scopedOrca(options: {
+  workspaces: FakeWorkspaceRow[];
+  agents: Record<string, unknown[] | null | "hang">;
+  sessions?: unknown[];
+  truncated?: boolean;
+  // How long an `agents.list` takes, and a hook on each one, so a test can see
+  // how many run at once and move the clock while a scan is running.
+  agentsDelayMs?: number;
+  onAgentsList?: (workspaceId: string) => void;
+}) {
   const calls: string[] = [];
   const logs: string[] = [];
+  const inFlight = { now: 0, max: 0 };
   const request = fakeHost(
     {
       "workspace.list": () => (calls.push("workspace.list"), { workspaces: options.workspaces, truncated: options.truncated ?? false }),
@@ -225,16 +236,25 @@ function scopedOrca(options: { workspaces: FakeWorkspaceRow[]; agents: Record<st
         // The worker always names a workspace: that is what scopes the answer.
         if (!id) throw new Error("agents.list needs a workspaceId");
         calls.push(`agents.list:${id}`);
+        options.onAgentsList?.(id);
         if (!options.workspaces.some((workspace) => workspace.id === id)) throw new Error(`no workspace ${id}`);
         const found = options.agents[id];
         if (found === null) throw new Error(`agents.list failed for ${id}`);
-        return { agents: found ?? [] };
+        if (found === "hang") return new Promise(() => {});
+        inFlight.now += 1;
+        inFlight.max = Math.max(inFlight.max, inFlight.now);
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            inFlight.now -= 1;
+            resolve({ agents: found ?? [] });
+          }, options.agentsDelayMs ?? 0);
+        });
       },
       "agent.listSessions": () => (calls.push("agent.listSessions"), { sessions: options.sessions ?? [], truncated: false }),
     },
     logs,
   );
-  return { request, calls, logs };
+  return { request, calls, logs, inFlight };
 }
 
 const liveOwner = { terminalId: "t9", title: "Pi owner", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "s-owner" };
@@ -326,6 +346,56 @@ test("a found owner is never shown as unknown, and goes only when a scan that ca
   agents["w-ticket"] = [];
   clock(6_000);
   assert.equal(await found(), null, "a scan that sees the workspace and not the session means gone");
+});
+
+test("a scan asks a few workspaces at a time, never all of them at once (#89)", async () => {
+  const workspaces = Array.from({ length: 12 }, (_, index) => fakeWorkspace(`w-${index}`, `w${index}`));
+  const { request, calls, inFlight } = scopedOrca({ workspaces, agents: {}, agentsDelayMs: 5 });
+  await request("adapter.agent", { agentId: "s-owner" });
+  assert.equal(inFlight.max, 6, "six workspaces at a time, not twelve");
+  assert.equal(calls.filter((call) => call.startsWith("agents.list:")).length, 12, "and every workspace is still read");
+});
+
+test("a workspace that never answers doesn't hold the scan or every owner lookup (#89)", async (t) => {
+  const clock = fakeClock(t);
+  const agents: Record<string, unknown[] | null | "hang"> = { "w-ticket": [liveOwner] };
+  const { request, calls } = scopedOrca({ workspaces: [fakeWorkspace("w-main", "main"), fakeWorkspace("w-ticket", "ticket-tabs")], agents });
+  assert.equal(((await request("adapter.agent", { agentId: "s-owner" })) as { title: string }).title, "Pi owner");
+  // Its workspace stops answering, as a stuck Orca call would.
+  agents["w-ticket"] = "hang";
+  clock(6_000);
+  const started = performance.now();
+  const kept = (await request("adapter.agent", { agentId: "s-owner" })) as { title: string } | null;
+  assert.equal(kept?.title, "Pi owner", "the last known row is kept, not turned into an unknown");
+  assert.ok(performance.now() - started < 5_000, "the call is timed out and the scan settles");
+  // The scan settled, so the next poll is answered from it without asking again.
+  calls.length = 0;
+  assert.equal(((await request("adapter.agent", { agentId: "s-owner" })) as { title: string }).title, "Pi owner");
+  assert.deepEqual(calls, [], "the hung workspace no longer holds every lookup");
+});
+
+test("a scan that runs past its deadline stops asking and answers with what it has (#89)", async (t) => {
+  const clock = fakeClock(t);
+  const workspaces = Array.from({ length: 12 }, (_, index) => fakeWorkspace(`w-${index}`, `w${index}`));
+  // The first call takes the clock past the scan's deadline, as a slow machine would.
+  const { request, calls } = scopedOrca({ workspaces, agents: { "w-0": [liveOwner] }, onAgentsList: () => clock(11_000) });
+  const found = (await request("adapter.agent", { agentId: "s-owner" })) as { title: string } | null;
+  assert.equal(found?.title, "Pi owner", "the workspaces read before the deadline still answer");
+  assert.equal(calls.filter((call) => call.startsWith("agents.list:")).length, 1, "the scan stops asking at its deadline");
+});
+
+test("the limit's log line is said once, not on every scan (#89)", async (t) => {
+  const clock = fakeClock(t);
+  const workspaces = [fakeWorkspace("w-focus", "focus"), ...Array.from({ length: 70 }, (_, index) => fakeWorkspace(`w-${index}`, `w${index}`))];
+  const { request, logs } = scopedOrca({ workspaces, agents: {} });
+  await request("adapter.agent", { agentId: "s-none" });
+  assert.equal(logs.length, 1, "the first scan says it stopped short");
+  clock(6_000);
+  await request("adapter.agent", { agentId: "s-none" });
+  assert.equal(logs.length, 1, "the next scan doesn't repeat it");
+  clock(61_000);
+  await request("adapter.agent", { agentId: "s-none" });
+  assert.equal(logs.length, 2, "a minute later it says it again");
 });
 
 test("an owner that moves to another workspace is found again rather than pinned to the old one (#89)", async (t) => {

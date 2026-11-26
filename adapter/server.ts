@@ -416,6 +416,23 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // many: the workspaces with an agent busy in them first, then Orca's order.
   // The rest are named in the log rather than answered "unknown" in silence.
   const AGENT_SCAN_LIMIT = 64;
+  // A scan asks a few workspaces at a time, not all of them at once: Orca
+  // rate-limits, and a rate-limited answer would look like a workspace with no
+  // agents. Six keeps a scan quick without firing dozens of calls together.
+  const AGENT_SCAN_CONCURRENCY = 6;
+  // Orca's host calls have no timeout of their own, so one that never settles
+  // would leave the scan, and every owner lookup behind it, waiting for good.
+  // A call unanswered after this long counts as a workspace that didn't answer.
+  const AGENT_CALL_TIMEOUT_MS = 2_000;
+  // The backstop for the whole scan: however slow the workspaces are, a scan
+  // stops asking after this and answers with what it has, so the next refresh
+  // can run. What wasn't read keeps its last known rows, as it does for a
+  // workspace that failed.
+  const AGENT_SCAN_DEADLINE_MS = 10_000;
+  // The limit's log line is about the machine, not each scan: say it when the
+  // numbers change, and at most once a minute otherwise.
+  const CAP_LOG_INTERVAL_MS = 60_000;
+  let capLog = { key: "", at: 0 };
   // The last live answer for each session (#89). A session is never turned into
   // "unknown" by a scan that couldn't see its workspace: it keeps the last row
   // it had until a scan that can see the workspace places it elsewhere or shows
@@ -424,10 +441,29 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   let scan: AgentScan | null = null;
   let scanInFlight: Promise<AgentScan> | null = null;
 
+  // A host call that doesn't answer in time, so the caller can treat the
+  // workspace as one that didn't answer rather than waiting on it.
+  const TIMED_OUT = Symbol("timed out");
+  const answerInTime = async <T>(call: Promise<T>): Promise<T | typeof TIMED_OUT> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), AGENT_CALL_TIMEOUT_MS);
+    });
+    try {
+      return await Promise.race([call, late]);
+    } catch {
+      // A refused or failed call is no answer either.
+      return TIMED_OUT;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+  const answered = <T>(result: T | typeof TIMED_OUT): T | null => (result === TIMED_OUT ? null : result);
+
   const listAgents = async (workspaceId: string): Promise<LiveAgent[] | null> => {
     try {
-      const live = (await orca.host.call("agents.list", { workspaceId })) as { agents?: LiveAgent[] } | null;
-      return live?.agents ?? [];
+      const live = answered(await answerInTime(orca.host.call("agents.list", { workspaceId }) as Promise<{ agents?: LiveAgent[] } | null>));
+      return live === null ? null : (live?.agents ?? []);
     } catch {
       // A workspace Orca no longer lists, or one on another host, is refused.
       return null;
@@ -436,10 +472,12 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
 
   const runScan = async (): Promise<AgentScan> => {
     const at = Date.now();
-    const list = (await orca.host.call("workspace.list", { includeStatus: true }).catch(() => null)) as {
-      workspaces?: WorkspaceRow[];
-      truncated?: boolean;
-    } | null;
+    const deadline = at + AGENT_SCAN_DEADLINE_MS;
+    const list = answered(
+      await answerInTime(
+        orca.host.call("workspace.list", { includeStatus: true }) as Promise<{ workspaces?: WorkspaceRow[]; truncated?: boolean } | null>,
+      ),
+    );
     const rows = list ? (list.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local") : [];
     // A workspace with an agent busy in it is where a ticket's owner is most
     // likely to be, so it is read first; the rest keep Orca's order. This only
@@ -451,11 +489,25 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       .map(({ row }) => row);
     const scanned = ordered.slice(0, AGENT_SCAN_LIMIT);
     if (list?.truncated || scanned.length < ordered.length) {
-      orca.log(
-        `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
-      );
+      const key = `${scanned.length}/${ordered.length}${list?.truncated ? " truncated" : ""}`;
+      if (key !== capLog.key || Date.now() - capLog.at >= CAP_LOG_INTERVAL_MS) {
+        capLog = { key, at: Date.now() };
+        orca.log(
+          `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
+        );
+      }
     }
-    const answers = await Promise.all(scanned.map(async (row) => ({ row, agents: await listAgents(row.id) })));
+    // A few workspaces at a time, and never past the scan's deadline: a slow
+    // workspace is left unread rather than holding every owner lookup.
+    const answers: { row: WorkspaceRow; agents: LiveAgent[] | null }[] = [];
+    let next = 0;
+    const readNext = async () => {
+      while (next < scanned.length && Date.now() < deadline) {
+        const row = scanned[next++];
+        answers.push({ row, agents: await listAgents(row.id) });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(AGENT_SCAN_CONCURRENCY, scanned.length) }, readNext));
     const live = new Map<string, LiveAgentRow>();
     const listed = new Set<string>();
     for (const answer of answers) {
@@ -465,9 +517,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       for (const agent of answer.agents) if (agent.sessionId) live.set(agent.sessionId, { agent, place });
     }
     // Past sessions, for a recorded session with no live agent any more.
-    const history = (await orca.host.call("agent.listSessions", { limit: 200 }).catch(() => null)) as {
-      sessions?: { sessionId: string; title: string }[];
-    } | null;
+    const history = answered(await answerInTime(orca.host.call("agent.listSessions", { limit: 200 }) as Promise<{ sessions?: { sessionId: string; title: string }[] } | null>));
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
     return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, past };
   };
