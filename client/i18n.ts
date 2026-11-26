@@ -1,4 +1,4 @@
-import type { Dashboard, HeadlinePart } from "../shared/dashboard";
+import type { Dashboard, HeadlinePart, TicketTime } from "../shared/dashboard";
 import type { LanguagePreference } from "../shared/settings";
 import type { TimelineLabel } from "../shared/ticket-story";
 import type { ProgressMessages } from "./messages";
@@ -42,10 +42,23 @@ export function formatClientMinutes(locale: ProgressLocale, totalMin: number): s
   return !hours ? m.minutes(minutes) : minutes ? m.hoursMinutes(hours, minutes) : m.hours(hours);
 }
 
+// The run's estimate bar, or, once every ticket is done, how long it took beside
+// the estimates it is measured against (#85).
 export function formatClientWorkDone(locale: ProgressLocale, doneMin: number, totalMin: number, tookMin?: number): string {
-  if (tookMin !== undefined) return formatClientMinutes(locale, tookMin);
   const m = messagesFor(locale);
+  if (tookMin !== undefined) return m.tookEstimate(formatClientMinutes(locale, tookMin), formatClientMinutes(locale, totalMin));
   return m.workDone(doneMin < 1 ? m.zeroMinutes : formatClientMinutes(locale, doneMin), formatClientMinutes(locale, totalMin));
+}
+
+// A ticket's real time beside its estimate (#85): "35m of est 2h" while it is
+// worked, "took 35m, estimated 2h" once done; a pause adds its elapsed time.
+// Without a usable estimate the real time stands alone, never "est 0m".
+export function formatClientTicketTime(locale: ProgressLocale, time: TicketTime, estimateMin: number, done: boolean): string {
+  const m = messagesFor(locale);
+  const actual = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(locale, time.activeMin);
+  const estimate = estimateMin > 0 ? formatClientMinutes(locale, estimateMin) : "";
+  const line = !estimate ? (done ? m.tookOnly(actual) : m.actualOnly(actual)) : done ? m.tookEstimate(actual, estimate) : m.actualOfEstimate(actual, estimate);
+  return time.elapsedMin - time.activeMin >= 1 ? `${line} (${m.elapsedAside(formatClientMinutes(locale, time.elapsedMin))})` : line;
 }
 
 export function formatClientClock(locale: ProgressLocale, iso: string): string {

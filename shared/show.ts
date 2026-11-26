@@ -1,8 +1,8 @@
 import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from "./dashboard.ts";
 import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { oneLine } from "./format.ts";
-import { headlineText, isSettled, shortTitle } from "./dashboard.ts";
-import { formatAgo, formatClock, formatMinutes, formatWorkDone, minutesSince } from "./format.ts";
+import { headlineText, isSettled, shortTitle, suggestedEstimate, ticketTime } from "./dashboard.ts";
+import { formatActual, formatAgo, formatClock, formatMinutes, formatTicketTime, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
 
 // A handoff recap is small on purpose: the next agent reads it as one prompt,
@@ -81,8 +81,13 @@ function ticketStatusLine(ticket: Ticket): string {
   return RECAP_STATUS[ticket.status] ?? ticket.status;
 }
 
-function ticketRecapLine(ticket: Ticket): string {
-  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (estimate ${formatMinutes(ticket.estimateMin)})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
+// What a ticket took is measured active time, so a handoff reads the real cost
+// beside the estimate instead of repeating the estimate as if it were a
+// measurement (#85).
+function ticketRecapLine(ticket: Ticket, nowMs: number): string {
+  const time = ticketTime(ticket, nowMs);
+  const took = ticket.status === "done" ? formatActual(time.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
   return parts.join(" — ");
@@ -184,7 +189,7 @@ export function recapText(options: RecapOptions): string {
   if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
   lines.push(
     "",
-    `Everything below comes from the progress log only: no file contents, no environment, no AI. Minutes are estimates, not measurements.`,
+    `Everything below comes from the progress log only: no file contents, no environment, no AI. An estimate is the agent's own guess; active time is what Progress saw, so it leaves out long silences.`,
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`,
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
@@ -198,18 +203,18 @@ export function recapText(options: RecapOptions): string {
   if (dashboard.tickets.length) {
     lines.push("", `${label}s (${dashboard.tickets.length})`);
     if (dashboard.tickets.length <= RECAP_MAX_TICKETS) {
-      lines.push(...dashboard.tickets.map(ticketRecapLine));
+      lines.push(...dashboard.tickets.map((ticket) => ticketRecapLine(ticket, nowMs)));
     } else {
       // A long run: the work still ahead is what a handoff needs, so the
       // settled tickets become one line of ids instead of eating the budget.
       const remaining = dashboard.tickets.filter((ticket) => !isSettled(ticket));
       const finished = dashboard.tickets.filter(isSettled);
       if (remaining.length) {
-        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map(ticketRecapLine));
+        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map((ticket) => ticketRecapLine(ticket, nowMs)));
         const more = moreLine(RECAP_MAX_TICKETS, remaining.length, `${label.toLowerCase()}s`);
         if (more) lines.push(more);
       } else {
-        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map(ticketRecapLine));
+        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map((ticket) => ticketRecapLine(ticket, nowMs)));
       }
       if (finished.length) {
         // Completed work keeps its titles, so a handoff can tell whether
@@ -323,7 +328,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${dashboard.progress.tookMin !== undefined ? "took " : ""}${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`,
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`,
     );
   }
   if (dashboard.issues.length) {
@@ -348,8 +353,21 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${formatMinutes(ticket.estimateMin)}  ${ticket.title}`);
+    // The measured time beside the estimate, and elapsed whenever a pause makes
+    // it different, so the estimate is never the only number shown (#85).
+    const time = ticketTime(ticket, nowMs);
+    const took = formatTicketTime(time, ticket.estimateMin, ticket.status === "done");
+    const line = ticket.status === "done" || time.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${ticket.title}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
+  }
+  // An offer, never a rewrite: the estimate an agent types stays its own call.
+  const suggestion = suggestedEstimate(dashboard.tickets, nowMs);
+  if (suggestion) {
+    lines.push(
+      "",
+      `Suggested estimate: ${formatMinutes(suggestion.minutes)} (median active time of ${suggestion.sample} finished ${suggestion.sample === 1 ? "ticket" : "tickets"} here). It is only a suggestion: pass --estimate yourself, or re-estimate with ticket update --estimate; nothing is applied for you.`,
+    );
   }
   if (dashboard.questions.open.length) {
     lines.push("", "Questions waiting");

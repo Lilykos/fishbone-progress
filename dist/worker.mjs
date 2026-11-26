@@ -29,8 +29,20 @@ function formatMinutes(totalMin) {
   if (!hours) return `${minutes2}m`;
   return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
 }
+function formatSpent(totalMin) {
+  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
+}
+function formatActual(actualMin, estimateMin, done) {
+  const actual = formatSpent(actualMin);
+  if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
+  return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
+}
+function formatTicketTime(time3, estimateMin, done) {
+  const line = formatActual(time3.activeMin, estimateMin, done);
+  return time3.elapsedMin - time3.activeMin >= 1 ? `${line} (${formatMinutes(time3.elapsedMin)} elapsed)` : line;
+}
 function formatWorkDone(doneMin, totalMin, tookMin) {
-  if (tookMin !== void 0) return formatMinutes(tookMin);
+  if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
   return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
 }
 function formatClock(iso) {
@@ -20019,6 +20031,57 @@ function describeInvalid(json3) {
   return type ? `invalid ${type} event` : "not a progress event";
 }
 var STALE_AFTER_MIN = 15;
+var ACTIVE_GAP_MIN = 30;
+function ticketTime(ticket, nowMs, options = {}) {
+  const limit = ACTIVE_GAP_MIN * 6e4;
+  const signals = (ticket.signals ?? []).map((iso) => Date.parse(iso));
+  if (ticket.lastUpdateAt) signals.push(Date.parse(ticket.lastUpdateAt));
+  let active = 0;
+  let elapsed = 0;
+  for (const span of workingSpans(ticket, nowMs)) {
+    elapsed += span.to - span.from;
+    if (span.open && options.live) {
+      active += span.to - span.from;
+      continue;
+    }
+    const times = [span.from, ...signals.filter((at) => at > span.from && at <= span.to)].sort((a, b) => a - b);
+    for (let index = 1; index < times.length; index++) active += Math.min(times[index] - times[index - 1], limit);
+    active += Math.min(span.to - times[times.length - 1], limit);
+  }
+  return { activeMin: active / 6e4, elapsedMin: elapsed / 6e4 };
+}
+function workingSpans(ticket, nowMs) {
+  const spans2 = [];
+  let open3 = null;
+  let status = "not_started";
+  for (const change of ticket.history) {
+    const at = Date.parse(change.at);
+    if (change.status !== void 0) status = change.status;
+    if (status === "working") {
+      if (open3 === null) open3 = at;
+    } else if (open3 !== null) {
+      spans2.push({ from: open3, to: Math.max(open3, at), open: false });
+      open3 = null;
+    }
+  }
+  if (open3 !== null) {
+    const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
+    spans2.push({ from: open3, to: Math.max(open3, end), open: ticket.status === "working" });
+  }
+  if (!spans2.length && ticket.workingSince) {
+    const from = Date.parse(ticket.workingSince);
+    const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
+    spans2.push({ from, to: Math.max(from, end), open: ticket.status === "working" });
+  }
+  return spans2;
+}
+function suggestedEstimate(tickets, nowMs) {
+  const sample = tickets.filter((ticket) => ticket.status === "done").map((ticket) => ticketTime(ticket, nowMs).activeMin).filter((minutes2) => minutes2 >= 1).sort((a, b) => a - b);
+  if (sample.length < 2) return null;
+  const middle = Math.floor(sample.length / 2);
+  const median = sample.length % 2 ? sample[middle] : (sample[middle - 1] + sample[middle]) / 2;
+  return { minutes: Math.round(median), sample: sample.length };
+}
 function clock(now) {
   let validUntil = Infinity;
   return {
@@ -20081,6 +20144,7 @@ function reduceProgress(parsed, now) {
           stage: event.stage,
           stageSince: event.stage ? event.ts : void 0,
           lastUpdateAt: event.ts,
+          signals: [event.ts],
           history: [{ at: event.ts, status: event.status ?? "not_started", ...event.stage ? { stage: event.stage } : {} }],
           waitsFor: event.waitsFor,
           source: event.source,
@@ -20096,6 +20160,7 @@ function reduceProgress(parsed, now) {
         }
         movedOn(event.ts);
         ticket.lastUpdateAt = event.ts;
+        ticket.signals?.push(event.ts);
         if (event.title !== void 0) ticket.title = event.title;
         if (event.estimateMin !== void 0) ticket.estimateMin = event.estimateMin;
         const change = { at: event.ts };
@@ -20143,6 +20208,7 @@ function reduceProgress(parsed, now) {
           ...event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}
         });
         ticket.lastUpdateAt = event.ts;
+        ticket.signals?.push(event.ts);
         break;
       }
       case "ticket.remove":
@@ -20234,7 +20300,10 @@ function reduceProgress(parsed, now) {
         activity.set(event.id, { id: event.id, text: event.text, ticketId: event.ticket, at: event.ts });
         if (event.ticket) {
           const ticket = tickets.get(event.ticket);
-          if (ticket) ticket.lastUpdateAt = event.ts;
+          if (ticket) {
+            ticket.lastUpdateAt = event.ts;
+            ticket.signals?.push(event.ts);
+          }
         }
         break;
       case "activity.update": {
@@ -21007,8 +21076,10 @@ function ticketStatusLine(ticket) {
   if (ticket.status === "working" && ticket.stage) return `working, ${ticket.stage} stage`;
   return RECAP_STATUS[ticket.status] ?? ticket.status;
 }
-function ticketRecapLine(ticket) {
-  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (estimate ${formatMinutes(ticket.estimateMin)})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
+function ticketRecapLine(ticket, nowMs) {
+  const time3 = ticketTime(ticket, nowMs);
+  const took = ticket.status === "done" ? formatActual(time3.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
   return parts.join(" \u2014 ");
@@ -21082,7 +21153,7 @@ function recapText(options) {
   if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
   lines.push(
     "",
-    `Everything below comes from the progress log only: no file contents, no environment, no AI. Minutes are estimates, not measurements.`,
+    `Everything below comes from the progress log only: no file contents, no environment, no AI. An estimate is the agent's own guess; active time is what Progress saw, so it leaves out long silences.`,
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
@@ -21095,16 +21166,16 @@ function recapText(options) {
   if (dashboard.tickets.length) {
     lines.push("", `${label}s (${dashboard.tickets.length})`);
     if (dashboard.tickets.length <= RECAP_MAX_TICKETS) {
-      lines.push(...dashboard.tickets.map(ticketRecapLine));
+      lines.push(...dashboard.tickets.map((ticket) => ticketRecapLine(ticket, nowMs)));
     } else {
       const remaining = dashboard.tickets.filter((ticket) => !isSettled(ticket));
       const finished = dashboard.tickets.filter(isSettled);
       if (remaining.length) {
-        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map(ticketRecapLine));
+        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map((ticket) => ticketRecapLine(ticket, nowMs)));
         const more = moreLine(RECAP_MAX_TICKETS, remaining.length, `${label.toLowerCase()}s`);
         if (more) lines.push(more);
       } else {
-        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map(ticketRecapLine));
+        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map((ticket) => ticketRecapLine(ticket, nowMs)));
       }
       if (finished.length) {
         const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(ticket.title, RECAP_SETTLED_TITLE_CHARS)}`);
@@ -21207,7 +21278,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${dashboard.progress.tookMin !== void 0 ? "took " : ""}${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`
     );
   }
   if (dashboard.issues.length) {
@@ -21230,8 +21301,18 @@ function dashboardText(dashboard, nowMs) {
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${formatMinutes(ticket.estimateMin)}  ${ticket.title}`);
+    const time3 = ticketTime(ticket, nowMs);
+    const took = formatTicketTime(time3, ticket.estimateMin, ticket.status === "done");
+    const line = ticket.status === "done" || time3.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${ticket.title}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
+  }
+  const suggestion = suggestedEstimate(dashboard.tickets, nowMs);
+  if (suggestion) {
+    lines.push(
+      "",
+      `Suggested estimate: ${formatMinutes(suggestion.minutes)} (median active time of ${suggestion.sample} finished ${suggestion.sample === 1 ? "ticket" : "tickets"} here). It is only a suggestion: pass --estimate yourself, or re-estimate with ticket update --estimate; nothing is applied for you.`
+    );
   }
   if (dashboard.questions.open.length) {
     lines.push("", "Questions waiting");
@@ -21620,7 +21701,7 @@ ${modeLine(mode)}`
   },
   "ticket add": {
     usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: "Add a ticket. Prints its id (T01, T02, ...). --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
+    summary: "Add a ticket. Prints its id (T01, T02, ...). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree's finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
     options: {
       estimate: { type: "string" },
       status: { type: "string" },
@@ -21644,7 +21725,7 @@ ${modeLine(mode)}`
   },
   "ticket update": {
     usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },
@@ -24073,7 +24154,7 @@ var messages = {
   reviewComment: (title) => `What should change in ${title}?`,
   reviewCommentPlaceholder: "What should change?",
   cancelReviewComment: (title) => `Cancel the changes request for ${title}`,
-  workDoneShort: "done",
+  workDoneShort: "done, by estimate",
   workDoneLong: "of estimated work done",
   stuck: "Stuck",
   possiblyStalled: "Possibly stalled",
@@ -24150,6 +24231,13 @@ var messages = {
   stageClock: (stage, clock2, duration3) => `${stage} stage since ${clock2}, ${duration3} so far`,
   workingClock: (clock2, duration3) => `working since ${clock2}, ${duration3} so far`,
   updateClock: (clock2, duration3) => `last Progress update ${clock2}, ${duration3} ago`,
+  actualOfEstimate: (actual, estimate2) => `${actual} of est ${estimate2}`,
+  tookEstimate: (took, estimate2) => `took ${took}, estimated ${estimate2}`,
+  tookOnly: (took) => `took ${took}`,
+  actualOnly: (actual) => `${actual} active`,
+  elapsedAside: (duration3) => `${duration3} elapsed`,
+  activeElapsed: (active, elapsed) => `active ${active} \xB7 elapsed ${elapsed}`,
+  activeTimeRule: "Active time counts while this ticket is working and Progress has heard from it within 30 minutes (a Progress update, or its owner agent running); a longer silence stops the clock, so it never counts as work. Elapsed is every working minute, pauses included.",
   workingIn: (workspace) => `Working in ${workspace}`,
   whereHeading: "Where",
   openWorkspace: "Open workspace",
@@ -24287,7 +24375,7 @@ var messages = {
   waitingDetail: (id, title) => `for ${id}: ${title}`,
   waitingForTicket: (id) => `Waiting for ${id}`,
   openItem: (title) => `Open ${title}`,
-  workedEstimate: (worked, estimate2) => `Worked ${worked} of a ${estimate2} estimate`,
+  workedEstimate: (worked, estimate2) => `Active ${worked} of a ${estimate2} estimate`,
   byTimeHint: (id, label) => `Items marked \u201Cby time\u201D weren't tagged to ${id}; they happened while it was the ${label.toLowerCase()} being worked on.`,
   openAgentChat: (title) => `Open the chat with ${title}`,
   stageLabel: (stage) => `${stage} stage`,
@@ -24496,7 +24584,7 @@ var messages2 = {
   reviewComment: (title) => `${title} \u9700\u8981\u4FEE\u6539\u4EC0\u4E48\uFF1F`,
   reviewCommentPlaceholder: "\u9700\u8981\u4FEE\u6539\u4EC0\u4E48\uFF1F",
   cancelReviewComment: (title) => `\u53D6\u6D88\u5BF9 ${title} \u7684\u4FEE\u6539\u8981\u6C42`,
-  workDoneShort: "\u5DF2\u5B8C\u6210",
+  workDoneShort: "done, by estimate",
   workDoneLong: "\u7684\u9884\u8BA1\u5DE5\u4F5C\u5DF2\u5B8C\u6210",
   stuck: "\u5361\u4F4F",
   possiblyStalled: "\u53EF\u80FD\u5DF2\u505C\u6EDE",
@@ -24573,6 +24661,14 @@ var messages2 = {
   stageClock: (stage, clock2, duration3) => `${stage} \u9636\u6BB5\u81EA ${clock2} \u5F00\u59CB\uFF0C\u5DF2 ${duration3}`,
   workingClock: (clock2, duration3) => `\u81EA ${clock2} \u5F00\u59CB\u5DE5\u4F5C\uFF0C\u5DF2 ${duration3}`,
   updateClock: (clock2, duration3) => `\u4E0A\u6B21\u8FDB\u5EA6\u66F4\u65B0 ${clock2}\uFF0C${duration3}\u524D`,
+  // #85 (English only: #91 deletes this catalog; keys stay for parity).
+  actualOfEstimate: (actual, estimate2) => `${actual} of est ${estimate2}`,
+  tookEstimate: (took, estimate2) => `took ${took}, estimated ${estimate2}`,
+  tookOnly: (took) => `took ${took}`,
+  actualOnly: (actual) => `${actual} active`,
+  elapsedAside: (duration3) => `${duration3} elapsed`,
+  activeElapsed: (active, elapsed) => `active ${active} \xB7 elapsed ${elapsed}`,
+  activeTimeRule: "Active time counts while this ticket is working and Progress has heard from it within 30 minutes (a Progress update, or its owner agent running); a longer silence stops the clock, so it never counts as work. Elapsed is every working minute, pauses included.",
   workingIn: (workspace) => `\u5DE5\u4F5C\u533A ${workspace}`,
   whereHeading: "\u4F4D\u7F6E",
   openWorkspace: "\u6253\u5F00\u5DE5\u4F5C\u533A",
@@ -24710,7 +24806,7 @@ var messages2 = {
   waitingDetail: (id, title) => `\u7B49\u5F85 ${id}\uFF1A${title}`,
   waitingForTicket: (id) => `\u7B49\u5F85 ${id}`,
   openItem: (title) => `\u6253\u5F00 ${title}`,
-  workedEstimate: (worked, estimate2) => `\u5DF2\u5DE5\u4F5C ${worked}\uFF0C\u9884\u8BA1 ${estimate2}`,
+  workedEstimate: (worked, estimate2) => `Active ${worked}, estimated ${estimate2}`,
   byTimeHint: (id, label) => `\u6807\u8BB0\u4E3A\u201C\u6309\u65F6\u95F4\u5173\u8054\u201D\u7684\u4E8B\u9879\u672A\u6807\u6CE8\u4E3A ${id}\uFF0C\u800C\u662F\u53D1\u751F\u5728\u8FD9\u4E2A ${label} \u6B63\u5728\u5904\u7406\u671F\u95F4\u3002`,
   openAgentChat: (title) => `\u6253\u5F00\u4E0E ${title} \u7684\u5BF9\u8BDD`,
   stageLabel: (stage) => `${stage} \u9636\u6BB5`,
