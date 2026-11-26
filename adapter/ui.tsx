@@ -13,6 +13,24 @@ export { FlatList, ScrollView, TextInput };
 
 const colors = orcaTheme.colors;
 
+// #59: a focus indicator that stays visible on every control, including the
+// panel's tabs, and at 200% zoom. Inline styles still win where a view turns the
+// ring off on purpose (the full-screen preview).
+const FOCUS_STYLE = `
+:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+[role="tab"]:focus-visible { outline-offset: -2px; }
+`;
+
+function ensureFocusStyle() {
+  if (typeof document === "undefined" || document.getElementById("orca-focus-style")) return;
+  const style = document.createElement("style");
+  style.id = "orca-focus-style";
+  style.textContent = FOCUS_STYLE;
+  document.head.append(style);
+}
+
+if (typeof document !== "undefined") ensureFocusStyle();
+
 export type IconProps = { name?: string; icon?: unknown; size?: number; color?: string; strokeWidth?: number };
 
 export function Icon({ name, size = 16, color = colors.foreground, strokeWidth }: IconProps) {
@@ -255,6 +273,31 @@ function ModalContent({ children, style, contentContainerStyle, scrollable = tru
 
 export const Modal = Object.assign(ModalView, { Content: ModalContent });
 
+// Visible to a screen reader, not on screen: the live regions below carry each
+// announcement while the bubbles stay presentational, so nothing is said twice.
+const SCREEN_READER_ONLY = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+  border: 0,
+} as const;
+
+// One live region, kept in place across renders so a new message is announced
+// as a change rather than as a region that appeared. Routine feedback is polite;
+// only failures interrupt.
+export function Announcer({ message, tone = "polite" }: { message: string; tone?: "polite" | "assertive" }) {
+  return (
+    <div role={tone === "assertive" ? "alert" : "status"} aria-live={tone} aria-atomic="true" style={SCREEN_READER_ONLY}>
+      {message}
+    </div>
+  );
+}
+
 export type ToastVariant = "default" | "info" | "success" | "warning" | "error";
 export interface ToastOptions {
   variant?: ToastVariant;
@@ -281,18 +324,23 @@ export function useToast() {
   return toastApi;
 }
 
-// Drawn once by the panel host, below everything else.
+// Drawn once by the panel host, below everything else. The live regions stay
+// mounted: a poll that draws nothing new leaves them untouched, so nothing is
+// announced on a refresh.
 export function ToastHost() {
   const shown = useSyncExternalStore(
     (listener) => (toastListeners.add(listener), () => void toastListeners.delete(listener)),
     () => toasts,
   );
-  if (!shown.length) return null;
+  const latest = (failure: boolean) => [...shown].reverse().find((toast) => (toast.variant === "error") === failure);
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 12, right: 12, bottom: 12, gap: 6, zIndex: 60 }}>
+      <Announcer message={latest(false)?.message ?? ""} tone="polite" />
+      <Announcer message={latest(true)?.message ?? ""} tone="assertive" />
       {shown.map((toast) => (
         <View
           key={toast.id}
+          aria-hidden={true}
           style={{
             padding: 10,
             borderRadius: 8,

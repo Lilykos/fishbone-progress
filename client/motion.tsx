@@ -41,6 +41,8 @@ export function PressScale({
   children: React.ReactNode;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
+  // A press is instant feedback, so reduced motion drops the scale entirely.
+  const reduced = useReducedMotion();
   // Timing retargets from the current value, so a release mid-press eases back.
   const to = (toValue: number) => Animated.timing(scale, { toValue, duration: 150, easing: easeOut(), useNativeDriver: nativeDriver() }).start();
   const [pressed, setPressed] = useState(false);
@@ -59,12 +61,12 @@ export function PressScale({
       }}
       onPressIn={(event) => {
         setPressed(true);
-        if (!isStatic) to(0.96);
+        if (!isStatic && !reduced) to(0.96);
         props.onPressIn?.(event);
       }}
       onPressOut={(event) => {
         setPressed(false);
-        if (!isStatic) to(1);
+        if (!isStatic && !reduced) to(1);
         props.onPressOut?.(event);
       }}
     >
@@ -188,4 +190,26 @@ function blurStyle(enter: Animated.Value, exit: Animated.Value) {
   // Blur is 4px at either end of the motion and 0 at rest.
   const amount = Animated.add(enter.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }), exit.interpolate({ inputRange: [0, 1], outputRange: [0, 4] }));
   return { filter: amount.interpolate({ inputRange: [0, 4], outputRange: ["blur(0px)", "blur(4px)"] }) };
+}
+
+// The glow across a working progress segment. Under reduced motion it rests at
+// a fixed tint instead of sweeping, since the movement carries no information.
+export function ProgressShimmer() {
+  const reduced = useReducedMotion();
+  const value = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) {
+      value.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(value, { toValue: 1, duration: 900, useNativeDriver: nativeDriver() }),
+        Animated.timing(value, { toValue: 0, duration: 900, useNativeDriver: nativeDriver() }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduced, value]);
+  return <Animated.View style={{ flex: 1, backgroundColor: "#ffffff", opacity: reduced ? 0.15 : value.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />;
 }

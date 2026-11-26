@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import * as React from "react";
+import { clientHarness } from "../test-support/client-harness.mjs";
+
+// Reduced motion (#59): one hook reads the system setting, and every animation
+// in the panel gives way to it instead of playing anyway.
+const directory = fileURLToPath(new URL("..", import.meta.url));
+
+type Element = { type: unknown; props: Record<string, any> };
+
+// Runs the panel the way Paseo's web app would, one function call per render,
+// with hooks stubbed so a test can settle the async reduced-motion read and
+// render again, and so every animation is recorded rather than played.
+function harness(reduced: boolean) {
+  const timings: Array<{ toValue: number }> = [];
+  const loops: Array<{ started: number; stopped: number }> = [];
+  let slots: unknown[] = [];
+  let cursor = 0;
+  let effects: Array<() => void | (() => void)> = [];
+  const h = clientHarness(directory, {
+    react: {
+      ...React,
+      useContext: () => ({ locale: "en", messages }),
+      useState(initial: unknown) {
+        const slot = cursor++;
+        if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
+        return [slots[slot], (value: unknown) => void (slots[slot] = typeof value === "function" ? (value as (current: unknown) => unknown)(slots[slot]) : value)];
+      },
+      useRef(initial: unknown) {
+        const slot = cursor++;
+        if (!(slot in slots)) slots[slot] = { current: initial };
+        return slots[slot];
+      },
+      useEffect(effect: () => void | (() => void)) {
+        effects.push(effect);
+      },
+      useLayoutEffect(effect: () => void | (() => void)) {
+        effects.push(effect);
+      },
+      useCallback(callback: unknown) {
+        return callback;
+      },
+      useMemo(factory: () => unknown) {
+        return factory();
+      },
+    },
+    "react-native": {
+      Platform: { OS: "web" },
+      View: "View",
+      Text: "Text",
+      Pressable: "Pressable",
+      ActivityIndicator: "ActivityIndicator",
+      Easing: { out: (easing: unknown) => easing, ease: {}, inOut: (easing: unknown) => easing, bezier: () => ({}) },
+      AccessibilityInfo: {
+        isReduceMotionEnabled: async () => reduced,
+        addEventListener: () => ({ remove() {} }),
+      },
+      Animated: {
+        Value: class {
+          value: number;
+          constructor(value: number) {
+            this.value = value;
+          }
+          setValue(value: number) {
+            this.value = value;
+          }
+          interpolate() {
+            return 0;
+          }
+        },
+        View: "AnimatedView",
+        timing(_value: unknown, config: { toValue: number }) {
+          timings.push(config);
+          return { start(done?: (result: { finished: boolean }) => void) { done?.({ finished: true }); }, stop() {} };
+        },
+        loop() {
+          const state = { started: 0, stopped: 0 };
+          loops.push(state);
+          return { start: () => void state.started++, stop: () => void state.stopped++ };
+        },
+        sequence(...steps: unknown[]) {
+          return steps;
+        },
+        add: () => 0,
+        multiply: () => 0,
+      },
+    },
+    "@getpaseo/plugin/client/ui": { Icon: "Icon" },
+    "@getpaseo/plugin/client": {},
+  });
+  const messages = h.load("client/i18n.ts").messagesFor("en");
+  return {
+    h,
+    messages,
+    timings,
+    loops,
+    // One render pass: start the hook slots over, as React starts a component.
+    render<T>(component: () => T): T {
+      cursor = 0;
+      return component();
+    },
+    // Let the reduced-motion promise settle, then run the effects it queued.
+    async settle() {
+      await h.flush();
+      const queued = effects;
+      effects = [];
+      for (const effect of queued) effect();
+      await h.flush();
+    },
+    // New hook slots, as a fresh mount after the setting changes.
+    remount() {
+      slots = [];
+      cursor = 0;
+      effects = [];
+    },
+  };
+}
+
+test("press scaling follows reduced motion: it grows back at once and never scales", async () => {
+  const h = harness(true);
+  const { PressScale } = h.h.load("client/motion.tsx");
+  const children: React.ReactNode = "Press";
+  h.render(() => PressScale({ children, style: {}, onPressIn() {} }));
+  await h.settle();
+  const element: Element = h.render(() => PressScale({ children, style: {}, onPressIn() {} }));
+  element.props.onPressIn({});
+  element.props.onPressOut({});
+  assert.deepEqual(h.timings, [], "no scale animation runs when motion is reduced");
+
+  const moving = harness(false);
+  const { PressScale: Moving } = moving.h.load("client/motion.tsx");
+  moving.render(() => Moving({ children, style: {} }));
+  await moving.settle();
+  const full: Element = moving.render(() => Moving({ children, style: {} }));
+  full.props.onPressIn({});
+  assert.deepEqual(moving.timings.map((timing) => timing.toValue), [0.96], "without the setting, a press still scales");
+});
+
+test("the progress shimmer is still when motion is reduced", async () => {
+  const h = harness(true);
+  const { ProgressShimmer } = h.h.load("client/motion.tsx");
+  h.render(() => ProgressShimmer({}));
+  await h.settle();
+  // The setting has arrived; a fresh render must choose the still version.
+  h.loops.length = 0;
+  h.render(() => ProgressShimmer({}));
+  await h.settle();
+  assert.deepEqual(h.loops, [], "no glow loop when motion is reduced");
+
+  const moving = harness(false);
+  moving.render(() => moving.h.load("client/motion.tsx").ProgressShimmer({}));
+  await moving.settle();
+  moving.render(() => moving.h.load("client/motion.tsx").ProgressShimmer({}));
+  assert.equal(moving.loops.length, 1);
+  assert.equal(moving.loops[0].started, 1);
+});
+
+test("the stalled pulse holds still when motion is reduced", async () => {
+  const h = harness(true);
+  const { StalledPulse } = h.h.load("client/spinner.tsx");
+  h.render(() => StalledPulse({ color: "#b45309" }));
+  await h.settle();
+  h.loops.length = 0;
+  const element: Element = h.render(() => StalledPulse({ color: "#b45309" }));
+  await h.settle();
+  assert.equal(element.props.accessibilityLabel, "Possibly stalled");
+  assert.deepEqual(h.loops, []);
+});
+
+test("an agent's working mark stops spinning, but stays its own mark, for reduced motion", async () => {
+  const h = harness(true);
+  const { Spinner } = h.h.load("client/spinner.tsx");
+  h.render(() => Spinner({ color: "#2563eb" }));
+  await h.settle();
+  const element: Element = h.render(() => Spinner({ color: "#2563eb" }));
+  assert.equal(element.props.accessibilityLabel, "Working");
+  assert.notEqual(element.type, "ActivityIndicator", "a spinning indicator is motion");
+  assert.equal(element.props.children?.type, "View", "a filled dot still marks the agent as working");
+
+  const moving = harness(false);
+  moving.render(() => moving.h.load("client/spinner.tsx").Spinner({ color: "#2563eb" }));
+  await moving.settle();
+  const spinning: Element = moving.render(() => moving.h.load("client/spinner.tsx").Spinner({ color: "#2563eb" }));
+  assert.equal(spinning.props.children?.type, "ActivityIndicator");
+});

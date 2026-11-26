@@ -2,7 +2,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, View } from "react-native";
 import { useProgressLanguage } from "./language";
-import { nativeDriver } from "./motion";
+import { nativeDriver, useReducedMotion } from "./motion";
 import type { ProgressMessages } from "./messages";
 import type { Liveness } from "../shared/dashboard";
 import type { AgentActivity } from "../adapter/client-core";
@@ -11,9 +11,15 @@ import type { AgentActivity } from "../adapter/client-core";
 // at 20pt, so it's scaled into the slot there.
 export function Spinner({ color, size = 12 }: { color: string; size?: number }) {
   const { messages: m } = useProgressLanguage();
+  // A spinner is motion. Reduced motion gets a filled dot instead, which still
+  // says "working" without revolving (#59, #48).
+  const reduced = useReducedMotion();
+  const dot = Math.max(4, Math.round(size / 2));
   return (
     <View accessibilityLabel={m.status.working} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-      {Platform.OS === "ios" ? (
+      {reduced ? (
+        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+      ) : Platform.OS === "ios" ? (
         <ActivityIndicator size="small" color={color} style={{ transform: [{ scale: size / 20 }] }} />
       ) : (
         <ActivityIndicator size={size} color={color} />
@@ -25,7 +31,14 @@ export function Spinner({ color, size = 12 }: { color: string; size?: number }) 
 export function StalledPulse({ color, size = 12 }: { color: string; size?: number }) {
   const { messages: m } = useProgressLanguage();
   const opacity = useRef(new Animated.Value(1)).current;
+  // The warning is the mark and its label; the pulse is decoration, so reduced
+  // motion holds it steady.
+  const reduced = useReducedMotion();
   useEffect(() => {
+    if (reduced) {
+      opacity.setValue(1);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, { toValue: 0.35, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver() }),
@@ -34,7 +47,7 @@ export function StalledPulse({ color, size = 12 }: { color: string; size?: numbe
     );
     loop.start();
     return () => loop.stop();
-  }, [opacity]);
+  }, [opacity, reduced]);
   return (
     <Animated.View accessibilityLabel={m.possiblyStalled} style={{ width: size, height: size, opacity }}>
       <Icon name="TriangleAlert" size={size} color={color} />

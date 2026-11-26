@@ -379,6 +379,45 @@ test("a toast shows its message in the toast host", async () => {
   assert.match(view.container.textContent ?? "", /Installed the command/);
 });
 
+// #59: a routine toast is announced politely, a failure assertively, and the
+// visible bubble is hidden from the reader so a message is heard once.
+test("toasts announce routine feedback politely and failures assertively, once", async () => {
+  function Shows() {
+    const toast = useToast();
+    return h("div", null,
+      h("button", { id: "routine", onClick: () => toast.show("Copied the run recap", { variant: "success" }) }, "copy"),
+      h("button", { id: "failure", onClick: () => toast.error("Copying isn't available here") }, "fail"),
+    );
+  }
+  const view = await render(h("div", null, h(Shows), h(ToastHost)));
+  const polite = () => view.container.querySelector('[aria-live="polite"]')!;
+  const assertive = () => view.container.querySelector('[aria-live="assertive"]')!;
+  assert.ok(polite(), "a polite live region is always mounted");
+  assert.ok(assertive(), "an assertive live region is always mounted");
+  assert.equal(polite().getAttribute("role"), "status");
+  assert.equal(assertive().getAttribute("role"), "alert");
+
+  await act(async () => void view.container.querySelector<HTMLElement>("#routine")!.click());
+  assert.match(polite().textContent ?? "", /Copied the run recap/);
+  assert.doesNotMatch(assertive().textContent ?? "", /Copied the run recap/);
+  const bubble = [...view.container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Copied the run recap/.test(node.textContent ?? ""));
+  assert.ok(bubble, "the visible bubble is hidden so the live region is the only announcement");
+
+  // A routine update must not slip into the assertive region, and a failure must.
+  await act(async () => void view.container.querySelector<HTMLElement>("#failure")!.click());
+  assert.match(assertive().textContent ?? "", /Copying isn't available here/);
+  assert.doesNotMatch(polite().textContent ?? "", /Copying isn't available here/);
+});
+
+// A poll re-renders the host with no new feedback: its live regions stay put.
+test("re-rendering the toast host announces nothing new", async () => {
+  const view = await render(h("div", null, h(ToastHost)));
+  const before = view.container.querySelector('[aria-live="polite"]')!.textContent;
+  await view.rerender(h("div", null, h(ToastHost)));
+  assert.equal(view.container.querySelector('[aria-live="polite"]')!.textContent, before);
+  await view.unmount();
+});
+
 test("a Markdown link to an HTML page opens the panel's preview instead of a tab", async () => {
   const calls = stubOrca();
   const { setPageOpener } = await import("@getpaseo/plugin/client/ui");
