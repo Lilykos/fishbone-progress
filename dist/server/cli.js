@@ -20514,10 +20514,11 @@ async function installLauncher(path, platform = process.platform) {
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { readFile as readFile3, readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename as basename3, join as join6, normalize, resolve as resolve2 } from "node:path";
 var SAVE_RUNS_KEY = "orca-progress.saveRuns";
+var SAVE_STATUS_NAME = "history-save.json";
 async function git(root, args) {
   try {
     const { stdout } = await runProgram("git", ["-C", resolve2(root), ...args]);
@@ -20584,15 +20585,38 @@ async function saveRunCopy(root, text2) {
   if (!folder) return;
   const [start] = latestRun(parseProgress(text2).events);
   if (start?.event.type !== "run.start") return;
+  const at = (/* @__PURE__ */ new Date()).toISOString();
   const lines = text2.split("\n").slice(start.line - 1).filter((line) => line.trim());
-  const directory = await makeFoldersIn(await realpath(root), folder);
-  if (!directory) return;
-  await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
+  let directory = null;
+  try {
+    directory = await makeFoldersIn(await realpath(root), folder);
+  } catch (error62) {
+    return recordSave(root, { folder, ok: false, at, problem: saveProblem(error62) });
+  }
+  if (!directory) return recordSave(root, { folder, ok: false, at, problem: "folderUnusable" });
+  try {
+    await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
 `, { atomic: true });
+  } catch {
+    return recordSave(root, { folder, ok: false, at, problem: "writeFailed" });
+  }
+  await recordSave(root, { folder, ok: true, at });
+}
+function saveProblem(error62) {
+  const code = error62?.code;
+  return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
+}
+async function recordSave(root, status) {
+  const { directory } = findStore(root);
+  try {
+    await makeFolder(directory);
+    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true });
+  } catch {
+  }
 }
 
 // server/question-mode.ts
-import { readFile as readFile3 } from "node:fs/promises";
+import { readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { join as join7 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
@@ -20602,7 +20626,7 @@ function questionModePath(home = homedir2()) {
 }
 async function readQuestionMode(home = homedir2()) {
   try {
-    return mirrorSchema.parse(JSON.parse(await readFile3(questionModePath(home), "utf8"))).questionMode;
+    return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }
@@ -20821,6 +20845,18 @@ function unfinishedWork(dashboard) {
     flagged.length ? `flagged blockers ${flagged.map((item) => item.id).join(", ")} (clear with "stuck clear")` : ""
   ].filter(Boolean);
 }
+function startRefusal(dashboard, title) {
+  const details = unfinishedWork(dashboard);
+  const opening = details.length ? `unfinished, with ${details.join("; ")}` : "still open, but it has nothing left to do";
+  const next = details.length ? `See what is left with "${USAGE_NAME} show", or keep working on that run and close it with "${USAGE_NAME} finish".` : `It only needs ${USAGE_NAME} finish "<outcome>" before you start a new run.`;
+  return new UsageError(
+    [
+      `Can't start "${title}": the run "${dashboard.run.title}" is ${opening}.`,
+      next,
+      `Only if the user wants to abandon the open run, replace it with: ${USAGE_NAME} start "${title}" --replace`
+    ].join("\n")
+  );
+}
 function addedByOthers(events, dashboard, agentId) {
   if (!agentId) return [];
   const since = events.findLastIndex((event) => event.by === agentId);
@@ -20848,11 +20884,12 @@ function clearTicker() {
 }
 var commands = {
   start: {
-    usage: `start "<title>" [--subtitle <text>] [--item-label <word>]`,
-    summary: "Start a new run. Earlier runs stay in the file but leave the dashboard.",
-    options: { subtitle: { type: "string" }, "item-label": { type: "string" } },
-    run({ positionals, values, mode }) {
+    usage: `start "<title>" [--subtitle <text>] [--item-label <word>] [--replace]`,
+    summary: "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over.",
+    options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
+    run({ positionals, values, state, mode }) {
       const title = required2(positionals[0], "run title");
+      if (state.dashboard.run && !state.dashboard.run.finished && values.replace !== true) throw startRefusal(state.dashboard, title);
       return {
         event: { type: "run.start", title, subtitle: stringOption(values.subtitle), itemLabel: stringOption(values["item-label"]) },
         message: `Started run: ${title}

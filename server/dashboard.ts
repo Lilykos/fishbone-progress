@@ -7,7 +7,7 @@ import { PROGRESS_FILE_NAME } from "../shared/events.ts";
 import type { AttentionResult, DashboardResult, RunState } from "../shared/rpc.ts";
 import { markPanelOpened, readProgress } from "./progress-file.ts";
 import { findRoot } from "./paths.ts";
-import { findStore, historyFolder, inGitRepo, listFolders, saveRunCopy, setHistoryFolder } from "./store.ts";
+import { findStore, historyFolder, inGitRepo, lastSaveStatus, listFolders, saveRunCopy, setHistoryFolder } from "./store.ts";
 
 const versions = new WeakMap<Dashboard, { key: string; version: string }>();
 
@@ -28,7 +28,9 @@ export async function handleGetDashboard(
   const file = join(store.shown, PROGRESS_FILE_NAME);
   const savedTo = await historyFolder(root);
   const inRepo = await inGitRepo(root);
-  const key = JSON.stringify([result.panelOpened, file, savedTo, inRepo]);
+  // Orca (#58): what the last save into that folder actually did.
+  const lastSave = savedTo ? await lastSaveStatus(root) : null;
+  const key = JSON.stringify([result.panelOpened, file, savedTo, inRepo, lastSave]);
   let cached = versions.get(result.dashboard);
   if (!cached || cached.key !== key) {
     cached = {
@@ -40,7 +42,7 @@ export async function handleGetDashboard(
     versions.set(result.dashboard, cached);
   }
   const { version } = cached;
-  return input.since === version ? { unchanged: true, version } : { ...result, file, savedTo, inRepo, root, version };
+  return input.since === version ? { unchanged: true, version } : { ...result, file, savedTo, inRepo, lastSave, root, version };
 }
 
 // Just what a message-box pill needs, so polling every workspace stays small.
