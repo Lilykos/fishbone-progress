@@ -197,3 +197,22 @@ export function agentSnapshot(agent: { title: string | null; state: "working" | 
   };
 }
 export type AgentSnapshot = ReturnType<typeof agentSnapshot>;
+
+// What the agent recorded on a ticket is doing, as far as Orca can say (#48).
+// "unavailable" is a ticket whose recorded agent Orca no longer lists: a live
+// or archived session should exist for one it does.
+export type AgentActivity = "working" | "permission" | "idle" | "unavailable";
+
+export function agentActivityOf(snapshot: AgentSnapshot | null): AgentActivity {
+  if (!snapshot) return "unavailable";
+  if (snapshot.requiresAttention && snapshot.attentionReason === "permission") return "permission";
+  // Error and idle both mean the agent is not working on it right now.
+  return snapshot.status === "running" ? "working" : "idle";
+}
+
+// Whether any agent recorded on the run's working tickets is running now. This
+// is what the run-level "possibly stalled" check reads: another agent in the
+// workspace, or an unanswered first poll, is no evidence either way (#48).
+export function anyOwnerRunning(owners: Array<AgentSnapshot | null>): boolean {
+  return owners.some((owner) => owner?.status === "running");
+}

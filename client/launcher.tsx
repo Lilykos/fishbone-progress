@@ -3,7 +3,7 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { Text, View } from "react-native";
-import { PressScale, Presence } from "./motion";
+import { PressScale } from "./motion";
 import { raised } from "./surfaces";
 import {
   getLauncherStatus,
@@ -83,28 +83,86 @@ export function skillNotice(status: SkillStatus, m: ProgressMessages = messagesF
   }
 }
 
-// Nothing is written until the user presses the button.
-export function LauncherBanner({ colors, host }: { colors: Colors; host: PluginWorkspacePanelProps["host"] }) {
+export type SetupRowKind = "command" | "skill" | "sync" | "read";
+
+// One row of the setup checklist: what is wrong, and the repair that fixes it.
+// A row without an action (a foreign file) is reported but never replaced.
+export type SetupRow = { id: SetupRowKind; icon: string; title: string; text: string; action?: string; repair?: "command" | "skill" | "reload" };
+
+function folderOf(path: string) {
+  return path.replace(/[\\/]orca-progress$/, "");
+}
+
+// #57: the one place that decides what setup needs attention. Empty when the
+// command, the skill source and its sync are all healthy.
+export function setupRows(
+  launcher: LauncherStatus | null,
+  tools: ToolsState | null,
+  skill: SkillStatus | null,
+  m: ProgressMessages = messagesFor("en"),
+): SetupRow[] {
+  const rows: SetupRow[] = [];
+  if (launcher) {
+    // The tools state decides whether the command is the fallback (#1); until
+    // it is known, judge the command on its own.
+    const notice = tools ? setupNotice(launcher, tools, m) : launcherNotice(launcher, m);
+    if (notice) {
+      rows.push({ id: "command", icon: "Terminal", title: m.commandRow, text: notice.text, action: notice.action, repair: notice.action ? "command" : undefined });
+    }
+  }
+  if (skill) rows.push(...skillRows(skill, m));
+  return rows;
+}
+
+function skillRows(status: SkillStatus, m: ProgressMessages): SetupRow[] {
+  if (status.manager !== "skillshare") {
+    const notice = skillNotice(status, m);
+    if (!notice) return [];
+    return [{ id: "skill", icon: "Sparkles", title: m.skillRow, text: notice.text, action: notice.action, repair: notice.action ? "skill" : undefined }];
+  }
+  // #42 carries the source first and the skillshare targets it reached after
+  // it, so source health and target sync are separate, separately repairable rows.
+  const [source, ...targets] = status.targets;
+  const rows: SetupRow[] = [];
+  if (source && source.state !== "current") {
+    const folder = folderOf(source.path);
+    const text = source.state === "missing" ? m.skillshareMissing(folder) : source.state === "foreign" ? m.skillshareForeign(folder) : m.skillshareOutdated(folder);
+    const action = source.state === "missing" ? m.installSkill : source.state === "outdated" ? m.updateSkill : undefined;
+    rows.push({ id: "skill", icon: "Sparkles", title: m.skillRow, text, action, repair: action ? "skill" : undefined });
+  }
+  if (targets.length) {
+    rows.push({
+      id: "sync",
+      icon: "Package",
+      title: m.syncRow,
+      text: m.skillshareUnsynced(folderOf(source?.path ?? ""), targets.map((target) => target.path).join(m.listSeparator)),
+      action: m.syncSkill,
+      repair: "skill",
+    });
+  }
+  return rows;
+}
+
+// The command's status and its click-only install.
+export function useLauncher(hostId: string) {
   const { messages: m } = useProgressLanguage();
   const fetchStatus = useRpc(getLauncherStatus);
   const install = useRpc(installLauncher);
   const queryClient = useQueryClient();
   const toast = useToast();
-  const status = useQuery({ queryKey: launcherQueryKey(host.id), queryFn: () => fetchStatus({}), staleTime: 60_000 });
+  const status = useQuery({ queryKey: launcherQueryKey(hostId), queryFn: () => fetchStatus({}), staleTime: 60_000 });
   const mutation = useMutation({
     mutationFn: () => install({}),
     onSuccess: (next) => {
-      queryClient.setQueryData(launcherQueryKey(host.id), next);
+      queryClient.setQueryData(launcherQueryKey(hostId), next);
       toast.show(m.launcherInstalled(next.path), { variant: "success" });
     },
     onError: (error) => toast.error(errorText(error, m.installCommandFailure)),
   });
-  const tools = useToolsState(host.id);
-  const notice = status.data && tools ? setupNotice(status.data, tools, m) : null;
-  return <SetupBanner colors={colors} icon="Terminal" notice={notice} pending={mutation.isPending} onPress={() => mutation.mutate()} />;
+  return { status: status.data ?? null, pending: mutation.isPending, error: status.error, reload: () => status.refetch(), install: () => mutation.mutate() };
 }
 
-// The panel banner and Settings share the status and the install action.
+// The skill's status and its click-only install or sync.
 export function useSkill(hostId: string) {
   const { messages: m } = useProgressLanguage();
   const fetchStatus = useRpc(getSkillStatus);
@@ -113,77 +171,87 @@ export function useSkill(hostId: string) {
   const toast = useToast();
   const status = useQuery({ queryKey: skillQueryKey(hostId), queryFn: () => fetchStatus({}), staleTime: 60_000 });
   const mutation = useMutation({
-    mutationFn: () => install({}),
-    onSuccess: (next) => {
+    // The same repair RPC: only the toast differs between installing and syncing.
+    mutationFn: (sync: boolean) => install({}),
+    onSuccess: (next, sync) => {
       queryClient.setQueryData(skillQueryKey(hostId), next);
-      toast.show(m.skillInstalled, { variant: "success" });
+      toast.show(sync ? m.skillSynced : m.skillInstalled, { variant: "success" });
     },
     onError: (error) => toast.error(errorText(error, m.installSkillFailure)),
   });
-  return { notice: status.data ? skillNotice(status.data, m) : null, state: status.data?.state, pending: mutation.isPending, install: () => mutation.mutate() };
+  return {
+    status: status.data ?? null,
+    error: status.error,
+    reload: () => status.refetch(),
+    pending: mutation.isPending,
+    install: (sync = false) => mutation.mutate(sync),
+  };
 }
 
-export function SkillBanner({ colors, host }: { colors: Colors; host: PluginWorkspacePanelProps["host"] }) {
-  const skill = useSkill(host.id);
-  return <SetupBanner colors={colors} icon="Sparkles" notice={skill.notice} pending={skill.pending} onPress={skill.install} />;
+// The panel's one setup card: every row that needs work, with its repair.
+// Healthy setup draws nothing, as the separate banners did before it.
+export function SetupChecklist({ colors, hostId }: { colors: Colors; hostId: string }) {
+  const { messages: m } = useProgressLanguage();
+  const launcher = useLauncher(hostId);
+  const tools = useToolsState(hostId);
+  const skill = useSkill(hostId);
+  const rows = setupRows(launcher.status, tools, skill.status, m);
+  const failed = launcher.error ?? skill.error;
+  const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
+  // #57: a read that failed is not a healthy setup. Say so, with a way back.
+  if (!rows.length && failed) {
+    rows.push({ id: "read", icon: "TriangleAlert", title: m.setupUnreachable, text: m.setupUnreadable(errorText(failed, m.unknownError)), action: m.reload, repair: "reload" });
+  }
+  if (!rows.length) return null;
+  return (
+    <View style={{ margin: 12, marginBottom: 0, padding: 10, gap: 10, borderRadius: 12, ...raised(colors), backgroundColor: colors.surface1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Icon name="Wrench" size={14} color={colors.foregroundMuted} />
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>{m.setup}</Text>
+      </View>
+      {rows.map((row) => (
+        <SetupRowView
+          key={row.id}
+          colors={colors}
+          row={row}
+          pending={row.repair === "command" ? launcher.pending : row.repair === "skill" ? skill.pending : false}
+          onPress={() => (row.repair === "command" ? launcher.install() : row.repair === "reload" ? reload() : skill.install(row.id === "sync"))}
+        />
+      ))}
+    </View>
+  );
 }
 
-function SetupBanner({
-  colors,
-  icon,
-  notice,
-  pending,
-  onPress,
-}: {
-  colors: Colors;
-  icon: string;
-  notice: { text: string; action?: string } | null;
-  pending: boolean;
-  onPress(): void;
-}) {
+function SetupRowView({ colors, row, pending, onPress }: { colors: Colors; row: SetupRow; pending: boolean; onPress(): void }) {
   const { messages: m } = useProgressLanguage();
   return (
-    <Presence show={Boolean(notice)}>
-      {notice ? (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 10,
-            margin: 12,
-            marginBottom: 0,
-            padding: 8,
-            borderRadius: 12,
-            ...raised(colors),
-            backgroundColor: colors.surface1,
-          }}
+    <View style={{ flexDirection: "row", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
+      {/* Held on the first line: the text wraps to several lines in the Explorer pane. */}
+      <View style={{ alignSelf: "flex-start", height: 17, justifyContent: "center" }}>
+        <Icon name={row.icon} size={14} color={colors.foregroundMuted} />
+      </View>
+      <View style={{ flex: 1, minWidth: 160, gap: 2 }}>
+        <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{row.title}</Text>
+        <Text selectable style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+          {row.text}
+        </Text>
+      </View>
+      {row.action ? (
+        <PressScale
+          accessibilityRole="button"
+          disabled={pending}
+          onPress={onPress}
+          style={({ pressed, hovered }) => ({
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+            borderRadius: 4,
+            backgroundColor: colors.accent,
+            opacity: pressed || pending ? 0.7 : hovered ? 0.85 : 1,
+          })}
         >
-          {/* Held on the first line: the text wraps to several lines in the Explorer pane. */}
-          <View style={{ alignSelf: "flex-start", height: 17, justifyContent: "center" }}>
-            <Icon name={icon} size={14} color={colors.foregroundMuted} />
-          </View>
-          <Text selectable style={{ flex: 1, minWidth: 200, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {notice.text}
-          </Text>
-          {notice.action ? (
-            <PressScale
-              accessibilityRole="button"
-              disabled={pending}
-              onPress={onPress}
-              style={({ pressed, hovered }) => ({
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 4,
-                backgroundColor: colors.accent,
-                opacity: pressed || pending ? 0.7 : hovered ? 0.85 : 1,
-              })}
-            >
-              <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{pending ? m.installing : notice.action}</Text>
-            </PressScale>
-          ) : null}
-        </View>
+          <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{pending ? m.installing : row.action}</Text>
+        </PressScale>
       ) : null}
-    </Presence>
+    </View>
   );
 }

@@ -24,10 +24,11 @@ test("the worker starts upstream's server and answers every upstream RPC", async
   assert.deepEqual(handled.sort(), [
     "adapter.agent",
     "adapter.answer-target",
+    "adapter.deliver-answer",
     "adapter.open-agent",
     "adapter.open-file",
     "adapter.read-page",
-    "adapter.send-answer",
+    "adapter.record-answer",
     "adapter.workspace",
     "adapter.workspaces",
     "progress.attention",

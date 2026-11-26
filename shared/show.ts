@@ -10,6 +10,15 @@ const QUESTION_STATE: Record<QuestionState, string> = {
   building: "building with it",
 };
 
+// A recorded choice as one pasteable command argument: an option letter stands
+// alone; the user's own words are double-quoted, with what a shell would read
+// inside them escaped, so a hint like `question answer Q1 "say \"hi\""` works.
+function pasteable(choice: string): string {
+  if (/^[A-Z]$/.test(choice)) return choice;
+  const escaped = choice.replace(/[\\"$`]/g, (character) => `\\${character}`).replace(/\s*\r?\n\s*/g, " ");
+  return `"${escaped}"`;
+}
+
 // The dashboard as plain text, so an agent can check what the user sees.
 export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
@@ -33,15 +42,18 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.issues.length) {
     lines.push("", `Skipped lines: ${dashboard.issues.map((issue) => `line ${issue.line} (${issue.reason})`).join(", ")}`);
   }
+  if (dashboard.reporting.length) {
+    // Uncertainty about the reporting, not a blocker: say when Progress last
+    // heard about the ticket instead of claiming the work is stuck (#48).
+    lines.push("", "No recent Progress update");
+    for (const gap of dashboard.reporting) {
+      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
+    }
+  }
   if (dashboard.stuck.length) {
     lines.push("", "Stuck");
     for (const item of dashboard.stuck) {
-      const detail =
-        item.kind === "overdue"
-          ? `no update for longer than its ${formatMinutes(item.estimateMin)} estimate`
-          : item.kind === "blocked"
-            ? `blocked${item.note ? `: ${item.note}` : ""}`
-            : `${item.id}: ${item.reason}`;
+      const detail = item.kind === "blocked" ? `blocked${item.note ? `: ${item.note}` : ""}` : `${item.id}: ${item.reason}`;
       lines.push(`  ${item.title} (${detail}), since ${when(item.since)}`);
     }
   }
@@ -64,7 +76,11 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.questions.answered.length) {
     lines.push("", "Answered");
     for (const question of dashboard.questions.answered) {
-      lines.push(`  ${question.id} (${question.title}): ${question.answer!.choice}${question.answer!.changedCourse ? " (changed course)" : ""}`);
+      const answer = question.answer!;
+      // The user can answer in the panel (#47); the agent confirms it with its
+      // own command, so it has to know which answers are still unconfirmed.
+      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with: question answer ${question.id} ${pasteable(answer.choice)})` : "";
+      lines.push(`  ${question.id} (${question.title}): ${answer.choice}${answer.changedCourse ? " (changed course)" : ""}${confirm}`);
     }
   }
   if (dashboard.deliverables.length) {

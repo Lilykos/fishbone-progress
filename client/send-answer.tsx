@@ -1,86 +1,291 @@
-// Added for Orca: next to upstream's Copy button on a question's option, Send
-// types the same reply into the terminal of the agent that asked, and presses
-// Enter. It shows only while that agent is live. The worker finds the agent
-// and builds the reply from the log; the panel only names the option.
-import { useMutation, useQuery } from "@tanstack/react-query";
+// Added for Orca: answering in the panel (#47). One primary action records the
+// user's choice in the worktree's log, then asks the worker to type it into the
+// terminal of the agent that asked. The panel only names the question and the
+// choice; the worker builds the reply from the log.
+//
+// Three things are kept apart, because only the last one means the agent acted:
+// the answer is saved, Orca accepted the text for the terminal, and the agent
+// recorded the answer itself with `orca-progress question answer`. A closed
+// asking agent is explained rather than replaced by another terminal.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orcaFrame, type PluginTheme } from "@getpaseo/plugin/client";
-import { useOrcaWorkspaceId } from "./orca-workspace";
-import { Icon, useToast } from "@getpaseo/plugin/client/ui";
-import React from "react";
-import { Text } from "react-native";
+import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import React, { useState } from "react";
+import { Text, View } from "react-native";
 import type { Question } from "../shared/dashboard";
+import { MAX_ANSWER_CHARS } from "../shared/events";
 import { useProgressLanguage } from "./language";
 import { PressScale } from "./motion";
+import { useOrcaWorkspaceId } from "./orca-workspace";
+import { When } from "./when";
 import { raised } from "./surfaces";
 
 type Colors = PluginTheme["colors"];
 
-const WORDS = {
-  en: {
-    send: (id: string, letter: string) => `Send ${id} ${letter}`,
-    sendLabel: (id: string, letter: string, title: string) => `Send ${id} ${letter} to ${title}`,
-    sent: (id: string, letter: string) => `Sent ${id} ${letter} to the agent`,
-    failed: "Couldn't type the answer into the agent's terminal. Copy it instead.",
-    agent: "the agent",
-  },
-  "zh-CN": {
-    send: (id: string, letter: string) => `发送 ${id} ${letter}`,
-    sendLabel: (id: string, letter: string, title: string) => `将 ${id} ${letter} 发送给 ${title}`,
-    sent: (id: string, letter: string) => `已将 ${id} ${letter} 发送给智能体`,
-    failed: "无法将回答输入到智能体的终端。请改用复制。",
-    agent: "智能体",
-  },
-};
+// Why the answer can't be typed into a terminal, as the worker explains it.
+export type AnswerUnavailable = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered" | "not_panel";
+type Target = { available: true; terminalId: string; title: string | null } | { available: false; reason: AnswerUnavailable };
 
-type SendChoiceProps = {
-  question: Pick<Question, "id" | "title">;
-  letter: string;
+type RecordResult =
+  | { state: "recorded"; answer: { choice: string; source: "panel" } }
+  | { state: "unchanged" }
+  | { state: "conflict"; recorded: { choice: string; source: "panel" | "agent" } }
+  | { state: "invalid"; message: string };
+
+type DeliveryResult =
+  | { state: "accepted" }
+  | { state: "already" }
+  // Another panel (or the popover) is typing this answer right now.
+  | { state: "in_progress" }
+  | { state: "failed"; reason: string }
+  | { state: "unavailable"; reason: AnswerUnavailable };
+
+type AnswerFlowProps = {
+  question: Question;
   colors: Colors;
+  // The letter the user picked, or their own words, held by the question's detail.
+  selected: string | null;
+  text: string;
+  onText(value: string): void;
+  // The user asked to change an answer they recorded, before the agent confirmed it.
+  changing: boolean;
+  onChanging(value: boolean): void;
   button?: { rest: string; pressed: string };
 };
 
-export function SendChoice(props: SendChoiceProps) {
+// Outside Orca (upstream's tests, the status bar popover) there is no workspace
+// to record into, so this draws nothing.
+export function AnswerFlow(props: AnswerFlowProps) {
   const workspaceId = useOrcaWorkspaceId();
-  return workspaceId ? <SendChoiceIn {...props} workspaceId={workspaceId} /> : null;
+  return workspaceId ? <AnswerFlowIn {...props} workspaceId={workspaceId} /> : null;
 }
 
-function SendChoiceIn({ question, letter, colors, button = { rest: colors.surface1, pressed: colors.surface2 }, workspaceId }: SendChoiceProps & { workspaceId: string }) {
-  const { locale } = useProgressLanguage();
-  const words = WORDS[locale === "zh-CN" ? "zh-CN" : "en"];
+function AnswerFlowIn({ question, colors, selected, text, onText, changing, onChanging, button = { rest: colors.surface1, pressed: colors.surface2 }, workspaceId }: AnswerFlowProps & { workspaceId: string }) {
+  const { messages: m } = useProgressLanguage();
   const toast = useToast();
+  const queryClient = useQueryClient();
+  // Which half of the request is running, so the panel never says "recording"
+  // while it is typing.
+  const [stage, setStage] = useState<"idle" | "recording" | "delivering">("idle");
+  const [accepted, setAccepted] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<{ wanted: string; recorded: string } | null>(null);
   const target = useQuery({
     queryKey: ["adapter", "answer-target", workspaceId, question.id],
-    queryFn: async () => (await orcaFrame().plugin.request("adapter.answer-target", { workspaceId, questionId: question.id })) as { terminalId: string; title: string | null } | null,
+    queryFn: async () => (await orcaFrame().plugin.request("adapter.answer-target", { workspaceId, questionId: question.id })) as Target,
     refetchInterval: 5_000,
   });
-  const send = useMutation({
-    mutationFn: async () => (await orcaFrame().plugin.request("adapter.send-answer", { workspaceId, questionId: question.id, letter })) as { sent: boolean },
-    onSuccess: (result) => (result.sent ? toast.show(words.sent(question.id, letter), { variant: "success" }) : toast.error(words.failed)),
-    onError: () => toast.error(words.failed),
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["progress", "dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["adapter", "answer-target", workspaceId, question.id] });
+  };
+  const deliver = useMutation({
+    mutationFn: async () => (await orcaFrame().plugin.request("adapter.deliver-answer", { workspaceId, questionId: question.id })) as DeliveryResult,
+    onSuccess: (result) => {
+      setProblem(result.state === "failed" ? result.reason : null);
+      if (result.state === "accepted" || result.state === "already") setAccepted(true);
+      refresh();
+    },
+    onError: () => setProblem(m.answerFailure),
   });
-  if (!target.data) return null;
+  const record = useMutation({
+    mutationFn: async (replace: boolean) => {
+      const draft = selected ? { option: selected } : { text: text.trim() };
+      setStage("recording");
+      const recorded = (await orcaFrame().plugin.request("adapter.record-answer", {
+        workspaceId,
+        questionId: question.id,
+        ...draft,
+        // A recorded answer is only ever replaced by the user's own second, deliberate action.
+        ...(replace || question.answer ? { replace: true } : {}),
+      })) as RecordResult;
+      // Saved first, then typed: a crash in between leaves the answer recorded.
+      if (recorded.state !== "recorded" || !target.data?.available) return { recorded, delivery: null };
+      setStage("delivering");
+      const delivery = (await orcaFrame().plugin.request("adapter.deliver-answer", { workspaceId, questionId: question.id })) as DeliveryResult;
+      return { recorded, delivery };
+    },
+    onSuccess: ({ recorded, delivery }) => {
+      setStage("idle");
+      if (recorded.state === "invalid") toast.error(recorded.message);
+      if (recorded.state === "conflict") setConflict({ wanted: selected ?? text.trim(), recorded: recorded.recorded.choice });
+      if (recorded.state === "recorded") {
+        setConflict(null);
+        setProblem(null);
+        toast.show(m.answerSavedToast(question.id, recorded.answer.choice), { variant: "success" });
+      }
+      if (delivery && (delivery.state === "accepted" || delivery.state === "already")) setAccepted(true);
+      if (delivery?.state === "failed") setProblem(delivery.reason);
+      refresh();
+    },
+    onError: () => {
+      setStage("idle");
+      toast.error(m.answerFailure);
+    },
+  });
+
+  const busy = record.isPending;
+  const answer = question.answer;
+  if (answer && !changing) {
+    const delivery = accepted ? { state: "accepted" as const } : answer.delivery;
+    // An answer the agent recorded needs no delivery line: the summary says it.
+    if (answer.source !== "panel" && !delivery) return null;
+    const failed = delivery?.state === "failed" ? delivery.reason : problem;
+    const unavailable = !delivery && target.data && !target.data.available ? `${m.answerNoTarget[target.data.reason]} ${m.answerCopyInstead}` : null;
+    return (
+      <View style={{ gap: 4 }}>
+        <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>
+          {delivery?.state === "accepted" ? m.answerDelivered : stage === "delivering" ? m.answerDelivering : failed ? m.answerDeliverFailed(failed) : m.answerSaved}
+          {delivery?.state === "accepted" || stage === "delivering" || failed ? null : (
+            <Text style={{ color: colors.foregroundMuted }}>{` ${m.answerNotDelivered}`}</Text>
+          )}
+        </Text>
+        {answer.acknowledgedAt ? (
+          <Text style={{ color: colors.statusSuccess, fontSize: 12, lineHeight: 17 }}>
+            {m.answerAcknowledged}
+            <When colors={colors} iso={answer.acknowledgedAt} now={Date.now()} />
+          </Text>
+        ) : delivery?.state === "accepted" ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.answerWaitingForAgent}</Text>
+        ) : null}
+        {unavailable ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{unavailable}</Text> : null}
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          {delivery?.state === "accepted" ? null : (
+            <PressScale
+              accessibilityRole="button"
+              disabled={deliver.isPending || !target.data?.available}
+              onPress={() => deliver.mutate()}
+              hitSlop={4}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingLeft: 6,
+                paddingRight: 8,
+                paddingVertical: 3,
+                borderRadius: 4,
+                ...raised(colors),
+                backgroundColor: pressed ? button.pressed : button.rest,
+                opacity: deliver.isPending || !target.data?.available ? 0.7 : 1,
+              })}
+            >
+              <Icon name="Terminal" size={12} color={colors.foreground} />
+              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{deliver.isPending ? m.answerDelivering : delivery ? m.answerRetry : m.answerDeliver}</Text>
+            </PressScale>
+          )}
+          {/* The user's own answer, not one the agent recorded, and only until the agent confirmed it. */}
+          {answer.source === "panel" && !answer.acknowledgedAt ? (
+            <PressScale
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => onChanging(true)}
+              hitSlop={4}
+              style={({ pressed }) => ({
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderRadius: 4,
+                ...raised(colors),
+                backgroundColor: pressed ? button.pressed : button.rest,
+              })}
+            >
+              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{m.answerChange}</Text>
+            </PressScale>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+
+  const canRecord = Boolean(selected || text.trim());
   return (
-    <PressScale
-      accessibilityRole="button"
-      accessibilityLabel={words.sendLabel(question.id, letter, target.data.title ?? words.agent)}
-      disabled={send.isPending}
-      onPress={() => send.mutate()}
-      hitSlop={4}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        paddingLeft: 6,
-        paddingRight: 8,
-        paddingVertical: 3,
-        borderRadius: 4,
-        ...raised(colors),
-        backgroundColor: pressed ? button.pressed : button.rest,
-        opacity: send.isPending ? 0.7 : 1,
-      })}
-    >
-      <Icon name="Terminal" size={12} color={colors.foreground} />
-      <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{words.send(question.id, letter)}</Text>
-    </PressScale>
+    <View style={{ gap: 8 }}>
+      <View style={{ gap: 4 }}>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.answerOther}</Text>
+        <TextInput
+          value={text}
+          onChangeText={onText}
+          maxLength={MAX_ANSWER_CHARS}
+          multiline={false}
+          accessibilityLabel={m.answerYourOwn}
+          placeholder={m.answerPlaceholder}
+          placeholderTextColor={colors.foregroundMuted}
+          style={{
+            color: colors.foreground,
+            fontSize: 13,
+            lineHeight: 18,
+            paddingHorizontal: 8,
+            paddingVertical: 6,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface0,
+          }}
+        />
+      </View>
+      {conflict ? (
+        <View style={{ gap: 4 }}>
+          <Text style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17 }}>{m.answerConflict(question.id, conflict.recorded)}</Text>
+          <PressScale
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => record.mutate(true)}
+            hitSlop={4}
+            style={({ pressed }) => ({
+              alignSelf: "flex-start",
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              borderRadius: 4,
+              ...raised(colors),
+              backgroundColor: pressed ? button.pressed : button.rest,
+            })}
+          >
+            <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{m.answerReplace(conflict.wanted)}</Text>
+          </PressScale>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <PressScale
+          accessibilityRole="button"
+          disabled={!canRecord || busy}
+          onPress={() => record.mutate(false)}
+          hitSlop={4}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 4,
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+            borderRadius: 6,
+            backgroundColor: pressed ? colors.accent : canRecord && !busy ? colors.accent : colors.surface2,
+            opacity: canRecord && !busy ? 1 : 0.6,
+          })}
+        >
+          <Icon name="Check" size={12} color={colors.accentForeground} />
+          <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>
+            {busy ? (stage === "delivering" ? m.answerDelivering : m.recordingAnswer) : m.recordAnswer}
+          </Text>
+        </PressScale>
+        {changing ? (
+          <PressScale
+            accessibilityRole="button"
+            onPress={() => onChanging(false)}
+            hitSlop={4}
+            style={({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? button.pressed : "transparent" })}
+          >
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{m.cancel}</Text>
+          </PressScale>
+        ) : null}
+        {target.data && !target.data.available ? (
+          <Text style={{ flex: 1, minWidth: 120, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {m.answerNoTarget[target.data.reason]} {m.answerCopyInstead}
+          </Text>
+        ) : target.data?.available ? (
+          <Text style={{ flex: 1, minWidth: 120, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {m.answerTarget(target.data.title ?? m.agent)}
+          </Text>
+        ) : null}
+      </View>
+      {problem ? <Text style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17 }}>{m.answerDeliverFailed(problem)}</Text> : null}
+    </View>
   );
 }

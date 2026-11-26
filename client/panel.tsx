@@ -1,12 +1,12 @@
-import { type PluginWorkspacePanelProps, useRpc, useWorkspace } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { type PluginWorkspacePanelProps, useAgentQueries, useAgentQuery, useRpc, useWorkspace } from "@getpaseo/plugin/client";
+import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { DeliverablesList } from "./deliverables";
-import { LauncherBanner, SkillBanner, useToolsState } from "./launcher";
+import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
 import { RunHistoryRow } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
-import { StillDot, WorkingIcon } from "./spinner";
+import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { IconSwap, PressScale, Presence, StaggerRoot, nativeDriver } from "./motion";
 import { SectionTitle } from "./section-title";
 import { raised } from "./surfaces";
@@ -22,9 +22,11 @@ import {
   type FileIssue,
   type Liveness,
   type ProgressSegment,
+  type ReportingGap,
   type StuckItem,
   type Ticket,
 } from "../shared/dashboard";
+import { agentActivityOf, anyOwnerRunning, type AgentActivity } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, formatClientWorkDone } from "./i18n";
@@ -55,10 +57,6 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
   const { messages: m } = useProgressLanguage();
   const colors = theme.colors;
   const directory = useWorkspace(workspaceId, (workspace) => workspace.directory);
-  // Paseo marks the workspace running while any of its agents is. Since 0.11 a Claude
-  // agent waiting on background subagents counts as idle, so those subagents record
-  // progress themselves (see the skill).
-  const agentRunning = useWorkspace(workspaceId, (workspace) => workspace.status === "running") ?? false;
   const query = useDashboard(host.id, workspaceId, directory);
   const result = query.data ?? null;
   useMarkPanelOpened(workspaceId, directory, Boolean(result?.configured && !result.panelOpened));
@@ -78,11 +76,11 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
           </Text>
         ) : null}
         <WhatsNewBanner colors={colors} host={host} />
-        <LauncherBanner colors={colors} host={host} />
-        <SkillBanner colors={colors} host={host} />
+        {/* #57: one checklist for the command, the skill source and its sync. */}
+        <SetupChecklist colors={colors} hostId={host.id} />
         {/* Fades in like the dashboard's sections instead of popping in after the spinner. */}
         <Presence show={Boolean(result && !result.configured)}>
-          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} file={result.file} openSettings={openSettings} /> : null}
+          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} openSettings={openSettings} /> : null}
         </Presence>
         {/* Keyed by run: a new run starts with fresh tabs, pages and dialogs. */}
         {result?.configured ? (
@@ -91,7 +89,6 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
             colors={colors}
             openSettings={openSettings}
             dashboard={result.dashboard}
-            agentRunning={agentRunning}
             compact={layout.compact}
             workspaceId={workspaceId}
             workspaceDirectory={result.root}
@@ -143,9 +140,22 @@ function SettingsButton({ colors, onPress }: { colors: Colors; onPress(): void }
   );
 }
 
-function EmptyState({ colors, hostId, file, openSettings }: { colors: Colors; hostId: string; file: string; openSettings(): void }) {
+// #57: the empty state leads with the prompt to hand an agent. Raw commands
+// and the progress file's path stay behind one expandable details press.
+function EmptyState({ colors, hostId, workspaceId, file, openSettings }: { colors: Colors; hostId: string; workspaceId: string; file: string; openSettings(): void }) {
   const { messages: m } = useProgressLanguage();
   const tools = useToolsState(hostId);
+  const workspace = useWorkspace(workspaceId, (snapshot) => snapshot.name);
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const copyStarter = async () => {
+    try {
+      await copyText(m.starterPrompt(workspace));
+      toast.show(m.starterCopied, { variant: "success" });
+    } catch {
+      toast.error(m.starterCopyFailed);
+    }
+  };
   return (
     <View style={{ padding: 12, paddingTop: 20, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -156,36 +166,50 @@ function EmptyState({ colors, hostId, file, openSettings }: { colors: Colors; ho
         <View style={{ flex: 1 }} />
         <SettingsButton colors={colors} onPress={openSettings} />
       </View>
-      {tools === "on" ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{m.emptyIntroTools}</Text>
-      ) : (
-        <>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-            {m.emptyIntro[0]}
-            <Text style={{ color: colors.foreground }}>orca-progress</Text>
-            {m.emptyIntro[1]}
-          </Text>
+      {/* The lead: one press puts the prompt where an agent will read it. */}
+      <PressScale
+        accessibilityRole="button"
+        onPress={() => void copyStarter()}
+        outerStyle={{ alignSelf: "flex-start" }}
+        style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: colors.accent, opacity: pressed ? 0.7 : hovered ? 0.85 : 1 })}
+      >
+        <Icon name="Copy" size={14} color={colors.accentForeground} />
+        <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.starterCopy}</Text>
+      </PressScale>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{tools === "on" ? m.emptyIntroTools : m.emptyIntroLead}</Text>
+      <PressScale
+        accessibilityRole="button"
+        aria-expanded={open}
+        onPress={() => setOpen((shown) => !shown)}
+        outerStyle={{ alignSelf: "flex-start" }}
+        style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? colors.border : hovered ? colors.surface1 : "transparent" })}
+      >
+        <Icon name={open ? "ChevronUp" : "ChevronDown"} size={13} color={colors.foregroundMuted} />
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.setupDetails}</Text>
+      </PressScale>
+      {open ? (
+        <View style={{ gap: 10 }}>
           <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
               {`orca-progress start "Build the export feature"\norca-progress ticket add "Ticket 01: Export button" --estimate 60`}
             </Text>
           </View>
-        </>
-      )}
-      {/* The other way to start, next to the command it replaces. */}
-      {tools === "off" ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-          <Text style={{ color: colors.foreground, fontWeight: "600" }}>{m.toolsNote[0]}</Text> {m.toolsNote[1]}
-        </Text>
+          {/* The other way to start, next to the command it replaces. */}
+          {tools === "off" ? (
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+              <Text style={{ color: colors.foreground, fontWeight: "600" }}>{m.toolsNote[0]}</Text> {m.toolsNote[1]}
+            </Text>
+          ) : null}
+          {/* So people know nothing lands in the repo. */}
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+            {m.savedOutside[0]}
+            <Text selectable style={{ color: colors.foreground }}>
+              {file}
+            </Text>
+            {m.savedOutside[1]}
+          </Text>
+        </View>
       ) : null}
-      {/* So people know nothing lands in the repo. */}
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-        {m.savedOutside[0]}
-        <Text selectable style={{ color: colors.foreground }}>
-          {file}
-        </Text>
-        {m.savedOutside[1]}
-      </Text>
     </View>
   );
 }
@@ -216,7 +240,6 @@ const WIDE_MIN = 760;
 function DashboardView({
   colors,
   dashboard,
-  agentRunning,
   compact,
   workspaceId,
   workspaceDirectory,
@@ -227,7 +250,6 @@ function DashboardView({
   openSettings(): void;
   colors: Colors;
   dashboard: Dashboard;
-  agentRunning: boolean;
   compact: boolean;
   workspaceId: string;
   workspaceDirectory: string;
@@ -238,7 +260,18 @@ function DashboardView({
   const headline = clientHeadline(locale, dashboard);
   const now = useNow(15_000);
   const hasHistory = dashboard.activity.length + dashboard.questions.answered.length + dashboard.deliverables.length > 0;
-  const liveness = livenessOf(dashboard, agentRunning);
+  // Run-level liveness follows the run's own owners, not any agent in the
+  // workspace: a stale run whose ticket agent still runs is working, and one
+  // whose owners all stopped (or none is recorded) is possibly stalled (#48).
+  const ownerIds = [...new Set(dashboard.tickets.flatMap((ticket) => (ticket.status === "working" && ticket.agentId ? [ticket.agentId] : [])))];
+  const owners = useAgentQueries(ownerIds);
+  // A ticket agent whose first poll has not answered is no evidence of a stall
+  // either, so the run holds still instead of claiming one (#48).
+  const liveness = livenessOf(
+    dashboard,
+    anyOwnerRunning(owners.map((owner) => (owner.pending ? null : owner.snapshot))),
+    owners.some((owner) => owner.pending),
+  );
   const statusLine = statusLineState(dashboard, liveness);
   // Two columns when opened as a wide tab; one in the narrow Explorer pane.
   const [wide, setWide] = useState(false);
@@ -587,10 +620,10 @@ function Shimmer() {
   return <Animated.View style={{ flex: 1, backgroundColor: "#ffffff", opacity: value.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />;
 }
 
-const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", overdue: "Hourglass", manual: "Flag" };
+const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", manual: "Flag" };
 
 function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem[]; now: number }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const narrow = useNarrow();
   return (
     <View style={{ margin: 12, marginBottom: 0, borderWidth: 1, borderColor: colors.statusDanger, borderRadius: 6, overflow: "hidden" }}>
@@ -613,7 +646,6 @@ function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>{item.title}</Text>
             <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-              {item.kind === "overdue" ? m.overdueUpdate(unbroken(formatClientMinutes(locale, item.estimateMin))) : null}
               {item.kind === "blocked" ? m.blockedSince(item.note, narrow) : null}
               {item.kind === "manual" ? `${item.ticketId ? `${item.reason}${m.sentenceBreak}` : ""}${m.flagged}` : null}
               <When colors={colors} iso={item.since} now={now} />
@@ -655,6 +687,9 @@ export function TicketList({
     setShown(!shown);
   };
   const { shown: matched, folded, rest } = ticketRows(dashboard.tickets, view.query, view.filter);
+  // Working tickets quiet for longer than their estimate: uncertainty about the
+  // reporting, kept apart from the stuck list and shown on their own row (#48).
+  const reporting = new Map(dashboard.reporting.map((gap) => [gap.ticketId, gap]));
   const row = (ticket: Ticket) => (
     <TicketRow
       key={ticket.id}
@@ -664,6 +699,7 @@ export function TicketList({
       now={now}
       onOpen={() => view.setOpen(ticket.id)}
       deliverables={dashboard.deliverables.filter((deliverable) => deliverable.ticketId === ticket.id).length}
+      reporting={reporting.get(ticket.id)}
     />
   );
   return (
@@ -744,13 +780,16 @@ function FinishedRow({ colors, tickets, shown, onPress }: { colors: Colors; tick
 }
 
 // Press for the ticket's story. Hover and press only tint the row: it's a list, pressed often.
-function TicketRow({
+// Exported for the focused rendering tests: the row is where agent activity and
+// Progress reporting are kept apart (#48).
+export function TicketRow({
   colors,
   ticket,
   liveness,
   now,
   onOpen,
   deliverables,
+  reporting,
 }: {
   colors: Colors;
   ticket: Ticket;
@@ -758,10 +797,23 @@ function TicketRow({
   now: number;
   onOpen(): void;
   deliverables: number;
+  reporting?: ReportingGap;
 }) {
   const { messages: m, locale } = useProgressLanguage();
+  // The agent recorded on this ticket, not whoever else runs in the workspace.
+  // Until the first poll answers, there is no agent line and the neutral
+  // spinner stands in: a pending answer is not "unavailable" (#48).
+  const agent = useAgentQuery(ticket.agentId ?? "");
+  const activity: AgentActivity | null = ticket.agentId && !agent.pending ? agentActivityOf(agent.snapshot) : null;
   const muted = ticket.status === "skipped";
   const working = ticket.status === "working";
+  // "Working" only when this ticket's own agent is; an unrelated agent's work
+  // must not make it look like its owner is progressing (#48).
+  const statusLabel = ticket.waitingFor
+    ? m.waiting
+    : working && activity
+      ? agentActivityLabel(m, activity)
+      : m.status[ticket.status];
   // Narrow: tighter gaps and no chevron (the whole row still presses), so the title keeps its width.
   const narrow = useNarrow();
   return (
@@ -785,14 +837,14 @@ function TicketRow({
       {/* The icon is the only status mark on the row; the ticket dialog spells it out in a badge. */}
       <View
         accessible
-        accessibilityLabel={ticket.waitingFor ? m.waiting : m.status[ticket.status]}
+        accessibilityLabel={statusLabel}
         style={{ width: 16, paddingTop: 2, alignItems: "center", marginRight: narrow ? 2 : 0 }}
       >
         <IconSwap
-          swapKey={ticket.waitingFor || ticket.status === "not_started" ? "waiting" : ticket.status === "working" ? `working-${liveness}` : ticket.status}
+          swapKey={ticket.waitingFor || ticket.status === "not_started" ? "waiting" : ticket.status === "working" ? `working-${activity ?? liveness}` : ticket.status}
           size={14}
         >
-          <StatusIcon colors={colors} status={ticket.status} liveness={liveness} waiting={Boolean(ticket.waitingFor)} />
+          <StatusIcon colors={colors} status={ticket.status} liveness={liveness} waiting={Boolean(ticket.waitingFor)} activity={activity} />
         </IconSwap>
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -818,6 +870,19 @@ function TicketRow({
             <When colors={colors} iso={ticket.workingSince} now={now} />
           </Text>
         ) : null}
+        {/* What the ticket's own agent is doing, apart from what Progress heard (#48). */}
+        {working && activity ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{agentActivityLabel(m, activity)}</Text> : null}
+        {working && reporting ? (
+          // Inactivity is uncertainty about the reporting, so it never reads as a blocker.
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {m.noRecentUpdate(unbroken(formatClientMinutes(locale, minutesSince(reporting.since, now))))}
+          </Text>
+        ) : working && ticket.lastUpdateAt ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {m.lastProgressUpdate}
+            <When colors={colors} iso={ticket.lastUpdateAt} now={now} />
+          </Text>
+        ) : null}
         {ticket.waitingFor ? (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.waitsFor(shortTitle(ticket.waitingFor.title))}</Text>
         ) : null}
@@ -841,14 +906,32 @@ function TicketRow({
   );
 }
 
-function StatusIcon({ colors, status, liveness, waiting }: { colors: Colors; status: TicketStatus; liveness: Liveness; waiting: boolean }) {
+function StatusIcon({
+  colors,
+  status,
+  liveness,
+  waiting,
+  activity,
+}: {
+  colors: Colors;
+  status: TicketStatus;
+  liveness: Liveness;
+  waiting: boolean;
+  activity: AgentActivity | null;
+}) {
   const { messages: m } = useProgressLanguage();
   if (waiting) return <StillDot color={colors.foregroundMuted} label={m.waiting} size={14} />;
   switch (status) {
     case "done":
       return <Icon name="Check" size={14} color={colors.statusSuccess} />;
     case "working":
-      return <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />;
+      // Only this ticket's own agent spins; without one, the workspace's activity
+      // is all there is to go by.
+      return activity ? (
+        <AgentActivityIcon activity={activity} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />
+      ) : (
+        <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />
+      );
     case "blocked":
       return <Icon name="Ban" size={14} color={colors.statusDanger} />;
     case "skipped":
