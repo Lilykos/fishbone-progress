@@ -14,8 +14,34 @@ import activate, { deactivate } from "../dist/worker.mjs";
 import { mountClient } from "./host.tsx";
 import contribute from "../index.client.tsx";
 import { orcaReply } from "../test-support/orca-transport.ts";
+import { WAIT_STEP_MS, waitFor } from "../test-support/wait.ts";
 
 const WORKSPACE = "identity:wt2:local:e2e";
+
+// The panel settles on its own clock (a 3s poll), so a test waits for the state
+// it is about to assert instead of for a guessed number of sleeps (#101). Each
+// read settles one step under `act`, then checks; a wait ends at the first
+// matching read, and its timeout only bounds a state that never arrives.
+function panelWait(element: HTMLElement) {
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+  const text = async () => {
+    await settle();
+    return element.textContent ?? "";
+  };
+  const textWhen = (done: (text: string) => boolean, label: string) => waitFor(text, done, label, { step: 0 });
+  const button = async (name: RegExp) => {
+    await settle();
+    // Buttons, and the tab strip's tabs (#59), which are how the history card is opened.
+    // The label is matched on its own, so an anchored visible label and an
+    // anchored aria-label both work.
+    return [...document.querySelectorAll<HTMLElement>("[role=button],[role=tab]")].find((node) => name.test(node.textContent ?? "") || name.test(node.getAttribute("aria-label") ?? ""));
+  };
+  const press = async (name: RegExp) => {
+    const found = await waitFor(() => button(name), (node) => Boolean(node), `a button labelled ${name}`, { step: 0 });
+    await act(async () => void found!.click());
+  };
+  return { textWhen, press };
+}
 
 test("a run recorded with the command shows on upstream's dashboard in the Orca panel", async (t) => {
   const previous = process.env.HOME;
@@ -56,13 +82,8 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   await act(async () => void (unmount = mountClient(contribute, element)));
   t.after(() => act(async () => unmount()));
 
-  const text = async () => {
-    for (let wait = 0; wait < 60 && !/Port Paseo Progress to Orca/.test(element.textContent ?? ""); wait++) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
-    }
-    return element.textContent ?? "";
-  };
-  const shown = await text();
+  const panel = panelWait(element);
+  const shown = await panel.textWhen((text) => /Port Paseo Progress to Orca/.test(text), "the dashboard to draw the run");
   assert.match(shown, /Port Paseo Progress to Orca/);
   assert.match(shown, /Checking the panel in Orca/, "the now line");
   assert.match(shown, /Ticket 02/);
@@ -73,23 +94,18 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   // Save to repo: the folder picker lists the repo's folders, and Use <folder>
   // starts saving the run history there.
   await mkdir(join(root, "docs"));
-  const press = async (label: RegExp) => {
-    let button: HTMLElement | undefined;
-    for (let wait = 0; wait < 40 && !button; wait++) {
-      button = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((element) => label.test(element.textContent ?? ""));
-      if (!button) await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
-    }
-    assert.ok(button, `a button ${label} shows`);
-    await act(async () => void button.click());
-  };
-  await press(/^Save to repo…$/);
-  await press(/^docs$/);
-  await press(/^Use docs$/);
-  let savedTo: unknown = null;
-  for (let wait = 0; wait < 40 && !savedTo; wait++) {
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
-    savedTo = ((await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as { savedTo?: string }).savedTo;
-  }
+  await panel.press(/^Save to repo…$/);
+  await panel.press(/^docs$/);
+  await panel.press(/^Use docs$/);
+  const savedTo = await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      return ((await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as { savedTo?: string }).savedTo;
+    },
+    Boolean,
+    "the run history to be saved to docs",
+    { step: 0 },
+  );
   assert.equal(savedTo, "docs", "the run history is saved to docs");
 });
 
@@ -123,21 +139,16 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   t.after(() => act(async () => unmount()));
-  const waitFor = async (pattern: RegExp, tries = 80) => {
-    for (let wait = 0; wait < tries && !pattern.test(element.textContent ?? ""); wait++) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
-    }
-    return element.textContent ?? "";
-  };
+  const panel = panelWait(element);
 
-  assert.match(await waitFor(/remote workspaces/), /Progress isn't available for remote workspaces yet/);
+  assert.match(await panel.textWhen((text) => /remote workspaces/.test(text), "the remote workspace notice"), /Progress isn't available for remote workspaces yet/);
 
   rows = [{ id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } }];
   await act(async () => void (await import("@tanstack/react-query")));
   // The panel polls; the local dashboard arrives, then the workspace goes away.
-  assert.match(await waitFor(/Soon gone/), /Soon gone/);
+  assert.match(await panel.textWhen((text) => /Soon gone/.test(text), "the local dashboard"), /Soon gone/);
   rows = [];
-  const after = await waitFor(/isn't a workspace Orca knows/);
+  const after = await panel.textWhen((text) => /isn't a workspace Orca knows/.test(text), "the panel to drop the gone workspace");
   assert.match(after, /This isn't a workspace Orca knows on this computer/);
   assert.doesNotMatch(after, /Soon gone/, "the old dashboard is gone");
 });
@@ -193,14 +204,9 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   t.after(() => act(async () => unmount()));
-  const waitFor = async (pattern: RegExp, tries = 100) => {
-    for (let wait = 0; wait < tries && !pattern.test(element.textContent ?? ""); wait++) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
-    }
-    return element.textContent ?? "";
-  };
+  const panel = panelWait(element);
 
-  assert.match(await waitFor(/Recovered run/), /Recovered run/, "the retry after the refused reply draws the dashboard");
+  assert.match(await panel.textWhen((text) => /Recovered run/.test(text), "the retry after the refused reply"), /Recovered run/, "the retry after the refused reply draws the dashboard");
   assert.equal(refused, 1, "the transport refused the over-budget reply");
   assert.ok(dashboardRequests >= 2, `the panel retried (${dashboardRequests} progress.get requests)`);
 });
@@ -234,8 +240,21 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
     log: () => {},
   });
   t.after(() => deactivate());
+  // #101: hold the panel's next read of the log, so the test sees the strip as
+  // it is before the refetch lands instead of racing that refetch.
+  const held = new Set<() => void>();
+  let holdDashboard = false;
+  t.after(() => {
+    for (const release of held) release();
+    held.clear();
+  });
   (globalThis as Record<string, unknown>).orca = {
-    plugin: { request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" })) },
+    plugin: {
+      request: async (name: string, input: unknown) => {
+        if (name === "progress.get" && holdDashboard) await new Promise<void>((release) => held.add(release));
+        return orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" }));
+      },
+    },
     host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
@@ -245,42 +264,45 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   t.after(() => act(async () => unmount()));
-  const waitFor = async (pattern: RegExp, tries = 100) => {
-    for (let wait = 0; wait < tries && !pattern.test(element.textContent ?? ""); wait++) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
-    }
-    return element.textContent ?? "";
-  };
+  const panel = panelWait(element);
 
   // The history card opens on Activity, so this is the top of the panel, not the
   // Deliverables tab.
-  const shown = await waitFor(/To review/);
+  const shown = await panel.textWhen((text) => /To review/.test(text), "the review strip");
   assert.match(shown, /To review/, "the compact list is at the top of the panel");
   assert.doesNotMatch(shown, /Ready to review/, "the strip offers a first look without a state tag on the row");
   assert.match(shown, /Report draft/);
-  const press = async (name: RegExp) => {
-    let button: HTMLElement | undefined;
-    for (let wait = 0; wait < 40 && !button; wait++) {
-      // Buttons, and the tab strip's tabs (#59), which are how the history card is opened.
-      button = [...document.querySelectorAll<HTMLElement>("[role=button],[role=tab]")].find((node) => name.test(`${node.getAttribute("aria-label") ?? ""} ${node.textContent ?? ""}`));
-      if (!button) await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
-    }
-    assert.ok(button, `a button labelled ${name} shows`);
-    await act(async () => void button!.click());
-  };
+  // From here on the panel's reads of the log wait, so only the review press's
+  // own reread can clear the strip.
+  holdDashboard = true;
   // The strip stays calm: one Review press per row, then the actions.
-  await press(/^Review Report draft/);
-  await press(/^Mark Report draft reviewed/);
+  await panel.press(/^Review Report draft/);
+  await panel.press(/^Mark Report draft reviewed/);
+  // The record's own reply is what calms the row; wait for that, not for a sleep.
+  await panel.textWhen((text) => !/Ready to review/.test(text), "the review press to be recorded");
+  // The review is in the log, but the panel's reread is still held: the strip
+  // stays, because it is the reread that clears it, not the press.
+  await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      return held.size;
+    },
+    (count) => count > 0,
+    "the panel to reread the log after the review",
+    { step: 0 },
+  );
+  assert.match(element.textContent ?? "", /To review/, "the strip stays until the panel reads the log again");
+  for (const release of held) release();
+  held.clear();
+  holdDashboard = false;
   // Nothing awaits the owner any more, so the strip goes away: the press was
   // recorded and the panel read the log again rather than guessing.
-  for (let wait = 0; wait < 60 && /Ready to review/.test(element.textContent ?? ""); wait++) {
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
-  }
-  assert.doesNotMatch(element.textContent ?? "", /Ready to review/);
-  assert.doesNotMatch(element.textContent ?? "", /To review/, "the strip draws nothing once everything is reviewed");
+  const cleared = await panel.textWhen((text) => !/To review/.test(text), "the review strip to clear once the log is read again");
+  assert.doesNotMatch(cleared, /Ready to review/);
+  assert.doesNotMatch(cleared, /To review/, "the strip draws nothing once everything is reviewed");
   // The Deliverables tab of the same run draws the state it now has.
-  await press(/Deliverables/);
-  assert.match(await waitFor(/Reviewed/), /Reviewed/);
+  await panel.press(/Deliverables/);
+  assert.match(await panel.textWhen((text) => /Reviewed/.test(text), "the reviewed state in the Deliverables tab"), /Reviewed/);
   const dashboard = (await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as {
     dashboard: { deliverables: { review?: { state: string; at: string } }[] };
   };

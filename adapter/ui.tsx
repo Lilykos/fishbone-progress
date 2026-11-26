@@ -709,6 +709,9 @@ export interface RadioCardOption<Value extends string> {
   value: Value;
   label: string;
   description?: string;
+  // #103: a small live mark beside the label (the working indicator's preview).
+  // It is drawn aria-hidden, so the card's accessible name stays its label.
+  preview?: React.ReactNode;
 }
 
 export interface RadioCardsProps<Value extends string> {
@@ -811,7 +814,17 @@ export function RadioCards<Value extends string>({ value, label, options, onValu
               {selected ? <span style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: colors.accent }} /> : null}
             </span>
             <span style={{ display: "grid", gap: 2 }}>
-              <span style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? 600 : 400 }}>{option.label}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {option.preview ? (
+                  <span
+                    aria-hidden
+                    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 }}
+                  >
+                    {option.preview}
+                  </span>
+                ) : null}
+                <span style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? 600 : 400 }}>{option.label}</span>
+              </span>
               {option.description ? (
                 <span id={descriptionId} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: "17px" }}>
                   {option.description}

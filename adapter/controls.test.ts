@@ -169,3 +169,20 @@ test("arrow keys, Home and End move the mode selection and the focus", async () 
   assert.equal(chosen.length, 7, "no other key changed the mode");
   await view.unmount();
 });
+
+// #103: an option can carry a small live preview beside its label (the working
+// indicator styles), without changing the card's accessible name.
+test("a radio card can carry a preview beside its label, and its accessible name stays the label", async () => {
+  const options = [
+    { value: "spinner", label: "Spinner", description: "A small rotating ring.", preview: h("span", { "data-testid": "preview-spinner" }, "") },
+    { value: "braille", label: "Braille", description: "The classic terminal spinner.", preview: h("span", { "data-testid": "preview-braille" }, "⠋") },
+  ];
+  const view = await render(h(RadioCards, { value: "spinner", options, label: "Working indicator", onValueChange: () => {} }));
+  const cards = [...view.container.querySelectorAll<HTMLElement>('[role="radio"]')];
+  assert.equal(cards.length, 2);
+  assert.ok(cards[0].querySelector('[data-testid="preview-spinner"]'), "the first card draws its preview");
+  assert.ok(cards[1].querySelector('[data-testid="preview-braille"]'), "the second too");
+  assert.equal(cards[1].getAttribute("aria-label"), "Braille", "the preview never becomes the card's name");
+  assert.equal(cards[1].getAttribute("aria-checked"), "false");
+  await view.unmount();
+});
