@@ -24794,6 +24794,20 @@ async function look(deps) {
   }
   return { focused, readings, report: needsReport(readings, (/* @__PURE__ */ new Date()).toISOString(), truncated) };
 }
+function statusFor(result, m = messagesFor("en")) {
+  const focusedReport = result.readings.find((reading) => reading.workspace.id === result.focused)?.attention ?? null;
+  const own2 = result.report.workspaces.find((workspace) => workspace.workspaceId === result.focused);
+  const others = result.report.workspaces.filter((workspace) => workspace.workspaceId !== result.focused);
+  return statusItem(focusedReport, m, {
+    permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
+    elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
+    readFailed: result.report.workspaces.filter((workspace) => workspace.state === "error").length,
+    truncated: Boolean(result.report.truncated),
+    // A permission wait is waiting, not stuck; a blocker or a failed read
+    // elsewhere is what turns the badge red.
+    danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
+  });
+}
 var SEEN_KEY = "attention.seenQuestions";
 var RefusedHostCall = class extends Error {
   constructor(message) {
@@ -24828,11 +24842,12 @@ function createAttentionWatcher(deps) {
       const next = /* @__PURE__ */ new Set();
       const notifyOn = await host("settings.get", () => deps.setting("notifications.questions")) !== false;
       const m = messagesFor("en");
-      const { focused, readings, report: found } = await look({
+      const result = await look({
         focused: () => host("workspace.readContext", () => deps.focused()),
         workspaces: () => host("workspace.list", () => deps.workspaces()),
         read: deps.read
       });
+      const { focused, readings, report: found } = result;
       for (const { workspace, attention, failed } of readings) {
         if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
@@ -24847,23 +24862,7 @@ function createAttentionWatcher(deps) {
         }
       }
       last = found;
-      const focusedReport = readings.find((reading) => reading.workspace.id === focused)?.attention ?? null;
-      const own2 = found.workspaces.find((workspace) => workspace.workspaceId === focused);
-      const others = found.workspaces.filter((workspace) => workspace.workspaceId !== focused);
-      await host(
-        "statusBar.update",
-        () => deps.status(
-          statusItem(focusedReport, m, {
-            permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
-            elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
-            readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
-            truncated: Boolean(found.truncated),
-            // A permission wait is waiting, not stuck; a blocker or a failed
-            // read elsewhere is what turns the badge red.
-            danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
-          })
-        )
-      ).catch(() => {
+      await host("statusBar.update", () => deps.status(statusFor(result, m))).catch(() => {
       });
       const changed = baseline || next.size !== seen.size || [...next].some((key) => !seen.has(key));
       seen = next;
@@ -24882,6 +24881,8 @@ function createAttentionWatcher(deps) {
 var stop;
 var attentionTimer;
 var NEEDS_YOU_CACHE_MS = 2e3;
+var STATUS_UPDATE_MS = 3e3;
+var statusAt = 0;
 var needsYou = null;
 var needsYouLook = null;
 var disposables = [];
@@ -24891,6 +24892,8 @@ function keep(registration) {
   if (registration && typeof registration.dispose === "function") disposables.push(registration);
 }
 var ATTENTION_POLL_MS = 3e3;
+var ATTENTION_BACKOFF_MS = 10 * 6e4;
+var attentionRetryAt = 0;
 async function workspacesOf(orca) {
   const list = await orca.host.call("workspace.list", { includeStatus: true });
   return {
@@ -24905,6 +24908,15 @@ async function workspacesOf(orca) {
     })),
     truncated: Boolean(list?.truncated || list?.statusTruncated)
   };
+}
+async function focusedOf(orca) {
+  return (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null;
+}
+async function updateStatus(orca, result) {
+  const now = Date.now();
+  if (now - statusAt < STATUS_UPDATE_MS) return;
+  statusAt = now;
+  await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
 }
 async function attentionOf(directory) {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
@@ -24922,15 +24934,32 @@ async function attentionOf(directory) {
 function activate(orca) {
   stopping = false;
   needsYou = null;
+  statusAt = 0;
+  attentionRetryAt = 0;
   const server = createServerContext(orca);
   stop = contribute(server);
   registerOrcaRequests(orca);
   server.handle(getNeedsYou, async () => {
     if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
     if (!needsYouLook) {
-      const running = look({ workspaces: () => workspacesOf(orca), read: attentionOf }).then(({ report }) => {
-        if (!stopping) needsYou = { at: Date.now(), report };
-        return report;
+      const running = look({
+        // The panel request keeps the status bar current. A focused-workspace
+        // read that is refused here leaves the report (and the elsewhere
+        // counts) intact rather than failing the panel's view.
+        focused: async () => {
+          try {
+            return await focusedOf(orca);
+          } catch {
+            return null;
+          }
+        },
+        workspaces: () => workspacesOf(orca),
+        read: attentionOf
+      }).then(async (result) => {
+        if (!stopping) needsYou = { at: Date.now(), report: result.report };
+        await updateStatus(orca, result).catch(() => {
+        });
+        return result.report;
       }).finally(() => {
         if (needsYouLook === running) needsYouLook = null;
       });
@@ -24941,7 +24970,7 @@ function activate(orca) {
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
     const looked = createAttentionWatcher({
-      focused: async () => (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null,
+      focused: () => focusedOf(orca),
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
@@ -24951,9 +24980,15 @@ function activate(orca) {
       log: (message) => orca.log(message)
     });
     const poll = () => {
-      if (looking || stopping) return;
-      looking = looked.tick().then(() => void 0).catch((error62) => {
-        if (!(error62 instanceof RefusedHostCall)) orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`);
+      if (looking || stopping || Date.now() < attentionRetryAt) return;
+      looking = looked.tick().then(() => {
+        attentionRetryAt = 0;
+      }).catch((error62) => {
+        if (error62 instanceof RefusedHostCall) {
+          attentionRetryAt = Date.now() + ATTENTION_BACKOFF_MS;
+          return;
+        }
+        orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`);
       }).finally(() => looking = null);
     };
     poll();

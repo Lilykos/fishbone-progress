@@ -131,6 +131,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
   const handlers = new Map<string, (input: unknown) => Promise<unknown>>();
   const refused: string[] = [];
   const served: string[] = [];
+  const calls: [string, unknown][] = [];
   // Requests in flight: only calls made while one is running succeed.
   let serving = 0;
   const started = activate({
@@ -141,12 +142,14 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
       },
     },
     host: {
-      call: async (method: string) => {
+      call: async (method: string, params: unknown) => {
+        calls.push([method, params]);
         if (serving === 0) {
           refused.push(method);
           throw new Error("plugin is not enabled with current consent");
         }
         served.push(method);
+        if (method === "workspace.readContext") return { workspaceId: "w1" };
         if (method === "workspace.list") return { workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" }], ...list };
         return {};
       },
@@ -170,7 +173,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
       serving -= 1;
     }
   };
-  return { request, refused, served };
+  return { request, refused, served, calls };
 }
 
 test("the panel's request builds the Needs you report when the timer's calls are refused", async (t) => {
@@ -284,4 +287,55 @@ test("the worker logs a refused timer host call once per call and reason", async
   assert.deepEqual(logs.filter((line) => line.startsWith("attention: workspace.readContext refused")), [
     "attention: workspace.readContext refused: plugin is not enabled with current consent",
   ]);
+});
+
+
+// #97 round 2: the panel's request is served while Orca accepts the worker's
+// host calls, so the same look keeps the Progress status bar current there.
+test("the panel's request keeps the status bar current, throttled to one update", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-status-"));
+  t.after(() => (process.env.HOME = previous));
+  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-status-wt-")));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs status"], { cwd: root, out: () => {} });
+  await runCli(["question", "ask", "Pick", "Which one?", "--option", "A=One | one", "--option", "B=Two | two", "--recommend", "A"], { cwd: root, out: () => {} });
+  const { request, calls } = await needsPanel(t, root, { truncated: false });
+  await request();
+  assert.deepEqual(calls.filter(([method]) => method === "statusBar.update"), [
+    ["statusBar.update", { id: "progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Progress needs you" }],
+  ]);
+  await request();
+  assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 1, "the cached request does not update the status bar again");
+});
+
+// #97 round 2: a host that refuses the timer's calls must not be retried on
+// every workspace.changed event (the 3-second poll is backed off for ten
+// minutes); the panel's request is the current status-bar path.
+test("a refused timer look backs off instead of retrying every poll", async (t) => {
+  const calls: string[] = [];
+  let changed: (() => void) | undefined;
+  activate({
+    panels: { handle: () => ({ dispose() {} }) },
+    host: {
+      call: async (method: string) => {
+        calls.push(method);
+        if (method === "workspace.readContext") throw new Error("plugin is not enabled with current consent");
+        return {};
+      },
+    },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    storage: { get: async () => null, set: async () => {} },
+    events: { on: (_event: string, handler: () => void) => ((changed = handler), { dispose() {} }) },
+    log: () => {},
+  } as never);
+  t.after(() => deactivate());
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(calls.filter((method) => method === "workspace.readContext").length, 1, "the first look tried");
+  changed?.();
+  changed?.();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(calls.filter((method) => method === "workspace.readContext").length, 1, "the refused look backs off");
 });
