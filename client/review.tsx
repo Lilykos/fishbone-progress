@@ -66,12 +66,11 @@ export function ReviewState({ colors, review, compact = false }: { colors: Color
 
 // Two presses and, for Changes requested, a short comment: the whole review.
 // The buttons sit outside the deliverable's own row, so pressing one never opens
-// the file as well.
+// the file as well. The Deliverables tab is where reviews live (#53).
 //
-// The panel stays calm (owner direction, fix round 1): `variant: "collapsed"` is
-// the compact To review strip, where a row is the title and one Review press, and
-// a reviewed row in the tab keeps its actions behind a small Change press. A row
-// that needs a first look or has a changes request shows them at once.
+// A row that needs a first look or has a changes request shows its actions at
+// once. A reviewed row stays calm (owner direction, fix round 1): it keeps its
+// state and puts its two actions behind a small Change press.
 export function ReviewControls({
   colors,
   workspaceId,
@@ -79,7 +78,6 @@ export function ReviewControls({
   title,
   addedAt,
   review,
-  variant = "inline",
 }: {
   colors: Colors;
   workspaceId: string;
@@ -89,7 +87,6 @@ export function ReviewControls({
   // dashboard can't review a newer run's reused id (fix round 1, F2).
   addedAt: string;
   review?: DeliverableReview;
-  variant?: "inline" | "collapsed";
 }) {
   const { messages: m } = useProgressLanguage();
   const toast = useToast();
@@ -100,8 +97,8 @@ export function ReviewControls({
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // A strip row and a reviewed row wait behind one press.
-  const [revealed, setRevealed] = useState(variant !== "collapsed" && review?.state !== "reviewed");
+  // A reviewed row waits behind one press; anything else shows its actions.
+  const [revealed, setRevealed] = useState(review?.state !== "reviewed");
   const text = comment.trim();
   const record = async (state: ReviewStateName, comment?: string) => {
     if (busy) return;
@@ -123,7 +120,7 @@ export function ReviewControls({
       setComposing(false);
       setComment("");
       // Reviewed goes quiet again; a changes request keeps its words in view.
-      setRevealed(variant !== "collapsed" && state === "changes_requested");
+      setRevealed(state === "changes_requested");
       // The log is the truth; read it again now instead of waiting for the poll.
       void queryClient.invalidateQueries({ queryKey: ["progress", "dashboard"] });
     } catch (error) {
@@ -133,14 +130,14 @@ export function ReviewControls({
     }
   };
   if (!revealed) {
-    // The strip shows nothing but the one press; a reviewed row keeps its state.
+    // A reviewed row keeps its state and one quiet press to change it.
     return (
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        {variant === "inline" ? <ReviewState colors={colors} review={review} /> : null}
+        <ReviewState colors={colors} review={review} />
         <ReviewButton
           colors={colors}
-          label={variant === "collapsed" ? m.reviewAction : m.reviewChange}
-          accessibilityLabel={variant === "collapsed" ? m.reviewActionFor(title) : m.reviewChangeFor(title)}
+          label={m.reviewChange}
+          accessibilityLabel={m.reviewChangeFor(title)}
           onPress={() => setRevealed(true)}
         />
       </View>

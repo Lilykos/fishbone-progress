@@ -109,9 +109,9 @@ const testColors = {
   statusDanger: "#aa3333",
 };
 
-// Renders one of the deliverables views with its props, and returns the text it
-// drew plus the deliverable titles it drew.
-function draw(component: "DeliverablesList" | "ReviewableOutputs", deliverables: unknown[]): { texts: string[] } {
+// The deliverables module, with the panel's messages and enough of a theme and a
+// host for the rows: the review buttons and the file actions draw for real.
+function load() {
   let messages: unknown;
   const h = clientHarness(directory, {
     react: { ...React, useState: (initial: unknown) => [initial, () => {}], useContext: () => ({ locale: "en", messages }) },
@@ -121,7 +121,12 @@ function draw(component: "DeliverablesList" | "ReviewableOutputs", deliverables:
     "@tanstack/react-query": { useQueryClient: () => ({ invalidateQueries: async () => {} }) },
   });
   messages = h.load("client/i18n.ts").messages;
-  const view = h.load("client/deliverables.tsx")[component];
+  return h.load("client/deliverables.tsx");
+}
+
+// Renders the Deliverables tab with its props and returns the text it drew.
+function draw(deliverables: unknown[]): { texts: string[] } {
+  const view = load().DeliverablesList;
   const drawn = view({ colors: testColors, now: Date.parse("2026-10-30T01:00:00Z"), workspaceId: "w", workspaceDirectory: "/repo", deliverables });
   const texts: string[] = [];
   const walk = (node: unknown) => {
@@ -156,7 +161,7 @@ function draw(component: "DeliverablesList" | "ReviewableOutputs", deliverables:
 }
 
 test("each deliverable row says whether it is Ready to review, Reviewed, or needs changes, with the comment", () => {
-  const { texts } = draw("DeliverablesList", [
+  const { texts } = draw([
     reviewed("D1", "First", undefined),
     reviewed("D2", "Second", { state: "reviewed", at: "2026-10-30T00:30:00Z" }),
     reviewed("D3", "Third", { state: "changes_requested", comment: "Use the Orca mark", at: "2026-10-30T00:40:00Z" }),
@@ -167,31 +172,27 @@ test("each deliverable row says whether it is Ready to review, Reviewed, or need
   assert.ok(texts.includes("Use the Orca mark"), "the comment the owner asked for is on the row");
 });
 
-test("the top-of-panel list offers only the newest outputs still waiting for a first look", () => {
-  const { texts } = draw("ReviewableOutputs", [
+// Owner direction: a review is something about a deliverable, so it is drawn with
+// the deliverable in the Deliverables tab, not in a second list above the tabs
+// that repeats the same outputs. The state keeps its words and its actions there.
+test("reviews are shown with the deliverables: the panel draws no separate To review list", () => {
+  assert.equal(load().ReviewableOutputs, undefined, "nothing in the module draws a strip above the tabs");
+  const { texts } = draw([
     reviewed("D4", "Newest", { state: "reviewed", at: "2026-10-30T00:40:00Z" }),
     reviewed("D3", "Needs work", { state: "changes_requested", comment: "Rename it", at: "2026-10-30T00:30:00Z" }),
     reviewed("D2", "Waiting", undefined),
     reviewed("D1", "Older", undefined),
   ]);
-  assert.ok(texts.includes("To review"), "the compact list has a heading");
-  const shown = ["Needs work", "Waiting", "Older", "Newest"].filter((title) => texts.includes(title));
-  assert.deepEqual(shown, ["Waiting", "Older"], "only Ready to review, newest first");
-  assert.ok(!texts.includes("Rename it"), "a changes request is with the agent, so it leaves the strip");
-  assert.ok(!texts.includes("Ready to review"), "a calm row: the state tag waits until Review is pressed");
-  assert.ok(texts.includes("Review"), "one small Review press per row");
-  assert.ok(!texts.includes("Mark reviewed"), "the actions wait behind that press");
-});
-
-test("the strip draws nothing when every output is reviewed or already needs changes", () => {
-  const allReviewed = draw("ReviewableOutputs", [reviewed("D1", "All done", { state: "reviewed", at: "2026-10-30T00:30:00Z" })]);
-  assert.deepEqual(allReviewed.texts, [], "nothing to review draws nothing");
-  const withChanges = draw("ReviewableOutputs", [reviewed("D1", "Needs work", { state: "changes_requested", comment: "Rename it", at: "2026-10-30T00:30:00Z" })]);
-  assert.deepEqual(withChanges.texts, [], "a deliverable already with the agent is not waiting for a first look");
+  assert.ok(!texts.includes("To review"), "no second list heading");
+  for (const title of ["Newest", "Needs work", "Waiting", "Older"]) assert.ok(texts.includes(title), `${title} is drawn in the Deliverables tab`);
+  assert.ok(texts.includes("Rename it"), "a changes request and its comment stay with the deliverable");
+  assert.ok(texts.includes("Ready to review"), "the state is discoverable where the deliverable is");
+  assert.ok(texts.includes("Changes requested"));
+  assert.ok(texts.includes("Reviewed"));
 });
 
 test("a reviewed row in the Deliverables tab keeps its actions behind one Change press", () => {
-  const { texts } = draw("DeliverablesList", [
+  const { texts } = draw([
     reviewed("D1", "First", undefined),
     reviewed("D2", "Second", { state: "reviewed", at: "2026-10-30T00:30:00Z" }),
   ]);

@@ -171,15 +171,12 @@ test("a reviewed row keeps its press quiet: the actions wait behind Change", asy
   await view.unmount();
 });
 
-test("a collapsed row (the To review strip) is one Review press, then its actions", async () => {
+test("an unreviewed row shows its actions at once: the review lives in Deliverables, with no extra Review press first", async () => {
   await panel(() => ({ state: "recorded", review: review("reviewed") }));
-  const view = await mount(
-    h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: undefined, variant: "collapsed" }),
-  );
-  assert.doesNotMatch(view.text(), /Mark reviewed/, "nothing but the one action is drawn at first");
-  assert.equal(button(view.container, /Mark Panel screenshot reviewed/) === undefined, true);
-  await press(button(view.container, /Review Panel screenshot/));
-  assert.ok(button(view.container, /Mark Panel screenshot reviewed/), "Review reveals Mark reviewed");
+  const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: undefined }));
+  assert.match(view.text(), /Ready to review/, "the state is drawn where the deliverable is");
+  assert.equal(button(view.container, /^Review Panel screenshot/) === undefined, true, "there is no strip-style Review disclosure");
+  assert.ok(button(view.container, /Mark Panel screenshot reviewed/), "the review itself is one press away");
   assert.ok(button(view.container, /Mark Panel screenshot as needing changes/));
   await view.unmount();
 });

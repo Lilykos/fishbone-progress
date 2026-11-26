@@ -221,10 +221,11 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
   assert.ok(dashboardRequests >= 2, `the panel retried (${dashboardRequests} progress.get requests)`);
 });
 
-// #53: the owner reviews what the agent produced from the panel itself, without
-// opening the Deliverables tab, and the review is recorded in the log as theirs —
+// #53: the owner reviews what the agent produced from the panel itself, in the
+// Deliverables tab where the deliverable is drawn and nowhere else: the top of the
+// panel does not repeat the outputs. The review is recorded in the log as theirs —
 // no agent is messaged, started or credited, and no ticket moves.
-test("a deliverable awaiting review shows above the tabs, and marking it reviewed records the owner's own review", async (t) => {
+test("a deliverable's review lives in the Deliverables tab, and marking it reviewed records the owner's own review", async (t) => {
   const previous = process.env.HOME;
   process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
   t.after(() => (process.env.HOME = previous));
@@ -277,22 +278,21 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
   t.after(() => act(async () => unmount()));
   const panel = panelWait(element);
 
-  // The history card opens on Activity, so this is the top of the panel, not the
-  // Deliverables tab.
-  const shown = await panel.textWhen((text) => /To review/.test(text), "the review strip");
-  assert.match(shown, /To review/, "the compact list is at the top of the panel");
-  assert.doesNotMatch(shown, /Ready to review/, "the strip offers a first look without a state tag on the row");
-  assert.match(shown, /Report draft/);
+  // The history card opens on Activity, so this is the top of the panel: a
+  // deliverable and its review are not repeated here.
+  const top = await panel.textWhen((text) => /Review run/.test(text), "the dashboard to draw the run");
+  assert.doesNotMatch(top, /To review/, "no second list of what is waiting for a first look above the tabs");
+  assert.doesNotMatch(top, /Report draft/, "the deliverable is drawn in its own tab, not at the top");
   // From here on the panel's reads of the log wait, so only the review press's
-  // own reread can clear the strip.
+  // own reread can change the row.
   holdDashboard = true;
-  // The strip stays calm: one Review press per row, then the actions.
-  await panel.press(/^Review Report draft/);
+  await panel.press(/Deliverables/);
+  const shown = await panel.textWhen((text) => /Ready to review/.test(text), "the deliverable's review state in the Deliverables tab");
+  assert.match(shown, /Report draft/, "the deliverable and its state are drawn together");
+  // The review is one press away, where the deliverable is.
   await panel.press(/^Mark Report draft reviewed/);
-  // The record's own reply is what calms the row; wait for that, not for a sleep.
-  await panel.textWhen((text) => !/Ready to review/.test(text), "the review press to be recorded");
-  // The review is in the log, but the panel's reread is still held: the strip
-  // stays, because it is the reread that clears it, not the press.
+  // The review is in the log, but the panel's reread is still held: the row keeps
+  // the state it last read, because it is the reread that changes it.
   await waitFor(
     async () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
@@ -302,18 +302,15 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
     "the panel to reread the log after the review",
     { step: 0 },
   );
-  assert.match(element.textContent ?? "", /To review/, "the strip stays until the panel reads the log again");
+  assert.match(element.textContent ?? "", /Ready to review/, "the row waits for the panel to read the log again rather than guessing");
   for (const release of held) release();
   held.clear();
   holdDashboard = false;
-  // Nothing awaits the owner any more, so the strip goes away: the press was
-  // recorded and the panel read the log again rather than guessing.
-  const cleared = await panel.textWhen((text) => !/To review/.test(text), "the review strip to clear once the log is read again");
-  assert.doesNotMatch(cleared, /Ready to review/);
-  assert.doesNotMatch(cleared, /To review/, "the strip draws nothing once everything is reviewed");
-  // The Deliverables tab of the same run draws the state it now has.
-  await panel.press(/Deliverables/);
-  assert.match(await panel.textWhen((text) => /Reviewed/.test(text), "the reviewed state in the Deliverables tab"), /Reviewed/);
+  // The reread is what shows the review: the press was recorded and the panel read
+  // the log again rather than guessing.
+  const reviewed = await panel.textWhen((text) => /Reviewed/.test(text), "the reviewed state once the log is read again");
+  assert.doesNotMatch(reviewed, /Ready to review/);
+  assert.doesNotMatch(reviewed, /To review/, "nothing draws a second list of the outputs");
   const dashboard = (await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as {
     dashboard: { deliverables: { review?: { state: string; at: string } }[] };
   };
