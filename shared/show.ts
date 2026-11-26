@@ -1,5 +1,6 @@
 import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from "./dashboard.ts";
 import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
+import { oneLine } from "./format.ts";
 import { headlineText, isSettled, shortTitle } from "./dashboard.ts";
 import { formatAgo, formatClock, formatMinutes, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
@@ -113,7 +114,14 @@ function deliverableStateLine(state: string): string {
 function reviewSummary(review: DeliverableReview): string {
   const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
   const who = review.by ? ` by ${review.by}` : "";
-  return review.comment ? `${what}${who}: ${clipped(review.comment, MAX_REVIEW_COMMENT_CHARS)}` : `${what}${who}`;
+  return review.comment ? `${what}${who}: ${printedComment(review.comment)}` : `${what}${who}`;
+}
+
+// A comment as the agent reads it: one line, no terminal keys, and within the
+// comment's own limit. Cleaned again here because a hand-written or older log
+// line may hold raw text (F6, fix round 2).
+function printedComment(comment: string): string {
+  return clipped(oneLine(comment), MAX_REVIEW_COMMENT_CHARS);
 }
 
 // Every deliverable the owner asked to change, in full and regardless of the
@@ -127,7 +135,7 @@ function changesRequestedRecapLines(dashboard: Dashboard): string[] {
   const waiting = changesRequested(dashboard);
   if (!waiting.length) return [];
   const lines = ["", `Changes requested (${waiting.length})`];
-  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${clipped(deliverable.review!.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
+  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${printedComment(deliverable.review!.comment ?? "")}`);
   return lines;
 }
 
@@ -373,7 +381,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
     const waiting = changesRequested(dashboard);
     if (waiting.length) {
       lines.push("", `Changes requested (${waiting.length})`);
-      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${clipped(deliverable.review!.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
+      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${printedComment(deliverable.review!.comment ?? "")}`);
     }
   }
   if (dashboard.activity.length) {

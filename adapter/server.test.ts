@@ -836,3 +836,43 @@ test("a review carries the deliverable it drew: a new run's reused D1 refuses th
   const { dashboard } = await readProgress(findStore(root).directory);
   assert.equal(dashboard.deliverables[0].review?.state, "reviewed");
 });
+
+// F6 (fix round 2): a review comment is printed into an agent's terminal by
+// `show` and the recap, so the worker records it without anything a terminal
+// would take as a key: C0, DEL and the C1 controls (8-bit escapes such as
+// U+009B), with a line break becoming a space.
+test("a review comment is recorded clean of control characters and line breaks", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  const dirty = "Fix \u001b[31mthe header\u001b[0m\u009b2J\r\nand the \tfooter";
+  const reply = (await request("adapter.record-review", {
+    workspaceId: "w",
+    deliverableId: "D1",
+    state: "changes_requested",
+    comment: dirty,
+    expectAddedAt: addedAt,
+  })) as { state: string; review: { comment: string } };
+  assert.equal(reply.state, "recorded");
+  const clean = "Fix [31mthe header[0m2J and the footer";
+  assert.equal(reply.review.comment, clean, "the reply names what was stored");
+  const [recorded] = await reviewEvents(root);
+  assert.equal(recorded.comment, clean);
+  assert.doesNotMatch(recorded.comment, /[\u0000-\u001f\u007f-\u009f]/, "no control character reaches the log");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.deliverables[0].review?.comment, clean);
+});
+
+test("a changes request made only of control characters is refused as empty", async (t) => {
+  const { root, addedAt } = await deliverableRun(t);
+  const request = reviewHost(root);
+  const result = (await request("adapter.record-review", {
+    workspaceId: "w",
+    deliverableId: "D1",
+    state: "changes_requested",
+    comment: " \u001b\r\n\u009b\t ",
+    expectAddedAt: addedAt,
+  })) as { state: string; message: string };
+  assert.equal(result.state, "invalid");
+  assert.match(result.message, /needs a short comment/);
+  assert.deepEqual(await reviewEvents(root), []);
+});

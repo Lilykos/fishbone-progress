@@ -15,6 +15,37 @@ __export(server_exports, {
 import { readFile as readFile5, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { basename as basename4, relative as relative2, resolve as resolve4 } from "node:path";
 
+// shared/format.ts
+var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function oneLine(value) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
+}
+function formatMinutes(totalMin) {
+  const whole = Math.max(0, Math.floor(totalMin));
+  if (whole < 1) return "<1m";
+  const hours = Math.floor(whole / 60);
+  const minutes2 = whole % 60;
+  if (!hours) return `${minutes2}m`;
+  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
+}
+function formatWorkDone(doneMin, totalMin, tookMin) {
+  if (tookMin !== void 0) return formatMinutes(tookMin);
+  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
+}
+function formatClock(iso) {
+  const date5 = new Date(iso);
+  const hours = date5.getHours();
+  const minutes2 = String(date5.getMinutes()).padStart(2, "0");
+  return `${MONTHS[date5.getMonth()]} ${date5.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
+}
+function formatAgo(iso, nowMs) {
+  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
+  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
+}
+function minutesSince(iso, nowMs) {
+  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
+}
+
 // server/paths.ts
 import { existsSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -20911,34 +20942,6 @@ function mirrorQuestionMode(settings, home = homedir3()) {
   };
 }
 
-// shared/format.ts
-var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function formatMinutes(totalMin) {
-  const whole = Math.max(0, Math.floor(totalMin));
-  if (whole < 1) return "<1m";
-  const hours = Math.floor(whole / 60);
-  const minutes2 = whole % 60;
-  if (!hours) return `${minutes2}m`;
-  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
-}
-function formatWorkDone(doneMin, totalMin, tookMin) {
-  if (tookMin !== void 0) return formatMinutes(tookMin);
-  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
-}
-function formatClock(iso) {
-  const date5 = new Date(iso);
-  const hours = date5.getHours();
-  const minutes2 = String(date5.getMinutes()).padStart(2, "0");
-  return `${MONTHS[date5.getMonth()]} ${date5.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
-}
-function formatAgo(iso, nowMs) {
-  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
-  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
-}
-function minutesSince(iso, nowMs) {
-  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
-}
-
 // shared/show.ts
 var RECAP_MAX_TICKETS = 8;
 var RECAP_MAX_QUESTIONS = 3;
@@ -21001,7 +21004,10 @@ function deliverableStateLine(state) {
 function reviewSummary(review) {
   const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
   const who = review.by ? ` by ${review.by}` : "";
-  return review.comment ? `${what}${who}: ${clipped(review.comment, MAX_REVIEW_COMMENT_CHARS)}` : `${what}${who}`;
+  return review.comment ? `${what}${who}: ${printedComment(review.comment)}` : `${what}${who}`;
+}
+function printedComment(comment) {
+  return clipped(oneLine(comment), MAX_REVIEW_COMMENT_CHARS);
 }
 function changesRequested(dashboard) {
   return dashboard.deliverables.filter((deliverable) => deliverable.review?.state === "changes_requested");
@@ -21010,7 +21016,7 @@ function changesRequestedRecapLines(dashboard) {
   const waiting = changesRequested(dashboard);
   if (!waiting.length) return [];
   const lines = ["", `Changes requested (${waiting.length})`];
-  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${clipped(deliverable.review.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
+  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${printedComment(deliverable.review.comment ?? "")}`);
   return lines;
 }
 function deliverableRecapLine(deliverable, files) {
@@ -21229,7 +21235,7 @@ function dashboardText(dashboard, nowMs) {
     const waiting = changesRequested(dashboard);
     if (waiting.length) {
       lines.push("", `Changes requested (${waiting.length})`);
-      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${clipped(deliverable.review.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
+      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${printedComment(deliverable.review.comment ?? "")}`);
     }
   }
   if (dashboard.activity.length) {
@@ -22114,7 +22120,7 @@ var reviewRequest = external_exports.object({
 function planReview(deliverable, id, state, expectAddedAt, rawComment) {
   if (!deliverable) return { kind: "invalid", message: `${id} isn't in this run.` };
   if (deliverable.addedAt !== expectAddedAt) return { kind: "invalid", message: "This run has changed; reopen the deliverable." };
-  const comment = rawComment?.trim() || void 0;
+  const comment = rawComment === void 0 ? void 0 : oneLine(rawComment) || void 0;
   if (comment && comment.length > MAX_REVIEW_COMMENT_CHARS)
     return { kind: "invalid", message: `A review comment is at most ${MAX_REVIEW_COMMENT_CHARS} characters; this one has ${comment.length}. Summarize it instead.` };
   if (state === "changes_requested" && !comment) return { kind: "invalid", message: "Changes requested needs a short comment saying what should change." };
@@ -22355,7 +22361,6 @@ function createServerContext(orca) {
 }
 var MAX_PAGE_BYTES = 900 * 1024;
 function answerReply(question, choice) {
-  const oneLine = (value) => value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run2) => /[\r\n\t]/.test(run2) ? " " : "").replace(/ +/g, " ").trim();
   return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
 }
 function registerOrcaRequests(orca) {

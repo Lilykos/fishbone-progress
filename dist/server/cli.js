@@ -20788,6 +20788,9 @@ async function readQuestionMode(home = homedir2()) {
 
 // shared/format.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function oneLine(value) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => /[\r\n\t]/.test(run) ? " " : "").replace(/ +/g, " ").trim();
+}
 function formatMinutes(totalMin) {
   const whole = Math.max(0, Math.floor(totalMin));
   if (whole < 1) return "<1m";
@@ -20876,7 +20879,10 @@ function deliverableStateLine(state) {
 function reviewSummary(review) {
   const what = review.state === "changes_requested" ? "changes requested" : "reviewed";
   const who = review.by ? ` by ${review.by}` : "";
-  return review.comment ? `${what}${who}: ${clipped(review.comment, MAX_REVIEW_COMMENT_CHARS)}` : `${what}${who}`;
+  return review.comment ? `${what}${who}: ${printedComment(review.comment)}` : `${what}${who}`;
+}
+function printedComment(comment) {
+  return clipped(oneLine(comment), MAX_REVIEW_COMMENT_CHARS);
 }
 function changesRequested(dashboard) {
   return dashboard.deliverables.filter((deliverable) => deliverable.review?.state === "changes_requested");
@@ -20885,7 +20891,7 @@ function changesRequestedRecapLines(dashboard) {
   const waiting = changesRequested(dashboard);
   if (!waiting.length) return [];
   const lines = ["", `Changes requested (${waiting.length})`];
-  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${clipped(deliverable.review.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
+  for (const deliverable of waiting) lines.push(`- ${deliverable.id} ${clipped(deliverable.title, RECAP_TITLE_CHARS)}: ${printedComment(deliverable.review.comment ?? "")}`);
   return lines;
 }
 function deliverableRecapLine(deliverable, files) {
@@ -21104,7 +21110,7 @@ function dashboardText(dashboard, nowMs) {
     const waiting = changesRequested(dashboard);
     if (waiting.length) {
       lines.push("", `Changes requested (${waiting.length})`);
-      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${clipped(deliverable.review.comment ?? "", MAX_REVIEW_COMMENT_CHARS)}`);
+      for (const deliverable of waiting) lines.push(`  ${deliverable.id}  ${deliverable.title}: ${printedComment(deliverable.review.comment ?? "")}`);
     }
   }
   if (dashboard.activity.length) {

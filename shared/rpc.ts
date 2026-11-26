@@ -1,6 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { MAX_REVIEW_COMMENT_CHARS, REVIEW_STATES, type ReviewState } from "./events.ts";
+import { oneLine } from "./format.ts";
 import type { Dashboard, Deliverable } from "./dashboard.ts";
 import type { WhatsNew } from "./whats-new.ts";
 
@@ -96,7 +97,11 @@ export function planReview(
   if (!deliverable) return { kind: "invalid", message: `${id} isn't in this run.` };
   // The panel names the deliverable it drew; a new run reusing D1 has its own.
   if (deliverable.addedAt !== expectAddedAt) return { kind: "invalid", message: "This run has changed; reopen the deliverable." };
-  const comment = rawComment?.trim() || undefined;
+  // A review comment is printed into the agent's terminal by `show` and the recap,
+  // so it is stored as one line with no control characters (F6): a paste can carry
+  // an escape sequence, and the route trusts nothing the panel sends. A comment
+  // made only of controls has nothing left, so it counts as empty.
+  const comment = rawComment === undefined ? undefined : oneLine(rawComment) || undefined;
   if (comment && comment.length > MAX_REVIEW_COMMENT_CHARS)
     return { kind: "invalid", message: `A review comment is at most ${MAX_REVIEW_COMMENT_CHARS} characters; this one has ${comment.length}. Summarize it instead.` };
   if (state === "changes_requested" && !comment) return { kind: "invalid", message: "Changes requested needs a short comment saying what should change." };

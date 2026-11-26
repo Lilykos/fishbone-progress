@@ -7,6 +7,7 @@
 // tools to agents. Agents use the `orca-progress` command instead.
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
+import { oneLine } from "../shared/format.ts";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
@@ -141,15 +142,9 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
 // bytes of the complete JSON, with headroom for the transport's envelope.
 const MAX_PAGE_BYTES = 900 * 1024;
 
-// An answer's reply, as upstream's Copy button writes it (replyWithChoice),
-// on one line, with nothing that a terminal would take as a key: C0 controls,
-// DEL and the C1 controls (8-bit escapes such as U+009B) go.
+// An answer's reply, as upstream's Copy button writes it (replyWithChoice), on
+// one line with nothing a terminal would take as a key (see `oneLine`).
 function answerReply(question: { id: string; title: string }, choice: string): string {
-  const oneLine = (value: string) =>
-    value
-      .replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => (/[\r\n\t]/.test(run) ? " " : ""))
-      .replace(/ +/g, " ")
-      .trim();
   return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
 }
 

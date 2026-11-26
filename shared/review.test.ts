@@ -143,3 +143,28 @@ test("a deliverable with no changes request is not listed in the changes-request
   assert.ok(section.includes("D2") && section.includes("Add the missing row"));
   assert.doesNotMatch(section.slice(0, section.indexOf("\n\n") === -1 ? undefined : section.indexOf("\n\n")), /D1/, "a reviewed deliverable has nothing to change");
 });
+
+// F6 (fix round 2): an old or hand-written log line can hold raw control
+// characters, so the text is cleaned again where it is printed for the agent.
+const DIRTY_COMMENT = "Fix \u001b[31mthe header\u001b[0m\u009b2J\r\nand the \tfooter";
+const CLEAN_COMMENT = "Fix [31mthe header[0m2J and the footer";
+
+test("a hand-written log's raw comment is printed clean, on one line, in show and the recap", () => {
+  const dashboard = reduce([...run(), event("deliverable.review", at(10), { id: "D1", state: "changes_requested", comment: DIRTY_COMMENT })]);
+  // The reducer reads the log as it is; only the printed text is cleaned.
+  assert.equal(dashboard.deliverables.find((deliverable) => deliverable.id === "D1")!.review!.comment, DIRTY_COMMENT);
+  const recap = recapText({ dashboard, nowMs: NOW, workspace: "/repo/worktree" });
+  const text = dashboardText(dashboard, NOW);
+  for (const [name, printed] of [
+    ["recap", recap],
+    ["show", text],
+  ] as const) {
+    // The document's own newlines and indentation stay; ESC, CR and the rest go.
+    assert.doesNotMatch(printed, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/, `${name} prints no control character`);
+    assert.doesNotMatch(printed, /\r/, `${name} prints no carriage return`);
+    assert.ok(printed.includes(CLEAN_COMMENT), `${name} carries the readable words, once cleaned`);
+    const section = printed.slice(printed.indexOf("Changes requested (1)"));
+    const line = section.split("\n")[1];
+    assert.ok(line.includes(CLEAN_COMMENT), `${name}'s changes-requested line is the cleaned comment, not a broken line`);
+  }
+});
