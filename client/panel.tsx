@@ -239,8 +239,9 @@ function DashboardView({
   const [wide, setWide] = useState(false);
   const attachmentContext = { workspaceId, workspaceDirectory, navigation };
   // The search, the filter and the open ticket, kept per workspace so a poll
-  // or a return to this workspace shows them again.
-  const view = useTicketView(workspaceId);
+  // or a return to this workspace shows them again; a new run starts over, since
+  // its tickets are a different set and reuse the same ids.
+  const view = useTicketView(workspaceId, dashboard.run?.startedAt ?? null);
   return (
     <StaggerRoot>
       <Presence show order={0}>

@@ -262,4 +262,5 @@ export const messages: ProgressMessages = {
     if (filter) return `当前没有${filter}的${label}。`;
     return `没有${label}。`;
   },
+  filterItems: (label: string) => `筛选${label}`,
 };

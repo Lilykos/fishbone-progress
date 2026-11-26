@@ -232,4 +232,5 @@ export interface ProgressMessages {
   clear: string;
   clearFilters: string;
   noFilteredItems: (query: string, filter: string, label: string) => string;
+  filterItems: (label: string) => string;
 }

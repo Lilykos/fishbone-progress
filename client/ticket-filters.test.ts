@@ -189,6 +189,50 @@ test("the search, the filter and the open ticket survive a poll and a return to 
   assert.deepEqual(plain({ query: cleared.query, filter: cleared.filter, open: cleared.open }), { query: "", filter: "all", open: "Ticket 01" }, "Clear resets the search and filter, not the open ticket");
 });
 
+test("a new run starts over instead of reopening an id that now names another ticket", () => {
+  const panel = harness();
+  const { useTicketView } = panel.h.load("client/ticket-filter.ts");
+  const run = "2026-11-26T10:00:00Z";
+  const first = panel.render(() => useTicketView("w1", run));
+  first.setQuery("auth");
+  first.setFilter("waiting");
+  first.setOpen("Ticket 01");
+
+  // A poll, then leaving the workspace and coming back, both inside the same run.
+  assert.equal(panel.render(() => useTicketView("w1", run)).open, "Ticket 01", "a poll doesn't close the ticket being read");
+  panel.remount();
+  const returned = panel.render(() => useTicketView("w1", run));
+  assert.deepEqual(plain({ query: returned.query, filter: returned.filter, open: returned.open }), { query: "auth", filter: "waiting", open: "Ticket 01" }, "the same run keeps the search, the filter and the open ticket");
+
+  // A new run, which hands the same id to a different ticket: the old dialog must not
+  // open on it, and the new run must not start filtered.
+  panel.remount();
+  const next = panel.render(() => useTicketView("w1", "2026-11-27T09:00:00Z"));
+  assert.deepEqual(
+    plain({ query: next.query, filter: next.filter, open: next.open, filtering: next.filtering }),
+    { query: "", filter: "all", open: null, filtering: false },
+    "a new run opens on the whole run, with no dialog",
+  );
+  // The run that started over is what the next poll reads, not the old entry.
+  assert.equal(panel.render(() => useTicketView("w1", "2026-11-27T09:00:00Z")).open, null);
+});
+
+test("a workspace view back at the default is not kept", () => {
+  const panel = harness();
+  const { useTicketView, ticketView } = panel.h.load("client/ticket-filter.ts");
+  const run = "2026-11-26T10:00:00Z";
+  const view = panel.render(() => useTicketView("w3", run));
+  view.setQuery("auth");
+  assert.strictEqual(ticketView("w3", run), ticketView("w3", run), "a view that differs from the default is held");
+  view.setQuery("");
+  assert.notStrictEqual(ticketView("w3", run), ticketView("w3", run), "an empty search with All and no dialog keeps nothing");
+  // An open ticket is not the default, so it keeps the view (and the search with it).
+  view.setOpen("Ticket 01");
+  view.setQuery("auth");
+  view.setOpen(null);
+  assert.strictEqual(ticketView("w3", run), ticketView("w3", run), "a search is not the default either");
+});
+
 test("the ticket filter bar searches, offers counted status filters, and clears only what is active", () => {
   const panel = harness();
   const { TicketFilters } = panel.h.load("client/ticket-filters.tsx");
@@ -209,13 +253,17 @@ test("the ticket filter bar searches, offers counted status filters, and clears 
   assert.equal(search?.type, "TextInput", "the search is a real text field");
   assert.equal(search?.props.value, "");
   assert.equal(search?.props.placeholder, "Search tickets by title or ID");
-  const chips = findAll(tree, (props) => typeof props["aria-selected"] === "boolean");
+  const group = find(tree, (props) => props.role === "group");
+  assert.equal(group?.props.accessibilityLabel, "Filter tickets", "the filters are one labelled group");
+  const chips = findAll(tree, (props) => typeof props["aria-pressed"] === "boolean");
   assert.deepEqual(plain(chips.map(text)), ["All7", "Working2", "Waiting2", "Blocked1"], "each filter shows how much it would show");
+  assert.deepEqual(plain(chips.map((chip) => chip.props.accessibilityRole)), ["button", "button", "button", "button"], "a filter is a toggle button, not a tab");
   assert.deepEqual(
-    plain(chips.map((chip) => chip.props["aria-selected"])),
+    plain(chips.map((chip) => chip.props["aria-pressed"])),
     [true, false, false, false],
-    "All is the starting filter",
+    "All is the starting filter, and pressing is what says so",
   );
+  assert.deepEqual(findAll(tree, (props) => "aria-selected" in props || props.role === "tablist" || props.role === "tab" || props.accessibilityRole === "tab" || props.accessibilityRole === "tablist"), [], "no tab semantics are left");
   assert.equal(find(tree, (props) => props.accessibilityLabel === "Clear search and filters"), undefined, "nothing to clear yet");
 
   const filtered = panel.render(() => TicketFilters({ colors, label: "Ticket", counts, view: view("auth", "waiting") }));
@@ -223,7 +271,7 @@ test("the ticket filter bar searches, offers counted status filters, and clears 
   assert.ok(clear, "a search or a filter always offers Clear");
   clear!.props.onPress();
   find(filtered, (props) => props.accessibilityLabel === "Search tickets by title or ID")!.props.onChangeText("stuck");
-  findAll(filtered, (props) => typeof props["aria-selected"] === "boolean")[3].props.onPress();
+  findAll(filtered, (props) => typeof props["aria-pressed"] === "boolean")[3].props.onPress();
   assert.deepEqual(calls, ["clear", "query:stuck", "filter:blocked"], "Clear, typing and choosing a filter all reach the view");
 });
 

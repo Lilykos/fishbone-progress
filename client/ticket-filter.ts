@@ -69,9 +69,13 @@ export function ticketRows(tickets: Ticket[], query: string, filter: TicketFilte
 }
 
 // The search, the filter and the ticket whose dialog is open, kept per workspace
-// for the app session like the finished fold and the history tab: polling, a new
-// run and leaving the workspace don't lose them.
+// for the app session like the finished fold and the history tab: polling and
+// leaving the workspace don't lose them. A new run is a different set of tickets,
+// so the view belongs to the run it was made for and starts over when that changes:
+// ids such as "Ticket 01" are reused, and the old dialog would open on another ticket.
 export interface TicketView {
+  // The run this view belongs to (its startedAt), null before a run exists.
+  run: string | null;
   query: string;
   filter: TicketFilter;
   open: string | null;
@@ -79,26 +83,45 @@ export interface TicketView {
 
 const views = new Map<string, TicketView>();
 
-export function ticketView(workspaceId: string): TicketView {
-  const held = views.get(workspaceId);
-  if (held) return held;
-  const created: TicketView = { query: "", filter: "all", open: null };
-  views.set(workspaceId, created);
-  return created;
+function defaultView(run: string | null): TicketView {
+  return { run, query: "", filter: "all", open: null };
 }
 
-export function useTicketView(workspaceId: string) {
-  const held = ticketView(workspaceId);
+// Nothing to keep: an empty search, All, and no dialog.
+function isDefault(view: TicketView): boolean {
+  return view.query === "" && view.filter === "all" && view.open === null;
+}
+
+// Only a view that differs from the default is held, so a workspace that is back
+// where it started leaves no entry behind.
+export function ticketView(workspaceId: string, run: string | null = null): TicketView {
+  const held = views.get(workspaceId);
+  if (!held) return defaultView(run);
+  if (held.run !== run) {
+    // A new run: the last run's search, filter and open ticket mean nothing here.
+    views.delete(workspaceId);
+    return defaultView(run);
+  }
+  return held;
+}
+
+export function useTicketView(workspaceId: string, run: string | null = null) {
+  const held = ticketView(workspaceId, run);
   const [state, setState] = useState<TicketView>(() => ({ ...held }));
+  // The store is the truth across renders; the state only tells React to draw.
+  // A run change resets the store outside an update, so the drawn state follows it.
+  const drawn = state.run === held.run ? state : held;
   const update = (patch: Partial<TicketView>) => {
-    // The store is the truth across renders; the state only tells React to draw.
-    Object.assign(held, patch);
-    setState((current) => ({ ...current, ...patch }));
+    // Read the store again, so two presses in one render can't clobber each other.
+    const next = { ...ticketView(workspaceId, held.run), ...patch };
+    if (isDefault(next)) views.delete(workspaceId);
+    else views.set(workspaceId, next);
+    setState(next);
   };
   return {
-    ...state,
+    ...drawn,
     // Something to clear: an empty search with All chosen filters nothing.
-    filtering: state.query.trim() !== "" || state.filter !== "all",
+    filtering: drawn.query.trim() !== "" || drawn.filter !== "all",
     setQuery: (query: string) => update({ query }),
     setFilter: (filter: TicketFilter) => update({ filter }),
     setOpen: (open: string | null) => update({ open }),

@@ -23194,7 +23194,8 @@ var messages = {
     if (query) return `No ${items} match \u201C${query}\u201D.`;
     if (filter) return `No ${items} ${filter.toLowerCase()} right now.`;
     return `No ${items}.`;
-  }
+  },
+  filterItems: (label) => `Filter ${label.toLowerCase()}s`
 };
 
 // client/locales/zh-CN.ts
@@ -23459,7 +23460,8 @@ var messages2 = {
     if (query) return `\u6CA1\u6709\u4E0E\u201C${query}\u201D\u5339\u914D\u7684${label}\u3002`;
     if (filter) return `\u5F53\u524D\u6CA1\u6709${filter}\u7684${label}\u3002`;
     return `\u6CA1\u6709${label}\u3002`;
-  }
+  },
+  filterItems: (label) => `\u7B5B\u9009${label}`
 };
 
 // client/i18n.ts

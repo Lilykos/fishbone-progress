@@ -45,7 +45,9 @@ export function TicketFilters({ colors, label, counts, view }: { colors: Colors;
         />
         {view.filtering ? clearButton(colors, m.clearFilters, m.clear, view.clear) : null}
       </View>
-      <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {/* A group of toggle buttons, not tabs: the chips narrow one list instead of
+          switching panels, so each is a button that says whether it is pressed. */}
+      <View role="group" accessibilityLabel={m.filterItems(label)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {TICKET_FILTERS.map((filter) => filterChip(colors, ticketFilterName(m, filter), counts[filter], view.filter === filter, () => view.setFilter(filter)))}
       </View>
     </View>
@@ -53,8 +55,9 @@ export function TicketFilters({ colors, label, counts, view }: { colors: Colors;
 }
 
 // One of the status filters, with the number of tickets it would show: a filter
-// with nothing in it says so ("Blocked 0") before it's chosen. Only one of them
-// is chosen, like a tab.
+// with nothing in it says so ("Blocked 0") before it's chosen. Each is a toggle
+// button that reports whether it is the chosen one, so Tab reaches it and Enter or
+// Space presses it.
 function filterChip(colors: Colors, label: string, count: number, selected: boolean, onPress: () => void) {
   return (
     <PressableRow
@@ -62,8 +65,8 @@ function filterChip(colors: Colors, label: string, count: number, selected: bool
       colors={colors}
       onSurface1={selected}
       transparentAtRest={!selected}
-      accessibilityRole="tab"
-      aria-selected={selected}
+      accessibilityRole="button"
+      aria-pressed={selected}
       accessibilityLabel={`${label} ${count}`}
       onPress={onPress}
       style={{

@@ -269,4 +269,5 @@ export const messages: ProgressMessages = {
     if (filter) return `No ${items} ${filter.toLowerCase()} right now.`;
     return `No ${items}.`;
   },
+  filterItems: (label: string) => `Filter ${label.toLowerCase()}s`,
 };
