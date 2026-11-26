@@ -340,7 +340,7 @@ test("with skillshare, the skill banner offers to add it to skillshare", () => {
   assert.match(missing.text, /skillshare/);
   assert.match(missing.text, /\/h\/\.config\/skillshare\/skills/);
   assert.equal(missing.action, "Install skill");
-  assert.match(skillNotice(status("outdated")).text, /skillshare/);
+  assert.match(skillNotice(status("outdated")).text, /syncing/);
   assert.equal(skillNotice(status("outdated")).action, "Update skill");
   assert.match(skillNotice(status("foreign")).text, /skillshare already has/);
   assert.equal(skillNotice(status("foreign")).action, undefined);
