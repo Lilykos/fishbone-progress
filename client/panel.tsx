@@ -1,4 +1,4 @@
-import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useWorkspace } from "@getpaseo/plugin/client";
+import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useSettings, useWorkspace } from "@getpaseo/plugin/client";
 import { Announcer, copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useAttachmentOpener } from "./attachments";
 import { ticketSourceAttachment } from "../shared/attachments";
@@ -10,7 +10,7 @@ import { CopyRecapButton } from "./recap";
 import { RunHistoryRow } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { AgentActivityIcon, agentActivityLabel, HollowDot, StillDot, WorkingIcon } from "./spinner";
-import { agentNameOf, ownerHasMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, ThinkingDots, useOwnerPresence } from "./agent-mark";
+import { agentNameOf, ownerHasMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, useOwnerPresence, WorkingIndicator } from "./agent-mark";
 import type { ProgressMessages } from "./messages";
 import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-origin";
 import { Drawer, IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
@@ -40,6 +40,7 @@ import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
+import { DEFAULT_WORKING_INDICATOR, workingIndicatorSettings } from "../shared/settings";
 import { TicketDialogs } from "./ticket-dialog";
 import { ticketStateColor } from "./ticket-colors";
 import { filterCounts, ticketRows, useTicketView, type TicketViewState } from "./ticket-filter";
@@ -1028,12 +1029,16 @@ export function TicketRow({
         borderTopColor: colors.border,
       }}
     >
-      {/* The only state mark on the row: dots, a clock, or a dot. The owner's
-          own mark sits on line 3, beside where it works (#74, extra 3). */}
+      {/* The only state mark on the row: the owner's working indicator (#103), a
+          clock, or a dot. The owner's own mark sits on line 3, beside where it
+          works (#74, extra 3). The column stretches down the whole row and
+          centers its mark in both directions, so it sits at the row's middle
+          whether the row is one, two or three lines tall (owner extra, #103);
+          the text columns keep their top alignment. */}
       <View
         accessible
         accessibilityLabel={statusLabel}
-        style={{ width: 16, paddingTop: 2, alignItems: "center", marginRight: narrow ? 2 : 0 }}
+        style={{ width: 16, alignSelf: "stretch", justifyContent: "center", alignItems: "center", marginRight: narrow ? 2 : 0 }}
       >
         <IconSwap
           swapKey={
@@ -1051,6 +1056,7 @@ export function TicketRow({
             liveness={liveness}
             waiting={Boolean(ticket.waitingFor)}
             presence={presence}
+            agentKind={mark}
           />
         </IconSwap>
       </View>
@@ -1148,12 +1154,27 @@ function TicketMeta({ colors, parts }: { colors: Colors; parts: string[] }) {
 }
 
 // What the owner is doing, beside its mark (#74). The words are on the row's
-// status column, so the animation is never the only signal.
-function OwnerState({ presence, colors, label }: { presence: AgentPresence; colors: Colors; label: string }) {
+// status column, so the animation is never the only signal. The working mark is
+// the owner's chosen style (#103), read live from Orca's own setting; the other
+// states keep their own marks whatever the owner picked.
+function OwnerState({
+  presence,
+  colors,
+  label,
+  agentKind,
+}: {
+  presence: AgentPresence;
+  colors: Colors;
+  label: string;
+  // The owner's brand, for "Agent's own" (#103).
+  agentKind?: string | null;
+}) {
   const { messages: m } = useProgressLanguage();
+  const settings = useSettings(workingIndicatorSettings);
+  const style = settings.status === "ready" ? settings.values.workingIndicator : DEFAULT_WORKING_INDICATOR;
   switch (ownerIndicator(presence)) {
     case "dots":
-      return <ThinkingDots color={colors.accent} size={16} />;
+      return <WorkingIndicator style={style} color={colors.accent} agentKind={agentKind} />;
     case "clock":
       return (
         <View aria-hidden style={{ width: 14, alignItems: "center", justifyContent: "center" }}>
@@ -1174,6 +1195,7 @@ function StatusIcon({
   liveness,
   waiting,
   presence,
+  agentKind,
 }: {
   colors: Colors;
   status: TicketStatus;
@@ -1181,6 +1203,8 @@ function StatusIcon({
   waiting: boolean;
   // What the ticket's owner is doing, when it has one (#74).
   presence: AgentPresence | null;
+  // The owner's brand, for the "Agent's own" working style (#103).
+  agentKind?: string | null;
 }) {
   const { messages: m } = useProgressLanguage();
   if (waiting) return <StillDot color={colors.foregroundMuted} label={m.waiting} size={14} />;
@@ -1190,7 +1214,8 @@ function StatusIcon({
     case "working": {
       // A live owner: only what it is doing here. Its own mark belongs on the
       // row's third line, beside where it works (#74, extra 3).
-      if (presence && ownerHasMark(presence)) return <OwnerState presence={presence} colors={colors} label={m.status[status]} />;
+      if (presence && ownerHasMark(presence))
+        return <OwnerState presence={presence} colors={colors} label={m.status[status]} agentKind={agentKind} />;
       // A session Orca has lost keeps its own treatment, without the dots.
       if (presence === "unavailable") {
         return <AgentActivityIcon activity={presence} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />;

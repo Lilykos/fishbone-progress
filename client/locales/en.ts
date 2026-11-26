@@ -22,6 +22,15 @@ export const messages: ProgressMessages = {
       hint: "Agents build their recommended option while you decide, except big questions, which wait.",
     },
   },
+  // #103: the working indicator styles, one card each in Settings.
+  workingIndicators: {
+    spinner: { label: "Spinner", hint: "A small rotating ring." },
+    sparkle: { label: "Sparkle", hint: "One glyph cycling, as terminal coding agents show while thinking." },
+    braille: { label: "Braille", hint: "The classic terminal spinner." },
+    pulse: { label: "Pulse", hint: "One dot fading in and out." },
+    dots: { label: "Dots", hint: "Three dots, one after another." },
+    agent: { label: "Agent's own", hint: "Sparkle for Claude, braille for Codex and Pi, spinner for any other agent." },
+  },
   noteKinds: {
     new: "New",
     improved: "Improved",
@@ -251,6 +260,8 @@ export const messages: ProgressMessages = {
   reset: "Reset",
   questionMode: "When an agent asks you a question",
   display: "Display",
+  workingIndicator: "Working indicator",
+  workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
   language: "Language",
   languageHint: "Applies to Progress on this computer. System follows your computer’s language, not Orca’s.",
   systemLanguage: "System",

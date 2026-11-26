@@ -37,6 +37,7 @@ function stubOrca(stored: Record<string, unknown> = {}) {
       stale: false,
       headline: [],
       stuck: [],
+      reporting: [],
       questions: { open: [], answered: [] },
       deliverables: [],
       activity: [],
@@ -102,8 +103,13 @@ test("the manifest keeps only the settings that still exist, with no new access"
   const manifest = JSON.parse(await readFile(new URL("../orca-plugin.json", import.meta.url), "utf8"));
   assert.deepEqual(
     manifest.contributes.settings.map((setting: { key: string }) => setting.key),
-    ["questions.mode", "notifications.questions"],
-    "the language setting is gone; the question mode and notifications stay",
+    ["questions.mode", "notifications.questions", "display.workingIndicator"],
+    "the language setting is gone; the question mode, notifications and the working indicator stay (#103)",
+  );
+  assert.deepEqual(
+    manifest.contributes.settings.find((setting: { key: string }) => setting.key === "display.workingIndicator"),
+    { key: "display.workingIndicator", title: "Working indicator", type: "string", enum: ["spinner", "sparkle", "braille", "pulse", "dots", "agent"], default: "spinner" },
+    "one string setting with the six styles and the spinner as default (#103)",
   );
   assert.deepEqual(manifest.capabilities, [
     { kind: "workspace:read" },
@@ -136,8 +142,13 @@ test("Settings is English only, the notifications switch and the mode cards save
   assert.match(settingsText(), /Keep building/, "the cog opens Progress's Settings");
   assert.match(settingsText(), /Notify me when an agent asks a question/, "the settings copy is English");
   assert.doesNotMatch(settingsText(), /\bLanguage\b/, "no language picker");
-  assert.doesNotMatch(settingsText(), /\bDisplay\b/, "no display section");
   assert.doesNotMatch(settingsText(), /简体中文|系统/, "no language choices, even with an old value stored");
+  assert.match(settingsText(), /Display/, "the Display section now holds the working indicator (#103)");
+  assert.ok(
+    [...document.body.querySelectorAll<HTMLElement>('[role="radiogroup"]')].some((group) => group.getAttribute("aria-label") === "Working indicator"),
+    "and names the working indicator",
+  );
+  assert.equal(reads.filter((key) => key === "display.workingIndicator").length > 0, true, "it reads Orca's own setting");
   assert.ok(!reads.includes("display.language"), "the stored language is never read");
 
   // The notifications control: a real switch, still Orca's own setting.
@@ -152,10 +163,12 @@ test("Settings is English only, the notifications switch and the mode cards save
   assert.equal(document.body.querySelector<HTMLElement>('[role="switch"]')?.getAttribute("aria-checked"), "false", "the switch shows the saved value");
 
   // The question mode: a radio-card group describing what the agent does.
-  const group = document.body.querySelector<HTMLElement>('[role="radiogroup"]');
+  // The Display section adds its own radio group now (#103), so pick the question one by name.
+  const group = [...document.body.querySelectorAll<HTMLElement>('[role="radiogroup"]')].find(
+    (candidate) => candidate.getAttribute("aria-label") === "When an agent asks you a question",
+  );
   assert.ok(group, "the question mode draws as a radio group");
-  assert.equal(group.getAttribute("aria-label"), "When an agent asks you a question");
-  const cards = [...document.body.querySelectorAll<HTMLElement>('[role="radio"]')];
+  const cards = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
   assert.equal(cards.length, 3, "all three modes are visible");
   assert.deepEqual(cards.map((card) => card.getAttribute("aria-checked")), ["true", "false", "false"], "the stored mode is checked");
   assert.match(cards[0].textContent ?? "", /StopAgents stop all work when they ask, until you answer\./, "each mode explains what the agent does");
@@ -164,9 +177,9 @@ test("Settings is English only, the notifications switch and the mode cards save
   await act(async () => void cards[2].click());
   await settle(() => writes.length >= 2);
   assert.deepEqual(writes[1], ["questions.mode", "keep-building"], "the same questions.mode value is saved");
-  await settle(() => document.body.querySelectorAll<HTMLElement>('[role="radio"]')[2]?.getAttribute("aria-checked") === "true");
+  await settle(() => [...group.querySelectorAll<HTMLElement>('[role="radio"]')][2]?.getAttribute("aria-checked") === "true");
   assert.deepEqual(
-    [...document.body.querySelectorAll<HTMLElement>('[role="radio"]')].map((card) => card.getAttribute("aria-checked")),
+    [...group.querySelectorAll<HTMLElement>('[role="radio"]')].map((card) => card.getAttribute("aria-checked")),
     ["false", "false", "true"],
     "the checked card follows the saved mode",
   );

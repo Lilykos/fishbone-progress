@@ -36,6 +36,20 @@
         "title": "Notify me when an agent asks a question",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "display.workingIndicator",
+        "title": "Working indicator",
+        "type": "string",
+        "enum": [
+          "spinner",
+          "sparkle",
+          "braille",
+          "pulse",
+          "dots",
+          "agent"
+        ],
+        "default": "spinner"
       }
     ],
     "panels": [

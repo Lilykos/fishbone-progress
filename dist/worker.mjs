@@ -23930,6 +23930,14 @@ var notificationsSettings = defineSettings({
   version: 1,
   schema: external_exports.object({ questions: external_exports.boolean().default(true) })
 });
+var WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "agent"];
+var DEFAULT_WORKING_INDICATOR = "spinner";
+var workingIndicatorSettings = defineSettings({
+  id: "display",
+  scope: "host",
+  version: 1,
+  schema: external_exports.object({ workingIndicator: external_exports.enum(WORKING_INDICATORS).default(DEFAULT_WORKING_INDICATOR) })
+});
 
 // index.server.ts
 function contribute(server) {
@@ -24007,6 +24015,15 @@ var messages = {
       label: "Keep building",
       hint: "Agents build their recommended option while you decide, except big questions, which wait."
     }
+  },
+  // #103: the working indicator styles, one card each in Settings.
+  workingIndicators: {
+    spinner: { label: "Spinner", hint: "A small rotating ring." },
+    sparkle: { label: "Sparkle", hint: "One glyph cycling, as terminal coding agents show while thinking." },
+    braille: { label: "Braille", hint: "The classic terminal spinner." },
+    pulse: { label: "Pulse", hint: "One dot fading in and out." },
+    dots: { label: "Dots", hint: "Three dots, one after another." },
+    agent: { label: "Agent's own", hint: "Sparkle for Claude, braille for Codex and Pi, spinner for any other agent." }
   },
   noteKinds: {
     new: "New",
@@ -24236,6 +24253,8 @@ var messages = {
   reset: "Reset",
   questionMode: "When an agent asks you a question",
   display: "Display",
+  workingIndicator: "Working indicator",
+  workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
   language: "Language",
   languageHint: "Applies to Progress on this computer. System follows your computer\u2019s language, not Orca\u2019s.",
   systemLanguage: "System",
@@ -24430,6 +24449,15 @@ var messages2 = {
       label: "\u7EE7\u7EED\u6784\u5EFA",
       hint: "\u4F60\u505A\u51B3\u5B9A\u671F\u95F4\uFF0C\u667A\u80FD\u4F53\u4F1A\u5148\u6309\u63A8\u8350\u65B9\u6848\u6784\u5EFA\uFF1B\u82E5\u4F60\u9009\u62E9\u5176\u4ED6\u65B9\u6848\uFF0C\u5219\u8C03\u6574\u65B9\u5411\u3002\u91CD\u5927\u95EE\u9898\u4ECD\u4F1A\u7B49\u5F85\u56DE\u7B54\u3002"
     }
+  },
+  // #103: the working indicator styles; English until #91 deletes this catalog.
+  workingIndicators: {
+    spinner: { label: "Spinner", hint: "A small rotating ring." },
+    sparkle: { label: "Sparkle", hint: "One glyph cycling, as terminal coding agents show while thinking." },
+    braille: { label: "Braille", hint: "The classic terminal spinner." },
+    pulse: { label: "Pulse", hint: "One dot fading in and out." },
+    dots: { label: "Dots", hint: "Three dots, one after another." },
+    agent: { label: "Agent's own", hint: "Sparkle for Claude, braille for Codex and Pi, spinner for any other agent." }
   },
   noteKinds: {
     new: "\u65B0\u589E",
@@ -24659,6 +24687,8 @@ var messages2 = {
   reset: "\u91CD\u7F6E",
   questionMode: "\u5F53\u667A\u80FD\u4F53\u5411\u4F60\u63D0\u95EE\u65F6",
   display: "\u663E\u793A",
+  workingIndicator: "Working indicator",
+  workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
   language: "\u8BED\u8A00",
   languageHint: "\u5E94\u7528\u4E8E\u6B64\u7535\u8111\u4E0A\u7684 Progress\u3002\u201C\u8DDF\u968F\u7CFB\u7EDF\u201D\u4F7F\u7528\u7535\u8111\u7684\u7CFB\u7EDF\u8BED\u8A00\uFF0C\u4E0D\u8DDF\u968F Orca \u7684\u754C\u9762\u8BED\u8A00\u3002",
   systemLanguage: "\u8DDF\u968F\u7CFB\u7EDF",

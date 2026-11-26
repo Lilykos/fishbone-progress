@@ -22,6 +22,15 @@ export const messages: ProgressMessages = {
       hint: "你做决定期间，智能体会先按推荐方案构建；若你选择其他方案，则调整方向。重大问题仍会等待回答。",
     },
   },
+  // #103: the working indicator styles; English until #91 deletes this catalog.
+  workingIndicators: {
+    spinner: { label: "Spinner", hint: "A small rotating ring." },
+    sparkle: { label: "Sparkle", hint: "One glyph cycling, as terminal coding agents show while thinking." },
+    braille: { label: "Braille", hint: "The classic terminal spinner." },
+    pulse: { label: "Pulse", hint: "One dot fading in and out." },
+    dots: { label: "Dots", hint: "Three dots, one after another." },
+    agent: { label: "Agent's own", hint: "Sparkle for Claude, braille for Codex and Pi, spinner for any other agent." },
+  },
   noteKinds: {
     new: "新增",
     improved: "改进",
@@ -250,6 +259,8 @@ export const messages: ProgressMessages = {
   reset: "重置",
   questionMode: "当智能体向你提问时",
   display: "显示",
+  workingIndicator: "Working indicator",
+  workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
   language: "语言",
   languageHint: "应用于此电脑上的 Progress。“跟随系统”使用电脑的系统语言，不跟随 Orca 的界面语言。",
   systemLanguage: "跟随系统",
