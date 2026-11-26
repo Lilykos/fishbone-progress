@@ -6,9 +6,10 @@ A port of Paseo Progress (Steve Castaneda, MIT, upstream commit `5929e52`, v1.14
 
 - 1.0.0 is built and on `main`; the repo is private.
 - **What's next is on GitHub:** the pinned [Roadmap: 1.0 stable](https://github.com/Lilykos/orca-progress/issues/25) issue lists the open issues in the order to do them, milestone **1.0 stable**. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
+- The owner approved the full plugin review: [improvement roadmap #61](https://github.com/Lilykos/orca-progress/issues/61), issues #41–#60. Start with the [reliability plan](docs/superpowers/plans/2026-11-26-reliability.md). Use Orca workers: `codex` / `gpt-6-luna` / `high` for implementation; `codex` / `gpt-6.1-terra` / `medium` for independent review. The coordinator's plan ledger records dispatches and reviews; resume it before starting more workers.
 - The original plan and its decisions (D1–D8, spike findings) are in [tasks/plan.md](tasks/plan.md); the 15 build tasks, all done, in [tasks/todo.md](tasks/todo.md).
 
-Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick it in #25.
+Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick its roadmap (#25 or #61) after the reviewed change is integrated.
 
 ## Layout
 
@@ -52,7 +53,7 @@ orca plugin validate . --json && orca plugin check . --json
 - **Don't take over the owner's Orca window** (switching workspaces, opening tabs) to verify something; use headless tests (`adapter/e2e.test.ts` runs the command, the bundled worker and upstream's client together) or ask.
 - **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. This plugin uses `orca-progress` everywhere. Upstream's skill relinking once repointed Paseo's links during development (fixed by the rename; see #9 for the remaining risk).
 - **Don't install into global folders** (`~/.local/bin`, `~/.claude/skills`, …) without asking; the panel's Install buttons are the owner's call.
-- **Test first:** write the failing test, watch it fail, then fix. Upstream's tests stay green, edited only for Paseo → Orca names.
+- **Test first:** write the failing test, watch it fail, then fix. Keep upstream's tests green; adjust them when necessary for behavior changes the owner approved, preserving unrelated contracts and documenting those changes in UPSTREAM.md.
 - **The worker trusts nothing the panel sends:** it resolves workspaces itself (`resolveWorkspace`), checks paths stay inside the focused workspace (`insideFocused`), and builds anything it types into a terminal from the log.
 - **Answers must be plain JSON** (Orca refuses anything else); `createServerContext` already round-trips them.
 - **Publishing** (making the repo public, tagging, the catalog) only when the owner asks (#22).

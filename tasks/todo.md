@@ -166,3 +166,7 @@ The 15 tasks above are done (1.0.0 on `main`, 303 tests). Everything left is a G
 Order: (1) check it in a real Orca: #2 #3 #4 #5 #8 #6 · (2) skillshare: #9 then #1 · (3) review fixes: #10 #11 #12 #13 #14 #16 · (4) keep it stable: #17 #7 #18 · (5) release: #19 #21 #22 (publish only on the owner's word). Later: #15 #23 #24.
 
 CI (#20, PR #35) was dropped at the owner's request because GitHub Actions credits are unavailable. Run checks locally.
+
+## Approved review improvements — 2026-11-26
+
+The owner approved the feature/UI review and requested Orca subagents (Luna high implementation, Terra medium review). All 20 improvements are tracked as issues #41–#60 under [roadmap #61](https://github.com/Lilykos/orca-progress/issues/61). The first implementation batch is the six confirmed reliability defects, #41–#46: [approved design](../docs/superpowers/specs/2026-11-26-progress-improvements-design.md), [implementation plan](../docs/superpowers/plans/2026-11-26-reliability.md). Later subsystem plans follow the dependencies in #61. No CI; GUI verification and publishing still require separate approval.
