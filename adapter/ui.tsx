@@ -93,13 +93,20 @@ type ModalLayer = {
 
 const modalLayers: ModalLayer[] = [];
 const inertBeforeModal = new Map<HTMLElement, { inert: boolean; inertAttribute: boolean; ariaHidden: string | null }>();
+let modalBodyObserver: MutationObserver | null = null;
 
 function syncModalBackground() {
   const top = modalLayers.at(-1);
   const activeRoot = top?.root;
   if (!top) {
     for (const element of [...inertBeforeModal.keys()]) restoreModalBackground(element);
+    modalBodyObserver?.disconnect();
+    modalBodyObserver = null;
     return;
+  }
+  if (!modalBodyObserver) {
+    modalBodyObserver = new MutationObserver(() => syncModalBackground());
+    modalBodyObserver.observe(document.body, { childList: true });
   }
   for (const element of [...document.body.children] as HTMLElement[]) {
     if (element === activeRoot) {
@@ -109,6 +116,7 @@ function syncModalBackground() {
         inertBeforeModal.set(element, { inert: element.inert, inertAttribute: element.hasAttribute("inert"), ariaHidden: element.getAttribute("aria-hidden") });
       }
       element.inert = true;
+      element.setAttribute("inert", "");
       element.setAttribute("aria-hidden", "true");
     }
   }
@@ -139,13 +147,25 @@ function focusWithoutScroll(element: HTMLElement) {
 function modalFocusables(dialog: HTMLElement) {
   return [...dialog.querySelectorAll<HTMLElement>(
     'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, object, embed, [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
-  )].filter((element) => element.isConnected && element.tabIndex >= 0 && !element.closest("[hidden], [inert], [aria-hidden='true']") && element.getAttribute("aria-hidden") !== "true");
+  )].filter((element) => element.isConnected && element.tabIndex >= 0 && isVisibleInModal(element, dialog) && !element.closest("[hidden], [inert], [aria-hidden='true']") && element.getAttribute("aria-hidden") !== "true");
+}
+
+function isVisibleInModal(element: HTMLElement, dialog: HTMLElement) {
+  let current: HTMLElement | null = element;
+  while (current) {
+    if (current.hidden) return false;
+    const style = window.getComputedStyle(current);
+    if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || style.contentVisibility === "hidden") return false;
+    if (current === dialog) break;
+    current = current.parentElement;
+  }
+  return true;
 }
 
 function focusModal(layer: ModalLayer) {
   const focusable = modalFocusables(layer.dialog);
   const heading = layer.dialog.querySelector<HTMLElement>("h1, h2, h3, h4, [data-modal-heading]");
-  const target = layer.dialog.querySelector<HTMLElement>("[autofocus]") ?? focusable[0] ?? heading ?? layer.dialog;
+  const target = focusable.find((element) => element.hasAttribute("autofocus")) ?? focusable[0] ?? (heading && isVisibleInModal(heading, layer.dialog) ? heading : layer.dialog);
   if (target === heading && !heading?.hasAttribute("tabindex")) heading?.setAttribute("tabindex", "-1");
   focusWithoutScroll(target);
 }
@@ -206,6 +226,11 @@ function useModalLayer(
       document.removeEventListener("focusin", onFocus, true);
       const wasTop = modalLayers.at(-1) === layer;
       const index = modalLayers.indexOf(layer);
+      if (!wasTop) {
+        for (const remaining of modalLayers) {
+          if (remaining !== layer && remaining.opener && layer.dialog.contains(remaining.opener)) remaining.opener = layer.opener;
+        }
+      }
       if (index >= 0) modalLayers.splice(index, 1);
       syncModalBackground();
       if (wasTop) {

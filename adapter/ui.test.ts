@@ -158,6 +158,122 @@ test("closing a modal tolerates an opener removed from the document", async () =
   await view.unmount();
 });
 
+test("closing a remaining nested modal restores the opener after its outer layer was removed", async () => {
+  const opener = document.createElement("button");
+  opener.textContent = "Background opener";
+  document.body.append(opener);
+  opener.focus();
+  const dialogs = (outerOpen: boolean, innerOpen: boolean) => h("div", null,
+    h(Modal, { title: "Outer layer", open: outerOpen, onOpenChange: () => {}, children: h(Modal.Content, { children: h("button", null, "Outer action") }) }),
+    h(Modal, { title: "Inner layer", open: innerOpen, onOpenChange: () => {}, children: h(Modal.Content, { children: h("button", null, "Inner action") }) }),
+  );
+  const view = await render(dialogs(true, false));
+  try {
+    const outerAction = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((button) => button.textContent === "Outer action")!;
+    act(() => outerAction.focus());
+    await view.rerender(dialogs(true, true));
+    await view.rerender(dialogs(false, true));
+    assert.equal(document.querySelector('[aria-label="Inner layer"]') !== null, true);
+    await view.rerender(dialogs(false, false));
+    assert.equal(document.activeElement, opener);
+  } finally {
+    await view.unmount();
+    opener.remove();
+  }
+});
+
+test("body children added during a modal are hidden and inert, then regain their prior attributes", async () => {
+  const view = await render(h(Modal, { title: "Body observer", open: true, onOpenChange: () => {}, children: "Body" }));
+  const removedWhileOpen = document.createElement("aside");
+  removedWhileOpen.setAttribute("inert", "");
+  removedWhileOpen.setAttribute("aria-hidden", "false");
+  const keptUntilClose = document.createElement("aside");
+  keptUntilClose.setAttribute("aria-hidden", "mixed");
+  try {
+    await act(async () => {
+      document.body.append(removedWhileOpen);
+      await Promise.resolve();
+    });
+    assert.equal(removedWhileOpen.getAttribute("aria-hidden"), "true");
+    await act(async () => {
+      removedWhileOpen.remove();
+      await Promise.resolve();
+    });
+    assert.equal(removedWhileOpen.hasAttribute("inert"), true);
+    assert.equal(removedWhileOpen.getAttribute("aria-hidden"), "false");
+
+    await act(async () => {
+      document.body.append(keptUntilClose);
+      await Promise.resolve();
+    });
+    assert.equal(keptUntilClose.hasAttribute("inert"), true);
+    assert.equal(keptUntilClose.getAttribute("aria-hidden"), "true");
+    await view.rerender(h(Modal, { title: "Body observer", open: false, onOpenChange: () => {}, children: "Body" }));
+    assert.equal(keptUntilClose.hasAttribute("inert"), false);
+    assert.equal(keptUntilClose.getAttribute("aria-hidden"), "mixed");
+  } finally {
+    await view.unmount();
+    removedWhileOpen.remove();
+    keptUntilClose.remove();
+  }
+});
+
+test("hidden controls and hidden ancestors are excluded from focus and Tab boundaries", async () => {
+  const view = await render(h(Modal, {
+    title: "Visibility dialog", open: true, onOpenChange: () => {},
+    children: h(Modal.Content, { children: h("div", null,
+      h("div", { style: { display: "none" } }, h("button", null, "Hidden first")),
+      h("button", null, "Visible first"),
+      h("button", null, "Visible last"),
+      h("div", { style: { visibility: "hidden" } }, h("button", null, "Hidden last")),
+    ) }),
+  }));
+  try {
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    const hiddenFirst = [...dialog.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent === "Hidden first")!;
+    const visibleLast = [...dialog.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent === "Visible last")!;
+    assert.equal(dialog.contains(document.activeElement), true);
+    assert.equal(document.activeElement !== hiddenFirst, true);
+
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    act(() => {
+      visibleLast.focus();
+      document.dispatchEvent(tab);
+    });
+    assert.equal(document.activeElement === dialog.querySelector('[aria-label="Close"]'), true);
+    assert.equal(tab.defaultPrevented, true);
+
+    const reverseTab = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+    act(() => {
+      (dialog.querySelector('[aria-label="Close"]') as HTMLElement).focus();
+      document.dispatchEvent(reverseTab);
+    });
+    assert.equal(document.activeElement === visibleLast, true);
+    assert.equal(reverseTab.defaultPrevented, true);
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("autofocus skips a CSS-hidden target", async () => {
+  const view = await render(h(Modal, {
+    title: "Hidden autofocus", open: true, onOpenChange: () => {},
+    children: h(Modal.Content, { children: h("div", null,
+      h("div", { style: { display: "none" }, dangerouslySetInnerHTML: { __html: "<button autofocus>Hidden autofocus</button>" } }),
+      h("button", null, "Visible action"),
+    ) }),
+  }));
+  try {
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    const hiddenAutofocus = dialog.querySelector<HTMLElement>("[autofocus]")!;
+    const close = dialog.querySelector<HTMLElement>('[aria-label="Close"]')!;
+    assert.equal(hiddenAutofocus.hasAttribute("autofocus"), true);
+    assert.equal(document.activeElement === close, true);
+  } finally {
+    await view.unmount();
+  }
+});
+
 test("Markdown renders formatting and drops scripts and event handlers", async () => {
   const view = await render(h(Markdown, null, "**bold** <script>window.hacked = 1</script> <img src=\"x.png\" onerror=\"window.hacked = 1\"> [web](https://example.com)"));
   assert.ok(view.container.querySelector("strong"));
