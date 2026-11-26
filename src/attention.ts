@@ -183,6 +183,24 @@ export async function look(deps: LookDeps): Promise<Look> {
   return { focused, readings, report: needsReport(readings, new Date().toISOString(), truncated) };
 }
 
+// #97 round 2: the same status item for the timer's look and for the panel
+// request's look, so the panel can keep the status bar current even when the
+// timer's own host calls are refused.
+export function statusFor(result: Look, m: ProgressMessages = messagesFor("en")): StatusItem {
+  const focusedReport = result.readings.find((reading) => reading.workspace.id === result.focused)?.attention ?? null;
+  const own = result.report.workspaces.find((workspace) => workspace.workspaceId === result.focused);
+  const others = result.report.workspaces.filter((workspace) => workspace.workspaceId !== result.focused);
+  return statusItem(focusedReport, m, {
+    permission: own?.items.filter((item) => item.kind === "permission").length ?? 0,
+    elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
+    readFailed: result.report.workspaces.filter((workspace) => workspace.state === "error").length,
+    truncated: Boolean(result.report.truncated),
+    // A permission wait is waiting, not stuck; a blocker or a failed read
+    // elsewhere is what turns the badge red.
+    danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker")),
+  });
+}
+
 export type AttentionDeps = {
   focused(): Promise<string | null>;
   workspaces(): Promise<WorkspaceList | AttentionWorkspace[]>;
@@ -191,9 +209,22 @@ export type AttentionDeps = {
   status(item: StatusItem): Promise<void>;
   setting(key: string): Promise<unknown>;
   storage: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
+  // Where a refused host call is named once per (call, reason) (#97). The
+  // worker passes Orca's log; a test can leave it out.
+  log?(message: string): void;
 };
 
 const SEEN_KEY = "attention.seenQuestions";
+
+// #97: a host call the worker made outside a panel request was refused. The
+// watcher already logged it; the poll catches this so it does not log the
+// same message again.
+export class RefusedHostCall extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RefusedHostCall";
+  }
+}
 
 export function createAttentionWatcher(deps: AttentionDeps) {
   // "<workspace id> <question id>" for every question already seen open.
@@ -201,20 +232,41 @@ export function createAttentionWatcher(deps: AttentionDeps) {
   // The last look's report, for the badge and for tests; the panel's view
   // builds its own report from a request (#49 fix round 1).
   let last: NeedsYouReport | null = null;
+  // #97: one line per (call, reason), so a host that refuses the timer's calls
+  // does not repeat the same line on every look.
+  const refused = new Set<string>();
+  const host = async <T>(call: string, run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const key = `${call}\u0000${message}`;
+      if (!refused.has(key)) {
+        refused.add(key);
+        deps.log?.(`attention: ${call} refused: ${message}`);
+      }
+      throw new RefusedHostCall(message);
+    }
+  };
   return {
     async tick() {
       if (!seen) {
-        const stored = await deps.storage.get(SEEN_KEY);
+        const stored = await host("storage.get", () => deps.storage.get(SEEN_KEY));
         seen = Array.isArray(stored) ? new Set(stored as string[]) : null;
       }
       const baseline = seen === null;
       const next = new Set<string>();
-      const notifyOn = (await deps.setting("notifications.questions")) !== false;
+      const notifyOn = (await host("settings.get", () => deps.setting("notifications.questions"))) !== false;
       // The plugin is English only (#83), so the status bar and notifications
       // never follow Display → Language, even with an old stored preference.
       const m = messagesFor("en");
       // The same look the panel's request runs, without its side effects.
-      const { focused, readings, report: found } = await look(deps);
+      const result = await look({
+        focused: () => host("workspace.readContext", () => deps.focused()),
+        workspaces: () => host("workspace.list", () => deps.workspaces()),
+        read: deps.read,
+      });
+      const { focused, readings, report: found } = result;
       for (const { workspace, attention, failed } of readings) {
         // A read that failed (a lock, a half-written line) keeps what this
         // workspace had, so its questions don't notify again next look.
@@ -225,32 +277,17 @@ export function createAttentionWatcher(deps: AttentionDeps) {
           const key = `${workspace.id} ${question.id}`;
           next.add(key);
           if (!baseline && !seen!.has(key) && notifyOn) {
-            await deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` }).catch(() => {});
+            await host("notifications.show", () => deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` })).catch(() => {});
           }
         }
       }
       // The report goes out first, so the panel and the badge agree.
       last = found;
-      const focusedReport = readings.find((reading) => reading.workspace.id === focused)?.attention ?? null;
-      const own = found.workspaces.find((workspace) => workspace.workspaceId === focused);
-      const others = found.workspaces.filter((workspace) => workspace.workspaceId !== focused);
-      await deps
-        .status(
-          statusItem(focusedReport, m, {
-            permission: own?.items.filter((item) => item.kind === "permission").length ?? 0,
-            elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
-            readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
-            truncated: Boolean(found.truncated),
-            // A permission wait is waiting, not stuck; a blocker or a failed
-            // read elsewhere is what turns the badge red.
-            danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker")),
-          }),
-        )
-        .catch(() => {});
+      await host("statusBar.update", () => deps.status(statusFor(result, m))).catch(() => {});
       // Written only when it changed, not every look (#15).
       const changed = baseline || next.size !== seen!.size || [...next].some((key) => !seen!.has(key));
       seen = next;
-      if (changed) await deps.storage.set(SEEN_KEY, [...next]).catch(() => {});
+      if (changed) await host("storage.set", () => deps.storage.set(SEEN_KEY, [...next])).catch(() => {});
       return last;
     },
     // The last completed look, or null before the first one (#49).

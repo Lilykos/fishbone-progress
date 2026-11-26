@@ -357,3 +357,65 @@ test("the seen questions are stored only when they change", async () => {
   await watcher.tick();
   assert.equal(writes, 2);
 });
+
+// #97: real Orca refuses a dev plugin's timer host calls with
+// "plugin is not enabled with current consent". Each refused call is logged
+// once per (call, reason), so a look every 3 seconds cannot flood the log.
+test("a refused workspace.readContext is logged once per call and reason", async () => {
+  const lines: string[] = [];
+  const watcher = createAttentionWatcher({
+    focused: async () => {
+      throw new Error("plugin is not enabled with current consent");
+    },
+    workspaces: async () => [],
+    read: async () => null,
+    notify: async () => {},
+    status: async () => {},
+    setting: async () => undefined,
+    storage: { get: async () => null, set: async () => {} },
+    log: (line) => lines.push(line),
+  });
+  await assert.rejects(watcher.tick(), /plugin is not enabled with current consent/);
+  await assert.rejects(watcher.tick(), /plugin is not enabled with current consent/);
+  assert.deepEqual(lines, ["attention: workspace.readContext refused: plugin is not enabled with current consent"]);
+});
+
+test("a refused settings.get is logged once per call and reason", async () => {
+  const lines: string[] = [];
+  const watcher = createAttentionWatcher({
+    focused: async () => "w1",
+    workspaces: async () => [],
+    read: async () => null,
+    notify: async () => {},
+    status: async () => {},
+    setting: async () => {
+      throw new Error("plugin is not enabled with current consent");
+    },
+    storage: { get: async () => null, set: async () => {} },
+    log: (line) => lines.push(line),
+  });
+  await assert.rejects(watcher.tick(), /plugin is not enabled with current consent/);
+  await assert.rejects(watcher.tick(), /plugin is not enabled with current consent/);
+  assert.deepEqual(lines, ["attention: settings.get refused: plugin is not enabled with current consent"]);
+});
+
+test("a refused statusBar.update is logged once and the look still updates the report", async () => {
+  const lines: string[] = [];
+  const reports = new Map([["w1", report()]]);
+  const watcher = createAttentionWatcher({
+    focused: async () => "w1",
+    workspaces: async () => [{ id: "w1", name: "ws w1", directory: "/w1" }],
+    read: async (directory) => reports.get(directory.slice(1)) ?? null,
+    notify: async () => {},
+    status: async () => {
+      throw new Error("plugin is not enabled with current consent");
+    },
+    setting: async () => undefined,
+    storage: { get: async () => null, set: async () => {} },
+    log: (line) => lines.push(line),
+  });
+  await watcher.tick();
+  await watcher.tick();
+  assert.deepEqual(lines, ["attention: statusBar.update refused: plugin is not enabled with current consent"]);
+  assert.equal(watcher.report()?.count, 0, "the look itself completed");
+});
