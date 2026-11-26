@@ -134,7 +134,8 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
   };
 }
 
-// Orca answers a request with at most 1 MiB, the preview's limit.
+// Orca answers a request with at most 1 MiB. A page reply is budgeted in UTF-8
+// bytes of the complete JSON, with headroom for the transport's envelope.
 const MAX_PAGE_BYTES = 900 * 1024;
 
 // What panels need from the worker for upstream's useWorkspace and useAgent:
@@ -193,15 +194,18 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     return { sent: Boolean(result?.accepted) };
   });
   // A path a panel names, if it is inside the focused workspace on this
-  // computer: the workspace and the path relative to it. Links resolved, so a
-  // symlink can't lead out.
-  const insideFocused = async (path: unknown) => {
+  // computer: the workspace and the path relative to it. Links are resolved,
+  // so a symlink can't lead out. A panel pins the workspace it showed, so a
+  // request that outlived a focus switch is refused instead of acting in the
+  // workspace that replaced it (#46); the worker still resolves the workspace
+  // itself, and a relative path is relative to it (#12).
+  const insideFocused = async (path: unknown, pinned: unknown) => {
     if (typeof path !== "string" || !path) return null;
     const context = (await orca.host.call("workspace.readContext", {}).catch(() => null)) as { workspaceId?: string } | null;
     if (!context?.workspaceId) return null;
+    if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
     const workspace = await resolveWorkspace(orca, context.workspaceId);
     if ("unavailable" in workspace) return null;
-    // A relative path is relative to the workspace (#12).
     const [root, file] = await Promise.all([realpath(workspace.directory), realpath(resolve(workspace.directory, path)).catch(() => null)]);
     if (!file) return null;
     const inside = relative(root, file);
@@ -210,7 +214,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   };
   // Paseo opens a local Markdown link in a tab; Orca opens it in an editor tab.
   orca.panels.handle("adapter.open-file", async (input) => {
-    const target = await insideFocused((input as { path?: unknown } | undefined)?.path);
+    const { path, workspaceId } = (input ?? {}) as { path?: unknown; workspaceId?: unknown };
+    const target = await insideFocused(path, workspaceId);
     if (!target) return { opened: false };
     // Orca takes the path relative to the workspace (checked in Orca, #5).
     await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
@@ -219,17 +224,21 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // An HTML deliverable, for the panel's sandboxed preview, or why it can't
   // be shown there (the panel then opens it in an Orca tab).
   orca.panels.handle("adapter.read-page", async (input) => {
-    const target = await insideFocused((input as { path?: unknown } | undefined)?.path);
+    const { path, workspaceId } = (input ?? {}) as { path?: unknown; workspaceId?: unknown };
+    const target = await insideFocused(path, workspaceId);
     if (!target) return { error: "outside" };
     // Web pages only, judged by the real file after links (#13).
     if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
     const info = await stat(target.file).catch(() => null);
     if (!info?.isFile()) return { error: "missing" };
+    // A file over the budget can't come back under it: JSON only adds bytes.
     if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
     const html = await readFile(target.file, "utf8");
-    // What Orca sends back is the JSON, where quotes and newlines take more room.
-    if (JSON.stringify(html).length > MAX_PAGE_BYTES) return { error: "too_large" };
-    return { html, name: basename(target.file) };
+    const reply = { html, name: basename(target.file) };
+    // Orca carries the whole reply as UTF-8 JSON, where non-ASCII characters
+    // and escaped quotes take more than one byte (#46).
+    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
+    return reply;
   });
   orca.panels.handle("adapter.agent", async (input) => {
     const { workspaceId, agentId } = (input ?? {}) as { workspaceId?: string; agentId?: string };

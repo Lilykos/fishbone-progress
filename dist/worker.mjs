@@ -20730,10 +20730,11 @@ function registerOrcaRequests(orca) {
     const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
     return { sent: Boolean(result?.accepted) };
   });
-  const insideFocused = async (path) => {
+  const insideFocused = async (path, pinned) => {
     if (typeof path !== "string" || !path) return null;
     const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
     if (!context?.workspaceId) return null;
+    if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
     const workspace = await resolveWorkspace(orca, context.workspaceId);
     if ("unavailable" in workspace) return null;
     const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve3(workspace.directory, path)).catch(() => null)]);
@@ -20743,21 +20744,24 @@ function registerOrcaRequests(orca) {
     return { workspaceId: context.workspaceId, file: file2, inside };
   };
   orca.panels.handle("adapter.open-file", async (input2) => {
-    const target = await insideFocused(input2?.path);
+    const { path, workspaceId } = input2 ?? {};
+    const target = await insideFocused(path, workspaceId);
     if (!target) return { opened: false };
     await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
     return { opened: true };
   });
   orca.panels.handle("adapter.read-page", async (input2) => {
-    const target = await insideFocused(input2?.path);
+    const { path, workspaceId } = input2 ?? {};
+    const target = await insideFocused(path, workspaceId);
     if (!target) return { error: "outside" };
     if (!/\.html?$/i.test(target.file)) return { error: "not_page" };
     const info = await stat4(target.file).catch(() => null);
     if (!info?.isFile()) return { error: "missing" };
     if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
     const html = await readFile3(target.file, "utf8");
-    if (JSON.stringify(html).length > MAX_PAGE_BYTES) return { error: "too_large" };
-    return { html, name: basename3(target.file) };
+    const reply = { html, name: basename3(target.file) };
+    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
+    return reply;
   });
   orca.panels.handle("adapter.agent", async (input2) => {
     const { workspaceId, agentId } = input2 ?? {};
@@ -21949,6 +21953,18 @@ function unfinishedWork(dashboard) {
     flagged.length ? `flagged blockers ${flagged.map((item) => item.id).join(", ")} (clear with "stuck clear")` : ""
   ].filter(Boolean);
 }
+function startRefusal(dashboard, title) {
+  const details = unfinishedWork(dashboard);
+  const opening = details.length ? `unfinished, with ${details.join("; ")}` : "still open, but it has nothing left to do";
+  const next = details.length ? `See what is left with "${USAGE_NAME} show", or keep working on that run and close it with "${USAGE_NAME} finish".` : `It only needs ${USAGE_NAME} finish "<outcome>" before you start a new run.`;
+  return new UsageError(
+    [
+      `Can't start "${title}": the run "${dashboard.run.title}" is ${opening}.`,
+      next,
+      `Only if the user wants to abandon the open run, replace it with: ${USAGE_NAME} start "${title}" --replace`
+    ].join("\n")
+  );
+}
 function addedByOthers(events, dashboard, agentId) {
   if (!agentId) return [];
   const since = events.findLastIndex((event) => event.by === agentId);
@@ -21976,11 +21992,12 @@ function clearTicker() {
 }
 var commands = {
   start: {
-    usage: `start "<title>" [--subtitle <text>] [--item-label <word>]`,
-    summary: "Start a new run. Earlier runs stay in the file but leave the dashboard.",
-    options: { subtitle: { type: "string" }, "item-label": { type: "string" } },
-    run({ positionals, values, mode }) {
+    usage: `start "<title>" [--subtitle <text>] [--item-label <word>] [--replace]`,
+    summary: "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over.",
+    options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
+    run({ positionals, values, state, mode }) {
       const title = required2(positionals[0], "run title");
+      if (state.dashboard.run && !state.dashboard.run.finished && values.replace !== true) throw startRefusal(state.dashboard, title);
       return {
         event: { type: "run.start", title, subtitle: stringOption(values.subtitle), itemLabel: stringOption(values["item-label"]) },
         message: `Started run: ${title}
