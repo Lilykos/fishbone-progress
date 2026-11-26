@@ -168,6 +168,9 @@ test("an unavailable or malformed diff keeps an installed skill repairable", asy
     { code: 1, stdout: "", stderr: "diff unavailable" },
     { code: 0, stdout: "not json", stderr: "" },
     { code: 0, stdout: JSON.stringify({ targets: [{ items: "malformed" }] }), stderr: "" },
+    { code: 0, stdout: JSON.stringify({ targets: [{ path: "/agent", items: [{ kind: "skill", action: "add", is_sync: true }] }] }), stderr: "" },
+    { code: 0, stdout: JSON.stringify({ targets: [{ path: "/agent", items: [{ name: 42, kind: "skill", action: "add", is_sync: true }] }] }), stderr: "" },
+    { code: 0, stdout: JSON.stringify({ targets: [{ path: "/agent", items: [{ name: "", kind: "skill", action: "add", is_sync: true }] }] }), stderr: "" },
   ]) {
     s.setDiff(diff);
     assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "outdated");

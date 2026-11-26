@@ -66,6 +66,7 @@ async function syncDiff(run: SkillshareRun): Promise<SyncDiff> {
     for (const item of items) {
       if (!item || typeof item !== "object") return { state: "unknown", paths: [] };
       const entry = item as { name?: unknown; kind?: unknown; action?: unknown; is_sync?: unknown };
+      if (typeof entry.name !== "string" || entry.name.length === 0) return { state: "unknown", paths: [] };
       if (entry.name !== SKILL_NAME) continue;
       if (typeof entry.kind !== "string") return { state: "unknown", paths: [] };
       if (entry.kind !== "skill") continue;
