@@ -94,9 +94,17 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     missing: "This page couldn't be read, so Progress tried opening it in a tab.",
     outside: "This page isn't in the focused workspace, so it can't be previewed.",
   };
+  // A preview and the pill's popover belong to the workspace they were opened
+  // in: a focus switch closes them (#11).
+  focus.subscribe(() => {
+    page.set(null);
+    popover.set(null);
+  });
   setPageOpener((path) => {
+    const openedIn = focus.get();
     void request("adapter.read-page", { path })
       .then((result) => {
+        if (focus.get() !== openedIn) return;
         const answer = result as { name: string; html: string } | { error: string } | null;
         if (answer && "html" in answer) return page.set(answer);
         page.set(null);

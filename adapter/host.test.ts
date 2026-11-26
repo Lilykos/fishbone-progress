@@ -145,6 +145,29 @@ test("an HTML page opens in a sandboxed preview over the panel, scripts on and n
   await view.unmount();
 });
 
+// #11: a preview belongs to the workspace it was opened in.
+test("switching workspace closes the page preview, and a page that loads after the switch stays closed", async () => {
+  let answer!: (value: unknown) => void;
+  let slow = false;
+  const { emit } = stubOrca({ workspaceId: "w-1" }, {
+    "adapter.read-page": () => (slow ? new Promise((resolve) => (answer = resolve)) : { html: "<h1>A</h1>", name: "a.html" }),
+  });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  await act(async () => openPage("/repo/a.html"));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.ok(document.querySelector("iframe"), "open in w-1");
+  await act(async () => emit("workspace.changed", { context: { workspaceId: "w-2" } }));
+  assert.equal(document.querySelector("iframe"), null, "closed on the switch");
+
+  slow = true;
+  await act(async () => openPage("/repo/b.html"));
+  await act(async () => emit("workspace.changed", { context: { workspaceId: "w-3" } }));
+  await act(async () => (answer({ html: "<h1>B</h1>", name: "b.html" }), new Promise((resolve) => setTimeout(resolve, 20))));
+  assert.equal(document.querySelector("iframe"), null, "w-2's page never opens over w-3");
+  await view.unmount();
+});
+
 test("a PDF opened in Orca draws in upstream's file panel, from the bytes Orca hands the editor", async () => {
   stubOrca(null);
   const created: Blob[] = [];
