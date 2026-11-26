@@ -1,7 +1,7 @@
 // What stands in for Paseo's composer pills outside the panel: a status bar
 // item for the focused workspace, and a desktop notification for each new
 // question in any workspace on this computer. Counts and words are upstream's.
-import { messagesFor, type ProgressMessages } from "../client/i18n.ts";
+import { messagesFor, resolveLocale, type ProgressMessages } from "../client/i18n.ts";
 import type { RunState } from "../shared/rpc.ts";
 
 export type WorkspaceAttention = {
@@ -53,6 +53,9 @@ export function createAttentionWatcher(deps: AttentionDeps) {
       const baseline = seen === null;
       const next = new Set<string>();
       const notifyOn = (await deps.setting("notifications.questions")) !== false;
+      // Display → Language, as the panel reads it (#16).
+      const language = await deps.setting("display.language").catch(() => undefined);
+      const m = messagesFor(resolveLocale(language === "en" || language === "zh-CN" ? language : "system"));
       const focused = await deps.focused();
       let focusedReport: WorkspaceAttention | null = null;
       for (const workspace of await deps.workspaces()) {
@@ -68,12 +71,12 @@ export function createAttentionWatcher(deps: AttentionDeps) {
           const key = `${workspace.id} ${question.id}`;
           next.add(key);
           if (!baseline && !seen!.has(key) && notifyOn) {
-            await deps.notify({ title: `Question for you in ${workspace.name}`, body: `${question.id}: ${question.question}` }).catch(() => {});
+            await deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` }).catch(() => {});
           }
         }
       }
       // A focused workspace Orca doesn't list here (remote) shows nothing.
-      await deps.status(statusItem(focusedReport)).catch(() => {});
+      await deps.status(statusItem(focusedReport, m)).catch(() => {});
       seen = next;
       await deps.storage.set(SEEN_KEY, [...next]).catch(() => {});
     },

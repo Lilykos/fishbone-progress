@@ -93,3 +93,15 @@ test("a question doesn't notify again after one failed read of its workspace", a
   await watcher.tick();
   assert.deepEqual(notified, [{ title: "Question for you in ws w1", body: "Q1: Ship it?" }], "one notification, not two");
 });
+
+// #16: the status bar and notifications follow Display → Language, as the panel does.
+test("the status item and the notification title follow the language setting", async () => {
+  const reports = new Map([["w1", report({ stuck: 1 })]]);
+  const { watcher, notified, status } = harness(reports, { "display.language": "zh-CN" });
+  await watcher.tick();
+  reports.set("w1", report({ stuck: 1, questions: [{ id: "Q1", question: "发布吗？" }] }));
+  await watcher.tick();
+  const zh = (await import("../client/i18n.ts")).messagesFor("zh-CN");
+  assert.deepEqual(status.at(-1), { visible: true, text: `Progress · ${zh.questionCount(1)} · ${zh.stuckCount(1)}`, tone: "danger", tooltip: zh.needsYou });
+  assert.deepEqual(notified, [{ title: zh.questionForYouIn("ws w1"), body: "Q1: 发布吗？" }]);
+});

@@ -238,6 +238,7 @@ export const messages: ProgressMessages = {
   skillSkipped: (paths: string) => `${paths} 已被其他内容占用，插件将保留原有内容。`,
   skillMissing: (paths: string, skipped: string) => `智能体通过 orca-progress 技能了解何时记录进度，此技能尚未安装。安装会在 ${paths} 中添加链接。${skipped}`,
   skillOutdated: (paths: string, skipped: string) => `${paths} 中的 orca-progress 技能指向 Orca 已不再使用的插件副本。${skipped}`,
+  questionForYouIn: (workspace: string) => `${workspace} 中有一个问题需要你回答`,
   skillshareMissing: (source: string) => `智能体通过 orca-progress 技能了解何时记录进度，此技能尚未安装。安装会将其添加到 skillshare（${source}），由 skillshare 链接到它管理的每个智能体。`,
   skillshareOutdated: (source: string) => `skillshare（${source}）中的 orca-progress 技能来自较旧的插件副本。`,
   skillshareForeign: (source: string) => `skillshare 的 ${source} 中已有一个并非由此插件安装的 orca-progress 技能，插件将保留原有内容。`,
