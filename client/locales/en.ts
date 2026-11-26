@@ -246,7 +246,7 @@ export const messages: ProgressMessages = {
   questionForYouIn: (workspace: string) => `Question for you in ${workspace}`,
   skillshareMissing: (source: string) =>
     `Agents learn when to record progress from the orca-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
-  skillshareOutdated: (source: string) => `The orca-progress skill in skillshare (${source}) is from an older copy of the plugin.`,
+  skillshareOutdated: (source: string) => `The orca-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
   skillshareForeign: (source: string) => `skillshare already has an orca-progress skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
   resetTo: (label: string) => `Go back to ${label}`,
   ago: (duration: string) => `${duration} ago`,

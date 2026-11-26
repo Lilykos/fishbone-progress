@@ -21515,6 +21515,31 @@ async function sameSkill(a, b) {
   const [left, right] = await Promise.all([a, b].map((folder) => readFile7(join10(folder, "SKILL.md"), "utf8").catch(() => null)));
   return left !== null && left === right;
 }
+async function syncDiff(run2) {
+  const { code, stdout } = await run2(["diff", "--json", "-g"]);
+  if (code !== 0) return { state: "unknown", paths: [] };
+  const value = json2(stdout);
+  if (!value || !Array.isArray(value.targets)) return { state: "unknown", paths: [] };
+  const paths = /* @__PURE__ */ new Set();
+  for (const target of value.targets) {
+    if (!target || typeof target !== "object") return { state: "unknown", paths: [] };
+    const { path, items } = target;
+    if (!Array.isArray(items)) return { state: "unknown", paths: [] };
+    for (const item of items) {
+      if (!item || typeof item !== "object") return { state: "unknown", paths: [] };
+      const entry = item;
+      if (entry.name !== SKILL_NAME) continue;
+      if (typeof entry.kind !== "string") return { state: "unknown", paths: [] };
+      if (entry.kind !== "skill") continue;
+      if (typeof entry.is_sync !== "boolean" || typeof entry.action !== "string") return { state: "unknown", paths: [] };
+      if (entry.is_sync && entry.action.length > 0) {
+        if (typeof path !== "string") return { state: "unknown", paths: [] };
+        paths.add(path);
+      }
+    }
+  }
+  return { state: paths.size ? "outdated" : "current", paths: [...paths] };
+}
 async function skillshareStatus(pluginDirectory, run2 = runSkillshare) {
   const source = await sourceFolder(run2);
   if (!source) return null;
@@ -21531,7 +21556,12 @@ async function skillshareStatus(pluginDirectory, run2 = runSkillshare) {
   }
   const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname5(dirname5(recorded)), pluginDirectory);
   if (!ours) return result("foreign");
-  return result(recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory)) ? "current" : "outdated");
+  const sourceCurrent = recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory));
+  const diff = await syncDiff(run2);
+  const targets = [{ path, state: sourceCurrent ? "current" : "outdated" }];
+  if (diff.state === "outdated") targets.push(...diff.paths.map((targetPath) => ({ path: targetPath, state: "outdated" })));
+  if (diff.state === "unknown" && sourceCurrent) targets[0] = { path, state: "outdated" };
+  return { state: sourceCurrent && diff.state === "current" ? "current" : "outdated", targets, manager: "skillshare" };
 }
 async function installAndSync(pluginDirectory, run2) {
   const install = await run2(["install", skillSource(pluginDirectory), "--name", SKILL_NAME, "--update", "-g", "--json"]);
@@ -21539,16 +21569,29 @@ async function installAndSync(pluginDirectory, run2) {
   const sync = await run2(["sync", "-g", "--json"]);
   if (sync.code !== 0) throw new Error(`skillshare sync failed: ${(sync.stderr || sync.stdout).trim()}`);
 }
+async function sourceIsCurrent(pluginDirectory, run2, status) {
+  const path = status.targets[0]?.path;
+  return Boolean(path && await recordedSource(run2) === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory)));
+}
+async function syncOnly(run2) {
+  const sync = await run2(["sync", "-g", "--json"]);
+  if (sync.code !== 0) throw new Error(`skillshare sync failed: ${(sync.stderr || sync.stdout).trim()}`);
+}
 async function installWithSkillshare(pluginDirectory, run2 = runSkillshare) {
   const status = await skillshareStatus(pluginDirectory, run2);
   if (!status) throw new Error("skillshare isn't available.");
   if (status.state === "foreign") throw new Error(`skillshare already has an orca-progress skill that this plugin didn't install (${status.targets[0].path}).`);
-  if (status.state !== "current") await installAndSync(pluginDirectory, run2);
+  if (status.state !== "current") {
+    if (await sourceIsCurrent(pluginDirectory, run2, status)) await syncOnly(run2);
+    else await installAndSync(pluginDirectory, run2);
+  }
   return await skillshareStatus(pluginDirectory, run2) ?? status;
 }
 async function refreshSkillshare(pluginDirectory, run2 = runSkillshare) {
-  if ((await skillshareStatus(pluginDirectory, run2))?.state !== "outdated") return false;
-  await installAndSync(pluginDirectory, run2);
+  const status = await skillshareStatus(pluginDirectory, run2);
+  if (status?.state !== "outdated") return false;
+  if (await sourceIsCurrent(pluginDirectory, run2, status)) await syncOnly(run2);
+  else await installAndSync(pluginDirectory, run2);
   return true;
 }
 
@@ -23125,7 +23168,7 @@ var messages = {
   skillOutdated: (paths, skipped) => `The orca-progress skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
   questionForYouIn: (workspace) => `Question for you in ${workspace}`,
   skillshareMissing: (source) => `Agents learn when to record progress from the orca-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
-  skillshareOutdated: (source) => `The orca-progress skill in skillshare (${source}) is from an older copy of the plugin.`,
+  skillshareOutdated: (source) => `The orca-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
   skillshareForeign: (source) => `skillshare already has an orca-progress skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
   resetTo: (label) => `Go back to ${label}`,
   ago: (duration3) => `${duration3} ago`,
@@ -23379,7 +23422,7 @@ var messages2 = {
   skillOutdated: (paths, skipped) => `${paths} \u4E2D\u7684 orca-progress \u6280\u80FD\u6307\u5411 Orca \u5DF2\u4E0D\u518D\u4F7F\u7528\u7684\u63D2\u4EF6\u526F\u672C\u3002${skipped}`,
   questionForYouIn: (workspace) => `${workspace} \u4E2D\u6709\u4E00\u4E2A\u95EE\u9898\u9700\u8981\u4F60\u56DE\u7B54`,
   skillshareMissing: (source) => `\u667A\u80FD\u4F53\u901A\u8FC7 orca-progress \u6280\u80FD\u4E86\u89E3\u4F55\u65F6\u8BB0\u5F55\u8FDB\u5EA6\uFF0C\u6B64\u6280\u80FD\u5C1A\u672A\u5B89\u88C5\u3002\u5B89\u88C5\u4F1A\u5C06\u5176\u6DFB\u52A0\u5230 skillshare\uFF08${source}\uFF09\uFF0C\u7531 skillshare \u94FE\u63A5\u5230\u5B83\u7BA1\u7406\u7684\u6BCF\u4E2A\u667A\u80FD\u4F53\u3002`,
-  skillshareOutdated: (source) => `skillshare\uFF08${source}\uFF09\u4E2D\u7684 orca-progress \u6280\u80FD\u6765\u81EA\u8F83\u65E7\u7684\u63D2\u4EF6\u526F\u672C\u3002`,
+  skillshareOutdated: (source) => `skillshare\uFF08${source}\uFF09\u4E2D\u7684 orca-progress \u6280\u80FD\u9700\u8981\u66F4\u65B0\uFF0C\u6216\u9700\u8981\u91CD\u65B0\u540C\u6B65\u5230\u76EE\u6807\u4F4D\u7F6E\u3002`,
   skillshareForeign: (source) => `skillshare \u7684 ${source} \u4E2D\u5DF2\u6709\u4E00\u4E2A\u5E76\u975E\u7531\u6B64\u63D2\u4EF6\u5B89\u88C5\u7684 orca-progress \u6280\u80FD\uFF0C\u63D2\u4EF6\u5C06\u4FDD\u7559\u539F\u6709\u5185\u5BB9\u3002`,
   resetTo: (label) => `\u6062\u590D\u4E3A\u201C${label}\u201D`,
   ago: (duration3) => `${duration3}\u524D`,
