@@ -78,6 +78,27 @@ function polledDirectory(load: () => Promise<unknown[]>) {
   };
 }
 
+// Close a panel's query client without leaving timers behind. React Query arms
+// a query's five-minute garbage-collection timer at the end of every fetch,
+// including one that settles after the panel has closed, so a single clear()
+// can leave one armed; cancel the in-flight fetches and destroy the entries
+// captured here once they have settled. Mutations need the same: the mutation
+// cache drops them on clear() without clearing their timer (query-core's
+// MutationCache.clear does not destroy mutations, like QueryCache.clear does).
+// Left armed, those timers kept a plain `node --test` run alive for five minutes
+// after the e2e tests had passed (the project's own test command passes
+// `--test-force-exit`, which is why `npm test` and `npm run verify` hid it).
+function closeQueryClient(queryClient: QueryClient): void {
+  const queries = queryClient.getQueryCache().getAll();
+  const sweep = () => {
+    for (const query of queries) query.destroy();
+    for (const mutation of queryClient.getMutationCache().getAll()) mutation.destroy();
+    queryClient.clear();
+  };
+  void queryClient.cancelQueries().then(sweep, sweep);
+  sweep();
+}
+
 export function mountClient(contribute: (client: PluginClientContext) => void | (() => void), root: HTMLElement): () => void {
   const frame = orcaFrame();
   const focus = createFocusStore(frame);
@@ -275,7 +296,7 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     stop?.();
     setPageOpener(null);
     react.unmount();
-    queryClient.clear();
+    closeQueryClient(queryClient);
   };
 }
 
@@ -555,6 +576,6 @@ export function mountFile(contribute: (client: PluginClientContext) => void | ((
   return () => {
     stop?.();
     react.unmount();
-    queryClient.clear();
+    closeQueryClient(queryClient);
   };
 }
