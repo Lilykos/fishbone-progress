@@ -1,0 +1,62 @@
+// #90: the test fakes behave like real Orca by default.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { clientHarness } from "./client-harness.mjs";
+import { cssVariableTheme, fakeOrcaHost, type FakeAgent } from "./orca-fakes.ts";
+
+const live: FakeAgent = {
+  terminalId: "t1",
+  title: "Worker",
+  agent: "pi",
+  state: "working",
+  stateStartedAt: 0,
+  sessionId: "pi-session-native",
+};
+
+test("the theme fixture is CSS variables, as the real panel's theme is", () => {
+  for (const [key, value] of Object.entries(cssVariableTheme.colors)) {
+    assert.match(value, /^var\(--orca-/, `${key} is a CSS variable`);
+    assert.doesNotMatch(value, /^#[0-9a-f]{3,8}$/i, `${key} is not a raw hex`);
+  }
+});
+
+test("agents.list is scoped by workspaceId and publishes the native session id", async () => {
+  const fake = fakeOrcaHost({
+    workspaces: [
+      { id: "w1", kind: "worktree", name: "main", path: "/repo/main" },
+      { id: "w2", kind: "worktree", name: "worker", path: "/repo/worker" },
+    ],
+    agents: { w1: [live], w2: [{ ...live, terminalId: "t2", sessionId: "other-native" }] },
+    focused: "w1",
+  });
+  await fake.request(async () => {
+    const first = (await fake.host.call("agents.list", { workspaceId: "w1" })) as { agents: FakeAgent[] };
+    assert.deepEqual(first.agents.map((agent) => agent.sessionId), ["pi-session-native"], "only that workspace's agents");
+    const focused = (await fake.host.call("agents.list")) as { agents: FakeAgent[] };
+    assert.equal(focused.agents[0].sessionId, "pi-session-native", "no workspaceId reads the focused workspace");
+    await assert.rejects(fake.host.call("agents.list", { workspaceId: "missing" }), /No workspace has missing/);
+  });
+  assert.deepEqual(fake.calls, ["agents.list", "agents.list", "agents.list"]);
+});
+
+test("a worker-initiated host call is refused outside a panel request", async () => {
+  const fake = fakeOrcaHost({ workspaces: [{ id: "w1", kind: "worktree", name: "main", path: "/repo/main" }] });
+  await assert.rejects(fake.host.call("workspace.list"), (error: unknown) => {
+    assert.equal((error as { code?: string }).code, "not_permitted");
+    return true;
+  });
+  const list = await fake.request(() => fake.host.call("workspace.list"));
+  assert.ok(Array.isArray((list as { workspaces: unknown[] }).workspaces), "the panel's own request succeeds");
+});
+
+test("the client harness filters a directory snapshot as a real directory does", async () => {
+  const h = clientHarness(process.cwd());
+  const pending = h.agents.list({ filter: { workspaceId: "w1", includeArchived: false } });
+  h.agents.bootstrap([
+    { agent: { id: "a", workspaceId: "w1" } },
+    { agent: { id: "b", workspaceId: "w2" } },
+    { agent: { id: "c", workspaceId: "w1", archivedAt: 1 } },
+  ]);
+  const page = await pending;
+  assert.deepEqual(page.entries.map((entry: { agent: { id: string } }) => entry.agent.id), ["a"]);
+});

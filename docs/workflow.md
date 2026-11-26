@@ -1,0 +1,36 @@
+# Working with Progress
+
+This is the one statement of the workflow. The agent skill
+(`skills/orca-progress/SKILL.md`), the panel's starter prompt, the
+[dispatch template](dispatch-template.md) and `orca-progress --help` quote it;
+change it here first.
+
+## Coordinator
+
+- One ticket per unit of work: `orca-progress ticket add "<title>" --estimate <minutes> --source <issue URL>`.
+- Estimates are honest guesses; the dashboard measures active time against them.
+- Dispatch each worker with the ticket id and the dashboard to record on (the coordinator's own worktree path), and tell it to claim first.
+- Never claim a ticket yourself: claims belong to the agent doing the work.
+- Update status and stage only at handoffs (review starts, fixes start, done).
+- Read the dashboard with `orca-progress show`; fix a stale run line with `orca-progress run update --subtitle "<text>"`.
+
+## Worker
+
+- `orca-progress ticket claim <id>` first. It records your agent, workspace and worktree, and starts a ticket that has not started.
+- Record from your own worktree; name the coordinator's dashboard with `--dashboard "<path>"` or `ORCA_PROGRESS_DASHBOARD`. Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
+- Stages: `ticket update <id> --status working --stage Build`, then `--stage Verify`, `--stage Review`, then `--status done`.
+- `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable.
+- Re-estimate with `ticket update <id> --estimate <minutes>` when you learn more. Nothing rewrites an estimate for you.
+- `finish "<outcome>"` closes the run once every ticket is done or skipped and every question is answered.
+
+## Reviewer
+
+- Claim the ticket when review starts, so the dashboard names the reviewer.
+- Record findings as `activity add --ticket <id>` or as a `deliverable add`, not by rewriting the worker's ticket history.
+- The owner records the verdict in the panel; a review is not the reviewer's job to mark.
+
+## Dashboard targeting
+
+`--dashboard <path>` (or `ORCA_PROGRESS_DASHBOARD`) changes the log a command
+writes to, never where the command runs. A claim therefore still records the
+worker's real workspace, and the coordinator's dashboard shows the work.

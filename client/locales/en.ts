@@ -364,11 +364,13 @@ export const messages: ProgressMessages = {
   starterCopied: "Copied the starter prompt. Paste it to your agent.",
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
   starterPrompt: (workspace) =>
-    `Record this work with the orca-progress skill (or the orca-progress command) in this worktree:\n` +
+    `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.\n` +
     `- orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
-    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then move the one you are on with orca-progress ticket update <id> --status working --stage <name>.\n` +
+    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then claim the one you are on: orca-progress ticket claim <id> (it also starts it).\n` +
+    `- Move it with orca-progress ticket update <id> --status working --stage <name>, then the stages Build, Verify and Review; re-estimate with orca-progress ticket update <id> --estimate <minutes> when you learn more. Estimates are honest guesses: the dashboard measures active time against them.\n` +
+    `- Record milestones with orca-progress activity add "<what changed>" --ticket <id> and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id>.\n` +
+    `- If I dispatched you to another worktree, record on my dashboard with --dashboard "<my worktree>" and still claim from your own worktree; a claim records your real workspace.\n` +
     `- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter>.\n` +
-    `- When something is ready to review: orca-progress deliverable add "<title>" <path>.\n` +
     `- Close it with orca-progress finish "<outcome>".\n` +
     `Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>".`,
   setupDetails: "Commands and paths",

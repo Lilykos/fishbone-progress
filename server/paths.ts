@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 // Whether a path from relative(root, target) leaves the root. "..notes" is a
@@ -33,11 +34,21 @@ export function findRoot(cwd: string): string {
   }
 }
 
-// The worktree a command records progress for. Claude Code gives an isolated
-// subagent its own checkout at .claude/worktrees/<name>, in the repo's main
-// checkout unless a WorktreeCreate hook moves it. The user watches the
-// dashboard of the Orca agent's workspace, which the plugin names in
-// ORCA_PROGRESS_AGENT_CWD, so progress from a subagent's checkout goes there.
+// The worktree a command records progress for (#90): an explicit --dashboard
+// or ORCA_PROGRESS_DASHBOARD names the dashboard, so a worker in its own
+// worktree can record on the coordinator's without cd-ing there. The path is
+// resolved from where the command runs and may name a subfolder.
+export function dashboardRoot(cwd: string, dashboard: string | undefined): string | undefined {
+  const target = dashboard?.trim();
+  return target ? findRoot(resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()))) : undefined;
+}
+
+// The worktree a command records progress for when it names no dashboard.
+// Claude Code gives an isolated subagent its own checkout at
+// .claude/worktrees/<name>, in the repo's main checkout unless a WorktreeCreate
+// hook moves it. The user watches the dashboard of the Orca agent's workspace,
+// which the plugin names in ORCA_PROGRESS_AGENT_CWD, so progress from a
+// subagent's checkout goes there.
 export function progressRoot(cwd: string, agentCwd: string | undefined): string {
   const root = findRoot(cwd);
   const folder = dirname(root);

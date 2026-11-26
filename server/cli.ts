@@ -9,7 +9,9 @@ import { isSettled, type Dashboard, type NextIds, type Question, type Ticket } f
 import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
-import { findRoot, outside, progressRoot } from "./paths.ts";
+import { dashboardRoot, findRoot, outside, progressRoot } from "./paths.ts";
+
+export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
 import { readQuestionMode } from "./question-mode.ts";
@@ -102,6 +104,10 @@ export interface CliOptions {
   // The Orca agent running the command, recorded on each event it writes.
   agentId?: string;
   agentCwd?: string;
+  // The dashboard to record on (#90), from --dashboard or
+  // ORCA_PROGRESS_DASHBOARD: a worker can record on the coordinator's
+  // dashboard from its own worktree, and its claim still records its own path.
+  dashboard?: string;
   // The Orca workspace that session works in, for `ticket claim` (#74): its id
   // and, when Orca names it, its path.
   workspace?: { id?: string; path?: string };
@@ -145,6 +151,36 @@ interface Command {
 }
 
 const USAGE_NAME = "orca-progress";
+
+// The dashboard the coordinator passed in the environment (#90), when it did.
+export function dashboardFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.ORCA_PROGRESS_DASHBOARD?.trim() || undefined;
+}
+
+// The one global flag: --dashboard <path>, before or after the command. It is
+// taken out here so every command takes it without declaring it again.
+function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
+  const rest: string[] = [];
+  let dashboard: string | undefined;
+  for (let index = 0; index < argv.length; index++) {
+    const argument = argv[index];
+    if (argument === "--dashboard") {
+      const value = argv[++index];
+      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+      dashboard = value;
+    } else if (argument.startsWith("--dashboard=")) {
+      dashboard = argument.slice("--dashboard=".length);
+      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+    } else {
+      rest.push(argument);
+    }
+  }
+  return { argv: rest, dashboard };
+}
+
+function rootFor(options: CliOptions, dashboard: string | undefined): string {
+  return dashboardRoot(options.cwd, dashboard) ?? progressRoot(options.cwd, options.agentCwd);
+}
 
 function modeLine(mode: QuestionMode): string {
   return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
@@ -404,6 +440,20 @@ const commands: Record<string, Command> = {
       };
     },
   },
+  "run update": {
+    usage: `run update [--title <text>] [--subtitle <text>]`,
+    summary:
+      "Fix the run's title or subtitle without replacing it, so a stale line like a model name stops aging in place. An empty --subtitle clears it; an empty --title is refused. The run, its tickets and their history stay exactly as they were.",
+    options: { title: { type: "string" }, subtitle: { type: "string" } },
+    run({ values, state }) {
+      if (!state.dashboard.run) throw new UsageError("No run to update. Start one with: orca-progress start \"<title>\"");
+      const title = values.title === undefined ? undefined : required(stringOption(values.title), "run title");
+      const subtitle = stringOption(values.subtitle);
+      if (title === undefined && subtitle === undefined) throw new UsageError("Nothing to change. Pass --title, --subtitle, or both.");
+      const changes = [title === undefined ? "" : `title ${title}`, subtitle === undefined ? "" : subtitle ? `subtitle ${subtitle}` : "subtitle cleared"].filter(Boolean);
+      return { event: { type: "run.update", title, subtitle }, message: `Updated the run: ${changes.join(", ")}` };
+    },
+  },
   finish: {
     usage: `finish "<outcome>"`,
     summary:
@@ -503,8 +553,11 @@ const commands: Record<string, Command> = {
       // would be worse than naming none.
       const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
       const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
+      // #90: with --dashboard, `root` is the coordinator's log, not where this
+      // worker is, so the fallback path is the command's own worktree.
+      const ownRoot = findRoot(cwd);
       const path =
-        workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : undefined) ?? (workspaceId ? undefined : root);
+        workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : undefined) ?? (workspaceId ? undefined : ownRoot);
       // Which agent and which of its own session ids work this ticket: the panel
       // asks Orca's plugin API by those, never by the Orca session id (#96).
       const agentKind = agentPlace?.agentKind;
@@ -787,10 +840,16 @@ export function commandSummary(name: string): string {
 
 function help(): string {
   return [
-    `Usage: ${USAGE_NAME} <command>`,
+    `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
     "",
     `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
+    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that worktree's dashboard instead: a worker in its own worktree can record on the coordinator's, and its claim still records its own workspace.`,
+    "",
+    `Working with Progress (docs/workflow.md):`,
+    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim; update status and stage only at handoffs.`,
+    `  Worker: ticket claim first (which also starts it), stages Build, Verify, Review, activity add --ticket at milestones, re-estimate when you learn more, deliverable add for reports.`,
+    `  Reviewer: claim the ticket when review starts, and record findings as activity or a deliverable.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
     `  show`,
@@ -805,13 +864,25 @@ function help(): string {
 export async function runCli(argv: string[], options: CliOptions): Promise<number> {
   const out = options.out ?? ((line: string) => console.log(line));
   const now = options.now ?? (() => new Date());
-  const [first, second] = argv;
+  let args = argv;
+  let flag: string | undefined;
+  try {
+    ({ argv: args, dashboard: flag } = takeDashboard(argv));
+  } catch (error) {
+    if (error instanceof UsageError) {
+      out(`${error.message}\nUsage: ${USAGE_NAME} <command> [--dashboard <path>]`);
+      return 1;
+    }
+    throw error;
+  }
+  const dashboardPath = flag ?? options.dashboard;
+  const [first, second] = args;
   if (!first || first === "--help" || first === "-h" || first === "help") {
     out(help());
     return first ? 0 : 1;
   }
   if (first === "show" || first === "install-launcher" || first === "recap") {
-    const requested = argv.slice(1);
+    const requested = args.slice(1);
     if (requested.includes("--help") || requested.includes("-h")) {
       if (first === "show") out(`Usage: ${USAGE_NAME} show\n\n${SHOW_SUMMARY}`);
       else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}\n\n${RECAP_SUMMARY}`);
@@ -827,7 +898,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         out(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
-      const root = progressRoot(options.cwd, options.agentCwd);
+      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const recapAt = now();
       const { runs } = await readRuns(store.directory, recapAt);
@@ -871,7 +942,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       return 0;
     }
     if (first === "show") {
-      const root = progressRoot(options.cwd, options.agentCwd);
+      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
@@ -888,7 +959,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     out(`Unknown command: ${[first, second].filter(Boolean).join(" ")}\n\n${help()}`);
     return 1;
   }
-  const rest = argv.slice(twoWord ? 2 : 1);
+  const rest = args.slice(twoWord ? 2 : 1);
   if (rest.includes("--help") || rest.includes("-h")) {
     out(`Usage: ${USAGE_NAME} ${command.usage}\n\n${command.summary}`);
     return 0;
@@ -912,7 +983,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         agentPlace = null;
       }
     }
-    const root = progressRoot(options.cwd, options.agentCwd);
+    const root = rootFor(options, dashboardPath);
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from: AnswerFrom = options.answerFrom ?? "agent";
@@ -971,6 +1042,8 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
+    // The dashboard the coordinator named (#90), when it did.
+    dashboard: dashboardFromEnv(),
     // Where Orca's own CLI says this session is, which is what a ticket claim
     // needs for the panel to find its live agent (#96).
     agentShow: lookupAgentPlacement,

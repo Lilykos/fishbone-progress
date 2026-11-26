@@ -61,6 +61,7 @@ function minutesSince(iso, nowMs) {
 
 // server/paths.ts
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 function outside(inside) {
   return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
@@ -79,6 +80,10 @@ function findRoot(cwd) {
     if (parent === directory) return resolve(cwd);
     directory = parent;
   }
+}
+function dashboardRoot(cwd, dashboard) {
+  const target = dashboard?.trim();
+  return target ? findRoot(resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()))) : void 0;
 }
 function progressRoot(cwd, agentCwd) {
   const root = findRoot(cwd);
@@ -19862,6 +19867,15 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     subtitle: text.optional(),
     itemLabel: text.optional()
   }),
+  // Fixes a run's title or subtitle without replacing the run (#90). Additive:
+  // an older log has none, and a reader older than this reports one line it
+  // can't use while loading the rest. An empty subtitle clears it.
+  external_exports.object({
+    ...base,
+    type: external_exports.literal("run.update"),
+    title: text.optional(),
+    subtitle: external_exports.string().trim().optional()
+  }),
   // Closes the run. Nothing more is recorded on it; new work needs `run.start`.
   external_exports.object({ ...base, type: external_exports.literal("run.finish"), outcome: text }),
   external_exports.object({
@@ -20141,6 +20155,12 @@ function reduceProgress(parsed, now) {
     switch (event.type) {
       case "run.start":
         run2 = { title: event.title, subtitle: event.subtitle, itemLabel: event.itemLabel ?? "Ticket", startedAt: event.ts };
+        break;
+      case "run.update":
+        if (run2) {
+          if (event.title !== void 0) run2.title = event.title;
+          if (event.subtitle !== void 0) run2.subtitle = event.subtitle || void 0;
+        }
         break;
       case "run.finish":
         if (run2) run2.finished = { at: event.ts, outcome: event.outcome };
@@ -20741,7 +20761,7 @@ function withoutUndefined(value) {
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile as readFile2, readdir, realpath, stat as stat3 } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir as homedir2 } from "node:os";
 import { basename as basename2, join as join5, normalize, resolve as resolve2 } from "node:path";
 var SAVE_RUNS_KEY = "orca-progress.saveRuns";
 var SAVE_STATUS_NAME = "history-save.json";
@@ -20754,10 +20774,10 @@ async function git(root, args) {
     return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "" };
   }
 }
-function stateRoot(home = homedir()) {
+function stateRoot(home = homedir2()) {
   return join5(home, ".local", "state", "orca-progress");
 }
-function outsideDirectory(root, home = homedir()) {
+function outsideDirectory(root, home = homedir2()) {
   let real = root;
   try {
     real = realpathSync(root);
@@ -20766,7 +20786,7 @@ function outsideDirectory(root, home = homedir()) {
   const hash2 = createHash("sha1").update(real).digest("hex").slice(0, 8);
   return join5(stateRoot(home), `${basename2(real)}-${hash2}`);
 }
-function findStore(root, home = homedir()) {
+function findStore(root, home = homedir2()) {
   const directory = outsideDirectory(root, home);
   return { directory, shown: directory.startsWith(home) ? `~${directory.slice(home.length)}` : directory };
 }
@@ -20897,7 +20917,7 @@ import { parseArgs } from "node:util";
 // server/launcher.ts
 import { existsSync as existsSync2 } from "node:fs";
 import { readFile as readFile3 } from "node:fs/promises";
-import { homedir as homedir2 } from "node:os";
+import { homedir as homedir3 } from "node:os";
 import { basename as basename3, dirname as dirname3, join as join6, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "progress";
@@ -20939,7 +20959,7 @@ process.exit(run.status === null ? 1 : run.status);
 `;
 }
 var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
-function defaultLauncherPath(home = homedir2()) {
+function defaultLauncherPath(home = homedir3()) {
   return join6(home, ".local", "bin", "orca-progress");
 }
 function launcherFiles(path, platform) {
@@ -21007,25 +21027,25 @@ async function handleInstallLauncher() {
 
 // server/question-mode.ts
 import { readFile as readFile4 } from "node:fs/promises";
-import { homedir as homedir3 } from "node:os";
+import { homedir as homedir4 } from "node:os";
 import { join as join7 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
 var SETTINGS_NAME = "settings.json";
-function questionModePath(home = homedir3()) {
+function questionModePath(home = homedir4()) {
   return join7(stateRoot(home), SETTINGS_NAME);
 }
-async function readQuestionMode(home = homedir3()) {
+async function readQuestionMode(home = homedir4()) {
   try {
     return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }
 }
-async function writeQuestionMode(mode, home = homedir3()) {
+async function writeQuestionMode(mode, home = homedir4()) {
   await writeFileIn(stateRoot(home), SETTINGS_NAME, `${JSON.stringify({ questionMode: mode })}
 `, { atomic: true });
 }
-function mirrorQuestionMode(settings, home = homedir3()) {
+function mirrorQuestionMode(settings, home = homedir4()) {
   let writes = Promise.resolve();
   let changed = false;
   const write = (state) => {
@@ -21461,7 +21481,7 @@ function splitRef(ref) {
 }
 
 // server/cli.ts
-import { homedir as homedir4 } from "node:os";
+import { homedir as homedir5 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 2e3;
 var NATIVE_SESSION_ENV = {
@@ -21507,6 +21527,30 @@ async function lookupAgentPlacement(sessionId) {
 var UsageError = class extends Error {
 };
 var USAGE_NAME = "orca-progress";
+function dashboardFromEnv(env = process.env) {
+  return env.ORCA_PROGRESS_DASHBOARD?.trim() || void 0;
+}
+function takeDashboard(argv) {
+  const rest = [];
+  let dashboard;
+  for (let index = 0; index < argv.length; index++) {
+    const argument = argv[index];
+    if (argument === "--dashboard") {
+      const value = argv[++index];
+      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+      dashboard = value;
+    } else if (argument.startsWith("--dashboard=")) {
+      dashboard = argument.slice("--dashboard=".length);
+      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+    } else {
+      rest.push(argument);
+    }
+  }
+  return { argv: rest, dashboard };
+}
+function rootFor(options, dashboard) {
+  return dashboardRoot(options.cwd, dashboard) ?? progressRoot(options.cwd, options.agentCwd);
+}
 function modeLine(mode) {
   return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
 }
@@ -21702,6 +21746,19 @@ ${modeLine(mode)}`
       };
     }
   },
+  "run update": {
+    usage: `run update [--title <text>] [--subtitle <text>]`,
+    summary: "Fix the run's title or subtitle without replacing it, so a stale line like a model name stops aging in place. An empty --subtitle clears it; an empty --title is refused. The run, its tickets and their history stay exactly as they were.",
+    options: { title: { type: "string" }, subtitle: { type: "string" } },
+    run({ values, state }) {
+      if (!state.dashboard.run) throw new UsageError('No run to update. Start one with: orca-progress start "<title>"');
+      const title = values.title === void 0 ? void 0 : required2(stringOption(values.title), "run title");
+      const subtitle = stringOption(values.subtitle);
+      if (title === void 0 && subtitle === void 0) throw new UsageError("Nothing to change. Pass --title, --subtitle, or both.");
+      const changes = [title === void 0 ? "" : `title ${title}`, subtitle === void 0 ? "" : subtitle ? `subtitle ${subtitle}` : "subtitle cleared"].filter(Boolean);
+      return { event: { type: "run.update", title, subtitle }, message: `Updated the run: ${changes.join(", ")}` };
+    }
+  },
   finish: {
     usage: `finish "<outcome>"`,
     summary: "Close the run with a one-line outcome. Every ticket must be done or skipped, no question open, nothing flagged stuck. New work after this needs start.",
@@ -21787,7 +21844,8 @@ ${modeLine(mode)}`
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const workspaceId = workspace?.id ?? agentPlace?.workspaceId;
       const sameWorkspace = Boolean(agentPlace?.workspaceId) && agentPlace?.workspaceId === workspaceId;
-      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : void 0) ?? (workspaceId ? void 0 : root);
+      const ownRoot = findRoot(cwd);
+      const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (sameWorkspace ? agentPlace?.path : void 0) ?? (workspaceId ? void 0 : ownRoot);
       const agentKind = agentPlace?.agentKind;
       const nativeAgentId = nativeAgentIdOf(agentKind);
       const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
@@ -22044,10 +22102,16 @@ function commandSummary(name) {
 }
 function help() {
   return [
-    `Usage: ${USAGE_NAME} <command>`,
+    `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
     "",
     `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
+    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that worktree's dashboard instead: a worker in its own worktree can record on the coordinator's, and its claim still records its own workspace.`,
+    "",
+    `Working with Progress (docs/workflow.md):`,
+    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim; update status and stage only at handoffs.`,
+    `  Worker: ticket claim first (which also starts it), stages Build, Verify, Review, activity add --ticket at milestones, re-estimate when you learn more, deliverable add for reports.`,
+    `  Reviewer: claim the ticket when review starts, and record findings as activity or a deliverable.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
     `  show`,
@@ -22061,13 +22125,26 @@ function help() {
 async function runCli(argv, options) {
   const out = options.out ?? ((line) => console.log(line));
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
-  const [first, second] = argv;
+  let args = argv;
+  let flag;
+  try {
+    ({ argv: args, dashboard: flag } = takeDashboard(argv));
+  } catch (error62) {
+    if (error62 instanceof UsageError) {
+      out(`${error62.message}
+Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
+      return 1;
+    }
+    throw error62;
+  }
+  const dashboardPath = flag ?? options.dashboard;
+  const [first, second] = args;
   if (!first || first === "--help" || first === "-h" || first === "help") {
     out(help());
     return first ? 0 : 1;
   }
   if (first === "show" || first === "install-launcher" || first === "recap") {
-    const requested = argv.slice(1);
+    const requested = args.slice(1);
     if (requested.includes("--help") || requested.includes("-h")) {
       if (first === "show") out(`Usage: ${USAGE_NAME} show
 
@@ -22089,7 +22166,7 @@ ${INSTALL_SUMMARY}`);
 Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
-      const root = progressRoot(options.cwd, options.agentCwd);
+      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const recapAt = now();
       const { runs } = await readRuns(store.directory, recapAt);
@@ -22131,7 +22208,7 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       return 0;
     }
     if (first === "show") {
-      const root = progressRoot(options.cwd, options.agentCwd);
+      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
@@ -22141,7 +22218,7 @@ ${modeLine(await readQuestionMode())}
 ${dashboardText(dashboard, now().getTime())}${added}`);
       return 0;
     }
-    const target = resolve3(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir4()));
+    const target = resolve3(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir5()));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
@@ -22153,7 +22230,7 @@ ${dashboardText(dashboard, now().getTime())}${added}`);
 ${help()}`);
     return 1;
   }
-  const rest = argv.slice(twoWord ? 2 : 1);
+  const rest = args.slice(twoWord ? 2 : 1);
   if (rest.includes("--help") || rest.includes("-h")) {
     out(`Usage: ${USAGE_NAME} ${command.usage}
 
@@ -22175,7 +22252,7 @@ ${command.summary}`);
         agentPlace = null;
       }
     }
-    const root = progressRoot(options.cwd, options.agentCwd);
+    const root = rootFor(options, dashboardPath);
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from = options.answerFrom ?? "agent";
@@ -22233,6 +22310,8 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
+    // The dashboard the coordinator named (#90), when it did.
+    dashboard: dashboardFromEnv(),
     // Where Orca's own CLI says this session is, which is what a ticket claim
     // needs for the panel to find its live agent (#96).
     agentShow: lookupAgentPlacement,
@@ -23025,7 +23104,7 @@ async function handleSetHistoryFolder(input2, _context) {
 // server/open.ts
 import { existsSync as existsSync3 } from "node:fs";
 import { readdir as readdir2, readFile as readFile7, realpath as realpath4, stat as stat6 } from "node:fs/promises";
-import { homedir as homedir5, hostname as hostname3 } from "node:os";
+import { homedir as homedir6, hostname as hostname3 } from "node:os";
 import nodePath, { delimiter, dirname as dirname4, join as join9, relative as relative4, resolve as resolve6 } from "node:path";
 
 // shared/markdown.ts
@@ -23344,7 +23423,7 @@ function openCommand(path, platform, browser) {
 }
 async function defaultBrowser() {
   try {
-    const plist = join9(homedir5(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
+    const plist = join9(homedir6(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
     const { stdout } = await runProgram("plutil", ["-convert", "json", "-o", "-", plist]);
     const handlers = JSON.parse(stdout).LSHandlers ?? [];
     return handlers.find((handler) => handler.LSHandlerURLScheme === "https")?.LSHandlerRoleAll ?? null;
@@ -23470,7 +23549,7 @@ async function handleCanOpenOnHost(_input, _context) {
 
 // server/skill.ts
 import { lstat as lstat2, readFile as readFile9, readlink } from "node:fs/promises";
-import { homedir as homedir6 } from "node:os";
+import { homedir as homedir7 } from "node:os";
 import { basename as basename5, dirname as dirname6, join as join11, resolve as resolve7 } from "node:path";
 
 // server/skillshare.ts
@@ -23592,7 +23671,7 @@ async function refreshSkillshare(pluginDirectory, run2 = runSkillshare) {
 
 // server/skill.ts
 var SKILL_NAME = "orca-progress";
-function defaultSkillPaths(home = homedir6()) {
+function defaultSkillPaths(home = homedir7()) {
   return [".agents", ".claude", ".codex"].map((folder) => join11(home, folder, "skills", SKILL_NAME));
 }
 function skillSource(pluginDirectory) {
@@ -23879,7 +23958,7 @@ async function handleToolsStatus(_input, { paseo }) {
 
 // server/whats-new.ts
 import { readdir as readdir3, readFile as readFile10 } from "node:fs/promises";
-import { homedir as homedir7 } from "node:os";
+import { homedir as homedir8 } from "node:os";
 import { join as join12 } from "node:path";
 
 // shared/whats-new.ts
@@ -23912,7 +23991,7 @@ function spans(text2) {
 var seenSchema = external_exports.object({ seen: external_exports.string().regex(/^\d+\.\d+\.\d+$/) });
 var packageSchema = external_exports.object({ version: external_exports.string() });
 var WHATS_NEW_NAME = "whats-new.json";
-function whatsNewPath(home = homedir7()) {
+function whatsNewPath(home = homedir8()) {
   return join12(stateRoot(home), WHATS_NEW_NAME);
 }
 function changelog(readme) {
@@ -23971,7 +24050,7 @@ async function readSeen(home) {
     return null;
   }
 }
-async function markWhatsNewSeen(version2, home = homedir7()) {
+async function markWhatsNewSeen(version2, home = homedir8()) {
   await writeFileIn(stateRoot(home), WHATS_NEW_NAME, `${JSON.stringify({ seen: version2 })}
 `, { atomic: true });
 }
@@ -23979,7 +24058,7 @@ async function usedBefore(home) {
   const entries = await readdir3(stateRoot(home), { withFileTypes: true }).catch(() => []);
   return entries.some((entry) => entry.isDirectory() && /-[0-9a-f]{8}$/.test(entry.name));
 }
-async function whatsNew({ version: version2, readme }, home = homedir7()) {
+async function whatsNew({ version: version2, readme }, home = homedir8()) {
   const seen = await readSeen(home);
   if (seen === version2) return null;
   if (seen === null && !await usedBefore(home)) {
@@ -24437,11 +24516,13 @@ var messages = {
   starterCopy: "Copy a starter prompt for an agent",
   starterCopied: "Copied the starter prompt. Paste it to your agent.",
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
-  starterPrompt: (workspace) => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree:
+  starterPrompt: (workspace) => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then move the one you are on with orca-progress ticket update <id> --status working --stage <name>.
+- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then claim the one you are on: orca-progress ticket claim <id> (it also starts it).
+- Move it with orca-progress ticket update <id> --status working --stage <name>, then the stages Build, Verify and Review; re-estimate with orca-progress ticket update <id> --estimate <minutes> when you learn more. Estimates are honest guesses: the dashboard measures active time against them.
+- Record milestones with orca-progress activity add "<what changed>" --ticket <id> and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id>.
+- If I dispatched you to another worktree, record on my dashboard with --dashboard "<my worktree>" and still claim from your own worktree; a claim records your real workspace.
 - Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter>.
-- When something is ready to review: orca-progress deliverable add "<title>" <path>.
 - Close it with orca-progress finish "<outcome>".
 Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>".`,
   setupDetails: "Commands and paths",
@@ -24868,11 +24949,13 @@ var messages2 = {
   starterCopy: "\u590D\u5236\u7ED9\u667A\u80FD\u4F53\u7684\u542F\u52A8\u63D0\u793A",
   starterCopied: "\u5DF2\u590D\u5236\u542F\u52A8\u63D0\u793A\uFF0C\u8BF7\u7C98\u8D34\u7ED9\u667A\u80FD\u4F53\u3002",
   starterCopyFailed: "\u65E0\u6CD5\u590D\u5236\u542F\u52A8\u63D0\u793A\u3002\u8BF7\u6253\u5F00\u201C\u547D\u4EE4\u4E0E\u8DEF\u5F84\u201D\u5E76\u624B\u52A8\u590D\u5236\u547D\u4EE4\u3002",
-  starterPrompt: (workspace) => `\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u4F7F\u7528 orca-progress \u6280\u80FD\uFF08\u6216 orca-progress \u547D\u4EE4\uFF09\u8BB0\u5F55\u672C\u6B21\u5DE5\u4F5C\uFF1A
+  starterPrompt: (workspace) => `\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u4F7F\u7528 orca-progress \u6280\u80FD\uFF08\u6216 orca-progress \u547D\u4EE4\uFF09\u8BB0\u5F55\u672C\u6B21\u5DE5\u4F5C\u3002\u552F\u4E00\u7684\u5DE5\u4F5C\u6D41\u7A0B\u89C1 docs/workflow.md\u3002
 - orca-progress start "<\u4F60\u5728\u505A\u4EC0\u4E48>" \u5F00\u59CB\u8FD0\u884C\u3002\u5982\u679C\u4E0A\u4E00\u6B21\u8FD0\u884C\u5C1A\u672A\u5B8C\u6210\uFF0C\u666E\u901A\u7684 start \u4F1A\u88AB\u62D2\u7EDD\uFF1A\u8BF7\u7EE7\u7EED\u8BE5\u8FD0\u884C\uFF0C\u6216\u4EC5\u5728\u6211\u8981\u6C42\u65F6\u4F7F\u7528 --replace\u3002
-- \u7528 orca-progress ticket add "<\u6B65\u9AA4>" --estimate <\u5206\u949F> \u6DFB\u52A0\u6BCF\u4E2A\u6B65\u9AA4\uFF1B\u5982\u679C\u8BE5\u6B65\u9AA4\u6709\u5BF9\u5E94 issue\uFF0C\u8BF7\u52A0\u4E0A --source <issue \u94FE\u63A5>\u3002\u7136\u540E\u7528 orca-progress ticket update <id> --status working --stage <\u540D\u79F0> \u63A8\u8FDB\u5F53\u524D\u6B65\u9AA4\u3002
+- \u7528 orca-progress ticket add "<\u6B65\u9AA4>" --estimate <\u5206\u949F> \u6DFB\u52A0\u6BCF\u4E2A\u6B65\u9AA4\uFF1B\u5982\u679C\u8BE5\u6B65\u9AA4\u6709\u5BF9\u5E94 issue\uFF0C\u8BF7\u52A0\u4E0A --source <issue \u94FE\u63A5>\u3002\u7136\u540E\u8BA4\u9886\u5F53\u524D\u6B65\u9AA4\uFF1Aorca-progress ticket claim <id>\uFF08\u5B83\u540C\u65F6\u4F1A\u628A\u8BE5\u6B65\u9AA4\u8BBE\u4E3A\u8FDB\u884C\u4E2D\uFF09\u3002
+- \u7528 orca-progress ticket update <id> --status working --stage <\u540D\u79F0> \u63A8\u8FDB\u5B83\uFF0C\u7136\u540E\u4F9D\u6B21\u4F7F\u7528 Build\u3001Verify \u548C Review \u9636\u6BB5\uFF1B\u4E86\u89E3\u66F4\u591A\u540E\u7528 orca-progress ticket update <id> --estimate <\u5206\u949F> \u91CD\u65B0\u4F30\u7B97\u3002\u4F30\u7B97\u662F\u8BDA\u5B9E\u7684\u731C\u6D4B\uFF1A\u4EEA\u8868\u76D8\u4F1A\u7528\u5B9E\u9645\u6D3B\u8DC3\u65F6\u95F4\u5BF9\u7167\u5B83\u3002
+- \u7528 orca-progress activity add "<\u53D8\u66F4>" --ticket <id> \u8BB0\u5F55\u91CC\u7A0B\u7891\uFF0C\u7528 orca-progress deliverable add "<\u6807\u9898>" <\u8DEF\u5F84> --ticket <id> \u63D0\u4EA4\u53EF\u5BA1\u9605\u7684\u6210\u679C\u3002
+- \u5982\u679C\u6211\u6D3E\u4F60\u5230\u53E6\u4E00\u4E2A\u5DE5\u4F5C\u6811\uFF0C\u8BF7\u7528 --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>" \u8BB0\u5F55\u5230\u6211\u7684\u4EEA\u8868\u76D8\uFF0C\u5E76\u4ECD\u4ECE\u4F60\u81EA\u5DF1\u7684\u5DE5\u4F5C\u6811\u8BA4\u9886\uFF1B\u8BA4\u9886\u4F1A\u8BB0\u5F55\u4F60\u771F\u5B9E\u7684\u5DE5\u4F5C\u533A\u3002
 - \u4E0D\u8981\u731C\u6D4B\uFF0C\u76F4\u63A5\u95EE\u6211\uFF1Aorca-progress question ask "<\u6807\u9898>" "<\u95EE\u9898>" --option "A=<\u9009\u9879> | <\u542B\u4E49>" --recommend <\u5B57\u6BCD>\u3002
-- \u6709\u53EF\u5BA1\u9605\u7684\u6210\u679C\u65F6\uFF1Aorca-progress deliverable add "<\u6807\u9898>" <\u8DEF\u5F84>\u3002
 - \u7528 orca-progress finish "<\u7ED3\u679C>" \u7ED3\u675F\u3002
 \u8BF7\u5728\u6BCF\u4E2A ticket \u7684\u5907\u6CE8\u4E2D\u5199\u4E00\u6B21\u6B64\u5DE5\u4F5C\u533A\u540D\u79F0${workspace ? `\uFF08${workspace}\uFF09` : ""}\uFF0C\u65B9\u4FBF\u6211\u533A\u5206\u4E0D\u540C\u5DE5\u4F5C\u6811\uFF1Aorca-progress ticket update <id> --note "<\u5DE5\u4F5C\u533A>"\u3002`,
   setupDetails: "\u547D\u4EE4\u4E0E\u8DEF\u5F84",
@@ -25253,7 +25336,14 @@ function activate(orca) {
     if (!event.workspaceId) return next();
     const workspace = await resolveWorkspace(orca, event.workspaceId).catch(() => null);
     if (!workspace || "unavailable" in workspace) return next();
-    return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
+    return next({
+      ...event,
+      env: {
+        ...event.env,
+        ORCA_PROGRESS_AGENT_CWD: workspace.directory,
+        ORCA_PROGRESS_DASHBOARD: event.env.ORCA_PROGRESS_DASHBOARD || workspace.directory
+      }
+    });
   }));
 }
 async function deactivate() {

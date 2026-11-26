@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test, { mock } from "node:test";
 // The bundle Orca runs (npm test builds it first): upstream imports without extensions, as Paseo bundles it.
 import activate, { deactivate } from "../dist/worker.mjs";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 
 test("the worker starts upstream's server and answers every upstream RPC", async (t) => {
   const previous = process.env.HOME;
@@ -59,9 +60,17 @@ test("the worker starts upstream's server and answers every upstream RPC", async
 // The hook Orca runs before it starts an agent CLI, as the worker registers it.
 async function launchHook(workspaces: { id: string; path: string; hostId: string | null }[] | Error) {
   let hook: ((event: unknown, next: (event?: unknown) => unknown) => unknown) | undefined;
+  const host =
+    workspaces instanceof Error
+      ? { call: async () => Promise.reject(workspaces) }
+      : // Orca refuses the worker's own host calls; a hook is not a panel request.
+        fakeOrcaHost({
+          workspaces: workspaces.map((row) => ({ id: row.id, kind: "worktree" as const, name: row.id, path: row.path, hostId: row.hostId })),
+          allowWorkerCalls: true,
+        }).host;
   activate({
     panels: { handle: () => ({ dispose() {} }) },
-    host: { call: async () => (workspaces instanceof Error ? Promise.reject(workspaces) : { workspaces }) },
+    host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     hooks: { on: (name: string, handler: typeof hook) => (name === "agent.launch.before" && (hook = handler), { dispose() {} }) },
     log: () => {},
@@ -77,8 +86,19 @@ test("an agent Orca starts in a workspace learns that workspace, so a subagent's
   const fire = await launchHook([{ id: "w1", path: "/repo/main", hostId: "local" }]);
   assert.deepEqual(await fire({ ...launch, workspaceId: "w1" }), {
     kind: "continue",
-    event: { ...launch, workspaceId: "w1", env: { KEEP: "1", ORCA_PROGRESS_AGENT_CWD: "/repo/main" } },
+    event: { ...launch, workspaceId: "w1", env: { KEEP: "1", ORCA_PROGRESS_AGENT_CWD: "/repo/main", ORCA_PROGRESS_DASHBOARD: "/repo/main" } },
   });
+});
+
+test("a dashboard the coordinator already named survives an agent launch (#90)", async () => {
+  const fire = await launchHook([{ id: "w1", path: "/repo/child", hostId: "local" }]);
+  const started = (await fire({
+    ...launch,
+    workspaceId: "w1",
+    env: { ...launch.env, ORCA_PROGRESS_DASHBOARD: "/repo/planner" },
+  })) as { event: { env: Record<string, string> } };
+  assert.equal(started.event.env.ORCA_PROGRESS_DASHBOARD, "/repo/planner", "the coordinator's dashboard wins over the worker's own");
+  assert.equal(started.event.env.ORCA_PROGRESS_AGENT_CWD, "/repo/child");
 });
 
 test("an agent outside a known local workspace starts unchanged", async () => {

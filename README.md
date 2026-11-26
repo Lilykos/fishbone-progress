@@ -56,9 +56,9 @@ Neither one replaces a file you made.
 
 ## Recording progress
 
-Agents run `orca-progress` from inside the worktree: `start` a run, `ticket add` each ticket with an `--estimate`, move each through the stages `Build`, `Review`, `Fixes` and `Verify` with `ticket update`, add `deliverable`s and `activity`, keep the `ticker` current, ask `question`s, and `finish`. `orca-progress --help` describes every command. The `orca-progress` skill teaches agents all of this, and to write every line for a product manager, in plain words.
+The workflow is stated once in [docs/workflow.md](docs/workflow.md), and the `orca-progress` skill, the panel's starter prompt, [the dispatch template](docs/dispatch-template.md) and `orca-progress --help` quote it. In short: the coordinator adds one ticket per unit of work with an honest `--estimate` and `--source`, dispatches with the ticket id and dashboard path, and never claims. A worker runs `ticket claim <id>` first (it also starts the ticket), records the stages `Build`, `Verify` and `Review`, adds `activity` and `deliverable`s, and re-estimates when it learns more. A reviewer claims the ticket when review starts and records findings as activity or a deliverable.
 
-Every update records the Orca agent session that sent it. Orca also tells each agent it starts which workspace it's in, so a Claude Code subagent working in its own checkout records on its agent's dashboard.
+A worker records from its own worktree. It names the coordinator's dashboard with `--dashboard <path>` or `ORCA_PROGRESS_DASHBOARD` instead of cd-ing there, so its claim still records its own workspace. Every update records the Orca agent session that sent it. Orca also tells each agent it starts which workspace it's in, so a Claude Code subagent working in its own checkout records on its agent's dashboard.
 
 ## Where progress is kept
 

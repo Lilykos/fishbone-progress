@@ -1,0 +1,105 @@
+// Realistic stand-ins for the parts of Orca the tests touch (#90). The old
+// fakes were kinder than Orca, so bugs passed: `agents.list` ignored its
+// workspace, theme fixtures used hex instead of the panel's CSS variables, and
+// timer host calls succeeded where Orca refuses them. These are the defaults
+// new tests should reach for; a test that needs a kinder fake configures it.
+import type { PluginTheme } from "../adapter/client.tsx";
+
+// The real panel's theme arrives as CSS variables (adapter/client.tsx's
+// orcaTheme), never resolved hex. A fixture that uses hex hides a fallback bug.
+export const cssVariableTheme: PluginTheme = {
+  colors: {
+    surface0: "var(--orca-background)",
+    surface1: "var(--orca-card, var(--orca-background))",
+    surface2: "var(--orca-muted, var(--orca-card))",
+    border: "var(--orca-border)",
+    foreground: "var(--orca-foreground)",
+    foregroundMuted: "var(--orca-muted-foreground)",
+    accent: "var(--orca-primary)",
+    accentForeground: "var(--orca-primary-foreground)",
+    statusSuccess: "var(--orca-success, #30a46c)",
+    statusWarning: "var(--orca-warning, #e2a336)",
+    statusDanger: "var(--orca-destructive, #e5484d)",
+  },
+};
+
+// Orca's `agents.list` row (orca-host.d.ts, host API 1.10).
+export type FakeAgent = {
+  terminalId: string | null;
+  title: string | null;
+  agent: string | null;
+  state: "working" | "blocked" | "waiting" | "done";
+  stateStartedAt: number;
+  // The agent's own resumable session id, which is what Orca publishes and what
+  // a ticket's claim records as `nativeAgentId` (#96). Orca never publishes the
+  // Orca session id here.
+  sessionId?: string | null;
+  task?: { title: string } | null;
+};
+
+export type FakeWorkspaceRow = {
+  id: string;
+  kind: "worktree" | "folder";
+  name: string;
+  path: string;
+  branch?: string | null;
+  hostId?: string | null;
+  status?: { state?: "working" | "permission" | "done" | "active" | "inactive" };
+};
+
+// A rejected host call as Orca sends it: an Error that also carries a code.
+export type HostCallError = Error & { code: string; retryable: boolean };
+
+export function hostCallError(code: string, message: string): HostCallError {
+  return Object.assign(new Error(message), { code, retryable: false });
+}
+
+export type FakeOrcaHostOptions = {
+  workspaces: FakeWorkspaceRow[];
+  // One entry per workspace id. An agent is listed only in its own workspace.
+  agents?: Record<string, FakeAgent[]>;
+  // The focused workspace, which is what a call without `workspaceId` reads.
+  focused?: string | null;
+  // #97: real Orca refuses a worker's timer calls. A test wraps the panel
+  // request it is testing in `request`, as Orca does.
+  allowWorkerCalls?: boolean;
+};
+
+export function fakeOrcaHost(options: FakeOrcaHostOptions) {
+  const agents = options.agents ?? {};
+  const calls: string[] = [];
+  let inRequest = options.allowWorkerCalls ?? false;
+
+  const call = async (method: string, params?: unknown): Promise<unknown> => {
+    calls.push(method);
+    if (!inRequest) throw hostCallError("not_permitted", `${method} is only available while serving a panel request`);
+    if (method === "workspace.list") {
+      return { workspaces: options.workspaces.map((row) => ({ hostId: "local", ...row })) };
+    }
+    if (method === "workspace.readContext") {
+      const workspace = options.workspaces.find((row) => row.id === options.focused);
+      return workspace ? { workspaceId: workspace.id, branch: workspace.branch ?? "main", displayName: workspace.name, terminals: [] } : null;
+    }
+    if (method === "agents.list") {
+      const workspaceId = (params as { workspaceId?: string } | undefined)?.workspaceId ?? options.focused ?? undefined;
+      if (!workspaceId) return { agents: [] };
+      // Real Orca rejects an id no workspace has; it never returns everyone.
+      if (!options.workspaces.some((row) => row.id === workspaceId)) throw hostCallError("invalid_params", `No workspace has ${workspaceId}`);
+      return { agents: agents[workspaceId] ?? [] };
+    }
+    throw hostCallError("unknown_method", `No fake for ${method}`);
+  };
+
+  // The panel's own handler runs here, where Orca allows host calls.
+  async function request<T>(work: () => Promise<T>): Promise<T> {
+    const before = inRequest;
+    inRequest = true;
+    try {
+      return await work();
+    } finally {
+      inRequest = before;
+    }
+  }
+
+  return { host: { call }, request, calls };
+}
