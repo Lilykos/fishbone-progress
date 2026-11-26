@@ -22278,57 +22278,79 @@ function registerOrcaRequests(orca) {
     if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
     return reply;
   });
-  const AGENT_PLACE_TTL_MS = 1e4;
-  const AGENT_WORKSPACE_LIMIT = 12;
-  const agentPlaces = /* @__PURE__ */ new Map();
+  const AGENT_SCAN_TTL_MS = 5e3;
+  const AGENT_SCAN_LIMIT = 64;
+  const lastSeen = /* @__PURE__ */ new Map();
+  let scan = null;
+  let scanInFlight = null;
   const listAgents = async (workspaceId) => {
     try {
-      const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {});
-      return live?.agents ?? null;
+      const live = await orca.host.call("agents.list", { workspaceId });
+      return live?.agents ?? [];
     } catch {
       return null;
     }
   };
-  const localWorkspaces = async () => {
-    const list = await orca.host.call("workspace.list", {}).catch(() => null);
-    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local");
+  const runScan = async () => {
+    const at = Date.now();
+    const list = await orca.host.call("workspace.list", { includeStatus: true }).catch(() => null);
+    const rows = list ? (list.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local") : [];
+    const busy = (row) => row.status?.state === "working" || row.status?.state === "permission" ? 0 : 1;
+    const ordered = rows.map((row, index) => ({ row, index })).sort((a, b) => busy(a.row) - busy(b.row) || a.index - b.index).map(({ row }) => row);
+    const scanned = ordered.slice(0, AGENT_SCAN_LIMIT);
+    if (list?.truncated || scanned.length < ordered.length) {
+      orca.log(
+        `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`
+      );
+    }
+    const answers = await Promise.all(scanned.map(async (row) => ({ row, agents: await listAgents(row.id) })));
+    const live = /* @__PURE__ */ new Map();
+    const listed = /* @__PURE__ */ new Set();
+    for (const answer of answers) {
+      if (!answer.agents) continue;
+      listed.add(answer.row.id);
+      const place = { id: answer.row.id, name: answer.row.name, path: answer.row.path };
+      for (const agent of answer.agents) if (agent.sessionId) live.set(agent.sessionId, { agent, place });
+    }
+    const history = await orca.host.call("agent.listSessions", { limit: 200 }).catch(() => null);
+    const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
+    return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, past };
   };
-  const findLiveAgent = async (agentId, workspaceId) => {
-    const now = Date.now();
-    const remembered = agentPlaces.get(agentId);
-    if (remembered && now - remembered.at < AGENT_PLACE_TTL_MS) {
-      if (!remembered.place) return null;
-      const agent = (await listAgents(remembered.place.id))?.find((each) => each.sessionId === agentId);
-      if (agent) return { agent, place: remembered.place };
-      agentPlaces.delete(agentId);
+  const currentScan = async () => {
+    if (scan && Date.now() - scan.at < AGENT_SCAN_TTL_MS) return scan;
+    if (!scanInFlight) {
+      scanInFlight = runScan().then((result) => {
+        scan = result;
+        return result;
+      }).finally(() => {
+        scanInFlight = null;
+      });
     }
-    const named = workspaceId ?? (await orca.host.call("workspace.readContext", {}).catch(() => null))?.workspaceId;
-    const first = (await listAgents(named))?.find((each) => each.sessionId === agentId);
-    if (first) {
-      const row = (await localWorkspaces()).find((each) => each.id === named);
-      const place = row ? { id: row.id, name: row.name, path: row.path } : null;
-      agentPlaces.set(agentId, { place, at: now });
-      return { agent: first, place };
+    return scanInFlight;
+  };
+  const liveAgent = (snapshot, agentId) => {
+    const found = snapshot.live.get(agentId);
+    if (found) {
+      lastSeen.set(agentId, found);
+      return found;
     }
-    for (const row of (await localWorkspaces()).slice(0, AGENT_WORKSPACE_LIMIT)) {
-      if (row.id === named) continue;
-      const agent = (await listAgents(row.id))?.find((each) => each.sessionId === agentId);
-      if (!agent) continue;
-      const place = { id: row.id, name: row.name, path: row.path };
-      agentPlaces.set(agentId, { place, at: now });
-      return { agent, place };
+    const previous = lastSeen.get(agentId);
+    if (!previous) return null;
+    if (snapshot.known === null) return previous;
+    if (snapshot.listed.has(previous.place.id) || !snapshot.known.has(previous.place.id)) {
+      lastSeen.delete(agentId);
+      return null;
     }
-    agentPlaces.set(agentId, { place: null, at: now });
-    return null;
+    return previous;
   };
   orca.panels.handle("adapter.agent", async (input2) => {
-    const { workspaceId, agentId } = input2 ?? {};
+    const { agentId } = input2 ?? {};
     if (!agentId) return null;
-    const found = await findLiveAgent(agentId, workspaceId);
-    if (found) return { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, ...found.place ? { workspace: found.place } : {} };
-    const history = await orca.host.call("agent.listSessions", { ...workspaceId ? { workspaceId } : {}, limit: 200 }).catch(() => null);
-    const session = history?.sessions?.find((each) => each.sessionId === agentId);
-    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
+    const snapshot = await currentScan();
+    const found = liveAgent(snapshot, agentId);
+    if (found) return { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place };
+    const title = snapshot.past.get(agentId);
+    return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
   });
 }
 

@@ -72,7 +72,7 @@ export class RequestError extends Error {
   }
 }
 
-type WorkspaceRow = { id: string; name: string; path: string; hostId: string | null };
+type WorkspaceRow = { id: string; name: string; path: string; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive" } };
 
 // The directory of a workspace Orca lists on this computer. A panel names a
 // workspace by id, and the worker never reads a path the panel sends.
@@ -383,14 +383,12 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
     return reply;
   });
-  // A ticket's owner works in its own worktree, which is not the workspace the
-  // panel shows, and Orca's `agents.list` answers for one workspace at a time
-  // (#89). So the lookup tries the workspace it was asked about first, then the
-  // other workspaces on this computer, and remembers where a session was found
-  // for a moment: a panel with many tickets polls each owner every few seconds,
-  // and must not fan out to every workspace on every poll. The search is bounded
-  // and stops at the first match. A session Orca has no live agent for is
-  // remembered just as briefly, so unplaceable owners stay cheap too.
+  // A ticket's owner works in its own worktree, not in the workspace the panel
+  // shows, and Orca's `agents.list` answers for one workspace at a time (#89).
+  // So one shared scan lists every agent on this computer, and every ticket's
+  // owner is answered from its snapshot: a panel polling a row per ticket costs
+  // one scan, not one per ticket. The scan is refreshed every few seconds, and
+  // requests that arrive while it runs share the same promise.
   type LiveAgent = {
     terminalId: string | null;
     title: string | null;
@@ -399,64 +397,128 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     sessionId?: string | null;
   };
   type AgentPlace = { id: string; name: string; path: string };
-  const AGENT_PLACE_TTL_MS = 10_000;
-  const AGENT_WORKSPACE_LIMIT = 12;
-  const agentPlaces = new Map<string, { place: AgentPlace | null; at: number }>();
-  const listAgents = async (workspaceId?: string): Promise<LiveAgent[] | null> => {
+  type LiveAgentRow = { agent: LiveAgent; place: AgentPlace };
+  type AgentScan = {
+    at: number;
+    // Every live agent the scan found, by its session.
+    live: Map<string, LiveAgentRow>;
+    // The workspaces whose agents answered. A session last seen in one of them
+    // and missing from it now has gone.
+    listed: Set<string>;
+    // This computer's workspaces in that list, or null when reading the list
+    // itself failed: then nothing may be called gone.
+    known: Set<string> | null;
+    // The sessions Orca's history still remembers, by id, for their titles.
+    past: Map<string, string>;
+  };
+  const AGENT_SCAN_TTL_MS = 5_000;
+  // One call per workspace per scan, so a very large install is read up to this
+  // many: the workspaces with an agent busy in them first, then Orca's order.
+  // The rest are named in the log rather than answered "unknown" in silence.
+  const AGENT_SCAN_LIMIT = 64;
+  // The last live answer for each session (#89). A session is never turned into
+  // "unknown" by a scan that couldn't see its workspace: it keeps the last row
+  // it had until a scan that can see the workspace places it elsewhere or shows
+  // it has gone. A dot that flaps is worse than one a moment out of date.
+  const lastSeen = new Map<string, LiveAgentRow>();
+  let scan: AgentScan | null = null;
+  let scanInFlight: Promise<AgentScan> | null = null;
+
+  const listAgents = async (workspaceId: string): Promise<LiveAgent[] | null> => {
     try {
-      const live = (await orca.host.call("agents.list", workspaceId ? { workspaceId } : {})) as { agents?: LiveAgent[] } | null;
-      return live?.agents ?? null;
+      const live = (await orca.host.call("agents.list", { workspaceId })) as { agents?: LiveAgent[] } | null;
+      return live?.agents ?? [];
     } catch {
       // A workspace Orca no longer lists, or one on another host, is refused.
       return null;
     }
   };
-  // This computer's workspaces, in Orca's order: another host's agents are not
-  // this computer's business.
-  const localWorkspaces = async (): Promise<WorkspaceRow[]> => {
-    const list = (await orca.host.call("workspace.list", {}).catch(() => null)) as { workspaces?: WorkspaceRow[] } | null;
-    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local");
-  };
-  const findLiveAgent = async (agentId: string, workspaceId: string | undefined): Promise<{ agent: LiveAgent; place: AgentPlace | null } | null> => {
-    const now = Date.now();
-    const remembered = agentPlaces.get(agentId);
-    if (remembered && now - remembered.at < AGENT_PLACE_TTL_MS) {
-      if (!remembered.place) return null;
-      const agent = (await listAgents(remembered.place.id))?.find((each) => each.sessionId === agentId);
-      // It moved or ended since it was placed: look again, once.
-      if (agent) return { agent, place: remembered.place };
-      agentPlaces.delete(agentId);
+
+  const runScan = async (): Promise<AgentScan> => {
+    const at = Date.now();
+    const list = (await orca.host.call("workspace.list", { includeStatus: true }).catch(() => null)) as {
+      workspaces?: WorkspaceRow[];
+      truncated?: boolean;
+    } | null;
+    const rows = list ? (list.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local") : [];
+    // A workspace with an agent busy in it is where a ticket's owner is most
+    // likely to be, so it is read first; the rest keep Orca's order. This only
+    // decides who is left out when the limit is reached.
+    const busy = (row: WorkspaceRow) => (row.status?.state === "working" || row.status?.state === "permission" ? 0 : 1);
+    const ordered = rows
+      .map((row, index) => ({ row, index }))
+      .sort((a, b) => busy(a.row) - busy(b.row) || a.index - b.index)
+      .map(({ row }) => row);
+    const scanned = ordered.slice(0, AGENT_SCAN_LIMIT);
+    if (list?.truncated || scanned.length < ordered.length) {
+      orca.log(
+        `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
+      );
     }
-    // The workspace the panel showed first: the id it named, else the one Orca
-    // has focused, which is what `agents.list` answers for without an id.
-    const named = workspaceId ?? ((await orca.host.call("workspace.readContext", {}).catch(() => null)) as { workspaceId?: string } | null)?.workspaceId;
-    const first = (await listAgents(named))?.find((each) => each.sessionId === agentId);
-    if (first) {
-      const row = (await localWorkspaces()).find((each) => each.id === named);
-      const place = row ? { id: row.id, name: row.name, path: row.path } : null;
-      agentPlaces.set(agentId, { place, at: now });
-      return { agent: first, place };
+    const answers = await Promise.all(scanned.map(async (row) => ({ row, agents: await listAgents(row.id) })));
+    const live = new Map<string, LiveAgentRow>();
+    const listed = new Set<string>();
+    for (const answer of answers) {
+      if (!answer.agents) continue;
+      listed.add(answer.row.id);
+      const place = { id: answer.row.id, name: answer.row.name, path: answer.row.path };
+      for (const agent of answer.agents) if (agent.sessionId) live.set(agent.sessionId, { agent, place });
     }
-    for (const row of (await localWorkspaces()).slice(0, AGENT_WORKSPACE_LIMIT)) {
-      if (row.id === named) continue;
-      const agent = (await listAgents(row.id))?.find((each) => each.sessionId === agentId);
-      if (!agent) continue;
-      const place = { id: row.id, name: row.name, path: row.path };
-      agentPlaces.set(agentId, { place, at: now });
-      return { agent, place };
-    }
-    agentPlaces.set(agentId, { place: null, at: now });
-    return null;
-  };
-  orca.panels.handle("adapter.agent", async (input) => {
-    const { workspaceId, agentId } = (input ?? {}) as { workspaceId?: string; agentId?: string };
-    if (!agentId) return null;
-    const found = await findLiveAgent(agentId, workspaceId);
-    if (found) return { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, ...(found.place ? { workspace: found.place } : {}) };
-    const history = (await orca.host.call("agent.listSessions", { ...(workspaceId ? { workspaceId } : {}), limit: 200 }).catch(() => null)) as {
+    // Past sessions, for a recorded session with no live agent any more.
+    const history = (await orca.host.call("agent.listSessions", { limit: 200 }).catch(() => null)) as {
       sessions?: { sessionId: string; title: string }[];
     } | null;
-    const session = history?.sessions?.find((each) => each.sessionId === agentId);
-    return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
+    const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
+    return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, past };
+  };
+
+  // The scan to answer from: the last one while it is fresh, else the one in
+  // flight, else a new one. Every request that arrives meanwhile shares it.
+  const currentScan = async (): Promise<AgentScan> => {
+    if (scan && Date.now() - scan.at < AGENT_SCAN_TTL_MS) return scan;
+    if (!scanInFlight) {
+      scanInFlight = runScan()
+        .then((result) => {
+          scan = result;
+          return result;
+        })
+        .finally(() => {
+          scanInFlight = null;
+        });
+    }
+    return scanInFlight;
+  };
+
+  // Where a session is live now: this scan's row, else the last row it had while
+  // its workspace can't answer. Null means Orca lists it nowhere: the client
+  // reads that as unknown, or as unavailable for a session it saw live before.
+  const liveAgent = (snapshot: AgentScan, agentId: string): LiveAgentRow | null => {
+    const found = snapshot.live.get(agentId);
+    if (found) {
+      lastSeen.set(agentId, found);
+      return found;
+    }
+    const previous = lastSeen.get(agentId);
+    if (!previous) return null;
+    // A workspace list that failed says nothing about anyone: keep the answer.
+    if (snapshot.known === null) return previous;
+    // Its workspace answered and doesn't list it now, or Orca no longer lists
+    // that workspace at all: the session has gone.
+    if (snapshot.listed.has(previous.place.id) || !snapshot.known.has(previous.place.id)) {
+      lastSeen.delete(agentId);
+      return null;
+    }
+    // Not read this time (the limit, or a call that failed): the last known row.
+    return previous;
+  };
+
+  orca.panels.handle("adapter.agent", async (input) => {
+    const { agentId } = (input ?? {}) as { agentId?: string };
+    if (!agentId) return null;
+    const snapshot = await currentScan();
+    const found = liveAgent(snapshot, agentId);
+    if (found) return { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place };
+    const title = snapshot.past.get(agentId);
+    return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
   });
 }
