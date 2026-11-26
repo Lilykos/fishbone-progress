@@ -13,6 +13,8 @@ export interface TabEntry<Id extends string> {
   icon?: string | null;
   // A count badge beside the label; none when undefined.
   count?: number;
+  // A longer name for a tab whose label has no words (narrow filter tabs).
+  accessibilityLabel?: string;
 }
 
 // What the row does when its tabs don't fit on one line: wrap onto a second line,
@@ -29,6 +31,7 @@ export function TabStrip<Id extends string>({
   onSelect,
   narrow = false,
   overflow = "wrap",
+  idBase = "tabs",
   style,
 }: {
   colors: Colors;
@@ -37,6 +40,8 @@ export function TabStrip<Id extends string>({
   onSelect(id: Id): void;
   narrow?: boolean;
   overflow?: TabOverflow;
+  // Prefix for the tab and tab panel ids, so a tab names the panel it controls.
+  idBase?: string;
   style?: object;
 }) {
   // Set once the tabs wrapped with icons, for this set of tabs.
@@ -49,6 +54,8 @@ export function TabStrip<Id extends string>({
   const size = useRef({ viewport: 0, content: 0, offset: 0 });
   const [hidden, setHidden] = useState({ before: false, after: false });
   const reduced = useReducedMotion();
+  const tabNodes = useRef(new Map<string, View>());
+  const panelId = `${idBase}-panel`;
   const scroll = overflow === "scroll";
   // Scrolling rows go without icons, so less of the row is hidden.
   const iconless = scroll || (overflow === "fit" && wrappedFor === ids);
@@ -70,6 +77,26 @@ export function TabStrip<Id extends string>({
     const x = upTo.reduce((sum: number, w) => sum + w! + gap, 0);
     scroller.current?.scrollTo({ x: Math.max(0, x + width / 2 - viewport / 2), animated: !reduced && revealed.current !== null });
     revealed.current = id;
+  };
+  // Moves focus with the choice, as the W3C tabs pattern asks: the row is one
+  // tab stop, and the arrow, Home and End keys walk it.
+  const moveTo = (id: string) => {
+    onSelect(id as Id);
+    tabNodes.current.get(id)?.focus?.();
+    if (scroll) reveal(id);
+  };
+  const onKeyDown = (event: KeyEvent) => {
+    const key = event.key ?? event.nativeEvent?.key;
+    const index = tabs.findIndex((entry) => entry.id === selected);
+    if (!tabs.length || index < 0) return;
+    let next: TabEntry<Id> | undefined;
+    if (key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+    else if (key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+    else if (key === "Home") next = tabs[0];
+    else if (key === "End") next = tabs[tabs.length - 1];
+    if (!next) return;
+    event.preventDefault?.();
+    moveTo(next.id);
   };
   // Scrolls to the chosen tab once it can be measured, and not again until the choice changes.
   const settle = () => {
@@ -95,6 +122,14 @@ export function TabStrip<Id extends string>({
       narrow={narrow}
       entry={iconless ? { ...entry, icon: null } : entry}
       selected={entry.id === selected}
+      tabIndex={entry.id === selected ? 0 : -1}
+      tabId={`${idBase}-tab-${entry.id}`}
+      panelId={panelId}
+      tabRef={(node) => {
+        if (node) tabNodes.current.set(entry.id, node);
+        else tabNodes.current.delete(entry.id);
+      }}
+      onKeyDown={onKeyDown}
       onPress={() => {
         onSelect(entry.id);
         if (scroll) reveal(entry.id);
@@ -152,6 +187,22 @@ export function TabStrip<Id extends string>({
   );
 }
 
+// The bits of a key event the tabs need: React Native Web hands the DOM event through.
+type KeyEvent = {
+  key?: string;
+  nativeEvent?: { key?: string };
+  preventDefault?: () => void;
+};
+
+// The panel a tab controls. The tab names it, and it names the tab back.
+export function TabPanel({ idBase = "tabs", selected, children }: { idBase?: string; selected: string; children: React.ReactNode }) {
+  return (
+    <View role="tabpanel" id={`${idBase}-panel`} aria-labelledby={`${idBase}-tab-${selected}`}>
+      {children}
+    </View>
+  );
+}
+
 const FADE_SLICES = 12;
 
 // Fades a row that scrolls on past this edge, with a chevron at the edge, so the
@@ -182,6 +233,11 @@ function Tab<Id extends string>({
   narrow,
   entry,
   selected,
+  tabIndex,
+  tabId,
+  panelId,
+  tabRef,
+  onKeyDown,
   onPress,
   onLayout,
 }: {
@@ -189,15 +245,28 @@ function Tab<Id extends string>({
   narrow: boolean;
   entry: TabEntry<Id>;
   selected: boolean;
+  tabIndex: 0 | -1;
+  tabId: string;
+  panelId: string;
+  tabRef?(node: View | null): void;
+  onKeyDown(event: KeyEvent): void;
   onPress(): void;
   onLayout?(event: LayoutChangeEvent): void;
 }) {
   const [hovered, setHovered] = useState(false);
   return (
     <Pressable
+      ref={tabRef}
       accessibilityRole="tab"
+      accessibilityLabel={entry.accessibilityLabel}
       aria-selected={selected}
+      aria-controls={panelId}
+      id={tabId}
+      tabIndex={tabIndex}
       onPress={onPress}
+      // React Native's Pressable types leave out the web key handler, which
+      // React Native Web passes through to the DOM (#59).
+      {...({ onKeyDown } as Partial<React.ComponentProps<typeof Pressable>>)}
       onLayout={onLayout}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}

@@ -12,7 +12,7 @@ import { QuestionState } from "./questions";
 import { PressableRow } from "./row";
 import { StillDot, WorkingIcon } from "./spinner";
 import { StatusBadge } from "./status-badge";
-import { type TabEntry, TabStrip } from "./tabs";
+import { type TabEntry, TabPanel, TabStrip } from "./tabs";
 import { TimeBar } from "./time-bar";
 import { WriteUp } from "./write-up";
 import { useProgressLanguage } from "./language";
@@ -261,8 +261,23 @@ export function TicketStoryView({
       </View>
 
       <View style={{ gap: 12 }}>
-        {tabs.length > 1 ? <TabStrip colors={colors} tabs={tabs} selected={current.id} onSelect={choose} overflow={compact ? "scroll" : "fit"} /> : null}
-        {current.content}
+        {tabs.length > 1 ? (
+          <>
+            <TabStrip
+              colors={colors}
+              tabs={tabs}
+              selected={current.id}
+              onSelect={choose}
+              overflow={compact ? "scroll" : "fit"}
+              idBase={`ticket-${ticket.id}-story`}
+            />
+            <TabPanel idBase={`ticket-${ticket.id}-story`} selected={current.id}>
+              {current.content}
+            </TabPanel>
+          </>
+        ) : (
+          current.content
+        )}
       </View>
 
       {byTime ? (

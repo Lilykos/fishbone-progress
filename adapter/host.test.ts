@@ -291,9 +291,11 @@ test("a page too large to preview says why and opens in Orca only when asked", a
     assert.deepEqual(pageRequests(requests, "adapter.open-file"), [["adapter.open-file", { path: "/repo/big.html", workspaceId: "w-1" }]]);
     assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/);
     assert.doesNotMatch(view.root.textContent ?? "", /too large to preview/);
-    const live = view.root.querySelector("[aria-live=polite]");
+    // #59: the toast host keeps its live regions mounted, so pick the one
+    // carrying this note, and only a note with text may be an alert.
+    const live = [...view.root.querySelectorAll("[aria-live=polite]")].find((node) => /Opened big\.html/.test(node.textContent ?? ""));
     assert.ok(live, "the success note is a polite live region");
-    assert.equal(view.root.querySelector("[role=alert]"), null);
+    assert.equal([...view.root.querySelectorAll("[role=alert]")].filter((node) => (node.textContent ?? "").trim()).length, 0);
   } finally {
     await view.unmount();
   }
@@ -357,7 +359,7 @@ test("a rejected read shows why, and Retry reads the page again", async () => {
     await settle();
     assert.equal(document.querySelector("iframe"), null);
     assert.match(view.root.textContent ?? "", /Couldn't read this page/);
-    const alert = view.root.querySelector("[role=alert]");
+    const alert = [...view.root.querySelectorAll("[role=alert]")].find((node) => /Couldn't read/.test(node.textContent ?? ""));
     assert.ok(alert, "a failure is announced to screen readers");
     assert.equal(alert.getAttribute("aria-live"), "assertive");
     assert.ok(button(view.root, /Retry/));

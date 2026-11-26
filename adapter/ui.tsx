@@ -13,6 +13,24 @@ export { FlatList, ScrollView, TextInput };
 
 const colors = orcaTheme.colors;
 
+// #59: a focus indicator that stays visible on every control, including the
+// panel's tabs, and at 200% zoom. Inline styles still win where a view turns the
+// ring off on purpose (the full-screen preview).
+const FOCUS_STYLE = `
+:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+[role="tab"]:focus-visible { outline-offset: -2px; }
+`;
+
+function ensureFocusStyle() {
+  if (typeof document === "undefined" || document.getElementById("orca-focus-style")) return;
+  const style = document.createElement("style");
+  style.id = "orca-focus-style";
+  style.textContent = FOCUS_STYLE;
+  document.head.append(style);
+}
+
+if (typeof document !== "undefined") ensureFocusStyle();
+
 export type IconProps = { name?: string; icon?: unknown; size?: number; color?: string; strokeWidth?: number };
 
 export function Icon({ name, size = 16, color = colors.foreground, strokeWidth }: IconProps) {
@@ -62,6 +80,9 @@ function ModalView({ title, icon, open, onOpenChange, children, maxWidth = 560 }
           maxHeight: "100%",
           background: colors.surface0,
           color: colors.foreground,
+          // The dialog receives focus when it has no control; the ring belongs
+          // on its controls, not around the whole layer (#59).
+          outline: "none",
           border: `1px solid ${colors.border}`,
           borderRadius: 12,
           boxShadow: "0 12px 40px rgba(0,0,0,0.35)",
@@ -95,6 +116,35 @@ const modalLayers: ModalLayer[] = [];
 const inertBeforeModal = new Map<HTMLElement, { inert: boolean; inertAttribute: boolean; ariaHidden: string | null }>();
 let modalBodyObserver: MutationObserver | null = null;
 
+// Announcements must be heard while a dialog is open. #43 marks every body
+// child but the top dialog's layer inert and aria-hidden, so the toast live
+// regions live in this body-level layer, which syncModalBackground leaves
+// alone. It is visually hidden, never display:none (#59 fix round 1).
+const LIVE_REGION_HOST_ID = "orca-progress-live-regions";
+
+function liveRegionHost(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  let host = document.getElementById(LIVE_REGION_HOST_ID);
+  if (!host) {
+    host = document.createElement("div");
+    host.id = LIVE_REGION_HOST_ID;
+    Object.assign(host.style, {
+      position: "fixed",
+      width: "1px",
+      height: "1px",
+      padding: "0",
+      margin: "-1px",
+      overflow: "hidden",
+      clip: "rect(0 0 0 0)",
+      whiteSpace: "nowrap",
+      border: "0",
+      pointerEvents: "none",
+    });
+    document.body.append(host);
+  }
+  return host;
+}
+
 function syncModalBackground() {
   const top = modalLayers.at(-1);
   const activeRoot = top?.root;
@@ -108,8 +158,9 @@ function syncModalBackground() {
     modalBodyObserver = new MutationObserver(() => syncModalBackground());
     modalBodyObserver.observe(document.body, { childList: true });
   }
+  const live = liveRegionHost();
   for (const element of [...document.body.children] as HTMLElement[]) {
-    if (element === activeRoot) {
+    if (element === activeRoot || element === live) {
       restoreModalBackground(element);
     } else {
       if (!inertBeforeModal.has(element)) {
@@ -121,7 +172,7 @@ function syncModalBackground() {
     }
   }
   for (const element of [...inertBeforeModal.keys()]) {
-    if (!element.isConnected || element === activeRoot) restoreModalBackground(element);
+    if (!element.isConnected || element === activeRoot || element === live) restoreModalBackground(element);
   }
 }
 
@@ -255,6 +306,31 @@ function ModalContent({ children, style, contentContainerStyle, scrollable = tru
 
 export const Modal = Object.assign(ModalView, { Content: ModalContent });
 
+// Visible to a screen reader, not on screen: the live regions below carry each
+// announcement while the bubbles stay presentational, so nothing is said twice.
+const SCREEN_READER_ONLY = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+  border: 0,
+} as const;
+
+// One live region, kept in place across renders so a new message is announced
+// as a change rather than as a region that appeared. Routine feedback is polite;
+// only failures interrupt.
+export function Announcer({ message, tone = "polite" }: { message: string; tone?: "polite" | "assertive" }) {
+  return (
+    <div role={tone === "assertive" ? "alert" : "status"} aria-live={tone} aria-atomic="true" style={SCREEN_READER_ONLY}>
+      {message}
+    </div>
+  );
+}
+
 export type ToastVariant = "default" | "info" | "success" | "warning" | "error";
 export interface ToastOptions {
   variant?: ToastVariant;
@@ -281,18 +357,33 @@ export function useToast() {
   return toastApi;
 }
 
-// Drawn once by the panel host, below everything else.
+// Drawn once by the panel host, below everything else. The live regions stay
+// mounted: a poll that draws nothing new leaves them untouched, so nothing is
+// announced on a refresh.
 export function ToastHost() {
   const shown = useSyncExternalStore(
     (listener) => (toastListeners.add(listener), () => void toastListeners.delete(listener)),
     () => toasts,
   );
-  if (!shown.length) return null;
+  const latest = (failure: boolean) => [...shown].reverse().find((toast) => (toast.variant === "error") === failure);
+  // The same message twice in a row leaves its region's text unchanged, so the
+  // second is not announced again; an accepted limit, not a regression.
+  const live = liveRegionHost();
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 12, right: 12, bottom: 12, gap: 6, zIndex: 60 }}>
+      {live
+        ? createPortal(
+            <>
+              <Announcer message={latest(false)?.message ?? ""} tone="polite" />
+              <Announcer message={latest(true)?.message ?? ""} tone="assertive" />
+            </>,
+            live,
+          )
+        : null}
       {shown.map((toast) => (
         <View
           key={toast.id}
+          aria-hidden={true}
           style={{
             padding: 10,
             borderRadius: 8,
@@ -452,10 +543,31 @@ export function Markdown({ children }: { children: string }) {
   );
 }
 
+// The client has one reduced-motion hook (client/motion.tsx); the adapter
+// cannot import the client module, so the host's own loading view reads the
+// same media query here.
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(media.matches);
+    update();
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
+  return reduced;
+}
+
 export function Loading() {
+  const reduced = usePrefersReducedMotion();
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <ActivityIndicator color={colors.foregroundMuted} />
+      {reduced ? (
+        <View accessibilityRole="progressbar" accessibilityLabel="Loading" style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.foregroundMuted, opacity: 0.6 }} />
+      ) : (
+        <ActivityIndicator accessibilityLabel="Loading" color={colors.foregroundMuted} />
+      )}
     </View>
   );
 }

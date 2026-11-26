@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, type PressableProps, type StyleProp, type View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
 
 // Read at render time, not import time. The native driver can't run on web,
 // and web is the only place filter blur renders.
@@ -41,6 +41,8 @@ export function PressScale({
   children: React.ReactNode;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
+  // A press is instant feedback, so reduced motion drops the scale entirely.
+  const reduced = useReducedMotion();
   // Timing retargets from the current value, so a release mid-press eases back.
   const to = (toValue: number) => Animated.timing(scale, { toValue, duration: 150, easing: easeOut(), useNativeDriver: nativeDriver() }).start();
   const [pressed, setPressed] = useState(false);
@@ -59,12 +61,12 @@ export function PressScale({
       }}
       onPressIn={(event) => {
         setPressed(true);
-        if (!isStatic) to(0.96);
+        if (!isStatic && !reduced) to(0.96);
         props.onPressIn?.(event);
       }}
       onPressOut={(event) => {
         setPressed(false);
-        if (!isStatic) to(1);
+        if (!isStatic && !reduced) to(1);
         props.onPressOut?.(event);
       }}
     >
@@ -188,4 +190,41 @@ function blurStyle(enter: Animated.Value, exit: Animated.Value) {
   // Blur is 4px at either end of the motion and 0 at rest.
   const amount = Animated.add(enter.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }), exit.interpolate({ inputRange: [0, 1], outputRange: [0, 4] }));
   return { filter: amount.interpolate({ inputRange: [0, 4], outputRange: ["blur(0px)", "blur(4px)"] }) };
+}
+
+// The glow across a working progress segment. Under reduced motion it rests at
+// a fixed tint instead of sweeping, since the movement carries no information.
+export function ProgressShimmer() {
+  const reduced = useReducedMotion();
+  const value = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) {
+      value.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(value, { toValue: 1, duration: 900, useNativeDriver: nativeDriver() }),
+        Animated.timing(value, { toValue: 0, duration: 900, useNativeDriver: nativeDriver() }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduced, value]);
+  return <Animated.View style={{ flex: 1, backgroundColor: "#ffffff", opacity: reduced ? 0.15 : value.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />;
+}
+
+// A loading spinner that holds still under reduced motion: a dot still says
+// "loading" without revolving (#59 fix round 1). Used by the panel, history and
+// preview loading states.
+export function LoadingMark({ color, label, style, dot = 10 }: { color: string; label?: string; style?: StyleProp<ViewStyle>; dot?: number }) {
+  const reduced = useReducedMotion();
+  // The progressbar role and its name stay on the element the browser exposes:
+  // the indicator itself, or the still dot that stands in for it.
+  if (!reduced) return <ActivityIndicator accessibilityLabel={label} color={color} style={style} />;
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={label} style={[{ width: dot, height: dot, alignItems: "center", justifyContent: "center" }, style]}>
+      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 }} />
+    </View>
+  );
 }

@@ -1,5 +1,5 @@
 import { type PluginWorkspacePanelProps, useAgentQueries, useAgentQuery, useRpc, useWorkspace } from "@getpaseo/plugin/client";
-import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { Announcer, copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { DeliverablesList } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
@@ -8,12 +8,12 @@ import { CopyRecapButton } from "./recap";
 import { RunHistoryRow } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
-import { IconSwap, PressScale, Presence, StaggerRoot, nativeDriver } from "./motion";
+import { IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Platform, ScrollView, Text, View } from "react-native";
+import { Platform, ScrollView, Text, View } from "react-native";
 import {
   shortTitle,
   livenessOf,
@@ -37,7 +37,7 @@ import { TicketDialogs } from "./ticket-dialog";
 import { filterCounts, ticketRows, useTicketView, type TicketViewState } from "./ticket-filter";
 import { FilterEmpty, TicketFilters } from "./ticket-filters";
 import { PressableRow } from "./row";
-import { TabStrip } from "./tabs";
+import { TabPanel, TabStrip } from "./tabs";
 import { ShowMoreRow, usePaged } from "./show-more";
 import { notePanelOpened } from "./panel-opened";
 import { NARROW_MAX, NarrowProvider, useNarrow } from "./narrow";
@@ -70,7 +70,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         style={{ flex: 1, backgroundColor: colors.surface0 }}
         contentContainerStyle={{ paddingBottom: 16 }}
       >
-        {query.isPending ? <ActivityIndicator color={colors.foregroundMuted} accessibilityLabel={m.loadingProgress} style={{ padding: 12 }} /> : null}
+        {query.isPending ? <LoadingMark color={colors.foregroundMuted} label={m.loadingProgress} style={{ padding: 12 }} /> : null}
         {query.error ? (
           <Text accessibilityRole="alert" selectable style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 18, padding: 12 }}>
             {m.readProgressError(errorText(query.error, m.unknownError))}
@@ -283,6 +283,9 @@ function DashboardView({
   const view = useTicketView(workspaceId, dashboard.run?.startedAt ?? null);
   return (
     <StaggerRoot>
+      {/* Polling may change the elapsed time, but only a change of state is
+          announced, and politely: a stall is a warning, not a failure (#59). */}
+      <Announcer message={liveness === "stalled" && dashboard.updatedAt ? m.possiblyStalled : ""} />
       <Presence show order={0}>
         <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
@@ -345,7 +348,6 @@ function DashboardView({
       <Presence show={Boolean(liveness === "stalled" && dashboard.updatedAt)} order={1}>
         {liveness === "stalled" && dashboard.updatedAt ? (
           <View
-            accessibilityRole="alert"
             style={{
               flexDirection: "row",
               gap: 8,
@@ -493,6 +495,8 @@ function HistoryCard({ colors, workspaceId, tabs }: { colors: Colors; workspaceI
     setTab(next);
   };
   const current = tabs.find((entry) => entry.id === tab) ?? tabs[0];
+  // The tab names its panel and the panel names the tab back (W3C APG, #59).
+  const idBase = `progress-history-${workspaceId}`;
   return (
     <View
       onLayout={(event) => setShowIcons(event.nativeEvent.layout.width >= TAB_ICONS_MIN)}
@@ -504,13 +508,16 @@ function HistoryCard({ colors, workspaceId, tabs }: { colors: Colors; workspaceI
         tabs={tabs.map((entry) => ({ ...entry, icon: showIcons ? entry.icon : null }))}
         selected={current.id}
         onSelect={choose}
+        idBase={idBase}
         style={{ paddingHorizontal: narrow ? 8 : 10 }}
       />
-      {current.count === 0 ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }}>{current.empty}</Text>
-      ) : (
-        current.content
-      )}
+      <TabPanel idBase={idBase} selected={current.id}>
+        {current.count === 0 ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }}>{current.empty}</Text>
+        ) : (
+          current.content
+        )}
+      </TabPanel>
     </View>
   );
 }
@@ -603,24 +610,9 @@ function Segment({ colors, segment, liveness }: { colors: Colors; segment: Progr
           : colors.surface2;
   return (
     <View style={{ flex: segment.estimateMin, backgroundColor: color, opacity: working ? 0.45 : 1, overflow: "hidden" }}>
-      {working && liveness === "running" ? <Shimmer /> : null}
+      {working && liveness === "running" ? <ProgressShimmer /> : null}
     </View>
   );
-}
-
-function Shimmer() {
-  const value = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(value, { toValue: 1, duration: 900, useNativeDriver: nativeDriver() }),
-        Animated.timing(value, { toValue: 0, duration: 900, useNativeDriver: nativeDriver() }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [value]);
-  return <Animated.View style={{ flex: 1, backgroundColor: "#ffffff", opacity: value.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />;
 }
 
 const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", manual: "Flag" };
