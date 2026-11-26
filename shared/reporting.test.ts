@@ -166,12 +166,20 @@ test("a run is possibly stalled only when it is stale and no working ticket's ag
   // `ownerRunning` is about the run's own working tickets, never another agent
   // in the workspace: a stale run whose ticket agent still runs reads as working.
   assert.equal(livenessOf({ stale: true }, true), "running", "a silent but running ticket agent is working, not stalled");
-  assert.equal(livenessOf({ stale: true }, false), "stalled", "stale, and every working ticket's agent has stopped (or none is recorded)");
   // An unrelated agent running in the workspace is not passed in at all, so it
   // cannot keep a stale run looking alive.
-  assert.equal(livenessOf({ stale: true }, false), "stalled", "an unrelated running agent does not make this run working");
+  assert.equal(livenessOf({ stale: true }, false), "stalled", "stale, with no working ticket's agent running: an unrelated agent in the workspace does not count");
   assert.equal(livenessOf({ stale: false }, true), "running");
   assert.equal(livenessOf({ stale: false }, false), "paused");
+});
+
+test("a stale run holds its state neutral while a ticket agent's first poll is pending", () => {
+  // An unanswered poll is no more evidence of a stall than of work, so the
+  // run-level banner waits for the answer instead of making a claim (#48).
+  assert.equal(livenessOf({ stale: true }, false, true), "paused", "stale, but the owner poll has not answered: no stall claim");
+  assert.equal(livenessOf({ stale: true }, false, false), "stalled", "answered, and not running");
+  assert.equal(livenessOf({ stale: true }, true, true), "running", "an answered running owner still wins over a pending one");
+  assert.equal(livenessOf({ stale: false }, false, true), "paused", "fresh runs read paused whether or not a poll is pending");
 });
 
 test("the text output calls inactivity uncertain instead of stuck", () => {

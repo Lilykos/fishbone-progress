@@ -233,7 +233,13 @@ function DashboardView({
   // whose owners all stopped (or none is recorded) is possibly stalled (#48).
   const ownerIds = [...new Set(dashboard.tickets.flatMap((ticket) => (ticket.status === "working" && ticket.agentId ? [ticket.agentId] : [])))];
   const owners = useAgentQueries(ownerIds);
-  const liveness = livenessOf(dashboard, anyOwnerRunning(owners.map((owner) => (owner.pending ? null : owner.snapshot))));
+  // A ticket agent whose first poll has not answered is no evidence of a stall
+  // either, so the run holds still instead of claiming one (#48).
+  const liveness = livenessOf(
+    dashboard,
+    anyOwnerRunning(owners.map((owner) => (owner.pending ? null : owner.snapshot))),
+    owners.some((owner) => owner.pending),
+  );
   const statusLine = statusLineState(dashboard, liveness);
   // Two columns when opened as a wide tab; one in the narrow Explorer pane.
   const [wide, setWide] = useState(false);

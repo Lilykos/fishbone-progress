@@ -46,7 +46,7 @@ Move each ticket through `--status working --stage Build`, then the stages `Revi
 
 ### Signs of life
 
-Touching a ticket counts as a sign of life. `orca-progress ticket update <id>` restarts the ticket's freshness clock even when the status and stage you give are the same as before, and `orca-progress activity add "<text>" --ticket <id>` does the same. A working ticket that goes quiet for longer than its estimate shows "No Progress update for …": after a pause, touch every ticket that is still running before you carry on, and a coordinator should touch each running ticket on behalf of its worker. Set `orca-progress ticker set` after the activity it summarizes: a later ticket update or activity entry clears an older "Now" line.
+Touching a ticket counts as a sign of life. `orca-progress ticket update T03 --status working --stage Build` restarts the ticket's freshness clock even when it repeats the status and stage the ticket already has, and `orca-progress activity add "Resumed after the pause" --ticket T03` does the same. A working ticket that goes quiet for longer than its estimate shows "No Progress update for …": after a pause, touch every ticket that is still running before you carry on, and a coordinator should touch each running ticket on behalf of its worker. Set `orca-progress ticker set "<what you are doing now>"` after the activity it summarizes: a later ticket update or activity entry clears an older "Now" line.
 
 Done when every ticket is done or skipped, or waits on a question.
 
