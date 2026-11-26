@@ -32,6 +32,15 @@ type Colors = PluginSurfaceProps["theme"]["colors"];
 
 const mutedText = (colors: Colors) => ({ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 });
 
+// Luna's review of cb78b48: a group's title is a heading, so a screen reader can
+// move from group to group by heading instead of reading the screen. react-native
+// web draws `accessibilityRole="header"` as a heading element and takes its level
+// from `aria-level` — an h1 without it — and react-native's own types don't declare
+// that prop, which is why the level is spread in rather than passed directly. The
+// dialog's title is the screen's accessible name, not a heading, so the groups are
+// the second level.
+const SECTION_HEADING = { "aria-level": 2 } as const;
+
 // Saves happen on change, so the screen says so once — the reference plugin's one
 // quiet line instead of a Save button that would only add a click.
 function SavedNote({ colors }: { colors: Colors }) {
@@ -64,7 +73,9 @@ function Section({
     <View testID={`settings-group-${id}`} style={{ marginBottom: 18 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 2 }}>
         <Icon name={icon} size={13} color={colors.foregroundMuted} />
-        <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "600" }}>{title}</Text>
+        <Text accessibilityRole="header" {...SECTION_HEADING} style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
+          {title}
+        </Text>
       </View>
       {hint ? (
         <Text style={{ ...mutedText(colors), marginTop: 1, marginBottom: 6, marginLeft: 2 }}>{hint}</Text>

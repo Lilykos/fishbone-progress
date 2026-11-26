@@ -140,6 +140,23 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     for (const node of groups()) {
       assert.ok(node.querySelector('[data-testid="settings-panel"]'), `${node.getAttribute("data-testid")} draws its rows in one card`);
     }
+    // Luna's review of cb78b48: each group's title is a heading, so a screen
+    // reader can move between groups by heading instead of reading the screen.
+    assert.deepEqual(
+      groups().map((node) => {
+        const heading = node.querySelector<HTMLElement>('[role="heading"]');
+        return { heading: heading?.textContent ?? "", level: heading?.tagName === "H2" ? "2" : heading?.getAttribute("aria-level") ?? null };
+      }),
+      [
+        { heading: "Setup", level: "2" },
+        { heading: "Display", level: "2" },
+        { heading: "Questions", level: "2" },
+        { heading: "Agent Skills", level: "2" },
+      ],
+      "every group is named by its own second-level heading, below the dialog's title",
+    );
+    assert.equal(document.body.querySelectorAll('[data-testid^="settings-group-"] [role="heading"]').length, 4, "and nothing else in the screen claims to be a heading");
+    assert.ok(!group("display")?.querySelector('[role="heading"]')?.textContent?.includes("How a ticket"), "the purpose line stays text, not a heading");
     assert.match(group("display")?.textContent ?? "", /How a ticket's row shows its agent at work/, "Display leads with what the choice does");
     assert.match(group("questions")?.textContent ?? "", /What agents do while a question waits/, "Questions leads with what the choices do");
 

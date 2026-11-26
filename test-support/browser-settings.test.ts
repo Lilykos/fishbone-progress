@@ -33,6 +33,8 @@ type Reading = {
   previewInk: string[];
   previewBackground: string | null;
   rows: Array<{ label: string; checked: boolean; box: Box; dot: Box | null; label_box: Box | null; clipped: boolean }>;
+  headings: Array<{ text: string; level: string | null; top: number; panelTop: number; tag: string }>;
+  dialogTitleHeading: boolean;
   headingInk: string | null;
   dialogBackground: string | null;
   noteInk: string | null;
@@ -53,8 +55,10 @@ function reading(page: BrowserPage): Promise<Reading> {
     const chips = [...dialog.querySelectorAll('[data-orca-radio-chip]')];
     const chipGroup = dialog.querySelector('[data-orca-radio-variant="chips"]');
     const rows = [...dialog.querySelectorAll('[data-orca-radio-row]')];
-    const heading = groups[0] && groups[0].querySelector('div > div');
-    const headingLeaf = groups[0] && [...groups[0].querySelectorAll('div')].find((n) => n.children.length === 0 && n.textContent === 'Setup');
+    // The group's title is a real heading element (react-native-web draws
+    // accessibilityRole="header" as h2 with aria-level), which is also what the
+    // screen reader reads; its ink is checked against the dialog like the rest.
+    const headingLeaf = groups[0] && groups[0].querySelector('[role="heading"]');
     const purpose = groups[1] && [...groups[1].querySelectorAll('div')].find((n) => n.children.length === 0 && /How a ticket/.test(n.textContent || ''));
     const note = dialog.querySelector('[data-testid="settings-saves"]');
     const shown = dialog.querySelector('[data-testid="settings-indicator-hint"]');
@@ -93,6 +97,20 @@ function reading(page: BrowserPage): Promise<Reading> {
           clipped: clipped(row),
         };
       }),
+      // Luna's review of cb78b48: the group titles must be headings a screen
+      // reader can jump between, not plain text.
+      headings: groups.map((node) => {
+        const found = node.querySelector('[role="heading"]');
+        const panel = node.querySelector('[data-testid="settings-panel"]');
+        return {
+          text: found ? found.textContent || "" : "",
+          level: found ? found.getAttribute("aria-level") : null,
+          tag: found ? found.tagName : "",
+          top: found ? found.getBoundingClientRect().top : 0,
+          panelTop: panel ? panel.getBoundingClientRect().top : 0,
+        };
+      }),
+      dialogTitleHeading: Boolean([...dialog.querySelectorAll('[role="heading"]')].find((node) => (node.textContent || "").trim() === "Settings")),
       headingInk: headingLeaf ? getComputedStyle(headingLeaf).color : null,
       dialogBackground: getComputedStyle(dialog).backgroundColor,
       noteInk: note ? getComputedStyle(note).color : null,
@@ -126,6 +144,20 @@ test("Settings is compact at 430 and 320, in both themes, with nothing clipped",
     assert.deepEqual(wide.groups, ["setup", "display", "questions", "agent"], "the four groups are on screen");
     assert.match(wide.savesNote ?? "", /Changes save on their own/, "saving says so once, in words");
     assert.match(wide.purposes[1] ?? "", /How a ticket's row shows its agent at work/, "Display states its purpose");
+
+    // A screen reader can move between groups: each title is the group's one
+    // heading, named for the reader, and it comes before the card it heads.
+    assert.deepEqual(
+      wide.headings.map((group) => group.text),
+      ["Setup", "Display", "Questions", "Agent Skills"],
+      "every group is announced as a heading",
+    );
+    for (const group of wide.headings) {
+      assert.ok(group.top < group.panelTop, `${group.text}'s heading comes before its card in reading order`);
+      assert.equal(group.tag, "H2", `${group.text} is a real second-level heading element`);
+      assert.equal(group.level, "2", `${group.text} names its level for the reader`);
+    }
+    assert.equal(wide.dialogTitleHeading, false, "the dialog's own title stays the dialog's accessible name, not a heading");
     assert.match(wide.purposes[2] ?? "", /What agents do while a question waits/, "Questions states its purpose");
 
     // Compact: six styles in two rows of chips at 430, and six stacked full-width
