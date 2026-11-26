@@ -42,6 +42,9 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `server/whats-new.test.ts` | Its two release-history tests read upstream's README, kept verbatim as `test-support/upstream-README.md` | The port's README has its own changelog |
 | `client/lifecycle.test.ts` | New test for the skill banner's folder names | Follows the change above |
 | `server/progress.test.ts` | The same renames; the env, launcher and skill tests rewritten for Orca's lookups; new tests for the session-id fallback, `ORCA_PROGRESS_AGENT_CWD`, `current`, and leaving Paseo's skill links alone | Follows the changes above |
+| `server/open.ts` | Binary media pieces are 512 KiB and inline images stop at 720 KiB; sub-megabyte preview errors use KiB wording | Orca caps panel RPC replies at 1 MiB |
+| `client/attachments.tsx`, `client/preview.tsx`, `client/dialog-stack.tsx`, `client/messages.ts`, `client/locales/*.ts` | Oversized image errors offer an explicit, click-only **Open in Orca** action through the worker's validated `adapter.open-file` route | Large images remain reviewable without overrunning the panel transport |
+| `server/progress.test.ts`, `client/preview.test.ts`, `client/pieces.test.ts`, `client/dialog-stack.test.ts`, `adapter/e2e.test.ts` | Verify media size and encoded envelope bounds, file-change errors, default-app fallback preservation, click-to-worker routing, and the fake panel's reply budget | Protects the actual JSON reply shape and loading behavior |
 
 ## Upstream files left out
 
@@ -66,9 +69,10 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `panel/index.html`, `panel/main.tsx`, `panel/app.js` | The Orca HTML panel and its committed bundle (React, react-native-web) |
 | `src/open-panel.ts` | "Open Progress" in Orca's palette: asks Orca's CLI to show the panel (workers can't open panels) |
 | `adapter/e2e.test.ts` | Headless end to end: the command writes a run, the bundled worker serves it, upstream's client draws it |
+| `test-support/orca-transport.ts` | Fake-panel JSON round trip that enforces Orca's 1 MiB `{ output: value }` reply budget |
 | `src/attention.ts` | Paseo's composer pills outside the panel: a status bar item for the focused workspace and a desktop notification per new question, in upstream's words |
 | `client/send-answer.tsx`, `client/orca-workspace.ts` | **Send** types an option's reply into the terminal of the agent that asked (the log's `by` on `question.ask`, matched to a live Orca session) and presses Enter. The panel only names the question and option; the worker checks the option and builds upstream's reply from the log, with control characters dropped |
 | Worker `adapter.open-file`, `adapter.read-page` | A local Markdown link opens in an Orca editor tab; an HTML page opens in the panel's preview, a frame sandboxed to `allow-scripts` (scripts run; no storage, dialogs, popups, forms or network), as Paseo's preview does. Both only for files inside the focused workspace, links resolved |
 | `src/worker.ts` hook | `agent.launch.before` sets `ORCA_PROGRESS_AGENT_CWD` to the workspace an agent starts in, as Paseo sets `PASEO_AGENT_CWD` itself |
-| `server/skillshare.ts`, `server/skillshare.test.ts` | The skill through skillshare's CLI: status from `skillshare status`/`list`, Install runs `install <plugin>/skills/orca-progress --name orca-progress --update -g` then `sync -g` (never `--force`), and an outdated install is refreshed at start. Only its CLI, never its files |
+| `server/skillshare.ts`, `server/skillshare.test.ts`, `client/lifecycle.test.ts`, `client/locales/en.ts`, `client/locales/zh-CN.ts` | The skill through skillshare's CLI: status from `skillshare status`/`list` plus read-only `diff --json -g` for actionable `orca-progress` sync drift. Repair syncs current source content without reinstalling; source updates still install then sync (never `--force`), and failures remain retryable. The repair notice covers both source updates and target sync. Only skillshare's CLI is read, never its files |
 | `scripts/build.mjs` | Builds `dist/` (committed, since Orca installs from Git without a build) |

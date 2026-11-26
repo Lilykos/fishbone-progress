@@ -9,7 +9,7 @@ const directory = fileURLToPath(new URL("..", import.meta.url));
 type Element = { type: unknown; props: Record<string, any> };
 
 // Renders StackedDialog by calling it, with hook state kept between calls by order.
-function dialogHarness() {
+function dialogHarness(pluginRequest: (name: string, input: unknown) => Promise<unknown> = async () => ({})) {
   const slots: unknown[] = [];
   let slot = 0;
   let messages: unknown;
@@ -32,17 +32,31 @@ function dialogHarness() {
         return slots[index];
       },
       useEffect() {},
+      useMemo(make: () => unknown) { return make(); },
       useContext: () => ({ locale: "en", messages }),
     },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
+    "@tanstack/react-query": {
+      useQueryClient: () => ({ setQueryData() {}, prefetchQuery: async () => {} }),
+      useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
+        if (queryKey[1] === "can-open") return { data: { canOpen: false } };
+        if (queryKey[1] === "preview") return { isPending: false, isPlaceholderData: false, error: new Error("too large") };
+        return { data: queryKey[1] === "preview-long" ? false : undefined };
+      },
+    },
+    "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }), View: "View", Text: "Text", Image: "Image", ActivityIndicator: "ActivityIndicator" },
     "@getpaseo/plugin/client/ui": {
       Modal: Object.assign(() => null, { Content: () => null }),
       Icon: () => null,
-      useToast: () => ({}),
+      ScrollView: "ScrollView",
+      Markdown: () => null,
+      useToast: () => ({ show() {}, error() {} }),
       copyText: async () => {},
     },
   });
   messages = h.load("client/i18n.ts").messagesFor("en");
+  const clientCore = h.load("adapter/client-core");
+  clientCore.orcaFrame = () => ({ plugin: { request: pluginRequest } });
   const { StackedDialog } = h.load("client/dialog-stack.tsx");
   const { PreviewContent } = h.load("client/preview.tsx");
   const find = (node: unknown, type: unknown): Element | undefined => {
@@ -105,3 +119,32 @@ test("stepping through the gallery keeps full screen for images and drops to the
   render(props).preview!.props.gallery.onSelect(notes);
   assert.equal(render(props).preview!.props.fullScreen, false);
 });
+
+test("Open in Orca requests the attachment's workspace path only after the button is clicked", () => {
+  const requests: Array<[string, unknown]> = [];
+  const render = dialogHarness(async (name, input) => (requests.push([name, input]), { opened: true }));
+  const shot = { ref: "d1", title: "Large image", path: "shots/large.png" };
+  const props = {
+    colors: { surface0: "#000000", surface1: "#000000", surface2: "#000000", border: "#000000" },
+    now: 0,
+    onClose() {},
+    context: { workspaceId: "workspace-1", workspaceDirectory: "/repo" },
+    root: { kind: "preview", attachment: shot, group: [shot], fullScreen: false },
+  };
+  const { preview } = render(props);
+  assert.deepEqual(requests, [], "opening the preview does not call the worker");
+  const previewTree = (preview!.type as (props: Record<string, unknown>) => unknown)(preview!.props);
+  const action = find(previewTree, "Open in Orca");
+  assert.ok(action, "the preview exposes the fallback button");
+  assert.deepEqual(requests, [], "rendering the action does not call the worker");
+  action!.props.onPress();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [["adapter.open-file", { path: "/repo/shots/large.png" }]]);
+});
+
+function find(node: unknown, accessibilityLabel: string): Element | undefined {
+  if (!node || typeof node !== "object") return undefined;
+  if (Array.isArray(node)) return node.map((child) => find(child, accessibilityLabel)).find(Boolean);
+  const element = node as Element;
+  if (element.props?.accessibilityLabel === accessibilityLabel) return element;
+  return find(element.props?.children, accessibilityLabel);
+}
