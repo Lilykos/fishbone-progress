@@ -4,7 +4,7 @@
 // #111: the colour is the panel's ink — black on a light panel, white on a dark
 // one — for every style, the sparkle included, so a theme whose accent sinks into
 // its background still shows the mark.
-import "../test-support/dom.ts";
+import { clearThemeVariables, themeVariable } from "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -346,8 +346,22 @@ test("the ink is chosen from the surface the mark is drawn on, not the page behi
   // the browser paints the body's value, so the ink must be chosen from that one.
   const overridden = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#a0a0a0", "--orca-card": "#ffffff" });
   assert.equal(workingIndicatorColor(THEMED, overridden, "surface1"), "#000000", "the body's own card wins over the root's");
-  const inherited = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#a0a0a0" });
-  assert.equal(workingIndicatorColor(THEMED, inherited, "surface1"), "#ffffff", "a body that declares nothing keeps the root's card");
+  // A browser's body answers with what it inherits, so a body that declares
+  // nothing is the root's card again (the fake's default does the same).
+  assert.equal(workingIndicatorColor(THEMED, page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }), "surface1"), "#ffffff", "a body that declares nothing inherits the root's card");
+  // A nearer declaration can make the name unusable instead of overriding it:
+  // `initial` leaves the guaranteed-invalid value (a browser's getComputedStyle
+  // answers "") and the root's card is not consulted — the var()'s own fallback
+  // is painted, so the ink comes from the page.
+  const cleared = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#a0a0a0" });
+  assert.equal(workingIndicatorColor(THEMED, cleared, "surface1"), "#000000", "a cleared card falls to the page, not the root's card");
+  // `transparent` is a colour, but it paints nothing, so the page shows through.
+  const seeThrough = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#a0a0a0", "--orca-card": "transparent" });
+  assert.equal(workingIndicatorColor(THEMED, seeThrough, "surface1"), "#000000", "a transparent card falls to the page too");
+  // And the fallback is resolved the same way, body first: a white page under a
+  // cleared card takes black, never the white the root's dark card would.
+  const white = page({ "--orca-background": "#ffffff", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#ffffff" });
+  assert.equal(workingIndicatorColor(THEMED, white, "surface1"), "#000000", "a white page under a cleared card takes black");
   // A mark mounted on a card is drawn in that card's ink, in every style.
   const card = await mount(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0", surface1: "#505050" }, surface: "surface1", reduced: true }));
   assert.deepEqual(painted(card.container), [rgb("#ffffff")], "on the dark card the mark is white");
@@ -386,34 +400,32 @@ test("a mark inside a pressable row follows the surface the row paints under the
 });
 
 test("a mounted mark follows Orca changing the theme's variables, without remounting", async () => {
-  const root = document.documentElement;
-  const wrote = () => root.hasAttribute("style");
   try {
-    root.style.setProperty("--orca-background", "#101014");
+    themeVariable("--orca-background", "#101014");
     const view = await mount(h(WorkingIndicator, { style: "spinner", colors: THEMED, reduced: true }));
     assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a dark panel opens white");
     // Orca switches the panel to a light theme under the mounted row.
     await act(async () => {
-      root.style.setProperty("--orca-background", "#ffffff");
+      themeVariable("--orca-background", "#ffffff");
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     assert.deepEqual(painted(view.container), [rgb("#000000")], "the same mounted mark turns black with the panel");
     // A mid-gray theme gets the ink that reads on it.
     await act(async () => {
-      root.style.setProperty("--orca-background", "#a0a0a0");
+      themeVariable("--orca-background", "#a0a0a0");
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     assert.deepEqual(painted(view.container), [rgb("#000000")], "a mid-gray panel takes black");
     // A theme that paints its background instead of naming a variable counts too.
     await act(async () => {
-      root.style.removeProperty("--orca-background");
-      root.style.backgroundColor = "#0b0b0d";
+      themeVariable("--orca-background", null);
+      document.documentElement.style.backgroundColor = "#0b0b0d";
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a painted dark theme turns it white again");
     await view.stop();
   } finally {
-    if (wrote()) root.removeAttribute("style");
+    clearThemeVariables();
   }
 });
 

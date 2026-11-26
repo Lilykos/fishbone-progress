@@ -10,10 +10,12 @@
 //
 // The child runs with `--test-isolation=none`, so the runner and the test file are
 // one process and a killed deadline cannot leave a test worker behind; the kill
-// itself takes the whole process group, which covers the processes the tests spawn.
+// itself takes the whole process group, which covers the processes the tests spawn
+// — and, because the run ends only when that group is empty, a leader that exits
+// first is not reported as a finished run (#111 review).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -27,6 +29,7 @@ const built = () => ["dist/server/cli.js", "panel/app.js"].every((file) => exist
 
 // Five times the measured run: a leak keeps the process alive for five minutes.
 const EXIT_DEADLINE_MS = 60_000;
+const HANG = "setTimeout(() => {}, 600000)";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const alive = (pid: number) => {
@@ -37,6 +40,56 @@ const alive = (pid: number) => {
     return false;
   }
 };
+
+// A leader that starts a child of its own, writes both pids, and then runs `body`.
+// `sleeper` is the code the child runs, so a tree can outlive its leader.
+type Tree = { work: string; pids: number[] };
+
+async function runTree(t: { after(fn: () => unknown): void; signal?: AbortSignal }, options: { body: string; sleeper: string; deadlineMs: number }) {
+  const work = await mkdtemp(join(tmpdir(), "orca-progress-tree-"));
+  const file = join(work, "pids.txt");
+  const script = join(work, "tree.mjs");
+  await writeFile(
+    script,
+    [
+      'import { spawn } from "node:child_process";',
+      'import { writeFileSync } from "node:fs";',
+      // Unref'd, so the child outlives a leader that has nothing left to do.
+      'const child = spawn(process.execPath, ["-e", process.argv[3]], { stdio: "ignore" });',
+      "child.unref();",
+      'writeFileSync(process.argv[2], [process.pid, child.pid].join("\\n"));',
+      options.body,
+    ].join("\n"),
+  );
+  const recorded = async () => {
+    try {
+      return (await readFile(file, "utf8")).trim().split("\n").map(Number);
+    } catch {
+      return [];
+    }
+  };
+  // Whatever the check does, it leaves neither a process nor a folder behind.
+  t.after(async () => {
+    for (const pid of await recorded()) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone, which is the point.
+      }
+    }
+    await rm(work, { recursive: true, force: true });
+  });
+  const run = await runBounded({ command: process.execPath, args: [script, file, options.sleeper], cwd: work, deadlineMs: options.deadlineMs, signal: t.signal });
+  const tree: Tree = { work, pids: await recorded() };
+  return { run, ...tree };
+}
+
+// A killed process is reaped by its new parent, so give it a moment to disappear.
+async function gone(pids: number[], ms = 5_000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline && pids.some(alive)) await sleep(50);
+  assert.deepEqual(pids.filter(alive), [], "nothing the run started is still alive");
+}
 
 test(
   "a plain node --test run of the panel's e2e tests finishes on its own, with no timer left behind",
@@ -70,32 +123,35 @@ test(
 // run, alive behind it. A tree of this test's own proves it, without waiting for a
 // suite to leak.
 test("a run that outlives its deadline is killed with the processes it started", { timeout: 30_000 }, async (t) => {
-  const work = await mkdtemp(join(tmpdir(), "orca-progress-tree-"));
-  const pids = join(work, "pids.txt");
-  const script = join(work, "tree.mjs");
-  // A runner that starts a sleeper of its own, writes both pids, and then hangs
-  // exactly as a leaked timer does.
-  await writeFile(
-    script,
-    [
-      'import { spawn } from "node:child_process";',
-      'import { writeFileSync } from "node:fs";',
-      'const sleeper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], { stdio: "ignore" });',
-      "writeFileSync(process.argv[2], [process.pid, sleeper.pid].join(\"\\n\"));",
-      "setTimeout(() => {}, 600000);",
-    ].join("\n"),
-  );
-  const run = await runBounded({ command: process.execPath, args: [script, pids], cwd: work, deadlineMs: 1_500, signal: t.signal });
+  const { run, work, pids } = await runTree(t, { body: HANG, sleeper: HANG, deadlineMs: 1_500 });
   assert.equal(run.killed, true, "the deadline killed the tree instead of waiting for it");
-  const [runner, sleeper] = (await readFile(pids, "utf8")).trim().split("\n").map(Number);
-  assert.ok(Number.isInteger(runner) && Number.isInteger(sleeper), `the run reported both pids (${runner}, ${sleeper})`);
+  assert.equal(pids.length, 2, "the run reported the leader and the child it started");
+  await gone(pids);
 
-  // A killed process is reaped by its new parent, so give it a moment to disappear.
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline && [runner, sleeper].some(alive)) await sleep(50);
-  assert.deepEqual(
-    [runner, sleeper].filter(alive),
-    [],
-    "nothing the run started is still alive: killing only the runner used to orphan the sleeper",
-  );
+  // The fixture folder goes with the check instead of being left in /tmp.
+  await rm(work, { recursive: true, force: true });
+  assert.equal(existsSync(work), false, "the temporary fixture directory is removed, not left behind");
+});
+
+// A leader can exit while the child it started keeps running. That is not a
+// finished run: the deadline still owns it, and Sol's 300ms probe used to come
+// back successful with the descendant alive because the leader's exit cancelled
+// the timer.
+test("a run whose leader exits early is not finished while the processes it started live", { timeout: 30_000 }, async (t) => {
+  const { run, pids } = await runTree(t, { body: "", sleeper: HANG, deadlineMs: 600 });
+  assert.equal(pids.length, 2, "the run reported the leader and the child it started");
+  assert.equal(run.killed, true, "the deadline had to kill the child the leader left behind");
+  assert.ok(run.elapsedMs >= 500, `it waited for the whole group rather than the leader (${run.elapsedMs}ms)`);
+  assert.equal(run.code, 0, "the leader itself had exited cleanly");
+  await gone(pids);
+});
+
+// …and when nothing outlives the leader, the run ends with it instead of waiting
+// out the deadline.
+test("a run whose leader exits is finished as soon as nothing it started is left", { timeout: 30_000 }, async (t) => {
+  const { run, pids } = await runTree(t, { body: "", sleeper: "setTimeout(() => {}, 150)", deadlineMs: 5_000 });
+  assert.equal(run.killed, false, "nothing had to be killed");
+  assert.equal(run.code, 0, "the leader's own exit code is reported");
+  assert.ok(run.elapsedMs < 3_000, `it settled when the group emptied, not at the deadline (${run.elapsedMs}ms)`);
+  await gone(pids);
 });

@@ -69,11 +69,16 @@ function* tokenValues(value: string, root: PageStyle, body: PageStyle | null, de
     return;
   }
   const [, name, fallback] = match;
-  // The nearest declaration wins in CSS: Orca can set the variable on the body,
-  // which overrides the root, so the body is asked first. A body that declares
-  // nothing answers with the value it inherits, so the root is still covered.
-  if (body) yield (body.getPropertyValue(name) ?? "").trim();
-  yield (root.getPropertyValue(name) ?? "").trim();
+  // Only the nearest element is asked, because its computed value already carries
+  // what it inherits: a body that declares nothing answers with the root's value,
+  // and a body Orca sets the variable on overrides the root. What a nearer
+  // declaration can also do is make the name unusable — `initial` leaves the
+  // guaranteed-invalid value (a browser answers "") and `transparent` paints
+  // nothing — and CSS then uses the var()'s own fallback, never the outer
+  // declaration. Asking the root again in those cases is what put white ink on a
+  // white surface (#111 review).
+  const nearest = (body ?? root).getPropertyValue(name) ?? "";
+  if (nearest.trim()) yield nearest.trim();
   if (fallback) yield* tokenValues(fallback.trim(), root, body, depth + 1);
 }
 

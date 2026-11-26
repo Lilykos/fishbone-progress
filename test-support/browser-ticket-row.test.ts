@@ -256,3 +256,40 @@ test("a theme variable set on the body wins over the root, as the browser paints
   });
   if (!ran) return t.skip("no Chrome installed");
 });
+
+test("a cleared or empty card token resolves to the fallback the browser paints, not the root's card", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    await page.waitFor(() => mark(page), (drawn) => drawn.found, "the working mark to draw");
+    await viewport(page, 430);
+    await page.evaluate('document.getElementById("theme").click(); document.getElementById("theme").click(); true');
+    await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the gray theme's card", 8_000);
+
+    // Orca clears the card token on the body: its computed value is the
+    // guaranteed-invalid one, so the row paints the var()'s fallback — the page,
+    // #a0a0a0 — and the ink must come from there, not from the root's dark card.
+    await page.evaluate('document.body.style.setProperty("--orca-card", "initial"); true');
+    const cleared = await page.waitFor(() => mark(page), (state) => state.background === "rgb(160, 160, 160)", "the fallback page colour", 8_000);
+    assert.equal(cleared.background, "rgb(160, 160, 160)", "the row paints the page, the var()'s fallback");
+    assert.deepEqual(cleared.ink, ["rgb(0, 0, 0)"], "and the ink is chosen from it");
+    assert.ok(contrast(cleared.ink[0], cleared.background!) >= 4.5, `it reads (the root's card put white on it, ${contrast("rgb(255, 255, 255)", cleared.background!).toFixed(2)}:1)`);
+
+    // A body card of `transparent` paints nothing, so the panel behind it does.
+    await page.evaluate('document.body.style.setProperty("--orca-card", "transparent"); true');
+    const transparent = await page.waitFor(() => mark(page), (state) => state.background === "rgb(160, 160, 160)", "the panel showing through the row", 8_000);
+    assert.equal(transparent.background, "rgb(160, 160, 160)", "the row paints nothing and the page shows through");
+    assert.deepEqual(transparent.ink, ["rgb(0, 0, 0)"], "so the ink is the page's, not the root card's");
+
+    // The white-on-white case the review saw: the same cleared token over a white
+    // page — a white spinner on a white surface before this fix.
+    await page.evaluate('document.body.style.setProperty("--orca-card", "initial"); document.body.style.setProperty("--orca-background", "#ffffff"); true');
+    const white = await page.waitFor(() => mark(page), (state) => state.background === "rgb(255, 255, 255)", "the white page", 8_000);
+    assert.deepEqual(white.ink, ["rgb(0, 0, 0)"], "on a white surface the mark is black, not white");
+    assert.ok(contrast(white.ink[0], white.background!) >= 4.5, `and reads (white on white was 1:1)`);
+
+    // Putting the tokens back restores the card's own ink.
+    await page.evaluate('document.body.style.removeProperty("--orca-card"); document.body.style.removeProperty("--orca-background"); true');
+    const restored = await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the root's card to come back", 8_000);
+    assert.deepEqual(restored.ink, ["rgb(255, 255, 255)"], "the dark card takes white again");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});

@@ -24,3 +24,22 @@ for (const key of Object.getOwnPropertyNames(window)) {
 Object.defineProperty(globalThis, "window", { value: dom.window, configurable: true, writable: true });
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 export { dom };
+
+// Set a theme variable the way a browser would answer it. jsdom gives an element
+// no inherited custom properties, so a value set on the root alone is invisible to
+// getComputedStyle(body) — which is where the panel's ink asks, because that answer
+// already carries what a body inherits. Tests that mount against the real document
+// therefore put the value on both elements; the browser itself is covered by
+// test-support/browser-ticket-row.test.ts, where the root's stylesheet is enough.
+export function themeVariable(name: string, value: string | null, doc: Document = document) {
+  for (const element of [doc.documentElement, doc.body]) {
+    if (value === null) element.style.removeProperty(name);
+    else element.style.setProperty(name, value);
+  }
+}
+
+// Put the document's inline styles back, whatever a test wrote.
+export function clearThemeVariables(doc: Document = document) {
+  doc.documentElement.removeAttribute("style");
+  doc.body.removeAttribute("style");
+}

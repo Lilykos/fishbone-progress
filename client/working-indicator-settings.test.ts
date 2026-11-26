@@ -1,7 +1,7 @@
 // #103: the Display section's working indicator over Orca's own setting, and the
 // mounted panel's rows following it live. A file of its own so the panel's
 // settings store binds to this test's Orca stub.
-import "../test-support/dom.ts";
+import { clearThemeVariables, themeVariable } from "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act } from "react";
@@ -252,8 +252,9 @@ test("a mounted panel's working ink follows Orca switching the theme's variables
   let unmount!: () => void;
   try {
     // Orca's real theme: the variables live on the root, and they change under a
-    // mounted panel when someone picks the other theme.
-    root.style.setProperty("--orca-background", "#101014");
+    // mounted panel when someone picks the other theme (in jsdom they go on the
+    // body too, which is where the ink asks; see themeVariable).
+    themeVariable("--orca-background", "#101014");
     await act(async () => void (unmount = mountClient(contribute, element)));
     // Whatever style the panel's own store last saved (the test above leaves one
     // behind) draws the same ink; the three dots paint it three times.
@@ -264,7 +265,7 @@ test("a mounted panel's working ink follows Orca switching the theme's variables
     assert.deepEqual(painted(), ["rgb(255, 255, 255)"], "a dark panel paints the row's mark white");
 
     await act(async () => {
-      root.style.setProperty("--orca-background", "#ffffff");
+      themeVariable("--orca-background", "#ffffff");
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await settle(() => painted()[0] === "rgb(0, 0, 0)");
@@ -272,14 +273,14 @@ test("a mounted panel's working ink follows Orca switching the theme's variables
 
     // A theme that paints its background instead of naming a variable counts too.
     await act(async () => {
-      root.style.removeProperty("--orca-background");
+      themeVariable("--orca-background", null);
       root.style.backgroundColor = "#0b0b0d";
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await settle(() => painted()[0] === "rgb(255, 255, 255)");
     assert.deepEqual(painted(), ["rgb(255, 255, 255)"], "a painted dark theme turns it white again");
   } finally {
-    root.removeAttribute("style");
+    clearThemeVariables();
     await act(async () => void unmount());
     element.remove();
   }
