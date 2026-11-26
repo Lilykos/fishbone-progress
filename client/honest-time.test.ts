@@ -105,7 +105,7 @@ function harness() {
     },
     "@getpaseo/plugin/client/ui": { Icon: () => null },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   return {
     h,
     setAgent(snapshot: unknown) {
@@ -152,6 +152,34 @@ test("a working row shows actual time against the estimate, labelled", () => {
     findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /Active 1h of a 2h estimate/.test(element.props.accessibilityLabel)),
     "the spoken label names the active time and the estimate",
   );
+});
+
+// Sol's review of the integrated branch: the estimate used to be the last thing a
+// clamped meta line showed, so a long stage name hid it at 320px (past the visible
+// lines) and 430px (past the row's edge) while #55's estimate slot stayed empty.
+// The estimate and the update after it are now drawn in their own text, which
+// cannot shrink; the browser check measures where that text lands.
+test("the meta line draws the estimate in a part that cannot be shortened", () => {
+  const h = harness();
+  h.remount();
+  const { TicketRow } = h.h.load("client/panel.tsx");
+  const row = TicketRow({ colors, ticket: ticket(), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
+  const drawn = expand(row);
+  const head = findAll(drawn, (props) => props.testID === "ticket-meta-head");
+  const pinned = findAll(drawn, (props) => props.testID === "ticket-meta-pinned");
+  assert.equal(head.length, 1, "the part a long stage may shorten is its own text");
+  assert.equal(pinned.length, 1, "and the estimate's part is another");
+  assert.match(text(head[0]), /^Build 30m$/, "the stage is the part that may be shortened");
+  assert.match(text(pinned[0]), /^ · 1h of est 2h · updated 30m ago$/, "the estimate and the last update are in the part that may not");
+  assert.equal((head[0].props.style as { flexShrink?: number }).flexShrink, 1, "the stage shrinks");
+  assert.equal((pinned[0].props.style as { flexShrink?: number }).flexShrink, 0, "the estimate does not");
+
+  // A row whose meta line has nothing before its estimate draws one text.
+  h.remount();
+  const done = ticket({ status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
+  const doneRow = expand(TicketRow({ colors, ticket: done, liveness: "paused", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" }));
+  assert.equal(findAll(doneRow, (props) => props.testID === "ticket-meta-head").length, 0, "a done row has no stage to shorten");
+  assert.match(text(doneRow), /took 1h, estimated 2h/);
 });
 
 // Review fix round 1, finding 2: presence now says nothing about the hour since
@@ -247,13 +275,12 @@ test("the dialog's done summary says what it took against the estimate", () => {
 // everything is done still says what it took against them.
 test("the percent-done line states that it is based on estimates", () => {
   const h = harness();
-  const { messagesFor, formatClientWorkDone } = h.h.load("client/i18n.ts");
-  const en = messagesFor("en");
+  const { messages, formatClientWorkDone } = h.h.load("client/i18n.ts");
+  const en = messages;
   assert.equal(en.workDoneLong, "of estimated work done");
   assert.equal(en.workDoneShort, "done, by estimate");
-  assert.deepEqual(Object.keys(en).sort(), Object.keys(messagesFor("zh-CN")).sort(), "the catalogs keep their keys in step");
-  assert.equal(formatClientWorkDone("en", 120, 120, 95), "took 1h 35m, estimated 2h");
-  assert.equal(formatClientWorkDone("en", 30, 120), "30m of 2h");
+  assert.equal(formatClientWorkDone(120, 120, 95), "took 1h 35m, estimated 2h");
+  assert.equal(formatClientWorkDone(30, 120), "30m of 2h");
 });
 
 test("a done ticket with no usable estimate shows its time without inventing one", () => {

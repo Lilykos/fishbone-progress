@@ -83,7 +83,7 @@ export function TicketStoryView({
   // Undefined where Paseo can't navigate to an agent.
   onOpenAgent?(agentId: string): void;
 }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const story = ticketStory(
     ticket,
     {
@@ -108,7 +108,7 @@ export function TicketStoryView({
   // minute, so a pause is visible without being counted as work.
   const time = ticketTime(ticket, now, { live: owner.presence === "working" });
   const over = ticket.estimateMin > 0 && time.activeMin - ticket.estimateMin >= 1;
-  const actual = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(locale, time.activeMin);
+  const actual = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
   // Who is on the ticket: its claimed owner where there is one, else whoever
   // last wrote it (#74, #48).
   const who = ticket.owner?.agentId ?? ticket.agentId;
@@ -166,7 +166,7 @@ export function TicketStoryView({
                       <LinkNote colors={colors} link={entry.link} />
                     </Text>
                     <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 19, fontVariant: ["tabular-nums"] }}>
-                      {formatClientTimeOfDay(locale, entry.at, now)}
+                      {formatClientTimeOfDay(entry.at, now)}
                     </Text>
                   </View>
                 ))}
@@ -263,11 +263,11 @@ export function TicketStoryView({
           </Text>
           <Text
             accessibilityLabel={
-              ticket.estimateMin > 0 ? m.workedEstimate(actual, formatClientMinutes(locale, ticket.estimateMin)) : m.actualOnly(actual)
+              ticket.estimateMin > 0 ? m.workedEstimate(actual, formatClientMinutes(ticket.estimateMin)) : m.actualOnly(actual)
             }
             style={{ color: over ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}
           >
-            {formatClientTicketTime(locale, time, ticket.estimateMin, ticket.status === "done")}
+            {formatClientTicketTime(time, ticket.estimateMin, ticket.status === "done")}
           </Text>
         </View>
         <TimeBar colors={colors} workedMin={time.activeMin} estimateMin={ticket.estimateMin} />
@@ -275,7 +275,7 @@ export function TicketStoryView({
             never be read as hours spent, and elapsed stays available (#85). */}
         {time.elapsedMin >= 1 ? (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {`${m.activeElapsed(actual, formatClientMinutes(locale, time.elapsedMin))}. ${m.activeTimeRule}`}
+            {`${m.activeElapsed(actual, formatClientMinutes(time.elapsedMin))}. ${m.activeTimeRule}`}
           </Text>
         ) : null}
         {ticker ? (
@@ -415,7 +415,7 @@ function TimelineRow({
   now: number;
   liveness: Liveness;
 }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const current = last && step.minutes !== null;
   const working = current && step.status === "working";
   return (
@@ -424,14 +424,14 @@ function TimelineRow({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <View style={{ width: 14, alignItems: "center" }}>
           <IconSwap swapKey={working ? `working-${liveness}` : step.waiting ? "waiting" : step.status} size={12}>
-            {working ? <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} /> : <Marker colors={colors} step={step} />}
+            {working ? <WorkingIcon liveness={liveness} colors={colors} surface="surface0" /> : <Marker colors={colors} step={step} />}
           </IconSwap>
         </View>
         <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
           {timelineLabel(m, step.label)}
         </Text>
         <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
-          {formatClientTimeOfDay(locale, step.at, now)}
+          {formatClientTimeOfDay(step.at, now)}
         </Text>
         {/* A fixed column, so durations line up down the list. */}
         <Text
@@ -445,7 +445,7 @@ function TimelineRow({
             fontVariant: ["tabular-nums"],
           }}
         >
-          {step.minutes !== null ? (current ? m.soFar(formatClientMinutes(locale, step.minutes)) : formatClientMinutes(locale, step.minutes)) : ""}
+          {step.minutes !== null ? (current ? m.soFar(formatClientMinutes(step.minutes)) : formatClientMinutes(step.minutes)) : ""}
         </Text>
       </View>
       {step.notes.map((note, index) => (

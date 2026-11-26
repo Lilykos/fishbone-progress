@@ -54,7 +54,7 @@ function dialogHarness(pluginRequest: (name: string, input: unknown) => Promise<
       copyText: async () => {},
     },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const clientCore = h.load("adapter/client-core");
   clientCore.orcaFrame = () => ({ plugin: { request: pluginRequest } });
   const { StackedDialog } = h.load("client/dialog-stack.tsx");

@@ -165,7 +165,7 @@ export function RunList({
   error?: unknown;
   onChoose(runId: number): void;
 }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   return (
     <View style={{ gap: 2 }}>
       <Text style={muted(colors)}>{m.runsIntro}</Text>
@@ -196,7 +196,7 @@ export function RunList({
             {currentStartedAt && run.startedAt === currentStartedAt ? badge(colors, m.currentRun) : null}
           </View>
           <Text style={muted(colors)}>
-            {formatClientClock(locale, run.startedAt)}
+            {formatClientClock(run.startedAt)}
             {m.listSeparator}
             {m.runTickets(run.unfinished, run.tickets, run.itemLabel)}
           </Text>
@@ -233,7 +233,7 @@ export function RunDetail({
   error: unknown;
   onBack(): void;
 }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const run = result?.run;
   const dashboard = result?.dashboard;
   const files = result?.files ?? [];
@@ -274,8 +274,8 @@ export function RunDetail({
             </View>
             {run.subtitle ? <Text style={muted(colors)}>{run.subtitle}</Text> : null}
             <Text style={muted(colors)}>
-              {m.runStarted(formatClientClock(locale, run.startedAt))}
-              {run.finishedAt ? `${m.listSeparator}${m.runFinished(formatClientClock(locale, run.finishedAt))}` : ""}
+              {m.runStarted(formatClientClock(run.startedAt))}
+              {run.finishedAt ? `${m.listSeparator}${m.runFinished(formatClientClock(run.finishedAt))}` : ""}
             </Text>
             <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 18 }}>
               {run.finishedAt ? `${m.runOutcome}${m.colon}${run.outcome ?? ""}` : m.runUnfinishedLabel}
@@ -305,7 +305,7 @@ export function RunDetail({
                     {m.status[ticket.status]}
                     {ticket.stage ? `${m.listSeparator}${m.stageLabel(ticket.stage)}` : ""}
                     {m.listSeparator}
-                    {formatClientMinutes(locale, ticket.estimateMin)}
+                    {formatClientMinutes(ticket.estimateMin)}
                   </Text>
                   {ticket.note ? <Text style={muted(colors)}>{ticket.note}</Text> : null}
                 </View>
@@ -402,7 +402,7 @@ function deliverableRow(colors: Colors, m: ReturnType<typeof useProgressLanguage
 // Newest first, 10 at a time. A run with more updates than the reply carried
 // says how many it has.
 export function ActivityRows({ colors, activity, shownTotal }: { colors: Colors; activity: Activity[]; shownTotal: number }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const paged = usePaged(activity);
   return (
     <View>
@@ -412,7 +412,7 @@ export function ActivityRows({ colors, activity, shownTotal }: { colors: Colors;
           <Text selectable style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
             {entry.text}
           </Text>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, opacity: 0.8 }}>{formatClientClock(locale, entry.at)}</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, opacity: 0.8 }}>{formatClientClock(entry.at)}</Text>
         </View>
       ))}
       <ShowMoreRow colors={colors} total={activity.length} paged={paged} />

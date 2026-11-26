@@ -167,7 +167,7 @@ function DeliverableRow({
   open(attachment: Attachment): void | Promise<void>;
   copyPath(attachment: Attachment, prefix?: string): void | Promise<void>;
 }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const attachment = deliverableAttachment(deliverable);
   const tab = opensInTab(attachment, { platform: Platform.OS });
   const link = pageLinkRef(attachment);
@@ -200,7 +200,7 @@ function DeliverableRow({
           {/* Just the name, ticket and age. The full path is one press of Copy away. */}
           {compact ? null : (
             <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-              {[shortName(attachment), deliverable.ticketLabel ?? deliverable.ticketId, formatClientAgo(locale, deliverable.addedAt, now)]
+              {[shortName(attachment), deliverable.ticketLabel ?? deliverable.ticketId, formatClientAgo(deliverable.addedAt, now)]
                 .filter(Boolean)
                 .join(" · ")}
             </Text>

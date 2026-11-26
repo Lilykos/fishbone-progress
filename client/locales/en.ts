@@ -283,8 +283,6 @@ export const messages: ProgressMessages = {
   display: "Display",
   workingIndicator: "Working indicator",
   workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
-  language: "Language",
-  languageHint: "Applies to Progress on this computer. System follows your computer’s language, not Orca’s.",
   systemLanguage: "System",
   readProgressError: (error: string) => `Could not read progress: ${error}`,
   savedOutside: ["Progress is saved outside the repo, in ", ", so git never sees it."],
@@ -312,7 +310,10 @@ export const messages: ProgressMessages = {
   readFailedCount: (count: number) => `${count} read failed`,
   // #49: the Needs you view across local workspaces.
   needsYouHeading: "Needs you",
-  needsYouChecking: "Checking every local workspace…",
+  // #55: what the stacked section covers. It lists the *other* local
+  // workspaces; the focused one's own questions are shown in its dashboard.
+  needsYouScope: "Other local workspaces on this computer",
+  needsYouChecking: "Checking your other local workspaces…",
   needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
   needsYouReadError: "Couldn't read this workspace's progress.",
   needsYouTruncated: "Some workspaces weren't checked",
@@ -322,7 +323,6 @@ export const messages: ProgressMessages = {
   workContinuing: "work continuing",
   workStopped: "work stopped",
   waitingCount: (count: number) => `${count} waiting`,
-  questionsWaiting: (count: number) => `${count} ${count === 1 ? "question" : "questions"} waiting for you`,
   headlineDone: (done: number, total: number, label: string) => `${done} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} done`,
   copiedChoice: (id: string, letter: string) => `Copied "${id} ${letter}". Paste it to your agent.`,
   copiedQuestion: (id: string) => `Copied ${id} for your reply`,

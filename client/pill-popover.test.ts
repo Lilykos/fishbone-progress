@@ -48,7 +48,7 @@ function popover(questions: string[]) {
     "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text" },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: "ScrollView", useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { AttentionList } = h.load("client/pill-popover.tsx");
   const copied: string[] = [];
   const dashboard = { questions: { open: questions.map((id) => ({ id, question: `Question ${id}`, options: [] })) }, stuck: [] };
@@ -181,7 +181,7 @@ function arrowSize(layout: { compact: boolean; platform: "ios" | "android" | "we
       copyText: async () => {},
     },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { AttentionPopover } = h.load("client/pill-popover.tsx");
   const tree = AttentionPopover({
     theme: { colors: { surface0: "#fff", surface1: "#eee", surface2: "#ddd", border: "#ccc", foreground: "#000" } },

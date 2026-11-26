@@ -180,6 +180,8 @@ export function workspaceSnapshot(row: OrcaWorkspaceRow) {
     projectKind: row.kind === "worktree" ? ("git" as const) : ("directory" as const),
     kind: row.kind === "worktree" ? ("worktree" as const) : ("directory" as const),
     name: row.name,
+    // #55: the panel names the focused workspace's branch in its run header.
+    branch: row.branch,
     title: null,
     status: state === "working" ? ("running" as const) : state === "permission" ? ("needs_input" as const) : ("done" as const),
   };

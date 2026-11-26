@@ -83,7 +83,7 @@ function harness(narrow = false) {
       useToast: () => ({ show() {}, error() {}, success() {} }),
     },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   return {
     h,
     messages,

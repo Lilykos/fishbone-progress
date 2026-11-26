@@ -1,4 +1,4 @@
-import { useAgentQuery } from "@getpaseo/plugin/client";
+import { useAgentQuery, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
@@ -8,6 +8,10 @@ import { DEFAULT_WORKING_INDICATOR, type WorkingIndicatorStyle } from "../shared
 import { agentIconOf, type AgentIcon } from "./agent-icons";
 import type { ProgressMessages } from "./messages";
 import { nativeDriver, useReducedMotion } from "./motion";
+import { type PanelSurface } from "./ticket-colors";
+import { useWorkingInk } from "./theme-ink";
+
+type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // The brands the panel names in its own words; every other kind is named by the
 // brand its mark carries. These four also keep a letter, which is only ever the
@@ -166,10 +170,11 @@ export function ThinkingDots({ color, size = 16, reduced: known }: { color: stri
 // ---- #103: the working indicator ----
 // The owner's own choice of mark for an agent at work. Every style draws the same
 // fact; the words beside it carry the state, so none of them is the only signal.
+// Every style is drawn in the same ink, chosen in `client/ticket-colors.ts` beside
+// the panel's other state colours: black on a light panel, white on a dark one
+// (#111 — the sparkle keeps its frames but not a colour of its own).
 export const SPARKLE_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽"] as const;
 export const BRAILLE_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-// A concrete warm accent, never a CSS colour function (#93).
-export const SPARKLE_COLOR = "#f59e0b";
 // One glyph every 120ms, the pace terminal agents use while thinking.
 const GLYPH_MS = 120;
 
@@ -282,15 +287,28 @@ function CyclingGlyph({
 // #103: what a working ticket's row draws beside its owner's mark, in the style
 // the owner picked. The caller only mounts it while Orca reports the owner
 // working, so permission, idle and unknown keep clock, ring and plain dot.
+// It takes the panel's theme rather than one colour: every style is drawn in the
+// panel's own ink (black on a light panel, white on a dark one), so a theme whose
+// accent sinks into its background cannot lose it (#111). It also takes the theme
+// surface it is drawn on — the ticket row's card is surface1, the panel body and
+// the settings dialog's cards are surface0/surface2 — because the ink is chosen
+// against that surface, not against the page.
 export function WorkingIndicator({
   style,
-  color,
+  colors,
+  surface = "surface0",
+  restsOn = "surface0",
   agentKind,
   size = 14,
   reduced: known,
 }: {
   style: WorkingIndicatorStyle | undefined;
-  color: string;
+  colors: Colors;
+  // The surface behind the mark: it is what the ink is chosen against.
+  surface?: PanelSurface;
+  // What that surface is painted on, for a surface that paints nothing: a row's
+  // tints rest on the panel (the default), a Settings option card on its card.
+  restsOn?: PanelSurface;
   agentKind?: string | null;
   size?: number;
   // The caller's reduced-motion reading, when it already has one.
@@ -299,8 +317,11 @@ export function WorkingIndicator({
   const motionReduced = useReducedMotion();
   const reduced = known ?? motionReduced;
   const resolved = workingIndicatorOf(style, agentKind);
+  // Kept current with the panel's theme (#111): Orca can switch it under a
+  // mounted row without re-rendering anything.
+  const ink = useWorkingInk(colors, surface, restsOn);
   // The dots are the old mark, kept whole: three dots at their own width.
-  if (resolved === "dots") return <ThinkingDots color={color} size={16} reduced={reduced} />;
+  if (resolved === "dots") return <ThinkingDots color={ink} size={16} reduced={reduced} />;
   // One fixed box for every other style, whatever glyph or ring it draws inside,
   // so the row's text never moves.
   return (
@@ -310,13 +331,13 @@ export function WorkingIndicator({
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
     >
       {resolved === "spinner" ? (
-        <SpinningRing color={color} size={size} reduced={reduced} />
+        <SpinningRing color={ink} size={size} reduced={reduced} />
       ) : resolved === "pulse" ? (
-        <PulsingDot color={color} size={size} reduced={reduced} />
+        <PulsingDot color={ink} size={size} reduced={reduced} />
       ) : (
         <CyclingGlyph
           frames={resolved === "sparkle" ? SPARKLE_FRAMES : BRAILLE_FRAMES}
-          color={resolved === "sparkle" ? SPARKLE_COLOR : color}
+          color={ink}
           size={size}
           reduced={reduced}
         />

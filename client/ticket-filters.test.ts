@@ -84,7 +84,7 @@ function harness({ narrow = true }: { narrow?: boolean } = {}) {
     // The list opens a ticket's write-up from its row (#74), which needs a toast.
     "@getpaseo/plugin/client/ui": { Icon: () => null, useToast: () => ({ show() {}, error() {}, success() {} }) },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   return {
     h,
     messages,

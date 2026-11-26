@@ -14,8 +14,9 @@ function channels(color: string): number[] | null {
   return fn ? fn.slice(1, 4).map(Number) : null;
 }
 
-// Relative luminance, or null when the color is unreadable.
-function luminance(color: string): number | null {
+// Relative luminance, or null when the color is unreadable. Exported so a mark can
+// pick the ink that reads on a background rather than guessing light or dark.
+export function luminance(color: string): number | null {
   const rgb = channels(color);
   if (!rgb) return null;
   const [r, g, b] = rgb.map((v) => {

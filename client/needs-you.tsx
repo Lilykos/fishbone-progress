@@ -42,7 +42,7 @@ function WorkspaceBlock({
   now: number;
   onOpen(workspaceId: string): void;
 }) {
-  const { locale, messages: m } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   // A failed read knows nothing about the work, so it says nothing about it.
   const work = workspace.work === undefined ? null : workspace.work === "continuing" ? m.workContinuing : m.workStopped;
   return (
@@ -77,7 +77,7 @@ function WorkspaceBlock({
       ) : null}
       {workspace.items.map((item) => {
         const title = item.kind === "permission" ? m.needsYouPermission : (item.title ?? "");
-        const since = item.since ? formatClientAgo(locale, item.since, now) : null;
+        const since = item.since ? formatClientAgo(item.since, now) : null;
         return (
           <Pressable
             key={`${item.kind}:${item.id}`}
@@ -139,6 +139,9 @@ export function NeedsYouView({
       <SectionTitle colors={colors} icon="MessageCircleQuestion" title={m.needsYouHeading}>
         {others.length ? <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16 }}>{others.reduce((total, workspace) => total + workspace.items.length, 0)}</Text> : null}
       </SectionTitle>
+      {/* #55: what this section covers, said once. It is stacked above the run,
+          not a tab, so a decision elsewhere is never hidden (#49). */}
+      <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 4 }}>{m.needsYouScope}</Text>
       {failed ? (
         <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }}>
           {m.needsYouUnavailable}

@@ -86,7 +86,7 @@ function harness() {
       },
     },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { parseProgress, reduceProgress } = h.load("shared/dashboard.ts");
   const dashboardOf = (text: string) => reduceProgress(parseProgress(text), new Date(NOW)).dashboard;
   return {

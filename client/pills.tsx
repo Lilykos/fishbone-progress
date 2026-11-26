@@ -1,6 +1,6 @@
 import type { PluginButtonContentProps, PluginButtonIconProps, PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useEffect, useSyncExternalStore } from "react";
+import React, { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { type AttentionResult, getAttention } from "../shared/rpc";
 import { isIdle, type Pill, pillFor } from "./pill-state";
@@ -8,8 +8,8 @@ import { observeDirectory, type PaseoAgentUpdate, type PaseoWorkspaceUpdate } fr
 import { onPanelOpened } from "./panel-opened";
 import { IconSwap } from "./motion";
 import { Spinner } from "./spinner";
-import { messagesFor, resolveLocale } from "./i18n";
-import { ProgressLanguageProvider, useProgressLanguage } from "./language";
+import { messages } from "./i18n";
+import { ProgressLanguageProvider } from "./language";
 import { AttentionPopover } from "./pill-popover";
 
 export const PILL_POLL_MS = 5_000;
@@ -39,9 +39,9 @@ export function contributePills(client: PluginClientContext) {
   // The last report per workspace; pillFor turns it into what the pill shows.
   const reports = new Map<string, AttentionResult>();
   const running = new Set<string>();
-  let locale = resolveLocale("system");
+  // Orca (#91): the pills are English only, so there is no locale to track.
   const phone = Platform.OS !== "web";
-  const pillOf = (workspaceId: string) => pillFor(reports.get(workspaceId), { phone, running: running.has(workspaceId) }, messagesFor(locale));
+  const pillOf = (workspaceId: string) => pillFor(reports.get(workspaceId), { phone, running: running.has(workspaceId) }, messages);
   // Bumped on each report so a poll that was already in flight can't bring the pill back.
   let openedReports = 0;
   const listeners = new Set<() => void>();
@@ -54,23 +54,17 @@ export function contributePills(client: PluginClientContext) {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  // The rule doesn't count <LocalizedPillIcon />, which closes over this scope, as a use of it.
+  // The rule doesn't count <PillMark />, which closes over this scope, as a use of it.
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function PillIcon(props: PluginButtonIconProps) {
     return (
       <ProgressLanguageProvider>
-        <LocalizedPillIcon {...props} />
+        <PillMark {...props} />
       </ProgressLanguageProvider>
     );
   }
 
-  function LocalizedPillIcon(props: PluginButtonIconProps) {
-    const language = useProgressLanguage();
-    useEffect(() => {
-      if (stopped || locale === language.locale) return;
-      locale = language.locale;
-      publish();
-    }, [language.locale]);
+  function PillMark(props: PluginButtonIconProps) {
     const icon = useSyncExternalStore(
       (listener) => {
         listeners.add(listener);
@@ -102,8 +96,8 @@ export function contributePills(client: PluginClientContext) {
 
   const buttonFor = (workspaceId: string, mode: Pill["mode"], label: string) =>
     mode === "attention"
-      ? { title: messagesFor(locale).needsYou, icon: PillIcon, label, behavior: { kind: "popover" as const, Content: PillContent } }
-      : { title: messagesFor(locale).openProgress, icon: PillIcon, label, behavior: { kind: "action" as const, onPress: () => openPanel(workspaceId) } };
+      ? { title: messages.needsYou, icon: PillIcon, label, behavior: { kind: "popover" as const, Content: PillContent } }
+      : { title: messages.openProgress, icon: PillIcon, label, behavior: { kind: "action" as const, onPress: () => openPanel(workspaceId) } };
 
   function PillContent(props: PluginButtonContentProps) {
     return (
@@ -122,7 +116,7 @@ export function contributePills(client: PluginClientContext) {
       const wanted = pillOf(workspaceId);
       if (!wanted) continue;
       const { mode, label } = wanted;
-      const title = mode === "attention" ? messagesFor(locale).needsYou : messagesFor(locale).openProgress;
+      const title = mode === "attention" ? messages.needsYou : messages.openProgress;
       seen.add(agent.id);
       const existing = pills.get(agent.id);
       if (existing && existing.workspaceId !== workspaceId) {

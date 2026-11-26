@@ -1,5 +1,5 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import { isLight } from "./surfaces";
+import { isLight, luminance } from "./surfaces";
 import type { TicketCategory, TicketFilter } from "./ticket-filter";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -49,19 +49,65 @@ function readable(colors: Colors, candidate: string | undefined): string | null 
   return isLight({ ...colors, surface0: value }) === null ? null : value;
 }
 
-// The panel's background as the browser paints it: the theme token's own value
-// when it is a color, else the value the live page resolves its CSS variable to,
-// else the background the page paints. Orca's `color-scheme` answers when nothing
-// paints. Null when there is nothing readable, so the caller picks its fallback.
-export function panelBackground(colors: Colors, page: PanelPage | null = livePanel()): string | null {
-  const own = readable(colors, colors.surface0);
+// The theme tokens a background can be painted with, as the theme names them: the
+// panel's three surfaces plus the border colour a pressed row tints. A mark picks
+// its ink from the one it is painted on, not from the page (#111 review).
+export type PanelSurface = "surface0" | "surface1" | "surface2" | "border";
+
+// The style a theme element answers with, as the token resolver needs it.
+type PageStyle = ReturnType<PanelPage["getComputedStyle"]>;
+
+// What a theme token stands for, following CSS: a literal colour is itself, and
+// `var(--x, fallback)` is the nearest declaration of `--x` when it declares
+// anything at all, else its fallback. Only the nearest element is asked, because
+// its computed value already carries what it inherits — a body that declares
+// nothing answers with the root's value and one that declares it overrides the
+// root. A declaration that is not a colour at all (`initial` leaves the
+// guaranteed-invalid value, which a browser answers as "") is what sends CSS to
+// the fallback; a declaration that *is* a colour but paints nothing
+// (`transparent`) is what the token resolves to, and the fallback is not used.
+// Both matter for the ink: asking the root again put white on white, and
+// following a transparent tint's fallback named a card that is never on screen
+// (#111 reviews).
+function tokenValue(value: string, root: PageStyle, body: PageStyle | null, depth = 0): string | null {
+  if (!value || depth > 4) return null;
+  const match = /var\(\s*(--[\w-]+)\s*(?:,\s*([\s\S]*))?\)/.exec(value);
+  if (!match) return value;
+  const [, name, fallback] = match;
+  // The nearest element answers with its own declaration or with what it
+  // inherits, so its non-empty answer is the one CSS uses, transparent included.
+  // Nothing is asked of the root again: a body that declares `initial` answers ""
+  // and the fallback is what the browser paints, not the root's value.
+  const declared = ((body ?? root).getPropertyValue(name) ?? "").trim();
+  if (declared) return declared;
+  return fallback ? tokenValue(fallback.trim(), root, body, depth + 1) : null;
+}
+
+// The colour a theme surface is painted as in the live page: the token's own value
+// when it is a colour, else what Orca's CSS variables resolve it to (the nearest
+// element first), else — when the token paints nothing — the surface it rests on
+// (`behind`), else the background the page paints. Orca's `color-scheme` answers
+// when nothing paints. Null when there is nothing readable, so the caller picks
+// its fallback.
+export function surfaceBackground(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0", behind: PanelSurface = "surface0"): string | null {
+  const own = readable(colors, colors[surface]);
   if (own) return own;
   if (!page?.documentElement) return null;
   const root = page.getComputedStyle(page.documentElement);
   const body = page.body ? page.getComputedStyle(page.body) : null;
-  const name = /var\(\s*(--[\w-]+)/.exec(colors.surface0)?.[1];
-  // Orca may set its theme on the root or on the body; the variable inherits either way.
-  for (const candidate of [name ? root.getPropertyValue(name) : "", name && body ? body.getPropertyValue(name) : "", root.backgroundColor, body?.backgroundColor]) {
+  const token = tokenValue(colors[surface] ?? "", root, body);
+  const painted = readable(colors, token ?? undefined);
+  if (painted) return painted;
+  // The token paints nothing (`transparent`), so the surface it rests on shows:
+  // a row's tints sit on the panel (the default), a Settings option card on its
+  // SettingsCard — including an unchosen one, which paints surface0 itself — and
+  // the panel on the page behind it. The chain ends where a surface names itself,
+  // and the page's own painted background is what is left after that.
+  if (behind !== surface) {
+    const under = surfaceBackground(colors, page, behind);
+    if (under) return under;
+  }
+  for (const candidate of [root.backgroundColor, body?.backgroundColor]) {
     const value = readable(colors, candidate);
     if (value) return value;
   }
@@ -73,10 +119,56 @@ export function panelBackground(colors: Colors, page: PanelPage | null = livePan
   return null;
 }
 
+// The panel's own background (surface0), where most of the panel is drawn.
+export function panelBackground(colors: Colors, page: PanelPage | null = livePanel()): string | null {
+  return surfaceBackground(colors, page, "surface0");
+}
+
 export function infoColor(colors: Colors, page: PanelPage | null = livePanel()): string {
   const background = panelBackground(colors, page);
   const light = background === null ? null : isLight({ ...colors, surface0: background });
   return light === false ? INFO.dark : INFO.light;
+}
+
+// WCAG contrast between two readable colors, or null when either is unreadable.
+function contrast(a: string, b: string): number | null {
+  const [one, two] = [luminance(a), luminance(b)];
+  if (one === null || two === null) return null;
+  const [high, low] = one > two ? [one, two] : [two, one];
+  return (high + 0.05) / (low + 0.05);
+}
+
+// The mark beside an agent at work — the ring, the dot, the braille glyph, the
+// sparkle and the thinking dots — is ink, not a fill: the panel's own black on a
+// light panel and white on a dark one. The accent is a fill token (buttons paint
+// it behind `accentForeground` text), and a theme can make it as dark as its
+// background, which loses a thin ring entirely. The owner asked for white in a
+// dark theme and black in a light one for every working style, and the choice is
+// made by contrast rather than by a light-or-dark cutoff: a mid-gray panel
+// (#a0a0a0, luminance about 0.35) is neither side, and white on it is only 2.6:1,
+// under the 3:1 a graphical mark needs (WCAG 1.4.11). Whichever of black and
+// white reads better is never worse than 4.5:1. The theme's own foreground is the
+// same answer, and stands in when the panel's background cannot be read at all.
+export const WORKING_INK = { light: "#000000", dark: "#ffffff" } as const;
+
+// The ink for a background: the one of the panel's black and white that reads on
+// it, never the one that happens to match a guessed mode.
+function inkOn(background: string): string | null {
+  const black = contrast(WORKING_INK.light, background);
+  const white = contrast(WORKING_INK.dark, background);
+  if (black === null || white === null) return null;
+  return black > white ? WORKING_INK.light : WORKING_INK.dark;
+}
+
+// The ink for a surface (`surface`, defaulting to the panel's own background): the
+// colour is chosen against what the mark is painted on, so a row that rests on
+// surface1 reads there and one on the panel body reads there. Reading the wrong
+// surface is what drew a black ring at 2.60:1 on a dark card under a mid-gray page
+// (#111 review): the page answered black, the card needed white.
+export function workingIndicatorColor(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0", behind: PanelSurface = "surface0"): string {
+  const background = surfaceBackground(colors, page, surface, behind);
+  const ink = background === null ? null : inkOn(background);
+  return ink ?? colors.foreground;
 }
 
 // The row marks and the filter underlines read states the same way: a finished

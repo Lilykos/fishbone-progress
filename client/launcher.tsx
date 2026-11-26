@@ -15,7 +15,7 @@ import {
   type SkillStatus,
   type ToolsState,
 } from "../shared/rpc";
-import { messagesFor, type ProgressMessages } from "./i18n";
+import { messages, type ProgressMessages } from "./i18n";
 import { errorText } from "./errors";
 import { useProgressLanguage } from "./language";
 
@@ -30,7 +30,7 @@ export function skillQueryKey(hostId: string) {
 }
 
 // What the banner says, or null when agents can already run the command.
-export function launcherNotice(status: LauncherStatus, m: ProgressMessages = messagesFor("en")): { text: string; action?: string } | null {
+export function launcherNotice(status: LauncherStatus, m: ProgressMessages = messages): { text: string; action?: string } | null {
   switch (status.state) {
     case "missing":
       return { text: m.launcherMissing(status.path), action: m.installCommand };
@@ -45,7 +45,7 @@ export function launcherNotice(status: LauncherStatus, m: ProgressMessages = mes
 
 // With Paseo tools on, the command is only a fallback: the banner offers an
 // install or update and stays quiet otherwise.
-export function setupNotice(status: LauncherStatus, tools: ToolsState, m: ProgressMessages = messagesFor("en")): { text: string; action?: string } | null {
+export function setupNotice(status: LauncherStatus, tools: ToolsState, m: ProgressMessages = messages): { text: string; action?: string } | null {
   const notice = launcherNotice(status, m);
   if (tools !== "on") return notice;
   return notice?.action ? { text: m.toolsOn, action: notice.action } : null;
@@ -60,7 +60,7 @@ export function useToolsState(hostId: string): ToolsState | null {
 }
 
 // What the skill banner says, or null when every agent folder has the skill.
-export function skillNotice(status: SkillStatus, m: ProgressMessages = messagesFor("en")): { text: string; action?: string } | null {
+export function skillNotice(status: SkillStatus, m: ProgressMessages = messages): { text: string; action?: string } | null {
   const folders = (state: string) => status.targets.filter((target) => target.state === state).map((target) => target.path.replace(/[\\/]orca-progress$/, ""));
   const skipped = folders("foreign").length ? m.skillSkipped(folders("foreign").join(m.listSeparator)) : "";
   // Orca (#1): skillshare installs it for every agent it manages.
@@ -99,7 +99,7 @@ export function setupRows(
   launcher: LauncherStatus | null,
   tools: ToolsState | null,
   skill: SkillStatus | null,
-  m: ProgressMessages = messagesFor("en"),
+  m: ProgressMessages = messages,
 ): SetupRow[] {
   const rows: SetupRow[] = [];
   if (launcher) {

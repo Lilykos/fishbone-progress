@@ -1,0 +1,293 @@
+// The panel's teardown must not leave timers behind (#55 review). React Query
+// arms a five-minute garbage-collection timer at the end of every fetch, and a
+// single `clear()` on unmount could leave one armed after the fetch settled, so a
+// plain `node --test adapter/e2e.test.ts` stayed alive long after every test had
+// passed. The project's own commands pass `--test-force-exit`, which is exactly
+// what hid it, so the regression check runs the same file in a child process
+// without that flag and fails if the child has to be killed: a bounded, natural
+// exit. Measured here: about 12s on this machine, and the bound leaves room for a
+// slow one.
+//
+// The child runs with `--test-isolation=none`, so the runner and the test file are
+// one process and a killed deadline cannot leave a test worker behind. What is
+// left is the processes a test spawns itself, which is what the two tree checks
+// below cover: the run ends when the process group it started is empty, not when
+// the leader exits, and the deadline kills the whole group.
+//
+// That is a POSIX answer, and this file owns it deliberately: process groups are
+// how "everything the run started" is observable, and Windows has no equivalent to
+// ask without a job object. A Windows supervisor is not worth its weight for a
+// test, so the tree checks skip there and `runBounded` reports the leader as the
+// run — the natural-exit check still catches a leaked timer on any platform,
+// because the timer is what keeps the leader alive (#111 reviews).
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const directory = fileURLToPath(new URL("..", import.meta.url));
+// The file it runs needs the committed bundles; `npm test` and `npm run verify`
+// build before they test, so this only skips a bare `node --test` on a fresh clone.
+const built = () => ["dist/server/cli.js", "panel/app.js"].every((file) => existsSync(new URL(`../${file}`, import.meta.url)));
+
+// Five times the measured run: a leak keeps the process alive for five minutes.
+const EXIT_DEADLINE_MS = 60_000;
+const HANG = "setTimeout(() => {}, 600000)";
+// How often the group is looked at, so a finished run settles promptly.
+const POLL_MS = 50;
+// After a kill, how long to wait for the group to empty (a killed process is
+// still in its group until its parent reaps it) before reporting anyway.
+const REAP_GRACE_MS = 5_000;
+
+const processGroups = process.platform !== "win32";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// The pids a tree fixture recorded. A blank, partial or broken file yields none:
+// an empty line used to become 0, and a signal to 0 reaches the caller's own
+// process group — the whole test run.
+function pidsIn(text: string): number[] {
+  return text
+    .split("\n")
+    .map((line) => Number(line.trim()))
+    .filter((pid) => Number.isInteger(pid) && pid > 0);
+}
+
+type Run = { code: number | null; signal: NodeJS.Signals | null; output: string; killed: boolean; elapsedMs: number };
+
+// Kill a child and everything it started.
+function killTree(child: { pid?: number; kill(signal?: NodeJS.Signals): boolean }): void {
+  const pid = child.pid;
+  if (!pid) return;
+  if (!processGroups) {
+    // Windows has no process groups here; taskkill walks the tree instead.
+    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+    child.kill("SIGKILL");
+    return;
+  }
+  try {
+    // The child leads its own group (`detached`), so the negative pid reaches the
+    // whole tree: the runner, and anything a test spawned.
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // Already gone, or never became a group leader: fall back to the child itself.
+    child.kill("SIGKILL");
+  }
+}
+
+// Run a command under a deadline. On POSIX the child leads its own process group,
+// so the deadline can take everything it started, and the run is finished only
+// when that group is empty — the leader's exit is not the end, because a leader
+// can leave a child behind.
+function runBounded({ command, args, cwd, deadlineMs, env = process.env, signal }: {
+  command: string;
+  args: string[];
+  cwd: string;
+  deadlineMs: number;
+  env?: NodeJS.ProcessEnv;
+  signal?: AbortSignal;
+}): Promise<Run> {
+  const started = Date.now();
+  const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: processGroups });
+  return new Promise<Run>((resolve) => {
+    let output = "";
+    let killed = false;
+    let killedAt = 0;
+    let settled = false;
+    let exited: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+    const collect = (chunk: Buffer) => {
+      output = (output + chunk.toString()).slice(-4_000);
+    };
+    child.stdout?.on("data", collect);
+    child.stderr?.on("data", collect);
+    // The leader's own exit, for the code a caller reports; it does not end the run.
+    child.on("exit", (code, exitSignal) => {
+      exited = { code, signal: exitSignal };
+    });
+    // Nothing the run started is left. Without process groups the leader is all
+    // this can ask, which is why the tree checks skip there.
+    const groupEmpty = () => {
+      const pid = child.pid;
+      if (!processGroups || !pid) return exited !== null;
+      try {
+        process.kill(-pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearInterval(timer);
+      signal?.removeEventListener("abort", stop);
+      resolve({ code: exited?.code ?? null, signal: exited?.signal ?? null, output, killed, elapsedMs: Date.now() - started });
+    };
+    const stop = () => {
+      if (settled || killed) return;
+      killed = true;
+      killedAt = Date.now();
+      killTree(child);
+    };
+    const timer = setInterval(() => {
+      if (settled) return;
+      // The leader's exit is what reaps it, so wait for that before asking whether
+      // the group is empty: a group that looks empty first is one whose leader is
+      // still being reported, and finishing then loses its exit code.
+      if (exited && groupEmpty()) {
+        finish();
+        return;
+      }
+      if (!killed) {
+        if (Date.now() - started >= deadlineMs) stop();
+        return;
+      }
+      // Killed: report once the group is reaped, or after the grace period.
+      if (Date.now() - killedAt >= REAP_GRACE_MS) finish();
+    }, POLL_MS);
+    // A command that could not start at all has no group to wait for.
+    child.on("error", () => finish());
+    if (signal?.aborted) stop();
+    else signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
+// A leader that starts a child of its own, writes both pids, and then runs `body`.
+// `sleeper` is the code the child runs, so a tree can outlive its leader.
+async function runTree(t: { after(fn: () => unknown): void; signal?: AbortSignal }, options: { body: string; sleeper: string; deadlineMs: number }) {
+  const work = await mkdtemp(join(tmpdir(), "orca-progress-tree-"));
+  const file = join(work, "pids.txt");
+  const script = join(work, "tree.mjs");
+  await writeFile(
+    script,
+    [
+      'import { spawn } from "node:child_process";',
+      'import { writeFileSync } from "node:fs";',
+      // Unref'd, so the child outlives a leader that has nothing left to do.
+      'const child = spawn(process.execPath, ["-e", process.argv[3]], { stdio: "ignore" });',
+      "child.unref();",
+      'writeFileSync(process.argv[2], [process.pid, child.pid].join("\\n"));',
+      options.body,
+    ].join("\n"),
+  );
+  const recorded = async () => {
+    try {
+      return pidsIn(await readFile(file, "utf8"));
+    } catch {
+      return [];
+    }
+  };
+  // Whatever the check does, it leaves neither a process nor a folder behind, and
+  // it only signals pids that are real and positive.
+  t.after(async () => {
+    for (const pid of await recorded()) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone, which is the point.
+      }
+    }
+    await rm(work, { recursive: true, force: true });
+  });
+  const run = await runBounded({ command: process.execPath, args: [script, file, options.sleeper], cwd: work, deadlineMs: options.deadlineMs, signal: t.signal });
+  return { run, work, pids: await recorded() };
+}
+
+// A killed process is reaped by its new parent, so give it a moment to disappear.
+async function gone(pids: number[], ms = 5_000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline && pids.some(alive)) await sleep(50);
+  assert.deepEqual(pids.filter(alive), [], "nothing the run started is still alive");
+}
+
+test("a recorded pid list never yields 0, which would signal this test's own group", () => {
+  assert.deepEqual(pidsIn(""), [], "a blank file is no pids, not [0]");
+  assert.deepEqual(pidsIn("\n"), [], "nor is a blank line");
+  assert.deepEqual(pidsIn("abc\n-5\n0\n12.5\n"), [], "junk, a group kill and a pid of 0 are dropped");
+  assert.deepEqual(pidsIn("123\n456\n"), [123, 456], "real pids are kept");
+});
+
+test(
+  "a plain node --test run of the panel's e2e tests finishes on its own, with no timer left behind",
+  { timeout: EXIT_DEADLINE_MS * 2 },
+  async (t) => {
+    if (!built()) return t.skip("the panel's bundles are not built; run npm run build first");
+    // The runner tells its own children how to answer it (`NODE_TEST_CONTEXT`);
+    // inherited, the grandchild would try to speak that protocol and exit at once.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("NODE_TEST")));
+    const run = await runBounded({
+      command: process.execPath,
+      args: ["--import", "./test-support/register-tsx.mjs", "--test", "--test-isolation=none", "adapter/e2e.test.ts"],
+      cwd: directory,
+      env,
+      deadlineMs: EXIT_DEADLINE_MS,
+      signal: t.signal,
+    });
+    assert.equal(
+      run.killed,
+      false,
+      `the run had to be killed after ${run.elapsedMs}ms: something still holds the process open when every test has passed. The last output was:\n${run.output}`,
+    );
+    assert.equal(run.signal, null, "the process exited by itself, not through a signal");
+    assert.equal(run.code, 0, `the e2e tests pass without --test-force-exit (exit ${run.code}):\n${run.output}`);
+    assert.ok(run.elapsedMs < EXIT_DEADLINE_MS, `and finished well inside the bound (${run.elapsedMs}ms)`);
+  },
+);
+
+// The deadline has to take the whole tree, not only the process it spawned: a
+// killed runner used to leave the CLI those tests run alive behind it. A tree of
+// this test's own proves it, without waiting for a suite to leak.
+test("a run that outlives its deadline is killed with the processes it started", { timeout: 30_000 }, async (t) => {
+  if (!processGroups) return t.skip("process groups are how the tree is observed, and they are POSIX only");
+  const { run, work, pids } = await runTree(t, { body: HANG, sleeper: HANG, deadlineMs: 1_500 });
+  assert.equal(run.killed, true, "the deadline killed the tree instead of waiting for it");
+  assert.equal(pids.length, 2, "the run reported the leader and the child it started");
+  await gone(pids);
+
+  // The fixture folder goes with the check instead of being left in /tmp.
+  await rm(work, { recursive: true, force: true });
+  assert.equal(existsSync(work), false, "the temporary fixture directory is removed, not left behind");
+});
+
+// A leader can exit while the child it started keeps running. That is not a
+// finished run: the deadline still owns it, and a 300ms probe used to come back
+// successful with the descendant alive because the leader's exit cancelled it.
+test("a run whose leader exits early is not finished while the processes it started live", { timeout: 30_000 }, async (t) => {
+  if (!processGroups) return t.skip("a leader's live child is only observable through a POSIX process group");
+  const { run, pids } = await runTree(t, { body: "", sleeper: HANG, deadlineMs: 600 });
+  assert.equal(pids.length, 2, "the run reported the leader and the child it started");
+  assert.equal(run.killed, true, "the deadline had to kill the child the leader left behind");
+  assert.ok(run.elapsedMs >= 500, `it waited for the whole group rather than the leader (${run.elapsedMs}ms)`);
+  assert.equal(run.code, 0, "the leader itself had exited cleanly");
+  await gone(pids);
+});
+
+// …and when nothing outlives the leader, the run ends with it instead of waiting
+// out the deadline. The condition is checked at the moment the helper returns: the
+// child has to be gone *then*, not merely gone by the time a polite poll gives up.
+// Only a process group can promise that, so this check is POSIX too — on Windows
+// it would pass by waiting for a short-lived child after the run had already been
+// reported finished, which certifies nothing.
+test("a run whose leader exits is finished as soon as nothing it started is left", { timeout: 30_000 }, async (t) => {
+  if (!processGroups) return t.skip("only a POSIX process group says whether a leader's child is still running");
+  const { run, pids } = await runTree(t, { body: "", sleeper: "setTimeout(() => {}, 150)", deadlineMs: 5_000 });
+  assert.equal(pids.length, 2, "the run reported the leader and the child it started");
+  const [, sleeper] = pids;
+  assert.equal(run.killed, false, "nothing had to be killed");
+  assert.equal(run.code, 0, "the leader's own exit code is reported");
+  assert.ok(run.elapsedMs < 3_000, `it settled when the group emptied, not at the deadline (${run.elapsedMs}ms)`);
+  assert.equal(alive(sleeper), false, "the run was not reported finished while the child it started was alive");
+  await gone(pids);
+});
