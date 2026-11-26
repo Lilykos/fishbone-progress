@@ -281,6 +281,7 @@ export const messages: ProgressMessages = {
   needsYouChecking: "正在检查本机的工作区…",
   needsYouUnavailable: "无法检查其他工作区中需要你处理的事项。",
   needsYouReadError: "无法读取此工作区的进度。",
+  needsYouTruncated: "Some workspaces weren't checked",
   needsYouPermission: "正在等待你的授权",
   needsYouRemote: (count: number) => `${count} 个远程工作区尚不支持`,
   needsYouOpen: (workspace: string) => `打开 ${workspace}`,

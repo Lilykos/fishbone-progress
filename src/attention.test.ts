@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAttentionWatcher, needsReport, statusItem, type AttentionWorkspace, type WorkspaceAttention } from "./attention.ts";
+import { createAttentionWatcher, look, needsReport, statusItem, type AttentionWorkspace, type StatusItem, type WorkspaceAttention } from "./attention.ts";
 
 const report = (over: Partial<WorkspaceAttention> = {}): WorkspaceAttention => ({
   configured: true,
@@ -38,6 +38,42 @@ function harness(reports: Map<string, WorkspaceAttention>, settings: Record<stri
   });
   return { watcher, notified, status };
 }
+
+// #49 fix round 1: the same look the panel's request runs. A cut workspace list
+// is passed on as unknown, so the view never looks complete.
+test("the look reads local workspaces and reports a cut list as unknown", async () => {
+  const reports = new Map([["api", report({ questions: [{ id: "q1", question: "Ship it?" }] })]]);
+  const result = await look({
+    workspaces: async () => ({ workspaces: [API, SSH], truncated: true }),
+    read: async (directory) => reports.get(directory.slice(1)) ?? null,
+  });
+  assert.equal(result.focused, null, "a look without a focused workspace still reports");
+  assert.equal(result.report.count, 1);
+  assert.equal(result.report.remote, 1, "a remote workspace is counted, not read");
+  assert.equal(result.report.truncated, true, "a cut list is unknown, not complete");
+});
+
+test("the look leaves a complete list complete", async () => {
+  const result = await look({ workspaces: async () => ({ workspaces: [API] }), read: async () => null });
+  assert.equal(result.report.truncated, undefined, "nothing was cut, so nothing is unknown");
+});
+
+// A cut list leaves the badge saying some workspaces weren't checked rather
+// than looking resolved.
+test("a cut workspace list keeps the badge from looking resolved", async () => {
+  const status: StatusItem[] = [];
+  const watcher = createAttentionWatcher({
+    focused: async () => null,
+    workspaces: async () => ({ workspaces: [], truncated: true }),
+    read: async () => null,
+    notify: async () => {},
+    status: async (item) => void status.push(item),
+    setting: async () => undefined,
+    storage: { get: async () => null, set: async () => {} },
+  });
+  await watcher.tick();
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · Some workspaces weren't checked", tone: "danger", tooltip: "Progress needs you" });
+});
 
 // A watcher over named rows, for the cross-workspace badge (#49).
 function needsHarness(rows: AttentionWorkspace[], reports: Map<string, WorkspaceAttention>, focus = "api") {

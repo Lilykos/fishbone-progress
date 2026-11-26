@@ -24135,6 +24135,7 @@ var messages = {
   needsYouChecking: "Checking every local workspace\u2026",
   needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
   needsYouReadError: "Couldn't read this workspace's progress.",
+  needsYouTruncated: "Some workspaces weren't checked",
   needsYouPermission: "Waiting for your permission",
   needsYouRemote: (count) => `${count} remote ${count === 1 ? "workspace is" : "workspaces are"} not supported yet`,
   needsYouOpen: (workspace) => `Open ${workspace}`,
@@ -24557,6 +24558,7 @@ var messages2 = {
   needsYouChecking: "\u6B63\u5728\u68C0\u67E5\u672C\u673A\u7684\u5DE5\u4F5C\u533A\u2026",
   needsYouUnavailable: "\u65E0\u6CD5\u68C0\u67E5\u5176\u4ED6\u5DE5\u4F5C\u533A\u4E2D\u9700\u8981\u4F60\u5904\u7406\u7684\u4E8B\u9879\u3002",
   needsYouReadError: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u5DE5\u4F5C\u533A\u7684\u8FDB\u5EA6\u3002",
+  needsYouTruncated: "Some workspaces weren't checked",
   needsYouPermission: "\u6B63\u5728\u7B49\u5F85\u4F60\u7684\u6388\u6743",
   needsYouRemote: (count) => `${count} \u4E2A\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u5C1A\u4E0D\u652F\u6301`,
   needsYouOpen: (workspace) => `\u6253\u5F00 ${workspace}`,
@@ -24708,7 +24710,8 @@ function statusItem(report, m = messagesFor("en"), more = {}) {
   const permission = more.permission ?? 0;
   const elsewhere = more.elsewhere ?? 0;
   const readFailed = more.readFailed ?? 0;
-  const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed);
+  const truncated = Boolean(more.truncated);
+  const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed || truncated);
   if (!report?.configured && !waiting) return { visible: false };
   if (!waiting && report?.run === "closed") return { visible: false };
   const parts = ["Progress"];
@@ -24717,10 +24720,11 @@ function statusItem(report, m = messagesFor("en"), more = {}) {
   if (permission) parts.push(m.permissionCount(permission));
   if (elsewhere) parts.push(m.elsewhereCount(elsewhere));
   if (readFailed) parts.push(m.readFailedCount(readFailed));
+  if (truncated) parts.push(m.needsYouTruncated);
   return {
     visible: true,
     text: parts.join(" \xB7 "),
-    tone: stuck || readFailed || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
+    tone: stuck || readFailed || truncated || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
     tooltip: waiting ? m.needsYou : m.openProgress
   };
 }
@@ -24730,7 +24734,7 @@ function permissionItem(workspace) {
 function isoOrNull(ms) {
   return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
 }
-function needsReport(readings, at) {
+function needsReport(readings, at, truncated = false) {
   const workspaces = [];
   let remote = 0;
   for (const reading of readings) {
@@ -24758,7 +24762,37 @@ function needsReport(readings, at) {
       items
     });
   }
-  return { at, count: workspaces.reduce((total, workspace) => total + workspace.items.length, 0), remote, workspaces };
+  return {
+    at,
+    count: workspaces.reduce((total, workspace) => total + workspace.items.length, 0),
+    remote,
+    workspaces,
+    // A cut list is unknown, not complete: the view says some workspaces
+    // weren't checked (#49 fix round 1).
+    ...truncated ? { truncated: true } : {}
+  };
+}
+async function look(deps) {
+  const focused = deps.focused ? await deps.focused() : null;
+  const listed = await deps.workspaces();
+  const workspaces = Array.isArray(listed) ? listed : listed.workspaces;
+  const truncated = !Array.isArray(listed) && Boolean(listed.truncated || listed.statusTruncated);
+  const readings = [];
+  for (const workspace of workspaces) {
+    if (workspace.remote) {
+      readings.push({ workspace, attention: null });
+      continue;
+    }
+    let attention = null;
+    let failed = false;
+    try {
+      attention = await deps.read(workspace.directory);
+    } catch {
+      failed = true;
+    }
+    readings.push({ workspace, attention, failed });
+  }
+  return { focused, readings, report: needsReport(readings, (/* @__PURE__ */ new Date()).toISOString(), truncated) };
 }
 var SEEN_KEY = "attention.seenQuestions";
 function createAttentionWatcher(deps) {
@@ -24774,26 +24808,12 @@ function createAttentionWatcher(deps) {
       const next = /* @__PURE__ */ new Set();
       const notifyOn = await deps.setting("notifications.questions") !== false;
       const m = messagesFor("en");
-      const focused = await deps.focused();
-      const readings = [];
-      let focusedReport = null;
-      for (const workspace of await deps.workspaces()) {
-        if (workspace.remote) {
-          readings.push({ workspace, attention: null });
-          continue;
-        }
-        let report = null;
-        let failed = false;
-        try {
-          report = await deps.read(workspace.directory);
-        } catch {
-          failed = true;
-        }
+      const { focused, readings, report: found } = await look(deps);
+      for (const { workspace, attention, failed } of readings) {
         if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
         }
-        if (workspace.id === focused) focusedReport = report;
-        for (const question of report?.questions ?? []) {
+        for (const question of attention?.questions ?? []) {
           const key = `${workspace.id} ${question.id}`;
           next.add(key);
           if (!baseline && !seen.has(key) && notifyOn) {
@@ -24801,16 +24821,17 @@ function createAttentionWatcher(deps) {
             });
           }
         }
-        readings.push({ workspace, attention: report, failed });
       }
-      last = needsReport(readings, (/* @__PURE__ */ new Date()).toISOString());
-      const own2 = last.workspaces.find((workspace) => workspace.workspaceId === focused);
-      const others = last.workspaces.filter((workspace) => workspace.workspaceId !== focused);
+      last = found;
+      const focusedReport = readings.find((reading) => reading.workspace.id === focused)?.attention ?? null;
+      const own2 = found.workspaces.find((workspace) => workspace.workspaceId === focused);
+      const others = found.workspaces.filter((workspace) => workspace.workspaceId !== focused);
       await deps.status(
         statusItem(focusedReport, m, {
           permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
           elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
-          readFailed: last.workspaces.filter((workspace) => workspace.state === "error").length,
+          readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
+          truncated: Boolean(found.truncated),
           // A permission wait is waiting, not stuck; a blocker or a failed
           // read elsewhere is what turns the badge red.
           danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
@@ -24833,7 +24854,8 @@ function createAttentionWatcher(deps) {
 // src/worker.ts
 var stop;
 var attentionTimer;
-var watcher = null;
+var NEEDS_YOU_CACHE_MS = 2e3;
+var needsYou = null;
 var disposables = [];
 var looking = null;
 var stopping = false;
@@ -24843,15 +24865,18 @@ function keep(registration) {
 var ATTENTION_POLL_MS = 3e3;
 async function workspacesOf(orca) {
   const list = await orca.host.call("workspace.list", { includeStatus: true });
-  return (list?.workspaces ?? []).map((row) => ({
-    id: row.id,
-    name: row.name,
-    directory: row.path,
-    branch: row.branch ?? null,
-    state: row.status?.state,
-    lastActivityAt: row.status?.lastActivityAt ?? null,
-    remote: row.hostId !== null && row.hostId !== "local"
-  }));
+  return {
+    workspaces: (list?.workspaces ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      directory: row.path,
+      branch: row.branch ?? null,
+      state: row.status?.state,
+      lastActivityAt: row.status?.lastActivityAt ?? null,
+      remote: row.hostId !== null && row.hostId !== "local"
+    })),
+    truncated: Boolean(list?.truncated || list?.statusTruncated)
+  };
 }
 async function attentionOf(directory) {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
@@ -24868,10 +24893,16 @@ async function attentionOf(directory) {
 }
 function activate(orca) {
   stopping = false;
+  needsYou = null;
   const server = createServerContext(orca);
   stop = contribute(server);
   registerOrcaRequests(orca);
-  server.handle(getNeedsYou, () => watcher?.report() ?? { at: null, count: 0, remote: 0, workspaces: [] });
+  server.handle(getNeedsYou, async () => {
+    if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
+    const { report } = await look({ workspaces: () => workspacesOf(orca), read: attentionOf });
+    needsYou = { at: Date.now(), report };
+    return report;
+  });
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
     const looked = createAttentionWatcher({
@@ -24883,14 +24914,13 @@ function activate(orca) {
       setting: (key) => orca.settings.get(key),
       storage: orca.storage
     });
-    watcher = looked;
-    const look = () => {
+    const poll = () => {
       if (looking || stopping) return;
       looking = looked.tick().then(() => void 0).catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
     };
-    look();
-    attentionTimer = setInterval(look, ATTENTION_POLL_MS);
-    keep(orca.events?.on("workspace.changed", look));
+    poll();
+    attentionTimer = setInterval(poll, ATTENTION_POLL_MS);
+    keep(orca.events?.on("workspace.changed", poll));
   }
   keep(orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
@@ -24901,7 +24931,7 @@ function activate(orca) {
 }
 async function deactivate() {
   stopping = true;
-  watcher = null;
+  needsYou = null;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = void 0;
   for (const registration of disposables.splice(0)) {

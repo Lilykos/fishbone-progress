@@ -258,6 +258,7 @@ export interface ProgressMessages {
   needsYouChecking: string;
   needsYouUnavailable: string;
   needsYouReadError: string;
+  needsYouTruncated: string;
   needsYouPermission: string;
   needsYouRemote: (count: number) => string;
   needsYouOpen: (workspace: string) => string;

@@ -283,6 +283,7 @@ export const messages: ProgressMessages = {
   needsYouChecking: "Checking every local workspace…",
   needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
   needsYouReadError: "Couldn't read this workspace's progress.",
+  needsYouTruncated: "Some workspaces weren't checked",
   needsYouPermission: "Waiting for your permission",
   needsYouRemote: (count: number) => `${count} remote ${count === 1 ? "workspace is" : "workspaces are"} not supported yet`,
   needsYouOpen: (workspace: string) => `Open ${workspace}`,

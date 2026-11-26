@@ -123,47 +123,89 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
   ]);
 });
 
-// #49: the worker's own look supplies the Needs you view; a click opens a
-// workspace, and the worker never opens one on its own.
-async function workerHandlers(t: { after: (fn: () => unknown) => void }, workspaces: unknown[]) {
-  const handlers = new Map<string, (input: unknown) => unknown>();
-  const calls: [string, unknown][] = [];
-  activate({
+// #49 fix round 1: #97 shows real Orca refuses host calls the worker makes on a
+// timer. The panel's request must build the report itself, so the view works
+// even when the timer's look is refused. `serving` stands in for a panel
+// request in flight: only calls made while it is true succeed.
+async function needsPanel(t: { after: (fn: () => unknown) => void }, root: string, list: Record<string, unknown>) {
+  const handlers = new Map<string, (input: unknown) => Promise<unknown>>();
+  const refused: string[] = [];
+  const served: string[] = [];
+  let serving = false;
+  const started = activate({
     panels: {
-      handle: (name: string, handler: (input: unknown) => unknown) => {
+      handle: (name: string, handler: (input: unknown) => Promise<unknown>) => {
         handlers.set(name, handler);
         return { dispose() {} };
       },
     },
     host: {
-      call: async (method: string, params?: unknown) => {
-        calls.push([method, params]);
-        if (method === "workspace.list") return { workspaces };
-        if (method === "workspace.readContext") return { workspaceId: "w1" };
-        return null;
+      call: async (method: string) => {
+        if (!serving) {
+          refused.push(method);
+          throw new Error("plugin is not enabled with current consent");
+        }
+        served.push(method);
+        if (method === "workspace.list") return { workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" }], ...list };
+        return {};
       },
     },
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => {} },
+    events: { on: () => ({ dispose() {} }) },
     log: () => {},
   } as never);
+  void started;
   t.after(() => deactivate());
-  return { handlers, calls };
+  // The timer's first look runs before anyone opens the panel, and is refused.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const answer = handlers.get("progress.needs-you");
+  assert.ok(answer, "the panel's Needs you view has a request to make");
+  const request = async () => {
+    serving = true;
+    try {
+      return (await answer({})) as { at: string | null; count: number; truncated?: boolean; workspaces: { workspaceId: string; items: { kind: string }[] }[] };
+    } finally {
+      serving = false;
+    }
+  };
+  return { request, refused, served };
 }
 
-test("the Needs you view reads the worker's last look, not a second scan", async (t) => {
+test("the panel's request builds the Needs you report when the timer's calls are refused", async (t) => {
   const previous = process.env.HOME;
   process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-"));
   t.after(() => (process.env.HOME = previous));
-  const { handlers } = await workerHandlers(t, []);
-  const answer = handlers.get("progress.needs-you");
-  assert.ok(answer, "the panel's Needs you view has a request to make");
-  const before = (await answer({})) as { at: string | null };
-  assert.equal(before.at, null, "before the first look the queue is unknown, not empty");
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  const after = (await answer({})) as { at: string | null; count: number };
-  assert.ok(after.at, "after a look the report says when it was made");
-  assert.equal(after.count, 0);
+  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-wt-")));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs"], { cwd: root, out: () => {} });
+  await runCli(["question", "ask", "Pick", "Which one?", "--option", "A=One | one", "--option", "B=Two | two", "--recommend", "A"], { cwd: root, out: () => {} });
+  const { request, refused, served } = await needsPanel(t, root, { truncated: false });
+  assert.ok(refused.length > 0, "the timer's host calls are refused");
+  const report = await request();
+  assert.ok(report.at, "the request built the report itself");
+  assert.equal(report.count, 1, "the workspace's open question is in the report");
+  assert.deepEqual(report.workspaces.map((workspace) => workspace.workspaceId), ["w1"]);
+  assert.ok(served.includes("workspace.list"), "the request's own host call succeeded");
+  // Several panels open at once share one look for a couple of seconds.
+  const again = await request();
+  assert.equal(served.filter((method) => method === "workspace.list").length, 1, "the second panel reused the first look");
+  assert.deepEqual(again, report);
+});
+
+test("a truncated workspace list says some workspaces weren't checked", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-cut-"));
+  t.after(() => (process.env.HOME = previous));
+  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-cut-wt-")));
+  await mkdir(join(root, ".git"));
+  const { request } = await needsPanel(t, root, { truncated: true });
+  const report = await request();
+  assert.equal(report.truncated, true, "the report says the list was cut");
+  assert.equal(report.at !== null, true, "the request still answered");
 });
 
 test("if Orca can't list workspaces, an agent still starts, unchanged", async () => {

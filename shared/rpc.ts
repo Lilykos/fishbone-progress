@@ -88,11 +88,14 @@ export type NeedsYouWorkspace = {
 
 // `at` is when the last look finished; without one the queue is unknown, not
 // empty. `remote` counts workspaces Orca runs elsewhere, which this cannot read.
+// `truncated` means Orca cut the workspace list, so some workspaces were not
+// checked: the report is unknown, never complete (#49 fix round 1).
 export type NeedsYouReport = {
   at: string | null;
   count: number;
   remote: number;
   workspaces: NeedsYouWorkspace[];
+  truncated?: boolean;
 };
 
 export const getNeedsYou = defineRpc({

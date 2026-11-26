@@ -3,8 +3,8 @@ import { createServerContext, registerOrcaRequests, resolveWorkspace, type OrcaS
 import contribute from "../index.server.ts";
 import { pluginRoot } from "../server/launcher.ts";
 import { openPanel } from "./open-panel.ts";
-import { createAttentionWatcher, type AttentionWorkspace, type WorkspaceAttention } from "./attention.ts";
-import { getNeedsYou } from "../shared/rpc.ts";
+import { createAttentionWatcher, look, type AttentionWorkspace, type WorkspaceAttention, type WorkspaceList } from "./attention.ts";
+import { getNeedsYou, type NeedsYouReport } from "../shared/rpc.ts";
 import { handleGetAttention } from "../server/dashboard.ts";
 import { readProgress } from "../server/progress-file.ts";
 import { findRoot } from "../server/paths.ts";
@@ -15,8 +15,10 @@ type Hooks = { on(name: "agent.launch.before", handler: (event: LaunchEvent, nex
 
 let stop: PluginCleanup | void;
 let attentionTimer: ReturnType<typeof setInterval> | undefined;
-// The last look's Needs you report, read by the panel's view (#49).
-let watcher: ReturnType<typeof createAttentionWatcher> | null = null;
+// The last report a panel request built, so several panels don't multiply the
+// same scan. Short: a couple of seconds old is stale enough to look again.
+const NEEDS_YOU_CACHE_MS = 2_000;
+let needsYou: { at: number; report: NeedsYouReport } | null = null;
 // What deactivate undoes (#14): Orca's subscriptions, and a look in flight.
 let disposables: { dispose(): void }[] = [];
 let looking: Promise<void> | null = null;
@@ -42,18 +44,24 @@ type WorkspaceRow = {
 };
 
 // Every workspace Orca lists, with what its row says: branch, agent state and
-// whether it runs on another computer (#49).
-async function workspacesOf(orca: OrcaServerApi): Promise<AttentionWorkspace[]> {
-  const list = (await orca.host.call("workspace.list", { includeStatus: true })) as { workspaces?: WorkspaceRow[] } | null;
-  return (list?.workspaces ?? []).map((row) => ({
-    id: row.id,
-    name: row.name,
-    directory: row.path,
-    branch: row.branch ?? null,
-    state: row.status?.state,
-    lastActivityAt: row.status?.lastActivityAt ?? null,
-    remote: row.hostId !== null && row.hostId !== "local",
-  }));
+// whether it runs on another computer (#49). A cut list is passed on as
+// truncated, so the report never looks complete when it isn't.
+async function workspacesOf(orca: OrcaServerApi): Promise<WorkspaceList> {
+  const list = (await orca.host.call("workspace.list", { includeStatus: true })) as
+    | { workspaces?: WorkspaceRow[]; truncated?: boolean; statusTruncated?: boolean }
+    | null;
+  return {
+    workspaces: (list?.workspaces ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      directory: row.path,
+      branch: row.branch ?? null,
+      state: row.status?.state,
+      lastActivityAt: row.status?.lastActivityAt ?? null,
+      remote: row.hostId !== null && row.hostId !== "local",
+    })),
+    truncated: Boolean(list?.truncated || list?.statusTruncated),
+  };
 }
 
 // One workspace's open questions, blockers and run state, as upstream's pills read them.
@@ -75,12 +83,20 @@ export default function activate(
   orca: OrcaServerApi & { hooks?: Hooks; commands?: { register(id: string, handler: () => unknown): unknown }; storage?: Storage; events?: Events },
 ): void {
   stopping = false;
+  needsYou = null;
   const server = createServerContext(orca);
   stop = contribute(server);
   registerOrcaRequests(orca);
-  // #49: the panel's Needs you view reads the last look the watcher made, so
-  // nothing is scanned twice. Before the first look it is unknown, not empty.
-  server.handle(getNeedsYou, () => watcher?.report() ?? { at: null, count: 0, remote: 0, workspaces: [] });
+  // #49: the panel's Needs you view asks for a report. It is built inside this
+  // request: host calls made while serving a panel request succeed, where the
+  // timer's calls are refused (#97), so the view never depends on the timer.
+  // A short cache keeps several panels from multiplying the same scan.
+  server.handle(getNeedsYou, async () => {
+    if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
+    const { report } = await look({ workspaces: () => workspacesOf(orca), read: attentionOf });
+    needsYou = { at: Date.now(), report };
+    return report;
+  });
   // Upstream's Command Center item, "Open Progress".
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   // Paseo's composer pills, outside the panel: the status bar and notifications.
@@ -94,8 +110,7 @@ export default function activate(
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
     });
-    watcher = looked;
-    const look = () => {
+    const poll = () => {
       if (looking || stopping) return;
       looking = looked
         .tick()
@@ -103,9 +118,9 @@ export default function activate(
         .catch((error) => orca.log(`attention: ${error instanceof Error ? error.message : error}`))
         .finally(() => (looking = null));
     };
-    look();
-    attentionTimer = setInterval(look, ATTENTION_POLL_MS);
-    keep(orca.events?.on("workspace.changed", look));
+    poll();
+    attentionTimer = setInterval(poll, ATTENTION_POLL_MS);
+    keep(orca.events?.on("workspace.changed", poll));
   }
   // Paseo names an agent's workspace in PASEO_AGENT_CWD; this does the same for
   // agents Orca starts, so a subagent in its own checkout still records on its
@@ -121,7 +136,7 @@ export default function activate(
 
 export async function deactivate(): Promise<void> {
   stopping = true;
-  watcher = null;
+  needsYou = null;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = undefined;
   for (const registration of disposables.splice(0)) {

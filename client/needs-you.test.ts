@@ -157,6 +157,12 @@ test("a read that failed shows as unknown, not as a settled workspace", () => {
   assert.doesNotMatch(drawn.text, /work stopped|work continuing/, "a failed read says nothing about the work");
 });
 
+test("a cut workspace list says some workspaces weren't checked", () => {
+  const drawn = render(report({ count: 0, workspaces: [], truncated: true }));
+  assert.match(drawn.text, /Needs you/, "the section is drawn even when nothing else is");
+  assert.match(drawn.text, /Some workspaces weren't checked/);
+});
+
 test("remote workspaces are counted as not supported yet", () => {
   const drawn = render(report({ count: 0, remote: 2, workspaces: [] }));
   assert.match(drawn.text, /2 remote workspaces are not supported yet/);

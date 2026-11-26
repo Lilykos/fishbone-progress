@@ -37,6 +37,30 @@ export type NeedsReading = {
   failed?: boolean;
 };
 
+// Orca's workspace.list answer, as far as a look needs it. `truncated` means the
+// list was cut, so some workspaces were not checked; `statusTruncated` means
+// their statuses may be incomplete. Either makes the report unknown, never
+// complete (#49 fix round 1).
+export type WorkspaceList = {
+  workspaces: AttentionWorkspace[];
+  truncated?: boolean;
+  statusTruncated?: boolean;
+};
+
+// What a look needs. `focused` is optional: the badge needs it, the panel's
+// request does not.
+export type LookDeps = {
+  focused?(): Promise<string | null>;
+  workspaces(): Promise<WorkspaceList | AttentionWorkspace[]>;
+  read(directory: string): Promise<WorkspaceAttention | null>;
+};
+
+export type Look = {
+  focused: string | null;
+  readings: NeedsReading[];
+  report: NeedsYouReport;
+};
+
 export type StatusItem = { visible: boolean; text?: string; tone?: "neutral" | "warning" | "danger"; tooltip?: string };
 
 // What the badge counts beyond the focused workspace's own report (#49).
@@ -47,6 +71,8 @@ export type StatusMore = {
   elsewhere?: number;
   // Workspaces whose read failed, so the badge does not look resolved.
   readFailed?: number;
+  // A cut workspace list, so the badge does not look resolved either.
+  truncated?: boolean;
   // A blocker or a failed read in another workspace.
   danger?: boolean;
 };
@@ -57,7 +83,8 @@ export function statusItem(report: WorkspaceAttention | null, m: ProgressMessage
   const permission = more.permission ?? 0;
   const elsewhere = more.elsewhere ?? 0;
   const readFailed = more.readFailed ?? 0;
-  const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed);
+  const truncated = Boolean(more.truncated);
+  const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed || truncated);
   if (!report?.configured && !waiting) return { visible: false };
   if (!waiting && report?.run === "closed") return { visible: false };
   const parts = ["Progress"];
@@ -66,10 +93,11 @@ export function statusItem(report: WorkspaceAttention | null, m: ProgressMessage
   if (permission) parts.push(m.permissionCount(permission));
   if (elsewhere) parts.push(m.elsewhereCount(elsewhere));
   if (readFailed) parts.push(m.readFailedCount(readFailed));
+  if (truncated) parts.push(m.needsYouTruncated);
   return {
     visible: true,
     text: parts.join(" · "),
-    tone: stuck || readFailed || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
+    tone: stuck || readFailed || truncated || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
     tooltip: waiting ? m.needsYou : m.openProgress,
   };
 }
@@ -87,7 +115,7 @@ function isoOrNull(ms: number | null | undefined): string | null {
 // with no Progress file is left out; a failed read is kept as an error; a
 // remote workspace is counted, not read. Exported so the aggregation can be
 // tested without timers.
-export function needsReport(readings: NeedsReading[], at: string): NeedsYouReport {
+export function needsReport(readings: NeedsReading[], at: string, truncated = false): NeedsYouReport {
   const workspaces: NeedsYouWorkspace[] = [];
   let remote = 0;
   for (const reading of readings) {
@@ -115,12 +143,49 @@ export function needsReport(readings: NeedsReading[], at: string): NeedsYouRepor
       items,
     });
   }
-  return { at, count: workspaces.reduce((total, workspace) => total + workspace.items.length, 0), remote, workspaces };
+  return {
+    at,
+    count: workspaces.reduce((total, workspace) => total + workspace.items.length, 0),
+    remote,
+    workspaces,
+    // A cut list is unknown, not complete: the view says some workspaces
+    // weren't checked (#49 fix round 1).
+    ...(truncated ? { truncated: true } : {}),
+  };
+}
+
+// One pass over every workspace Orca lists, with no side effects: the worker's
+// timer and the panel's request run the same code, so the view never depends on
+// the timer's look (#49 fix round 1). A look without a focused workspace still
+// reports; the panel's request does not need one.
+export async function look(deps: LookDeps): Promise<Look> {
+  const focused = deps.focused ? await deps.focused() : null;
+  const listed = await deps.workspaces();
+  const workspaces = Array.isArray(listed) ? listed : listed.workspaces;
+  const truncated = !Array.isArray(listed) && Boolean(listed.truncated || listed.statusTruncated);
+  const readings: NeedsReading[] = [];
+  for (const workspace of workspaces) {
+    // A workspace Orca runs elsewhere can't be read from this computer; the
+    // report counts it so the view can say it is unsupported (#49).
+    if (workspace.remote) {
+      readings.push({ workspace, attention: null });
+      continue;
+    }
+    let attention: WorkspaceAttention | null = null;
+    let failed = false;
+    try {
+      attention = await deps.read(workspace.directory);
+    } catch {
+      failed = true;
+    }
+    readings.push({ workspace, attention, failed });
+  }
+  return { focused, readings, report: needsReport(readings, new Date().toISOString(), truncated) };
 }
 
 export type AttentionDeps = {
   focused(): Promise<string | null>;
-  workspaces(): Promise<AttentionWorkspace[]>;
+  workspaces(): Promise<WorkspaceList | AttentionWorkspace[]>;
   read(directory: string): Promise<WorkspaceAttention | null>;
   notify(notification: { title: string; body: string }): Promise<void>;
   status(item: StatusItem): Promise<void>;
@@ -133,7 +198,8 @@ const SEEN_KEY = "attention.seenQuestions";
 export function createAttentionWatcher(deps: AttentionDeps) {
   // "<workspace id> <question id>" for every question already seen open.
   let seen: Set<string> | null = null;
-  // The last look's report, for the panel's Needs you view (#49).
+  // The last look's report, for the badge and for tests; the panel's view
+  // builds its own report from a request (#49 fix round 1).
   let last: NeedsYouReport | null = null;
   return {
     async tick() {
@@ -147,48 +213,34 @@ export function createAttentionWatcher(deps: AttentionDeps) {
       // The plugin is English only (#83), so the status bar and notifications
       // never follow Display → Language, even with an old stored preference.
       const m = messagesFor("en");
-      const focused = await deps.focused();
-      const readings: NeedsReading[] = [];
-      let focusedReport: WorkspaceAttention | null = null;
-      for (const workspace of await deps.workspaces()) {
-        // A workspace Orca runs elsewhere can't be read from this computer;
-        // the report counts it so the view can say it is unsupported (#49).
-        if (workspace.remote) {
-          readings.push({ workspace, attention: null });
-          continue;
-        }
-        let report: WorkspaceAttention | null = null;
-        let failed = false;
-        try {
-          report = await deps.read(workspace.directory);
-        } catch {
-          failed = true;
-        }
+      // The same look the panel's request runs, without its side effects.
+      const { focused, readings, report: found } = await look(deps);
+      for (const { workspace, attention, failed } of readings) {
         // A read that failed (a lock, a half-written line) keeps what this
         // workspace had, so its questions don't notify again next look.
         if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
         }
-        if (workspace.id === focused) focusedReport = report;
-        for (const question of report?.questions ?? []) {
+        for (const question of attention?.questions ?? []) {
           const key = `${workspace.id} ${question.id}`;
           next.add(key);
           if (!baseline && !seen!.has(key) && notifyOn) {
             await deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` }).catch(() => {});
           }
         }
-        readings.push({ workspace, attention: report, failed });
       }
       // The report goes out first, so the panel and the badge agree.
-      last = needsReport(readings, new Date().toISOString());
-      const own = last.workspaces.find((workspace) => workspace.workspaceId === focused);
-      const others = last.workspaces.filter((workspace) => workspace.workspaceId !== focused);
+      last = found;
+      const focusedReport = readings.find((reading) => reading.workspace.id === focused)?.attention ?? null;
+      const own = found.workspaces.find((workspace) => workspace.workspaceId === focused);
+      const others = found.workspaces.filter((workspace) => workspace.workspaceId !== focused);
       await deps
         .status(
           statusItem(focusedReport, m, {
             permission: own?.items.filter((item) => item.kind === "permission").length ?? 0,
             elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
-            readFailed: last.workspaces.filter((workspace) => workspace.state === "error").length,
+            readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
+            truncated: Boolean(found.truncated),
             // A permission wait is waiting, not stuck; a blocker or a failed
             // read elsewhere is what turns the badge red.
             danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker")),

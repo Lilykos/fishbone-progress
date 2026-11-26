@@ -125,12 +125,15 @@ export function NeedsYouView({
   const unknown = !report || report.at === null;
   const others = (report?.workspaces ?? []).filter((workspace) => workspace.workspaceId !== workspaceId && (workspace.state === "error" || workspace.items.length > 0));
   const remote = report?.remote ?? 0;
+  // A cut workspace list means some workspaces were not checked: say so rather
+  // than draw an empty view that looks resolved (#49 fix round 1).
+  const truncated = Boolean(report?.truncated);
   if (unknown && !failed) {
     return (
       <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 12, paddingVertical: 8 }}>{m.needsYouChecking}</Text>
     );
   }
-  if (!others.length && !remote && !failed) return null;
+  if (!others.length && !remote && !failed && !truncated) return null;
   return (
     <View style={{ marginBottom: 8 }}>
       <SectionTitle colors={colors} icon="MessageCircleQuestion" title={m.needsYouHeading}>
@@ -144,6 +147,11 @@ export function NeedsYouView({
       {others.map((workspace) => (
         <WorkspaceBlock key={workspace.workspaceId} colors={colors} workspace={workspace} now={now} onOpen={onOpen} />
       ))}
+      {truncated ? (
+        <Text accessibilityRole="alert" style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingTop: 6 }}>
+          {m.needsYouTruncated}
+        </Text>
+      ) : null}
       {remote ? (
         <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingTop: 6 }}>{m.needsYouRemote(remote)}</Text>
       ) : null}
