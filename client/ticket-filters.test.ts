@@ -303,6 +303,7 @@ test("the panel's ticket list draws only what the search and the filter match, a
     ],
     deliverables: [],
     questions: { open: [], answered: [] },
+    reporting: [],
     stuck: [],
     activity: [],
   };

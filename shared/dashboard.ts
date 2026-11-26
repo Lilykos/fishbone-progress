@@ -29,15 +29,29 @@ export interface Ticket {
   source?: FileLink;
   // The Paseo agent that last added or updated it, when written from Paseo.
   agentId?: string;
+  // When the last Progress event reported on this ticket: the add, any update
+  // mentioning it (even one that sets the same values), or activity tagged to
+  // it. The sign-of-life clock; `history` keeps only the changes.
+  lastUpdateAt?: string;
   // Every status, stage and note change, starting with when it was added.
   history: TicketChange[];
 }
 
 export type StuckItem =
   | { kind: "blocked"; key: string; ticketId: string; title: string; since: string; note?: string }
-  // A working ticket with no update for longer than its estimate. `since` is its last update.
-  | { kind: "overdue"; key: string; ticketId: string; title: string; since: string; estimateMin: number }
   | { kind: "manual"; key: string; id: string; ticketId?: string; title: string; reason: string; since: string };
+
+// A working ticket whose last recorded Progress update is older than its own
+// estimate. That is uncertainty, not a blocker: the agent may be working
+// without recording, or the work may be paused, so the panel says when it last
+// heard about the ticket instead of claiming it is stuck (#48).
+export interface ReportingGap {
+  ticketId: string;
+  title: string;
+  // The last recorded Progress update about the ticket.
+  since: string;
+  estimateMin: number;
+}
 
 export interface Question {
   id: string;
@@ -125,6 +139,9 @@ export interface Dashboard {
   // Nothing recorded for STALE_AFTER_MIN while tickets remain: the work may have stopped.
   stale: boolean;
   headline: HeadlinePart[];
+  // Working tickets that went quiet for longer than their estimate. Uncertainty,
+  // not a blocker: `stuck` is only for real blockers.
+  reporting: ReportingGap[];
   stuck: StuckItem[];
   // Open questions in ask order; answered ones, most recently answered first.
   questions: { open: Question[]; answered: Question[] };
@@ -222,8 +239,14 @@ export function hasTicketsAndAllSettled(tickets: Ticket[]): boolean {
 
 export type Liveness = "running" | "paused" | "stalled";
 
-export function livenessOf(dashboard: Pick<Dashboard, "stale">, agentRunning: boolean): Liveness {
-  if (agentRunning) return "running";
+export function livenessOf(dashboard: Pick<Dashboard, "stale">, ownerRunning: boolean, ownerPending = false): Liveness {
+  // `ownerRunning` is whether an agent recorded on a working ticket is running,
+  // not whether any agent runs in the workspace: a stale run whose owner is
+  // still working is not stalled, and another agent never keeps it alive (#48).
+  if (ownerRunning) return "running";
+  // An unanswered first poll is no more evidence of a stall than of work, so the
+  // run holds still until the ticket agents answer.
+  if (ownerPending) return "paused";
   return dashboard.stale ? "stalled" : "paused";
 }
 
@@ -257,6 +280,12 @@ export function reduceProgress(
   const deliverables = new Map<string, Deliverable>();
   const activity = new Map<string, Activity>();
   let ticker: Dashboard["ticker"] = null;
+  // The now line describes what is current. Once a later ticket change or
+  // activity entry is recorded it no longer does, so it stops showing instead
+  // of aging in place (#48). A later `ticker.set` shows again.
+  const movedOn = (at: string) => {
+    if (ticker && at > ticker.since) ticker = null;
+  };
   const manualStuck = new Map<string, { id: string; reason: string; ticket?: string; since: string }>();
   let updatedAt: string | null = null;
 
@@ -271,6 +300,7 @@ export function reduceProgress(
         ticker = null;
         break;
       case "ticket.add":
+        movedOn(event.ts);
         tickets.set(event.id, {
           id: event.id,
           title: event.title,
@@ -280,6 +310,7 @@ export function reduceProgress(
           workingSince: event.status === "working" ? event.ts : undefined,
           stage: event.stage,
           stageSince: event.stage ? event.ts : undefined,
+          lastUpdateAt: event.ts,
           history: [{ at: event.ts, status: event.status ?? "not_started", ...(event.stage ? { stage: event.stage } : {}) }],
           waitsFor: event.waitsFor,
           source: event.source,
@@ -292,6 +323,10 @@ export function reduceProgress(
           issues.push({ line, reason: `unknown ticket ${event.id}` });
           break;
         }
+        movedOn(event.ts);
+        // Any update mentioning the ticket is a sign of life, even one that sets
+        // the same status and stage again: agents resume with a heartbeat (#48).
+        ticket.lastUpdateAt = event.ts;
         if (event.title !== undefined) ticket.title = event.title;
         if (event.estimateMin !== undefined) ticket.estimateMin = event.estimateMin;
         const change: TicketChange = { at: event.ts };
@@ -315,6 +350,7 @@ export function reduceProgress(
         break;
       }
       case "ticket.remove":
+        movedOn(event.ts);
         if (!tickets.delete(event.id)) issues.push({ line, reason: `unknown ticket ${event.id}` });
         break;
       case "question.ask":
@@ -393,15 +429,24 @@ export function reduceProgress(
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;
       case "activity.add":
+        movedOn(event.ts);
         activity.set(event.id, { id: event.id, text: event.text, ticketId: event.ticket, at: event.ts });
+        // Activity recorded against a ticket reports on it, so it restarts the
+        // freshness clock the same way an update does (#48).
+        if (event.ticket) {
+          const ticket = tickets.get(event.ticket);
+          if (ticket) ticket.lastUpdateAt = event.ts;
+        }
         break;
       case "activity.update": {
+        movedOn(event.ts);
         const entry = activity.get(event.id);
         if (!entry) issues.push({ line, reason: `unknown activity ${event.id}` });
         else Object.assign(entry, { text: event.text, editedAt: event.ts });
         break;
       }
       case "activity.remove":
+        movedOn(event.ts);
         if (!activity.delete(event.id)) issues.push({ line, reason: `unknown activity ${event.id}` });
         break;
       case "ticker.set":
@@ -425,17 +470,20 @@ export function reduceProgress(
     ticket.waitingFor = other && !isSettled(other) && !isSettled(ticket) ? { id: other.id, title: other.title } : undefined;
   }
   const itemLabel = run?.itemLabel ?? "Ticket";
-  const stuck = stuckItems(list, [...activity.values()], [...manualStuck.values()], time.reached);
+  // A finished run has nothing left to stall or report on, so it never goes
+  // stale and never lists a reporting gap.
+  const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
+  const stuck = stuckItems(list, [...manualStuck.values()]);
+  const reporting = finished ? [] : reportingGaps(list, time.reached);
   const allQuestions = [...questions.values()];
   const open = allQuestions.filter((question) => !question.answer);
-  // A finished run has nothing left to stall, so it never goes stale.
-  const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
   const answered = allQuestions.filter((question) => question.answer).sort((a, b) => Date.parse(b.answer!.at) - Date.parse(a.answer!.at));
   const dashboard: Dashboard = {
     run,
     updatedAt,
     stale: !finished && updatedAt !== null && time.reached(Date.parse(updatedAt) + STALE_AFTER_MIN * 60_000),
     headline: headline(list, itemLabel, open.length, stuck.length),
+    reporting,
     stuck,
     questions: { open, answered },
     activity: [...activity.values()].reverse(),
@@ -488,38 +536,12 @@ function progress(tickets: Ticket[], startedAt: string | undefined): Dashboard["
   };
 }
 
-function lastTicketUpdate(ticket: Ticket, activity: Activity[]): number {
-  return Math.max(
-    ...ticket.history.map((change) => Date.parse(change.at)),
-    ...activity.filter((entry) => entry.ticketId === ticket.id).map((entry) => Date.parse(entry.at)),
-  );
-}
-
-function stuckItems(
-  tickets: Ticket[],
-  activity: Activity[],
-  manual: Array<{ id: string; reason: string; ticket?: string; since: string }>,
-  reached: (at: number) => boolean,
-): StuckItem[] {
+function stuckItems(tickets: Ticket[], manual: Array<{ id: string; reason: string; ticket?: string; since: string }>): StuckItem[] {
   const items: StuckItem[] = [];
   for (const ticket of tickets) {
     // Blocked only on another ticket in the run is waiting, not stuck.
     if (ticket.status === "blocked" && !ticket.waitingFor) {
       items.push({ kind: "blocked", key: `blocked:${ticket.id}`, ticketId: ticket.id, title: ticket.title, since: ticket.statusSince, note: ticket.note });
-    } else if (ticket.status === "working") {
-      // Any sign of work resets the clock: a status, stage or note change, or activity tagged to the ticket.
-      const lastUpdate = lastTicketUpdate(ticket, activity);
-      // Overdue once more than the estimate has passed, so a millisecond after it.
-      if (reached(lastUpdate + ticket.estimateMin * 60_000 + 1)) {
-        items.push({
-          kind: "overdue",
-          key: `overdue:${ticket.id}`,
-          ticketId: ticket.id,
-          title: ticket.title,
-          since: new Date(lastUpdate).toISOString(),
-          estimateMin: ticket.estimateMin,
-        });
-      }
     }
   }
   for (const item of manual) {
@@ -535,6 +557,21 @@ function stuckItems(
     });
   }
   return items;
+}
+
+// A working ticket goes quiet once more than its estimate has passed since the
+// last Progress event that reported on it, so a millisecond after it. That is
+// uncertainty about the reporting, not a claim that the work stopped (#48).
+function reportingGaps(tickets: Ticket[], reached: (at: number) => boolean): ReportingGap[] {
+  const gaps: ReportingGap[] = [];
+  for (const ticket of tickets) {
+    if (ticket.status !== "working") continue;
+    const lastUpdate = Date.parse(ticket.lastUpdateAt ?? ticket.statusSince);
+    if (reached(lastUpdate + ticket.estimateMin * 60_000 + 1)) {
+      gaps.push({ ticketId: ticket.id, title: ticket.title, since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
+    }
+  }
+  return gaps;
 }
 
 // "Ticket 03: Frozen links survive deletes" → "Ticket 03".
@@ -588,6 +625,7 @@ export const EMPTY_DASHBOARD: Dashboard = {
   updatedAt: null,
   stale: false,
   headline: [],
+  reporting: [],
   stuck: [],
   questions: { open: [], answered: [] },
   deliverables: [],

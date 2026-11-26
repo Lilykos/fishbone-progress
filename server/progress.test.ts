@@ -447,11 +447,11 @@ test("the panel folds every finished ticket, and only two or more", () => {
   assert.deepEqual(folded(), []);
 });
 
-test("working items move only while an agent is running, hold still when it stops, and warn once the run goes stale", () => {
-  assert.equal(livenessOf({ stale: true }, true), "running", "a running agent beats a stale dashboard");
+test("working items move while a ticket's own agent runs, hold still when it stops, and warn once a stale run has no running owner", () => {
+  assert.equal(livenessOf({ stale: true }, true), "running", "a stale run whose ticket agent still runs is working, not stalled");
   assert.equal(livenessOf({ stale: false }, true), "running");
   assert.equal(livenessOf({ stale: false }, false), "paused", "idle with a fresh update holds still");
-  assert.equal(livenessOf({ stale: true }, false), "stalled");
+  assert.equal(livenessOf({ stale: true }, false), "stalled", "stale, with no working ticket's agent running");
 });
 
 test("the status line shows the liveness until every ticket is done, and a check after", () => {
@@ -653,7 +653,7 @@ test("the pill check returns only counts and run state", async (t) => {
   assert.equal((await handleGetAttention(input, context)).run, "closed", "finished");
 });
 
-test("unchanged dashboards are reused until exact stale and overdue boundaries, including clock rollback", async (t) => {
+test("unchanged dashboards are reused until exact stale and reporting boundaries, including clock rollback", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
   await w.run("ticket", "add", "Work", "--estimate", "20", "--status", "working");
@@ -663,17 +663,18 @@ test("unchanged dashboards are reused until exact stale and overdue boundaries, 
   assert.notStrictEqual(stale, first);
   assert.equal(stale.stale, true);
   assert.equal(first.stale, false, "cached snapshots are never mutated");
-  assert.strictEqual((await w.dashboard(20)).dashboard, stale, "exactly at the estimate is not overdue");
-  const overdue = (await readProgress(w.store, new Date(minutes(20).getTime() + 1))).dashboard;
-  assert.equal(overdue.stuck.length, 1);
-  assert.equal(overdue.stuck[0].kind, "overdue");
-  assert.strictEqual((await w.dashboard(60)).dashboard, overdue, "no further time changes remain");
+  assert.strictEqual((await w.dashboard(20)).dashboard, stale, "exactly at the estimate is still inside it");
+  const quiet = (await readProgress(w.store, new Date(minutes(20).getTime() + 1))).dashboard;
+  assert.equal(quiet.reporting.length, 1);
+  assert.equal(quiet.reporting[0].ticketId, "T01");
+  assert.deepEqual(quiet.stuck, [], "a quiet working ticket is not stuck");
+  assert.strictEqual((await w.dashboard(60)).dashboard, quiet, "no further time changes remain");
   const rewound = (await w.dashboard(1)).dashboard;
   assert.equal(rewound.stale, false);
-  assert.deepEqual(rewound.stuck, []);
+  assert.deepEqual(rewound.reporting, []);
 });
 
-test("each working ticket's overdue moment ends the cached dashboard", async (t) => {
+test("each working ticket's reporting gap ends the cached dashboard", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
   await w.run("ticket", "add", "Short", "--estimate", "5", "--status", "working");
@@ -683,13 +684,13 @@ test("each working ticket's overdue moment ends the cached dashboard", async (t)
   assert.strictEqual((await w.dashboard(5)).dashboard, first);
   const one = (await after(5)).dashboard;
   assert.deepEqual(
-    one.stuck.map((item) => item.ticketId),
+    one.reporting.map((gap) => gap.ticketId),
     ["T01"],
   );
   assert.strictEqual((await w.dashboard(10)).dashboard, one);
   const both = (await after(10)).dashboard;
   assert.deepEqual(
-    both.stuck.map((item) => item.ticketId),
+    both.reporting.map((gap) => gap.ticketId),
     ["T01", "T02"],
   );
 });
@@ -1030,37 +1031,39 @@ test("a working ticket shows its stage and when that stage started", async (t) =
   assert.equal(cleared?.stage, undefined);
 });
 
-test("a working ticket becomes stuck once it goes longer than its estimate without an update", async (t) => {
+test("a working ticket reports no recent Progress update once it goes longer than its estimate without one", async (t) => {
   const w = await screenshotRun(t);
-  assert.deepEqual((await w.dashboard(120)).dashboard.stuck, [], "exactly at the estimate is not stuck");
+  assert.deepEqual((await w.dashboard(120)).dashboard.reporting, [], "exactly at the estimate is still inside it");
   const { dashboard } = await w.dashboard(617);
-  assert.deepEqual(dashboard.stuck, [
+  assert.deepEqual(dashboard.reporting, [
     {
-      kind: "overdue",
-      key: "overdue:T03",
       ticketId: "T03",
       title: "Ticket 03",
       since: minutes(0).toISOString(),
       estimateMin: 120,
     },
   ]);
-  assert.equal(headlineText(dashboard), "2 of 4 tickets done, 1 stuck");
-  assert.deepEqual(dashboard.headline.at(-1), { text: "1 stuck", tone: "danger" });
+  assert.deepEqual(dashboard.stuck, [], "inactivity is uncertainty, not a confirmed blocker");
+  assert.equal(headlineText(dashboard), "2 of 4 tickets done", "and it never reads as stuck in the headline");
 });
 
-test("a stage change, note or tagged activity restarts a working ticket's stuck clock", async (t) => {
+test("a stage change, note, heartbeat or tagged activity restarts a working ticket's reporting clock", async (t) => {
   const w = await screenshotRun(t);
   w.at(100);
   await w.run("ticket", "update", "T03", "--stage", "Build");
-  assert.deepEqual((await w.dashboard(200)).dashboard.stuck, [], "past the estimate since starting, but updated 100 min ago");
-  w.at(210);
+  assert.deepEqual((await w.dashboard(200)).dashboard.reporting, [], "past the estimate since starting, but updated 100 min ago");
+  w.at(205);
+  // A resume that sets the same status and stage again still reports on it (#48).
+  await w.run("ticket", "update", "T03", "--status", "working", "--stage", "Build");
+  assert.deepEqual((await w.dashboard(260)).dashboard.reporting, [], "a same-value update is a sign of life");
+  w.at(270);
   await w.run("activity", "add", "Tests pass", "--ticket", "T03");
-  w.at(215);
+  w.at(275);
   await w.run("activity", "add", "Untagged work");
-  const { dashboard } = await w.dashboard(340);
+  const { dashboard } = await w.dashboard(400);
   assert.deepEqual(
-    dashboard.stuck.map((item) => item.since),
-    [minutes(210).toISOString()],
+    dashboard.reporting.map((gap) => gap.since),
+    [minutes(270).toISOString()],
     "timed from the last update that belongs to the ticket",
   );
 });
@@ -1631,10 +1634,11 @@ test("show prints the dashboard as text for the agent", async (t) => {
   assert.ok(text.startsWith(`Worktree: ${w.directory}\n`), "show names the worktree it read");
   for (const expected of [
     "Loan Options",
-    "2 of 4 tickets done, 1 question waiting for you, 1 stuck",
+    "2 of 4 tickets done, 1 question waiting for you",
     "58% of estimated work done, 4h 30m of 7h 45m",
     "POSSIBLY STALE: no update for 10h 17m.",
-    "Ticket 03 (no update for longer than its 2h estimate)",
+    "No recent Progress update",
+    "Ticket 03: no Progress update for 10h 17m (its estimate is 2h), since",
     "T03  Working, Fixes stage  2h  Ticket 03",
     "Q1 (Row spacing): Even out the spacing? You recommended B",
     "      B) No",
