@@ -23464,8 +23464,9 @@ function createAttentionWatcher(deps) {
       }
       await deps.status(statusItem(focusedReport, m)).catch(() => {
       });
+      const changed = baseline || next.size !== seen.size || [...next].some((key) => !seen.has(key));
       seen = next;
-      await deps.storage.set(SEEN_KEY, [...next]).catch(() => {
+      if (changed) await deps.storage.set(SEEN_KEY, [...next]).catch(() => {
       });
     }
   };
