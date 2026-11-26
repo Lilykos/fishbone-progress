@@ -917,6 +917,48 @@ test("a claim records the session, its workspace and its worktree, and nobody el
   assert.equal(dashboard.issues.length, 0);
 });
 
+// #89 extra: a worker that claims a ticket is working it now, so the panel's
+// working count matches the workers, without a second command.
+test("a claim also starts the ticket it names, and leaves a blocked or working one as it is", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "Ticket 01: Auth", "--estimate", "30");
+  await w.runAs("coord", "ticket", "add", "Ticket 02: Wait", "--estimate", "10");
+  await w.runAs("coord", "ticket", "add", "Ticket 03: Blocked", "--estimate", "10");
+  await w.runAs("coord", "ticket", "update", "T02", "--waits-for", "T01");
+  await w.runAs("coord", "ticket", "update", "T03", "--status", "blocked");
+  const claimed = await w.runAs("pi-1", "ticket", "claim", "T01");
+  assert.equal(claimed.code, 0, claimed.text);
+  assert.match(claimed.text, /^Claimed T01.*working/, "the command says what it recorded");
+  let { dashboard } = await w.dashboard();
+  assert.equal(dashboard.tickets[0].status, "working", "the claim starts the ticket");
+  assert.deepEqual(dashboard.tickets[0].owner, { agentId: "pi-1", workspaceId: undefined, path: w.directory, claimed: true });
+  // A ticket waiting for another one is still the claimer's to start.
+  const waiting = await w.runAs("pi-1", "ticket", "claim", "T02");
+  assert.equal(waiting.code, 0, waiting.text);
+  ({ dashboard } = await w.dashboard());
+  assert.equal(dashboard.tickets[1].status, "working");
+  assert.equal(dashboard.tickets[1].waitsFor, "T01", "waiting for another ticket is not unstarted");
+  // A blocked ticket stays blocked: the claim names the owner and changes nothing else.
+  const blocked = await w.runAs("pi-1", "ticket", "claim", "T03");
+  assert.equal(blocked.code, 0, blocked.text);
+  assert.match(blocked.text, /blocked/);
+  ({ dashboard } = await w.dashboard());
+  assert.equal(dashboard.tickets[2].status, "blocked", "a blocked ticket is not started by a claim");
+  assert.equal(dashboard.tickets[2].owner?.agentId, "pi-1");
+  // An already working ticket keeps its status, and the new owner.
+  const again = await w.runAs("pi-2", "ticket", "claim", "T01");
+  assert.equal(again.code, 0, again.text);
+  ({ dashboard } = await w.dashboard());
+  assert.equal(dashboard.tickets[0].status, "working");
+  assert.equal(dashboard.tickets[0].owner?.agentId, "pi-2");
+  assert.equal(dashboard.issues.length, 0);
+  // The command's own help says so.
+  const help: string[] = [];
+  assert.equal(await runCli(["ticket", "claim", "--help"], { cwd: w.directory, out: (line) => help.push(line) }), 0);
+  assert.match(help.join("\n"), /sets? (?:it|the ticket) (?:to )?working|starts? (?:it|the ticket)/i, "the help promises the start");
+});
+
 test("without a claim the last session that set the ticket working owns it", async (t) => {
   const w = await worktree(t);
   await w.runAs("coord", "start", "Run");

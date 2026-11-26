@@ -1,88 +1,133 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React from "react";
+import React, { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useProgressLanguage } from "./language";
+import { useNarrow } from "./narrow";
 import { PressableRow } from "./row";
+import { TabStrip } from "./tabs";
+import { ticketFilterColor } from "./ticket-colors";
 import { TICKET_FILTERS, type TicketFilter, type TicketViewState } from "./ticket-filter";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type Counts = Record<TicketFilter, number>;
 type Messages = ReturnType<typeof useProgressLanguage>["messages"];
 
-// What a filter is called: All, Working, Waiting or Blocked.
+// What a filter is called: All, Working, Waiting, Blocked or Done.
 export function ticketFilterName(m: Messages, filter: TicketFilter): string {
-  return { all: m.allItems, working: m.status.working, waiting: m.waiting, blocked: m.status.blocked }[filter];
+  return { all: m.allItems, working: m.status.working, waiting: m.waiting, blocked: m.status.blocked, done: m.status.done }[filter];
 }
 
-// The ticket list's search and status filters: one line for the search, one for
-// the filters, each carrying how much it would show.
-export function TicketFilters({ colors, label, counts, view }: { colors: Colors; label: string; counts: Counts; view: TicketViewState }) {
+// The search, small and quiet beside the list's title, so the rows keep the
+// width: a rectangular field at the title row's height, with the search glyph
+// inside it and a small × to clear while there is text (#93). A plain text field:
+// Orca's panel is a web view, so typing works as it does anywhere else. It
+// narrows whatever filter tab is chosen.
+export function TicketSearch({ colors, label, view }: { colors: Colors; label: string; view: TicketViewState }) {
   const { messages: m } = useProgressLanguage();
+  const [focused, setFocused] = useState(false);
+  const clearing = view.query.trim() !== "";
   return (
-    <View style={{ paddingHorizontal: 10, paddingTop: 8, gap: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        {/* A plain text field: Orca's panel is a web view, so typing works as it does anywhere else. */}
-        <TextInput
-          value={view.query}
-          onChangeText={view.setQuery}
-          placeholder={m.searchItems(label)}
-          accessibilityLabel={m.searchItems(label)}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          style={{
-            flex: 1,
-            minWidth: 0,
-            color: colors.foreground,
-            fontSize: 12,
-            lineHeight: 18,
-            paddingHorizontal: 8,
-            paddingVertical: 4,
-            borderRadius: 6,
-            backgroundColor: colors.surface1,
-          }}
-        />
-        {view.filtering ? clearButton(colors, m.clearFilters, m.clear, view.clear) : null}
+    <View style={{ position: "relative", flexShrink: 1, minWidth: 0 }}>
+      <View pointerEvents="none" style={{ position: "absolute", left: 6, top: 0, bottom: 0, justifyContent: "center" }}>
+        <Icon name="Search" size={11} color={colors.foregroundMuted} />
       </View>
-      {/* A group of toggle buttons, not tabs: the chips narrow one list instead of
-          switching panels, so each is a button that says whether it is pressed. */}
-      <View role="group" accessibilityLabel={m.filterItems(label)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {TICKET_FILTERS.map((filter) => filterChip(colors, ticketFilterName(m, filter), counts[filter], view.filter === filter, () => view.setFilter(filter)))}
-      </View>
+      <TextInput
+        value={view.query}
+        onChangeText={view.setQuery}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        placeholder={m.searchPlaceholder}
+        placeholderTextColor={colors.foregroundMuted}
+        accessibilityLabel={m.searchItems(label)}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        style={{
+          width: 150,
+          flexShrink: 1,
+          minWidth: 60,
+          color: colors.foreground,
+          fontSize: 11,
+          lineHeight: 16,
+          paddingLeft: 22,
+          paddingRight: clearing ? 20 : 7,
+          paddingVertical: 2,
+          borderRadius: 4,
+          borderWidth: 1,
+          borderColor: focused ? colors.accent : colors.border,
+          backgroundColor: colors.surface1,
+        }}
+      />
+      {clearing ? (
+        <View style={{ position: "absolute", right: 2, top: 0, bottom: 0, justifyContent: "center" }}>
+          <PressableRow
+            colors={colors}
+            accessibilityRole="button"
+            accessibilityLabel={m.clearFilters}
+            onPress={view.clear}
+            style={{ paddingHorizontal: 3, paddingVertical: 2, borderRadius: 3 }}
+          >
+            <Icon name="X" size={11} color={colors.foregroundMuted} />
+          </PressableRow>
+        </View>
+      ) : null}
     </View>
   );
 }
 
-// One of the status filters, with the number of tickets it would show: a filter
-// with nothing in it says so ("Blocked 0") before it's chosen. Each is a toggle
-// button that reports whether it is the chosen one, so Tab reaches it and Enter or
-// Space presses it.
-function filterChip(colors: Colors, label: string, count: number, selected: boolean, onPress: () => void) {
+// Each filter's mark, the same one its rows draw: All lists them, Working is the
+// activity pulse, Waiting a clock, Blocked a ban, Done a check (#93). A narrow
+// row scrolls, which drops the icons as it always has.
+const FILTER_ICONS: Record<TicketFilter, string> = {
+  all: "ListChecks",
+  working: "Activity",
+  waiting: "Clock",
+  blocked: "Ban",
+  done: "Check",
+};
+
+// The ticket list's filters, as the panel's real tabs: All, Working, Waiting,
+// Blocked and Done, each with its row's mark and how much it would show. All keeps
+// the theme accent; the others take their state's color, on the selected underline
+// and its icon. On a narrow panel the row scrolls sideways, like the history tabs,
+// so every count stays reachable and each tab keeps a full spoken name.
+export function TicketFilters({
+  colors,
+  label,
+  counts,
+  view,
+  idBase = "ticket-filters",
+}: {
+  colors: Colors;
+  label: string;
+  counts: Counts;
+  view: TicketViewState;
+  idBase?: string;
+}) {
+  const { messages: m } = useProgressLanguage();
+  const narrow = useNarrow();
   return (
-    <PressableRow
-      key={label}
+    <TabStrip
       colors={colors}
-      onSurface1={selected}
-      transparentAtRest={!selected}
-      accessibilityRole="button"
-      aria-pressed={selected}
-      accessibilityLabel={`${label} ${count}`}
-      onPress={onPress}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: selected ? colors.accent : colors.border,
-      }}
-    >
-      <Text style={{ color: selected ? colors.foreground : colors.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{label}</Text>
-      <Text style={{ color: selected ? colors.foreground : colors.foregroundMuted, fontSize: 11, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{count}</Text>
-    </PressableRow>
+      tabs={TICKET_FILTERS.map((filter) => {
+        const name = ticketFilterName(m, filter);
+        return {
+          id: filter,
+          label: name,
+          icon: FILTER_ICONS[filter],
+          count: counts[filter],
+          accessibilityLabel: `${name} ${counts[filter]} ${counts[filter] === 1 ? label.toLowerCase() : `${label.toLowerCase()}s`}`,
+          accent: ticketFilterColor(colors, filter),
+        };
+      })}
+      selected={view.filter}
+      onSelect={view.setFilter}
+      narrow={narrow}
+      overflow={narrow ? "scroll" : "fit"}
+      idBase={idBase}
+      style={{ paddingHorizontal: 10 }}
+    />
   );
 }
 

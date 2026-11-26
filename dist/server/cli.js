@@ -20498,13 +20498,18 @@ async function appendProgress(directory, now, write, after) {
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
     const { event, result } = write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
-    if (event === null) return result;
-    const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: now().toISOString(), ...withoutUndefined(event) });
-    if (!checked.success) {
-      throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
-    }
+    const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
+    if (!drafts.length) return result;
+    const at = now().toISOString();
+    const lines = drafts.map((draft) => {
+      const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: at, ...withoutUndefined(draft) });
+      if (!checked.success) {
+        throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
+      }
+      return JSON.stringify(checked.data);
+    });
     const lead = text2 && !text2.endsWith("\n") ? "\n" : "";
-    const line = `${lead}${JSON.stringify(checked.data)}
+    const line = `${lead}${lines.join("\n")}
 `;
     await appendFileIn(directory, PROGRESS_FILE_NAME, line);
     await after?.(text2 + line);
@@ -21415,16 +21420,18 @@ ${modeLine(mode)}`
   // taking the ticket over.
   "ticket claim": {
     usage: `ticket claim <id>`,
-    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
     run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const workspaceId = workspace?.id;
       const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? void 0 : root);
+      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path };
+      const started = ticket.status === "not_started";
       return {
-        event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
-        message: `Claimed ${ticket.id}: this session is working on it`
+        event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,
+        message: ticket.status === "blocked" ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)` : started ? `Claimed ${ticket.id}: this session is working on it, and it is now working` : `Claimed ${ticket.id}: this session is working on it`
       };
     }
   },
@@ -21822,7 +21829,9 @@ ${command.summary}`);
           workspace: options.workspace
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
+        const by = (draft) => ({ ...draft, by: options.agentId });
+        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        return { event: drafted, result: `${summary}${added}` };
       },
       (text2) => saveRunCopy(root, text2)
     );

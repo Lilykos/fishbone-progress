@@ -199,7 +199,14 @@ export function agentSnapshot(agent: { title: string | null; state: "working" | 
     status: (agent.state === "working" || blocked ? "running" : "idle") as "running" | "idle" | "error",
   };
 }
-export type AgentSnapshot = ReturnType<typeof agentSnapshot>;
+// The workspace Orca found a session's live agent in (#89). A ticket's owner
+// usually runs in its own worktree, not in the workspace the panel shows, so the
+// worker looks for it and says where it found it.
+export type AgentPlace = { id: string; name: string; path: string };
+
+export type AgentSnapshot = ReturnType<typeof agentSnapshot> & {
+  workspace?: AgentPlace | null;
+};
 
 // What the agent recorded on a ticket is doing, as far as Orca can say (#48).
 // "unavailable" is a ticket whose recorded agent Orca no longer lists: a live

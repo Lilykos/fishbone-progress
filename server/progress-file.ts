@@ -128,15 +128,17 @@ export async function readRun(directory: string, id: number, now = new Date()): 
   return { summary: summarize(slice, dashboard), dashboard };
 }
 
-// Appends the one event `write` builds from the file as it is now. Commands
-// that run at once take turns, so each sees the others' events and no two hand
-// out the same id. `write` may throw, or return no event, to append nothing: a
-// repeat of an answer that is already recorded writes nothing (#47).
+// Appends the events `write` builds from the file as it is now, in order. One
+// command is usually one event; a claim is its claim plus the status it starts
+// (#89). Commands that run at once take turns, so each sees the others' events
+// and no two hand out the same id. `write` may throw, or return no event, to
+// append nothing: a repeat of an answer that is already recorded writes nothing
+// (#47).
 export async function appendProgress<T>(
   directory: string,
   now: () => Date,
   // `events` is the latest run as it is now, oldest first.
-  write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) => { event: EventDraft | null; result: T },
+  write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) => { event: EventDraft | EventDraft[] | null; result: T },
   // Runs before the lock is released, with the whole file as it now is.
   after?: (text: string) => Promise<void>,
 ): Promise<T> {
@@ -146,15 +148,20 @@ export async function appendProgress<T>(
     const parsed = parseProgress(text);
     const { dashboard, nextIds } = reduceProgress(parsed, now());
     const { event, result } = write({ dashboard, nextIds, events: latestRun(parsed.events).map((line) => line.event) });
+    const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
     // Nothing changed, so the file and its saved copy stay as they are.
-    if (event === null) return result;
-    const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: now().toISOString(), ...withoutUndefined(event) });
-    if (!checked.success) {
-      throw new InvalidEvent(checked.error.issues.map((issue) => `${issue.path.join(".") || "value"}: ${issue.message}`).join("; "));
-    }
+    if (!drafts.length) return result;
+    const at = now().toISOString();
+    const lines = drafts.map((draft) => {
+      const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: at, ...withoutUndefined(draft) });
+      if (!checked.success) {
+        throw new InvalidEvent(checked.error.issues.map((issue) => `${issue.path.join(".") || "value"}: ${issue.message}`).join("; "));
+      }
+      return JSON.stringify(checked.data);
+    });
     // A line cut short (a killed command, a hand edit) would swallow this event, so start a new line.
     const lead = text && !text.endsWith("\n") ? "\n" : "";
-    const line = `${lead}${JSON.stringify(checked.data)}\n`;
+    const line = `${lead}${lines.join("\n")}\n`;
     await appendFileIn(directory, PROGRESS_FILE_NAME, line);
     await after?.(text + line);
     return result;

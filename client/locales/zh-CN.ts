@@ -359,6 +359,7 @@ export const messages: ProgressMessages = {
   hours: (hours: number) => `${hours} 小时`,
   hoursMinutes: (hours: number, minutes: number) => `${hours} 小时 ${minutes} 分钟`,
   searchItems: (label: string) => `按标题或编号搜索${label}`,
+  searchPlaceholder: "Search…",
   allItems: "全部",
   clear: "清除",
   clearFilters: "清除搜索和筛选",
