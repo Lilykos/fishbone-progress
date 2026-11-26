@@ -283,8 +283,6 @@ export const messages: ProgressMessages = {
   display: "Display",
   workingIndicator: "Working indicator",
   workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
-  language: "Language",
-  languageHint: "Applies to Progress on this computer. System follows your computer’s language, not Orca’s.",
   systemLanguage: "System",
   readProgressError: (error: string) => `Could not read progress: ${error}`,
   savedOutside: ["Progress is saved outside the repo, in ", ", so git never sees it."],

@@ -42,7 +42,7 @@ function WorkspaceBlock({
   now: number;
   onOpen(workspaceId: string): void;
 }) {
-  const { locale, messages: m } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   // A failed read knows nothing about the work, so it says nothing about it.
   const work = workspace.work === undefined ? null : workspace.work === "continuing" ? m.workContinuing : m.workStopped;
   return (
@@ -77,7 +77,7 @@ function WorkspaceBlock({
       ) : null}
       {workspace.items.map((item) => {
         const title = item.kind === "permission" ? m.needsYouPermission : (item.title ?? "");
-        const since = item.since ? formatClientAgo(locale, item.since, now) : null;
+        const since = item.since ? formatClientAgo(item.since, now) : null;
         return (
           <Pressable
             key={`${item.kind}:${item.id}`}

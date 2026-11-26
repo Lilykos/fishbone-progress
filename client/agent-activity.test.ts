@@ -144,7 +144,7 @@ function harness() {
     "@getpaseo/plugin/client": pluginClient,
     "@getpaseo/plugin/client/ui": { Icon: () => null },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   return {
     h,
     core: h.load("adapter/client-core.ts"),

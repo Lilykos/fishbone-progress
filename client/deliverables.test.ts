@@ -19,7 +19,7 @@ function linkTargets(platform: string, deliverables = [deliverable("D1", "docs/M
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown, useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { DeliverablesList } = h.load("client/deliverables.tsx");
   const drawn = DeliverablesList({
     colors: {},
@@ -120,7 +120,7 @@ function draw(component: "DeliverablesList" | "ReviewableOutputs", deliverables:
     "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown, useToast: () => ({ show() {}, error() {} }), copyText: async () => {} },
     "@tanstack/react-query": { useQueryClient: () => ({ invalidateQueries: async () => {} }) },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const view = h.load("client/deliverables.tsx")[component];
   const drawn = view({ colors: testColors, now: Date.parse("2026-10-30T01:00:00Z"), workspaceId: "w", workspaceDirectory: "/repo", deliverables });
   const texts: string[] = [];

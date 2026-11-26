@@ -1,4 +1,4 @@
-import { messagesFor, type ProgressMessages } from "./i18n";
+import { messages, type ProgressMessages } from "./i18n";
 import type { AttentionResult } from "../shared/rpc";
 
 // What an agent's Progress pill shows, decided in one place so its label, its
@@ -15,7 +15,7 @@ export type Pill =
 export function pillFor(
   report: AttentionResult | undefined,
   workspace: { phone: boolean; running: boolean },
-  m: ProgressMessages = messagesFor("en"),
+  m: ProgressMessages = messages,
 ): Pill | null {
   if (!report?.configured) return null;
   const { questions, stuck } = report;

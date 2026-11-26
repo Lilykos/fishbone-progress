@@ -249,8 +249,6 @@ export interface ProgressMessages {
   reset: string;
   questionMode: string;
   display: string;
-  language: string;
-  languageHint: string;
   systemLanguage: string;
   readProgressError: (error: string) => string;
   savedOutside: Around;

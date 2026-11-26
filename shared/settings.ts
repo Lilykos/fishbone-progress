@@ -9,11 +9,9 @@ export const questionSettings = defineSettings({
   schema: z.object({ mode: z.enum(QUESTION_MODES).default(DEFAULT_QUESTION_MODE) }),
 });
 
-// Orca (#83): the panel is English only, so there is no display-language
-// setting any more. The values stay typed for client/i18n.ts, which other
-// work in flight still reads; a language left in Orca's settings is ignored.
-export const LANGUAGE_PREFERENCES = ["system", "en", "zh-CN"] as const;
-export type LanguagePreference = (typeof LANGUAGE_PREFERENCES)[number];
+// Orca (#83, #91): the panel is English only, so there is no display-language
+// setting and no language preference any more. A language left in Orca's
+// settings is ignored.
 
 // Orca (#57): the panel's own toggle writes Orca's declared `notifications.questions`
 // setting, which the worker reads for desktop notifications (src/attention.ts).

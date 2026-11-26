@@ -73,7 +73,7 @@ function harness() {
     "@getpaseo/plugin/client": { useRpc: () => async () => null, openExternalUrl: async () => {} },
     "@getpaseo/plugin/client/ui": { Icon: () => null },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   return { h, view: h.load("client/needs-you.tsx") };
 }
 

@@ -299,8 +299,8 @@ function DashboardView({
   file: string;
   navigation: PluginWorkspacePanelProps["navigation"];
 }) {
-  const { messages: m, locale } = useProgressLanguage();
-  const headline = clientHeadline(locale, dashboard);
+  const { messages: m } = useProgressLanguage();
+  const headline = clientHeadline(dashboard);
   const now = useNow(15_000);
   const hasHistory = dashboard.activity.length + dashboard.questions.answered.length + dashboard.deliverables.length > 0;
   const itemLabel = dashboard.run?.itemLabel ?? "Ticket";
@@ -413,7 +413,7 @@ function DashboardView({
               <Icon name="TriangleAlert" size={14} color={colors.statusWarning} />
             </View>
             <Text style={{ flex: 1, color: colors.statusWarning, fontSize: 12, lineHeight: 18 }}>
-              {m.staleWarning(unbroken(formatClientMinutes(locale, minutesSince(dashboard.updatedAt, now))))}
+              {m.staleWarning(unbroken(formatClientMinutes(minutesSince(dashboard.updatedAt, now))))}
             </Text>
           </View>
         ) : null}
@@ -741,7 +741,7 @@ function Card({
 }
 
 function ProgressBar({ colors, progress, liveness }: { colors: Colors; progress: Dashboard["progress"]; liveness: Liveness }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const narrow = useNarrow();
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -750,7 +750,7 @@ function ProgressBar({ colors, progress, liveness }: { colors: Colors; progress:
           <Text style={{ color: colors.foreground, fontWeight: "600" }}>{progress.percent}%</Text> {narrow ? m.workDoneShort : m.workDoneLong}
         </Text>
         <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-          {formatClientWorkDone(locale, progress.doneMin, progress.totalMin, progress.tookMin)}
+          {formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin)}
         </Text>
       </View>
       <View
@@ -890,7 +890,7 @@ export function TicketList({
 // Sits on the ticket rows' columns: status icon, label, estimate, then the
 // chevron, which points the way the list will move, like "Show 10 older".
 function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const done = tickets.filter((ticket) => ticket.status === "done").length;
   const skipped = tickets.length - done;
   const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
@@ -935,7 +935,7 @@ function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ti
               fontVariant: ["tabular-nums"],
             }}
           >
-            {estimateMin ? formatClientMinutes(locale, estimateMin) : ""}
+            {estimateMin ? formatClientMinutes(estimateMin) : ""}
           </Text>
         </>
       )}
@@ -974,7 +974,7 @@ export function TicketRow({
   deliverables: number;
   reporting?: ReportingGap;
 }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   // The ticket's owner (#74): the session that claimed it, else the last one to
   // set it working, never whoever merely noted something on it (#48). A session
   // Orca can't place is unknown, which says nothing about the agent.
@@ -996,7 +996,7 @@ export function TicketRow({
   const worktree = elsewhere(place, ownRoot ?? "");
   // #85: the real time is measured from signs of life; a live owner is one.
   const live = presence === "working";
-  const meta = ticketMetaParts({ m, locale, ticket, now, reporting, live });
+  const meta = ticketMetaParts({ m, ticket, now, reporting, live });
   const mark = ownerHasMark(presence) ? snapshot?.agent : null;
   // The note moves to the dialog once the row names where the ticket is worked
   // or where it is written up; the owner's mark alone is not a place (extra 3).
@@ -1094,7 +1094,7 @@ export function TicketRow({
       <Text
         style={{ minWidth: 44, flexShrink: 0, textAlign: "right", color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}
       >
-        {ticket.estimateMin > 0 ? formatClientMinutes(locale, ticket.estimateMin) : ""}
+        {ticket.estimateMin > 0 ? formatClientMinutes(ticket.estimateMin) : ""}
       </Text>
       {narrow ? null : (
         <View style={{ paddingTop: 2 }}>
@@ -1112,28 +1112,26 @@ export function TicketRow({
 // to screen readers, and the dialog keeps the full timeline.
 export function ticketMetaParts({
   m,
-  locale,
   ticket,
   now,
   reporting,
   live,
 }: {
   m: ProgressMessages;
-  locale: Parameters<typeof formatClientMinutes>[0];
   ticket: Ticket;
   now: number;
   reporting?: ReportingGap;
   // The ticket's owner agent is running now, which keeps its active clock going.
   live?: boolean;
 }): { visible: string[]; spoken: string[] } {
-  const duration = (iso: string) => unbroken(formatClientMinutes(locale, minutesSince(iso, now)));
-  const clock = (iso: string) => formatClientTimeOfDay(locale, iso, now);
+  const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+  const clock = (iso: string) => formatClientTimeOfDay(iso, now);
   const visible: string[] = [];
   const spoken: string[] = [];
   const working = ticket.status === "working";
   if (!working && ticket.status !== "done") return { visible, spoken };
   const time = ticketTime(ticket, now, { live });
-  const took = formatClientTicketTime(locale, time, ticket.estimateMin, ticket.status === "done");
+  const took = formatClientTicketTime(time, ticket.estimateMin, ticket.status === "done");
   if (working && ticket.stage && ticket.stageSince) {
     visible.push(m.stageFor(ticket.stage, duration(ticket.stageSince)));
     spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
@@ -1142,9 +1140,9 @@ export function ticketMetaParts({
   // number that can't be read as the estimate or as wall-clock hours. A done
   // ticket says what it took against the estimate instead (#85).
   visible.push(took);
-  const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(locale, time.activeMin);
-  spoken.push(ticket.estimateMin > 0 ? m.workedEstimate(active, formatClientMinutes(locale, ticket.estimateMin)) : m.actualOnly(active));
-  if (time.elapsedMin - time.activeMin >= 1) spoken.push(m.elapsedAside(formatClientMinutes(locale, time.elapsedMin)));
+  const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
+  spoken.push(ticket.estimateMin > 0 ? m.workedEstimate(active, formatClientMinutes(ticket.estimateMin)) : m.actualOnly(active));
+  if (time.elapsedMin - time.activeMin >= 1) spoken.push(m.elapsedAside(formatClientMinutes(time.elapsedMin)));
   if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
   if (!working) return { visible, spoken };
   if (reporting) {

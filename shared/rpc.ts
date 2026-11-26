@@ -28,7 +28,7 @@ export type DashboardResult = {
 
 // Whether the last save of the run into the repo's chosen folder wrote its
 // file, when it was tried, and what stopped it when it didn't. The problem is
-// a name, not a sentence, so the panel says it in the reader's language.
+// a name, not a sentence, so the panel words it in English (#83, #91).
 export type SaveStatus = {
   folder: string;
   ok: boolean;
@@ -68,7 +68,7 @@ export type NeedsYouItem = {
   // The question's id, the stuck item's key, or "permission" for a wait.
   id: string;
   // The question or blocker as written. Null for a permission wait, which the
-  // panel words in the reader's language.
+  // panel words in English (#83, #91).
   title: string | null;
   // When it started waiting, as an ISO time, when the dashboard or Orca says.
   since: string | null;

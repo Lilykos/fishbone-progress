@@ -58,7 +58,7 @@ function renderQuestion(question: Record<string, unknown>, platform = "web") {
     },
     "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown: "Markdown", useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { QuestionView } = h.load("client/questions.tsx");
   const colors = new Proxy({}, { get: () => "#112233" }); // every theme color, one hex
   return expand(QuestionView({ colors, question, now: Date.parse("2026-11-06T12:00:00Z"), root: "/repo", onCopy() {}, onOpenAttachment() {} }));
