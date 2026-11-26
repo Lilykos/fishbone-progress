@@ -205,7 +205,12 @@ export default function activate(
   }
   // Paseo names an agent's workspace in PASEO_AGENT_CWD; this does the same for
   // agents Orca starts, so a subagent in its own checkout still records on its
-  // agent's dashboard (server/paths.ts, progressRoot).
+  // agent's dashboard (server/paths.ts, progressRoot). It deliberately does not
+  // choose a dashboard (#90 fix round 1): ORCA_PROGRESS_DASHBOARD is the
+  // coordinator's own choice and is passed in the worker's brief with
+  // `--dashboard`, so inheriting a value here could silently send a worker to
+  // the coordinator's log. Whatever env Orca already gives the launch is left
+  // exactly as it is.
   keep(orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
     // Never in an agent's way: any failure here starts it unchanged.

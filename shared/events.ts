@@ -58,6 +58,15 @@ export const eventSchema = z.discriminatedUnion("type", [
     subtitle: text.optional(),
     itemLabel: text.optional(),
   }),
+  // Fixes a run's title or subtitle without replacing the run (#90). Additive:
+  // an older log has none, and a reader older than this reports one line it
+  // can't use while loading the rest. An empty subtitle clears it.
+  z.object({
+    ...base,
+    type: z.literal("run.update"),
+    title: text.optional(),
+    subtitle: z.string().trim().optional(),
+  }),
   // Closes the run. Nothing more is recorded on it; new work needs `run.start`.
   z.object({ ...base, type: z.literal("run.finish"), outcome: text }),
   z.object({

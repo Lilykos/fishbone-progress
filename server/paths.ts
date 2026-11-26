@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 // Whether a path from relative(root, target) leaves the root. "..notes" is a
 // name inside it, not a step out.
@@ -33,11 +34,49 @@ export function findRoot(cwd: string): string {
   }
 }
 
-// The worktree a command records progress for. Claude Code gives an isolated
-// subagent its own checkout at .claude/worktrees/<name>, in the repo's main
-// checkout unless a WorktreeCreate hook moves it. The user watches the
-// dashboard of the Orca agent's workspace, which the plugin names in
-// ORCA_PROGRESS_AGENT_CWD, so progress from a subagent's checkout goes there.
+// Paseo's own state, which this plugin never touches (#9, #90).
+export function paseoStateRoot(home = homedir()): string {
+  return join(home, ".local", "state", "paseo-progress");
+}
+
+// Path names match in any case on the platforms that match them in the file
+// system, so a typed `Paseo-Progress` can't slip past the refusal.
+function caseFolded(path: string): string {
+  return process.platform === "darwin" || process.platform === "win32" ? path.toLowerCase() : path;
+}
+
+// The worktree a command records progress for (#90): an explicit --dashboard
+// or ORCA_PROGRESS_DASHBOARD names the dashboard, so a worker in its own
+// worktree can record on the coordinator's without cd-ing there. The path is
+// resolved from where the command runs and may name a subfolder. A typo must
+// never create an orphan dashboard, so the path has to exist as a folder and
+// may not point into Paseo's state; the caller also checks it is a worktree or
+// already has a Progress log.
+export function dashboardRoot(cwd: string, dashboard: string | undefined): string | undefined {
+  const target = dashboard?.trim();
+  if (!target) return undefined;
+  const wanted = resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()));
+  let real: string;
+  try {
+    real = realpathSync(wanted);
+  } catch {
+    throw new Error(`No dashboard at "${wanted}": that path does not exist. Give the coordinator's worktree path.`);
+  }
+  if (!statSync(real).isDirectory()) throw new Error(`No dashboard at "${wanted}": it is not a folder. Give the coordinator's worktree path.`);
+  const paseo = paseoStateRoot();
+  const fromPaseo = relative(caseFolded(paseo), caseFolded(real));
+  if (!outside(fromPaseo)) {
+    throw new Error(`Refusing dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
+  }
+  return findRoot(real);
+}
+
+// The worktree a command records progress for when it names no dashboard.
+// Claude Code gives an isolated subagent its own checkout at
+// .claude/worktrees/<name>, in the repo's main checkout unless a WorktreeCreate
+// hook moves it. The user watches the dashboard of the Orca agent's workspace,
+// which the plugin names in ORCA_PROGRESS_AGENT_CWD, so progress from a
+// subagent's checkout goes there.
 export function progressRoot(cwd: string, agentCwd: string | undefined): string {
   const root = findRoot(cwd);
   const folder = dirname(root);

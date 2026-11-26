@@ -4,6 +4,7 @@ import test from "node:test";
 import { act, createElement as h } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { mountClient } from "./host.tsx";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 
 type Listener = (payload: any) => void;
 
@@ -11,9 +12,16 @@ type Listener = (payload: any) => void;
 function stubOrca(context: { workspaceId: string } | null, answers: Record<string, (input: any) => unknown> = {}) {
   const listeners = new Map<string, Listener[]>();
   const requests: [string, unknown][] = [];
+  // An Orca panel bridge: the focused workspace comes from the realistic fake,
+  // which scopes agents.list and refuses nothing while handling a panel request.
+  const fake = fakeOrcaHost({
+    workspaces: context ? [{ id: context.workspaceId, kind: "worktree", name: "main", path: `/repo/${context.workspaceId}` }] : [],
+    focused: context?.workspaceId ?? null,
+    allowWorkerCalls: true,
+  });
   (globalThis as Record<string, unknown>).orca = {
     plugin: { request: async (name: string, input: unknown) => (requests.push([name, input]), answers[name]?.(input)) },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? context : method === "agents.list" ? { agents: [] } : undefined) },
+    host: fake.host,
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: (event: string, handler: Listener) => (listeners.set(event, [...(listeners.get(event) ?? []), handler]), { dispose() {} }),
   };
