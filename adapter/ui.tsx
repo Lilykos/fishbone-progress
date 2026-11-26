@@ -605,16 +605,36 @@ export interface SettingsRowProps {
   error?: string | null;
   children?: ReactNode;
   testID?: string;
+  // Compact Settings: a card's rows are separated by a hairline above each row but the
+  // first, so a card's last row never doubles its own border.
+  first?: boolean;
 }
 
-export function SettingsCard({ children }: { children: ReactNode; testID?: string }) {
-  return <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.surface1, overflow: "hidden" }}>{children}</View>;
-}
-
-export function SettingsRow({ label, hint, error, children }: SettingsRowProps) {
+export function SettingsCard({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderBottomWidth: 1, borderColor: colors.border }}>
-      <View style={{ flex: 1, gap: 2 }}>
+    <View testID={testID} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.surface1, overflow: "hidden" }}>
+      {children}
+    </View>
+  );
+}
+
+// Compact Settings: a labelled row: what it is and one short line about it on the left, the
+// control beside it on the right. The padding is the reference plugin's, so a
+// card of rows stays short.
+export function SettingsRow({ label, hint, error, children, first = false }: SettingsRowProps) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        borderTopWidth: first ? 0 : 1,
+        borderColor: colors.border,
+      }}
+    >
+      <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
         <Text style={{ color: colors.foreground, fontSize: 13 }}>{label}</Text>
         {hint ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{hint}</Text> : null}
         {error ? <Text style={{ color: colors.statusDanger, fontSize: 12 }}>{error}</Text> : null}
@@ -737,15 +757,24 @@ export interface RadioCardOption<Value extends string> {
   preview?: React.ReactNode;
 }
 
+// Compact Settings: how a radio group is drawn. "cards" is one tall card per option, with its
+// description under the label; "chips" packs the same choices into a row of
+// small tiles that can carry a preview and keep their description for screen
+// readers; "rows" puts each label and its one-line hint on a row of a settings
+// card, with the control at the end. The group semantics — one radiogroup, one
+// tab stop, arrow keys, Space/Enter — are the same in all three.
+export type RadioCardsVariant = "cards" | "chips" | "rows";
+
 export interface RadioCardsProps<Value extends string> {
   value: Value;
   label: string;
   options: readonly RadioCardOption<Value>[];
   onValueChange(value: Value): void;
   disabled?: boolean;
+  variant?: RadioCardsVariant;
 }
 
-export function RadioCards<Value extends string>({ value, label, options, onValueChange, disabled = false }: RadioCardsProps<Value>) {
+export function RadioCards<Value extends string>({ value, label, options, onValueChange, disabled = false, variant = "cards" }: RadioCardsProps<Value>) {
   const [focused, setFocused] = useState<number | null>(null);
   const cards = useRef<Array<HTMLDivElement | null>>([]);
   const descriptionPrefix = useId();
@@ -783,28 +812,136 @@ export function RadioCards<Value extends string>({ value, label, options, onValu
       pick(index);
     }
   };
+  const dot = (selected: boolean) => (
+    <span
+      aria-hidden
+      data-orca-radio-dot=""
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 14,
+        height: 14,
+        boxSizing: "border-box",
+        borderRadius: 999,
+        border: `1px solid ${selected ? colors.accent : colors.border}`,
+        flexShrink: 0,
+      }}
+    >
+      {selected ? <span style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: colors.accent }} /> : null}
+    </span>
+  );
+  const preview = (option: RadioCardOption<Value>) =>
+    option.preview ? (
+      <span aria-hidden style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 }}>
+        {option.preview}
+      </span>
+    ) : null;
+  const groupStyle: React.CSSProperties =
+    variant === "chips"
+      ? { display: "flex", flexWrap: "wrap", alignItems: "stretch", gap: 6 }
+      : variant === "rows"
+        ? { display: "flex", flexDirection: "column" }
+        : { display: "grid", gap: 8 };
   return (
-    <div role="radiogroup" aria-label={label} style={{ display: "grid", gap: 8 }}>
+    <div role="radiogroup" aria-label={label} data-orca-radio-variant={variant} style={groupStyle}>
       {options.map((option, index) => {
         const selected = index === checkedIndex;
         const isTabStop = index === tabStop;
         const descriptionId = option.description ? `${descriptionPrefix}-${index}` : undefined;
+        // What every variant has in common: it is one radio, one tab stop, and it
+        // answers the pointer and the arrow keys through the group's handlers.
+        const common = {
+          ref: (element: HTMLDivElement | null) => {
+            cards.current[index] = element;
+          },
+          role: "radio" as const,
+          "aria-checked": selected,
+          "aria-label": option.label,
+          "aria-describedby": descriptionId,
+          "aria-disabled": disabled || undefined,
+          tabIndex: disabled ? -1 : isTabStop ? 0 : -1,
+          onClick: () => pick(index),
+          onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => onKeyDown(index, event),
+          onFocus: () => setFocused(index),
+          onBlur: () => setFocused(null),
+        };
+        const focus = { outline: focused === index ? `2px solid ${colors.accent}` : "none", outlineOffset: 2 };
+        const cursor = disabled ? "default" : "pointer";
+        const opacity = disabled ? 0.6 : 1;
+
+        if (variant === "chips") {
+          return (
+            <div
+              {...common}
+              key={option.value}
+              data-orca-radio-chip=""
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                flex: "1 1 92px",
+                minWidth: 92,
+                maxWidth: "100%",
+                padding: "6px 8px",
+                // The basis is the whole chip, not its content: without this a
+                // narrower pane fits one chip per row instead of two.
+                boxSizing: "border-box",
+                border: `1px solid ${selected ? colors.accent : colors.border}`,
+                borderRadius: 6,
+                backgroundColor: selected ? colors.surface2 : colors.surface0,
+                cursor,
+                opacity,
+                ...focus,
+              }}
+            >
+              {preview(option)}
+              <span style={{ color: colors.foreground, fontSize: 12, fontWeight: selected ? 600 : 400, minWidth: 0 }}>{option.label}</span>
+              {/* The hint keeps a chip one line tall; it is still the radio's description. */}
+              {option.description ? (
+                <span id={descriptionId} data-radio-hint="" style={SCREEN_READER_ONLY}>
+                  {option.description}
+                </span>
+              ) : null}
+            </div>
+          );
+        }
+
+        if (variant === "rows") {
+          return (
+            <div
+              {...common}
+              key={option.value}
+              data-orca-radio-row=""
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: "9px 12px",
+                // The card's first row never doubles its own border.
+                borderTop: index === 0 ? undefined : `1px solid ${colors.border}`,
+                cursor,
+                opacity,
+                ...focus,
+              }}
+            >
+              <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: 1, minWidth: 0 }}>
+                <span style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? 600 : 400 }}>{option.label}</span>
+                {option.description ? (
+                  <span id={descriptionId} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: "17px" }}>
+                    {option.description}
+                  </span>
+                ) : null}
+              </span>
+              {dot(selected)}
+            </div>
+          );
+        }
+
         return (
           <div
+            {...common}
             key={option.value}
-            ref={(element) => {
-              cards.current[index] = element;
-            }}
-            role="radio"
-            aria-checked={selected}
-            aria-label={option.label}
-            aria-describedby={descriptionId}
-            aria-disabled={disabled || undefined}
-            tabIndex={disabled ? -1 : isTabStop ? 0 : -1}
-            onClick={() => pick(index)}
-            onKeyDown={(event) => onKeyDown(index, event)}
-            onFocus={() => setFocused(index)}
-            onBlur={() => setFocused(null)}
             style={{
               display: "flex",
               alignItems: "flex-start",
@@ -813,39 +950,15 @@ export function RadioCards<Value extends string>({ value, label, options, onValu
               border: `1px solid ${selected ? colors.accent : colors.border}`,
               borderRadius: 8,
               backgroundColor: selected ? colors.surface2 : colors.surface0,
-              cursor: disabled ? "default" : "pointer",
-              opacity: disabled ? 0.6 : 1,
-              outline: focused === index ? `2px solid ${colors.accent}` : "none",
-              outlineOffset: 2,
+              cursor,
+              opacity,
+              ...focus,
             }}
           >
-            <span
-              aria-hidden
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: 14,
-                height: 14,
-                marginTop: 2,
-                boxSizing: "border-box",
-                borderRadius: 999,
-                border: `1px solid ${selected ? colors.accent : colors.border}`,
-                flexShrink: 0,
-              }}
-            >
-              {selected ? <span style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: colors.accent }} /> : null}
-            </span>
+            <span style={{ display: "flex", marginTop: 2 }}>{dot(selected)}</span>
             <span style={{ display: "grid", gap: 2 }}>
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                {option.preview ? (
-                  <span
-                    aria-hidden
-                    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 }}
-                  >
-                    {option.preview}
-                  </span>
-                ) : null}
+                {preview(option)}
                 <span style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? 600 : 400 }}>{option.label}</span>
               </span>
               {option.description ? (
@@ -893,9 +1006,17 @@ export function SettingsAction({ actionLabel, onPress, disabled, ...row }: Setti
         accessibilityRole="button"
         disabled={disabled}
         onPress={onPress}
-        style={({ pressed }: { pressed: boolean }) => ({ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 4, backgroundColor: colors.accent, opacity: pressed || disabled ? 0.7 : 1 })}
+        style={({ pressed }: { pressed: boolean }) => ({
+          paddingHorizontal: 9,
+          paddingVertical: 4,
+          borderRadius: 6,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: pressed || disabled ? colors.surface2 : colors.surface0,
+          opacity: disabled ? 0.6 : 1,
+        })}
       >
-        <Text style={{ color: colors.accentForeground, fontSize: 12, fontWeight: "600" }}>{actionLabel}</Text>
+        <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{actionLabel}</Text>
       </Pressable>
     </SettingsRow>
   );

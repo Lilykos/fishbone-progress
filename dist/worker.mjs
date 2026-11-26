@@ -24545,10 +24545,12 @@ var messages = {
   skillLinkOutdated: "Link out of date",
   installing: "Installing\u2026",
   loadingSettings: "Loading settings\u2026",
-  tryAgain: "Try again",
   reload: "Reload",
   reset: "Reset",
   questionMode: "When an agent asks you a question",
+  // Compact Settings: the one line about saving, and the questions group's purpose.
+  savesOnTheirOwn: "Changes save on their own",
+  questionsHint: "What agents do while a question waits, and how you hear about it.",
   display: "Display",
   workingIndicator: "Working indicator",
   workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
