@@ -1,7 +1,7 @@
 import { type PluginWorkspacePanelProps, useAgentQueries, useAgentQuery, useRpc, useWorkspace } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { DeliverablesList } from "./deliverables";
-import { LauncherBanner, SkillBanner, useToolsState } from "./launcher";
+import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
@@ -75,11 +75,11 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
           </Text>
         ) : null}
         <WhatsNewBanner colors={colors} host={host} />
-        <LauncherBanner colors={colors} host={host} />
-        <SkillBanner colors={colors} host={host} />
+        {/* #57: one checklist for the command, the skill source and its sync. */}
+        <SetupChecklist colors={colors} hostId={host.id} />
         {/* Fades in like the dashboard's sections instead of popping in after the spinner. */}
         <Presence show={Boolean(result && !result.configured)}>
-          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} file={result.file} openSettings={openSettings} /> : null}
+          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} openSettings={openSettings} /> : null}
         </Presence>
         {/* Keyed by run: a new run starts with fresh tabs, pages and dialogs. */}
         {result?.configured ? (
@@ -135,9 +135,22 @@ function SettingsButton({ colors, onPress }: { colors: Colors; onPress(): void }
   );
 }
 
-function EmptyState({ colors, hostId, file, openSettings }: { colors: Colors; hostId: string; file: string; openSettings(): void }) {
+// #57: the empty state leads with the prompt to hand an agent. Raw commands
+// and the progress file's path stay behind one expandable details press.
+function EmptyState({ colors, hostId, workspaceId, file, openSettings }: { colors: Colors; hostId: string; workspaceId: string; file: string; openSettings(): void }) {
   const { messages: m } = useProgressLanguage();
   const tools = useToolsState(hostId);
+  const workspace = useWorkspace(workspaceId, (snapshot) => snapshot.name);
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const copyStarter = async () => {
+    try {
+      await copyText(m.starterPrompt(workspace));
+      toast.show(m.starterCopied, { variant: "success" });
+    } catch {
+      toast.error(m.starterCopyFailed);
+    }
+  };
   return (
     <View style={{ padding: 12, paddingTop: 20, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -148,36 +161,50 @@ function EmptyState({ colors, hostId, file, openSettings }: { colors: Colors; ho
         <View style={{ flex: 1 }} />
         <SettingsButton colors={colors} onPress={openSettings} />
       </View>
-      {tools === "on" ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{m.emptyIntroTools}</Text>
-      ) : (
-        <>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-            {m.emptyIntro[0]}
-            <Text style={{ color: colors.foreground }}>orca-progress</Text>
-            {m.emptyIntro[1]}
-          </Text>
+      {/* The lead: one press puts the prompt where an agent will read it. */}
+      <PressScale
+        accessibilityRole="button"
+        onPress={() => void copyStarter()}
+        outerStyle={{ alignSelf: "flex-start" }}
+        style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: colors.accent, opacity: pressed ? 0.7 : hovered ? 0.85 : 1 })}
+      >
+        <Icon name="Copy" size={14} color={colors.accentForeground} />
+        <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.starterCopy}</Text>
+      </PressScale>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{tools === "on" ? m.emptyIntroTools : m.emptyIntroLead}</Text>
+      <PressScale
+        accessibilityRole="button"
+        aria-expanded={open}
+        onPress={() => setOpen((shown) => !shown)}
+        outerStyle={{ alignSelf: "flex-start" }}
+        style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? colors.border : hovered ? colors.surface1 : "transparent" })}
+      >
+        <Icon name={open ? "ChevronUp" : "ChevronDown"} size={13} color={colors.foregroundMuted} />
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.setupDetails}</Text>
+      </PressScale>
+      {open ? (
+        <View style={{ gap: 10 }}>
           <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
               {`orca-progress start "Build the export feature"\norca-progress ticket add "Ticket 01: Export button" --estimate 60`}
             </Text>
           </View>
-        </>
-      )}
-      {/* The other way to start, next to the command it replaces. */}
-      {tools === "off" ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-          <Text style={{ color: colors.foreground, fontWeight: "600" }}>{m.toolsNote[0]}</Text> {m.toolsNote[1]}
-        </Text>
+          {/* The other way to start, next to the command it replaces. */}
+          {tools === "off" ? (
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+              <Text style={{ color: colors.foreground, fontWeight: "600" }}>{m.toolsNote[0]}</Text> {m.toolsNote[1]}
+            </Text>
+          ) : null}
+          {/* So people know nothing lands in the repo. */}
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+            {m.savedOutside[0]}
+            <Text selectable style={{ color: colors.foreground }}>
+              {file}
+            </Text>
+            {m.savedOutside[1]}
+          </Text>
+        </View>
       ) : null}
-      {/* So people know nothing lands in the repo. */}
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-        {m.savedOutside[0]}
-        <Text selectable style={{ color: colors.foreground }}>
-          {file}
-        </Text>
-        {m.savedOutside[1]}
-      </Text>
     </View>
   );
 }

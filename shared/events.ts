@@ -9,6 +9,10 @@ export const PROGRESS_FILE_NAME = "progress.jsonl";
 export const PANEL_OPENED_NAME = "progress-panel-opened";
 export const EVENT_VERSION = 1;
 
+// The most an answer's own words may add (#47): enough for a sentence, short
+// enough that the log and the agent's terminal stay readable.
+export const MAX_ANSWER_CHARS = 500;
+
 export const TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"] as const;
 export const ticketStatusSchema = z.enum(TICKET_STATUSES);
 export type TicketStatus = z.infer<typeof ticketStatusSchema>;
@@ -110,6 +114,11 @@ export const eventSchema = z.discriminatedUnion("type", [
     words: text.optional(),
     // True when the agent had to undo work built on another option.
     changedCourse: z.boolean().optional(),
+    // Who recorded it: "panel" is the user's own click in Orca (#47). The
+    // agent's command, and every log written before #47, leaves it out; the
+    // reader takes that as the agent. An optional field, not a new event, so
+    // a 1.0.0 reader keeps loading the file instead of reporting a bad line.
+    source: z.enum(["panel", "agent"]).optional(),
   }),
   z.object({
     ...base,
@@ -119,6 +128,10 @@ export const eventSchema = z.discriminatedUnion("type", [
     background: text.optional(),
     files: z.array(fileLinkSchema).optional(),
     recommend: text.optional(),
+    // How typing the recorded answer into the asking agent's terminal went
+    // (#47). "accepted" is Orca taking the text, never the agent acting on it.
+    // An optional field, not a new event, so older readers ignore it.
+    delivery: z.object({ state: z.enum(["accepted", "failed"]), reason: text.optional() }).optional(),
   }),
   z.object({ ...base, type: z.literal("question.remove"), id: text }),
   // `path` is relative to the worktree root, or absolute when outside it.

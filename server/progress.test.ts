@@ -1146,7 +1146,14 @@ test("questions carry the agent's recommendation and wait for the answer, then a
     ["Q2", "Q1"],
     "most recent answer first",
   );
-  assert.deepEqual(dashboard.questions.answered[1].answer, { choice: "B", words: "Leave it alone.", changedCourse: undefined, at: minutes(20).toISOString() });
+  assert.deepEqual(dashboard.questions.answered[1].answer, {
+    choice: "B",
+    words: "Leave it alone.",
+    changedCourse: undefined,
+    at: minutes(20).toISOString(),
+    // The agent's own answer, as every answer was before the panel recorded one (#47).
+    source: "agent",
+  });
   assert.equal(headlineText(dashboard), "2 of 4 tickets done");
 });
 

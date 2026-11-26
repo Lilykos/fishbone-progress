@@ -1,0 +1,67 @@
+// A Chrome that starts but never answers must fail the browser checks, not hang the
+// suite. These checks run the real browser-focus test against a fake Chrome binary,
+// with a short overall timeout, and assert the failure names the timeout.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const browserTest = join("test-support", "browser-focus.test.ts");
+
+// Chrome receives --user-data-dir; "silent" never writes DevToolsActivePort,
+// "stall" writes it but the port accepts connections and never answers HTTP.
+const fakeChrome = `#!/usr/bin/env node
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+
+const dir = process.argv.slice(2).find((arg) => arg.startsWith("--user-data-dir="))?.slice("--user-data-dir=".length);
+if (process.env.ORCA_FAKE_CHROME === "stall" && dir) {
+  mkdirSync(dir, { recursive: true });
+  const server = createServer(() => {}); // accept, never answer
+  server.listen(0, "127.0.0.1", () => {
+    const { port } = server.address();
+    writeFileSync(join(dir, "DevToolsActivePort"), port + "\\n/devtools/browser/fake\\n");
+  });
+}
+setInterval(() => {}, 1000);
+`;
+
+const cases = [
+  ["silent", "never opens its DevTools port"],
+  ["stall", "opens its port but never answers"],
+] as const;
+
+for (const [mode, behaviour] of cases) {
+  test(`a Chrome that ${behaviour} fails the browser checks within the timeout`, async (t) => {
+    if (process.platform === "win32") {
+      t.skip("The fake Chrome fixture is a shebang script; this check runs on POSIX only (Windows/Linux coverage stays #18).");
+      return;
+    }
+    const dir = await mkdtemp(join(tmpdir(), "orca-progress-fake-chrome-"));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
+    const fake = join(dir, "fake-chrome.mjs");
+    await writeFile(fake, fakeChrome);
+    await chmod(fake, 0o755);
+
+    // node:test refuses to start a nested run while its own NODE_TEST_CONTEXT is set.
+    const env: NodeJS.ProcessEnv = { ...process.env, CHROME_PATH: fake, ORCA_FAKE_CHROME: mode, ORCA_BROWSER_TIMEOUT_MS: "2000" };
+    delete env.NODE_TEST_CONTEXT;
+    const started = Date.now();
+    const result = spawnSync(process.execPath, ["--import", "./test-support/register-tsx.mjs", "--test", "--test-force-exit", browserTest], {
+      cwd: root,
+      encoding: "utf8",
+      env,
+      timeout: 30_000,
+    });
+    const elapsed = Date.now() - started;
+    const output = `${result.stdout}\n${result.stderr}`;
+    assert.notEqual(result.status, 0, `the stalled browser check must fail, not hang:\n${output}`);
+    assert.match(output, /timed out|timeout/i, "the failure names the timeout instead of hanging");
+    assert.ok(elapsed < 20_000, `failed in ${elapsed}ms instead of hanging the suite`);
+  });
+}

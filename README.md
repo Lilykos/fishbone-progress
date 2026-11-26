@@ -76,11 +76,13 @@ To keep runs, press **Save to repo…** at the bottom of the panel and pick a fo
 
 ```sh
 npm install
-npm test          # upstream's tests and the adapter's
-npm run typecheck
-npm run build     # dist/ and the panel and editor bundles, which are committed
+npm run verify    # typecheck, build, committed bundles, tests, diff check, Orca manifest
 orca plugin dev load .
 ```
+
+`npm run verify` is the single local check, standing in for the CI this repo dropped (#20). It hashes `dist/` and `panel/app.js`, builds, and fails when that build changed them: they were stale, so they were rebuilt and need committing with the source (a correct build that is merely uncommitted passes). It also fails on staged or unstaged whitespace errors and on `orca plugin validate`/`check` failures; it skips manifest validation with a message when the `orca` CLI is not on `PATH`. The steps still run on their own as `npm test`, `npm run typecheck` and `npm run build`, and `npm run verify -- --only=test` runs one of them.
+
+The suite includes headless browser focus checks that jsdom cannot reproduce (real Tab/Shift+Tab, `inert`, Escape and nested dialogs). They use the installed Chrome/Chromium and skip with a message when it is absent. Everything here runs on the machine you are on: Windows/Linux manual coverage is tracked by [#18](https://github.com/Lilykos/orca-progress/issues/18), not claimed by these checks.
 
 `adapter/` is a local package named `@getpaseo/plugin`: Orca stand-ins for the parts of Paseo's plugin SDK upstream imports. `src/` is the Orca worker. Everything under `client/`, `server/` and `shared/` is upstream's code.
 
