@@ -55,7 +55,7 @@ export function subscribeToPanelTheme(listener: () => void): () => void {
 // the caller names (the panel body by default, a dialog or a settings card when
 // they say so). A theme Orca swaps under the mounted panel forces a render, so the
 // ink follows it too, without a value cached from an older theme.
-export function useWorkingInk(colors: Colors, surface: PanelSurface = "surface0"): string {
+export function useWorkingInk(colors: Colors, surface: PanelSurface = "surface0", restsOn: PanelSurface = "surface0"): string {
   const rowSurface = useRowSurface();
   const [, setRevision] = useState(0);
   useEffect(() => {
@@ -64,5 +64,7 @@ export function useWorkingInk(colors: Colors, surface: PanelSurface = "surface0"
     const update = () => setRevision((revision) => revision + 1);
     return subscribeToPanelTheme(update);
   }, [colors]);
-  return workingIndicatorColor(colors, undefined, rowSurface ?? surface);
+  // Inside a row the row's own tint is the surface, and a row's tints rest on the
+  // panel; anywhere else the caller names both its surface and what it rests on.
+  return rowSurface ? workingIndicatorColor(colors, undefined, rowSurface) : workingIndicatorColor(colors, undefined, surface, restsOn);
 }

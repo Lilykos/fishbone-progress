@@ -72,11 +72,11 @@ type Mark = {
   found: boolean;
 };
 
-function mark(page: BrowserPage) {
+function mark(page: BrowserPage, root = "#host > *") {
   return page.evaluate<Mark>(`(() => {
-    const row = document.querySelector("#host > *");
+    const row = document.querySelector(${JSON.stringify(root)});
     if (!row) return { ink: [], background: null, found: false };
-    const spinner = row.querySelector('[role="progressbar"]');
+    const spinner = row.querySelector('[role="progressbar"]') ?? row.querySelector('[data-testid^="working-indicator-"]') ?? row.querySelector('[data-testid="thinking-dots"]');
     const ink = new Set();
     // The spinner is an SVG ring in the browser; any other mark paints through
     // its own inline style. Only what the mark declares counts — an inherited
@@ -318,6 +318,31 @@ test("a transparent hover tint resolves to the panel the row shows, not the card
     await pointer(page, "move", 5, 400);
     const back = await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the resting card", 8_000);
     assert.deepEqual(back.ink, ["rgb(255, 255, 255)"], "the dark card takes white again");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+test("a chosen Settings option with a transparent fill reads the card behind it, not the page", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    await page.waitFor(() => mark(page, "#settings"), (drawn) => drawn.found, "the Settings preview to draw");
+    await viewport(page, 430);
+    await page.evaluate('document.getElementById("theme").click(); document.getElementById("theme").click(); true');
+    await page.waitFor(() => mark(page, "#settings"), (drawn) => drawn.found, "the gray theme", 8_000);
+    // Sol's case: a white page, a near-black card, and a transparent step. The
+    // chosen option card paints nothing, so the SettingsCard's card is what the
+    // mark sits on — the page is two levels up and never on screen here.
+    await page.evaluate('document.body.style.setProperty("--orca-background", "#ffffff"); document.body.style.setProperty("--orca-card", "#050505"); document.body.style.setProperty("--orca-muted", "transparent"); true');
+    const drawn = await page.waitFor(() => mark(page, "#settings"), (state) => state.background === "rgb(5, 5, 5)", "the SettingsCard's own card", 8_000);
+    assert.equal(drawn.background, "rgb(5, 5, 5)", "the chosen option card is transparent over the SettingsCard's card");
+    assert.deepEqual(drawn.ink, ["rgb(255, 255, 255)"], "so the mark is the card's ink, not the page's");
+    assert.ok(contrast(drawn.ink[0], drawn.background!) >= 4.5, `and reads (the page's black on that card was ${contrast("rgb(0, 0, 0)", drawn.background!).toFixed(2)}:1)`);
+
+    // A filled option card takes its own fill's ink again (the gray theme's
+    // #eeeeee step), so the transparent case is not the only one that works.
+    await page.evaluate('document.body.style.removeProperty("--orca-muted"); true');
+    const filled = await page.waitFor(() => mark(page, "#settings"), (state) => state.background === "rgb(238, 238, 238)", "the filled option card", 8_000);
+    assert.deepEqual(filled.ink, ["rgb(0, 0, 0)"], "a filled option card takes the fill's ink");
+    assert.ok(contrast(filled.ink[0], filled.background!) >= 4.5, "and reads");
   });
   if (!ran) return t.skip("no Chrome installed");
 });

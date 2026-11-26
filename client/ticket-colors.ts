@@ -84,11 +84,12 @@ function tokenValue(value: string, root: PageStyle, body: PageStyle | null, dept
 }
 
 // The colour a theme surface is painted as in the live page: the token's own value
-// when it is a colour, else what Orca's CSS variables resolve it to (the body
-// before the root), else the background the page paints. Orca's `color-scheme`
-// answers when nothing paints. Null when there is nothing readable, so the caller
-// picks its fallback.
-export function surfaceBackground(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0"): string | null {
+// when it is a colour, else what Orca's CSS variables resolve it to (the nearest
+// element first), else — when the token paints nothing — the surface it rests on
+// (`behind`), else the background the page paints. Orca's `color-scheme` answers
+// when nothing paints. Null when there is nothing readable, so the caller picks
+// its fallback.
+export function surfaceBackground(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0", behind: PanelSurface = "surface0"): string | null {
   const own = readable(colors, colors[surface]);
   if (own) return own;
   if (!page?.documentElement) return null;
@@ -97,11 +98,12 @@ export function surfaceBackground(colors: Colors, page: PanelPage | null = liveP
   const token = tokenValue(colors[surface] ?? "", root, body);
   const painted = readable(colors, token ?? undefined);
   if (painted) return painted;
-  // The token paints nothing (`transparent`), so what is behind it shows: a row's
-  // tints sit on the panel's own surface, which is what the ink must read on.
+  // The token paints nothing (`transparent`), so the surface it rests on shows:
+  // a row's tints sit on the panel (the default), and a Settings option card sits
+  // on its SettingsCard, which a caller that knows the composition says.
   if (surface !== "surface0") {
-    const behind = surfaceBackground(colors, page, "surface0");
-    if (behind) return behind;
+    const under = surfaceBackground(colors, page, behind);
+    if (under) return under;
   }
   for (const candidate of [root.backgroundColor, body?.backgroundColor]) {
     const value = readable(colors, candidate);
@@ -161,8 +163,8 @@ function inkOn(background: string): string | null {
 // surface1 reads there and one on the panel body reads there. Reading the wrong
 // surface is what drew a black ring at 2.60:1 on a dark card under a mid-gray page
 // (#111 review): the page answered black, the card needed white.
-export function workingIndicatorColor(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0"): string {
-  const background = surfaceBackground(colors, page, surface);
+export function workingIndicatorColor(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0", behind: PanelSurface = "surface0"): string {
+  const background = surfaceBackground(colors, page, surface, behind);
   const ink = background === null ? null : inkOn(background);
   return ink ?? colors.foreground;
 }

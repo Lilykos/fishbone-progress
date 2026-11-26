@@ -11,6 +11,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { View } from "react-native";
+import { RadioCards, SettingsCard } from "@getpaseo/plugin/client/ui";
+import { WorkingIndicator } from "../client/agent-mark.tsx";
 import { ProgressLanguageProvider } from "../client/language.tsx";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { TicketRow } from "../client/panel.tsx";
@@ -75,6 +77,28 @@ function App() {
             <View id="host">
               <TicketRow colors={colors} ticket={ticket} liveness="running" now={now} onOpen={() => {}} deliverables={0} />
             </View>
+          </View>
+          {/* The Settings screen's own composition (#103/#111): the chosen option
+              card paints surface2 and the SettingsCard under it paints surface1, so
+              a transparent option card shows the card, not the page. */}
+          <View id="settings" style={{ backgroundColor: colors.surface0, width: "100%", padding: 12 }}>
+            <SettingsCard>
+              <View style={{ padding: 12, gap: 6 }}>
+                <RadioCards
+                  label="Working indicator"
+                  value="sparkle"
+                  options={[
+                    {
+                      value: "sparkle",
+                      label: "Sparkle",
+                      description: "A four-point sparkle, turning.",
+                      preview: <WorkingIndicator style="sparkle" colors={colors} surface="surface2" restsOn="surface1" reduced />,
+                    },
+                  ]}
+                  onValueChange={() => {}}
+                />
+              </View>
+            </SettingsCard>
           </View>
           <button
             id="theme"

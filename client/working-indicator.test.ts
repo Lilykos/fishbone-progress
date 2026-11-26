@@ -368,6 +368,17 @@ test("the ink is chosen from the surface the mark is drawn on, not the page behi
     { "--orca-background": "#ffffff", "--orca-card": "#505050", "--orca-muted": "transparent" },
   );
   assert.equal(workingIndicatorColor(THEMED, seeThroughTint, "surface2"), "#000000", "a transparent hover tint takes the panel's ink, not the card's");
+  // Sol's Settings case: the chosen option card paints surface2 inside a
+  // SettingsCard that paints surface1, over the same white page. A transparent
+  // step shows the card underneath, so the ink must come from there.
+  const settings = page(
+    { "--orca-background": "#ffffff", "--orca-card": "#050505", "--orca-muted": "#eeeeee" },
+    {},
+    "",
+    { "--orca-background": "#ffffff", "--orca-card": "#050505", "--orca-muted": "transparent" },
+  );
+  assert.equal(workingIndicatorColor(THEMED, settings, "surface2"), "#000000", "resting on the page, a transparent surface reads the page");
+  assert.equal(workingIndicatorColor(THEMED, settings, "surface2", "surface1"), "#ffffff", "a Settings option card rests on its card instead");
   // And the fallback is resolved the same way, body first: a white page under a
   // cleared card takes black, never the white the root's dark card would.
   const white = page({ "--orca-background": "#ffffff", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#ffffff" });

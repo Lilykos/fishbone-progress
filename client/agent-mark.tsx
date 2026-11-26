@@ -297,6 +297,7 @@ export function WorkingIndicator({
   style,
   colors,
   surface = "surface0",
+  restsOn = "surface0",
   agentKind,
   size = 14,
   reduced: known,
@@ -305,6 +306,9 @@ export function WorkingIndicator({
   colors: Colors;
   // The surface behind the mark: it is what the ink is chosen against.
   surface?: PanelSurface;
+  // What that surface is painted on, for a surface that paints nothing: a row's
+  // tints rest on the panel (the default), a Settings option card on its card.
+  restsOn?: PanelSurface;
   agentKind?: string | null;
   size?: number;
   // The caller's reduced-motion reading, when it already has one.
@@ -315,7 +319,7 @@ export function WorkingIndicator({
   const resolved = workingIndicatorOf(style, agentKind);
   // Kept current with the panel's theme (#111): Orca can switch it under a
   // mounted row without re-rendering anything.
-  const ink = useWorkingInk(colors, surface);
+  const ink = useWorkingInk(colors, surface, restsOn);
   // The dots are the old mark, kept whole: three dots at their own width.
   if (resolved === "dots") return <ThinkingDots color={ink} size={16} reduced={reduced} />;
   // One fixed box for every other style, whatever glyph or ring it draws inside,

@@ -275,11 +275,19 @@ test("a run whose leader exits early is not finished while the processes it star
 });
 
 // …and when nothing outlives the leader, the run ends with it instead of waiting
-// out the deadline.
+// out the deadline. The condition is checked at the moment the helper returns: the
+// child has to be gone *then*, not merely gone by the time a polite poll gives up.
+// Only a process group can promise that, so this check is POSIX too — on Windows
+// it would pass by waiting for a short-lived child after the run had already been
+// reported finished, which certifies nothing.
 test("a run whose leader exits is finished as soon as nothing it started is left", { timeout: 30_000 }, async (t) => {
+  if (!processGroups) return t.skip("only a POSIX process group says whether a leader's child is still running");
   const { run, pids } = await runTree(t, { body: "", sleeper: "setTimeout(() => {}, 150)", deadlineMs: 5_000 });
+  assert.equal(pids.length, 2, "the run reported the leader and the child it started");
+  const [, sleeper] = pids;
   assert.equal(run.killed, false, "nothing had to be killed");
   assert.equal(run.code, 0, "the leader's own exit code is reported");
   assert.ok(run.elapsedMs < 3_000, `it settled when the group emptied, not at the deadline (${run.elapsedMs}ms)`);
+  assert.equal(alive(sleeper), false, "the run was not reported finished while the child it started was alive");
   await gone(pids);
 });
