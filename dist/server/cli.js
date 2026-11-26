@@ -19935,6 +19935,9 @@ function reduceProgress(parsed, now) {
   const deliverables = /* @__PURE__ */ new Map();
   const activity = /* @__PURE__ */ new Map();
   let ticker = null;
+  const movedOn = (at) => {
+    if (ticker && at > ticker.since) ticker = null;
+  };
   const manualStuck = /* @__PURE__ */ new Map();
   let updatedAt = null;
   for (const { line, event } of events) {
@@ -19948,6 +19951,7 @@ function reduceProgress(parsed, now) {
         ticker = null;
         break;
       case "ticket.add":
+        movedOn(event.ts);
         tickets.set(event.id, {
           id: event.id,
           title: event.title,
@@ -19957,6 +19961,7 @@ function reduceProgress(parsed, now) {
           workingSince: event.status === "working" ? event.ts : void 0,
           stage: event.stage,
           stageSince: event.stage ? event.ts : void 0,
+          lastUpdateAt: event.ts,
           history: [{ at: event.ts, status: event.status ?? "not_started", ...event.stage ? { stage: event.stage } : {} }],
           waitsFor: event.waitsFor,
           source: event.source,
@@ -19969,6 +19974,8 @@ function reduceProgress(parsed, now) {
           issues.push({ line, reason: `unknown ticket ${event.id}` });
           break;
         }
+        movedOn(event.ts);
+        ticket.lastUpdateAt = event.ts;
         if (event.title !== void 0) ticket.title = event.title;
         if (event.estimateMin !== void 0) ticket.estimateMin = event.estimateMin;
         const change = { at: event.ts };
@@ -19992,6 +19999,7 @@ function reduceProgress(parsed, now) {
         break;
       }
       case "ticket.remove":
+        movedOn(event.ts);
         if (!tickets.delete(event.id)) issues.push({ line, reason: `unknown ticket ${event.id}` });
         break;
       case "question.ask":
@@ -20046,15 +20054,22 @@ function reduceProgress(parsed, now) {
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;
       case "activity.add":
+        movedOn(event.ts);
         activity.set(event.id, { id: event.id, text: event.text, ticketId: event.ticket, at: event.ts });
+        if (event.ticket) {
+          const ticket = tickets.get(event.ticket);
+          if (ticket) ticket.lastUpdateAt = event.ts;
+        }
         break;
       case "activity.update": {
+        movedOn(event.ts);
         const entry = activity.get(event.id);
         if (!entry) issues.push({ line, reason: `unknown activity ${event.id}` });
         else Object.assign(entry, { text: event.text, editedAt: event.ts });
         break;
       }
       case "activity.remove":
+        movedOn(event.ts);
         if (!activity.delete(event.id)) issues.push({ line, reason: `unknown activity ${event.id}` });
         break;
       case "ticker.set":
@@ -20077,16 +20092,18 @@ function reduceProgress(parsed, now) {
     ticket.waitingFor = other && !isSettled(other) && !isSettled(ticket) ? { id: other.id, title: other.title } : void 0;
   }
   const itemLabel = run?.itemLabel ?? "Ticket";
-  const stuck = stuckItems(list, [...activity.values()], [...manualStuck.values()], time3.reached);
+  const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
+  const stuck = stuckItems(list, [...manualStuck.values()]);
+  const reporting = finished ? [] : reportingGaps(list, time3.reached);
   const allQuestions = [...questions.values()];
   const open3 = allQuestions.filter((question) => !question.answer);
-  const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
   const answered = allQuestions.filter((question) => question.answer).sort((a, b) => Date.parse(b.answer.at) - Date.parse(a.answer.at));
   const dashboard = {
     run,
     updatedAt,
     stale: !finished && updatedAt !== null && time3.reached(Date.parse(updatedAt) + STALE_AFTER_MIN * 6e4),
     headline: headline(list, itemLabel, open3.length, stuck.length),
+    reporting,
     stuck,
     questions: { open: open3, answered },
     activity: [...activity.values()].reverse(),
@@ -20134,29 +20151,11 @@ function progress(tickets, startedAt) {
     segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) }))
   };
 }
-function lastTicketUpdate(ticket, activity) {
-  return Math.max(
-    ...ticket.history.map((change) => Date.parse(change.at)),
-    ...activity.filter((entry) => entry.ticketId === ticket.id).map((entry) => Date.parse(entry.at))
-  );
-}
-function stuckItems(tickets, activity, manual, reached) {
+function stuckItems(tickets, manual) {
   const items = [];
   for (const ticket of tickets) {
     if (ticket.status === "blocked" && !ticket.waitingFor) {
       items.push({ kind: "blocked", key: `blocked:${ticket.id}`, ticketId: ticket.id, title: ticket.title, since: ticket.statusSince, note: ticket.note });
-    } else if (ticket.status === "working") {
-      const lastUpdate = lastTicketUpdate(ticket, activity);
-      if (reached(lastUpdate + ticket.estimateMin * 6e4 + 1)) {
-        items.push({
-          kind: "overdue",
-          key: `overdue:${ticket.id}`,
-          ticketId: ticket.id,
-          title: ticket.title,
-          since: new Date(lastUpdate).toISOString(),
-          estimateMin: ticket.estimateMin
-        });
-      }
     }
   }
   for (const item of manual) {
@@ -20172,6 +20171,17 @@ function stuckItems(tickets, activity, manual, reached) {
     });
   }
   return items;
+}
+function reportingGaps(tickets, reached) {
+  const gaps = [];
+  for (const ticket of tickets) {
+    if (ticket.status !== "working") continue;
+    const lastUpdate = Date.parse(ticket.lastUpdateAt ?? ticket.statusSince);
+    if (reached(lastUpdate + ticket.estimateMin * 6e4 + 1)) {
+      gaps.push({ ticketId: ticket.id, title: ticket.title, since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
+    }
+  }
+  return gaps;
 }
 function shortTitle(title) {
   const index = title.indexOf(":");
@@ -20204,6 +20214,7 @@ var EMPTY_DASHBOARD = {
   updatedAt: null,
   stale: false,
   headline: [],
+  reporting: [],
   stuck: [],
   questions: { open: [], answered: [] },
   deliverables: [],
@@ -20689,10 +20700,16 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.issues.length) {
     lines.push("", `Skipped lines: ${dashboard.issues.map((issue2) => `line ${issue2.line} (${issue2.reason})`).join(", ")}`);
   }
+  if (dashboard.reporting.length) {
+    lines.push("", "No recent Progress update");
+    for (const gap of dashboard.reporting) {
+      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
+    }
+  }
   if (dashboard.stuck.length) {
     lines.push("", "Stuck");
     for (const item of dashboard.stuck) {
-      const detail = item.kind === "overdue" ? `no update for longer than its ${formatMinutes(item.estimateMin)} estimate` : item.kind === "blocked" ? `blocked${item.note ? `: ${item.note}` : ""}` : `${item.id}: ${item.reason}`;
+      const detail = item.kind === "blocked" ? `blocked${item.note ? `: ${item.note}` : ""}` : `${item.id}: ${item.reason}`;
       lines.push(`  ${item.title} (${detail}), since ${when(item.since)}`);
     }
   }

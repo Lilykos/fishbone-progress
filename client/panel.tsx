@@ -1,11 +1,11 @@
-import { type PluginWorkspacePanelProps, useRpc, useWorkspace } from "@getpaseo/plugin/client";
+import { type PluginWorkspacePanelProps, useAgent, useRpc, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { DeliverablesList } from "./deliverables";
 import { LauncherBanner, SkillBanner, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
-import { StillDot, WorkingIcon } from "./spinner";
+import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { IconSwap, PressScale, Presence, StaggerRoot, nativeDriver } from "./motion";
 import { SectionTitle } from "./section-title";
 import { raised } from "./surfaces";
@@ -21,9 +21,11 @@ import {
   type FileIssue,
   type Liveness,
   type ProgressSegment,
+  type ReportingGap,
   type StuckItem,
   type Ticket,
 } from "../shared/dashboard";
+import { agentActivityOf, type AgentActivity } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, formatClientWorkDone } from "./i18n";
@@ -582,10 +584,10 @@ function Shimmer() {
   return <Animated.View style={{ flex: 1, backgroundColor: "#ffffff", opacity: value.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />;
 }
 
-const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", overdue: "Hourglass", manual: "Flag" };
+const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", manual: "Flag" };
 
 function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem[]; now: number }) {
-  const { messages: m, locale } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const narrow = useNarrow();
   return (
     <View style={{ margin: 12, marginBottom: 0, borderWidth: 1, borderColor: colors.statusDanger, borderRadius: 6, overflow: "hidden" }}>
@@ -608,7 +610,6 @@ function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>{item.title}</Text>
             <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-              {item.kind === "overdue" ? m.overdueUpdate(unbroken(formatClientMinutes(locale, item.estimateMin))) : null}
               {item.kind === "blocked" ? m.blockedSince(item.note, narrow) : null}
               {item.kind === "manual" ? `${item.ticketId ? `${item.reason}${m.sentenceBreak}` : ""}${m.flagged}` : null}
               <When colors={colors} iso={item.since} now={now} />
@@ -650,6 +651,9 @@ export function TicketList({
     setShown(!shown);
   };
   const { shown: matched, folded, rest } = ticketRows(dashboard.tickets, view.query, view.filter);
+  // Working tickets quiet for longer than their estimate: uncertainty about the
+  // reporting, kept apart from the stuck list and shown on their own row (#48).
+  const reporting = new Map(dashboard.reporting.map((gap) => [gap.ticketId, gap]));
   const row = (ticket: Ticket) => (
     <TicketRow
       key={ticket.id}
@@ -659,6 +663,7 @@ export function TicketList({
       now={now}
       onOpen={() => view.setOpen(ticket.id)}
       deliverables={dashboard.deliverables.filter((deliverable) => deliverable.ticketId === ticket.id).length}
+      reporting={reporting.get(ticket.id)}
     />
   );
   return (
@@ -739,13 +744,16 @@ function FinishedRow({ colors, tickets, shown, onPress }: { colors: Colors; tick
 }
 
 // Press for the ticket's story. Hover and press only tint the row: it's a list, pressed often.
-function TicketRow({
+// Exported for the focused rendering tests: the row is where agent activity and
+// Progress reporting are kept apart (#48).
+export function TicketRow({
   colors,
   ticket,
   liveness,
   now,
   onOpen,
   deliverables,
+  reporting,
 }: {
   colors: Colors;
   ticket: Ticket;
@@ -753,10 +761,21 @@ function TicketRow({
   now: number;
   onOpen(): void;
   deliverables: number;
+  reporting?: ReportingGap;
 }) {
   const { messages: m, locale } = useProgressLanguage();
+  // The agent recorded on this ticket, not whoever else runs in the workspace.
+  const agent = useAgent(ticket.agentId ?? "", (snapshot) => snapshot);
+  const activity: AgentActivity | null = ticket.agentId ? agentActivityOf(agent) : null;
   const muted = ticket.status === "skipped";
   const working = ticket.status === "working";
+  // "Working" only when this ticket's own agent is; an unrelated agent's work
+  // must not make it look like its owner is progressing (#48).
+  const statusLabel = ticket.waitingFor
+    ? m.waiting
+    : working && activity
+      ? agentActivityLabel(m, activity)
+      : m.status[ticket.status];
   // Narrow: tighter gaps and no chevron (the whole row still presses), so the title keeps its width.
   const narrow = useNarrow();
   return (
@@ -780,14 +799,14 @@ function TicketRow({
       {/* The icon is the only status mark on the row; the ticket dialog spells it out in a badge. */}
       <View
         accessible
-        accessibilityLabel={ticket.waitingFor ? m.waiting : m.status[ticket.status]}
+        accessibilityLabel={statusLabel}
         style={{ width: 16, paddingTop: 2, alignItems: "center", marginRight: narrow ? 2 : 0 }}
       >
         <IconSwap
-          swapKey={ticket.waitingFor || ticket.status === "not_started" ? "waiting" : ticket.status === "working" ? `working-${liveness}` : ticket.status}
+          swapKey={ticket.waitingFor || ticket.status === "not_started" ? "waiting" : ticket.status === "working" ? `working-${activity ?? liveness}` : ticket.status}
           size={14}
         >
-          <StatusIcon colors={colors} status={ticket.status} liveness={liveness} waiting={Boolean(ticket.waitingFor)} />
+          <StatusIcon colors={colors} status={ticket.status} liveness={liveness} waiting={Boolean(ticket.waitingFor)} activity={activity} />
         </IconSwap>
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -813,6 +832,19 @@ function TicketRow({
             <When colors={colors} iso={ticket.workingSince} now={now} />
           </Text>
         ) : null}
+        {/* What the ticket's own agent is doing, apart from what Progress heard (#48). */}
+        {working && activity ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{agentActivityLabel(m, activity)}</Text> : null}
+        {working && reporting ? (
+          // Inactivity is uncertainty about the reporting, so it never reads as a blocker.
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {m.noRecentUpdate(unbroken(formatClientMinutes(locale, minutesSince(reporting.since, now))))}
+          </Text>
+        ) : working && ticket.lastUpdateAt ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {m.lastProgressUpdate}
+            <When colors={colors} iso={ticket.lastUpdateAt} now={now} />
+          </Text>
+        ) : null}
         {ticket.waitingFor ? (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.waitsFor(shortTitle(ticket.waitingFor.title))}</Text>
         ) : null}
@@ -836,14 +868,32 @@ function TicketRow({
   );
 }
 
-function StatusIcon({ colors, status, liveness, waiting }: { colors: Colors; status: TicketStatus; liveness: Liveness; waiting: boolean }) {
+function StatusIcon({
+  colors,
+  status,
+  liveness,
+  waiting,
+  activity,
+}: {
+  colors: Colors;
+  status: TicketStatus;
+  liveness: Liveness;
+  waiting: boolean;
+  activity: AgentActivity | null;
+}) {
   const { messages: m } = useProgressLanguage();
   if (waiting) return <StillDot color={colors.foregroundMuted} label={m.waiting} size={14} />;
   switch (status) {
     case "done":
       return <Icon name="Check" size={14} color={colors.statusSuccess} />;
     case "working":
-      return <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />;
+      // Only this ticket's own agent spins; without one, the workspace's activity
+      // is all there is to go by.
+      return activity ? (
+        <AgentActivityIcon activity={activity} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />
+      ) : (
+        <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />
+      );
     case "blocked":
       return <Icon name="Ban" size={14} color={colors.statusDanger} />;
     case "skipped":

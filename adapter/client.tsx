@@ -189,6 +189,8 @@ export function useAgent<T>(agentId: string, select: (agent: AgentSnapshot) => T
     queryKey: ["adapter", "agent", agentId],
     queryFn: async () => (await request("adapter.agent", { agentId })) as AgentSnapshot | null,
     refetchInterval: SNAPSHOT_POLL_MS * 2,
+    // A ticket without a recorded agent has nothing to ask about.
+    enabled: Boolean(agentId),
   });
   return query.data ? select(query.data) : null;
 }

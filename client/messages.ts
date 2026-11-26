@@ -68,7 +68,13 @@ export interface ProgressMessages {
   questionPosition: (total: number) => Around;
   previousQuestion: string;
   nextQuestion: string;
-  overdueAside: string;
+  // The agent recorded on a ticket, kept apart from Progress reporting (#48).
+  agentWorking: string;
+  agentIdle: string;
+  agentUnavailable: string;
+  waitingForPermission: string;
+  lastProgressUpdate: string;
+  noRecentUpdate: (duration: string) => string;
   writeUp: string;
   timeline: string;
   untitledAgent: string;
@@ -156,7 +162,6 @@ export interface ProgressMessages {
   skippedLines: (count: number, file: string) => string;
   issueLine: (line: number, reason: string) => string;
   issueList: (items: string[], more: number) => string;
-  overdueUpdate: (duration: string) => string;
   blockedSince: (note: string | undefined, narrow: boolean) => string;
   doneCount: (count: number) => string;
   skippedCount: (count: number) => string;

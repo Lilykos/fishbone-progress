@@ -3,7 +3,9 @@ import React, { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, View } from "react-native";
 import { useProgressLanguage } from "./language";
 import { nativeDriver } from "./motion";
+import type { ProgressMessages } from "./messages";
 import type { Liveness } from "../shared/dashboard";
+import type { AgentActivity } from "../adapter/client-core";
 
 // The system spinner, sized to sit beside a line of text. iOS draws it only
 // at 20pt, so it's scaled into the slot there.
@@ -58,5 +60,57 @@ export function WorkingIcon({ liveness, accent, warning, size = 12 }: { liveness
       return <StillDot color={accent} label={m.paused} size={size} />;
     case "stalled":
       return <StalledPulse color={warning} size={size} />;
+  }
+}
+
+// What the agent recorded on a ticket is doing (#48). Only a working agent
+// spins: an idle, unavailable or permission-waiting agent must not borrow the
+// activity of another agent in the workspace.
+export function agentActivityLabel(m: ProgressMessages, activity: AgentActivity): string {
+  switch (activity) {
+    case "working":
+      return m.agentWorking;
+    case "permission":
+      return m.waitingForPermission;
+    case "idle":
+      return m.agentIdle;
+    case "unavailable":
+      return m.agentUnavailable;
+  }
+}
+
+export function AgentActivityIcon({
+  activity,
+  accent,
+  warning,
+  muted,
+  size = 12,
+}: {
+  activity: AgentActivity;
+  accent: string;
+  warning: string;
+  muted: string;
+  size?: number;
+}) {
+  const { messages: m } = useProgressLanguage();
+  const label = agentActivityLabel(m, activity);
+  switch (activity) {
+    case "working":
+      return <Spinner color={accent} size={size} />;
+    case "permission":
+      // A user wait: the warning color, but never the blocked icon.
+      return (
+        <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="Clock" size={size} color={warning} />
+        </View>
+      );
+    case "idle":
+      return <StillDot color={accent} label={label} size={size} />;
+    case "unavailable":
+      return (
+        <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="Bot" size={size} color={muted} />
+        </View>
+      );
   }
 }

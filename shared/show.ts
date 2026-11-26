@@ -33,15 +33,18 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.issues.length) {
     lines.push("", `Skipped lines: ${dashboard.issues.map((issue) => `line ${issue.line} (${issue.reason})`).join(", ")}`);
   }
+  if (dashboard.reporting.length) {
+    // Uncertainty about the reporting, not a blocker: say when Progress last
+    // heard about the ticket instead of claiming the work is stuck (#48).
+    lines.push("", "No recent Progress update");
+    for (const gap of dashboard.reporting) {
+      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
+    }
+  }
   if (dashboard.stuck.length) {
     lines.push("", "Stuck");
     for (const item of dashboard.stuck) {
-      const detail =
-        item.kind === "overdue"
-          ? `no update for longer than its ${formatMinutes(item.estimateMin)} estimate`
-          : item.kind === "blocked"
-            ? `blocked${item.note ? `: ${item.note}` : ""}`
-            : `${item.id}: ${item.reason}`;
+      const detail = item.kind === "blocked" ? `blocked${item.note ? `: ${item.note}` : ""}` : `${item.id}: ${item.reason}`;
       lines.push(`  ${item.title} (${detail}), since ${when(item.since)}`);
     }
   }
