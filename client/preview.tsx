@@ -304,7 +304,7 @@ export function PreviewContent({
         {preview.error && fileKind === "image" && isHostOpenable(attachment) ? (
           <DialogButton colors={colors} icon="ExternalLink" label={m.openInOrca} accessibilityLabel={m.openInOrca} onPress={onOpenInOrca} />
         ) : null}
-        {canOpen && !preview.error ? <DialogButton colors={colors} icon="ExternalLink" label={m.open} accessibilityLabel={m.openDefault} onPress={onOpenOnHost} /> : null}
+        {canOpen ? <DialogButton colors={colors} icon="ExternalLink" label={m.open} accessibilityLabel={m.openDefault} onPress={onOpenOnHost} /> : null}
       </View>
     </View>
   );

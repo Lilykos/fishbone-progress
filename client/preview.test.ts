@@ -21,7 +21,8 @@ function renderPreview(
     fullScreen = true,
     leftFullScreen = false,
     canOpen = false,
-  }: { window?: Window; fullScreen?: boolean; leftFullScreen?: boolean; canOpen?: boolean } = {},
+    path = "shot.png",
+  }: { window?: Window; fullScreen?: boolean; leftFullScreen?: boolean; canOpen?: boolean; path?: string } = {},
 ): { preview: unknown; layer: Element | undefined; fullScreenCalls: boolean[]; openInOrcaCalls: number[] } {
   let messages: unknown;
   const h = clientHarness(directory, {
@@ -45,7 +46,7 @@ function renderPreview(
   });
   messages = h.load("client/i18n.ts").messagesFor("en");
   const { PreviewContent } = h.load("client/preview.tsx");
-  const shot = { ref: "shot", title: "Shot", path: "shot.png" };
+  const shot = { ref: "shot", title: "Shot", path };
   const fullScreenCalls: boolean[] = [];
   const openInOrcaCalls: number[] = [];
   const preview = PreviewContent({
@@ -112,6 +113,15 @@ test("an image preview failure offers an explicit Open in Orca action even witho
   assert.deepEqual(openInOrcaCalls, [], "a preview error does not auto-open a tab");
   action!.props.onPress();
   assert.deepEqual(openInOrcaCalls, [1], "the worker route is reached only by the click handler");
+});
+
+test("preview failures keep the default-app action available", () => {
+  const video = renderPreview({ error: new Error("too large to preview") }, { canOpen: true, path: "clip.mp4" });
+  assert.ok(findElement(video.preview, (props) => props.accessibilityLabel === "Open in its default app"));
+
+  const imageError = renderPreview({ error: new Error("too large to preview") }, { canOpen: true });
+  assert.ok(findElement(imageError.preview, (props) => props.accessibilityLabel === "Open in Orca"));
+  assert.ok(findElement(imageError.preview, (props) => props.accessibilityLabel === "Open in its default app"));
 });
 
 test("full screen stays on the last image while the next one loads", () => {

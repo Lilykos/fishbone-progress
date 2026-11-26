@@ -44,7 +44,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `server/progress.test.ts` | The same renames; the env, launcher and skill tests rewritten for Orca's lookups; new tests for the session-id fallback, `ORCA_PROGRESS_AGENT_CWD`, `current`, and leaving Paseo's skill links alone | Follows the changes above |
 | `server/open.ts` | Binary media pieces are 512 KiB and inline images stop at 720 KiB; sub-megabyte preview errors use KiB wording | Orca caps panel RPC replies at 1 MiB |
 | `client/attachments.tsx`, `client/preview.tsx`, `client/dialog-stack.tsx`, `client/messages.ts`, `client/locales/*.ts` | Oversized image errors offer an explicit, click-only **Open in Orca** action through the worker's validated `adapter.open-file` route | Large images remain reviewable without overrunning the panel transport |
-| `server/progress.test.ts`, `client/preview.test.ts`, `adapter/e2e.test.ts` | Verify media size bounds, explicit fallback behavior, and enforce the reply budget in the fake panel transport | Protects the actual JSON reply shape |
+| `server/progress.test.ts`, `client/preview.test.ts`, `client/pieces.test.ts`, `client/dialog-stack.test.ts`, `adapter/e2e.test.ts` | Verify media size and encoded envelope bounds, file-change errors, default-app fallback preservation, click-to-worker routing, and the fake panel's reply budget | Protects the actual JSON reply shape and loading behavior |
 
 ## Upstream files left out
 
