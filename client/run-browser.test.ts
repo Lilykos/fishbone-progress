@@ -130,7 +130,7 @@ function runHarness() {
       Icon: () => null,
     },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   return {
     h,
     messages,
@@ -212,7 +212,7 @@ test("the run selector lists each run's title, date, outcome and unfinished work
   for (const expected of [
     "Second job",
     "First job",
-    formatClientClock("en", at(0)),
+    formatClientClock(at(0)),
     m.runTickets(1, 2, "Ticket"),
     m.runTickets(2, 3, "Ticket"),
     "Shipped the archived run",

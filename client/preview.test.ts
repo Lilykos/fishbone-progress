@@ -44,7 +44,7 @@ function renderPreview(
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null, useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { PreviewContent } = h.load("client/preview.tsx");
   const shot = { ref: "shot", title: "Shot", path };
   const fullScreenCalls: boolean[] = [];
@@ -191,7 +191,7 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: "ScrollView", Markdown, useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { PreviewContent, markdownFloor, roomForContent } = h.load("client/preview.tsx");
   // Expanding the mark the way the browser would: its own render carries the
   // progressbar role and the accessible name.
@@ -327,7 +327,7 @@ function renderPdf(query: Query & { isFetching?: boolean }, loading?: number) {
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: "ScrollView", useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { PreviewContent, roomForContent } = h.load("client/preview.tsx");
   const { PdfFrame } = h.load("client/pdf.tsx");
   const spec = { ref: "D1", title: "Spec", path: "docs/spec.pdf" };

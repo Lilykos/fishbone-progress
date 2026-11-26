@@ -26,7 +26,7 @@ function renderTab(size: number, platform: "web" | "ios") {
     },
     "@getpaseo/plugin/client/ui": { DocumentFrame, Loading },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { PdfPanel } = h.load("client/pdf.tsx");
   const expand = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(expand);

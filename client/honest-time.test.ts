@@ -105,7 +105,7 @@ function harness() {
     },
     "@getpaseo/plugin/client/ui": { Icon: () => null },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   return {
     h,
     setAgent(snapshot: unknown) {
@@ -247,13 +247,12 @@ test("the dialog's done summary says what it took against the estimate", () => {
 // everything is done still says what it took against them.
 test("the percent-done line states that it is based on estimates", () => {
   const h = harness();
-  const { messagesFor, formatClientWorkDone } = h.h.load("client/i18n.ts");
-  const en = messagesFor("en");
+  const { messages, formatClientWorkDone } = h.h.load("client/i18n.ts");
+  const en = messages;
   assert.equal(en.workDoneLong, "of estimated work done");
   assert.equal(en.workDoneShort, "done, by estimate");
-  assert.deepEqual(Object.keys(en).sort(), Object.keys(messagesFor("zh-CN")).sort(), "the catalogs keep their keys in step");
-  assert.equal(formatClientWorkDone("en", 120, 120, 95), "took 1h 35m, estimated 2h");
-  assert.equal(formatClientWorkDone("en", 30, 120), "30m of 2h");
+  assert.equal(formatClientWorkDone(120, 120, 95), "took 1h 35m, estimated 2h");
+  assert.equal(formatClientWorkDone(30, 120), "30m of 2h");
 });
 
 test("a done ticket with no usable estimate shows its time without inventing one", () => {

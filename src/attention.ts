@@ -3,7 +3,7 @@
 // question in any workspace on this computer. Counts and words are upstream's.
 // #49 adds one aggregate over every local workspace: the Needs you view in the
 // panel reads the same look, so nothing is scanned twice.
-import { messagesFor, type ProgressMessages } from "../client/i18n.ts";
+import { messages, type ProgressMessages } from "../client/i18n.ts";
 import type { NeedsYouItem, NeedsYouReport, NeedsYouWorkspace, RunState } from "../shared/rpc.ts";
 
 export type WorkspaceAttention = {
@@ -77,7 +77,7 @@ export type StatusMore = {
   danger?: boolean;
 };
 
-export function statusItem(report: WorkspaceAttention | null, m: ProgressMessages = messagesFor("en"), more: StatusMore = {}): StatusItem {
+export function statusItem(report: WorkspaceAttention | null, m: ProgressMessages = messages, more: StatusMore = {}): StatusItem {
   const questions = report?.questions.length ?? 0;
   const stuck = report?.stuck ?? 0;
   const permission = more.permission ?? 0;
@@ -186,7 +186,7 @@ export async function look(deps: LookDeps): Promise<Look> {
 // #97 round 2: the same status item for the timer's look and for the panel
 // request's look, so the panel can keep the status bar current even when the
 // timer's own host calls are refused.
-export function statusFor(result: Look, m: ProgressMessages = messagesFor("en")): StatusItem {
+export function statusFor(result: Look, m: ProgressMessages = messages): StatusItem {
   const focusedReport = result.readings.find((reading) => reading.workspace.id === result.focused)?.attention ?? null;
   const own = result.report.workspaces.find((workspace) => workspace.workspaceId === result.focused);
   const others = result.report.workspaces.filter((workspace) => workspace.workspaceId !== result.focused);
@@ -259,7 +259,7 @@ export function createAttentionWatcher(deps: AttentionDeps) {
       const notifyOn = (await host("settings.get", () => deps.setting("notifications.questions"))) !== false;
       // The plugin is English only (#83), so the status bar and notifications
       // never follow Display → Language, even with an old stored preference.
-      const m = messagesFor("en");
+      const m = messages;
       // The same look the panel's request runs, without its side effects.
       const result = await look({
         focused: () => host("workspace.readContext", () => deps.focused()),

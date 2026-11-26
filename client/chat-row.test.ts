@@ -13,7 +13,7 @@ function contributed() {
   const stop = h.load("index.client.tsx").default(h.client);
   const [transformer] = h.timelineTransformers;
   const { chatRowText } = h.load("client/chat-row.ts");
-  const m = h.load("client/i18n.ts").messagesFor("en");
+  const m = h.load("client/i18n.ts").messages;
   return {
     h,
     stop,

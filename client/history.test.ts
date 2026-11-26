@@ -93,7 +93,7 @@ function historyHarness() {
       useToast: () => ({ show: (text: string) => toasts.push(text), error: (text: string) => toasts.push(text) }),
     },
   });
-  messages = h.load("client/i18n.ts").messagesFor("en");
+  messages = h.load("client/i18n.ts").messages;
   const { PressScale } = h.load("client/motion.tsx");
   const { PressableRow } = h.load("client/row.tsx");
   const { HistoryRow, HistoryFolderPicker } = h.load("client/history.tsx");

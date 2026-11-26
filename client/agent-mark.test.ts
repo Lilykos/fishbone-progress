@@ -21,7 +21,7 @@ function icons() {
 }
 
 function words() {
-  return clientHarness(directory).load("client/i18n.ts").messagesFor("en");
+  return clientHarness(directory).load("client/i18n.ts").messages;
 }
 
 test("every agent kind we ship a mark for resolves to one, and an unknown kind to none", () => {

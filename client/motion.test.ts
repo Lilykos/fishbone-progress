@@ -90,7 +90,7 @@ function harness(reduced: boolean) {
     "@getpaseo/plugin/client/ui": { Icon: "Icon" },
     "@getpaseo/plugin/client": {},
   });
-  const messages = h.load("client/i18n.ts").messagesFor("en");
+  const messages = h.load("client/i18n.ts").messages;
   return {
     h,
     messages,

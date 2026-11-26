@@ -31,7 +31,7 @@ export function HistoryRow({
   savedTo: string | null;
   lastSave: SaveStatus | null;
 }) {
-  const { locale, messages: m } = useProgressLanguage();
+  const { messages: m } = useProgressLanguage();
   const [picking, setPicking] = useState(false);
   const set = useRpc(setHistoryFolder);
   const queryClient = useQueryClient();
@@ -54,7 +54,7 @@ export function HistoryRow({
     : !save
       ? m.historyNotSavedYet
       : save.ok
-        ? m.historySaveOk(formatClientAgo(locale, save.at, Date.now()))
+        ? m.historySaveOk(formatClientAgo(save.at, Date.now()))
         : save.problem === "folderUnusable"
           ? m.historySaveFailedFolder(savedTo)
           : save.problem === "writeFailed"
