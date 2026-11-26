@@ -12,6 +12,7 @@ import { handleGetDashboard } from "../server/dashboard.ts";
 import { runCli } from "../server/cli.ts";
 import { questionSettings } from "../shared/settings.ts";
 import { stateRoot } from "../server/store.ts";
+import { orcaReply } from "../test-support/orca-transport.ts";
 
 type Row = { id: string; kind: "worktree" | "folder"; path: string; hostId: string | null };
 
@@ -290,14 +291,26 @@ test("adapter.read-page budgets the complete reply in UTF-8 bytes", async (t) =>
   });
   // 300k euro signs are 900,000 UTF-8 bytes; with the envelope it still fits.
   await write(join(root, "wide.html"), "€".repeat(300_000));
-  const wide = (await request("adapter.read-page", { path: join(root, "wide.html") })) as { html?: string; error?: string };
+  const wide = orcaReply(await request("adapter.read-page", { path: join(root, "wide.html") })) as { html?: string; error?: string };
   assert.equal(wide.error, undefined, "a near-budget non-ASCII page still previews");
   assert.equal(wide.html?.length, 300_000);
   // 306,600 euro signs and 1,000 quotes: 920,800 bytes on disk, and only
   // 308,602 UTF-16 units of html, so the old `.length` guard passed it. Its
   // JSON reply is 921,831 bytes, past the 900 KiB budget.
   await write(join(root, "mixed.html"), "€".repeat(306_600) + '"'.repeat(1_000));
-  assert.deepEqual(await request("adapter.read-page", { path: join(root, "mixed.html") }), { error: "too_large" });
+  assert.deepEqual(orcaReply(await request("adapter.read-page", { path: join(root, "mixed.html") })), { error: "too_large" });
+  // The exact edge: the complete reply is 900 KiB, so it fits; one more byte
+  // doesn't. The raw file is under the old stat guard in both cases.
+  const overhead = Buffer.byteLength(JSON.stringify({ html: "", name: "edge.html" }), "utf8");
+  const exact = 900 * 1024 - overhead;
+  await write(join(root, "edge.html"), "a".repeat(exact));
+  const edge = orcaReply(await request("adapter.read-page", { path: join(root, "edge.html") })) as { html?: string; name?: string; error?: string };
+  assert.equal(edge.error, undefined, "exactly 900 KiB is accepted");
+  assert.equal(edge.name, "edge.html");
+  assert.equal(edge.html?.length, exact);
+  assert.equal(Buffer.byteLength(JSON.stringify(edge), "utf8"), 900 * 1024, "the accepted reply is the budget exactly");
+  await write(join(root, "edge.html"), "a".repeat(exact + 1));
+  assert.deepEqual(orcaReply(await request("adapter.read-page", { path: join(root, "edge.html") })), { error: "too_large" }, "one byte over is refused");
 });
 
 // #46: a request that outlived a focus switch is refused, so it can neither

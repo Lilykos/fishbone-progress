@@ -166,6 +166,7 @@ test("HTML line links don't claim the file opened while reading is pending or af
     await act(async () => (answer({ error: "outside" }), new Promise((resolve) => setTimeout(resolve, 10))));
     assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
     assert.match(view.root.textContent ?? "", /isn't in the focused workspace/i);
+    assert.ok(button(view.root, /Retry/), "a brief focus mismatch can be retried");
   } finally {
     answer({ error: "outside" });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
@@ -290,6 +291,9 @@ test("a page too large to preview says why and opens in Orca only when asked", a
     assert.deepEqual(pageRequests(requests, "adapter.open-file"), [["adapter.open-file", { path: "/repo/big.html", workspaceId: "w-1" }]]);
     assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/);
     assert.doesNotMatch(view.root.textContent ?? "", /too large to preview/);
+    const live = view.root.querySelector("[aria-live=polite]");
+    assert.ok(live, "the success note is a polite live region");
+    assert.equal(view.root.querySelector("[role=alert]"), null);
   } finally {
     await view.unmount();
   }
@@ -353,6 +357,9 @@ test("a rejected read shows why, and Retry reads the page again", async () => {
     await settle();
     assert.equal(document.querySelector("iframe"), null);
     assert.match(view.root.textContent ?? "", /Couldn't read this page/);
+    const alert = view.root.querySelector("[role=alert]");
+    assert.ok(alert, "a failure is announced to screen readers");
+    assert.equal(alert.getAttribute("aria-live"), "assertive");
     assert.ok(button(view.root, /Retry/));
     await act(async () => void button(view.root, /Retry/)!.click());
     await settle();
@@ -400,6 +407,61 @@ test("a fallback result from an old workspace shows nothing after a switch", asy
     assert.doesNotMatch(view.root.textContent ?? "", /Orca couldn't open this page/);
     assert.doesNotMatch(view.root.textContent ?? "", /Opened .* in an Orca tab/);
   } finally {
+    await view.unmount();
+  }
+});
+
+test("Open in Orca ignores a second click while the open is pending", async () => {
+  let finish!: (value: unknown) => void;
+  const { requests } = stubOrca({ workspaceId: "w-1" }, {
+    "adapter.read-page": () => ({ error: "too_large" }),
+    "adapter.open-file": () => new Promise((resolve) => (finish = resolve)),
+  });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  try {
+    await act(async () => openPage("/repo/big.html"));
+    await settle();
+    const open = button(view.root, /Open in Orca/)!;
+    await act(async () => {
+      open.click();
+      open.click();
+    });
+    assert.equal(pageRequests(requests, "adapter.open-file").length, 1, "a double click opens one tab");
+    await act(async () => (finish({ opened: true }), new Promise((resolve) => setTimeout(resolve, 20))));
+    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/);
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("a newer notice clears the previous success note's dismiss timer", async (t) => {
+  stubOrca({ workspaceId: "w-1" }, {
+    "adapter.read-page": () => ({ error: "too_large" }),
+    "adapter.open-file": () => ({ opened: true }),
+  });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    // First success note: its dismiss timer would fire at 4,000 ms.
+    await act(async () => openPage("/repo/big.html"));
+    await act(async () => void button(view.root, /Open in Orca/)!.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/);
+    await act(async () => t.mock.timers.tick(2_000));
+    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/, "4 s hasn't passed");
+    // A second, identical note must cancel the first timer, so the note stays
+    // until its own 4 s are up rather than the old timer's 4,000 ms mark.
+    await act(async () => openPage("/repo/big.html"));
+    await act(async () => void button(view.root, /Open in Orca/)!.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => t.mock.timers.tick(2_500));
+    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/, "the old timer didn't dismiss the new note");
+    await act(async () => t.mock.timers.tick(1_500));
+    assert.doesNotMatch(view.root.textContent ?? "", /Opened big\.html in an Orca tab/, "the new note's own timer still dismisses it");
+  } finally {
+    t.mock.timers.reset();
     await view.unmount();
   }
 });
