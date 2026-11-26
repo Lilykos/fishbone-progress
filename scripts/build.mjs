@@ -1,5 +1,6 @@
 // Builds what Orca runs, from source: the worker and the orca-progress command.
 // Orca installs plugins from Git with no build step, so dist/ is committed.
+import { statSync } from "node:fs";
 import { build } from "esbuild";
 
 const common = { bundle: true, logLevel: "warning", legalComments: "inline" };
@@ -28,3 +29,11 @@ await build({
   outfile: "panel/app.js",
 });
 
+
+// Orca loads prebuilt files at any size, but a bundle past ~2 MB usually means a
+// dependency pulled in far more than it should.
+const WARN_BYTES = 2 * 1024 * 1024;
+for (const file of ["dist/worker.mjs", "dist/server/cli.js", "panel/app.js"]) {
+  const bytes = statSync(file).size;
+  if (bytes > WARN_BYTES) console.warn(`warning: ${file} is ${(bytes / 1024 / 1024).toFixed(1)} MB, over the 2 MB this plugin expects`);
+}

@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Orca installs from Git with no build step, so the committed bundles
+      # must be exactly what the source builds (npm test built them above).
+      - name: Committed bundles match the source
+        if: matrix.os == 'ubuntu-latest'
+        run: git diff --exit-code --stat -- dist panel/app.js
