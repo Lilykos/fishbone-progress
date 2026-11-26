@@ -2070,6 +2070,9 @@ test("the skill is linked for every agent only on request, follows the copy Pase
     "someone else's skill folder is left alone",
   );
   assert.equal(await installSkill(paths, plugin), false, "current links are left as is");
+  // Orca: a copy of this plugin is known by its manifest (#9).
+  await mkdir(plugin, { recursive: true });
+  await writeFile(join(plugin, "orca-plugin.json"), JSON.stringify({ id: "progress" }));
   const moved = join(home, "other-checkout");
   assert.equal((await skillStatus(paths, moved)).state, "outdated", "Paseo now runs another copy");
   assert.equal(await installSkill(paths, moved), true);
@@ -2083,6 +2086,9 @@ test("after an update, links the user made follow the new copy without touching 
   const [linked, other, missing] = defaultSkillPaths(home);
   const paths = [linked, other, missing];
   await installSkill([linked], join(home, "old-copy"));
+  // Orca: a copy of this plugin is known by its manifest (#9).
+  await mkdir(join(home, "old-copy"), { recursive: true });
+  await writeFile(join(home, "old-copy", "orca-plugin.json"), JSON.stringify({ id: "progress" }));
   await mkdir(other, { recursive: true });
   const updated = join(home, "new-copy");
   assert.equal((await skillStatus(paths, updated)).state, "outdated");
@@ -2099,6 +2105,37 @@ test("after an update, links the user made follow the new copy without touching 
   );
   assert.equal(await relinkSkill(paths, updated), false, "a second run finds nothing to do");
   assert.equal(await readlink(linked), skillSource(updated));
+});
+
+// #9: relinking adopts only links into a copy of this plugin, never another
+// tool's skills/orca-progress folder (a skill manager's, say).
+test("relinking repoints only links into a copy of this plugin", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "progress-skill-own-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const [managed, oldVersion, otherCopy] = defaultSkillPaths(home);
+  const link = async (path: string, target: string) => (await mkdir(dirname(path), { recursive: true }), await symlink(target, path));
+  // Another tool's folder of the same name: no Progress manifest above it.
+  const skillshare = join(home, ".config", "skillshare", "skills", "orca-progress");
+  await mkdir(skillshare, { recursive: true });
+  await link(managed, skillshare);
+  // An earlier version beside Orca's `current` copy, already deleted by Orca.
+  const plugins = join(home, "orca", "plugins", "local.progress");
+  await link(oldVersion, join(plugins, "0123abcd", "skills", "orca-progress"));
+  // Another copy of this plugin (a checkout), named by its manifest.
+  const checkout = join(home, "checkout");
+  await mkdir(join(checkout, "skills", "orca-progress"), { recursive: true });
+  await writeFile(join(checkout, "orca-plugin.json"), JSON.stringify({ id: "progress" }));
+  await link(otherCopy, join(checkout, "skills", "orca-progress"));
+
+  const current = join(plugins, "current");
+  assert.deepEqual(
+    (await skillStatus([managed, oldVersion, otherCopy], current)).targets.map((target) => target.state),
+    ["foreign", "outdated", "outdated"],
+  );
+  assert.equal(await relinkSkill([managed, oldVersion, otherCopy], current), true);
+  assert.equal(await readlink(managed), skillshare, "another tool's link stays put");
+  assert.equal(await readlink(oldVersion), skillSource(current));
+  assert.equal(await readlink(otherCopy), skillSource(current));
 });
 
 test("Settings shows the skill as agents read it, without its frontmatter", async () => {
