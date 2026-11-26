@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Already assigned Tasks 1–5 finish with Orca worker `codex`, `gpt-6-luna`, effort `high`. After those assignments finish, unassigned Task 6 and subsequent implementation use Orca worker `pi`, `openrouter/deepseek/deepseek-v4.1-flash-1017`, effort `high`. Reviewers remain Orca worker `codex`, `gpt-6.1-terra`, effort `medium`.
+- Already assigned Tasks 1–5 finish with Orca worker `codex`, `gpt-6-luna`, effort `high`. After those assignments finish, unassigned Task 6 and subsequent implementation use Orca worker `pi`, `openrouter/deepseek/deepseek-v4.1-flash-1017`, effort `medium`. Reviewers remain Orca worker `codex`, `gpt-6.1-terra`, effort `medium`.
 - One issue per branch; use an isolated Orca-managed worktree. Workers do not dispatch subagents, push, merge, or close issues.
 - No CI, GitHub Actions, paid infrastructure, framework rewrite, or new runtime dependency.
 - No real Orca GUI interaction, workspace focus switching, unrelated-agent input, global installation changes, or publishing without separate approval.
