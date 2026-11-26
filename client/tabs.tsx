@@ -15,6 +15,16 @@ export interface TabEntry<Id extends string> {
   count?: number;
   // A longer name for a tab whose label has no words (narrow filter tabs).
   accessibilityLabel?: string;
+  // The selected underline's color, when the tab has a state color of its own
+  // (the ticket filters, #82). Unselected tabs stay neutral.
+  accent?: string;
+}
+
+// The color under a tab: its own state color while chosen, the theme accent when
+// it has none, and a neutral rule on hover or press. Never color the unchosen
+// tabs: aria-selected still says which one is chosen.
+export function tabRuleColor(colors: Colors, entry: { accent?: string }, selected: boolean, active = false): string {
+  return selected ? entry.accent ?? colors.accent : active ? colors.border : "transparent";
 }
 
 // What the row does when its tabs don't fit on one line: wrap onto a second line,
@@ -278,7 +288,7 @@ function Tab<Id extends string>({
         paddingBottom: 6,
         marginBottom: -1,
         borderBottomWidth: 2,
-        borderBottomColor: selected ? colors.accent : pressed || hovered ? colors.border : "transparent",
+        borderBottomColor: tabRuleColor(colors, entry, selected, pressed || hovered),
       })}
     >
       {entry.icon ? <Icon name={entry.icon} size={14} color={selected ? colors.accent : colors.foregroundMuted} /> : null}

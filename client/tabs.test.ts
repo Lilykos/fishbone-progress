@@ -250,6 +250,46 @@ test("a scrolling tab row still moves focus with the arrow keys", () => {
   assert.equal(s.scrolledTo.at(-1), 238, "the row scrolls its new tab into view");
 });
 
+test("a tab's selected underline can take its own state color while unselected tabs stay neutral", () => {
+  const h = clientHarness(directory);
+  const { tabRuleColor } = h.load("client/tabs.tsx");
+  const colors = { border: "#333", accent: "#55f", foreground: "#fff", foregroundMuted: "#999", surface0: "#000", surface2: "#222" };
+  const done = { id: "done", label: "Done", count: 2, accent: "#15803d" };
+  const plainTab = { id: "working", label: "Working", count: 1 };
+  assert.equal(tabRuleColor(colors, done, true), "#15803d", "the chosen tab's rule is its state color");
+  assert.equal(tabRuleColor(colors, plainTab, true), "#55f", "without one it keeps the theme accent");
+  assert.equal(tabRuleColor(colors, done, false), "transparent", "an unselected tab stays neutral");
+  assert.equal(tabRuleColor(colors, done, false, true), "#333", "hover and press stay neutral too");
+
+  // The strip passes an entry's color through to its underline.
+  let slots: unknown[] = [];
+  let cursor = 0;
+  const stripHarness = clientHarness(directory, {
+    react: {
+      ...React,
+      useEffect() {},
+      useState(initial: unknown) {
+        const slot = cursor++;
+        if (!(slot in slots)) slots[slot] = typeof initial === "function" ? initial() : initial;
+        return [slots[slot], (value: unknown) => void (slots[slot] = value)];
+      },
+      useRef(initial: unknown) {
+        const slot = cursor++;
+        if (!(slot in slots)) slots[slot] = { current: initial };
+        return slots[slot];
+      },
+    },
+    "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView" },
+    "@getpaseo/plugin/client/ui": { Icon: "Icon" },
+  });
+  const { TabStrip } = stripHarness.load("client/tabs.tsx");
+  cursor = 0;
+  const tree: Element = TabStrip({ colors, tabs: [done, plainTab], selected: "done", onSelect: () => {}, overflow: "fit", idBase: "story" });
+  const tabs: Element[] = tree.props.children;
+  assert.equal(tabs[0].props.entry.accent, "#15803d", "the entry keeps the color the underline draws");
+  assert.equal(tabs[1].props.entry.accent, undefined, "a neutral tab has none");
+});
+
 test("a tab panel is labelled by the chosen tab and carries the matching id", () => {
   const h = clientHarness(directory, {
     "react-native": { Platform: { OS: "web" }, View: "View" },
