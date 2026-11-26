@@ -9,7 +9,7 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { runCli } from "./cli.ts";
+import { placementOf, runCli } from "./cli.ts";
 import { handleGetAttention, handleGetDashboard, handleListFolders, handleMarkPanelOpened, handleSetHistoryFolder } from "./dashboard.ts";
 import { markPanelOpened, readProgress } from "./progress-file.ts";
 import { formatMinutes, formatTimeOfDay, formatWorkDone } from "../shared/format.ts";
@@ -88,8 +88,17 @@ async function worktree(t: TestContext) {
     async runAs(agentId: string | undefined, ...argv: string[]) {
       return this.runWith({ agentId }, ...argv);
     },
-    // The same, as an Orca session that names its workspace (#74).
-    async runWith(options: { agentId?: string; agentCwd?: string; workspace?: { id?: string; path?: string } }, ...argv: string[]) {
+    // The same, as an Orca session that names its workspace (#74), and with
+    // Orca's CLI answer about where the session is (#96).
+    async runWith(
+      options: {
+        agentId?: string;
+        agentCwd?: string;
+        workspace?: { id?: string; path?: string };
+        agentShow?: (sessionId: string) => Promise<{ workspaceId?: string; path?: string; agentKind?: string } | null>;
+      },
+      ...argv: string[]
+    ) {
       output.length = 0;
       const code = await runCli(argv, { cwd: directory, now: () => minutes(clock), out: (line) => output.push(line), ...options });
       return { code, text: output.join("\n") };
@@ -1016,6 +1025,158 @@ test("a claim outside Orca records the worktree it was run in, and an old log wi
   const old = await w.dashboard();
   assert.equal(old.dashboard.issues.length, 0, "nothing to complain about");
   assert.deepEqual(old.dashboard.tickets[0].owner, { agentId: "coord", claimed: false }, "the fallback still names the session that set it working");
+});
+
+// The live shape of `orca agent show <orca session id> --json` (#96): a worktree
+// id of `<setup>::<path>`, or a folder's plain id, and the agent kind.
+test("Orca's agent show answer becomes the claim's workspace, path and kind (#96)", () => {
+  assert.deepEqual(placementOf({ ok: true, result: { places: [{ worktreeId: "90c76102::/Users/x/owner-match", agent: "pi", hostId: "local" }] } }), {
+    workspaceId: "90c76102::/Users/x/owner-match",
+    path: "/Users/x/owner-match",
+    agentKind: "pi",
+  });
+  // A folder names no path in its id; the workspace list has it.
+  assert.deepEqual(placementOf({ result: { places: [{ worktreeId: "folder:abc", agent: "codex", hostId: "local" }] } }), {
+    workspaceId: "folder:abc",
+    path: undefined,
+    agentKind: "codex",
+  });
+  // A session resumed on two hosts: this computer's place is the one a Progress
+  // workspace runs on.
+  assert.equal(
+    placementOf({
+      result: {
+        places: [
+          { worktreeId: "remote::/srv/r", agent: "pi", hostId: "ssh:box" },
+          { worktreeId: "90c76102::/Users/x/wt", agent: "pi", hostId: "local" },
+        ],
+      },
+    })?.workspaceId,
+    "90c76102::/Users/x/wt",
+  );
+  // A session only on another host names a workspace this plugin can't read, so
+  // it is no answer at all (#96 F4).
+  assert.equal(placementOf({ result: { places: [{ worktreeId: "remote::/srv/r", agent: "pi", hostId: "ssh:box" }] } }), null);
+  // Nothing usable is no answer, and an empty field is left out, not recorded
+  // (the claim's schema refuses an empty string).
+  assert.equal(placementOf({}), null);
+  assert.equal(placementOf({ result: { places: [] } }), null);
+  assert.deepEqual(placementOf({ result: { places: [{ worktreeId: "", agent: "", hostId: "local" }] } }), {
+    workspaceId: undefined,
+    path: undefined,
+    agentKind: undefined,
+  });
+});
+
+// #96: Orca's plugin API reports an agent by its own native session id, never the
+// Orca session id a ticket records, so a claim has to say where it runs and which
+// kind it is. One bounded `orca agent show` answers that, silently.
+test("a claim records the workspace and kind Orca knows for the session, so its live agent can be found (#96)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "Ticket 01: Auth", "--estimate", "30");
+  const asked: string[] = [];
+  const claimed = await w.runWith(
+    {
+      agentId: "51c9abe0-orca",
+      // What `orca agent show <orca id> --json` says: the worktree id agents.list
+      // takes, the path it encodes, and the agent kind.
+      agentShow: async (sessionId: string) => {
+        asked.push(sessionId);
+        return { workspaceId: "w-pi-ticket::/repo/worktrees/pi-ticket", path: "/repo/worktrees/pi-ticket", agentKind: "pi" };
+      },
+    },
+    "ticket",
+    "claim",
+    "T01",
+  );
+  assert.equal(claimed.code, 0, claimed.text);
+  assert.deepEqual(asked, ["51c9abe0-orca"], "the session is looked up once, by Orca's session id");
+  assert.equal(claimed.text, "Claimed T01: this session is working on it, and it is now working", "the lookup says nothing in the output");
+  const { dashboard } = await w.dashboard();
+  assert.deepEqual(dashboard.tickets[0].owner, {
+    agentId: "51c9abe0-orca",
+    workspaceId: "w-pi-ticket::/repo/worktrees/pi-ticket",
+    path: "/repo/worktrees/pi-ticket",
+    agentKind: "pi",
+    claimed: true,
+  });
+  // A claim recorded before this fix has no workspace or kind, and this one does.
+  assert.equal(dashboard.issues.length, 0);
+});
+
+test("a claim still works when Orca can't say where the session is, recording what it recorded before (#96)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  for (const agentShow of [async () => null, async () => { throw new Error("no CLI"); }]) {
+    const claimed = await w.runWith({ agentId: "51c9abe0-orca", agentShow }, "ticket", "claim", "T01");
+    assert.equal(claimed.code, 0, "a failed lookup never fails the claim");
+    assert.match(claimed.text, /^Claimed T01/);
+    const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+    assert.equal(owner?.workspaceId, undefined, "nothing invented");
+    assert.equal(owner?.path, w.directory, "the worktree the command resolved");
+    assert.equal(owner?.agentKind, undefined, "no kind is guessed");
+  }
+});
+
+test("a claim records the agent's own session id when its environment has one (#96)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const previous = process.env.CLAUDE_CODE_SESSION_ID;
+  process.env.CLAUDE_CODE_SESSION_ID = "fdee99df-native";
+  t.after(() => {
+    if (previous === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+    else process.env.CLAUDE_CODE_SESSION_ID = previous;
+  });
+  await w.runWith(
+    { agentId: "51c9abe0-orca", agentShow: async () => ({ workspaceId: "w-claude", path: "/repo/worktrees/claude", agentKind: "claude" }) },
+    "ticket",
+    "claim",
+    "T01",
+  );
+  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  assert.equal(owner?.agentKind, "claude");
+  assert.equal(owner?.nativeAgentId, "fdee99df-native", "Claude's own resumable id, which agents.list reports");
+  // Pi has no such environment variable, so a Pi claim records none.
+  await w.runWith(
+    { agentId: "51c9abe0-pi", agentShow: async () => ({ workspaceId: "w-pi", agentKind: "pi" }) },
+    "ticket",
+    "claim",
+    "T01",
+  );
+  const pi = (await w.dashboard()).dashboard.tickets[0].owner;
+  assert.equal(pi?.agentKind, "pi");
+  assert.equal(pi?.nativeAgentId, undefined, "a kind that publishes no id records none");
+});
+
+// #96 F5 (corrected in fix round 2): a native id is only an identity when the
+// kind is known. Orca also sets `CLAUDE_CODE_CHILD_SESSION=1` in a top-level
+// Claude chat, where `CLAUDE_CODE_SESSION_ID` is exactly the id `agents.list`
+// reports for it, so that variable never suppresses the record.
+test("a native id is recorded for a known kind, child-session flag or not (#96 F5, N2)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const saved = { claude: process.env.CLAUDE_CODE_SESSION_ID, child: process.env.CLAUDE_CODE_CHILD_SESSION };
+  process.env.CLAUDE_CODE_SESSION_ID = "fdee99df-native";
+  t.after(() => {
+    for (const [name, value] of [["CLAUDE_CODE_SESSION_ID", saved.claude], ["CLAUDE_CODE_CHILD_SESSION", saved.child]] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  // No lookup answered, so the kind is unknown: reading any agent's variable could
+  // record a nested launch's parent id.
+  await w.runWith({ agentId: "51c9abe0-unknown", agentShow: async () => null }, "ticket", "claim", "T01");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.nativeAgentId, undefined, "no kind, no native id");
+  // Orca's own Claude chats carry CLAUDE_CODE_CHILD_SESSION=1 and their
+  // CLAUDE_CODE_SESSION_ID is the session agents.list reports, so the flag must
+  // not suppress the record.
+  process.env.CLAUDE_CODE_CHILD_SESSION = "1";
+  await w.runWith({ agentId: "51c9abe0-child", agentShow: async () => ({ workspaceId: "w-claude", agentKind: "claude" }) }, "ticket", "claim", "T01");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.nativeAgentId, "fdee99df-native", "an Orca Claude chat keeps its own id");
 });
 
 // #74 fix round 1: the owner a reopened ticket shows, and what a removal forgets.

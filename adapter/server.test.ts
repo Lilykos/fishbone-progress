@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import test from "node:test";
 import { z } from "zod";
 import { defineRpc } from "@getpaseo/plugin";
@@ -156,13 +156,16 @@ test("adapter.workspace answers the snapshot of the workspace the id names, with
   assert.equal(await request("adapter.workspace", { workspaceId: "gone" }), null);
 });
 
-test("adapter.agent finds a live agent by its session id, else its title in Orca's history, else nothing", async () => {
+// #96: `agents.list` publishes each agent's own resumable session id (Claude's
+// CLAUDE_CODE_SESSION_ID, Pi's session file), never the Orca session id a ticket
+// records, so a claim's native id is what these fakes key on.
+test("adapter.agent finds a live agent by its native session id, else its title in Orca's history, else nothing", async () => {
   const request = fakeHost({
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "feat", path: "/r", branch: "feat", hostId: "local" }], truncated: false }),
-    "agents.list": () => ({ agents: [{ terminalId: "t1", title: "Live one", agent: "claude", state: "blocked", stateStartedAt: 0, sessionId: "s-live" }] }),
-    "agent.listSessions": () => ({ sessions: [{ sessionId: "s-old", title: "Old one", running: false }], truncated: false }),
+    "agents.list": () => ({ agents: [{ terminalId: "t1", title: "Live one", agent: "claude", state: "blocked", stateStartedAt: 0, sessionId: "fdee99df-native" }] }),
+    "agent.listSessions": () => ({ sessions: [{ sessionId: "fdee99df-old", title: "Old one", running: false }], truncated: false }),
   });
-  assert.deepEqual(await request("adapter.agent", { workspaceId: "w", agentId: "s-live" }), {
+  assert.deepEqual(await request("adapter.agent", { workspaceId: "w", agentId: "51c9abe0-orca", nativeAgentId: "fdee99df-native" }), {
     title: "Live one",
     // Orca's agent kind, which the ticket rows draw their mark from (#74).
     agent: "claude",
@@ -173,7 +176,7 @@ test("adapter.agent finds a live agent by its session id, else its title in Orca
     // Where Orca lists it, so a row elsewhere can name it (#89).
     workspace: { id: "w", name: "feat", path: "/r" },
   });
-  assert.deepEqual(await request("adapter.agent", { workspaceId: "w", agentId: "s-old" }), {
+  assert.deepEqual(await request("adapter.agent", { workspaceId: "w", agentId: "51c9abe0-orca", nativeAgentId: "fdee99df-old" }), {
     title: "Old one",
     // Orca's history has no kind for a past session, so no mark is claimed.
     agent: null,
@@ -183,6 +186,8 @@ test("adapter.agent finds a live agent by its session id, else its title in Orca
     terminalId: null,
   });
   assert.equal(await request("adapter.agent", { workspaceId: "w", agentId: "nobody" }), null);
+  // A native id that Orca doesn't know is no match either.
+  assert.equal(await request("adapter.agent", { agentId: "51c9abe0-orca", nativeAgentId: "not-there" }), null);
 });
 
 // #89: a ticket's owner runs in its own worktree, so the workspace the panel
@@ -258,14 +263,188 @@ function scopedOrca(options: {
   return { request, calls, logs, inFlight };
 }
 
-const liveOwner = { terminalId: "t9", title: "Pi owner", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "s-owner" };
+// #96: Orca lists an agent by the id its own harness uses, which is not the
+// Orca session id a ticket records. Pi's is its session file and exposes no
+// environment variable, so a ticket claims with its workspace and kind instead.
+const piSession = "~/.pi/agent/sessions/--repo-worktrees-ticket-tabs--/2026-11-27T09-00-00_pi-7f2c.jsonl";
+const liveOwner = { terminalId: "t9", title: "Pi owner", agent: "pi", state: "working", stateStartedAt: 0, sessionId: piSession };
+// The claim a Pi owner records: Orca's session id, its workspace and its kind.
+// `orca agent show` names a worktree `<id>::<path>` while `workspace.list` calls
+// the same one `identity:…`, so the fake's claim uses the CLI's form throughout:
+// the worker has to find the workspace from the path it encodes (#96).
+const piClaim = { agentId: "51c9abe0-orca", workspaceId: "p-setup::/repo/worktrees/ticket-tabs", agentKind: "pi" };
+const claudeSession = "fdee99df-native";
+
+// The bug #96 reports: the Orca session id a ticket records matches nothing in
+// `agents.list`, so the row drew nothing. The claim's workspace and kind are
+// what place it.
+test("a Pi owner is found from the workspace and kind its claim recorded (#96)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-ticket": [liveOwner] },
+  });
+  // Its Orca id is nowhere in `agents.list`, so the id alone places nothing.
+  assert.equal(await request("adapter.agent", { agentId: piClaim.agentId }), null, "Orca's session id is not what agents.list publishes");
+  assert.deepEqual(await request("adapter.agent", piClaim), {
+    title: "Pi owner",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    terminalId: "t9",
+    workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  });
+});
+
+test("a claim that recorded the plugin's workspace id is matched by it (#96)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("identity:wt2:local:1", "ticket-tabs", { path: "/repo/worktrees/ticket-tabs" })],
+    agents: { "identity:wt2:local:1": [liveOwner] },
+  });
+  assert.equal(((await request("adapter.agent", { ...piClaim, workspaceId: "identity:wt2:local:1" })) as { title: string }).title, "Pi owner");
+});
+
+test("a claim that recorded the agent's native id matches that row directly (#96)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout")],
+    agents: { "w-main": [{ ...liveOwner, agent: "claude", title: "Claude owner", sessionId: claudeSession }] },
+  });
+  // The native id is enough on its own: the claim's workspace is not consulted.
+  assert.deepEqual(await request("adapter.agent", { agentId: "other-orca", nativeAgentId: claudeSession, workspaceId: "w-gone", agentKind: "claude" }), {
+    title: "Claude owner",
+    agent: "claude",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    terminalId: "t9",
+    workspace: { id: "w-main", name: "main-checkout", path: "/repo/worktrees/main-checkout" },
+  });
+});
+
+// #96 F1: a claim may place an agent only when there is exactly one candidate.
+// A worker whose own agent finished and a later reviewer of the same kind working
+// in that worktree is the usual pattern here, so picking the working one would
+// draw another agent's dots on this ticket.
+test("two agents of the claimed kind answer ambiguous, never the working one (#96 F1, N1)", async () => {
+  const mine = { ...liveOwner, title: "My done agent", state: "done" as const, stateStartedAt: 9_000, sessionId: "pi-mine" };
+  const later = { ...liveOwner, title: "Later reviewer", state: "working" as const, stateStartedAt: 5_000, sessionId: "pi-later" };
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-ticket": [mine, later] },
+  });
+  // The claim can't say which is its own, so the answer is "can't tell" — plain
+  // JSON, and deliberately not null, which the panel reads as a gone session.
+  assert.deepEqual(await request("adapter.agent", piClaim), { ambiguous: true });
+  // One of them is still unknown with no other kind mixed in, and with a done agent alone
+  // the single candidate is the ticket's.
+  const single = scopedOrca({ workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")], agents: { "w-ticket": [mine] } });
+  assert.deepEqual(await single.request("adapter.agent", piClaim), {
+    title: "My done agent",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "idle",
+    terminalId: "t9",
+    workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  });
+});
+
+// #96 N1: matched while it was alone, then a second agent of its kind appears in
+// the worktree (the implementer/reviewer overlap). The answer has to change from
+// a row to "ambiguous", which the panel draws as unknown rather than unavailable.
+test("a matched owner turns ambiguous when a second same-kind agent appears (#96 N1)", async (t) => {
+  const clock = fakeClock(t);
+  const mine = { ...liveOwner, title: "My agent", state: "working" as const, sessionId: "pi-mine" };
+  const later = { ...liveOwner, title: "Later reviewer", state: "working" as const, sessionId: "pi-later" };
+  const agents: Record<string, unknown[] | null> = { "w-ticket": [mine] };
+  const { request, calls } = scopedOrca({ workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")], agents });
+  assert.equal(((await request("adapter.agent", piClaim)) as { title: string }).title, "My agent");
+  agents["w-ticket"] = [mine, later];
+  clock(6_000);
+  calls.length = 0;
+  assert.deepEqual(await request("adapter.agent", piClaim), { ambiguous: true });
+  // And it never falls back to the reviewer's row on the next poll either.
+  clock(6_000);
+  assert.deepEqual(await request("adapter.agent", piClaim), { ambiguous: true });
+  // The reviewer leaves, and the one remaining agent of that kind is the owner again.
+  agents["w-ticket"] = [mine];
+  clock(6_000);
+  assert.equal(((await request("adapter.agent", piClaim)) as { title: string }).title, "My agent");
+});
+
+test("a recorded native id that misses is unknown, never another agent of its kind (#96 F1)", async () => {
+  const { request, calls } = scopedOrca({
+    workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-ticket": [{ ...liveOwner, agent: "claude", title: "Someone else", sessionId: "claude-someone" }] },
+  });
+  // The native id is an exact identity: a miss says Orca has no such agent, so the
+  // claim's workspace and kind must not be consulted at all.
+  assert.equal(await request("adapter.agent", { ...piClaim, agentKind: "claude", nativeAgentId: "claude-gone" }), null);
+});
+
+test("an archived session is found by either id the claim recorded (#96 F6)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: {},
+    // Orca's history may key a session by the Orca id or the native one; the claim
+    // has both, so either has to find the archived title.
+    sessions: [{ sessionId: "pi-archived-orca", title: "Archived owner" }],
+  });
+  assert.deepEqual(await request("adapter.agent", { agentId: "pi-archived-orca", nativeAgentId: "native-miss", workspaceId: "w-ticket", agentKind: "pi" }), {
+    title: "Archived owner",
+    agent: null,
+    requiresAttention: false,
+    attentionReason: null,
+    status: "idle",
+    terminalId: null,
+  });
+});
+
+test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (t) => {
+  const real = await realpath(await mkdtemp(join(tmpdir(), "orca-owner-wt-")));
+  const linkDir = await realpath(await mkdtemp(join(tmpdir(), "orca-owner-link-")));
+  const link = join(linkDir, "linked-wt");
+  await symlink(real, link);
+  const { request } = scopedOrca({
+    // The workspace list has the real path with a trailing slash; the claim names
+    // the worktree through the symlink, as a hand-started agent's pane can.
+    workspaces: [fakeWorkspace("identity:wt2:local:1", "ticket-tabs", { path: `${real}${sep}` })],
+    agents: { "identity:wt2:local:1": [liveOwner] },
+  });
+  const found = (await request("adapter.agent", { ...piClaim, workspaceId: `p-setup::${link}` })) as { workspace: { id: string } } | null;
+  assert.equal(found?.workspace.id, "identity:wt2:local:1", "the plugin's workspace id, not the claim's CLI form");
+});
+
+// #96 F2: the id a claim recorded is Orca's CLI form; the panel must only ever
+// see the id the plugin lists.
+test("the agent snapshot names the workspace by the plugin's id, not the claim's (#96 F2)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("identity:wt2:local:ticket", "ticket-tabs", { path: "/repo/worktrees/ticket-tabs" })],
+    agents: { "identity:wt2:local:ticket": [liveOwner] },
+  });
+  const found = (await request("adapter.agent", piClaim)) as { workspace: { id: string; name: string; path: string } };
+  assert.deepEqual(found.workspace, { id: "identity:wt2:local:ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" });
+  assert.doesNotMatch(found.workspace.id, /::/, "never the CLI form the claim recorded");
+});
+
+test("a claim recorded before this fix names no workspace or kind, so its owner stays unknown (#96)", async (t) => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-ticket": [liveOwner] },
+  });
+  // A pre-#96 claim has only Orca's session id: nothing to place it by.
+  assert.equal(await request("adapter.agent", { agentId: "51c9abe0-orca" }), null);
+  // Nor does a workspace without a kind, or a kind without a workspace.
+  assert.equal(await request("adapter.agent", { agentId: "51c9abe0-orca", workspaceId: "w-ticket" }), null);
+  assert.equal(await request("adapter.agent", { agentId: "51c9abe0-orca", agentKind: "pi" }), null);
+});
 
 test("an owner in another worktree is found there, from one shared scan (#89)", async () => {
   const { request, calls } = scopedOrca({
     workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs"), fakeWorkspace("w-third", "third")],
     agents: { "w-ticket": [liveOwner] },
   });
-  assert.deepEqual(await request("adapter.agent", { agentId: "s-owner" }), {
+  assert.deepEqual(await request("adapter.agent", piClaim), {
     title: "Pi owner",
     agent: "pi",
     requiresAttention: false,
@@ -278,20 +457,21 @@ test("an owner in another worktree is found there, from one shared scan (#89)", 
   assert.deepEqual(calls, ["workspace.list", "agents.list:w-main", "agents.list:w-ticket", "agents.list:w-third", "agent.listSessions"]);
   // A poll inside the refresh window is answered from the same snapshot, with no call at all.
   calls.length = 0;
-  await request("adapter.agent", { agentId: "s-owner" });
+  await request("adapter.agent", piClaim);
   assert.deepEqual(calls, [], "the scan is shared, so a poll inside its window asks Orca nothing");
 });
 
 test("a panel's tickets poll one shared scan, not one scan per ticket (#89)", async () => {
   const { request, calls } = scopedOrca({
     workspaces: [fakeWorkspace("w-main", "main"), fakeWorkspace("w-a", "a"), fakeWorkspace("w-b", "b")],
-    agents: { "w-a": [liveOwner], "w-b": [{ ...liveOwner, terminalId: "t8", title: "Other owner", sessionId: "s-other" }] },
+    agents: { "w-a": [liveOwner], "w-b": [{ ...liveOwner, terminalId: "t8", title: "Other owner", sessionId: "pi-other-session" }] },
   });
   const answers = await Promise.all([
-    request("adapter.agent", { agentId: "s-owner" }),
-    request("adapter.agent", { agentId: "s-other" }),
-    request("adapter.agent", { agentId: "s-owner" }),
-    request("adapter.agent", { agentId: "s-missing" }),
+    request("adapter.agent", { ...piClaim, workspaceId: "w-a" }),
+    request("adapter.agent", { agentId: "51c9abe0-other", workspaceId: "w-b", agentKind: "pi" }),
+    request("adapter.agent", { ...piClaim, workspaceId: "w-a" }),
+    // A workspace with no agent of that kind is an unknown owner, not another's row.
+    request("adapter.agent", { agentId: "51c9abe0-missing", workspaceId: "w-main", agentKind: "pi" }),
   ]);
   assert.equal((answers[0] as { title: string }).title, "Pi owner");
   assert.equal((answers[1] as { title: string }).title, "Other owner");
@@ -309,14 +489,14 @@ test("remote workspaces are not searched, and an owner that is nowhere live stay
     workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-remote", "remote", { hostId: "ssh:box" })],
     agents: { "w-remote": [liveOwner] },
   });
-  assert.equal(await request("adapter.agent", { agentId: "s-owner" }), null);
+  assert.equal(await request("adapter.agent", piClaim), null);
   assert.deepEqual(calls, ["workspace.list", "agents.list:w-main", "agent.listSessions"], "another host's workspace is not this computer's business");
 });
 
 test("a scan is bounded, and says so when a limit leaves workspaces out (#89)", async () => {
   const workspaces = [fakeWorkspace("w-focus", "focus"), ...Array.from({ length: 70 }, (_, index) => fakeWorkspace(`w-${index}`, `w${index}`))];
   const { request, calls, logs } = scopedOrca({ workspaces, agents: { "w-69": [liveOwner] } });
-  assert.equal(await request("adapter.agent", { agentId: "s-owner" }), null, "an owner past the limit can't be placed");
+  assert.equal(await request("adapter.agent", piClaim), null, "an owner past the limit can't be placed");
   assert.equal(calls.filter((call) => call.startsWith("agents.list:")).length, 64, "one call per scanned workspace, capped");
   assert.match(logs.join("\n"), /64 of 71 workspaces/, "and the scan says so instead of answering unknown silently");
 });
@@ -327,7 +507,7 @@ test("a workspace whose agent is busy is searched first, so it survives the limi
     fakeWorkspace("w-owner", "owner", { status: { state: "working" } }),
   ];
   const { request } = scopedOrca({ workspaces, agents: { "w-owner": [liveOwner] } });
-  const snapshot = (await request("adapter.agent", { agentId: "s-owner" })) as { workspace: { id: string } } | null;
+  const snapshot = (await request("adapter.agent", { ...piClaim, workspaceId: "w-owner" })) as { workspace: { id: string } } | null;
   assert.equal(snapshot?.workspace.id, "w-owner");
 });
 
@@ -335,7 +515,7 @@ test("a found owner is never shown as unknown, and goes only when a scan that ca
   const clock = fakeClock(t);
   const agents: Record<string, unknown[] | null> = { "w-ticket": [liveOwner] };
   const { request } = scopedOrca({ workspaces: [fakeWorkspace("w-main", "main"), fakeWorkspace("w-ticket", "ticket-tabs")], agents });
-  const found = async () => (await request("adapter.agent", { agentId: "s-owner" })) as { title: string } | null;
+  const found = async () => (await request("adapter.agent", piClaim)) as { title: string } | null;
   assert.equal((await found())?.title, "Pi owner");
   clock(6_000);
   assert.equal((await found())?.title, "Pi owner", "the next scan finds it again");
@@ -352,7 +532,7 @@ test("a found owner is never shown as unknown, and goes only when a scan that ca
 test("a scan asks a few workspaces at a time, never all of them at once (#89)", async () => {
   const workspaces = Array.from({ length: 12 }, (_, index) => fakeWorkspace(`w-${index}`, `w${index}`));
   const { request, calls, inFlight } = scopedOrca({ workspaces, agents: {}, agentsDelayMs: 5 });
-  await request("adapter.agent", { agentId: "s-owner" });
+  await request("adapter.agent", piClaim);
   assert.equal(inFlight.max, 6, "six workspaces at a time, not twelve");
   assert.equal(calls.filter((call) => call.startsWith("agents.list:")).length, 12, "and every workspace is still read");
 });
@@ -361,17 +541,17 @@ test("a workspace that never answers doesn't hold the scan or every owner lookup
   const clock = fakeClock(t);
   const agents: Record<string, unknown[] | null | "hang"> = { "w-ticket": [liveOwner] };
   const { request, calls } = scopedOrca({ workspaces: [fakeWorkspace("w-main", "main"), fakeWorkspace("w-ticket", "ticket-tabs")], agents });
-  assert.equal(((await request("adapter.agent", { agentId: "s-owner" })) as { title: string }).title, "Pi owner");
+  assert.equal(((await request("adapter.agent", piClaim)) as { title: string }).title, "Pi owner");
   // Its workspace stops answering, as a stuck Orca call would.
   agents["w-ticket"] = "hang";
   clock(6_000);
   const started = performance.now();
-  const kept = (await request("adapter.agent", { agentId: "s-owner" })) as { title: string } | null;
+  const kept = (await request("adapter.agent", piClaim)) as { title: string } | null;
   assert.equal(kept?.title, "Pi owner", "the last known row is kept, not turned into an unknown");
   assert.ok(performance.now() - started < 5_000, "the call is timed out and the scan settles");
   // The scan settled, so the next poll is answered from it without asking again.
   calls.length = 0;
-  assert.equal(((await request("adapter.agent", { agentId: "s-owner" })) as { title: string }).title, "Pi owner");
+  assert.equal(((await request("adapter.agent", piClaim)) as { title: string }).title, "Pi owner");
   assert.deepEqual(calls, [], "the hung workspace no longer holds every lookup");
 });
 
@@ -380,7 +560,7 @@ test("a scan that runs past its deadline stops asking and answers with what it h
   const workspaces = Array.from({ length: 12 }, (_, index) => fakeWorkspace(`w-${index}`, `w${index}`));
   // The first call takes the clock past the scan's deadline, as a slow machine would.
   const { request, calls } = scopedOrca({ workspaces, agents: { "w-0": [liveOwner] }, onAgentsList: () => clock(11_000) });
-  const found = (await request("adapter.agent", { agentId: "s-owner" })) as { title: string } | null;
+  const found = (await request("adapter.agent", { ...piClaim, workspaceId: "w-0" })) as { title: string } | null;
   assert.equal(found?.title, "Pi owner", "the workspaces read before the deadline still answer");
   assert.equal(calls.filter((call) => call.startsWith("agents.list:")).length, 1, "the scan stops asking at its deadline");
 });
@@ -389,28 +569,32 @@ test("the limit's log line is said once, not on every scan (#89)", async (t) => 
   const clock = fakeClock(t);
   const workspaces = [fakeWorkspace("w-focus", "focus"), ...Array.from({ length: 70 }, (_, index) => fakeWorkspace(`w-${index}`, `w${index}`))];
   const { request, logs } = scopedOrca({ workspaces, agents: {} });
-  await request("adapter.agent", { agentId: "s-none" });
+  await request("adapter.agent", { ...piClaim, agentId: "51c9abe0-none" });
   assert.equal(logs.length, 1, "the first scan says it stopped short");
   clock(6_000);
-  await request("adapter.agent", { agentId: "s-none" });
+  await request("adapter.agent", { ...piClaim, agentId: "51c9abe0-none" });
   assert.equal(logs.length, 1, "the next scan doesn't repeat it");
   clock(61_000);
-  await request("adapter.agent", { agentId: "s-none" });
+  await request("adapter.agent", { ...piClaim, agentId: "51c9abe0-none" });
   assert.equal(logs.length, 2, "a minute later it says it again");
 });
 
 test("an owner that moves to another workspace is found again rather than pinned to the old one (#89)", async (t) => {
   const clock = fakeClock(t);
-  const agents: Record<string, unknown[] | null> = { "w-ticket": [liveOwner] };
+  // A recorded native id is what follows an agent across worktrees (#96): a
+  // claim's workspace is only where it was when the ticket was claimed.
+  const claim = { agentId: "51c9abe0-claude", nativeAgentId: claudeSession, workspaceId: "w-ticket", agentKind: "claude" };
+  const claude = { ...liveOwner, agent: "claude", title: "Claude owner", sessionId: claudeSession };
+  const agents: Record<string, unknown[] | null> = { "w-ticket": [claude] };
   const { request } = scopedOrca({
     workspaces: [fakeWorkspace("w-main", "main"), fakeWorkspace("w-ticket", "ticket-tabs"), fakeWorkspace("w-moved", "moved")],
     agents,
   });
-  assert.deepEqual(((await request("adapter.agent", { agentId: "s-owner" })) as { workspace: { id: string } }).workspace.id, "w-ticket");
+  assert.deepEqual(((await request("adapter.agent", claim)) as { workspace: { id: string } }).workspace.id, "w-ticket");
   agents["w-ticket"] = [];
-  agents["w-moved"] = [liveOwner];
+  agents["w-moved"] = [claude];
   clock(6_000);
-  assert.deepEqual(((await request("adapter.agent", { agentId: "s-owner" })) as { workspace: { id: string } }).workspace.id, "w-moved");
+  assert.deepEqual(((await request("adapter.agent", claim)) as { workspace: { id: string } }).workspace.id, "w-moved");
 });
 
 test("adapter.workspaces lists this computer's workspaces for the pills, leaving out remote ones", async () => {

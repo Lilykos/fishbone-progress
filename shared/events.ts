@@ -92,12 +92,22 @@ export const eventSchema = z.discriminatedUnion("type", [
   // `workspaceId` is the Orca workspace it works in; `path` is its worktree,
   // for a session outside Orca or a workspace Orca no longer lists. Later
   // updates never move it; only another claim does.
+  //
+  // `agentKind` and `nativeAgentId` are the additive answer to #96: Orca's
+  // plugin API reports a live agent by the id its own harness uses (Claude's
+  // CLAUDE_CODE_SESSION_ID, Pi's session file), never by the Orca session id
+  // `by` carries. A reader older than #96 drops the two fields and still reads
+  // the claim, which is why they are fields and not a new event.
   z.object({
     ...base,
     type: z.literal("ticket.claim"),
     id: text,
     workspaceId: text.optional(),
     path: text.optional(),
+    // Which agent works it: Orca's kind (`claude`, `codex`, `pi`, ...).
+    agentKind: text.optional(),
+    // The agent's own resumable session id, when its environment has one.
+    nativeAgentId: text.optional(),
   }),
   z.object({ ...base, type: z.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
