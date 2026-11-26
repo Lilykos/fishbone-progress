@@ -12,7 +12,7 @@ __export(server_exports, {
   registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
-import { readFile as readFile2, realpath as realpath2, stat as stat4 } from "node:fs/promises";
+import { readFile as readFile3, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { basename as basename3, relative, resolve as resolve3 } from "node:path";
 
 // server/paths.ts
@@ -20447,10 +20447,11 @@ function withoutUndefined(value) {
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { readFile as readFile2, readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename as basename2, join as join5, normalize, resolve as resolve2 } from "node:path";
 var SAVE_RUNS_KEY = "orca-progress.saveRuns";
+var SAVE_STATUS_NAME = "history-save.json";
 async function git(root, args) {
   try {
     const { stdout } = await runProgram("git", ["-C", resolve2(root), ...args]);
@@ -20514,6 +20515,7 @@ async function setHistoryFolder(root, raw) {
   if (raw === null) {
     const { code: code2 } = await git(root, ["config", "--local", "--unset-all", SAVE_RUNS_KEY]);
     if (code2 !== 0 && code2 !== 5) throw new Error("Could not change this repo's git settings.");
+    await forgetSave(root);
     return null;
   }
   const checked = checkFolder(raw);
@@ -20532,11 +20534,54 @@ async function saveRunCopy(root, text2) {
   if (!folder) return;
   const [start] = latestRun(parseProgress(text2).events);
   if (start?.event.type !== "run.start") return;
+  const at = (/* @__PURE__ */ new Date()).toISOString();
   const lines = text2.split("\n").slice(start.line - 1).filter((line) => line.trim());
-  const directory = await makeFoldersIn(await realpath(root), folder);
-  if (!directory) return;
-  await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
+  let directory = null;
+  try {
+    directory = await makeFoldersIn(await realpath(root), folder);
+  } catch (error62) {
+    return recordSave(root, { folder, ok: false, at, problem: saveProblem(error62) });
+  }
+  if (!directory) return recordSave(root, { folder, ok: false, at, problem: "folderUnusable" });
+  try {
+    await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}
 `, { atomic: true });
+  } catch {
+    return recordSave(root, { folder, ok: false, at, problem: "writeFailed" });
+  }
+  await recordSave(root, { folder, ok: true, at });
+}
+function saveProblem(error62) {
+  const code = error62?.code;
+  return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
+}
+async function lastSaveStatus(root) {
+  const text2 = await readFile2(join5(findStore(root).directory, SAVE_STATUS_NAME), "utf8").catch(() => null);
+  if (!text2) return null;
+  try {
+    const value = JSON.parse(text2);
+    if (typeof value.folder !== "string" || typeof value.ok !== "boolean" || typeof value.at !== "string") return null;
+    if (Number.isNaN(Date.parse(value.at))) return null;
+    if (value.ok) return { folder: value.folder, ok: true, at: value.at };
+    const problem = value.problem === "folderUnusable" || value.problem === "writeFailed" ? value.problem : void 0;
+    return { folder: value.folder, ok: false, at: value.at, ...problem ? { problem } : {} };
+  } catch {
+    return null;
+  }
+}
+async function forgetSave(root) {
+  try {
+    await removeIn(findStore(root).directory, SAVE_STATUS_NAME);
+  } catch {
+  }
+}
+async function recordSave(root, status) {
+  const { directory } = findStore(root);
+  try {
+    await makeFolder(directory);
+    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true });
+  } catch {
+  }
 }
 async function listFolders(root, folder) {
   const checked = folder === "" ? { folder: "" } : checkFolder(folder);
@@ -20713,7 +20758,7 @@ function registerOrcaRequests(orca) {
     const info = await stat4(target.file).catch(() => null);
     if (!info?.isFile()) return { error: "missing" };
     if (info.size > MAX_PAGE_BYTES) return { error: "too_large" };
-    const html = await readFile2(target.file, "utf8");
+    const html = await readFile3(target.file, "utf8");
     const reply = { html, name: basename3(target.file) };
     if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
     return reply;
@@ -20732,7 +20777,7 @@ function registerOrcaRequests(orca) {
 
 // server/dashboard.ts
 import { createHash as createHash2 } from "node:crypto";
-import { readFile as readFile3 } from "node:fs/promises";
+import { readFile as readFile4 } from "node:fs/promises";
 import { join as join6 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
@@ -20746,7 +20791,8 @@ async function handleGetDashboard(input2, _context) {
   const file2 = join6(store.shown, PROGRESS_FILE_NAME);
   const savedTo = await historyFolder(root);
   const inRepo = await inGitRepo(root);
-  const key = JSON.stringify([result.panelOpened, file2, savedTo, inRepo]);
+  const lastSave = savedTo ? await lastSaveStatus(root) : null;
+  const key = JSON.stringify([result.panelOpened, file2, savedTo, inRepo, lastSave]);
   let cached2 = versions.get(result.dashboard);
   if (!cached2 || cached2.key !== key) {
     cached2 = {
@@ -20756,7 +20802,7 @@ async function handleGetDashboard(input2, _context) {
     versions.set(result.dashboard, cached2);
   }
   const { version: version2 } = cached2;
-  return input2.since === version2 ? { unchanged: true, version: version2 } : { ...result, file: file2, savedTo, inRepo, root, version: version2 };
+  return input2.since === version2 ? { unchanged: true, version: version2 } : { ...result, file: file2, savedTo, inRepo, lastSave, root, version: version2 };
 }
 async function handleGetAttention(input2, _context) {
   const { configured, dashboard, panelOpened } = await readProgress((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -20779,7 +20825,7 @@ async function handleSetHistoryFolder(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const savedTo = await setHistoryFolder(root, input2.folder);
   if (savedTo) {
-    const text2 = await readFile3(join6(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    const text2 = await readFile4(join6(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
     if (text2) await saveRunCopy(root, text2);
   }
   return { savedTo };
@@ -20787,7 +20833,7 @@ async function handleSetHistoryFolder(input2, _context) {
 
 // server/launcher.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { readFile as readFile4 } from "node:fs/promises";
+import { readFile as readFile5 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename4, dirname as dirname3, join as join7, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20852,7 +20898,7 @@ exit /b %errorlevel%\r
   return files;
 }
 async function fileState(file2) {
-  const current = await readFile4(file2.path, "utf8").catch(() => null);
+  const current = await readFile5(file2.path, "utf8").catch(() => null);
   if (current === null) return "missing";
   if (current === file2.content) return "current";
   return current.includes(MARKER) ? "outdated" : "foreign";
@@ -20898,7 +20944,7 @@ async function handleInstallLauncher() {
 
 // server/open.ts
 import { existsSync as existsSync3 } from "node:fs";
-import { readdir as readdir2, readFile as readFile5, realpath as realpath3, stat as stat5 } from "node:fs/promises";
+import { readdir as readdir2, readFile as readFile6, realpath as realpath3, stat as stat5 } from "node:fs/promises";
 import { homedir as homedir3, hostname as hostname3 } from "node:os";
 import nodePath, { delimiter, dirname as dirname4, join as join8, relative as relative2, resolve as resolve4 } from "node:path";
 
@@ -21388,7 +21434,7 @@ async function previewDeliverable(directory, id) {
     }
   }
   if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
-  const data = await readFile5(realTarget);
+  const data = await readFile6(realTarget);
   return { kind, dataUri: `data:${imageMimeType(realTarget)};base64,${data.toString("base64")}`, bytes: size };
 }
 async function listFolder(target) {
@@ -21437,7 +21483,7 @@ async function handleCanOpenOnHost(_input, _context) {
 }
 
 // server/question-mode.ts
-import { readFile as readFile6 } from "node:fs/promises";
+import { readFile as readFile7 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
 import { join as join9 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
@@ -21447,7 +21493,7 @@ function questionModePath(home = homedir4()) {
 }
 async function readQuestionMode(home = homedir4()) {
   try {
-    return mirrorSchema.parse(JSON.parse(await readFile6(questionModePath(home), "utf8"))).questionMode;
+    return mirrorSchema.parse(JSON.parse(await readFile7(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }
@@ -21482,12 +21528,12 @@ function mirrorQuestionMode(settings, home = homedir4()) {
 }
 
 // server/skill.ts
-import { lstat as lstat2, readFile as readFile8, readlink } from "node:fs/promises";
+import { lstat as lstat2, readFile as readFile9, readlink } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
 import { basename as basename5, dirname as dirname6, join as join11, resolve as resolve5 } from "node:path";
 
 // server/skillshare.ts
-import { readFile as readFile7 } from "node:fs/promises";
+import { readFile as readFile8 } from "node:fs/promises";
 import { dirname as dirname5, join as join10 } from "node:path";
 var runSkillshare = async (args) => {
   try {
@@ -21519,7 +21565,7 @@ async function recordedSource(run2) {
   return entry ? typeof entry.source === "string" ? entry.source : "" : null;
 }
 async function sameSkill(a, b) {
-  const [left, right] = await Promise.all([a, b].map((folder) => readFile7(join10(folder, "SKILL.md"), "utf8").catch(() => null)));
+  const [left, right] = await Promise.all([a, b].map((folder) => readFile8(join10(folder, "SKILL.md"), "utf8").catch(() => null)));
   return left !== null && left === right;
 }
 async function syncDiff(run2) {
@@ -21556,7 +21602,7 @@ async function skillshareStatus(pluginDirectory, run2 = runSkillshare) {
   const result = (state) => ({ state, targets: [{ path, state }], manager: "skillshare" });
   if (recorded === void 0) return null;
   if (recorded === null) {
-    const there = await readFile7(join10(path, "SKILL.md")).then(
+    const there = await readFile8(join10(path, "SKILL.md")).then(
       () => true,
       () => false
     );
@@ -21622,7 +21668,7 @@ async function skillState(path, pluginDirectory) {
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
   if (basename5(pluginDirectory) === "current" && dirname6(root) === dirname6(pluginDirectory)) return true;
-  const manifest = await readFile8(join11(root, "orca-plugin.json"), "utf8").catch(() => null);
+  const manifest = await readFile9(join11(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && JSON.parse(manifest).id === "progress";
   } catch {
@@ -21679,7 +21725,7 @@ function skillDocument(text2) {
   return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }
 async function handleReadSkill() {
-  return skillDocument(await readFile8(join11(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
+  return skillDocument(await readFile9(join11(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
 }
 async function handleInstallSkill() {
   await repairSkill();
@@ -22588,7 +22634,7 @@ async function handleToolsStatus(_input, { paseo }) {
 }
 
 // server/whats-new.ts
-import { readdir as readdir3, readFile as readFile9 } from "node:fs/promises";
+import { readdir as readdir3, readFile as readFile10 } from "node:fs/promises";
 import { homedir as homedir7 } from "node:os";
 import { join as join12 } from "node:path";
 
@@ -22676,7 +22722,7 @@ function headline2(note) {
 }
 async function readSeen(home) {
   try {
-    return seenSchema.parse(JSON.parse(await readFile9(whatsNewPath(home), "utf8"))).seen;
+    return seenSchema.parse(JSON.parse(await readFile10(whatsNewPath(home), "utf8"))).seen;
   } catch {
     return null;
   }
@@ -22706,8 +22752,8 @@ async function whatsNew({ version: version2, readme }, home = homedir7()) {
 var release = null;
 function currentRelease() {
   release ??= findPluginDirectory().then(async (directory) => ({
-    version: packageSchema.parse(JSON.parse(await readFile9(join12(directory, "package.json"), "utf8"))).version,
-    readme: await readFile9(join12(directory, "README.md"), "utf8").catch(() => null)
+    version: packageSchema.parse(JSON.parse(await readFile10(join12(directory, "package.json"), "utf8"))).version,
+    readme: await readFile10(join12(directory, "README.md"), "utf8").catch(() => null)
   }));
   release.catch(() => {
     release = null;
@@ -23178,7 +23224,7 @@ var messages = {
   firstEntries: (count) => `Showing the first ${count}.`,
   galleryPosition: (index, count) => `${index} of ${count}`,
   historySaved: (path) => `Each run will be saved to ${path}.`,
-  historyInRepo: ["Each run is saved to ", " in this repo."],
+  historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name) => `Use ${name}`,
   launcherMissing: (path) => `Agents record progress with the orca-progress command, which isn't installed yet. Installing adds it at ${path}`,
   launcherOutdated: (path) => `An older orca-progress command is installed at ${path}.`,
@@ -23200,7 +23246,15 @@ var messages = {
   zeroMinutes: "0m",
   minutes: (minutes2) => `${minutes2}m`,
   hours: (hours) => `${hours}h`,
-  hoursMinutes: (hours, minutes2) => `${hours}h ${minutes2}m`
+  hoursMinutes: (hours, minutes2) => `${hours}h ${minutes2}m`,
+  // Orca (#58): what the last save into the repo's chosen folder actually did.
+  historySaveOk: (when) => `Last saved ${when}.`,
+  historySaveFailed: (folder) => `The last save failed, so ${folder} may not have this run.`,
+  historySaveFailedFolder: (folder) => `The last save failed: ${folder} is a file or a link, so nothing was written.`,
+  historySaveFailedWrite: (folder) => `The last save failed: nothing could be written in ${folder}.`,
+  historyNotSavedYet: "No run has been saved here yet.",
+  retry: "Retry",
+  suggestedFolder: (folder) => `Suggested: ${folder}`
 };
 
 // client/locales/zh-CN.ts
@@ -23433,7 +23487,7 @@ var messages2 = {
   firstEntries: (count) => `\u4EC5\u663E\u793A\u524D ${count} \u9879\u3002`,
   galleryPosition: (index, count) => `${index} / ${count}`,
   historySaved: (path) => `\u6BCF\u6B21\u8FD0\u884C\u90FD\u5C06\u4FDD\u5B58\u5230 ${path}\u3002`,
-  historyInRepo: ["\u6BCF\u6B21\u8FD0\u884C\u90FD\u4FDD\u5B58\u5728\u6B64\u4ED3\u5E93\u7684 ", " \u4E2D\u3002"],
+  historyInRepo: ["\u6BCF\u6B21\u8FD0\u884C\u90FD\u4FDD\u5B58\u5728 ", "\uFF0C\u8986\u76D6\u6B64\u4ED3\u5E93\u7684\u6240\u6709\u5DE5\u4F5C\u6811\u3002"],
   useNamedFolder: (name) => `\u4F7F\u7528 ${name}`,
   launcherMissing: (path) => `\u667A\u80FD\u4F53\u901A\u8FC7 orca-progress \u547D\u4EE4\u8BB0\u5F55\u8FDB\u5EA6\uFF0C\u6B64\u547D\u4EE4\u5C1A\u672A\u5B89\u88C5\u3002\u5B89\u88C5\u540E\u5C06\u6DFB\u52A0\u5230 ${path}`,
   launcherOutdated: (path) => `${path} \u4E2D\u5B89\u88C5\u4E86\u65E7\u7248 orca-progress \u547D\u4EE4\u3002`,
@@ -23455,7 +23509,15 @@ var messages2 = {
   zeroMinutes: "0 \u5206\u949F",
   minutes: (minutes2) => `${minutes2} \u5206\u949F`,
   hours: (hours) => `${hours} \u5C0F\u65F6`,
-  hoursMinutes: (hours, minutes2) => `${hours} \u5C0F\u65F6 ${minutes2} \u5206\u949F`
+  hoursMinutes: (hours, minutes2) => `${hours} \u5C0F\u65F6 ${minutes2} \u5206\u949F`,
+  // Orca (#58): what the last save into the repo's chosen folder actually did.
+  historySaveOk: (when) => `\u4E0A\u6B21\u4FDD\u5B58\u4E8E ${when}\u3002`,
+  historySaveFailed: (folder) => `\u4E0A\u6B21\u4FDD\u5B58\u5931\u8D25\uFF0C${folder} \u4E2D\u53EF\u80FD\u6CA1\u6709\u8FD9\u6B21\u8FD0\u884C\u3002`,
+  historySaveFailedFolder: (folder) => `\u4E0A\u6B21\u4FDD\u5B58\u5931\u8D25\uFF1A${folder} \u662F\u6587\u4EF6\u6216\u94FE\u63A5\uFF0C\u56E0\u6B64\u6CA1\u6709\u5199\u5165\u3002`,
+  historySaveFailedWrite: (folder) => `\u4E0A\u6B21\u4FDD\u5B58\u5931\u8D25\uFF1A\u65E0\u6CD5\u5728 ${folder} \u4E2D\u5199\u5165\u3002`,
+  historyNotSavedYet: "\u8FD9\u91CC\u8FD8\u6CA1\u6709\u4FDD\u5B58\u8FC7\u4EFB\u4F55\u8FD0\u884C\u3002",
+  retry: "\u91CD\u8BD5",
+  suggestedFolder: (folder) => `\u5EFA\u8BAE\uFF1A${folder}`
 };
 
 // client/i18n.ts

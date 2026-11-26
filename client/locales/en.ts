@@ -232,7 +232,7 @@ export const messages: ProgressMessages = {
   firstEntries: (count: number) => `Showing the first ${count}.`,
   galleryPosition: (index: number, count: number) => `${index} of ${count}`,
   historySaved: (path: string) => `Each run will be saved to ${path}.`,
-  historyInRepo: ["Each run is saved to ", " in this repo."],
+  historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name: string) => `Use ${name}`,
   launcherMissing: (path: string) => `Agents record progress with the orca-progress command, which isn't installed yet. Installing adds it at ${path}`,
   launcherOutdated: (path: string) => `An older orca-progress command is installed at ${path}.`,
@@ -258,4 +258,12 @@ export const messages: ProgressMessages = {
   minutes: (minutes: number) => `${minutes}m`,
   hours: (hours: number) => `${hours}h`,
   hoursMinutes: (hours: number, minutes: number) => `${hours}h ${minutes}m`,
+  // Orca (#58): what the last save into the repo's chosen folder actually did.
+  historySaveOk: (when: string) => `Last saved ${when}.`,
+  historySaveFailed: (folder: string) => `The last save failed, so ${folder} may not have this run.`,
+  historySaveFailedFolder: (folder: string) => `The last save failed: ${folder} is a file or a link, so nothing was written.`,
+  historySaveFailedWrite: (folder: string) => `The last save failed: nothing could be written in ${folder}.`,
+  historyNotSavedYet: "No run has been saved here yet.",
+  retry: "Retry",
+  suggestedFolder: (folder: string) => `Suggested: ${folder}`,
 };
