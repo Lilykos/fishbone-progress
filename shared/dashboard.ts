@@ -226,11 +226,12 @@ export function hasTicketsAndAllSettled(tickets: Ticket[]): boolean {
 
 export type Liveness = "running" | "paused" | "stalled";
 
-export function livenessOf(dashboard: Pick<Dashboard, "stale">, agentRunning: boolean): Liveness {
-  // A stale run is stale whoever else is running: another agent in the workspace
-  // does not report on these tickets, so it can't keep them looking alive (#48).
-  if (dashboard.stale) return "stalled";
-  return agentRunning ? "running" : "paused";
+export function livenessOf(dashboard: Pick<Dashboard, "stale">, ownerRunning: boolean): Liveness {
+  // `ownerRunning` is whether an agent recorded on a working ticket is running,
+  // not whether any agent runs in the workspace: a stale run whose owner is
+  // still working is not stalled, and another agent never keeps it alive (#48).
+  if (ownerRunning) return "running";
+  return dashboard.stale ? "stalled" : "paused";
 }
 
 export type StatusLineState = "finished" | "settled" | Liveness;

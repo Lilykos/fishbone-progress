@@ -447,11 +447,11 @@ test("the panel folds every finished ticket, and only two or more", () => {
   assert.deepEqual(folded(), []);
 });
 
-test("working items move only while an agent is running, hold still when it stops, and warn once the run goes stale", () => {
-  assert.equal(livenessOf({ stale: true }, true), "stalled", "another agent in the workspace does not report on these tickets");
+test("working items move while a ticket's own agent runs, hold still when it stops, and warn once a stale run has no running owner", () => {
+  assert.equal(livenessOf({ stale: true }, true), "running", "a stale run whose ticket agent still runs is working, not stalled");
   assert.equal(livenessOf({ stale: false }, true), "running");
   assert.equal(livenessOf({ stale: false }, false), "paused", "idle with a fresh update holds still");
-  assert.equal(livenessOf({ stale: true }, false), "stalled");
+  assert.equal(livenessOf({ stale: true }, false), "stalled", "stale, with no working ticket's agent running");
 });
 
 test("the status line shows the liveness until every ticket is done, and a check after", () => {

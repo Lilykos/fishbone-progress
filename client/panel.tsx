@@ -1,4 +1,4 @@
-import { type PluginWorkspacePanelProps, useAgent, useRpc, useWorkspace } from "@getpaseo/plugin/client";
+import { type PluginWorkspacePanelProps, useAgentQueries, useAgentQuery, useRpc, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { DeliverablesList } from "./deliverables";
 import { LauncherBanner, SkillBanner, useToolsState } from "./launcher";
@@ -25,7 +25,7 @@ import {
   type StuckItem,
   type Ticket,
 } from "../shared/dashboard";
-import { agentActivityOf, type AgentActivity } from "../adapter/client-core";
+import { agentActivityOf, anyOwnerRunning, type AgentActivity } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, formatClientWorkDone } from "./i18n";
@@ -56,10 +56,6 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
   const { messages: m } = useProgressLanguage();
   const colors = theme.colors;
   const directory = useWorkspace(workspaceId, (workspace) => workspace.directory);
-  // Paseo marks the workspace running while any of its agents is. Since 0.11 a Claude
-  // agent waiting on background subagents counts as idle, so those subagents record
-  // progress themselves (see the skill).
-  const agentRunning = useWorkspace(workspaceId, (workspace) => workspace.status === "running") ?? false;
   const query = useDashboard(host.id, workspaceId, directory);
   const result = query.data ?? null;
   useMarkPanelOpened(workspaceId, directory, Boolean(result?.configured && !result.panelOpened));
@@ -92,7 +88,6 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
             colors={colors}
             openSettings={openSettings}
             dashboard={result.dashboard}
-            agentRunning={agentRunning}
             compact={layout.compact}
             workspaceId={workspaceId}
             workspaceDirectory={result.root}
@@ -213,7 +208,6 @@ const WIDE_MIN = 760;
 function DashboardView({
   colors,
   dashboard,
-  agentRunning,
   compact,
   workspaceId,
   workspaceDirectory,
@@ -224,7 +218,6 @@ function DashboardView({
   openSettings(): void;
   colors: Colors;
   dashboard: Dashboard;
-  agentRunning: boolean;
   compact: boolean;
   workspaceId: string;
   workspaceDirectory: string;
@@ -235,7 +228,12 @@ function DashboardView({
   const headline = clientHeadline(locale, dashboard);
   const now = useNow(15_000);
   const hasHistory = dashboard.activity.length + dashboard.questions.answered.length + dashboard.deliverables.length > 0;
-  const liveness = livenessOf(dashboard, agentRunning);
+  // Run-level liveness follows the run's own owners, not any agent in the
+  // workspace: a stale run whose ticket agent still runs is working, and one
+  // whose owners all stopped (or none is recorded) is possibly stalled (#48).
+  const ownerIds = [...new Set(dashboard.tickets.flatMap((ticket) => (ticket.status === "working" && ticket.agentId ? [ticket.agentId] : [])))];
+  const owners = useAgentQueries(ownerIds);
+  const liveness = livenessOf(dashboard, anyOwnerRunning(owners.map((owner) => (owner.pending ? null : owner.snapshot))));
   const statusLine = statusLineState(dashboard, liveness);
   // Two columns when opened as a wide tab; one in the narrow Explorer pane.
   const [wide, setWide] = useState(false);
@@ -765,8 +763,10 @@ export function TicketRow({
 }) {
   const { messages: m, locale } = useProgressLanguage();
   // The agent recorded on this ticket, not whoever else runs in the workspace.
-  const agent = useAgent(ticket.agentId ?? "", (snapshot) => snapshot);
-  const activity: AgentActivity | null = ticket.agentId ? agentActivityOf(agent) : null;
+  // Until the first poll answers, there is no agent line and the neutral
+  // spinner stands in: a pending answer is not "unavailable" (#48).
+  const agent = useAgentQuery(ticket.agentId ?? "");
+  const activity: AgentActivity | null = ticket.agentId && !agent.pending ? agentActivityOf(agent.snapshot) : null;
   const muted = ticket.status === "skipped";
   const working = ticket.status === "working";
   // "Working" only when this ticket's own agent is; an unrelated agent's work

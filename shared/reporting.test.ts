@@ -162,8 +162,14 @@ test("the now line stops describing the run once a newer ticket change lands", (
   assert.equal(reset.ticker?.text, "Merged #51, starting #48", "a later now line shows again");
 });
 
-test("an unrelated running agent cannot hide a stale run", () => {
-  assert.equal(livenessOf({ stale: true }, true), "stalled", "stale wins: another agent in the workspace does not report on these tickets");
+test("a run is possibly stalled only when it is stale and no working ticket's agent runs", () => {
+  // `ownerRunning` is about the run's own working tickets, never another agent
+  // in the workspace: a stale run whose ticket agent still runs reads as working.
+  assert.equal(livenessOf({ stale: true }, true), "running", "a silent but running ticket agent is working, not stalled");
+  assert.equal(livenessOf({ stale: true }, false), "stalled", "stale, and every working ticket's agent has stopped (or none is recorded)");
+  // An unrelated agent running in the workspace is not passed in at all, so it
+  // cannot keep a stale run looking alive.
+  assert.equal(livenessOf({ stale: true }, false), "stalled", "an unrelated running agent does not make this run working");
   assert.equal(livenessOf({ stale: false }, true), "running");
   assert.equal(livenessOf({ stale: false }, false), "paused");
 });

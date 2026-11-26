@@ -51,6 +51,17 @@ export function StillDot({ color, label, size = 12 }: { color: string; label: st
   );
 }
 
+// An agent that is not working: a hollow ring, visibly not the working spinner
+// and not the filled still dot (#48).
+export function HollowDot({ color, label, size = 12 }: { color: string; label: string; size?: number }) {
+  const ring = Math.max(4, size - 4);
+  return (
+    <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: ring, height: ring, borderRadius: ring / 2, borderWidth: 1.5, borderColor: color, backgroundColor: "transparent" }} />
+    </View>
+  );
+}
+
 export function WorkingIcon({ liveness, accent, warning, size = 12 }: { liveness: Liveness; accent: string; warning: string; size?: number }) {
   const { messages: m } = useProgressLanguage();
   switch (liveness) {
@@ -105,7 +116,7 @@ export function AgentActivityIcon({
         </View>
       );
     case "idle":
-      return <StillDot color={accent} label={label} size={size} />;
+      return <HollowDot color={muted} label={label} size={size} />;
     case "unavailable":
       return (
         <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>

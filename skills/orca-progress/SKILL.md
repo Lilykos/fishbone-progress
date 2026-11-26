@@ -31,7 +31,7 @@ Move each ticket through `--status working --stage Build`, then the stages `Revi
   - Handle form input in a script. A form never submits.
   - To copy text, select a hidden textarea and call `document.execCommand("copy")`. `navigator.clipboard` throws an error.
   - Check that each script parses before you add the page. One syntax error stops that whole script, and the page can open blank.
-- A ticket past its estimate with no update turns stuck. Keep its stage current, or raise its `--estimate`.
+- A ticket past its estimate with no recorded update shows "No Progress update for …" on the dashboard. That is uncertainty, not a blocker: keep recording, and leave `--estimate` as your honest estimate rather than inflating it to silence the line.
 - A ticket another session adds is part of the plan. Work it in order.
 - `--status blocked` and `stuck set` are for things outside the run, like a service that's down or missing access.
 - Put this in a subagent's prompt, with the ticket id filled in. While you wait on it, its updates are the dashboard's only sign the work is moving:
@@ -43,6 +43,10 @@ Move each ticket through `--status working --stage Build`, then the stages `Revi
   - between stages:    orca-progress ticker set "<what you are doing now>"
   ```
 - An Orca worker you dispatch to another worktree records on this worktree's dashboard too: put this worktree's path in its prompt and have it run the command from there, as in `cd "<this worktree's path>" && orca-progress ticket update T03 --stage Build`.
+
+### Signs of life
+
+Touching a ticket counts as a sign of life. `orca-progress ticket update <id>` restarts the ticket's freshness clock even when the status and stage you give are the same as before, and `orca-progress activity add "<text>" --ticket <id>` does the same. A working ticket that goes quiet for longer than its estimate shows "No Progress update for …": after a pause, touch every ticket that is still running before you carry on, and a coordinator should touch each running ticket on behalf of its worker. Set `orca-progress ticker set` after the activity it summarizes: a later ticket update or activity entry clears an older "Now" line.
 
 Done when every ticket is done or skipped, or waits on a question.
 

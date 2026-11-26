@@ -209,3 +209,10 @@ export function agentActivityOf(snapshot: AgentSnapshot | null): AgentActivity {
   // Error and idle both mean the agent is not working on it right now.
   return snapshot.status === "running" ? "working" : "idle";
 }
+
+// Whether any agent recorded on the run's working tickets is running now. This
+// is what the run-level "possibly stalled" check reads: another agent in the
+// workspace, or an unanswered first poll, is no evidence either way (#48).
+export function anyOwnerRunning(owners: Array<AgentSnapshot | null>): boolean {
+  return owners.some((owner) => owner?.status === "running");
+}

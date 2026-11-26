@@ -1,7 +1,7 @@
 // Orca stand-in for `@getpaseo/plugin/client`: the hooks and types upstream's
 // client imports, over an Orca HTML panel's global `orca`. The React-free
 // parts live in client-core.ts.
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useSyncExternalStore, type ComponentType } from "react";
 import type { ZodType } from "zod";
 import { callPluginRpc, type PluginRpcContract, type SettingsDefinition } from "./plugin.ts";
@@ -185,14 +185,36 @@ export function useWorkspace<T>(workspaceId: string, select: (workspace: Workspa
 }
 
 export function useAgent<T>(agentId: string, select: (agent: AgentSnapshot) => T): T | null {
-  const query = useQuery({
+  const { snapshot } = useAgentQuery(agentId);
+  return snapshot ? select(snapshot) : null;
+}
+
+// A ticket's agent, and whether Orca has answered yet. `snapshot` is null while
+// `pending`, so a first poll is never mistaken for "no session" (#48).
+export type AgentQuery = { pending: boolean; snapshot: AgentSnapshot | null };
+
+function agentQuery(agentId: string) {
+  return {
     queryKey: ["adapter", "agent", agentId],
     queryFn: async () => (await request("adapter.agent", { agentId })) as AgentSnapshot | null,
     refetchInterval: SNAPSHOT_POLL_MS * 2,
     // A ticket without a recorded agent has nothing to ask about.
     enabled: Boolean(agentId),
-  });
-  return query.data ? select(query.data) : null;
+  };
+}
+
+function answered(agentId: string, query: { isPending: boolean; data: AgentSnapshot | null | undefined }): AgentQuery {
+  return { pending: Boolean(agentId) && query.isPending, snapshot: query.data ?? null };
+}
+
+export function useAgentQuery(agentId: string): AgentQuery {
+  return answered(agentId, useQuery(agentQuery(agentId)));
+}
+
+// The run's working tickets can change between polls, which `useQueries` allows.
+export function useAgentQueries(agentIds: string[]): AgentQuery[] {
+  const queries = useQueries({ queries: agentIds.map(agentQuery) });
+  return queries.map((query, index) => answered(agentIds[index], query));
 }
 
 export async function openExternalUrl(url: string): Promise<void> {

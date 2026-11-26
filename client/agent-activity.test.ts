@@ -32,7 +32,7 @@ function text(node: unknown): string {
 // The row is composed of components, so draw the ones that carry its state marks
 // and times (hooks are stubbed above). The rest are left as elements: their
 // children are already plain.
-const DRAWN = new Set(["Spinner", "StillDot", "StalledPulse", "AgentActivityIcon", "StatusIcon", "When"]);
+const DRAWN = new Set(["Spinner", "StillDot", "HollowDot", "StalledPulse", "AgentActivityIcon", "StatusIcon", "When"]);
 function expand(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(expand);
   if (!node || typeof node !== "object") return node;
@@ -60,10 +60,14 @@ function harness() {
   let messages: unknown;
   let slots: unknown[] = [];
   let cursor = 0;
-  // The panel reads `useAgent` at call time, so swapping its value swaps the
-  // agent a render sees, as Orca's poll would.
-  let agent: AgentSnapshot | null = null;
-  const pluginClient: Record<string, unknown> = { useAgent: () => agent };
+  // The panel reads `useAgentQuery` at call time, so swapping its value swaps the
+  // answer a render sees, as Orca's poll would. `pending` is the first poll.
+  let answer: { pending: boolean; snapshot: AgentSnapshot | null } = { pending: false, snapshot: null };
+  const pluginClient: Record<string, unknown> = {
+    useAgentQuery: () => answer,
+    useAgentQueries: () => [],
+    useAgent: () => null,
+  };
   const h = clientHarness(directory, {
     react: {
       ...React,
@@ -104,7 +108,10 @@ function harness() {
     h,
     core: h.load("adapter/client-core.ts"),
     setAgent(next: AgentSnapshot | null) {
-      agent = next;
+      answer = { pending: false, snapshot: next };
+    },
+    setPending() {
+      answer = { pending: true, snapshot: null };
     },
     remount() {
       slots = [];
@@ -136,6 +143,8 @@ function render(h: ReturnType<typeof harness>, value: Ticket, reporting?: { tick
   return {
     text: text(tree),
     spinners: findAll(tree, (props) => props.accessibilityLabel === "Working").length,
+    // A hollow ring: a border with no fill, unlike the working dot's fill.
+    rings: findAll(tree, (props) => Number(props.style?.borderWidth) > 0 && props.style?.backgroundColor === "transparent").length,
     labels: findAll(tree, (props) => typeof props.accessibilityLabel === "string").map((element) => element.props.accessibilityLabel),
   };
 }
@@ -147,6 +156,26 @@ test("Orca's agent states become what the ticket can honestly say", () => {
   assert.equal(agentActivityOf({ title: "Pi", requiresAttention: false, attentionReason: null, status: "idle" }), "idle");
   assert.equal(agentActivityOf({ title: "Pi", requiresAttention: false, attentionReason: null, status: "error" }), "idle");
   assert.equal(agentActivityOf(null), "unavailable", "Orca has no live or recorded session for it");
+});
+
+test("a ticket's first poll is not a claim that its agent is gone", () => {
+  const h = harness();
+  h.setPending();
+  const row = render(h, ticket({ agentId: "agent-a" }));
+  assert.equal(row.spinners, 1, "the neutral spinner until Orca answers");
+  assert.doesNotMatch(row.text, /Agent unavailable|Agent working|Agent idle/, "no agent line before there is an answer");
+  // The same row once the poll answers still tells the truth.
+  h.setAgent({ title: "Pi", requiresAttention: false, attentionReason: null, status: "running" });
+  assert.match(render(h, ticket({ agentId: "agent-a" })).text, /Agent working/);
+});
+
+test("the run reads as working only while one of its own ticket agents runs", () => {
+  const { anyOwnerRunning } = harness().core;
+  const agent = (status: "running" | "idle"): AgentSnapshot => ({ title: "Pi", requiresAttention: false, attentionReason: null, status });
+  assert.equal(anyOwnerRunning([agent("running")]), true);
+  assert.equal(anyOwnerRunning([agent("idle"), agent("idle")]), false, "every owner stopped");
+  assert.equal(anyOwnerRunning([null]), false, "a pending or missing agent is no evidence of work");
+  assert.equal(anyOwnerRunning([]), false, "no recorded agent at all");
 });
 
 test("a ticket whose own agent works shows the agent and the last Progress update apart", () => {
@@ -167,6 +196,15 @@ test("an unrelated active agent does not imply the ticket's owner is working", (
   assert.equal(row.spinners, 0, "no spinner for an agent that is not working");
   assert.match(row.text, /Agent idle/);
   assert.doesNotMatch(row.text, /Agent working/);
+});
+
+test("an idle agent gets a hollow ring, visibly not the working mark", () => {
+  const h = harness();
+  h.setAgent({ title: "Pi", requiresAttention: false, attentionReason: null, status: "idle" });
+  const row = render(h, ticket({ agentId: "agent-a" }));
+  assert.equal(row.spinners, 0);
+  assert.equal(row.rings, 1, "the idle glyph is a ring, not the filled working dot");
+  assert.match(row.text, /Agent idle/);
 });
 
 test("waiting for permission reads as a user wait, not as a blocked ticket", () => {
