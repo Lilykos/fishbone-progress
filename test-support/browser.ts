@@ -24,7 +24,7 @@ const LOAD_TIMEOUT_MS = bound(10_000);
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The virtual key codes Chrome needs for the keys the checks press.
-const KEY_CODES: Record<string, number> = { Tab: 9, Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35 };
+const KEY_CODES: Record<string, number> = { Tab: 9, Escape: 27, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
 
 type Socket = {
   addEventListener(type: string, handler: (event: { data?: unknown }) => void): void;
@@ -166,6 +166,8 @@ export type BrowserPage = {
   cdp: Devtools;
   evaluate<T>(expression: string): Promise<T>;
   press(key: string, shift?: boolean): Promise<void>;
+  /** Dispatches a real wheel event at CSS coordinates, as a trackpad or mouse would. */
+  wheel(x: number, y: number, deltaX: number, deltaY: number): Promise<void>;
   waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, label: string, timeout?: number): Promise<T>;
   /** Layout size in CSS pixels; with a 2x factor this is what 200% zoom looks like. */
   setViewport(width: number, height: number, deviceScaleFactor?: number): Promise<void>;
@@ -291,6 +293,9 @@ export async function withBrowser(options: BrowserOptions, run: (page: BrowserPa
       cdp,
       evaluate,
       press,
+      async wheel(x, y, deltaX, deltaY) {
+        await cdp!.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX, deltaY, pointerType: "mouse" });
+      },
       waitFor,
       async setViewport(width, height, deviceScaleFactor = 1) {
         await cdp!.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: false });

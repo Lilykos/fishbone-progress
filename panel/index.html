@@ -7,6 +7,10 @@
       html, body, #root { height: 100%; margin: 0; }
       body { background: var(--orca-background); color: var(--orca-foreground); font-family: var(--orca-font-sans, system-ui, sans-serif); }
       #root { display: flex; flex-direction: column; }
+      /* #108: scrollbars stay invisible; wheel, trackpad, touch and keyboard
+         scrolling keep working, and content never shifts when a bar would appear. */
+      * { scrollbar-width: none; }
+      *::-webkit-scrollbar { display: none; width: 0; height: 0; }
     </style>
   </head>
   <body>

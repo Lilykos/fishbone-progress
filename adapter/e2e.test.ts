@@ -14,6 +14,7 @@ import activate, { deactivate } from "../dist/worker.mjs";
 import { mountClient } from "./host.tsx";
 import contribute from "../index.client.tsx";
 import { orcaReply } from "../test-support/orca-transport.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { WAIT_STEP_MS, waitFor } from "../test-support/wait.ts";
 
 const WORKSPACE = "identity:wt2:local:e2e";
@@ -60,10 +61,12 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
 
   // The worker, as Orca runs it, with this one workspace on this computer.
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
-  const row = { id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } };
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
-    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: [row] } : method === "agents.list" ? { agents: [] } : { sessions: [] }) },
+    // The test invokes the panel handler directly, as Orca does inside a panel
+    // request, so the fake allows the worker's host calls.
+    host: fakeOrcaHost({ workspaces: [row], allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
@@ -119,11 +122,13 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
   execFileSync("git", ["init", "-q", root]);
   await runCli(["start", "Soon gone"], { cwd: root, out: () => {} });
 
-  let rows: Record<string, unknown>[] = [{ id: WORKSPACE, kind: "worktree", name: "e2e", path: "/remote/repo", branch: "main", hostId: "ssh-box", status: { state: "working" } }];
+  const rows = [{ id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: "/remote/repo", branch: "main", hostId: "ssh-box", status: { state: "working" as const } }];
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  // The same array is mutated below, so the fake sees the workspace come and go.
+  const fake = fakeOrcaHost({ workspaces: rows, allowWorkerCalls: true });
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
-    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: rows } : method === "agents.list" ? { agents: [] } : { sessions: [] }) },
+    host: fake.host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
@@ -143,11 +148,11 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
 
   assert.match(await panel.textWhen((text) => /remote workspaces/.test(text), "the remote workspace notice"), /Progress isn't available for remote workspaces yet/);
 
-  rows = [{ id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } }];
+  rows.splice(0, rows.length, { id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } });
   await act(async () => void (await import("@tanstack/react-query")));
   // The panel polls; the local dashboard arrives, then the workspace goes away.
   assert.match(await panel.textWhen((text) => /Soon gone/.test(text), "the local dashboard"), /Soon gone/);
-  rows = [];
+  rows.splice(0);
   const after = await panel.textWhen((text) => /isn't a workspace Orca knows/.test(text), "the panel to drop the gone workspace");
   assert.match(after, /This isn't a workspace Orca knows on this computer/);
   assert.doesNotMatch(after, /Soon gone/, "the old dashboard is gone");
@@ -164,10 +169,12 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
   await runCli(["start", "Recovered run"], { cwd: root, out: () => {} });
 
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
-  const row = { id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } };
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
-    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: [row] } : method === "agents.list" ? { agents: [] } : { sessions: [] }) },
+    // The test invokes the panel handler directly, as Orca does inside a panel
+    // request, so the fake allows the worker's host calls.
+    host: fakeOrcaHost({ workspaces: [row], allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
@@ -227,13 +234,14 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
 
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
   const hostCalls: string[] = [];
-  const row = { id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } };
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
+  const fake = fakeOrcaHost({ workspaces: [row], allowWorkerCalls: true });
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
     host: {
-      call: async (method: string) => {
+      call: (method: string, params?: unknown) => {
         hostCalls.push(method);
-        return method === "workspace.list" ? { workspaces: [row] } : method === "agents.list" ? { agents: [] } : { sessions: [] };
+        return fake.host.call(method, params);
       },
     },
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },

@@ -33,13 +33,26 @@ function directory(type) {
     list(options = {}) {
       state.calls++;
       return new Promise((fulfil, reject) => {
-        pending = { resolve: fulfil, reject, subscribe: Boolean(options.subscribe) };
+        pending = { resolve: fulfil, reject, subscribe: Boolean(options.subscribe), filter: options.filter };
+      });
+    },
+    // A snapshot answers only what the filter asks for, as the live directory
+    // does: a workspace filter keeps that workspace's entries, and
+    // `includeArchived: false` drops archived agents (#90).
+    visible(entries) {
+      const filter = pending?.filter ?? {};
+      return entries.filter((entry) => {
+        const agent = entry?.agent ?? entry;
+        if (filter.includeArchived === false && (agent.archivedAt ?? agent.archived)) return false;
+        if (filter.workspaceId && agent.workspaceId !== filter.workspaceId) return false;
+        return true;
       });
     },
     fail() {
       pending.reject(new Error("Connection unavailable"));
     },
     bootstrap(entries = [], pageInfo = { hasMore: false }) {
+      entries = state.visible(entries);
       if (!pending.subscribe) return pending.resolve({ entries, pageInfo });
       const snapshot = { entries, pageInfo, subscriptionId: `sub-${state.calls}` };
       let released = false;

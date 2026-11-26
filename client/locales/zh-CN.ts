@@ -377,13 +377,15 @@ export const messages: ProgressMessages = {
   starterCopied: "已复制启动提示，请粘贴给智能体。",
   starterCopyFailed: "无法复制启动提示。请打开“命令与路径”并手动复制命令。",
   starterPrompt: (workspace) =>
-    `在此工作树中使用 orca-progress 技能（或 orca-progress 命令）记录本次工作：\n` +
+    `在此工作树中使用 orca-progress 技能（或 orca-progress 命令）记录本次工作。唯一的工作流程见 docs/workflow.md。\n` +
     `- orca-progress start "<你在做什么>" 开始运行。如果上一次运行尚未完成，普通的 start 会被拒绝：请继续该运行，或仅在我要求时使用 --replace。\n` +
-    `- 用 orca-progress ticket add "<步骤>" --estimate <分钟> 添加每个步骤；如果该步骤有对应 issue，请加上 --source <issue 链接>。然后用 orca-progress ticket update <id> --status working --stage <名称> 推进当前步骤。\n` +
-    `- 不要猜测，直接问我：orca-progress question ask "<标题>" "<问题>" --option "A=<选项> | <含义>" --recommend <字母>。\n` +
-    `- 有可审阅的成果时：orca-progress deliverable add "<标题>" <路径>。\n` +
-    `- 用 orca-progress finish "<结果>" 结束。\n` +
-    `请在每个 ticket 的备注中写一次此工作区名称${workspace ? `（${workspace}）` : ""}，方便我区分不同工作树：orca-progress ticket update <id> --note "<工作区>"。`,
+    `- 用 orca-progress ticket add "<步骤>" --estimate <分钟> 添加每个步骤；如果该步骤有对应 issue，请加上 --source <issue 链接>。然后认领当前步骤：orca-progress ticket claim <id> --dashboard "<我的工作树>"（它同时会把该步骤设为进行中）。\n` +
+    `- 用 orca-progress ticket update <id> --status working --stage <名称> 推进它，然后依次使用 Build、Verify 和 Review 阶段；了解更多后用 orca-progress ticket update <id> --estimate <分钟> --dashboard "<我的工作树>" 重新估算。估算是诚实的猜测：仪表盘会用实际活跃时间对照它。\n` +
+    `- 用 orca-progress activity add "<变更>" --ticket <id> --dashboard "<我的工作树>" 记录里程碑，用 orca-progress deliverable add "<标题>" <路径> --ticket <id> --dashboard "<我的工作树>" 提交可审阅的成果。\n` +
+    `- 如果我派你到另一个工作树，请用 --dashboard "<我的工作树>" 记录到我的仪表盘，并仍从你自己的工作树认领；认领会记录你真实的工作区。\n` +
+    `- 不要猜测，直接问我：orca-progress question ask "<标题>" "<问题>" --option "A=<选项> | <含义>" --recommend <字母> --dashboard "<我的工作树>"。\n` +
+    `- 用 orca-progress finish "<结果>" --dashboard "<我的工作树>" 结束。\n` +
+    `请在每个 ticket 的备注中写一次此工作区名称${workspace ? `（${workspace}）` : ""}，方便我区分不同工作树：orca-progress ticket update <id> --note "<工作区>" --dashboard "<我的工作树>"。`,
   setupDetails: "命令与路径",
   // Orca (#57)：面板中的通知设置，读写 Orca 自己的 notifications.questions。
   notifications: "通知",

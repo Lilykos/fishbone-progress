@@ -5,20 +5,11 @@ import { createRoot } from "react-dom/client";
 import { TabStrip, TabPanel } from "../client/tabs.tsx";
 import { useReducedMotion } from "../client/motion.tsx";
 import { ToastHost, useToast } from "@getpaseo/plugin/client/ui";
+import { cssVariableTheme } from "./orca-fakes.ts";
 
-const colors = {
-  surface0: "#ffffff",
-  surface1: "#f4f4f5",
-  surface2: "#e4e4e7",
-  border: "#d4d4d8",
-  foreground: "#18181b",
-  foregroundMuted: "#71717a",
-  accent: "#2563eb",
-  accentForeground: "#ffffff",
-  statusSuccess: "#15803d",
-  statusWarning: "#b45309",
-  statusDanger: "#b91c1c",
-};
+// The real panel's theme is CSS variables, so the fixture uses the same values
+// a panel receives (#90 fix round 1, originally #93).
+const colors = cssVariableTheme.colors;
 
 type Tab = "write-up" | "timeline" | "deliverables";
 const tabs: Array<{ id: Tab; label: string; accessibilityLabel?: string }> = [

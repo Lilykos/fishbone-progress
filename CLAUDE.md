@@ -11,6 +11,10 @@ A port of Paseo Progress (Steve Castaneda, MIT, upstream commit `5929e52`, v1.14
 
 Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick its roadmap (#25 or #61) after the reviewed change is integrated.
 
+## Working with Progress
+
+The workflow is stated once in [docs/workflow.md](docs/workflow.md); `skills/orca-progress/SKILL.md` §Working with Progress, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `orca-progress --help` quote or point to it. In short: the coordinator adds one ticket per unit of work with an honest estimate and the source, dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first (which also starts it), records the stages Build, Verify and Review, adds activity and deliverables, and re-estimates when it learns more; the reviewer claims the ticket when review starts and records findings as activity or a deliverable. A worker records from its own worktree with `--dashboard <path>` (or `ORCA_PROGRESS_DASHBOARD`), never by cd-ing into the coordinator's checkout.
+
 ## Layout
 
 | Path | What |
@@ -21,7 +25,7 @@ Work one issue at a time, on a branch, and close it from the commit or PR (`Fixe
 | `panel/` | The HTML panel; `app.js` is a committed bundle |
 | `dist/` | Committed worker and CLI bundles (Orca installs from Git with no build step) |
 | `skills/orca-progress/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
-| `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture |
+| `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture, and realistic Orca fakes: workspace-scoped `agents.list` with native session ids, CSS-variable theme colors, and refused worker-initiated host calls |
 
 ## Commands
 
@@ -54,7 +58,7 @@ orca plugin validate . --json && orca plugin check . --json
 - **Don't take over the owner's Orca window** (switching workspaces, opening tabs) to verify something; use headless tests (`adapter/e2e.test.ts` runs the command, the bundled worker and upstream's client together) or ask.
 - **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. This plugin uses `orca-progress` everywhere. Upstream's skill relinking once repointed Paseo's links during development (fixed by the rename; see #9 for the remaining risk).
 - **Don't install into global folders** (`~/.local/bin`, `~/.claude/skills`, …) without asking; the panel's Install buttons are the owner's call.
-- **Test first:** write the failing test, watch it fail, then fix. Keep upstream's tests green; adjust them when necessary for behavior changes the owner approved, preserving unrelated contracts and documenting those changes in UPSTREAM.md.
+- **Test first:** write the failing test, watch it fail, then fix. Keep upstream's tests green; adjust them when necessary for behavior changes the owner approved, preserving unrelated contracts and documenting those changes in UPSTREAM.md. **Make fakes behave like real Orca** (#90): `agents.list` is scoped by `workspaceId` and publishes native session ids, theme fixtures use CSS variables rather than hex, and a worker-initiated host call outside a panel request is refused. A test that needs a kinder fake must configure it deliberately and say why.
 - **The worker trusts nothing the panel sends:** it resolves workspaces itself (`resolveWorkspace`), checks paths stay inside the focused workspace (`insideFocused`), and builds anything it types into a terminal from the log.
 - **Answers must be plain JSON** (Orca refuses anything else); `createServerContext` already round-trips them.
 - **Publishing** (making the repo public, tagging, the catalog) only when the owner asks (#22).
