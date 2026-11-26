@@ -273,25 +273,80 @@ test("adapter.read-page reads an HTML deliverable of the focused workspace for t
   });
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "report.html") }), { html: "<h1>Report</h1>", name: "report.html" });
   assert.deepEqual(await request("adapter.read-page", { path: "/etc/hosts" }), { error: "outside" });
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "gone.html") }), { error: "outside" }, "a path that isn't there is refused as outside");
   // Under 900 KB on disk, but quotes double in JSON: past what Orca sends back.
   await write(join(root, "big.html"), '"'.repeat(600 * 1024));
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "big.html") }), { error: "too_large" });
+});
+
+// #46: Orca carries the reply as UTF-8 JSON, so the budget is the bytes of the
+// complete reply, not the UTF-16 length of the html string.
+test("adapter.read-page budgets the complete reply in UTF-8 bytes", async (t) => {
+  const { root } = await gitDir(t);
+  const { writeFile: write } = await import("node:fs/promises");
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+  });
+  // 300k euro signs are 900,000 UTF-8 bytes; with the envelope it still fits.
+  await write(join(root, "wide.html"), "€".repeat(300_000));
+  const wide = (await request("adapter.read-page", { path: join(root, "wide.html") })) as { html?: string; error?: string };
+  assert.equal(wide.error, undefined, "a near-budget non-ASCII page still previews");
+  assert.equal(wide.html?.length, 300_000);
+  // 306,600 euro signs and 1,000 quotes: 920,800 bytes on disk, and only
+  // 308,602 UTF-16 units of html, so the old `.length` guard passed it. Its
+  // JSON reply is 921,831 bytes, past the 900 KiB budget.
+  await write(join(root, "mixed.html"), "€".repeat(306_600) + '"'.repeat(1_000));
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "mixed.html") }), { error: "too_large" });
+});
+
+// #46: a request that outlived a focus switch is refused, so it can neither
+// read nor open a page in the workspace that replaced the one it named.
+test("adapter.read-page and adapter.open-file refuse a workspace whose focus moved on", async (t) => {
+  const { root } = await gitDir(t);
+  const { mkdtemp: makeTemp, realpath: resolveReal, writeFile: write } = await import("node:fs/promises");
+  const other = await resolveReal(await makeTemp(join(tmpdir(), "orca-progress-other-")));
+  await write(join(root, "one.html"), "<p>one</p>");
+  await write(join(other, "two.html"), "<p>two</p>");
+  let focused = "w1";
+  const opened: unknown[] = [];
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: focused }),
+    "workspace.list": () => ({
+      workspaces: [
+        { id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" },
+        { id: "w2", kind: "worktree", name: "w2", path: other, branch: "main", hostId: "local" },
+      ],
+    }),
+    "editor.open": (params) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.read-page", { workspaceId: "w1", path: join(root, "one.html") }), { html: "<p>one</p>", name: "one.html" });
+  assert.deepEqual(await request("adapter.open-file", { workspaceId: "w1", path: join(root, "one.html") }), { opened: true });
+  // Orca's focus moved to w2 while the panel's request was in flight.
+  focused = "w2";
+  assert.deepEqual(await request("adapter.read-page", { workspaceId: "w1", path: join(root, "one.html") }), { error: "outside" });
+  assert.deepEqual(await request("adapter.open-file", { workspaceId: "w1", path: join(root, "two.html") }), { opened: false });
+  assert.deepEqual(opened, [{ workspaceId: "w1", path: "one.html" }], "the stale open never reaches Orca");
 });
 
 // #13: the preview reads web pages only, so nothing else in the workspace
 // (an .env, say) can be read through it, even through a link named .html.
 test("adapter.read-page reads only .html and .htm files", async (t) => {
   const { root } = await gitDir(t);
-  const { symlink: link, writeFile: write } = await import("node:fs/promises");
+  const { mkdir: makeDir, symlink: link, writeFile: write } = await import("node:fs/promises");
   await write(join(root, ".env"), "SECRET=1");
   await write(join(root, "page.HTM"), "<p>ok</p>");
+  await makeDir(join(root, "folder.html"));
   await link(join(root, ".env"), join(root, "trick.html"));
+  await link("/etc/hosts", join(root, "escape.html"));
   const request = fakeHost({
     "workspace.readContext": () => ({ workspaceId: "w" }),
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
   });
   assert.deepEqual(await request("adapter.read-page", { path: join(root, ".env") }), { error: "not_page" });
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "trick.html") }), { error: "not_page" }, "a link is judged by what it leads to");
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "escape.html") }), { error: "outside" }, "a link can't lead out of the workspace");
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "folder.html") }), { error: "missing" }, "a directory named .html is missing, not a page");
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "page.HTM") }), { html: "<p>ok</p>", name: "page.HTM" });
 });
 
