@@ -347,7 +347,10 @@ function PanelHost({
       navigation: {
         // Paseo opens the agent's chat; Orca shows the agent's terminal.
         openAgent: ({ agentId }: { agentId: string }) => void request("adapter.open-agent", { agentId }).catch(() => {}),
-        openWorkspace: () => {},
+        // #49: a click in the Needs you view opens that workspace in Orca. The
+        // worker resolves the id and calls workspace.open; nothing switches on
+        // its own.
+        openWorkspace: ({ workspaceId: id }: { workspaceId: string }) => void request("adapter.open-workspace", { workspaceId: id }).catch(() => {}),
       },
     }),
     [layout.width, layout.height],

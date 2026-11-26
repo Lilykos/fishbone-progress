@@ -22191,6 +22191,11 @@ var getAttention = defineRpc({
   }),
   output: external_exports.custom()
 });
+var getNeedsYou = defineRpc({
+  name: "progress.needs-you",
+  input: external_exports.object({}),
+  output: external_exports.custom()
+});
 var reviewRequest = external_exports.object({
   workspaceId: external_exports.string().min(1),
   // A deliverable of the current run, like "D3".
@@ -24253,6 +24258,21 @@ var messages = {
   questionCount: (count) => `${count} ${count === 1 ? "question" : "questions"}`,
   shortQuestions: (count) => `${count}Q`,
   stuckCount: (count) => `${count} stuck`,
+  // #49: the status bar's counts for waits outside the focused workspace.
+  permissionCount: (count) => `${count} waiting for permission`,
+  elsewhereCount: (count) => `${count} elsewhere`,
+  readFailedCount: (count) => `${count} read failed`,
+  // #49: the Needs you view across local workspaces.
+  needsYouHeading: "Needs you",
+  needsYouChecking: "Checking every local workspace\u2026",
+  needsYouUnavailable: "Couldn't check what needs you in other workspaces.",
+  needsYouReadError: "Couldn't read this workspace's progress.",
+  needsYouTruncated: "Some workspaces weren't checked",
+  needsYouPermission: "Waiting for your permission",
+  needsYouRemote: (count) => `${count} remote ${count === 1 ? "workspace is" : "workspaces are"} not supported yet`,
+  needsYouOpen: (workspace) => `Open ${workspace}`,
+  workContinuing: "work continuing",
+  workStopped: "work stopped",
   waitingCount: (count) => `${count} waiting`,
   questionsWaiting: (count) => `${count} ${count === 1 ? "question" : "questions"} waiting for you`,
   headlineDone: (done, total, label) => `${done} of ${total} ${label.toLowerCase()}${total === 1 ? "" : "s"} done`,
@@ -24661,6 +24681,21 @@ var messages2 = {
   questionCount: (count) => `${count} \u4E2A\u95EE\u9898`,
   shortQuestions: (count) => `${count} \u95EE`,
   stuckCount: (count) => `${count} \u9879\u5361\u4F4F`,
+  // #49: the status bar's counts for waits outside the focused workspace.
+  permissionCount: (count) => `${count} \u4E2A\u7B49\u5F85\u6388\u6743`,
+  elsewhereCount: (count) => `\u53E6\u6709 ${count} \u9879`,
+  readFailedCount: (count) => `${count} \u4E2A\u8BFB\u53D6\u5931\u8D25`,
+  // #49: the Needs you view across local workspaces.
+  needsYouHeading: "\u9700\u8981\u4F60\u5904\u7406",
+  needsYouChecking: "\u6B63\u5728\u68C0\u67E5\u672C\u673A\u7684\u5DE5\u4F5C\u533A\u2026",
+  needsYouUnavailable: "\u65E0\u6CD5\u68C0\u67E5\u5176\u4ED6\u5DE5\u4F5C\u533A\u4E2D\u9700\u8981\u4F60\u5904\u7406\u7684\u4E8B\u9879\u3002",
+  needsYouReadError: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u5DE5\u4F5C\u533A\u7684\u8FDB\u5EA6\u3002",
+  needsYouTruncated: "Some workspaces weren't checked",
+  needsYouPermission: "\u6B63\u5728\u7B49\u5F85\u4F60\u7684\u6388\u6743",
+  needsYouRemote: (count) => `${count} \u4E2A\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u5C1A\u4E0D\u652F\u6301`,
+  needsYouOpen: (workspace) => `\u6253\u5F00 ${workspace}`,
+  workContinuing: "\u5DE5\u4F5C\u7EE7\u7EED\u4E2D",
+  workStopped: "\u5DE5\u4F5C\u5DF2\u505C\u6B62",
   waitingCount: (count) => `${count} \u4E2A\u5F85\u56DE\u7B54`,
   questionsWaiting: (count) => `${count} \u4E2A\u95EE\u9898\u7B49\u5F85\u4F60\u7684\u56DE\u7B54`,
   headlineDone: (done, total, label) => `${label} \u5DF2\u5B8C\u6210 ${done}/${total}`,
@@ -24796,46 +24831,105 @@ var messages2 = {
 };
 
 // client/i18n.ts
-function systemLocale() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().locale;
-  } catch {
-    return "en";
-  }
-}
-function resolveLocale(preference, system = systemLocale()) {
-  if (preference !== "system") return preference;
-  const [language, ...rest] = system.replaceAll("_", "-").toLowerCase().split("-");
-  const singleton = rest.findIndex((part) => part.length === 1);
-  const subtags = singleton === -1 ? rest : rest.slice(0, singleton);
-  if (language !== "zh") return "en";
-  if (subtags.includes("hans")) return "zh-CN";
-  if (subtags.includes("hant")) return "en";
-  return subtags.length === 0 || subtags.some((part) => ["cn", "sg"].includes(part)) ? "zh-CN" : "en";
-}
 function messagesFor(locale) {
   return locale === "zh-CN" ? messages2 : messages;
 }
 
 // src/attention.ts
-function statusItem(report, m = messagesFor("en")) {
-  if (!report?.configured) return { visible: false };
-  const questions = report.questions.length;
-  if (!questions && !report.stuck && report.run === "closed") return { visible: false };
+function statusItem(report, m = messagesFor("en"), more = {}) {
+  const questions = report?.questions.length ?? 0;
+  const stuck = report?.stuck ?? 0;
+  const permission = more.permission ?? 0;
+  const elsewhere = more.elsewhere ?? 0;
+  const readFailed = more.readFailed ?? 0;
+  const truncated = Boolean(more.truncated);
+  const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed || truncated);
+  if (!report?.configured && !waiting) return { visible: false };
+  if (!waiting && report?.run === "closed") return { visible: false };
   const parts = ["Progress"];
   if (questions) parts.push(m.questionCount(questions));
-  if (report.stuck) parts.push(m.stuckCount(report.stuck));
-  const needsYou = Boolean(questions || report.stuck);
+  if (stuck) parts.push(m.stuckCount(stuck));
+  if (permission) parts.push(m.permissionCount(permission));
+  if (elsewhere) parts.push(m.elsewhereCount(elsewhere));
+  if (readFailed) parts.push(m.readFailedCount(readFailed));
+  if (truncated) parts.push(m.needsYouTruncated);
   return {
     visible: true,
     text: parts.join(" \xB7 "),
-    tone: report.stuck ? "danger" : questions ? "warning" : "neutral",
-    tooltip: needsYou ? m.needsYou : m.openProgress
+    tone: stuck || readFailed || truncated || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
+    tooltip: waiting ? m.needsYou : m.openProgress
   };
+}
+function permissionItem(workspace) {
+  return { kind: "permission", id: "permission", title: null, since: isoOrNull(workspace.lastActivityAt) };
+}
+function isoOrNull(ms) {
+  return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+}
+function needsReport(readings, at, truncated = false) {
+  const workspaces = [];
+  let remote = 0;
+  for (const reading of readings) {
+    const { workspace } = reading;
+    if (workspace.remote) {
+      remote++;
+      continue;
+    }
+    if (reading.failed) {
+      workspaces.push({ workspaceId: workspace.id, name: workspace.name, branch: workspace.branch ?? null, state: "error", items: [] });
+      continue;
+    }
+    if (!reading.attention?.configured) continue;
+    const items = [
+      ...reading.attention.questions.map((question) => ({ kind: "question", id: question.id, title: question.question, since: question.askedAt ?? null })),
+      ...(reading.attention.blockers ?? []).map((blocker) => ({ kind: "blocker", id: blocker.id, title: blocker.title, since: blocker.since }))
+    ];
+    if (workspace.state === "permission") items.push(permissionItem(workspace));
+    workspaces.push({
+      workspaceId: workspace.id,
+      name: workspace.name,
+      branch: workspace.branch ?? null,
+      state: "ok",
+      work: workspace.state === "working" ? "continuing" : "stopped",
+      items
+    });
+  }
+  return {
+    at,
+    count: workspaces.reduce((total, workspace) => total + workspace.items.length, 0),
+    remote,
+    workspaces,
+    // A cut list is unknown, not complete: the view says some workspaces
+    // weren't checked (#49 fix round 1).
+    ...truncated ? { truncated: true } : {}
+  };
+}
+async function look(deps) {
+  const focused = deps.focused ? await deps.focused() : null;
+  const listed = await deps.workspaces();
+  const workspaces = Array.isArray(listed) ? listed : listed.workspaces;
+  const truncated = !Array.isArray(listed) && Boolean(listed.truncated || listed.statusTruncated);
+  const readings = [];
+  for (const workspace of workspaces) {
+    if (workspace.remote) {
+      readings.push({ workspace, attention: null });
+      continue;
+    }
+    let attention = null;
+    let failed = false;
+    try {
+      attention = await deps.read(workspace.directory);
+    } catch {
+      failed = true;
+    }
+    readings.push({ workspace, attention, failed });
+  }
+  return { focused, readings, report: needsReport(readings, (/* @__PURE__ */ new Date()).toISOString(), truncated) };
 }
 var SEEN_KEY = "attention.seenQuestions";
 function createAttentionWatcher(deps) {
   let seen = null;
+  let last = null;
   return {
     async tick() {
       if (!seen) {
@@ -24845,18 +24939,13 @@ function createAttentionWatcher(deps) {
       const baseline = seen === null;
       const next = /* @__PURE__ */ new Set();
       const notifyOn = await deps.setting("notifications.questions") !== false;
-      const language = await deps.setting("display.language").catch(() => void 0);
-      const m = messagesFor(resolveLocale(language === "en" || language === "zh-CN" ? language : "system"));
-      const focused = await deps.focused();
-      let focusedReport = null;
-      for (const workspace of await deps.workspaces()) {
-        const report = await deps.read(workspace.directory).catch(() => void 0);
-        if (report === void 0) {
+      const m = messagesFor("en");
+      const { focused, readings, report: found } = await look(deps);
+      for (const { workspace, attention, failed } of readings) {
+        if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
-          continue;
         }
-        if (workspace.id === focused) focusedReport = report;
-        for (const question of report?.questions ?? []) {
+        for (const question of attention?.questions ?? []) {
           const key = `${workspace.id} ${question.id}`;
           next.add(key);
           if (!baseline && !seen.has(key) && notifyOn) {
@@ -24865,12 +24954,31 @@ function createAttentionWatcher(deps) {
           }
         }
       }
-      await deps.status(statusItem(focusedReport, m)).catch(() => {
+      last = found;
+      const focusedReport = readings.find((reading) => reading.workspace.id === focused)?.attention ?? null;
+      const own2 = found.workspaces.find((workspace) => workspace.workspaceId === focused);
+      const others = found.workspaces.filter((workspace) => workspace.workspaceId !== focused);
+      await deps.status(
+        statusItem(focusedReport, m, {
+          permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
+          elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
+          readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
+          truncated: Boolean(found.truncated),
+          // A permission wait is waiting, not stuck; a blocker or a failed
+          // read elsewhere is what turns the badge red.
+          danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
+        })
+      ).catch(() => {
       });
       const changed = baseline || next.size !== seen.size || [...next].some((key) => !seen.has(key));
       seen = next;
       if (changed) await deps.storage.set(SEEN_KEY, [...next]).catch(() => {
       });
+      return last;
+    },
+    // The last completed look, or null before the first one (#49).
+    report() {
+      return last;
     }
   };
 }
@@ -24878,6 +24986,9 @@ function createAttentionWatcher(deps) {
 // src/worker.ts
 var stop;
 var attentionTimer;
+var NEEDS_YOU_CACHE_MS = 2e3;
+var needsYou = null;
+var needsYouLook = null;
 var disposables = [];
 var looking = null;
 var stopping = false;
@@ -24885,37 +24996,71 @@ function keep(registration) {
   if (registration && typeof registration.dispose === "function") disposables.push(registration);
 }
 var ATTENTION_POLL_MS = 3e3;
+async function workspacesOf(orca) {
+  const list = await orca.host.call("workspace.list", { includeStatus: true });
+  return {
+    workspaces: (list?.workspaces ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      directory: row.path,
+      branch: row.branch ?? null,
+      state: row.status?.state,
+      lastActivityAt: row.status?.lastActivityAt ?? null,
+      remote: row.hostId !== null && row.hostId !== "local"
+    })),
+    truncated: Boolean(list?.truncated || list?.statusTruncated)
+  };
+}
 async function attentionOf(directory) {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
   if (!report.configured) return null;
   const { dashboard } = await readProgress(findStore(findRoot(directory)).directory);
-  return { configured: true, run: report.run, stuck: report.stuck, questions: dashboard.questions.open.map(({ id, question }) => ({ id, question })) };
+  return {
+    configured: true,
+    run: report.run,
+    stuck: report.stuck,
+    questions: dashboard.questions.open.map(({ id, question, askedAt }) => ({ id, question, askedAt })),
+    // Both blocked tickets and blockers the agent flagged are explicit waits.
+    blockers: dashboard.stuck.map(({ key, title, since }) => ({ id: key, title, since }))
+  };
 }
 function activate(orca) {
   stopping = false;
-  stop = contribute(createServerContext(orca));
+  needsYou = null;
+  const server = createServerContext(orca);
+  stop = contribute(server);
   registerOrcaRequests(orca);
+  server.handle(getNeedsYou, async () => {
+    if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
+    if (!needsYouLook) {
+      const running = look({ workspaces: () => workspacesOf(orca), read: attentionOf }).then(({ report }) => {
+        if (!stopping) needsYou = { at: Date.now(), report };
+        return report;
+      }).finally(() => {
+        if (needsYouLook === running) needsYouLook = null;
+      });
+      needsYouLook = running;
+    }
+    return needsYouLook;
+  });
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
-    const watcher = createAttentionWatcher({
+    const looked = createAttentionWatcher({
       focused: async () => (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null,
-      workspaces: async () => {
-        const list = await orca.host.call("workspace.list", {});
-        return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map((row) => ({ id: row.id, name: row.name, directory: row.path }));
-      },
+      workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
       status: async (item) => void await orca.host.call("statusBar.update", { id: "progress", ...item }),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage
     });
-    const look = () => {
+    const poll = () => {
       if (looking || stopping) return;
-      looking = watcher.tick().catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
+      looking = looked.tick().then(() => void 0).catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
     };
-    look();
-    attentionTimer = setInterval(look, ATTENTION_POLL_MS);
-    keep(orca.events?.on("workspace.changed", look));
+    poll();
+    attentionTimer = setInterval(poll, ATTENTION_POLL_MS);
+    keep(orca.events?.on("workspace.changed", poll));
   }
   keep(orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
@@ -24926,6 +25071,8 @@ function activate(orca) {
 }
 async function deactivate() {
   stopping = true;
+  needsYou = null;
+  needsYouLook = null;
   if (attentionTimer) clearInterval(attentionTimer);
   attentionTimer = void 0;
   for (const registration of disposables.splice(0)) {

@@ -60,6 +60,49 @@ export const getAttention = defineRpc({
   output: z.custom<AttentionResult>(),
 });
 
+// #49: the attention queue across every local workspace, so a decision made
+// elsewhere is not lost while the panel shows one workspace. Items are plain
+// JSON and bounded by what the dashboard already holds.
+export type NeedsYouItem = {
+  kind: "question" | "blocker" | "permission";
+  // The question's id, the stuck item's key, or "permission" for a wait.
+  id: string;
+  // The question or blocker as written. Null for a permission wait, which the
+  // panel words in the reader's language.
+  title: string | null;
+  // When it started waiting, as an ISO time, when the dashboard or Orca says.
+  since: string | null;
+};
+
+// One workspace's place in the queue. `state: "error"` means the read failed:
+// that is unknown, not a settled workspace.
+export type NeedsYouWorkspace = {
+  workspaceId: string;
+  name: string;
+  branch: string | null;
+  state: "ok" | "error";
+  // Whether its work is stopped or still going; absent when the read failed.
+  work?: "stopped" | "continuing";
+  items: NeedsYouItem[];
+};
+
+// `at` is when the last look finished; without one the queue is unknown, not
+// empty. `remote` counts workspaces Orca runs elsewhere, which this cannot read.
+// `truncated` means Orca cut the workspace list, so some workspaces were not
+// checked: the report is unknown, never complete (#49 fix round 1).
+export type NeedsYouReport = {
+  at: string | null;
+  count: number;
+  remote: number;
+  workspaces: NeedsYouWorkspace[];
+  truncated?: boolean;
+};
+
+export const getNeedsYou = defineRpc({
+  name: "progress.needs-you",
+  input: z.object({}),
+  output: z.custom<NeedsYouReport>(),
+});
 // The owner's review of one deliverable (#53), recorded through the worker's
 // `adapter.record-review` route rather than an upstream RPC, so upstream's
 // `index.server.ts` keeps its own list. The panel names the deliverable and the
