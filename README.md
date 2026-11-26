@@ -36,6 +36,7 @@ Orca lists what Progress asks for before you approve it. It needs Node.js 22.18 
 
 - **Install command** writes `~/.local/bin/orca-progress`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates.
 - **Install skill** links the plugin's `orca-progress` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. New agent sessions pick it up. It never touches Paseo's `paseo-progress` skill.
+- **With [skillshare](https://github.com/runkids/skillshare)** on your computer, Install skill adds the skill to skillshare's source instead (`skillshare install` from the plugin's folder, then `skillshare sync`), so every agent skillshare manages gets it. When the plugin updates, Progress refreshes it and syncs again. An `orca-progress` skill in skillshare that Progress didn't install is left alone.
 
 Neither one replaces a file you made.
 

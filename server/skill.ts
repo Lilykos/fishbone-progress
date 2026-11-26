@@ -2,6 +2,7 @@ import { lstat, readFile, readlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { launcherPluginDirectory, pluginRoot } from "./launcher.ts";
+import { installWithSkillshare, refreshSkillshare, skillshareStatus } from "./skillshare.ts";
 import { linkFolderIn, removeLinkIn } from "./system.ts";
 
 export const SKILL_NAME = "orca-progress";
@@ -35,7 +36,7 @@ export async function skillState(path: string, pluginDirectory: string): Promise
 // whose manifest is Progress's, or an earlier version beside Orca's `current`
 // copy (Orca deletes those, so their manifest may be gone). Another tool's
 // skills/orca-progress folder, a skill manager's say, is never taken over.
-async function isCopyOfThisPlugin(root: string, pluginDirectory: string): Promise<boolean> {
+export async function isCopyOfThisPlugin(root: string, pluginDirectory: string): Promise<boolean> {
   if (basename(pluginDirectory) === "current" && dirname(root) === dirname(pluginDirectory)) return true;
   const manifest = await readFile(join(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
@@ -104,14 +105,17 @@ let repair: Promise<unknown> | null = null;
 
 export function repairSkill(): Promise<unknown> {
   repair ??= findPluginDirectory()
-    .then((directory) => relinkSkill(defaultSkillPaths(), directory))
+    // Orca: a skillshare install follows the update too (#1).
+    .then(async (directory) => [await relinkSkill(defaultSkillPaths(), directory), await refreshSkillshare(directory).catch(() => false)])
     .catch(() => {});
   return repair;
 }
 
+// Orca: with skillshare on this computer, the skill is its business (#1).
 export async function handleSkillStatus() {
   await repairSkill();
-  return skillStatus(defaultSkillPaths(), await findPluginDirectory());
+  const directory = await findPluginDirectory();
+  return (await skillshareStatus(directory)) ?? skillStatus(defaultSkillPaths(), directory);
 }
 
 // SKILL.md's frontmatter holds one-line fields; only the description is shown.
@@ -135,6 +139,7 @@ export async function handleReadSkill() {
 export async function handleInstallSkill() {
   await repairSkill();
   const pluginDirectory = await findPluginDirectory();
+  if (await skillshareStatus(pluginDirectory)) return installWithSkillshare(pluginDirectory);
   await installSkill(defaultSkillPaths(), pluginDirectory);
   return skillStatus(defaultSkillPaths(), pluginDirectory);
 }

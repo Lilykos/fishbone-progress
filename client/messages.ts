@@ -210,6 +210,10 @@ export interface ProgressMessages {
   skillSkipped: (paths: string) => string;
   skillMissing: (paths: string, skipped: string) => string;
   skillOutdated: (paths: string, skipped: string) => string;
+  // Orca (#1): the skill through skillshare.
+  skillshareMissing: (source: string) => string;
+  skillshareOutdated: (source: string) => string;
+  skillshareForeign: (source: string) => string;
   resetTo: (label: string) => string;
   ago: (duration: string) => string;
   workDone: (done: string, total: string) => string;

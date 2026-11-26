@@ -91,6 +91,8 @@ const skillState = z.enum(["missing", "current", "outdated", "foreign"]);
 const skillStatus = z.object({
   state: skillState,
   targets: z.array(z.object({ path: z.string(), state: skillState })),
+  // Orca: "skillshare" when skillshare installs the skill for every agent (#1).
+  manager: z.literal("skillshare").optional(),
 });
 export type SkillStatus = z.infer<typeof skillStatus>;
 
