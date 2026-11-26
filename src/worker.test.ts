@@ -121,3 +121,42 @@ test("if Orca can't list workspaces, an agent still starts, unchanged", async ()
   const fire = await launchHook(new Error("workspace.list failed"));
   assert.deepEqual(await fire({ ...launch, workspaceId: "w1" }), { kind: "continue", event: { ...launch, workspaceId: "w1" } });
 });
+
+// #14: after deactivate resolves, nothing the worker registered is left and
+// no tick still in flight calls Orca or writes storage.
+test("deactivate disposes what the worker registered and waits for a look in flight", async (t) => {
+  const { mkdtemp } = await import("node:fs/promises");
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-stop-"));
+  t.after(() => (process.env.HOME = previous));
+  const disposed: string[] = [];
+  const disposable = (name: string) => ({ dispose: () => void disposed.push(name) });
+  let release!: () => void;
+  const listing = new Promise<void>((resolve) => (release = resolve));
+  let stopped = false;
+  const late: string[] = [];
+  activate({
+    panels: { handle: () => ({ dispose() {} }) },
+    host: {
+      call: async (method: string) => {
+        if (stopped) late.push(method);
+        if (method === "workspace.list") await listing;
+        return method === "workspace.list" ? { workspaces: [] } : {};
+      },
+    },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    storage: { get: async () => null, set: async () => void (stopped && late.push("storage.set")) },
+    events: { on: () => disposable("workspace.changed") },
+    hooks: { on: () => disposable("agent.launch.before") },
+    commands: { register: () => disposable("progress.open") },
+    log: () => {},
+  } as never);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const stopping = deactivate();
+  release();
+  await stopping;
+  stopped = true;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(disposed.toSorted(), ["agent.launch.before", "progress.open", "workspace.changed"]);
+  assert.deepEqual(late, [], "nothing after deactivate resolved");
+});
