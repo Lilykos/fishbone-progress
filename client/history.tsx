@@ -5,16 +5,33 @@ import React, { useState } from "react";
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-native";
 import { PressScale } from "./motion";
 import { PressableRow } from "./row";
-import { listFolders, setHistoryFolder } from "../shared/rpc";
+import { listFolders, setHistoryFolder, type SaveStatus } from "../shared/rpc";
 import { errorText } from "./errors";
+import { formatClientAgo } from "./i18n";
 import { ProgressLanguageProvider, useProgressLanguage } from "./language";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
+// Orca (#58): the folder the picker suggests first. Picking it is one press;
+// the repo is only written once the user picks something.
+const SUGGESTED_FOLDER = "progress-history";
+
 // Run history stays on this computer unless the repo opts in. This quiet row
 // is the only place that changes it; nothing in the repo changes until then.
-export function HistoryRow({ colors, workspaceId, directory, savedTo }: { colors: Colors; workspaceId: string; directory: string; savedTo: string | null }) {
-  const { messages: m } = useProgressLanguage();
+export function HistoryRow({
+  colors,
+  workspaceId,
+  directory,
+  savedTo,
+  lastSave,
+}: {
+  colors: Colors;
+  workspaceId: string;
+  directory: string;
+  savedTo: string | null;
+  lastSave: SaveStatus | null;
+}) {
+  const { locale, messages: m } = useProgressLanguage();
   const [picking, setPicking] = useState(false);
   const set = useRpc(setHistoryFolder);
   const queryClient = useQueryClient();
@@ -28,9 +45,25 @@ export function HistoryRow({ colors, workspaceId, directory, savedTo }: { colors
     onError: (error) => toast.error(errorText(error, m.historyFailure)),
   });
   // While saving, the button that started it says so.
-  const busy = mutation.isPending ? (mutation.variables === null ? "stop" : "pick") : null;
-  const actions: { label: string; busyLabel: string; kind: "pick" | "stop"; onPress(): void }[] = savedTo
+  const busy = mutation.isPending ? (mutation.variables === null ? "stop" : "retry") : null;
+  // The result the row shows is the one for the folder now chosen: a status
+  // from an older folder says nothing about this one.
+  const save = savedTo && lastSave?.folder === savedTo ? lastSave : null;
+  const saveText = !savedTo
+    ? null
+    : !save
+      ? m.historyNotSavedYet
+      : save.ok
+        ? m.historySaveOk(formatClientAgo(locale, save.at, Date.now()))
+        : save.problem === "folderUnusable"
+          ? m.historySaveFailedFolder(savedTo)
+          : save.problem === "writeFailed"
+            ? m.historySaveFailedWrite(savedTo)
+            : m.historySaveFailed(savedTo);
+  const actions: { label: string; busyLabel: string; kind: "retry" | "pick" | "stop"; onPress(): void }[] = savedTo
     ? [
+        // Retry saves the same folder again; it is the only way to try twice.
+        ...(save && !save.ok ? [{ label: m.retry, busyLabel: m.saving, kind: "retry" as const, onPress: () => mutation.mutate(savedTo) }] : []),
         { label: m.changeFolder, busyLabel: m.saving, kind: "pick", onPress: () => setPicking(true) },
         { label: m.stopSaving, busyLabel: m.stopping, kind: "stop", onPress: () => mutation.mutate(null) },
       ]
@@ -42,17 +75,28 @@ export function HistoryRow({ colors, workspaceId, directory, savedTo }: { colors
         <View style={{ paddingTop: 2 }}>
           <Icon name="History" size={13} color={colors.foregroundMuted} />
         </View>
-        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-          {savedTo ? (
-            <>
-              {m.historyInRepo[0]}
-              <Text style={{ color: colors.foreground }}>{savedTo}</Text>
-              {m.historyInRepo[1]}
-            </>
-          ) : (
-            m.localHistory
-          )}
-        </Text>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {savedTo ? (
+              <>
+                {m.historyInRepo[0]}
+                <Text style={{ color: colors.foreground }}>{savedTo}</Text>
+                {m.historyInRepo[1]}
+              </>
+            ) : (
+              m.localHistory
+            )}
+          </Text>
+          {/* What the last save did, so the row never claims a save that failed. */}
+          {saveText ? (
+            <Text
+              accessibilityRole={save && !save.ok ? "alert" : undefined}
+              style={{ color: save && !save.ok ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}
+            >
+              {saveText}
+            </Text>
+          ) : null}
+        </View>
       </View>
       <View style={{ flexDirection: "row", gap: 4 }}>
         {actions.map((action) => (
@@ -75,7 +119,7 @@ export function HistoryRow({ colors, workspaceId, directory, savedTo }: { colors
           </PressScale>
         ))}
       </View>
-      <FolderPicker
+      <HistoryFolderPicker
         key={picking ? "open" : "closed"}
         colors={colors}
         workspaceId={workspaceId}
@@ -97,8 +141,10 @@ function parentOf(path: string): string {
 }
 
 // Browses the repo's folders on the daemon host. A new folder only needs a
-// name: it's made the first time a run is saved there.
-function FolderPicker({
+// name: it's made the first time a run is saved there. The suggested folder
+// is offered above the list, so a user can take it with one press without
+// browsing; folder rows still only open folders.
+export function HistoryFolderPicker({
   colors,
   workspaceId,
   directory,
@@ -148,6 +194,26 @@ function FolderPicker({
       <Modal.Content>
         <ProgressLanguageProvider>
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.historyFolderHint}</Text>
+          {at === SUGGESTED_FOLDER ? null : (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={m.useNamedFolder(SUGGESTED_FOLDER)}
+              onPress={() => onPick(SUGGESTED_FOLDER)}
+              style={({ pressed, hovered }) => ({
+                alignSelf: "flex-start",
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 8,
+                paddingVertical: 5,
+                borderRadius: 6,
+                backgroundColor: pressed ? colors.border : hovered ? colors.surface2 : "transparent",
+              })}
+            >
+              <Icon name="FolderPlus" size={14} color={colors.foreground} />
+              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.suggestedFolder(`${SUGGESTED_FOLDER}/`)}</Text>
+            </PressScale>
+          )}
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, paddingHorizontal: 4 }}>
             {[m.repoTop, ...crumbs].map((crumb, index) => (
               <React.Fragment key={index}>

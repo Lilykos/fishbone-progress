@@ -229,7 +229,7 @@ export const messages: ProgressMessages = {
   firstEntries: (count: number) => `仅显示前 ${count} 项。`,
   galleryPosition: (index: number, count: number) => `${index} / ${count}`,
   historySaved: (path: string) => `每次运行都将保存到 ${path}。`,
-  historyInRepo: ["每次运行都保存在此仓库的 ", " 中。"],
+  historyInRepo: ["每次运行都保存在 ", "，覆盖此仓库的所有工作树。"],
   useNamedFolder: (name: string) => `使用 ${name}`,
   launcherMissing: (path: string) => `智能体通过 orca-progress 命令记录进度，此命令尚未安装。安装后将添加到 ${path}`,
   launcherOutdated: (path: string) => `${path} 中安装了旧版 orca-progress 命令。`,
@@ -252,4 +252,23 @@ export const messages: ProgressMessages = {
   minutes: (minutes: number) => `${minutes} 分钟`,
   hours: (hours: number) => `${hours} 小时`,
   hoursMinutes: (hours: number, minutes: number) => `${hours} 小时 ${minutes} 分钟`,
+  searchItems: (label: string) => `按标题或编号搜索${label}`,
+  allItems: "全部",
+  clear: "清除",
+  clearFilters: "清除搜索和筛选",
+  noFilteredItems: (query: string, filter: string, label: string) => {
+    if (query && filter) return `没有与“${query}”匹配且${filter}的${label}。`;
+    if (query) return `没有与“${query}”匹配的${label}。`;
+    if (filter) return `当前没有${filter}的${label}。`;
+    return `没有${label}。`;
+  },
+  filterItems: (label: string) => `筛选${label}`,
+  // Orca (#58): what the last save into the repo's chosen folder actually did.
+  historySaveOk: (when: string) => `上次保存于 ${when}。`,
+  historySaveFailed: (folder: string) => `上次保存失败，${folder} 中可能没有这次运行。`,
+  historySaveFailedFolder: (folder: string) => `上次保存失败：${folder} 是文件或链接，因此没有写入。`,
+  historySaveFailedWrite: (folder: string) => `上次保存失败：无法在 ${folder} 中写入。`,
+  historyNotSavedYet: "这里还没有保存过任何运行。",
+  retry: "重试",
+  suggestedFolder: (folder: string) => `建议：${folder}`,
 };

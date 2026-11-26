@@ -4,14 +4,18 @@
 // Only runs the user asks to save are written into the repo, one file per run.
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readdir, realpath, stat } from "node:fs/promises";
+import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, normalize, resolve } from "node:path";
 import { latestRun, parseProgress } from "../shared/dashboard.ts";
+import type { SaveStatus } from "../shared/rpc.ts";
 import { hasGitEntry, inGitFolder, outside } from "./paths.ts";
-import { makeFoldersIn, runProgram, writeFileIn } from "./system.ts";
+import { makeFolder, makeFoldersIn, removeIn, runProgram, writeFileIn } from "./system.ts";
 
 const SAVE_RUNS_KEY = "orca-progress.saveRuns";
+// Orca (#58): the result of the last save of the run, beside the working file
+// and outside the repo, so the panel can say what actually happened.
+const SAVE_STATUS_NAME = "history-save.json";
 
 // `directory` holds the working files. `shown` names it for people.
 export type Store = { directory: string; shown: string };
@@ -103,6 +107,9 @@ export async function setHistoryFolder(root: string, raw: string | null): Promis
     const { code } = await git(root, ["config", "--local", "--unset-all", SAVE_RUNS_KEY]);
     // 5: it wasn't set, which is what was asked for.
     if (code !== 0 && code !== 5) throw new Error("Could not change this repo's git settings.");
+    // Orca (#58): stopping forgets the last save, so picking the folder again
+    // doesn't show an old result until a save actually happens again.
+    await forgetSave(root);
     return null;
   }
   const checked = checkFolder(raw);
@@ -131,23 +138,82 @@ export function runFileName(startedAt: string, title: string): string {
 
 // After each change: when the repo saves runs, rewrite the current run's file
 // with every event from its start. Runs before the first start aren't saved.
+// A save that can't happen is recorded, never thrown: the event itself is
+// already in the working file, and the agent's command must not fail for it.
 export async function saveRunCopy(root: string, text: string): Promise<void> {
   const folder = await historyFolder(root);
   if (!folder) return;
   // The run the dashboard shows. A start line it can't read is no run.
   const [start] = latestRun(parseProgress(text).events);
   if (start?.event.type !== "run.start") return;
+  const at = new Date().toISOString();
   const lines = text
     .split("\n")
     .slice(start.line - 1)
     .filter((line) => line.trim());
   // The saved-runs folder in the real worktree, made one step at a time. None
   // when any step is a link or a file: a cloned repo can commit a link that
-  // leads out of it.
-  const directory = await makeFoldersIn(await realpath(root), folder);
-  if (!directory) return;
-  // A rename replaces a link at the run's file instead of writing through it.
-  await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}\n`, { atomic: true });
+  // leads out of it. A folder that can't be made (a read-only parent, a full
+  // disk) is a failed save like any other: recorded, never thrown, so the
+  // agent's command still succeeds with its event already saved.
+  let directory: string | null = null;
+  try {
+    directory = await makeFoldersIn(await realpath(root), folder);
+  } catch (error) {
+    return recordSave(root, { folder, ok: false, at, problem: saveProblem(error) });
+  }
+  if (!directory) return recordSave(root, { folder, ok: false, at, problem: "folderUnusable" });
+  try {
+    // A rename replaces a link at the run's file instead of writing through it.
+    await writeFileIn(directory, runFileName(start.event.ts, start.event.title), `${lines.join("\n")}\n`, { atomic: true });
+  } catch {
+    return recordSave(root, { folder, ok: false, at, problem: "writeFailed" });
+  }
+  await recordSave(root, { folder, ok: true, at });
+}
+
+// A step that is a file, or a folder something else made first, says the folder
+// can't be used; anything else (a read-only parent, a full disk) is a write
+// that failed.
+function saveProblem(error: unknown): NonNullable<SaveStatus["problem"]> {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
+}
+
+// The last save of a run into the chosen folder, as the panel shows it. A
+// status file we can't read (an older or newer version's, a hand edit) is no
+// status rather than a crash.
+export async function lastSaveStatus(root: string): Promise<SaveStatus | null> {
+  const text = await readFile(join(findStore(root).directory, SAVE_STATUS_NAME), "utf8").catch(() => null);
+  if (!text) return null;
+  try {
+    const value = JSON.parse(text) as Partial<SaveStatus>;
+    if (typeof value.folder !== "string" || typeof value.ok !== "boolean" || typeof value.at !== "string") return null;
+    if (Number.isNaN(Date.parse(value.at))) return null;
+    if (value.ok) return { folder: value.folder, ok: true, at: value.at };
+    const problem = value.problem === "folderUnusable" || value.problem === "writeFailed" ? value.problem : undefined;
+    return { folder: value.folder, ok: false, at: value.at, ...(problem ? { problem } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+// Drops the record of the last save. Nothing is saved after a stop, so the
+// next pick starts clean.
+async function forgetSave(root: string): Promise<void> {
+  try {
+    await removeIn(findStore(root).directory, SAVE_STATUS_NAME);
+  } catch {}
+}
+
+// Kept beside the working files. A status nobody can read must never make a
+// command fail, so this swallows its own errors.
+async function recordSave(root: string, status: SaveStatus): Promise<void> {
+  const { directory } = findStore(root);
+  try {
+    await makeFolder(directory);
+    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true });
+  } catch {}
 }
 
 // The folders directly inside one folder of the worktree ("" is the top), for
