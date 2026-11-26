@@ -1,6 +1,6 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { copyText, Icon, Markdown, useToast } from "@getpaseo/plugin/client/ui";
-import { SendChoice } from "./send-answer";
+import { AnswerFlow } from "./send-answer";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
 import type { Question } from "../shared/dashboard";
@@ -325,33 +325,58 @@ export function QuestionDetail({
 }) {
   const { messages: m } = useProgressLanguage();
   const button = onSurface1 ? { rest: colors.surface2, pressed: colors.surface1 } : { rest: colors.surface1, pressed: colors.surface2 };
+  // What the user is about to record (#47): an option, or their own words.
+  const [selected, setSelected] = useState<string | null>(null);
+  const [words, setWords] = useState("");
+  // Changing an answer the user recorded: the options are choices again.
+  const [changing, setChanging] = useState(false);
+  const settling = Boolean(question.answer) && !changing;
   return (
     <View style={{ gap: 8, paddingTop: 2 }}>
       {question.options.map((option) => {
         const recommended = option.letter === question.recommended;
-        // Once answered, the border marks the choice made; before that, the agent's recommendation.
-        const chosen = question.answer?.choice === option.letter;
-        const borderColor = question.answer ? (chosen ? colors.statusSuccess : colors.border) : recommended ? colors.accent : colors.border;
-        const settled = Boolean(question.answer);
+        // Once answered, the border marks the choice made; before that, the user's pick or the agent's recommendation.
+        const chosen = question.answer?.choice === option.letter && !changing;
+        const picked = !settling && selected === option.letter;
+        const borderColor = question.answer ? (chosen ? colors.statusSuccess : colors.border) : picked ? colors.accent : recommended ? colors.accent : colors.border;
+        const settled = settling;
         return (
           <View
             key={option.letter}
             style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 8, borderRadius: 12, borderWidth: 1, borderColor }}
           >
-            <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600", width: 14 }}>{option.letter}</Text>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text selectable style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
-                {option.label}
-                {chosen ? <Text style={{ color: colors.statusSuccess }}>{"  " + m.yourAnswer}</Text> : null}
-                {recommended ? <Text style={{ color: settled ? colors.foregroundMuted : colors.accent }}>{"  " + m.recommended}</Text> : null}
-              </Text>
-              {option.consequence ? (
-                <Text selectable style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-                  {option.consequence}
+            {/* Before an answer, the row is the choice itself: one of the options, or the user's own words below. */}
+            <PressableRow
+              colors={colors}
+              accessibilityRole={settled ? undefined : "radio"}
+              aria-checked={settled ? undefined : picked}
+              accessibilityLabel={settled ? undefined : m.chooseAnswer(question.id, option.letter)}
+              disabled={settled}
+              onPress={
+                settled
+                  ? undefined
+                  : () => {
+                      setSelected(option.letter);
+                      setWords("");
+                    }
+              }
+              style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 8, borderRadius: 8, margin: -4, padding: 4 }}
+            >
+              <Text style={{ color: picked ? colors.accent : colors.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600", width: 14 }}>{option.letter}</Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text selectable style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
+                  {option.label}
+                  {chosen ? <Text style={{ color: colors.statusSuccess }}>{"  " + m.yourAnswer}</Text> : null}
+                  {recommended ? <Text style={{ color: settled ? colors.foregroundMuted : colors.accent }}>{"  " + m.recommended}</Text> : null}
                 </Text>
-              ) : null}
-            </View>
-            {!question.answer ? (
+                {option.consequence ? (
+                  <Text selectable style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+                    {option.consequence}
+                  </Text>
+                ) : null}
+              </View>
+            </PressableRow>
+            {!settling ? (
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel={m.copyChoiceForAgent(question.id, option.letter)}
@@ -373,11 +398,23 @@ export function QuestionDetail({
                 <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{m.copyChoice(question.id, option.letter)}</Text>
               </PressScale>
             ) : null}
-            {/* Orca: type the same reply into the agent's terminal. */}
-            {!question.answer ? <SendChoice question={question} letter={option.letter} colors={colors} button={button} /> : null}
           </View>
         );
       })}
+      {/* Orca: one primary action records the answer, then the worker types it in (#47). */}
+      <AnswerFlow
+        question={question}
+        colors={colors}
+        button={button}
+        selected={selected}
+        text={words}
+        changing={changing}
+        onChanging={setChanging}
+        onText={(value) => {
+          setWords(value);
+          if (value) setSelected(null);
+        }}
+      />
       {question.background ? <Markdown>{question.background}</Markdown> : null}
       <AttachmentList colors={colors} attachments={questionAttachments(question)} root={root} onOpen={onOpenAttachment} />
       <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16 }}>

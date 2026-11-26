@@ -55,12 +55,13 @@ export async function readLatestRun(directory: string): Promise<ProgressEvent[]>
 
 // Appends the one event `write` builds from the file as it is now. Commands
 // that run at once take turns, so each sees the others' events and no two hand
-// out the same id. `write` may throw to append nothing.
+// out the same id. `write` may throw, or return no event, to append nothing: a
+// repeat of an answer that is already recorded writes nothing (#47).
 export async function appendProgress<T>(
   directory: string,
   now: () => Date,
   // `events` is the latest run as it is now, oldest first.
-  write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) => { event: EventDraft; result: T },
+  write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) => { event: EventDraft | null; result: T },
   // Runs before the lock is released, with the whole file as it now is.
   after?: (text: string) => Promise<void>,
 ): Promise<T> {
@@ -70,6 +71,8 @@ export async function appendProgress<T>(
     const parsed = parseProgress(text);
     const { dashboard, nextIds } = reduceProgress(parsed, now());
     const { event, result } = write({ dashboard, nextIds, events: latestRun(parsed.events).map((line) => line.event) });
+    // Nothing changed, so the file and its saved copy stay as they are.
+    if (event === null) return result;
     const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: now().toISOString(), ...withoutUndefined(event) });
     if (!checked.success) {
       throw new InvalidEvent(checked.error.issues.map((issue) => `${issue.path.join(".") || "value"}: ${issue.message}`).join("; "));

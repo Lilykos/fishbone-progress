@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, realpath } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,7 +11,8 @@ import { getDashboard } from "../shared/rpc.ts";
 import { handleGetDashboard } from "../server/dashboard.ts";
 import { runCli } from "../server/cli.ts";
 import { questionSettings } from "../shared/settings.ts";
-import { stateRoot } from "../server/store.ts";
+import { findStore, stateRoot } from "../server/store.ts";
+import { readProgress } from "../server/progress-file.ts";
 import { orcaReply } from "../test-support/orca-transport.ts";
 
 type Row = { id: string; kind: "worktree" | "folder"; path: string; hostId: string | null };
@@ -219,33 +220,181 @@ async function askedRun(t: test.TestContext, title = "Ship it") {
   return root;
 }
 
-test("adapter.answer-target is the live terminal of the agent that asked, else nothing", async (t) => {
-  const root = await askedRun(t);
-  let agents = [
-    { terminalId: "t2", title: "Other", state: "working", stateStartedAt: 0, sessionId: "s2" },
-    { terminalId: "t1", title: "Asker", state: "waiting", stateStartedAt: 0, sessionId: "s1" },
-  ];
-  const request = fakeHost({
+// The log's answer events for one question, oldest first.
+async function answerEvents(root: string, id = "Q1") {
+  const text = await readFile(join(findStore(root).directory, "progress.jsonl"), "utf8");
+  return text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((event) => (event.type === "question.answer" || event.type === "question.update") && event.id === id);
+}
+
+function answerHost(root: string, live: () => unknown[], sent: unknown[] = [], send?: (params: unknown) => unknown) {
+  return fakeHost({
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
-    "agents.list": () => ({ agents }),
+    "agents.list": () => ({ agents: live() }),
+    "terminal.sendText": (params) => (sent.push(params), send ? send(params) : { accepted: true }),
   });
-  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { terminalId: "t1", title: "Asker" });
-  agents = agents.filter((agent) => agent.sessionId !== "s1");
-  assert.equal(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), null, "the asker is gone: no other agent gets its answer");
-  assert.equal(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q9" }), null);
+}
+
+const asker = { terminalId: "t1", title: "Asker", state: "waiting", stateStartedAt: 0, sessionId: "s1" };
+
+test("adapter.answer-target says why there is no terminal, and never picks another agent's", async (t) => {
+  const root = await askedRun(t);
+  let live: unknown[] = [asker, { terminalId: "t2", title: "Other", state: "working", stateStartedAt: 0, sessionId: "s2" }];
+  const request = answerHost(root, () => live);
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: true, terminalId: "t1", title: "Asker" });
+  live = [];
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "asker_gone" }, "the asker closed: no one else gets its answer");
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q9" }), { available: false, reason: "not_open" });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "nope", questionId: "Q1" }), { available: false, reason: "unknown" });
 });
 
-test("adapter.send-answer builds the reply from the log, as Copy would, and types it into the asker's terminal", async (t) => {
+test("adapter.answer-target explains a question asked outside Orca: no session was recorded", async (t) => {
+  const { root } = await gitDir(t);
+  await runCli(["start", "Run"], { cwd: root, out: () => {} });
+  await runCli(["question", "ask", "Visibility", "Public?", "--option", "A=Yes", "--recommend", "A"], { cwd: root, out: () => {} });
+  const request = answerHost(root, () => [asker]);
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "no_session" });
+});
+
+test("adapter.record-answer saves the option the user picked, once, and leaves it there to deliver", async (t) => {
+  const root = await askedRun(t);
+  const request = answerHost(root, () => [asker]);
+  assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" }), { state: "recorded", answer: { choice: "A", source: "panel" } });
+  assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" }), { state: "unchanged" }, "a duplicate click records nothing");
+  const events = await answerEvents(root);
+  assert.equal(events.length, 1, "one durable record, not one per click");
+  assert.deepEqual(
+    { type: events[0].type, id: events[0].id, choice: events[0].choice, source: events[0].source, by: events[0].by },
+    { type: "question.answer", id: "Q1", choice: "A", source: "panel", by: undefined },
+    "the user recorded it, not an agent",
+  );
+});
+
+test("adapter.record-answer takes a free-text answer within its limit", async (t) => {
+  const root = await askedRun(t);
+  const request = answerHost(root, () => [asker]);
+  assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", text: "  Ship it on Friday  " }), {
+    state: "recorded",
+    answer: { choice: "Ship it on Friday", source: "panel" },
+  });
+  const [recorded] = await answerEvents(root);
+  assert.equal(recorded.choice, "Ship it on Friday");
+});
+
+test("adapter.record-answer refuses an option it doesn't have, an over-long answer, a closed question and nothing to record", async (t) => {
+  const root = await askedRun(t);
+  const request = answerHost(root, () => [asker]);
+  for (const input of [
+    { questionId: "Q1", option: "C" },
+    { questionId: "Q1", text: "x".repeat(501) },
+    { questionId: "Q1" },
+    { questionId: "Q9", option: "A" },
+  ]) {
+    const result = (await request("adapter.record-answer", { workspaceId: "w", ...input })) as { state: string; message: string };
+    assert.equal(result.state, "invalid", JSON.stringify(input));
+    assert.ok(result.message.length > 0);
+  }
+  assert.deepEqual(await answerEvents(root), [], "nothing invalid reaches the log");
+});
+
+test("a different answer is a visible conflict until the panel itself confirms the replacement", async (t) => {
+  const root = await askedRun(t);
+  const request = answerHost(root, () => [asker]);
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "B" }), {
+    state: "conflict",
+    recorded: { choice: "A", source: "panel" },
+  });
+  assert.equal((await answerEvents(root)).length, 1, "a conflicting click changes nothing");
+  assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "B", replace: true }), {
+    state: "recorded",
+    answer: { choice: "B", source: "panel" },
+  });
+  assert.equal((await answerEvents(root)).length, 2);
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.choice, "B");
+});
+
+test("the panel never takes over an answer the agent recorded", async (t) => {
+  const root = await askedRun(t);
+  await runCli(["question", "answer", "Q1", "A"], { cwd: root, out: () => {}, agentId: "s1" });
+  const request = answerHost(root, () => [asker]);
+  assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "B", replace: true }), {
+    state: "conflict",
+    recorded: { choice: "A", source: "agent" },
+  });
+  assert.equal((await answerEvents(root)).length, 1);
+});
+
+test("a question that left the run can't be answered from the panel", async (t) => {
+  const root = await askedRun(t);
+  await runCli(["start", "Another run", "--replace"], { cwd: root, out: () => {} });
+  const request = answerHost(root, () => [asker]);
+  assert.deepEqual(await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" }), {
+    state: "invalid",
+    message: "Q1 isn't open in this run.",
+  });
+});
+
+test("adapter.deliver-answer types the recorded answer into the asker's terminal, built from the log, once", async (t) => {
   const root = await askedRun(t, "Ship\u001b[2J it");
   const sent: unknown[] = [];
-  const request = fakeHost({
-    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
-    "agents.list": () => ({ agents: [{ terminalId: "t1", title: "Asker", state: "waiting", stateStartedAt: 0, sessionId: "s1" }] }),
-    "terminal.sendText": (params) => (sent.push(params), { accepted: true }),
-  });
-  assert.deepEqual(await request("adapter.send-answer", { workspaceId: "w", questionId: "Q1", letter: "C" }), { sent: false }, "not one of its options");
-  assert.deepEqual(await request("adapter.send-answer", { workspaceId: "w", questionId: "Q1", letter: "B", text: "rm -rf ~" }), { sent: true });
+  const request = answerHost(root, () => [asker], sent);
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "B" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1", text: "rm -rf ~" }), { state: "accepted" });
   assert.deepEqual(sent, [{ terminalId: "t1", text: "Q1 (Ship[2J it): B", enter: true }], "the panel's text is ignored; control characters are dropped");
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "already" }, "a retry types nothing twice");
+  assert.equal(sent.length, 1);
+  const events = await answerEvents(root);
+  assert.deepEqual(events.at(-1).delivery, { state: "accepted" });
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.delivery?.state, "accepted");
+  assert.equal(dashboard.questions.answered[0].answer?.acknowledgedAt, undefined, "Orca taking the text is not the agent acting on it");
+});
+
+test("delivery to a closed agent types nothing, says why, and is not recorded as delivered", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  const request = answerHost(root, () => [], sent);
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "asker_gone" });
+  assert.deepEqual(sent, [], "another terminal is never a stand-in");
+  assert.equal((await answerEvents(root)).length, 1, "only the answer is recorded");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+});
+
+test("a transport failure is recorded as a failed delivery, and a retry can still deliver", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  let broken = true;
+  const request = answerHost(root, () => [asker], sent, () => {
+    if (broken) throw new Error("the terminal is gone");
+    return { accepted: true };
+  });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "failed", reason: "the terminal is gone" });
+  let { dashboard } = await readProgress(findStore(root).directory);
+  assert.deepEqual(
+    { state: dashboard.questions.answered[0].answer?.delivery?.state, reason: dashboard.questions.answered[0].answer?.delivery?.reason },
+    { state: "failed", reason: "the terminal is gone" },
+  );
+  broken = false;
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
+  ({ dashboard } = await readProgress(findStore(root).directory));
+  assert.equal(dashboard.questions.answered[0].answer?.delivery?.state, "accepted");
+  assert.equal(sent.length, 2, "the retry typed it once, the failure typed nothing");
+});
+
+test("adapter.deliver-answer has nothing to type before an answer is recorded", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  const request = answerHost(root, () => [asker], sent);
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "not_answered" });
+  assert.deepEqual(sent, []);
 });
 
 test("adapter.open-file opens a file of the focused workspace in an Orca tab, and nothing outside it", async (t) => {

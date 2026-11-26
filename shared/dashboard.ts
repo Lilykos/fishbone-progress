@@ -56,7 +56,20 @@ export interface Question {
   ticketId?: string;
   askedAt: string;
   // `changedCourse`: the agent had built another option and changed course.
-  answer?: { choice: string; words?: string; changedCourse?: boolean; at: string };
+  // `source`: who recorded it ("panel" is the user's own click in Orca; logs
+  // from before #47 read as the agent). `delivery` is how typing it into the
+  // asking agent's terminal went: accepted is Orca taking the text, which says
+  // nothing about the agent reading it. `acknowledgedAt` is when the agent
+  // recorded the same answer with its own command (#47).
+  answer?: {
+    choice: string;
+    words?: string;
+    changedCourse?: boolean;
+    at: string;
+    source?: "panel" | "agent";
+    delivery?: { state: "accepted" | "failed"; reason?: string; at: string };
+    acknowledgedAt?: string;
+  };
 }
 
 export interface Deliverable {
@@ -322,8 +335,30 @@ export function reduceProgress(
         break;
       case "question.answer": {
         const question = questions.get(event.id);
-        if (!question) issues.push({ line, reason: `unknown question ${event.id}` });
-        else question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts };
+        if (!question) {
+          issues.push({ line, reason: `unknown question ${event.id}` });
+          break;
+        }
+        const source = event.source ?? "agent";
+        const recorded = question.answer;
+        if (!recorded) {
+          question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts, source };
+          break;
+        }
+        // The same answer again: the agent confirming what the user recorded
+        // with its own command. The user's recording keeps its time and words.
+        if (recorded.choice.trim().toLowerCase() === event.choice.trim().toLowerCase()) {
+          if (source === "agent" && recorded.source === "panel") recorded.acknowledgedAt = event.ts;
+          break;
+        }
+        // A different answer. The agent's own answer may be corrected, as
+        // before; the user's recorded answer is never overwritten silently, and
+        // the panel only replaces it after a second, deliberate click (#47).
+        if (source === "panel" || recorded.source !== "panel") {
+          question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts, source };
+          break;
+        }
+        issues.push({ line, reason: `question ${question.id} was answered ${recorded.choice} and then ${event.choice}; keeping ${recorded.choice}` });
         break;
       }
       case "question.update": {
@@ -336,6 +371,8 @@ export function reduceProgress(
         if (event.background !== undefined) question.background = event.background;
         if (event.files !== undefined) question.files = [...question.files, ...event.files];
         if (event.recommend !== undefined) question.recommended = event.recommend;
+        // How typing the recorded answer went, once the panel has delivered it.
+        if (event.delivery && question.answer) question.answer.delivery = { ...event.delivery, at: event.ts };
         break;
       }
       case "question.remove":

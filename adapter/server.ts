@@ -8,8 +8,10 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
 import { findRoot, outside } from "../server/paths.ts";
-import { readLatestRun, readProgress } from "../server/progress-file.ts";
-import { findStore } from "../server/store.ts";
+import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
+import { findStore, saveRunCopy } from "../server/store.ts";
+import { planAnswer } from "../server/cli.ts";
+import type { Question } from "../shared/dashboard.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
 import { agentSnapshot, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
@@ -138,6 +140,17 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
 // bytes of the complete JSON, with headroom for the transport's envelope.
 const MAX_PAGE_BYTES = 900 * 1024;
 
+// An answer's reply, as upstream's Copy button writes it (replyWithChoice),
+// on one line, with nothing that a terminal would take as a key.
+function answerReply(question: { id: string; title: string }, choice: string): string {
+  const oneLine = (value: string) =>
+    value
+      .replace(/[\u0000-\u001f\u007f]+/g, (run) => (/[\r\n\t]/.test(run) ? " " : ""))
+      .replace(/ +/g, " ")
+      .trim();
+  return `${question.id} (${oneLine(question.title)}): ${oneLine(choice)}`;
+}
+
 // What panels need from the worker for upstream's useWorkspace and useAgent:
 // Orca lets only workers list workspaces and past agent sessions.
 export function registerOrcaRequests(orca: OrcaServerApi): void {
@@ -160,38 +173,130 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     await orca.host.call("terminal.focus", { terminalId });
     return { opened: true };
   });
-  // Orca's improvement on Copy: Send types the reply into the terminal of the
-  // agent that asked. The log records who asked (each event's `by`, the
-  // agent's Orca session); Send shows only while that agent is live.
-  const answerTarget = async (workspaceId: unknown, questionId: unknown) => {
-    if (typeof workspaceId !== "string" || typeof questionId !== "string") return null;
+  // Orca's improvement on Copy: the panel records the user's answer and types
+  // it into the terminal of the agent that asked (#47). The log records who
+  // asked (each event's `by`, the agent's Orca session). When no such terminal
+  // is live the panel is told why, and never sends the answer elsewhere.
+  type AnswerReason = "unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered";
+  type AnswerRecordResult =
+    | { state: "recorded"; answer: { choice: string; source: "panel" } }
+    | { state: "unchanged" }
+    | { state: "conflict"; recorded: { choice: string; source: "panel" | "agent" } }
+    | { state: "invalid"; message: string };
+  type AnswerTarget =
+    | { available: true; terminalId: string; title: string | null; question: Question; root: string; store: string }
+    | { available: false; reason: AnswerReason };
+  // Where a panel's question lives: the workspace's own worktree, and the log
+  // the command writes. The panel's path is never used.
+  const answerStore = async (workspaceId: string) => {
     const workspace = await resolveWorkspace(orca, workspaceId);
     if ("unavailable" in workspace) return null;
-    const store = findStore(findRoot(workspace.directory)).directory;
-    const asked = (await readLatestRun(store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
-    const open = (await readProgress(store)).dashboard.questions.open.find((question) => question.id === questionId);
-    if (!asked?.by || !open) return null;
+    const root = findRoot(workspace.directory);
+    return { root, store: findStore(root).directory };
+  };
+  // The question a panel names, as the resolved workspace's latest run has it.
+  const answerQuestion = async (workspaceId: string, questionId: string) => {
+    const place = await answerStore(workspaceId);
+    if (!place) return null;
+    const asked = (await readLatestRun(place.store)).findLast((event) => event.type === "question.ask" && event.id === questionId);
+    const { dashboard } = await readProgress(place.store);
+    // An answered question still needs its terminal, for a retried delivery.
+    const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
+    return { ...place, asked, question };
+  };
+  const answerTarget = async (workspaceId: unknown, questionId: unknown): Promise<AnswerTarget> => {
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { available: false, reason: "unknown" };
+    const found = await answerQuestion(workspaceId, questionId);
+    if (!found) return { available: false, reason: "unknown" };
+    if (!found.question) return { available: false, reason: "not_open" };
+    // Asked outside Orca, or by an agent whose session the log never learned.
+    if (!found.asked?.by) return { available: false, reason: "no_session" };
     const live = (await orca.host.call("agents.list", { workspaceId }).catch(() => null)) as {
       agents?: { terminalId: string | null; title: string | null; sessionId?: string | null }[];
     } | null;
-    const agent = live?.agents?.find((each) => each.sessionId === asked.by && each.terminalId);
-    return agent ? { terminalId: agent.terminalId!, title: agent.title, question: open } : null;
+    const agent = live?.agents?.find((each) => each.sessionId === found.asked!.by && each.terminalId);
+    if (!agent) return { available: false, reason: "asker_gone" };
+    return { available: true, terminalId: agent.terminalId!, title: agent.title, question: found.question, root: found.root, store: found.store };
   };
   orca.panels.handle("adapter.answer-target", async (input) => {
     const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
     const target = await answerTarget(workspaceId, questionId);
-    return target ? { terminalId: target.terminalId, title: target.title } : null;
+    return target.available ? { available: true, terminalId: target.terminalId, title: target.title } : { available: false, reason: target.reason };
   });
-  orca.panels.handle("adapter.send-answer", async (input) => {
-    const { workspaceId, questionId, letter } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown; letter?: unknown };
+  // Records the user's answer before anything is typed anywhere (#47). The
+  // panel names an option or its own words; the worker checks the question is
+  // open in the workspace it resolved, and appends the event under the same
+  // lock the agent's command uses, so a repeat records nothing and a different
+  // answer is a conflict rather than a silent overwrite.
+  orca.panels.handle("adapter.record-answer", async (input) => {
+    const { workspaceId, questionId, option, text, replace } = (input ?? {}) as {
+      workspaceId?: unknown;
+      questionId?: unknown;
+      option?: unknown;
+      text?: unknown;
+      replace?: unknown;
+    };
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) {
+      return { state: "invalid", message: "The panel needs a workspace and a question." };
+    }
+    // The option letter the panel shows, or the user's own words. Neither is
+    // trusted until the question in the log agrees; an empty one is refused.
+    const choice = typeof option === "string" && option ? option : typeof text === "string" ? text : "";
+    const place = await answerStore(workspaceId);
+    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
+    const { root, store } = place;
+    return appendProgress(
+      store,
+      () => new Date(),
+      ({ dashboard }): { event: EventDraft | null; result: AnswerRecordResult } => {
+        const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
+        if (!question) return { event: null, result: { state: "invalid", message: `${questionId} isn't open in this run.` } };
+        const plan = planAnswer(question, choice, undefined, "panel", { replace: replace === true });
+        if (plan.kind === "invalid" || plan.kind === "acknowledge") return { event: null, result: { state: "invalid", message: plan.message } };
+        if (plan.kind === "unchanged") return { event: null, result: { state: "unchanged" } };
+        if (plan.kind === "conflict") {
+          const recorded = question.answer!;
+          return { event: null, result: { state: "conflict", recorded: { choice: recorded.choice, source: recorded.source ?? "agent" } } };
+        }
+        return {
+          event: { type: "question.answer" as const, id: question.id, choice: plan.choice, words: plan.words, changedCourse: plan.changedCourse, source: "panel" as const },
+          result: { state: "recorded", answer: { choice: plan.choice, source: "panel" } },
+        };
+      },
+      (text) => saveRunCopy(root, text),
+    );
+  });
+  // Types the answer the log holds into the asking agent's terminal. Nothing
+  // the panel sends is typed: the reply is built from the log, on one line.
+  // "accepted" is Orca taking the text, never the agent reading or acting on
+  // it; the agent's own `question answer` is the acknowledgment (#47).
+  orca.panels.handle("adapter.deliver-answer", async (input) => {
+    const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
     const target = await answerTarget(workspaceId, questionId);
-    if (!target || typeof letter !== "string" || !target.question.options.some((option) => option.letter === letter)) return { sent: false };
-    // Upstream's reply (client/questions.tsx, replyWithChoice), on one line,
-    // with nothing that a terminal would read as a key.
-    const title = target.question.title.replace(/[\u0000-\u001f\u007f]+/g, (run) => (/[\r\n\t]/.test(run) ? " " : "")).replace(/ +/g, " ").trim();
-    const reply = `${target.question.id} (${title}): ${letter}`;
-    const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
-    return { sent: Boolean(result?.accepted) };
+    if (!target.available) return { state: "unavailable", reason: target.reason };
+    const answer = target.question.answer;
+    if (!answer) return { state: "unavailable", reason: "not_answered" };
+    if (answer.delivery?.state === "accepted") return { state: "already" };
+    const reply = answerReply(target.question, answer.choice);
+    let reason: string | null = null;
+    try {
+      const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
+      if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
+    } catch (error) {
+      reason = (error instanceof Error ? error.message : String(error)).slice(0, 200);
+    }
+    const delivery = reason ? { state: "failed" as const, reason } : { state: "accepted" as const };
+    await appendProgress(
+      target.store,
+      () => new Date(),
+      ({ dashboard }) => {
+        // The answer changed while the text was on its way: record nothing over it.
+        const question = dashboard.questions.answered.find((candidate) => candidate.id === questionId && candidate.answer?.choice === answer.choice);
+        return question ? { event: { type: "question.update" as const, id: question.id, delivery }, result: null } : { event: null, result: null };
+      },
+      (text) => saveRunCopy(target.root, text),
+    );
+    return reason ? { state: "failed", reason } : { state: "accepted" };
   });
   // A path a panel names, if it is inside the focused workspace on this
   // computer: the workspace and the path relative to it. Links are resolved,

@@ -1,48 +1,240 @@
+// The panel's side of recording an answer (#47): one primary action that saves
+// the answer durably, then types it into the asking agent's terminal, and says
+// separately that it was saved, delivered, and recorded by the agent.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h } from "react";
+import { act, createElement as h, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { WorkspaceIdContext } from "./orca-workspace.ts";
 import { orcaTheme } from "@getpaseo/plugin/client";
+import { WorkspaceIdContext } from "./orca-workspace.ts";
 import { ProgressLanguageProvider } from "./language.tsx";
-import { SendChoice } from "./send-answer.tsx";
+import { AnswerFlow } from "./send-answer.tsx";
+import { QuestionView } from "./questions.tsx";
+import type { Question } from "../shared/dashboard.ts";
 
-async function show(target: unknown) {
-  const requests: [string, unknown][] = [];
+const colors = orcaTheme.colors;
+const now = Date.parse("2026-11-26T12:00:00Z");
+
+const question: Question = {
+  id: "Q1",
+  title: "Visibility",
+  question: "Public or private?",
+  options: [
+    { letter: "A", label: "Public" },
+    { letter: "B", label: "Private" },
+  ],
+  recommended: "A",
+  state: "waiting",
+  files: [],
+  askedAt: "2026-11-26T11:00:00Z",
+};
+
+type Reply = (name: string, input: any) => unknown;
+
+// The panel's worker, answered as the test scripts it.
+async function panel(replies: Reply) {
+  const requests: [string, any][] = [];
   (globalThis as Record<string, unknown>).orca = {
-    plugin: { request: async (name: string, input: unknown) => (requests.push([name, input]), name === "adapter.answer-target" ? target : { sent: true }) },
+    plugin: {
+      request: async (name: string, input: any) => {
+        requests.push([name, input]);
+        return replies(name, input);
+      },
+    },
     host: { call: async () => undefined },
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
-  const element = document.createElement("div");
-  document.body.append(element);
-  const root = createRoot(element);
-  const question = { id: "Q1", title: "Ship it" };
-  await act(async () =>
-    root.render(
-      h(QueryClientProvider, { client: new QueryClient() }, h(WorkspaceIdContext.Provider, { value: "w" }, h(ProgressLanguageProvider, null, h(SendChoice, { question, letter: "A", colors: orcaTheme.colors })))),
-    ),
-  );
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
-  return { element, requests, unmount: () => act(async () => root.unmount()) };
+  return requests;
 }
 
-test("while the agent that asked is live, Send asks the worker to type that option's reply", async () => {
-  const view = await show({ terminalId: "t1", title: "Porting" });
-  const button = view.element.querySelector("[role=button]") as HTMLElement;
-  assert.match(button.textContent ?? "", /Send Q1 A/);
-  await act(async () => void button.click());
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-  assert.deepEqual(view.requests[0], ["adapter.answer-target", { workspaceId: "w", questionId: "Q1" }]);
-  assert.deepEqual(view.requests.at(-1), ["adapter.send-answer", { workspaceId: "w", questionId: "Q1", letter: "A" }], "the worker builds the reply");
+async function mount(element: unknown) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  await act(async () => void root.render(h(QueryClientProvider, { client }, h(WorkspaceIdContext.Provider, { value: "w" }, h(ProgressLanguageProvider, null, element as never)))));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  return {
+    container,
+    // The panel's poll would bring the recorded answer back; tests rerender instead.
+    async rerender(next: unknown) {
+      await act(async () => void root.render(h(QueryClientProvider, { client }, h(WorkspaceIdContext.Provider, { value: "w" }, h(ProgressLanguageProvider, null, next as never)))));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    },
+    unmount: () => act(async () => root.unmount()),
+  };
+}
+
+const text = (node: Element | null) => node?.textContent ?? "";
+const byText = (container: HTMLElement, wanted: RegExp) => [...container.querySelectorAll("[role=button]")].find((node) => wanted.test(text(node))) as HTMLElement | undefined;
+
+// The composer with the free-text draft the test can drive, as QuestionDetail holds it.
+function Draft({ draft }: { draft: Question }) {
+  const [words, setWords] = useState("");
+  return h(AnswerFlow, { question: draft, colors, selected: null, text: words, onText: setWords, changing: false, onChanging() {} });
+}
+
+// The composer with an option already chosen, as QuestionDetail holds it.
+const chosen = (draft: Question, letter: string) => h(AnswerFlow, { question: draft, colors, selected: letter, text: "", onText() {}, changing: false, onChanging() {} });
+
+const liveTarget = { available: true, terminalId: "t1", title: "Porting" };
+
+test("a question's option is chosen, then one primary action records it before anything is typed", async () => {
+  const requests = await panel((name) => {
+    if (name === "adapter.answer-target") return liveTarget;
+    if (name === "adapter.record-answer") return { state: "recorded", answer: { choice: "A", source: "panel" } };
+    if (name === "adapter.deliver-answer") return { state: "accepted" };
+    return null;
+  });
+  const view = await mount(h(QuestionView, { colors, question, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
+  const option = view.container.querySelectorAll("[role=radio]")[0] as HTMLElement;
+  assert.equal(option.getAttribute("aria-checked"), "false");
+  await act(async () => void option.click());
+  assert.equal(view.container.querySelectorAll("[role=radio]")[0].getAttribute("aria-checked"), "true", "the option is chosen, not sent");
+  const record = byText(view.container, /Record answer/)!;
+  assert.ok(record, "one primary Record answer action");
+  await act(async () => void record.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(view.container.querySelectorAll("[role=button]").length > 0, true, "Copy stays beside the action");
+  assert.deepEqual(
+    requests.filter(([name]) => name !== "adapter.answer-target"),
+    [
+      ["adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" }],
+      ["adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }],
+    ],
+    "the answer is recorded first, then the worker types it; the panel sends no text",
+  );
   await view.unmount();
 });
 
-test("with no agent to send to, there's no Send button", async () => {
-  const view = await show(null);
-  assert.equal(view.element.querySelector("[role=button]"), null);
+test("the user's own words are the answer, up to the log's limit", async () => {
+  const requests = await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.record-answer" ? { state: "recorded", answer: { choice: "Friday", source: "panel" } } : { state: "accepted" }));
+  const view = await mount(h(Draft, { draft: question }));
+  const input = view.container.querySelector("input") as HTMLInputElement & { setValue?: (value: string) => void };
+  assert.ok(input, "there is a field for the user's own answer");
+  assert.equal(input.getAttribute("maxlength"), "500");
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(input, "  Friday  ");
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  const record = byText(view.container, /Record answer/)!;
+  await act(async () => void record.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(
+    requests.filter(([name]) => name === "adapter.record-answer"),
+    [["adapter.record-answer", { workspaceId: "w", questionId: "Q1", text: "Friday" }]],
+  );
+  await view.unmount();
+});
+
+test("with no agent to type it into, the panel says why and still records the answer", async () => {
+  const requests = await panel((name) => (name === "adapter.answer-target" ? { available: false, reason: "asker_gone" } : name === "adapter.record-answer" ? { state: "recorded", answer: { choice: "A", source: "panel" } } : { state: "unavailable", reason: "asker_gone" }));
+  const view = await mount(chosen(question, "B"));
+  assert.match(text(view.container), /The agent that asked isn't running in this workspace\./);
+  assert.match(text(view.container), /Copy it instead\./);
+  await act(async () => void byText(view.container, /Record answer/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(
+    requests.filter(([name]) => name !== "adapter.answer-target").map(([name]) => name),
+    ["adapter.record-answer"],
+    "nothing is typed anywhere, and no other terminal is picked",
+  );
+  await view.unmount();
+});
+
+test("a second click while the first is in flight records nothing twice", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const requests = await panel(async (name) => {
+    if (name === "adapter.answer-target") return liveTarget;
+    if (name === "adapter.record-answer") {
+      await held;
+      return { state: "recorded", answer: { choice: "A", source: "panel" } };
+    }
+    return { state: "accepted" };
+  });
+  const view = await mount(chosen(question, "A"));
+  const record = byText(view.container, /Record answer/)!;
+  await act(async () => void record.click());
+  await act(async () => void record.click());
+  await act(async () => {
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.equal(requests.filter(([name]) => name === "adapter.record-answer").length, 1);
+  await view.unmount();
+});
+
+test("a different answer is shown as a conflict until the user replaces it deliberately", async () => {
+  const requests = await panel((name, input) => {
+    if (name === "adapter.answer-target") return liveTarget;
+    if (name === "adapter.record-answer") return input.replace ? { state: "recorded", answer: { choice: "B", source: "panel" } } : { state: "conflict", recorded: { choice: "A", source: "panel" } };
+    return { state: "accepted" };
+  });
+  const view = await mount(chosen(question, "B"));
+  await act(async () => void byText(view.container, /Record answer/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.match(text(view.container), /Q1 already has A recorded\./);
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.record-answer").length, 1, "the first click changed nothing");
+  const replace = byText(view.container, /Record B instead/)!;
+  assert.ok(replace, "the replacement is a second, deliberate action");
+  await act(async () => void replace.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.record-answer").at(-1), ["adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "B", replace: true }]);
+  await view.unmount();
+});
+
+test("a recorded answer reads as saved, delivered, and recorded by the agent, never mixed up", async () => {
+  const replies: Reply = (name) => (name === "adapter.answer-target" ? liveTarget : null);
+  const saved = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /Saved here\./);
+  assert.doesNotMatch(text(view.container), /Delivered/);
+  await view.rerender(h(AnswerFlow, { question: { ...saved, answer: { ...saved.answer, delivery: { state: "accepted", at: "2026-11-26T11:31:00Z" } } }, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /Delivered to the agent's terminal\./);
+  assert.match(text(view.container), /The agent hasn't recorded it yet\./, "Orca taking the text is not the agent acting on it");
+  await view.rerender(h(AnswerFlow, { question: { ...saved, answer: { ...saved.answer, delivery: { state: "accepted", at: "2026-11-26T11:31:00Z" }, acknowledgedAt: "2026-11-26T11:35:00Z" } }, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /The agent recorded this answer/);
+  await panel(replies);
+  await view.unmount();
+});
+
+test("a delivery that failed keeps the reason and offers a retry that only types it again", async () => {
+  const requests = await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.deliver-answer" ? { state: "failed", reason: "the terminal is gone" } : null));
+  const failed = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const, delivery: { state: "failed" as const, reason: "the terminal is gone", at: "2026-11-26T11:31:00Z" } } };
+  const view = await mount(h(AnswerFlow, { question: failed, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.match(text(view.container), /Couldn't type it into the agent's terminal: the terminal is gone/);
+  await act(async () => void byText(view.container, /Try again/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.deliver-answer"), [["adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }]], "a retry types it again, it does not record the answer again");
+  await view.unmount();
+});
+
+test("an answer the user recorded can be changed, deliberately, until the agent confirms it", async () => {
+  const requests = await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.record-answer" ? { state: "recorded", answer: { choice: "B", source: "panel" } } : { state: "accepted" }));
+  const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(QuestionView, { colors, question: answered, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
+  await act(async () => void byText(view.container, /Change answer/)!.click());
+  const option = view.container.querySelectorAll("[role=radio]")[1] as HTMLElement;
+  assert.ok(option, "the options are choices again while changing the answer");
+  await act(async () => void option.click());
+  await act(async () => void byText(view.container, /Record answer/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.record-answer").at(-1), [
+    "adapter.record-answer",
+    { workspaceId: "w", questionId: "Q1", option: "B", replace: true },
+  ]);
+  await view.unmount();
+});
+
+test("an answer the agent already confirmed is not offered for changing in the panel", async () => {
+  const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const, acknowledgedAt: "2026-11-26T11:35:00Z" } };
+  const view = await mount(h(QuestionView, { colors, question: answered, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
+  assert.equal(byText(view.container, /Change answer/), undefined);
+  assert.equal(view.container.querySelectorAll("[role=radio]").length, 0, "the agent built it: the answer stands");
   await view.unmount();
 });

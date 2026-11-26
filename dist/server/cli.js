@@ -19756,6 +19756,7 @@ var QUESTION_MODE_RULES = {
 var PROGRESS_FILE_NAME = "progress.jsonl";
 var PANEL_OPENED_NAME = "progress-panel-opened";
 var EVENT_VERSION = 1;
+var MAX_ANSWER_CHARS = 500;
 var TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"];
 var ticketStatusSchema = external_exports.enum(TICKET_STATUSES);
 var text = external_exports.string().trim().min(1);
@@ -19843,7 +19844,12 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     // The user's own words, quoted under the answer.
     words: text.optional(),
     // True when the agent had to undo work built on another option.
-    changedCourse: external_exports.boolean().optional()
+    changedCourse: external_exports.boolean().optional(),
+    // Who recorded it: "panel" is the user's own click in Orca (#47). The
+    // agent's command, and every log written before #47, leaves it out; the
+    // reader takes that as the agent. An optional field, not a new event, so
+    // a 1.0.0 reader keeps loading the file instead of reporting a bad line.
+    source: external_exports.enum(["panel", "agent"]).optional()
   }),
   external_exports.object({
     ...base,
@@ -19852,7 +19858,11 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     question: text.optional(),
     background: text.optional(),
     files: external_exports.array(fileLinkSchema).optional(),
-    recommend: text.optional()
+    recommend: text.optional(),
+    // How typing the recorded answer into the asking agent's terminal went
+    // (#47). "accepted" is Orca taking the text, never the agent acting on it.
+    // An optional field, not a new event, so older readers ignore it.
+    delivery: external_exports.object({ state: external_exports.enum(["accepted", "failed"]), reason: text.optional() }).optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("question.remove"), id: text }),
   // `path` is relative to the worktree root, or absolute when outside it.
@@ -20012,8 +20022,25 @@ function reduceProgress(parsed, now) {
         break;
       case "question.answer": {
         const question = questions.get(event.id);
-        if (!question) issues.push({ line, reason: `unknown question ${event.id}` });
-        else question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts };
+        if (!question) {
+          issues.push({ line, reason: `unknown question ${event.id}` });
+          break;
+        }
+        const source = event.source ?? "agent";
+        const recorded = question.answer;
+        if (!recorded) {
+          question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts, source };
+          break;
+        }
+        if (recorded.choice.trim().toLowerCase() === event.choice.trim().toLowerCase()) {
+          if (source === "agent" && recorded.source === "panel") recorded.acknowledgedAt = event.ts;
+          break;
+        }
+        if (source === "panel" || recorded.source !== "panel") {
+          question.answer = { choice: event.choice, words: event.words, changedCourse: event.changedCourse, at: event.ts, source };
+          break;
+        }
+        issues.push({ line, reason: `question ${question.id} was answered ${recorded.choice} and then ${event.choice}; keeping ${recorded.choice}` });
         break;
       }
       case "question.update": {
@@ -20026,6 +20053,7 @@ function reduceProgress(parsed, now) {
         if (event.background !== void 0) question.background = event.background;
         if (event.files !== void 0) question.files = [...question.files, ...event.files];
         if (event.recommend !== void 0) question.recommended = event.recommend;
+        if (event.delivery && question.answer) question.answer.delivery = { ...event.delivery, at: event.ts };
         break;
       }
       case "question.remove":
@@ -20345,6 +20373,7 @@ async function appendProgress(directory, now, write, after) {
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
     const { event, result } = write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
+    if (event === null) return result;
     const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: now().toISOString(), ...withoutUndefined(event) });
     if (!checked.success) {
       throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
@@ -20691,7 +20720,9 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.questions.answered.length) {
     lines.push("", "Answered");
     for (const question of dashboard.questions.answered) {
-      lines.push(`  ${question.id} (${question.title}): ${question.answer.choice}${question.answer.changedCourse ? " (changed course)" : ""}`);
+      const answer = question.answer;
+      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with "question answer ${question.id} ${answer.choice}")` : "";
+      lines.push(`  ${question.id} (${question.title}): ${answer.choice}${answer.changedCourse ? " (changed course)" : ""}${confirm}`);
     }
   }
   if (dashboard.deliverables.length) {
@@ -20794,6 +20825,53 @@ function existingQuestion(state, id) {
     throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
   }
   return question;
+}
+function planAnswer(question, rawChoice, rawWords, from, options = {}) {
+  let choice = rawChoice.trim();
+  if (!choice) return { kind: "invalid", message: `Missing choice: an option letter or the user's own answer.` };
+  const letters = question.options.map((option) => option.letter);
+  if (/^[A-Za-z]$/.test(choice)) {
+    choice = choice.toUpperCase();
+    if (letters.length && !letters.includes(choice)) return { kind: "invalid", message: `${question.id} has options ${letters.join(", ")}, not ${choice}.` };
+  } else if (choice.length > MAX_ANSWER_CHARS) {
+    return { kind: "invalid", message: `An answer is at most ${MAX_ANSWER_CHARS} characters; this one has ${choice.length}. Summarize it instead.` };
+  }
+  const words = rawWords?.trim() || void 0;
+  if (words && words.length > MAX_ANSWER_CHARS) {
+    return { kind: "invalid", message: `--words is at most ${MAX_ANSWER_CHARS} characters; this one has ${words.length}.` };
+  }
+  const asRecommended = choice.toLowerCase() === question.recommended.toLowerCase();
+  const built = question.state === "building";
+  const next = !built ? "Build it now." : asRecommended ? "Carry on with it." : `Undo the work built on your recommendation and build ${choice} before anything else.`;
+  const recorded = question.answer;
+  if (recorded && recorded.choice.trim().toLowerCase() === choice.trim().toLowerCase()) {
+    return recorded.source === "panel" && from === "agent" ? { kind: "acknowledge", choice, message: `Acknowledged ${question.id}: ${choice}, which the user recorded in the panel. ${next}` } : { kind: "unchanged", message: `${question.id} is already answered ${recorded.choice}. Nothing new to record. ${next}` };
+  }
+  if (recorded && (recorded.source === "panel" || from === "panel")) {
+    if (from === "panel" && options.replace && recorded.source === "panel") {
+      return {
+        kind: "record",
+        source: from,
+        choice,
+        words,
+        changedCourse: built && !asRecommended ? true : void 0,
+        message: `Replaced ${question.id}'s answer with ${choice}. ${next}`
+      };
+    }
+    const by = recorded.source === "panel" ? " in the panel" : "";
+    return {
+      kind: "conflict",
+      message: `${question.id} was already answered ${recorded.choice}${by}. Recording ${choice} would contradict it, so nothing was recorded. ${from === "panel" ? "Confirm the replacement to record it." : "Ask the user which one they meant."}`
+    };
+  }
+  return {
+    kind: "record",
+    source: from,
+    choice,
+    words,
+    changedCourse: built && !asRecommended ? true : void 0,
+    message: `Answered ${question.id}: ${choice}${asRecommended ? " (as you recommended)" : ` (not your recommendation, ${question.recommended})`}. ${next}`
+  };
 }
 function recommendOption(recommend, letters) {
   if (!letters.length) return recommend;
@@ -21000,28 +21078,23 @@ ${modeLine(mode)}`
   },
   "question answer": {
     usage: `question answer <id> <choice> [--words "<what the user said>"]`,
-    summary: "Record the user's answer. Choice is an option letter or the user's own short answer.",
+    summary: "Record the user's answer. Choice is an option letter or the user's own short answer. An answer the user already recorded in the panel is never overwritten: the same choice records your acknowledgment, a different one asks you to check with them.",
     options: { words: { type: "string" } },
-    run({ positionals, values, state }) {
+    run({ positionals, values, state, from }) {
       const question = existingQuestion(state, positionals[0]);
-      let choice = required2(positionals[1], "choice");
-      const letters = question.options.map((option) => option.letter);
-      if (/^[A-Za-z]$/.test(choice)) {
-        choice = choice.toUpperCase();
-        if (letters.length && !letters.includes(choice)) throw new UsageError(`${question.id} has options ${letters.join(", ")}, not ${choice}.`);
-      }
-      const asRecommended = choice.toLowerCase() === question.recommended.toLowerCase();
-      const built = question.state === "building";
-      const next = !built ? "Build it now." : asRecommended ? "Carry on with it." : `Undo the work built on your recommendation and build ${choice} before anything else.`;
+      const plan = planAnswer(question, required2(positionals[1], "choice"), stringOption(values.words), from);
+      if (plan.kind === "conflict" || plan.kind === "invalid") throw new UsageError(plan.message);
+      if (plan.kind === "unchanged") return { event: null, message: plan.message };
       return {
         event: {
           type: "question.answer",
           id: question.id,
-          choice,
-          words: stringOption(values.words),
-          changedCourse: built && !asRecommended ? true : void 0
+          choice: plan.choice,
+          words: plan.kind === "record" ? plan.words : void 0,
+          changedCourse: plan.kind === "record" ? plan.changedCourse : void 0,
+          source: plan.kind === "record" ? plan.source : "agent"
         },
-        message: `Answered ${question.id}: ${choice}${asRecommended ? " (as you recommended)" : ` (not your recommendation, ${question.recommended})`}. ${next}`
+        message: plan.message
       };
     }
   },
@@ -21264,6 +21337,7 @@ ${command.summary}`);
     const root = progressRoot(options.cwd, options.agentCwd);
     const store = await findStore(root);
     const mode = await readQuestionMode();
+    const from = options.answerFrom ?? "agent";
     const message = await appendProgress(
       store.directory,
       now,
@@ -21272,9 +21346,9 @@ ${command.summary}`);
         if (finished && command !== commands.start) {
           throw new UsageError(`The run "${state.dashboard.run.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
-        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode });
+        const { event, message: summary } = command.run({ positionals: parsed.positionals, values: parsed.values, state, cwd: options.cwd, root, mode, from });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: { ...event, by: options.agentId }, result: `${summary}${added}` };
+        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
       },
       (text2) => saveRunCopy(root, text2)
     );
@@ -21316,5 +21390,6 @@ if (isMain()) {
 }
 export {
   commandSummary,
+  planAnswer,
   runCli
 };

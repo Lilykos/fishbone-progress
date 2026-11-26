@@ -64,7 +64,11 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.questions.answered.length) {
     lines.push("", "Answered");
     for (const question of dashboard.questions.answered) {
-      lines.push(`  ${question.id} (${question.title}): ${question.answer!.choice}${question.answer!.changedCourse ? " (changed course)" : ""}`);
+      const answer = question.answer!;
+      // The user can answer in the panel (#47); the agent confirms it with its
+      // own command, so it has to know which answers are still unconfirmed.
+      const confirm = answer.source === "panel" && !answer.acknowledgedAt ? ` (recorded in the panel; confirm it with "question answer ${question.id} ${answer.choice}")` : "";
+      lines.push(`  ${question.id} (${question.title}): ${answer.choice}${answer.changedCourse ? " (changed course)" : ""}${confirm}`);
     }
   }
   if (dashboard.deliverables.length) {

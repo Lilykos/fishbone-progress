@@ -61,6 +61,33 @@ export interface ProgressMessages {
   listSeparator: string;
   sentenceBreak: string;
   yourAnswer: string;
+  // Orca: answering in the panel (#47). One action records the answer, then the
+  // worker types it; saved, delivered and acknowledged are said apart.
+  recordAnswer: string;
+  recordingAnswer: string;
+  answerOther: string;
+  answerYourOwn: string;
+  answerPlaceholder: string;
+  answerTarget: (agent: string) => string;
+  answerSaved: string;
+  answerSavedToast: (id: string, choice: string) => string;
+  answerNotDelivered: string;
+  answerDelivering: string;
+  answerDelivered: string;
+  answerWaitingForAgent: string;
+  answerAcknowledged: string;
+  answerDeliverFailed: (reason: string) => string;
+  answerFailure: string;
+  answerRetry: string;
+  answerDeliver: string;
+  answerChange: string;
+  answerConflict: (id: string, choice: string) => string;
+  answerReplace: (choice: string) => string;
+  answerCopyInstead: string;
+  // Why there is no terminal to type the answer into.
+  answerNoTarget: Record<"unknown" | "not_open" | "no_session" | "asker_gone" | "not_answered", string>;
+  chooseAnswer: (id: string, letter: string) => string;
+  agent: string;
   asked: string;
   openProgress: string;
   needsYou: string;
