@@ -22865,9 +22865,15 @@ var runProgram2 = (command, args) => new Promise((resolve7, reject) => execFile2
 function pluginKey(root) {
   return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.progress";
 }
-async function openPanel(root, run2 = runProgram2, platform = process.platform) {
+function cliCandidates(platform, env = process.env) {
+  const own2 = env.ORCA_CLI_COMMAND ? [env.ORCA_CLI_COMMAND] : [];
+  if (platform === "linux") return [...own2, "orca-ide"];
+  if (platform === "win32") return [...own2, "orca", ...env.LOCALAPPDATA ? [`${env.LOCALAPPDATA}\\Programs\\Orca\\resources\\bin\\orca.cmd`] : []];
+  return [...own2, "orca", ...platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : []];
+}
+async function openPanel(root, run2 = runProgram2, platform = process.platform, env = process.env) {
   const args = ["plugin", "open", pluginKey(root), "--panel", "progress", "--json"];
-  const commands2 = ["orca", ...platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : []];
+  const commands2 = cliCandidates(platform, env);
   for (const command of commands2) {
     try {
       await run2(command, args);
