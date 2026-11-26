@@ -23,7 +23,7 @@ The dashboard shows:
 - **The Progress panel** in the right sidebar shows the workspace you have focused, and follows you when you switch. **Open Progress** in the command palette opens it. The cog at its top right opens the plugin's settings.
 - **The pill strip** at the top of the panel stands in for Paseo's pills above the message box: when questions wait or something is stuck, a pill says so (`3 questions`, `3Q · 1 stuck`), and pressing it shows the questions with their Copy and Send buttons.
 - **The status bar** shows the focused workspace's run while it's open, like `Progress · 2 questions · 1 stuck`. Pressing it opens the panel.
-- **Notifications:** a desktop notification when an agent asks a new question in any workspace on this computer. Turn it off in Settings → Plugins → Progress.
+- **Notifications:** a desktop notification when an agent asks a new question in any workspace on this computer. Turn it off in Settings → Plugins → Progress. For now, notifications need an installed (non-dev) copy of the plugin: Orca refuses a development copy's worker host calls. The status bar is kept current from the panel while it is open.
 - **Deliverables:** images, videos, Markdown and text preview in the panel. An HTML page opens in the panel's preview, a sandboxed frame that runs the page's own scripts and blocks everything from the web, as in Paseo. A PDF opens in an Orca tab. Other files open in their app on this computer.
 
 ## Install
