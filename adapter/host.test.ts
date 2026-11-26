@@ -527,3 +527,27 @@ test("an oversized copied page offers its path instead of a dead Open in Orca", 
     await view.unmount();
   }
 });
+
+// The policy has to be in force before anything a report can write. A comment or
+// a script's own text can spell <head>, and a policy placed after one protects
+// nothing: the placement is decided by the document's start, not by a tag found
+// in it.
+test("the page's policy is placed before any content a report can write", async () => {
+  const { pageDocument, PAGE_POLICY } = await import("./ui.tsx");
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`;
+  const cases: Array<[string, string]> = [
+    ["<h1>Report</h1>", ""],
+    ["<!doctype html><html><head><title>x</title></head><body>Report</body></html>", "<!doctype html>"],
+    ["<!-- <head> --><html><head><title>x</title></head><body>Report</body></html>", ""],
+    ['<!-- decoy --><script>const tag = "<head>";</script><html><body>Report</body></html>', ""],
+    ["\n<!-- first -->\n<!doctype html><html><head></head><body>Report</body></html>", "\n<!-- first -->\n<!doctype html>"],
+    ["<!-- unterminated comment <!doctype html>", ""],
+  ];
+  for (const [html, prefix] of cases) {
+    const doc = pageDocument(html);
+    assert.ok(doc.startsWith(`${prefix}${meta}`), `the policy follows only ${JSON.stringify(prefix)}: ${JSON.stringify(doc.slice(0, 80))}`);
+    assert.equal((doc.match(/Content-Security-Policy/g) ?? []).length, 1, "exactly one policy");
+  }
+  assert.ok(pageDocument("<!-- <head> --><h1>x</h1>").startsWith(meta), "a fake head in a comment never moves the policy into it");
+  assert.ok(pageDocument('<script>const tag = "<head>";</script><h1>x</h1>').startsWith(meta), "a fake head in a script never moves it either");
+});

@@ -13,19 +13,20 @@ import { bound, OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./brow
 
 const fixture = fileURLToPath(new URL("./browser-page-policy-fixture.tsx", import.meta.url));
 
-type Frame = { sandbox: string | null; policy: string; hasContent: boolean };
+type Frame = { title: string; sandbox: string | null; policy: string; prefix: string; hasContent: boolean };
 
-function frame(page: BrowserPage) {
-  return page.evaluate<Frame | null>(`(() => {
-    const node = document.querySelector("iframe");
-    if (!node) return null;
+function frames(page: BrowserPage) {
+  return page.evaluate<Frame[]>(`(() => [...document.querySelectorAll("iframe")].map((node) => {
     const doc = node.getAttribute("srcdoc") || "";
+    const at = doc.indexOf('<meta http-equiv="Content-Security-Policy"');
     return {
+      title: node.getAttribute("title") || "",
       sandbox: node.getAttribute("sandbox"),
       policy: (/Content-Security-Policy" content="([^"]*)"/.exec(doc) || [])[1] || "",
+      prefix: at < 0 ? doc : doc.slice(0, at),
       hasContent: doc.includes("<h1>Report</h1>"),
     };
-  })()`);
+  }))()`);
 }
 
 test("a report's page preview cannot reach the web from the panel's frame", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
@@ -41,12 +42,24 @@ test("a report's page preview cannot reach the web from the panel's frame", { ti
 
   const ran = await withBrowser({ fixture, title: "Progress page policy", signal: t.signal }, async (page) => {
     await page.evaluate<void>(`window.__remote = ${JSON.stringify(base)}`);
-    const drawn = await page.waitFor(() => frame(page), (value) => value !== null, "the report's frame");
-    assert.equal(drawn!.sandbox, "allow-scripts", "the sandbox is unchanged: scripts on, no same-origin");
-    assert.match(drawn!.policy, /^default-src 'none'/, "the document carries a policy that denies everything by default");
-    assert.match(drawn!.policy, /img-src data:/);
-    assert.match(drawn!.policy, /script-src 'unsafe-inline'/);
-    assert.ok(drawn!.hasContent, "the report itself is what the frame draws");
+    const drawn = await page.waitFor(() => frames(page), (value) => value.length === 4, "the reports' frames");
+    // The plain page, and three documents whose text spells <head> where it
+    // cannot be trusted to mean anything: in a comment, in a script's own text,
+    // and behind a leading comment before the doctype.
+    assert.deepEqual(drawn.map((frame) => frame.title), ["plain.html", "comment-decoy.html", "script-decoy.html", "doctype-decoy.html"]);
+    for (const frame of drawn) {
+      assert.equal(frame.sandbox, "allow-scripts", "the sandbox is unchanged: scripts on, no same-origin");
+      assert.match(frame.policy, /^default-src 'none'/, `the document carries a policy that denies everything by default (${frame.title})`);
+      assert.match(frame.policy, /img-src data:/);
+      assert.match(frame.policy, /script-src 'unsafe-inline'/);
+      // Before any content, and after nothing but a doctype, comments or space.
+      assert.match(
+        frame.prefix,
+        /^(?:\uFEFF|\s|<!--[\s\S]*?-->)*(?:<!doctype[^>]*>)?$/i,
+        `the policy comes before any content a report can write (${frame.title})`,
+      );
+      assert.ok(frame.hasContent, "the report itself is what the frame draws");
+    }
     // Give the frame time to try: a stylesheet, a script, an image and a fetch.
     await new Promise((resolve) => setTimeout(resolve, bound(1_500)));
     assert.deepEqual(reached, [], "nothing left the frame for the network");

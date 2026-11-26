@@ -21,6 +21,7 @@ import {
   canOpenFiles,
   hostOpener,
   MAX_FOLDER_ENTRIES,
+  MAX_HOST_OPEN_BYTES,
   MAX_PREVIEW_BYTES,
   MAX_PREVIEW_TEXT_BYTES,
   openCommand,
@@ -2110,9 +2111,13 @@ test("a local deliverable opens on the daemon host by id, only inside the worktr
   const opener = async (path: string) => {
     opened.push(path);
   };
-  const root = await realpath(w.directory);
-  assert.deepEqual(await openDeliverable(w.directory, "D1", opener), { opened: join(root, "reports", "review.pdf") });
-  assert.deepEqual(opened, [join(root, "reports", "review.pdf")]);
+  const result = await openDeliverable(w.directory, "D1", opener);
+  assert.equal(opened.length, 1);
+  const copy = opened[0];
+  assert.ok(copy.startsWith(join(w.store, "opens")), `the app is handed the plugin's own copy, not the worktree path (${copy})`);
+  assert.equal(basename(copy), "review.pdf", "the app shows the file's own name");
+  assert.equal(await readFile(copy, "utf8"), "%PDF", "the bytes it opens are the ones the handle proved");
+  assert.deepEqual(result, { opened: copy });
   await assert.rejects(openDeliverable(w.directory, "D2", opener), /reports\/missing\.pdf no longer exists/);
   await assert.rejects(openDeliverable(w.directory, "D3", opener), /is outside this worktree/);
   await assert.rejects(openDeliverable(w.directory, "D4", opener), /No local deliverable D4/, "web links are not opened on the host");
@@ -2468,7 +2473,9 @@ test("a folder deliverable previews as its files, each found by the folder's id"
   await openDeliverable(w.directory, "D1/older/first.md", async (path) => {
     opened.push(path);
   });
-  assert.deepEqual(opened, [join(await realpath(w.directory), "shots", "older", "first.md")]);
+  assert.equal(opened.length, 1);
+  assert.equal(basename(opened[0]), "first.md");
+  assert.equal(await readFile(opened[0], "utf8"), "# First", "a file inside a folder opens as its own copy too");
 });
 
 test("a file inside a folder deliverable can't step out of the folder or the worktree", async (t) => {
@@ -2760,7 +2767,9 @@ test("question attachments take paths or links, and open and preview like delive
   await openDeliverable(w.directory, "Q1.1", async (path) => {
     opened.push(path);
   });
-  assert.deepEqual(opened, [join(await realpath(w.directory), "shots", "before.png")]);
+  assert.equal(opened.length, 1);
+  assert.equal(basename(opened[0]), "before.png");
+  assert.deepEqual(await readFile(opened[0]), png, "the app opens a copy of exactly the attachment's bytes");
   await assert.rejects(
     openDeliverable(w.directory, "Q1.9", async () => {}),
     /No local attachment Q1\.9/,
@@ -3345,4 +3354,43 @@ test("a suggested estimate is offered by show and never applied for the agent", 
   const added = dashboard.tickets.find((ticket) => ticket.title === "Four")!;
   assert.equal(added.estimateMin, 45, "a new ticket keeps the estimate its author gave it, not the suggestion");
   assert.equal(dashboard.tickets[0].estimateMin, 60, "and no finished ticket's estimate was rewritten");
+});
+
+// Host-open hands a path to another program, which reads it later. What it gets
+// is a private copy of exactly the bytes the handle proved, so swapping the
+// recorded path afterwards changes nothing the app sees, and a file too large to
+// copy is refused instead of opened by its recorded path.
+test("the app is handed a copy of the validated file, and a large file is refused rather than reopened", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await mkdir(join(w.directory, "reports"));
+  await writeFile(join(w.directory, "reports", "review.md"), "# Review\n\nNo blockers.\n");
+  await w.run("deliverable", "add", "Review", "reports/review.md");
+  const secret = await mkdtemp(join(tmpdir(), "progress-secret-"));
+  t.after(() => rm(secret, { recursive: true, force: true }));
+  await writeFile(join(secret, "secret.md"), "# Secret\n");
+  const handed: string[] = [];
+  await openDeliverable(w.directory, "D1", async (path) => {
+    handed.push(path);
+  });
+  assert.equal(handed.length, 1);
+  // The recorded path is replaced after the press: the app still reads the
+  // validated bytes, because it was never handed that path.
+  await rm(join(w.directory, "reports", "review.md"));
+  await symlink(join(secret, "secret.md"), join(w.directory, "reports", "review.md"));
+  assert.equal(await readFile(handed[0], "utf8"), "# Review\n\nNo blockers.\n", "the copy is what the app reads");
+  assert.notEqual(handed[0], join(w.directory, "reports", "review.md"));
+  assert.ok(handed[0].startsWith(join(w.store, "opens")), "the copy lives in the plugin's own folder");
+  // Too large to copy is refused, never handed over by its own path.
+  const big = join(w.directory, "big.pdf");
+  await writeFile(big, "%PDF");
+  await truncate(big, MAX_HOST_OPEN_BYTES + 1);
+  await w.run("deliverable", "add", "Big", "big.pdf");
+  await assert.rejects(
+    openDeliverable(w.directory, "D2", async (path) => {
+      handed.push(path);
+    }),
+    /too large to hand to its app from here/,
+  );
+  assert.equal(handed.length, 1, "nothing more reached the app");
 });

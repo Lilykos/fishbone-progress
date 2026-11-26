@@ -5,10 +5,11 @@
 // that was proven to be that file, so a swap between the check and the read is
 // refused instead of followed.
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { existsSync } from "node:fs";
-import { readdir, stat as statFile } from "node:fs/promises";
+import { constants, existsSync, mkdirSync } from "node:fs";
+import { open, readdir, rename, rm, stat as statFile, type FileHandle } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
-import nodePath, { delimiter, dirname, join, relative, resolve } from "node:path";
+import nodePath, { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import {
   findAttachment,
   type FolderEntry,
@@ -25,7 +26,7 @@ import { prepareMarkdown, previewText } from "../shared/markdown.ts";
 import { readProgress, readRun } from "./progress-file.ts";
 import { findRoot, outside } from "./paths.ts";
 import { openVerified, readExactly } from "./safe-open.ts";
-import { resolveRecordedFile } from "./snapshot.ts";
+import { ownedFolder, resolveRecordedFile } from "./snapshot.ts";
 import { findStore } from "./store.ts";
 import { runProgram } from "./system.ts";
 
@@ -99,19 +100,77 @@ async function resolveAttachment(
   return { path, realTarget: found.real, root: found.root };
 }
 
+// Opening on the host hands a *path* to another program, which reads it later —
+// and that path can be swapped between our check and its read. So the app is
+// never handed the recorded path: the file the handle proved is copied into a
+// private folder the plugin owns, and the app opens that copy. The bytes opened
+// are the bytes validated, whatever the worktree or the log does afterwards.
+const HOST_OPEN_FOLDER = "opens";
+
+// The most a host-open copy may take. Opening is for looking at a file, not for
+// moving a large video; past this the path itself is the honest answer.
+export const MAX_HOST_OPEN_BYTES = 64 * 1024 * 1024;
+
+// How long a copy is kept for the app to read it. They are pruned whenever
+// another open happens, so the folder never grows without limit.
+const HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1000;
+
 // The real file is checked, not the name the agent recorded, so a link named
-// like a picture can't hand a script to the default app.
+// like a figure can't hand a script to the default app.
 export async function openDeliverable(directory: string, id: string, opener: Opener, runId?: number): Promise<{ opened: string }> {
   const { path, realTarget, root } = await resolveAttachment(directory, id, "opened", runId);
+  const worktree = findRoot(directory);
   const opened = await openVerified(realTarget, { root });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
   if (opened.state === "directory" || !opensOnHost(opened.real))
     throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
-  // The handle proved the file before the host app opens it by name.
-  await opened.handle.close().catch(() => {});
-  await opener(opened.real);
-  return { opened: opened.real };
+  const { handle, real, info } = opened;
+  let copy: string;
+  try {
+    if (info.size > MAX_HOST_OPEN_BYTES)
+      throw new Error(`${path} is ${formatBytes(info.size)}, too large to hand to its app from here (the limit is ${formatBytes(MAX_HOST_OPEN_BYTES)}). Open it from its folder instead.`);
+    copy = await copyForHost(worktree, handle, info.size, real);
+  } finally {
+    await handle.close().catch(() => {});
+  }
+  await opener(copy);
+  return { opened: copy };
+}
+
+// A private copy of exactly the bytes the handle reported, in the plugin's own
+// folder, under the file's own name so the app shows it as it is. A copy that
+// comes up short is a file that changed under us, and nothing is opened.
+async function copyForHost(worktree: string, handle: FileHandle, size: number, source: string): Promise<string> {
+  const folder = ownedFolder(worktree, HOST_OPEN_FOLDER);
+  if (!folder) throw new Error("Progress can't open files from this dashboard: its own folder isn't where it should be.");
+  mkdirSync(folder.lexical, { recursive: true, mode: 0o700 });
+  await pruneHostOpens(folder.lexical);
+  const content = await readExactly(handle, size);
+  if (content.length !== size) throw new Error(`${source} changed while Progress read it, so it was not opened. Try again.`);
+  const name = basename(source) || "file";
+  const target = join(folder.lexical, randomUUID(), name);
+  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  const file = await open(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
+  try {
+    await file.writeFile(content);
+  } finally {
+    await file.close().catch(() => {});
+  }
+  await rename(temporary, target);
+  return target;
+}
+
+// Copies older than a day: the app has long read them, and nothing else needs
+// them. Best effort — a folder that can't be read is not a failed open.
+async function pruneHostOpens(folder: string): Promise<void> {
+  const cutoff = Date.now() - HOST_OPEN_KEEP_MS;
+  for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+    const path = join(folder, entry.name);
+    const info = await statFile(path).catch(() => null);
+    if (info && info.mtimeMs < cutoff) await rm(path, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 // Large enough for full-page screenshots; the image travels over the socket.

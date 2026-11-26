@@ -20936,9 +20936,9 @@ async function recordSave(root, status) {
 // server/snapshot.ts
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdirSync, realpathSync as realpathSync3 } from "node:fs";
-import { rename as rename2, rm as rm2, writeFile as writeFile2 } from "node:fs/promises";
-import { basename as basename4, extname, join as join7, relative as relative3, resolve as resolve3 } from "node:path";
+import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
+import { open as open4, rename as rename2, rm as rm2 } from "node:fs/promises";
+import { basename as basename4, dirname as dirname4, extname, join as join7, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/safe-open.ts
 import { constants } from "node:fs";
@@ -20970,7 +20970,7 @@ async function openVerified(path, options = {}) {
       return { state: "missing" };
     }
     const again = await realpath2(real).catch(() => null);
-    if (!again || root && outside(relative2(root, again))) {
+    if (!again || again !== real || root && outside(relative2(root, again))) {
       await close();
       return { state: "outside" };
     }
@@ -21001,8 +21001,43 @@ async function directoryAt(real, root) {
 // server/snapshot.ts
 var SNAPSHOT_FOLDER = "attachments";
 var MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024;
-function snapshotFolder(worktree) {
-  return join7(findStore(worktree).directory, SNAPSHOT_FOLDER);
+function ownedFolder(worktree, name) {
+  const store = findStore(worktree).directory;
+  const root = stateRoot();
+  let realRoot;
+  try {
+    realRoot = realpathSync3(root);
+  } catch {
+    realRoot = root;
+  }
+  const storeEntry = lstatSync(store, { throwIfNoEntry: false });
+  if (storeEntry?.isSymbolicLink() || storeEntry && !storeEntry.isDirectory()) return null;
+  let realStore = join7(realRoot, basename4(store));
+  if (storeEntry) {
+    try {
+      realStore = realpathSync3(store);
+    } catch {
+      return null;
+    }
+    if (dirname4(realStore) !== realRoot || basename4(realStore) !== basename4(store)) return null;
+  }
+  const lexical = join7(store, name);
+  const entry = lstatSync(lexical, { throwIfNoEntry: false });
+  if (entry?.isSymbolicLink() || entry && !entry.isDirectory()) return null;
+  const real = join7(realStore, name);
+  if (entry) {
+    let resolved;
+    try {
+      resolved = realpathSync3(lexical);
+    } catch {
+      return null;
+    }
+    if (resolved !== real) return null;
+  }
+  return { lexical, real };
+}
+function attachmentsFolder(worktree) {
+  return ownedFolder(worktree, SNAPSHOT_FOLDER);
 }
 function snapshotName(recorded) {
   const hash2 = createHash2("sha1").update(recorded).digest("hex").slice(0, 8);
@@ -21010,19 +21045,21 @@ function snapshotName(recorded) {
   const stem = basename4(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
   return `${stem}-${hash2}${extension2}`;
 }
-async function copyIntoAttachments(worktree, source, name = snapshotName(source)) {
-  const opened = await openVerified(source);
+async function copyIntoAttachments(worktree, source, name = snapshotName(source), trace) {
+  const opened = await openVerified(source, { trace });
   if (opened.state === "missing") return { state: "missing" };
   if (opened.state === "outside") return { state: "changed" };
   if (opened.state === "directory") return { state: "folder" };
   const { handle, real, info } = opened;
   try {
     if (!info.isFile()) return { state: "missing" };
-    const folder = snapshotFolder(worktree);
-    const already = realAttachmentFolder(worktree);
-    if (already && !outside(relative3(already, real))) return { state: "inside", path: real };
+    const folder = attachmentsFolder(worktree);
+    if (!folder) return { state: "unavailable" };
+    if (!outside(relative3(folder.real, real))) return { state: "inside", path: real };
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
-    mkdirSync(folder, { recursive: true, mode: 448 });
+    trace?.afterCheck?.();
+    if (lstatSync(folder.lexical, { throwIfNoEntry: false })?.isSymbolicLink()) return { state: "unavailable" };
+    mkdirSync(folder.lexical, { recursive: true, mode: 448 });
     const content = Buffer.alloc(info.size);
     let read = 0;
     while (read < content.length) {
@@ -21030,25 +21067,27 @@ async function copyIntoAttachments(worktree, source, name = snapshotName(source)
       if (!bytesRead) break;
       read += bytesRead;
     }
-    const target = join7(folder, name);
-    const temporary = join7(folder, `.${name}.${randomUUID2()}.tmp`);
+    if (read !== info.size) return { state: "changed" };
+    const target = join7(folder.lexical, name);
+    const temporary = join7(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
+    let written = false;
     try {
-      await writeFile2(temporary, content.subarray(0, read));
+      const file2 = await open4(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384);
+      try {
+        await file2.writeFile(content);
+      } finally {
+        await file2.close().catch(() => {
+        });
+      }
       await rename2(temporary, target);
+      written = true;
     } finally {
-      await rm2(temporary, { force: true });
+      if (!written) await rm2(temporary, { force: true });
     }
     return { state: "copied", path: target, bytes: read };
   } finally {
     await handle.close().catch(() => {
     });
-  }
-}
-function realAttachmentFolder(worktree) {
-  try {
-    return realpathSync3(snapshotFolder(worktree));
-  } catch {
-    return null;
   }
 }
 function resolveRecordedFile(worktree, recorded) {
@@ -21065,7 +21104,7 @@ function resolveRecordedFile(worktree, recorded) {
     realTarget = null;
   }
   if (realTarget && !outside(relative3(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
-  const folder = realAttachmentFolder(worktree);
+  const folder = attachmentsFolder(worktree)?.real ?? null;
   if (realTarget && folder && !outside(relative3(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
   let repaired = null;
   if (folder) {
@@ -22083,6 +22122,8 @@ ${modeLine(mode)}`
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
       if (copied.state === "changed")
         throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+      if (copied.state === "unavailable")
+        throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
       if (copied.state === "tooLarge")
         throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
       const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
@@ -22193,6 +22234,8 @@ async function recordPath(target, cwd, root, id) {
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
   if (copied.state === "changed")
     throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+  if (copied.state === "unavailable")
+    throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
   if (copied.state === "folder")
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")

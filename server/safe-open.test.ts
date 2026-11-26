@@ -4,12 +4,20 @@
 // is refused instead of following it. `openVerified`'s trace hooks run inside
 // that window; they are synchronous because the test cannot await there.
 import assert from "node:assert/strict";
-import { renameSync, rmSync, symlinkSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { renameSync, rmSync, symlinkSync, truncateSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { findStore } from "./store.ts";
 import { openVerified } from "./safe-open.ts";
+import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile } from "./snapshot.ts";
+
+// Working files live under the home folder, so each test run gets its own and
+// the real ~/.local/state/orca-progress is never touched.
+const HOME = await realpath(await mkdtemp(join(tmpdir(), "progress-safe-open-home-")));
+process.env.HOME = HOME;
+test.after(() => rm(HOME, { recursive: true, force: true }));
 
 async function roots(t: TestContext) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "progress-root-")));
@@ -103,4 +111,69 @@ test("a folder is named as one after the same checks, and its names stay in the 
   const folder = await openVerified(join(directory, "shots"), { root: directory });
   assert.equal(folder.state, "directory");
   assert.equal((await openVerified(outside, { root: directory })).state, "outside");
+});
+
+// A source copied for the dashboard is opened without a root, so the canonical
+// path after the open is the only containment there is: it must still be the
+// path validated before the open.
+test("a source whose folder is swapped for an outside link is refused, root or no root", async (t) => {
+  const { directory, outside } = await roots(t);
+  await mkdir(join(directory, "reports"));
+  await writeFile(join(directory, "reports", "review.md"), "# Review\n");
+  await writeFile(join(outside, "review.md"), "# Secret\n");
+  const swap = {
+    beforeOpen() {
+      renameSync(join(directory, "reports"), join(directory, "reports-real"));
+      symlinkSync(outside, join(directory, "reports"));
+    },
+  };
+  const rootless = await openVerified(join(directory, "reports", "review.md"), { trace: swap });
+  assert.equal(rootless.state, "outside", "without a root, a redirect to another canonical path is refused");
+  const scoped = await openVerified(join(directory, "reports", "review.md"), { root: directory, trace: swap });
+  assert.equal(scoped.state, "outside", "a root scoped read refuses it too");
+});
+
+test("a copy that comes up short is refused instead of published", async (t) => {
+  const { directory } = await roots(t);
+  // A dashboard worktree with its own store under the test's HOME.
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  t.after(() => rm(worktree, { recursive: true, force: true }));
+  await mkdir(join(worktree, ".git"));
+  const report = join(directory, "review.md");
+  await writeFile(report, "# Review\n\nNo blockers.\n");
+  const before = await readFile(report);
+  // The file shrinks after its size was checked: a concurrent truncation.
+  const result = await copyIntoAttachments(worktree, report, "review-copy.md", {
+    afterCheck() {
+      truncateSync(report, 4);
+    },
+  });
+  assert.deepEqual(result, { state: "changed" }, "a short read is a changed source, not a smaller report");
+  const attachments = join(findStore(worktree).directory, "attachments");
+  const written = await readdir(attachments).catch(() => []);
+  assert.deepEqual(written, [], "nothing half-written is left behind");
+  // Put back for the ordinary case below.
+  await writeFile(report, before);
+  const copied = await copyIntoAttachments(worktree, report, "review-copy.md");
+  assert.equal(copied.state, "copied");
+  if (copied.state !== "copied") return;
+  assert.equal(await readFile(copied.path, "utf8"), before.toString(), "a complete copy holds every byte");
+});
+
+test("a link where the dashboard's attachments folder should be is no folder at all", async (t) => {
+  const { outside } = await roots(t);
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  t.after(() => rm(worktree, { recursive: true, force: true }));
+  await mkdir(join(worktree, ".git"));
+  const store = findStore(worktree).directory;
+  await mkdir(store, { recursive: true });
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, "kept.md"), "# Outside\n");
+  symlinkSync(outside, join(store, "attachments"));
+  assert.equal(attachmentsFolder(worktree), null, "the folder is refused when its entry is a link");
+  assert.deepEqual(await copyIntoAttachments(worktree, join(outside, "kept.md")), { state: "unavailable" });
+  assert.deepEqual(await readdir(outside), ["kept.md"], "nothing was written through the link");
+  // A record pointing into the linked folder is not a readable copy either.
+  const recorded = join(store, "attachments", "kept.md");
+  assert.deepEqual(resolveRecordedFile(worktree, recorded), { state: "outside" });
 });

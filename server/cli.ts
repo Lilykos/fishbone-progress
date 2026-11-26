@@ -864,6 +864,8 @@ const commands: Record<string, RecordCommand> = {
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
       if (copied.state === "changed")
         throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+      if (copied.state === "unavailable")
+        throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
       if (copied.state === "tooLarge")
         throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
       const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
@@ -983,6 +985,8 @@ async function recordPath(target: string, cwd: string, root: string, id: string)
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
   if (copied.state === "changed")
     throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+  if (copied.state === "unavailable")
+    throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
   if (copied.state === "folder")
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")

@@ -19,17 +19,19 @@ export type OpenedFile =
   | { state: "missing" }
   | { state: "outside" };
 
-// A seam for the race that can't be reproduced otherwise: `beforeOpen` runs
-// after the path is validated and before it is opened, `afterOpen` right after.
-// A test swaps the path there and proves the read is refused. Nothing in the
-// plugin passes one.
-export type OpenTrace = { beforeOpen?(real: string): void; afterOpen?(real: string): void };
+// A seam for the races that can't be reproduced otherwise: `beforeOpen` runs
+// after the path is validated and before it is opened, `afterOpen` right after,
+// and `afterCheck` (used by a copy) once the checked size is known. A test swaps
+// the path or truncates the file there and proves the read is refused. Nothing
+// in the plugin passes one.
+export type OpenTrace = { beforeOpen?(real: string): void; afterOpen?(real: string): void; afterCheck?(): void };
 
 // Open `path` and prove the handle may be read from. `root` is the folder the
-// file has to be inside when the decision came from one; a caller that already
-// knows it may read the file (the CLI copying a source an operator named) leaves
-// it out. Links are resolved to find the file and refused at the last step, so a
-// file swapped for a link is not read through it.
+// file has to be inside when the decision came from one; a caller that only has
+// the file itself (the CLI copying a source an operator named) may leave it out,
+// and then the canonical path after the open must still be the one validated
+// before it. Links are resolved to find the file and refused at the last step,
+// so a file or a folder swapped for a link is not read through it.
 export async function openVerified(path: string, options: { root?: string; trace?: OpenTrace } = {}): Promise<OpenedFile> {
   const root = options.root === undefined ? null : await realpath(options.root).catch(() => null);
   if (options.root !== undefined && !root) return { state: "missing" };
@@ -58,9 +60,11 @@ export async function openVerified(path: string, options: { root?: string; trace
     }
     // The file on the handle must be the file the validated path names now, and
     // still inside the root: a folder on the way swapped for a link is caught
-    // here even though the open itself followed it.
+    // here even though the open itself followed it. Without a root this equality
+    // is the only containment there is, so it is required too — a rootless open
+    // (a source being copied) must not land on another path.
     const again = await realpath(real).catch(() => null);
-    if (!again || (root && outside(relative(root, again)))) {
+    if (!again || again !== real || (root && outside(relative(root, again)))) {
       await close();
       return { state: "outside" };
     }

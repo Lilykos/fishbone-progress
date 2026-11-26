@@ -909,15 +909,16 @@ export function SettingsAction({ actionLabel, onPress, disabled, ...row }: Setti
 export const PAGE_SANDBOX = "allow-scripts";
 export const PAGE_POLICY = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'";
 
-// The policy has to stand before the content it applies to, so it goes into the
-// head, or where the parser will make one: after the doctype, before anything
-// else.
+// The policy has to be in force before anything else in the document, so it is
+// placed before every element — right after the doctype, which has to stay first
+// for standards mode — and never after a tag found by pattern: a comment or a
+// script's own text can spell <head>, and a policy inside a comment protects
+// nothing. Only the BOM, whitespace, comments and a doctype may precede it, and
+// none of those loads or runs anything.
 export function pageDocument(html: string): string {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`;
-  const head = /<head(?:\s[^>]*)?>/i.exec(html);
-  const htmlTag = /<html(?:\s[^>]*)?>/i.exec(html);
-  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
-  const at = head ? head.index + head[0].length : htmlTag ? htmlTag.index + htmlTag[0].length : doctype ? doctype[0].length : 0;
+  const lead = /^(?:\uFEFF|\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i.exec(html);
+  const at = lead ? lead[0].length : 0;
   return html.slice(0, at) + meta + html.slice(at);
 }
 

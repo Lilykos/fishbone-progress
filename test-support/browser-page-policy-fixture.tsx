@@ -6,15 +6,30 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PageFrame } from "../adapter/ui.tsx";
 
-function report(base: string): string {
-  return `<!doctype html><html><head>
-    <link rel="stylesheet" href="${base}/remote.css">
-    <script src="${base}/remote.js"></script>
-  </head><body>
-    <h1>Report</h1>
-    <img id="shot" alt="" src="${base}/remote.png">
-    <script>fetch("${base}/remote-fetch").catch(() => {});</script>
-  </body></html>`;
+// Each document is a way a report could try to get the policy out of the way or
+// reach the web: a plain page, a fake head inside a comment before the real one,
+// a fake head inside a script's text, and a doctype behind a leading comment.
+function reports(base: string): Array<{ name: string; html: string }> {
+  const body = (tag: string) => `
+    <link rel="stylesheet" href="${base}/remote-css-${tag}">
+    <script src="${base}/remote-js-${tag}"></script>
+    <img alt="" src="${base}/remote-img-${tag}">
+    <script>fetch("${base}/remote-fetch-${tag}").catch(() => {});</script>`;
+  return [
+    { name: "plain.html", html: `<!doctype html><html><head>${body("plain")}</head><body><h1>Report</h1></body></html>` },
+    {
+      name: "comment-decoy.html",
+      html: `<!-- <head> --><html><head>${body("comment")}</head><body><h1>Report</h1></body></html>`,
+    },
+    {
+      name: "script-decoy.html",
+      html: `<!-- decoy --><script>const tag = "<head>";</script><html><head>${body("script")}</head><body><h1>Report</h1></body></html>`,
+    },
+    {
+      name: "doctype-decoy.html",
+      html: `\n<!-- a comment first -->\n<!doctype html><html><head>${body("doctype")}</head><body><h1>Report</h1></body></html>`,
+    },
+  ];
 }
 
 function App() {
@@ -29,7 +44,13 @@ function App() {
     }, 20);
     return () => clearInterval(timer);
   }, []);
-  return base ? <PageFrame page={{ name: "report.html", html: report(base) }} /> : null;
+  return base ? (
+    <div id="frames">
+      {reports(base).map((page) => (
+        <PageFrame key={page.name} page={page} />
+      ))}
+    </div>
+  ) : null;
 }
 
 createRoot(document.getElementById("root")!).render(<App />);

@@ -20076,21 +20076,21 @@ function markAwake(ticket, ts) {
 }
 function workingSpans(ticket, nowMs) {
   const spans2 = [];
-  let open5 = null;
+  let open6 = null;
   let status = "not_started";
   for (const change of ticket.history) {
     const at = Date.parse(change.at);
     if (change.status !== void 0) status = change.status;
     if (status === "working") {
-      if (open5 === null) open5 = at;
-    } else if (open5 !== null) {
-      spans2.push({ from: open5, to: Math.max(open5, at), open: false });
-      open5 = null;
+      if (open6 === null) open6 = at;
+    } else if (open6 !== null) {
+      spans2.push({ from: open6, to: Math.max(open6, at), open: false });
+      open6 = null;
     }
   }
-  if (open5 !== null) {
+  if (open6 !== null) {
     const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
-    spans2.push({ from: open5, to: Math.max(open5, end), open: ticket.status === "working" });
+    spans2.push({ from: open6, to: Math.max(open6, end), open: ticket.status === "working" });
   }
   if (!spans2.length && ticket.workingSince) {
     const from = Date.parse(ticket.workingSince);
@@ -20386,16 +20386,16 @@ function reduceProgress(parsed, now) {
   const stuck = stuckItems(list, [...manualStuck.values()]);
   const reporting = finished ? [] : reportingGaps(list, time3.reached);
   const allQuestions = [...questions.values()];
-  const open5 = allQuestions.filter((question) => !question.answer);
+  const open6 = allQuestions.filter((question) => !question.answer);
   const answered = allQuestions.filter((question) => question.answer).sort((a, b) => Date.parse(b.answer.at) - Date.parse(a.answer.at));
   const dashboard = {
     run: run2,
     updatedAt,
     stale: !finished && updatedAt !== null && time3.reached(Date.parse(updatedAt) + STALE_AFTER_MIN * 6e4),
-    headline: headline(list, itemLabel, open5.length, stuck.length),
+    headline: headline(list, itemLabel, open6.length, stuck.length),
     reporting,
     stuck,
-    questions: { open: open5, answered },
+    questions: { open: open6, answered },
     activity: [...activity.values()].reverse(),
     ticker,
     deliverables: [...deliverables.values()].reverse().map((deliverable) => {
@@ -20790,7 +20790,7 @@ async function openVerified(path, options = {}) {
       return { state: "missing" };
     }
     const again = await realpath(real).catch(() => null);
-    if (!again || root && outside(relative2(root, again))) {
+    if (!again || again !== real || root && outside(relative2(root, again))) {
       await close();
       return { state: "outside" };
     }
@@ -20831,9 +20831,9 @@ async function readExactly(handle, size) {
 // server/snapshot.ts
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdirSync, realpathSync as realpathSync3 } from "node:fs";
-import { rename as rename2, rm as rm2, writeFile as writeFile2 } from "node:fs/promises";
-import { basename as basename3, extname, join as join6, relative as relative3, resolve as resolve3 } from "node:path";
+import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
+import { open as open4, rename as rename2, rm as rm2 } from "node:fs/promises";
+import { basename as basename3, dirname as dirname3, extname, join as join6, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/store.ts
 import { createHash } from "node:crypto";
@@ -20988,8 +20988,43 @@ async function listFolders(root, folder) {
 // server/snapshot.ts
 var SNAPSHOT_FOLDER = "attachments";
 var MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024;
-function snapshotFolder(worktree) {
-  return join6(findStore(worktree).directory, SNAPSHOT_FOLDER);
+function ownedFolder(worktree, name) {
+  const store = findStore(worktree).directory;
+  const root = stateRoot();
+  let realRoot;
+  try {
+    realRoot = realpathSync3(root);
+  } catch {
+    realRoot = root;
+  }
+  const storeEntry = lstatSync(store, { throwIfNoEntry: false });
+  if (storeEntry?.isSymbolicLink() || storeEntry && !storeEntry.isDirectory()) return null;
+  let realStore = join6(realRoot, basename3(store));
+  if (storeEntry) {
+    try {
+      realStore = realpathSync3(store);
+    } catch {
+      return null;
+    }
+    if (dirname3(realStore) !== realRoot || basename3(realStore) !== basename3(store)) return null;
+  }
+  const lexical = join6(store, name);
+  const entry = lstatSync(lexical, { throwIfNoEntry: false });
+  if (entry?.isSymbolicLink() || entry && !entry.isDirectory()) return null;
+  const real = join6(realStore, name);
+  if (entry) {
+    let resolved;
+    try {
+      resolved = realpathSync3(lexical);
+    } catch {
+      return null;
+    }
+    if (resolved !== real) return null;
+  }
+  return { lexical, real };
+}
+function attachmentsFolder(worktree) {
+  return ownedFolder(worktree, SNAPSHOT_FOLDER);
 }
 function snapshotName(recorded) {
   const hash2 = createHash2("sha1").update(recorded).digest("hex").slice(0, 8);
@@ -20997,19 +21032,21 @@ function snapshotName(recorded) {
   const stem = basename3(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
   return `${stem}-${hash2}${extension2}`;
 }
-async function copyIntoAttachments(worktree, source, name = snapshotName(source)) {
-  const opened = await openVerified(source);
+async function copyIntoAttachments(worktree, source, name = snapshotName(source), trace) {
+  const opened = await openVerified(source, { trace });
   if (opened.state === "missing") return { state: "missing" };
   if (opened.state === "outside") return { state: "changed" };
   if (opened.state === "directory") return { state: "folder" };
   const { handle, real, info } = opened;
   try {
     if (!info.isFile()) return { state: "missing" };
-    const folder = snapshotFolder(worktree);
-    const already = realAttachmentFolder(worktree);
-    if (already && !outside(relative3(already, real))) return { state: "inside", path: real };
+    const folder = attachmentsFolder(worktree);
+    if (!folder) return { state: "unavailable" };
+    if (!outside(relative3(folder.real, real))) return { state: "inside", path: real };
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
-    mkdirSync(folder, { recursive: true, mode: 448 });
+    trace?.afterCheck?.();
+    if (lstatSync(folder.lexical, { throwIfNoEntry: false })?.isSymbolicLink()) return { state: "unavailable" };
+    mkdirSync(folder.lexical, { recursive: true, mode: 448 });
     const content = Buffer.alloc(info.size);
     let read = 0;
     while (read < content.length) {
@@ -21017,25 +21054,27 @@ async function copyIntoAttachments(worktree, source, name = snapshotName(source)
       if (!bytesRead) break;
       read += bytesRead;
     }
-    const target = join6(folder, name);
-    const temporary = join6(folder, `.${name}.${randomUUID2()}.tmp`);
+    if (read !== info.size) return { state: "changed" };
+    const target = join6(folder.lexical, name);
+    const temporary = join6(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
+    let written = false;
     try {
-      await writeFile2(temporary, content.subarray(0, read));
+      const file2 = await open4(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384);
+      try {
+        await file2.writeFile(content);
+      } finally {
+        await file2.close().catch(() => {
+        });
+      }
       await rename2(temporary, target);
+      written = true;
     } finally {
-      await rm2(temporary, { force: true });
+      if (!written) await rm2(temporary, { force: true });
     }
     return { state: "copied", path: target, bytes: read };
   } finally {
     await handle.close().catch(() => {
     });
-  }
-}
-function realAttachmentFolder(worktree) {
-  try {
-    return realpathSync3(snapshotFolder(worktree));
-  } catch {
-    return null;
   }
 }
 function resolveRecordedFile(worktree, recorded) {
@@ -21052,7 +21091,7 @@ function resolveRecordedFile(worktree, recorded) {
     realTarget = null;
   }
   if (realTarget && !outside(relative3(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
-  const folder = realAttachmentFolder(worktree);
+  const folder = attachmentsFolder(worktree)?.real ?? null;
   if (realTarget && folder && !outside(relative3(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
   let repaired = null;
   if (folder) {
@@ -21077,14 +21116,14 @@ import { parseArgs } from "node:util";
 import { existsSync as existsSync2 } from "node:fs";
 import { readFile as readFile3 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename4, dirname as dirname3, join as join7, posix, win32 } from "node:path";
+import { basename as basename4, dirname as dirname4, join as join7, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "progress";
-function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
+function pluginRoot(from = dirname4(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join7(directory, "orca-plugin.json"))) {
-    const parent = dirname3(directory);
-    if (parent === directory) return dirname3(from);
+    const parent = dirname4(directory);
+    if (parent === directory) return dirname4(from);
     directory = parent;
   }
   return directory;
@@ -21157,7 +21196,7 @@ async function installLauncher(path, platform = process.platform) {
   let wrote = false;
   for (const file2 of files) {
     if (file2.state === "current") continue;
-    await writeFileIn(dirname3(file2.path), basename4(file2.path), file2.content, { executable: true });
+    await writeFileIn(dirname4(file2.path), basename4(file2.path), file2.content, { executable: true });
     wrote = true;
   }
   return wrote;
@@ -21841,10 +21880,10 @@ function existingActivity(state, id) {
 }
 function existingQuestion(state, id) {
   const wanted = required2(id, "question id").toUpperCase();
-  const { open: open5, answered } = state.dashboard.questions;
-  const question = [...open5, ...answered].find((candidate) => candidate.id === wanted);
+  const { open: open6, answered } = state.dashboard.questions;
+  const question = [...open6, ...answered].find((candidate) => candidate.id === wanted);
   if (!question) {
-    const known = [...open5, ...answered].map((candidate) => candidate.id).join(", ") || "none";
+    const known = [...open6, ...answered].map((candidate) => candidate.id).join(", ") || "none";
     throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
   }
   return question;
@@ -22294,6 +22333,8 @@ ${modeLine(mode)}`
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
       if (copied.state === "changed")
         throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+      if (copied.state === "unavailable")
+        throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
       if (copied.state === "tooLarge")
         throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
       const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
@@ -22404,6 +22445,8 @@ async function recordPath(target, cwd, root, id) {
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
   if (copied.state === "changed")
     throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+  if (copied.state === "unavailable")
+    throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
   if (copied.state === "folder")
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")
@@ -23219,7 +23262,8 @@ function registerOrcaRequests(orca) {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    for (const root of [focused.directory, snapshotFolder(focused.directory)]) {
+    const copies = attachmentsFolder(focused.directory)?.real;
+    for (const root of copies ? [focused.directory, copies] : [focused.directory]) {
       const opened = await openVerified(resolve5(focused.directory, path), { root });
       if (opened.state === "opened") return { ...opened, copy: root !== focused.directory };
       if (opened.state === "directory") return { state: "directory" };
@@ -23536,10 +23580,11 @@ async function handleSetHistoryFolder(input2, _context) {
 }
 
 // server/open.ts
-import { existsSync as existsSync4 } from "node:fs";
-import { readdir as readdir2, stat as statFile } from "node:fs/promises";
+import { constants as constants3, existsSync as existsSync4, mkdirSync as mkdirSync2 } from "node:fs";
+import { open as open5, readdir as readdir2, rename as rename3, rm as rm3, stat as statFile } from "node:fs/promises";
+import { randomUUID as randomUUID3 } from "node:crypto";
 import { homedir as homedir6, hostname as hostname3 } from "node:os";
-import nodePath, { delimiter, dirname as dirname4, join as join10, relative as relative6, resolve as resolve6 } from "node:path";
+import nodePath, { basename as basename6, delimiter, dirname as dirname5, join as join10, relative as relative6, resolve as resolve6 } from "node:path";
 
 // shared/markdown.ts
 var LINE_SEARCH_BYTES = 8 * 1024;
@@ -23573,14 +23618,14 @@ function prepareMarkdown(bytes, truncated, where) {
 }
 function fenceFrontMatter(text2) {
   const close = /^(?:---|\.\.\.)[ \t]*$/m;
-  const open5 = /^---[ \t]*\n/.exec(text2);
-  if (!open5) return text2;
-  const end = close.exec(text2.slice(open5[0].length));
+  const open6 = /^---[ \t]*\n/.exec(text2);
+  if (!open6) return text2;
+  const end = close.exec(text2.slice(open6[0].length));
   if (!end) return text2;
-  const body = text2.slice(open5[0].length, open5[0].length + end.index);
+  const body = text2.slice(open6[0].length, open6[0].length + end.index);
   const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/^[ \t]*(`+)/gm), (match) => match[1].length + 1)));
   return `${fence}yaml
-${body}${fence}${text2.slice(open5[0].length + end.index + end[0].length)}`;
+${body}${fence}${text2.slice(open6[0].length + end.index + end[0].length)}`;
 }
 var QUOTES = /^(?:[ ]{0,3}>[ ]?)*/;
 var FENCE = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/;
@@ -23724,10 +23769,10 @@ function rewriteTargets(source, where) {
 function inlineTargets(text2, mask, add) {
   for (let close = text2.indexOf("]("); close >= 0; close = text2.indexOf("](", close + 1)) {
     if (mask[close] || escaped(text2, close)) continue;
-    const open5 = linkOpen(text2, mask, close);
-    if (open5 < 0) continue;
+    const open6 = linkOpen(text2, mask, close);
+    if (open6 < 0) continue;
     const destination = inlineDestination(text2, close + 2);
-    if (destination) add(destination.start, destination.end, destination.target, open5 > 0 && text2[open5 - 1] === "!" && !escaped(text2, open5 - 1));
+    if (destination) add(destination.start, destination.end, destination.target, open6 > 0 && text2[open6 - 1] === "!" && !escaped(text2, open6 - 1));
   }
 }
 function linkOpen(text2, mask, close) {
@@ -23784,17 +23829,17 @@ function definitionTarget(line) {
   if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
   return { start, end, target: unescape(line[start] === "<" ? line.slice(start + 1, end - 1) : line.slice(start, end)) };
 }
-function angleEnd(text2, open5) {
-  for (let index = open5 + 1; index < text2.length; index++) {
+function angleEnd(text2, open6) {
+  for (let index = open6 + 1; index < text2.length; index++) {
     if (text2[index] === "\\") index++;
     else if (text2[index] === ">") return index;
     else if (text2[index] === "<" || text2[index] === "\n") return -1;
   }
   return -1;
 }
-function titleEnd(text2, open5) {
-  const close = text2[open5] === "(" ? ")" : text2[open5];
-  for (let index = open5 + 1; index < text2.length; index++) {
+function titleEnd(text2, open6) {
+  const close = text2[open6] === "(" ? ")" : text2[open6];
+  for (let index = open6 + 1; index < text2.length; index++) {
     if (text2[index] === "\\") index++;
     else if (text2[index] === close) return index + 1;
   }
@@ -23897,17 +23942,59 @@ async function resolveAttachment(directory, ref, verb, runId) {
   if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
   return { path, realTarget: found.real, root: found.root };
 }
+var HOST_OPEN_FOLDER = "opens";
+var MAX_HOST_OPEN_BYTES = 64 * 1024 * 1024;
+var HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1e3;
 async function openDeliverable2(directory, id, opener, runId) {
   const { path, realTarget, root } = await resolveAttachment(directory, id, "opened", runId);
+  const worktree = findRoot(directory);
   const opened = await openVerified(realTarget, { root });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
   if (opened.state === "directory" || !opensOnHost(opened.real))
     throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
-  await opened.handle.close().catch(() => {
-  });
-  await opener(opened.real);
-  return { opened: opened.real };
+  const { handle, real, info } = opened;
+  let copy;
+  try {
+    if (info.size > MAX_HOST_OPEN_BYTES)
+      throw new Error(`${path} is ${formatBytes(info.size)}, too large to hand to its app from here (the limit is ${formatBytes(MAX_HOST_OPEN_BYTES)}). Open it from its folder instead.`);
+    copy = await copyForHost(worktree, handle, info.size, real);
+  } finally {
+    await handle.close().catch(() => {
+    });
+  }
+  await opener(copy);
+  return { opened: copy };
+}
+async function copyForHost(worktree, handle, size, source) {
+  const folder = ownedFolder(worktree, HOST_OPEN_FOLDER);
+  if (!folder) throw new Error("Progress can't open files from this dashboard: its own folder isn't where it should be.");
+  mkdirSync2(folder.lexical, { recursive: true, mode: 448 });
+  await pruneHostOpens(folder.lexical);
+  const content = await readExactly(handle, size);
+  if (content.length !== size) throw new Error(`${source} changed while Progress read it, so it was not opened. Try again.`);
+  const name = basename6(source) || "file";
+  const target = join10(folder.lexical, randomUUID3(), name);
+  mkdirSync2(dirname5(target), { recursive: true, mode: 448 });
+  const temporary = `${target}.${randomUUID3()}.tmp`;
+  const file2 = await open5(temporary, constants3.O_CREAT | constants3.O_EXCL | constants3.O_WRONLY | constants3.O_NOFOLLOW, 384);
+  try {
+    await file2.writeFile(content);
+  } finally {
+    await file2.close().catch(() => {
+    });
+  }
+  await rename3(temporary, target);
+  return target;
+}
+async function pruneHostOpens(folder) {
+  const cutoff = Date.now() - HOST_OPEN_KEEP_MS;
+  for (const entry of await readdir2(folder, { withFileTypes: true }).catch(() => [])) {
+    const path = join10(folder, entry.name);
+    const info = await statFile(path).catch(() => null);
+    if (info && info.mtimeMs < cutoff) await rm3(path, { recursive: true, force: true }).catch(() => {
+    });
+  }
 }
 var MAX_PREVIEW_BYTES = 720 * 1024;
 var MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
@@ -23937,7 +24024,7 @@ async function previewDeliverable2(directory, id, runId) {
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
       if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
-      const where = { root, folder: dirname4(resolve6(root, path)), path: nodePath };
+      const where = { root, folder: dirname5(resolve6(root, path)), path: nodePath };
       return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
     }
     if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
@@ -24005,11 +24092,11 @@ async function handleCanOpenOnHost(_input, _context) {
 // server/skill.ts
 import { lstat as lstat2, readFile as readFile7, readlink } from "node:fs/promises";
 import { homedir as homedir7 } from "node:os";
-import { basename as basename6, dirname as dirname6, join as join12, resolve as resolve7 } from "node:path";
+import { basename as basename7, dirname as dirname7, join as join12, resolve as resolve7 } from "node:path";
 
 // server/skillshare.ts
 import { readFile as readFile6 } from "node:fs/promises";
-import { dirname as dirname5, join as join11 } from "node:path";
+import { dirname as dirname6, join as join11 } from "node:path";
 var runSkillshare = async (args) => {
   try {
     const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
@@ -24083,7 +24170,7 @@ async function skillshareStatus(pluginDirectory, run2 = runSkillshare) {
     );
     return result(there ? "foreign" : "missing");
   }
-  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname5(dirname5(recorded)), pluginDirectory);
+  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname6(dirname6(recorded)), pluginDirectory);
   if (!ours) return result("foreign");
   const sourceCurrent = recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory));
   const diff = await syncDiff(run2);
@@ -24136,13 +24223,13 @@ async function skillState2(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats) return "missing";
   if (!stats.isSymbolicLink()) return "foreign";
-  const target = resolve7(dirname6(path), await readlink(path));
+  const target = resolve7(dirname7(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  if (basename6(target) !== SKILL_NAME || basename6(dirname6(target)) !== "skills") return "foreign";
-  return await isCopyOfThisPlugin(dirname6(dirname6(target)), pluginDirectory) ? "outdated" : "foreign";
+  if (basename7(target) !== SKILL_NAME || basename7(dirname7(target)) !== "skills") return "foreign";
+  return await isCopyOfThisPlugin(dirname7(dirname7(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (basename6(pluginDirectory) === "current" && dirname6(root) === dirname6(pluginDirectory)) return true;
+  if (basename7(pluginDirectory) === "current" && dirname7(root) === dirname7(pluginDirectory)) return true;
   const manifest = await readFile7(join12(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && JSON.parse(manifest).id === "progress";
@@ -24154,7 +24241,7 @@ async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
   for (const path of paths) {
     if (await skillState2(path, pluginDirectory) !== "outdated") continue;
-    await removeLinkIn(dirname6(path), basename6(path));
+    await removeLinkIn(dirname7(path), basename7(path));
     await link(path, pluginDirectory);
     wrote = true;
   }
@@ -24172,7 +24259,7 @@ async function installSkill2(paths, pluginDirectory) {
   return wrote;
 }
 async function link(path, pluginDirectory) {
-  await linkFolderIn(dirname6(path), basename6(path), skillSource(pluginDirectory));
+  await linkFolderIn(dirname7(path), basename7(path), skillSource(pluginDirectory));
 }
 async function skillStatus2(paths, pluginDirectory) {
   const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState2(path, pluginDirectory) })));

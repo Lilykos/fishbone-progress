@@ -11,7 +11,7 @@ import { basename, relative, resolve } from "node:path";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
 import { readExactly, openVerified } from "../server/safe-open.ts";
-import { snapshotFolder } from "../server/snapshot.ts";
+import { attachmentsFolder } from "../server/snapshot.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
 import type { Question } from "../shared/dashboard.ts";
@@ -496,10 +496,12 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    // The workspace first, then its own attachments folder. Both opens prove the
-    // handle is the file that path names, so a path swapped for a link after the
-    // checks is refused instead of read.
-    for (const root of [focused.directory, snapshotFolder(focused.directory)]) {
+    // The workspace first, then its own attachments folder — proven to be the
+    // plugin's own, so a link where it should be is no root at all. Both opens
+    // prove the handle is the file that path names, so a path swapped for a link
+    // after the checks is refused instead of read.
+    const copies = attachmentsFolder(focused.directory)?.real;
+    for (const root of copies ? [focused.directory, copies] : [focused.directory]) {
       const opened = await openVerified(resolve(focused.directory, path), { root });
       if (opened.state === "opened") return { ...opened, copy: root !== focused.directory };
       if (opened.state === "directory") return { state: "directory" as const };
