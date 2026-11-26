@@ -124,7 +124,9 @@ function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
                 value: style,
                 label: m.workingIndicators[style].label,
                 description: m.workingIndicators[style].hint,
-                preview: <WorkingIndicator style={style} colors={colors} />,
+                // The preview sits in the option card: surface2 while it is the chosen one,
+                // surface0 otherwise (adapter/ui.tsx RadioCards).
+                preview: <WorkingIndicator style={style} colors={colors} surface={style === settings.values.workingIndicator ? "surface2" : "surface0"} />,
               }))}
               disabled={settings.saving}
               onValueChange={(workingIndicator) => void settings.save({ ...settings.values, workingIndicator }, settings.revision)}

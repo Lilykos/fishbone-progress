@@ -369,7 +369,7 @@ function DashboardView({
                   {statusLine === "finished" || statusLine === "settled" ? (
                     <Icon name="CircleCheck" size={12} color={colors.statusSuccess} />
                   ) : (
-                    <WorkingIcon liveness={statusLine} colors={colors} />
+                    <WorkingIcon liveness={statusLine} colors={colors} surface="surface0" />
                   )}
                 </IconSwap>
               }
@@ -1080,7 +1080,7 @@ export function TicketRow({
         >
           {ticket.title}
         </Text>
-        <TicketMeta colors={colors} parts={meta.visible} />
+        <TicketMeta colors={colors} parts={meta.visible} pinned={meta.pinned} />
         {/* Where it is worked and where it's written up, when either says something (#74, extra 3). */}
         <TicketOrigin colors={colors} ticket={ticket} place={place} ownRoot={ownRoot ?? ""} onOpenSource={onOpenSource} agentKind={mark} />
         {/* The note lives in the dialog once the row has a place or a write-up to name. */}
@@ -1129,13 +1129,13 @@ export function ticketMetaParts({
   reporting?: ReportingGap;
   // The ticket's owner agent is running now, which keeps its active clock going.
   live?: boolean;
-}): { visible: string[]; spoken: string[] } {
+}): { visible: string[]; spoken: string[]; pinned: number } {
   const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
   const clock = (iso: string) => formatClientTimeOfDay(iso, now);
   const visible: string[] = [];
   const spoken: string[] = [];
   const working = ticket.status === "working";
-  if (!working && ticket.status !== "done") return { visible, spoken };
+  if (!working && ticket.status !== "done") return { visible, spoken, pinned: 0 };
   const time = ticketTime(ticket, now, { live });
   const took = formatClientTicketTime(time, ticket.estimateMin, ticket.status === "done");
   if (working && ticket.stage && ticket.stageSince) {
@@ -1145,12 +1145,16 @@ export function ticketMetaParts({
   // Active time and the estimate together, where the clock used to be: one
   // number that can't be read as the estimate or as wall-clock hours. A done
   // ticket says what it took against the estimate instead (#85).
+  //
+  // These parts and everything after them are pinned: a long stage name may be
+  // shortened, the estimate and the last update never are (#55 review).
+  const pinned = visible.length;
   visible.push(took);
   const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
   spoken.push(ticket.estimateMin > 0 ? m.workedEstimate(active, formatClientMinutes(ticket.estimateMin)) : m.actualOnly(active));
   if (time.elapsedMin - time.activeMin >= 1) spoken.push(m.elapsedAside(formatClientMinutes(time.elapsedMin)));
   if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
-  if (!working) return { visible, spoken };
+  if (!working) return { visible, spoken, pinned };
   if (reporting) {
     visible.push(m.noUpdateFor(duration(reporting.since)));
     spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));
@@ -1158,18 +1162,39 @@ export function ticketMetaParts({
     visible.push(m.updatedAgo(duration(ticket.lastUpdateAt)));
     spoken.push(m.updateClock(clock(ticket.lastUpdateAt), duration(ticket.lastUpdateAt)));
   }
-  return { visible, spoken };
+  return { visible, spoken, pinned };
 }
 
-// One muted line that wraps only when the panel is narrow.
-function TicketMeta({ colors, parts }: { colors: Colors; parts: string[] }) {
+// One muted line, of at most two lines on a narrow panel. The parts a row may
+// shorten (its stage, `pinned` marks the end of them) are drawn in their own
+// text, which shrinks and truncates; the estimate and the last update after them
+// are drawn in a second one that does not, and wraps under the first when there
+// is no room beside it. A single clamped line pushed "7m of est 1h" past the
+// visible rows at 320px and past the row's edge at 430px whenever the stage name
+// ran long, while #55 had left the estimate slot empty (#55 review).
+function TicketMeta({ colors, parts, pinned }: { colors: Colors; parts: string[]; pinned: number }) {
   const { messages: m } = useProgressLanguage();
-  const narrow = useNarrow();
   if (!parts.length) return null;
+  const style = { color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 };
+  const head = parts.slice(0, pinned);
+  const tail = parts.slice(pinned);
+  if (!head.length) {
+    return (
+      <Text numberOfLines={2} style={style}>
+        {tail.join(m.metaSeparator)}
+      </Text>
+    );
+  }
   return (
-    <Text numberOfLines={narrow ? 2 : 1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-      {parts.join(m.metaSeparator)}
-    </Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline" }}>
+      <Text testID="ticket-meta-head" numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0 }}>
+        {head.join(m.metaSeparator)}
+      </Text>
+      <Text testID="ticket-meta-pinned" numberOfLines={2} style={{ ...style, flexShrink: 0 }}>
+        {m.metaSeparator}
+        {tail.join(m.metaSeparator)}
+      </Text>
+    </View>
   );
 }
 
@@ -1194,7 +1219,7 @@ function OwnerState({
   const style = settings.status === "ready" ? settings.values.workingIndicator : DEFAULT_WORKING_INDICATOR;
   switch (ownerIndicator(presence)) {
     case "dots":
-      return <WorkingIndicator style={style} colors={colors} agentKind={agentKind} />;
+      return <WorkingIndicator style={style} colors={colors} surface="surface1" agentKind={agentKind} />;
     case "clock":
       return (
         <View aria-hidden style={{ width: 14, alignItems: "center", justifyContent: "center" }}>
@@ -1238,7 +1263,7 @@ function StatusIcon({
         return <OwnerState presence={presence} colors={colors} label={m.status[status]} agentKind={agentKind} />;
       // A session Orca has lost keeps its own treatment, without the dots.
       if (presence === "unavailable") {
-        return <AgentActivityIcon activity={presence} colors={colors} size={14} />;
+        return <AgentActivityIcon activity={presence} colors={colors} surface="surface1" size={14} />;
       }
       // A session Orca cannot place says nothing about the agent, so it gets a
       // plain still dot: never an animation, and never "working" inferred
@@ -1247,7 +1272,7 @@ function StatusIcon({
         return <StillDot color={colors.foregroundMuted} label={m.status[status]} size={14} />;
       }
       // No owner recorded at all: the run's own activity is all there is.
-      return <WorkingIcon liveness={liveness} colors={colors} size={14} />;
+      return <WorkingIcon liveness={liveness} colors={colors} surface="surface1" size={14} />;
     }
     case "blocked":
       return <Icon name="Ban" size={14} color={ticketStateColor(colors, "blocked")} />;

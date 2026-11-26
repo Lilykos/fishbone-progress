@@ -49,19 +49,46 @@ function readable(colors: Colors, candidate: string | undefined): string | null 
   return isLight({ ...colors, surface0: value }) === null ? null : value;
 }
 
-// The panel's background as the browser paints it: the theme token's own value
-// when it is a color, else the value the live page resolves its CSS variable to,
-// else the background the page paints. Orca's `color-scheme` answers when nothing
-// paints. Null when there is nothing readable, so the caller picks its fallback.
-export function panelBackground(colors: Colors, page: PanelPage | null = livePanel()): string | null {
-  const own = readable(colors, colors.surface0);
+// The panel's own surfaces as the theme names them. A mark picks its ink from the
+// surface it is painted on, not from the page: the ticket rows a working agent's
+// mark sits on are cards (#111 review).
+export type PanelSurface = "surface0" | "surface1" | "surface2";
+
+// The style a theme element answers with, as the token resolver needs it.
+type PageStyle = ReturnType<PanelPage["getComputedStyle"]>;
+
+// Every colour a theme token can stand for, in the order the browser would try
+// them: a literal colour is itself, and `var(--x, var(--y, #fff))` is the first
+// variable that answers, then its fallback. Orca sets its theme on the root or on
+// the body, and the variable inherits either way.
+function* tokenValues(value: string, root: PageStyle, body: PageStyle | null, depth = 0): Generator<string> {
+  if (!value || depth > 4) return;
+  const match = /var\(\s*(--[\w-]+)\s*(?:,\s*([\s\S]*))?\)/.exec(value);
+  if (!match) {
+    yield value;
+    return;
+  }
+  const [, name, fallback] = match;
+  yield (root.getPropertyValue(name) ?? "").trim();
+  if (body) yield (body.getPropertyValue(name) ?? "").trim();
+  if (fallback) yield* tokenValues(fallback.trim(), root, body, depth + 1);
+}
+
+// The colour a theme surface is painted as in the live page: the token's own value
+// when it is a colour, else what Orca's CSS variables resolve it to, else the
+// background the page paints. Orca's `color-scheme` answers when nothing paints.
+// Null when there is nothing readable, so the caller picks its fallback.
+export function surfaceBackground(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0"): string | null {
+  const own = readable(colors, colors[surface]);
   if (own) return own;
   if (!page?.documentElement) return null;
   const root = page.getComputedStyle(page.documentElement);
   const body = page.body ? page.getComputedStyle(page.body) : null;
-  const name = /var\(\s*(--[\w-]+)/.exec(colors.surface0)?.[1];
-  // Orca may set its theme on the root or on the body; the variable inherits either way.
-  for (const candidate of [name ? root.getPropertyValue(name) : "", name && body ? body.getPropertyValue(name) : "", root.backgroundColor, body?.backgroundColor]) {
+  for (const candidate of tokenValues(colors[surface] ?? "", root, body)) {
+    const value = readable(colors, candidate);
+    if (value) return value;
+  }
+  for (const candidate of [root.backgroundColor, body?.backgroundColor]) {
     const value = readable(colors, candidate);
     if (value) return value;
   }
@@ -71,6 +98,11 @@ export function panelBackground(colors: Colors, page: PanelPage | null = livePan
   if (scheme === "dark") return "#000000";
   if (scheme === "light") return "#ffffff";
   return null;
+}
+
+// The panel's own background (surface0), where most of the panel is drawn.
+export function panelBackground(colors: Colors, page: PanelPage | null = livePanel()): string | null {
+  return surfaceBackground(colors, page, "surface0");
 }
 
 export function infoColor(colors: Colors, page: PanelPage | null = livePanel()): string {
@@ -109,8 +141,13 @@ function inkOn(background: string): string | null {
   return black > white ? WORKING_INK.light : WORKING_INK.dark;
 }
 
-export function workingIndicatorColor(colors: Colors, page: PanelPage | null = livePanel()): string {
-  const background = panelBackground(colors, page);
+// The ink for a surface (`surface`, defaulting to the panel's own background): the
+// colour is chosen against what the mark is painted on, so a row that rests on
+// surface1 reads there and one on the panel body reads there. Reading the wrong
+// surface is what drew a black ring at 2.60:1 on a dark card under a mid-gray page
+// (#111 review): the page answered black, the card needed white.
+export function workingIndicatorColor(colors: Colors, page: PanelPage | null = livePanel(), surface: PanelSurface = "surface0"): string {
+  const background = surfaceBackground(colors, page, surface);
   const ink = background === null ? null : inkOn(background);
   return ink ?? colors.foreground;
 }

@@ -1,0 +1,180 @@
+// The ticket row's two sharp edges, in a real browser (Sol's final review):
+//
+// 1. The estimate must stay visible. A working row states its estimate on its one
+//    meta line ("7m of est 1h"), and a long stage name used to push that part
+//    past the clamped line at 320px and past the row's edge at 430px, while the
+//    row's estimate slot stayed empty (#55). The check measures where the
+//    estimate's own text actually lands, not what the line's string contains.
+// 2. A working mark must read against the surface it is painted on. The ticket
+//    row's working background is surface1 (the card), not surface0 (the page), so
+//    a theme whose page is mid-gray and whose card is dark used to draw a black
+//    ring at 2.60:1 on the card (#111 chose the ink from surface0).
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+
+const fixture = fileURLToPath(new URL("./browser-ticket-row-fixture.tsx", import.meta.url));
+
+// What the page can say about the estimate: the box the meta line is drawn in,
+// and where the estimate's own characters landed.
+type Estimate = {
+  text: string;
+  row: { right: number; left: number } | null;
+  meta: { top: number; right: number; bottom: number; left: number; scrollHeight: number; clientHeight: number } | null;
+  rect: { top: number; right: number; bottom: number; left: number } | null;
+};
+
+function estimate(page: BrowserPage) {
+  return page.evaluate<Estimate>(`(() => {
+    const row = document.querySelector("#host > *");
+    if (!row) return { text: "", row: null, meta: null, rect: null };
+    const rowBox = row.getBoundingClientRect();
+    const leaves = [...row.querySelectorAll("*")].filter((node) => node.children.length === 0 && (node.textContent || "").trim());
+    // The meta line is the element that carries the estimate's words; the row's
+    // fixed estimate slot would be another, but #55 leaves it empty here.
+    const meta = leaves.find((node) => /of est/.test(node.textContent || ""));
+    if (!meta) return { text: "", row: { right: rowBox.right, left: rowBox.left }, meta: null, rect: null };
+    const box = meta.getBoundingClientRect();
+    const walker = document.createTreeWalker(meta, NodeFilter.SHOW_TEXT);
+    let node;
+    let range = null;
+    while ((node = walker.nextNode())) {
+      const match = /[0-9]+m of est [0-9]+h/.exec(node.data || "");
+      if (match) {
+        range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+      }
+    }
+    const rect = range ? range.getBoundingClientRect() : null;
+    return {
+      text: (meta.textContent || "").trim(),
+      row: { right: rowBox.right, left: rowBox.left },
+      meta: { top: box.top, right: box.right, bottom: box.bottom, left: box.left, scrollHeight: meta.scrollHeight, clientHeight: meta.clientHeight },
+      rect: rect ? { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left } : null,
+    };
+  })()`);
+}
+
+// The mark's own ink and the background the row actually paints behind it.
+type Mark = {
+  ink: string[];
+  background: string | null;
+  found: boolean;
+};
+
+function mark(page: BrowserPage) {
+  return page.evaluate<Mark>(`(() => {
+    const row = document.querySelector("#host > *");
+    if (!row) return { ink: [], background: null, found: false };
+    const spinner = row.querySelector('[role="progressbar"]');
+    const ink = new Set();
+    // The spinner is an SVG ring in the browser; any other mark paints through
+    // its own inline style. Only what the mark declares counts — an inherited
+    // default colour is not ink.
+    for (const circle of row.querySelectorAll("circle")) if (circle.style.stroke) ink.add(circle.style.stroke);
+    for (const node of spinner ? [spinner, ...spinner.querySelectorAll("*")] : []) {
+      for (const rule of (node.getAttribute("style") || "").split(";")) {
+        const [property, value] = rule.split(":");
+        if (!/color/i.test(property || "")) continue;
+        for (const token of (value || "").replace(/rgba\\(0, 0, 0, 0\\)/g, "").split("rgb(").slice(1)) ink.add("rgb(" + token.slice(0, token.indexOf(")") + 1));
+      }
+    }
+    // The first background actually painted behind the mark: the row's own when
+    // it works (surface1), else the panel's (surface0).
+    let background = null;
+    for (let node = spinner; node && node !== document.documentElement; node = node.parentElement) {
+      const value = getComputedStyle(node).backgroundColor;
+      if (value && value !== "transparent" && value !== "rgba(0, 0, 0, 0)") {
+        background = value;
+        break;
+      }
+    }
+    return { ink: [...ink].sort(), background, found: Boolean(spinner) };
+  })()`);
+}
+
+// WCAG contrast between two rgb() colours.
+function channels(color: string): number[] | null {
+  const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+}
+
+function luminance(color: string): number | null {
+  const rgb = channels(color);
+  if (!rgb) return null;
+  const [r, g, b] = rgb.map((value) => {
+    const s = value / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(ink: string, background: string): number {
+  const [one, two] = [luminance(ink), luminance(background)];
+  assert.notEqual(one, null, `${ink} is a colour`);
+  assert.notEqual(two, null, `${background} is a colour`);
+  const [high, low] = (one as number) > (two as number) ? [one as number, two as number] : [two as number, one as number];
+  return (high + 0.05) / (low + 0.05);
+}
+
+const viewport = (page: BrowserPage, width: number) => page.setViewport(width, 700).then(() => sleep(250));
+
+test("a working row keeps its estimate visible under a long stage at 320, 430 and 900px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    await page.waitFor(() => estimate(page), (drawn) => drawn.meta !== null, "the row's meta line to draw");
+
+    for (const width of [320, 430, 900]) {
+      await viewport(page, width);
+      const drawn = await estimate(page);
+      assert.match(drawn.text, /7m of est 1h/, `the meta line still states the estimate at ${width}px`);
+      assert.notEqual(drawn.rect, null, `the estimate's own text is drawn at ${width}px`);
+      const rect = drawn.rect!;
+      const box = drawn.meta!;
+      assert.ok(
+        rect.bottom <= box.bottom + 1,
+        `the estimate is inside the meta line's visible box at ${width}px (its text ends at ${rect.bottom.toFixed(1)}px, the box at ${box.bottom.toFixed(1)}px)`,
+      );
+      assert.ok(
+        rect.right <= box.right + 1,
+        `and not pushed past its right edge at ${width}px (text ${rect.right.toFixed(1)}px, box ${box.right.toFixed(1)}px)`,
+      );
+      assert.ok(rect.left >= box.left - 1, `nor off its left edge at ${width}px`);
+      assert.ok(rect.top >= box.top - 1, `nor above it at ${width}px`);
+      assert.ok(box.right <= drawn.row!.right + 1, `the meta line itself stays inside the row at ${width}px (box ${box.right.toFixed(1)}px, row ${drawn.row!.right.toFixed(1)}px)`);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+test("the working mark reads against the row's own surface, in every theme and after a switch", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    await page.waitFor(() => mark(page), (drawn) => drawn.found, "the working mark to draw");
+    await viewport(page, 430);
+
+    // theme, the row's painted background, the ink it must read on
+    const themes = [
+      { name: "light", background: "rgb(244, 244, 245)", ink: "rgb(0, 0, 0)" },
+      { name: "dark", background: "rgb(23, 23, 28)", ink: "rgb(255, 255, 255)" },
+      // Sol's regression: a mid-gray page with a dark card. The ink was chosen
+      // from the page (#a0a0a0 answers black) and drawn on the card at 2.60:1.
+      { name: "gray", background: "rgb(80, 80, 80)", ink: "rgb(255, 255, 255)" },
+    ];
+    for (const theme of themes) {
+      const drawn = await page.waitFor(() => mark(page), (state) => state.background === theme.background, `the ${theme.name} theme's surface`, 8_000);
+      assert.deepEqual(drawn.background, theme.background, `the ${theme.name} row is painted on its own surface`);
+      assert.deepEqual(drawn.ink, [theme.ink], `the ${theme.name} theme draws the working mark in one ink, ${theme.ink}`);
+      const ratio = contrast(drawn.ink[0], drawn.background!);
+      assert.ok(ratio >= 4.5, `the ${theme.name} mark clears 4.5:1 on the surface it is drawn on (was ${ratio.toFixed(2)}:1)`);
+      await page.evaluate('document.getElementById("theme").click(); true');
+      await sleep(150);
+    }
+
+    // The switch back to light: a mounted row follows Orca's theme both ways.
+    const back = await page.waitFor(() => mark(page), (state) => state.ink[0] === "rgb(0, 0, 0)", "the ink to follow the light theme back", 8_000);
+    assert.deepEqual(back.background, "rgb(244, 244, 245)", "still on the row's own surface");
+    assert.ok(contrast(back.ink[0], back.background!) >= 4.5, "and still readable");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});

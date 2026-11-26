@@ -324,6 +324,29 @@ test("a mid-gray panel gets the ink that actually reads on it, not a light-or-da
   await mid.stop();
 });
 
+// Sol's review of the integrated branch: a working ticket's row is painted on
+// surface1 (the card), not on surface0 (the page), so a theme whose page is
+// mid-gray and whose card is dark drew the ring black on #505050 — 2.60:1.
+test("the ink is chosen from the surface the mark is drawn on, not the page behind it", async () => {
+  const { workingIndicatorColor } = tokens();
+  const grayPage = page({ "--orca-background": "#a0a0a0", "--orca-card": "#505050" });
+  assert.equal(workingIndicatorColor(THEMED, grayPage, "surface0"), "#000000", "the page itself takes black");
+  assert.equal(workingIndicatorColor(THEMED, grayPage, "surface1"), "#ffffff", "the card the working row is painted takes white");
+  assert.ok(contrastRatio(workingIndicatorColor(THEMED, grayPage, "surface0"), "#a0a0a0") >= 4.5, "black reads on the page");
+  assert.ok(contrastRatio("#000000", "#505050") < 3, `the black it used to draw on the card was ${contrastRatio("#000000", "#505050").toFixed(2)}:1`);
+  assert.ok(contrastRatio(workingIndicatorColor(THEMED, grayPage, "surface1"), "#505050") >= 4.5, "white reads on the card");
+  // The card's own variable is followed through the panel's token chain, and its
+  // fallback answers when the theme names no card at all.
+  assert.equal(workingIndicatorColor(THEMED, page({ "--orca-background": "#a0a0a0" }), "surface1"), "#000000", "with no --orca-card the card falls back to the page");
+  assert.equal(workingIndicatorColor(THEMED, page({ "--orca-muted": "#3f3f46" }), "surface2"), "#ffffff", "surface2's own variable is read too");
+  assert.equal(workingIndicatorColor({ ...LIGHT, surface1: "#505050" }, null, "surface1"), "#ffffff", "a hex theme's surface1 is read as it is");
+  assert.equal(workingIndicatorColor({ ...THEMED, surface1: "#505050" }, null, "surface1"), "#ffffff", "and a literal surface1 beside CSS variables");
+  // A mark mounted on a card is drawn in that card's ink, in every style.
+  const card = await mount(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0", surface1: "#505050" }, surface: "surface1", reduced: true }));
+  assert.deepEqual(painted(card.container), [rgb("#ffffff")], "on the dark card the mark is white");
+  await card.stop();
+});
+
 test("a mounted mark follows Orca changing the theme's variables, without remounting", async () => {
   const root = document.documentElement;
   const wrote = () => root.hasAttribute("style");

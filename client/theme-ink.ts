@@ -6,7 +6,7 @@
 // ink whenever the theme can have changed, so a mounted panel follows Orca's
 // theme both ways.
 import { useEffect, useState } from "react";
-import { workingIndicatorColor } from "./ticket-colors";
+import { type PanelSurface, workingIndicatorColor } from "./ticket-colors";
 
 type Colors = Parameters<typeof workingIndicatorColor>[0];
 
@@ -49,15 +49,17 @@ export function subscribeToPanelTheme(listener: () => void): () => void {
 
 // The ink for a working mark, kept current with the panel's theme. Reading the
 // background is cheap and happens once per mark per render, so the value is
-// always the one the browser would paint now.
-export function useWorkingInk(colors: Colors): string {
-  const [ink, setInk] = useState(() => workingIndicatorColor(colors));
+// always the one the browser would paint now. `surface` is the theme surface the
+// mark is drawn on — the panel body by default, a row's card when a caller says so
+// — because the ink is chosen against what is actually behind it.
+export function useWorkingInk(colors: Colors, surface: PanelSurface = "surface0"): string {
+  const [ink, setInk] = useState(() => workingIndicatorColor(colors, undefined, surface));
   useEffect(() => {
     // The first run also catches a theme that changed between render and mount;
     // every later run is Orca switching the theme under a mounted panel.
-    const update = () => setInk(workingIndicatorColor(colors));
+    const update = () => setInk(workingIndicatorColor(colors, undefined, surface));
     update();
     return subscribeToPanelTheme(update);
-  }, [colors]);
+  }, [colors, surface]);
   return ink;
 }

@@ -8,6 +8,7 @@ import { DEFAULT_WORKING_INDICATOR, type WorkingIndicatorStyle } from "../shared
 import { agentIconOf, type AgentIcon } from "./agent-icons";
 import type { ProgressMessages } from "./messages";
 import { nativeDriver, useReducedMotion } from "./motion";
+import { type PanelSurface } from "./ticket-colors";
 import { useWorkingInk } from "./theme-ink";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -288,16 +289,22 @@ function CyclingGlyph({
 // working, so permission, idle and unknown keep clock, ring and plain dot.
 // It takes the panel's theme rather than one colour: every style is drawn in the
 // panel's own ink (black on a light panel, white on a dark one), so a theme whose
-// accent sinks into its background cannot lose it (#111).
+// accent sinks into its background cannot lose it (#111). It also takes the theme
+// surface it is drawn on — the ticket row's card is surface1, the panel body and
+// the settings dialog's cards are surface0/surface2 — because the ink is chosen
+// against that surface, not against the page.
 export function WorkingIndicator({
   style,
   colors,
+  surface = "surface0",
   agentKind,
   size = 14,
   reduced: known,
 }: {
   style: WorkingIndicatorStyle | undefined;
   colors: Colors;
+  // The surface behind the mark: it is what the ink is chosen against.
+  surface?: PanelSurface;
   agentKind?: string | null;
   size?: number;
   // The caller's reduced-motion reading, when it already has one.
@@ -308,7 +315,7 @@ export function WorkingIndicator({
   const resolved = workingIndicatorOf(style, agentKind);
   // Kept current with the panel's theme (#111): Orca can switch it under a
   // mounted row without re-rendering anything.
-  const ink = useWorkingInk(colors);
+  const ink = useWorkingInk(colors, surface);
   // The dots are the old mark, kept whole: three dots at their own width.
   if (resolved === "dots") return <ThinkingDots color={ink} size={16} reduced={reduced} />;
   // One fixed box for every other style, whatever glyph or ring it draws inside,

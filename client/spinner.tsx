@@ -5,6 +5,7 @@ import { ActivityIndicator, Animated, Easing, Platform, View } from "react-nativ
 import { useProgressLanguage } from "./language";
 import { nativeDriver, useReducedMotion } from "./motion";
 import type { ProgressMessages } from "./messages";
+import { type PanelSurface } from "./ticket-colors";
 import { useWorkingInk } from "./theme-ink";
 import type { Liveness } from "../shared/dashboard";
 import type { AgentActivity } from "../adapter/client-core";
@@ -81,12 +82,14 @@ export function HollowDot({ color, label, size = 12 }: { color: string; label: s
 
 // A working mark is drawn in the panel's own ink (#111): black on a light panel
 // and white on a dark one, never the accent, which a theme can sink into its
-// background. The warning a stalled run shows stays the warning colour.
-export function WorkingIcon({ liveness, colors, size = 12 }: { liveness: Liveness; colors: Colors; size?: number }) {
+// background. The warning a stalled run shows stays the warning colour. `surface`
+// is the theme surface behind the mark — the run header sits on the panel body,
+// a ticket row on its card — and the ink is chosen against it.
+export function WorkingIcon({ liveness, colors, surface = "surface0", size = 12 }: { liveness: Liveness; colors: Colors; surface?: PanelSurface; size?: number }) {
   const { messages: m } = useProgressLanguage();
   // Read before the switch, so every branch that draws the mark reads the same
   // value and the hook runs on every render (#111).
-  const ink = useWorkingInk(colors);
+  const ink = useWorkingInk(colors, surface);
   switch (liveness) {
     case "running":
       return <Spinner color={ink} size={size} />;
@@ -113,10 +116,10 @@ export function agentActivityLabel(m: ProgressMessages, activity: AgentActivity)
   }
 }
 
-export function AgentActivityIcon({ activity, colors, size = 12 }: { activity: AgentActivity; colors: Colors; size?: number }) {
+export function AgentActivityIcon({ activity, colors, surface = "surface0", size = 12 }: { activity: AgentActivity; colors: Colors; surface?: PanelSurface; size?: number }) {
   const { messages: m } = useProgressLanguage();
   const label = agentActivityLabel(m, activity);
-  const ink = useWorkingInk(colors);
+  const ink = useWorkingInk(colors, surface);
   switch (activity) {
     case "working":
       return <Spinner color={ink} size={size} />;
