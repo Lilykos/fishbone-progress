@@ -154,6 +154,67 @@ export const setHistoryFolder = defineRpc({
   output: z.object({ savedTo: z.string().nullable() }),
 });
 
+// Orca (#50): earlier runs. Every `run.start` in the worktree's file begins a
+// run; the selector needs only these summaries, so a poll of the current run
+// never carries old history with it. `id` is the line the run's start event sits
+// on, which stays the same while the file only grows. `unfinished` counts the
+// tickets not done or skipped when the run is read.
+export type RunSummary = {
+  id: number;
+  title: string;
+  subtitle?: string;
+  itemLabel: string;
+  startedAt: string;
+  finishedAt: string | null;
+  outcome: string | null;
+  tickets: number;
+  unfinished: number;
+  // Questions still open in that run.
+  questions: number;
+};
+
+export type RunsResult = { configured: boolean; truncated: boolean; runs: RunSummary[] };
+
+// Where an archived deliverable's file is now. `missing`: nothing at the path the
+// agent recorded any more (moved or deleted). `outside`: it now resolves outside
+// the worktree, so the worker refuses to open it. `url`: it was a web link.
+export type RunFileState = { id: string; state: "present" | "missing" | "outside" | "url"; folder?: boolean };
+
+// One run loaded on demand: its own dashboard, built the way the current run's is,
+// and the file state of each deliverable. A long activity list is trimmed to the
+// newest updates that fit the panel's reply budget; `activityTotal` says how many
+// the run has. `trimmed` names anything else the reply had to leave out, so the
+// run view never shows a partial record as if it were whole.
+export type RunResult = {
+  run: RunSummary;
+  dashboard: Dashboard;
+  files: RunFileState[];
+  activityTotal: number;
+  trimmed?: { history: { shown: number; total: number } };
+};
+
+// Lists the runs in the worktree's progress file, newest first.
+export const listRuns = defineRpc({
+  name: "progress.runs",
+  input: z.object({
+    workspaceId: z.string().min(1),
+    workspaceDirectory: z.string().min(1),
+  }),
+  output: z.custom<RunsResult>(),
+});
+
+// Opens one earlier run, read-only: nothing here can answer into, or resolve a
+// reference against, the current run.
+export const getRun = defineRpc({
+  name: "progress.run.get",
+  input: z.object({
+    workspaceId: z.string().min(1),
+    workspaceDirectory: z.string().min(1),
+    runId: z.number().int().min(1),
+  }),
+  output: z.custom<RunResult>(),
+});
+
 // Opens a recorded local deliverable on the daemon host with its default app.
 export const openDeliverable = defineRpc({
   name: "progress.deliverable.open",

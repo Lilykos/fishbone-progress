@@ -1,0 +1,429 @@
+// Browsing earlier runs (#50): the selector, the read-only run detail, and the
+// promise that a poll of the current run never changes the run being inspected.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import * as React from "react";
+import { clientHarness } from "../test-support/client-harness.mjs";
+
+const directory = fileURLToPath(new URL("..", import.meta.url));
+const NOW = Date.parse("2026-11-26T12:00:00.000Z");
+type Element = { type: unknown; props: Record<string, any> };
+
+// Every string under an element tree, in order.
+function texts(node: unknown): string[] {
+  if (node === null || node === undefined || typeof node === "boolean") return [];
+  if (typeof node === "string" || typeof node === "number") return [String(node)];
+  if (Array.isArray(node)) return node.flatMap(texts);
+  return texts((node as Element).props?.children);
+}
+
+function elements(node: unknown): Element[] {
+  if (!node || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap(elements);
+  return [node as Element, ...elements((node as Element).props?.children)];
+}
+
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+// One stored event, as the command writes it.
+function line(iso: string, type: string, body: Record<string, unknown>): string {
+  return JSON.stringify({ v: 1, ts: iso, ...body, type });
+}
+
+const at = (minutes: number) => new Date(Date.parse("2026-11-26T10:00:00.000Z") + minutes * 60_000).toISOString();
+
+// The archived run: a working ticket, a decision already made, deliverables that
+// are still there, moved out, and a URL.
+const archived = [
+  line(at(0), "run.start", { title: "First job" }),
+  line(at(1), "ticket.add", { id: "T01", title: "Ticket 01: Archived auth", estimateMin: 30, status: "working", stage: "Build" }),
+  line(at(2), "question.ask", { id: "Q1", title: "Format", question: "CSV or JSON?", options: [{ letter: "A", label: "CSV" }, { letter: "B", label: "JSON" }], recommend: "A" }),
+  line(at(3), "question.answer", { id: "Q1", choice: "A" }),
+  line(at(4), "deliverable.add", { id: "D1", title: "Archived report", path: "reports/a.md", kind: "report" }),
+  line(at(5), "run.finish", { outcome: "Shipped the archived run" }),
+].join("\n") + "\n";
+
+// The current run, with the same ids and a different ticket, to prove the
+// browser never mixes them up.
+const current = [
+  line(at(60), "run.start", { title: "Second job" }),
+  line(at(61), "ticket.add", { id: "T01", title: "Ticket 01: Current work", estimateMin: 20, status: "working" }),
+].join("\n") + "\n";
+
+function runHarness() {
+  const requests: Array<{ name: string; input: Record<string, any> }> = [];
+  const cache = new Map<string, { data?: unknown; error?: unknown; promise?: Promise<unknown> }>();
+  const settling: Promise<unknown>[] = [];
+  const slots: unknown[] = [];
+  let cursor = 0;
+  let messages: any;
+  let inspected: string | null = null;
+  let currentStartedAt: string | null = null;
+  const h = clientHarness(directory, {
+    react: {
+      ...React,
+      useContext: () => ({ locale: "en", messages }),
+      useState(initial: unknown) {
+        const slot = cursor++;
+        if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
+        return [
+          slots[slot],
+          (value: unknown) => {
+            slots[slot] = typeof value === "function" ? (value as (current: unknown) => unknown)(slots[slot]) : value;
+          },
+        ];
+      },
+    },
+    "@getpaseo/plugin/client": {
+      useRpc:
+        (contract: { name: string }) =>
+        async (input: Record<string, any>) => {
+          requests.push({ name: contract.name, input });
+          if (contract.name === "progress.runs") return { configured: true, runs: [summary("Second job", { startedAt: currentStartedAt ?? at(60) }), summary("First job")], truncated: false };
+          if (contract.name === "progress.run.get") return { ...fixture(archived, []), run: { ...fixture(archived, []).run, id: input.runId } };
+          throw new Error(`Unexpected RPC ${contract.name}`);
+        },
+    },
+    "@tanstack/react-query": {
+      // The one thing useQuery does that these tests care about: ask, once per
+      // key, when enabled. Polling and caching are TanStack's own tests' business.
+      useQuery: ({ queryKey, queryFn, enabled }: { queryKey: unknown[]; queryFn?: () => Promise<unknown>; enabled?: boolean }) => {
+        const key = JSON.stringify(queryKey);
+        if (enabled === false) return { data: undefined, isPending: true, error: null };
+        inspected = queryKey[1] === "run" ? String(queryKey[4]) : null;
+        if (!cache.has(key)) {
+          const entry: { data?: unknown; error?: unknown; promise?: Promise<unknown> } = {};
+          cache.set(key, entry);
+          settling.push((entry.promise = queryFn!().then((data) => (entry.data = data), (error) => (entry.error = error))));
+        }
+        const entry = cache.get(key)!;
+        return { data: entry.data, isPending: !entry.data && !entry.error, error: entry.error ?? null };
+      },
+    },
+    "react-native": {
+      View: "View",
+      Text: "Text",
+      Pressable: "Pressable",
+      ScrollView: "ScrollView",
+      ActivityIndicator: "ActivityIndicator",
+      Platform: { OS: "web" },
+      Animated: { Value: class {}, View: "AnimatedView", loop: () => ({ start() {}, stop() {} }), sequence: () => ({}), timing: () => ({}) },
+    },
+    "@getpaseo/plugin/client/ui": {
+      Modal: Object.assign(({ open, children }: any) => (open ? children : null), { Content: ({ children }: any) => children }),
+      Icon: () => null,
+    },
+  });
+  messages = h.load("client/i18n.ts").messagesFor("en");
+  return {
+    h,
+    messages,
+    requests,
+    get inspected() {
+      return inspected;
+    },
+    setCurrent(startedAt: string | null) {
+      currentStartedAt = startedAt;
+    },
+    // Let the query a render started finish, as a real fetch would.
+    settle: async () => {
+      await Promise.all(settling.splice(0));
+    },
+    render: (component: (props: any) => unknown, props: Record<string, unknown> = {}) => {
+      cursor = 0;
+      return component({ colors: {}, workspaceId: "ws-1", directory: "/repo", currentStartedAt, ...props });
+    },
+  };
+}
+
+// The dashboard the panel would derive for a run's own events, plus the file
+// states the worker checks before sending it.
+function fixture(text: string, files: Array<Record<string, unknown>>, activityTotal?: number) {
+  const h = clientHarness(directory);
+  const { parseProgress, reduceProgress } = h.load("shared/dashboard.ts");
+  const { dashboard } = reduceProgress(parseProgress(text), new Date(NOW));
+  const run = dashboard.run!;
+  return {
+    run: {
+      id: 3,
+      title: run.title,
+      itemLabel: run.itemLabel,
+      startedAt: run.startedAt,
+      finishedAt: run.finished?.at ?? null,
+      outcome: run.finished?.outcome ?? null,
+      tickets: dashboard.tickets.length,
+      unfinished: dashboard.tickets.filter((ticket: any) => ticket.status !== "done" && ticket.status !== "skipped").length,
+      questions: dashboard.questions.open.length,
+    },
+    dashboard,
+    files,
+    activityTotal: activityTotal ?? dashboard.activity.length,
+  };
+}
+
+function summary(title: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id: title === "First job" ? 3 : 9,
+    title,
+    itemLabel: "Ticket",
+    startedAt: title === "First job" ? at(0) : at(60),
+    finishedAt: title === "First job" ? at(5) : null,
+    outcome: title === "First job" ? "Shipped the archived run" : null,
+    tickets: title === "First job" ? 2 : 3,
+    unfinished: title === "First job" ? 1 : 2,
+    questions: title === "First job" ? 0 : 1,
+    ...overrides,
+  };
+}
+
+function button(tree: unknown, label: string): Element | undefined {
+  return elements(tree).find((element) => element.props?.accessibilityRole === "button" && texts(element).join("").trim() === label);
+}
+
+test("the run selector lists each run's title, date, outcome and unfinished work, and marks the current one", () => {
+  const harness = runHarness();
+  const { formatClientClock } = harness.h.load("client/i18n.ts");
+  const { RunList } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const tree = RunList({
+    colors: {},
+    runs: [summary("Second job"), summary("First job")],
+    truncated: false,
+    currentStartedAt: at(60),
+    onChoose: () => {},
+  });
+  const all = texts(tree).join("");
+  for (const expected of [
+    "Second job",
+    "First job",
+    formatClientClock("en", at(0)),
+    m.runTickets(1, 2, "Ticket"),
+    m.runTickets(2, 3, "Ticket"),
+    "Shipped the archived run",
+    m.currentRun,
+  ])
+    assert.ok(all.includes(expected), `the selector shows "${expected}"`);
+
+  const rows = elements(tree).filter((element) => typeof element.props?.accessibilityLabel === "string" && element.props.accessibilityLabel.startsWith("Open "));
+  assert.deepEqual(
+    rows.map((row) => row.props.accessibilityLabel),
+    [m.openItem("Second job"), m.openItem("First job")],
+    "one row per run, newest first",
+  );
+  assert.ok(texts(rows[0]).join("").includes(m.currentRun), "the current run is marked");
+  assert.ok(!texts(rows[1]).join("").includes(m.currentRun), "an archived run is not");
+  assert.ok(!all.includes(m.runsTruncated(2)), "nothing is truncated here");
+});
+
+test("the dashboard's run row offers the browser and nothing else", () => {
+  const harness = runHarness();
+  const { RunHistoryRow } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const tree = harness.render(RunHistoryRow);
+  assert.ok(texts(tree).join("").includes(m.runsHint), "the row says earlier runs are still here");
+  assert.ok(button(tree, m.browseRuns), "and offers to browse them");
+  assert.deepEqual(harness.requests, [], "opening the panel asks for nothing until the browser opens");
+});
+
+// The dialog, one panel at a time: the selector it shows, then the run it opened.
+function browserHarness() {
+  const harness = runHarness();
+  const { RunBrowser } = harness.h.load("client/run-browser.tsx");
+  const { RunList } = harness.h.load("client/run-browser.tsx");
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const open = () => harness.render(RunBrowser, { open: true, onClose: () => {} });
+  const settle = async () => {
+    await harness.settle();
+  };
+  const listOf = (tree: unknown) => {
+    const found = elements(tree).find((element) => Array.isArray(element.props?.runs) && typeof element.props.onChoose === "function");
+    assert.ok(found, "the selector is on screen");
+    return RunList(found!.props);
+  };
+  const detailOf = (tree: unknown) => {
+    const found = elements(tree).find((element) => element.props && "result" in element.props && typeof element.props.onBack === "function");
+    assert.ok(found, "a run is on screen");
+    return RunDetail(found!.props);
+  };
+  const choose = (run: string) => {
+    elements(listOf(open())).find((element) => element.props?.accessibilityLabel === m.openItem(run))!.props.onPress();
+  };
+  return { harness, m, open, settle, listOf, detailOf, choose };
+}
+
+test("a run opens read-only with its own tickets, questions and deliverables, and asks for nothing else", async () => {
+  const { harness, m, open, settle, listOf, detailOf, choose } = browserHarness();
+  open();
+  await settle();
+  assert.deepEqual(
+    harness.requests.map((request) => request.name),
+    ["progress.runs"],
+    "opening the browser only lists runs",
+  );
+  choose("First job");
+  open();
+  await settle();
+  assert.deepEqual(
+    harness.requests.map((request) => [request.name, request.input.runId]),
+    [
+      ["progress.runs", undefined],
+      ["progress.run.get", 3],
+    ],
+    "the chosen run is loaded by its own id, once",
+  );
+
+  const detailTree = detailOf(open());
+  const body = texts(detailTree).join("");
+  for (const expected of [
+    "First job",
+    "Ticket 01: Archived auth",
+    "Shipped the archived run",
+    "CSV or JSON?",
+    `${m.answerRecorded}A`,
+    "Archived report",
+    "reports/a.md",
+    m.readOnly,
+    m.runReadOnlyNote,
+  ])
+    assert.ok(body.includes(expected), `the archived run shows "${expected}"`);
+  assert.ok(!body.includes("Ticket 01: Current work"), "nothing from the current run leaks in");
+
+  // Read-only: the way back is the only action the detail offers.
+  assert.deepEqual(
+    elements(detailTree)
+      .filter((element) => element.props?.accessibilityRole === "button")
+      .map((element) => texts(element).join("").trim()),
+    [m.allRuns],
+    "no Send, answer or open button exists on an archived run",
+  );
+  button(detailTree, m.allRuns)!.props.onPress();
+  await settle();
+  assert.ok(texts(listOf(open())).join("").includes("First job"), "the list is back");
+  assert.deepEqual(
+    harness.requests.map((request) => request.name),
+    ["progress.runs", "progress.run.get"],
+    "going back to the list asks for nothing new",
+  );
+});
+
+test("a poll of the current run never changes the run being inspected", async () => {
+  const { harness, m, open, settle, listOf, detailOf, choose } = browserHarness();
+  harness.setCurrent(at(0));
+  open();
+  await settle();
+  choose("First job");
+  open();
+  await settle();
+  assert.ok(texts(detailOf(open())).join("").includes("Ticket 01: Archived auth"));
+
+  // The current run carries on: a new run started, and the panel re-rendered.
+  harness.setCurrent(at(120));
+  const after = texts(detailOf(open())).join("");
+  assert.ok(after.includes("Ticket 01: Archived auth"), "the inspected run stays open");
+  assert.ok(!after.includes("Ticket 01: Current work"), "the new current run isn't swapped in");
+  assert.deepEqual(
+    harness.requests.filter((request) => request.name === "progress.run.get").map((request) => request.input.runId),
+    [3],
+    "the browser never asks for another run behind the user's back",
+  );
+  // The list still names the current run when the user goes back to it.
+  button(detailOf(open()), m.allRuns)!.props.onPress();
+  open();
+  await settle();
+  const list = texts(listOf(open())).join("");
+  assert.equal(harness.requests.filter((request) => request.name === "progress.runs").length, 1, "the list is not refetched behind the reader");
+  assert.ok(list.includes("Second job") && list.includes("First job"), "both runs are still listed");
+});
+
+test("a deliverable that was removed, moved outside, or is a URL is explained instead of opened", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const text = [
+    line(at(0), "run.start", { title: "First job" }),
+    line(at(1), "deliverable.add", { id: "D1", title: "Gone report", path: "reports/a.md", kind: "report" }),
+    line(at(2), "deliverable.add", { id: "D2", title: "Linked report", path: "reports/b.md", kind: "report" }),
+    line(at(3), "deliverable.add", { id: "D3", title: "Docs", url: "https://example.com/docs" }),
+  ].join("\n") + "\n";
+  const result = fixture(text, [
+    { id: "D3", state: "url" },
+    { id: "D2", state: "outside" },
+    { id: "D1", state: "missing" },
+  ]);
+  const tree = RunDetail({ colors: {}, result, isPending: false, error: null, onBack: () => {} });
+  const body = texts(tree).join("");
+  assert.ok(body.includes(m.runFileMissing("reports/a.md")), "a removed file says so, with its path");
+  assert.ok(body.includes(m.runFileOutside("reports/b.md")), "a file that left the worktree says so");
+  assert.ok(body.includes("https://example.com/docs"), "a URL deliverable shows its link");
+  assert.deepEqual(
+    elements(tree).filter((element) => element.props?.accessibilityRole === "button").map((element) => texts(element).join("").trim()),
+    [m.allRuns],
+    "an archived deliverable has no open or preview action",
+  );
+  // Nothing that failed to resolve can make the detail itself fail.
+  assert.ok(body.includes("Gone report") && body.includes("Linked report"));
+});
+
+test("a long run's activity is trimmed with a note, and still pages", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const lines = [line(at(0), "run.start", { title: "Long run" })];
+  for (let index = 1; index <= 12; index++) lines.push(line(at(index), "activity.add", { id: `A${index}`, text: `Update ${index}` }));
+  const result = fixture(lines.join("\n") + "\n", [], 80);
+  const { ActivityRows } = harness.h.load("client/run-browser.tsx");
+  // The run view hands the activity to its own paging component.
+  const view = RunDetail({ colors: {}, result, isPending: false, error: null, onBack: () => {} });
+  const handed = elements(view).find((element) => Array.isArray(element.props?.activity) && typeof element.props.shownTotal === "number");
+  assert.deepEqual(plain({ shown: handed?.props.activity.length, total: handed?.props.shownTotal }), { shown: 12, total: 80 });
+
+  let tree = harness.render(ActivityRows, handed!.props);
+  const body = texts(tree).join("");
+  assert.ok(body.includes(m.runActivityShown(12, 80)), "the panel says how much of the history it holds");
+  const shown = () => texts(tree).filter((text) => /^Update \d+$/.test(text));
+  assert.deepEqual(plain(shown()), Array.from({ length: 10 }, (_, index) => `Update ${12 - index}`), "newest first, ten at a time");
+  const { ShowMoreRow } = harness.h.load("client/show-more.tsx");
+  const more = elements(tree).find((element) => Array.isArray(element.props?.paged?.shown));
+  assert.ok(more, "a paged list offers the rest");
+  button(ShowMoreRow(more!.props), m.showOlder(2))!.props.onPress();
+  tree = harness.render(ActivityRows, handed!.props);
+  assert.equal(shown().length, 12, "the rest is one press away");
+});
+
+test("an unanswered question in an archived run reads as not answered, not as waiting for you", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const text = [
+    line(at(0), "run.start", { title: "First job" }),
+    line(at(1), "question.ask", { id: "Q1", title: "Format", question: "CSV or JSON?", options: [{ letter: "A", label: "CSV" }], recommend: "A" }),
+    line(at(2), "run.finish", { outcome: "Stopped" }),
+  ].join("\n") + "\n";
+  const tree = RunDetail({ colors: {}, result: fixture(text, []), isPending: false, error: null, onBack: () => {} });
+  const body = texts(tree).join("");
+  assert.ok(body.includes("CSV or JSON?"), "the decision that was left open is still shown");
+  assert.ok(body.includes(m.runNoAnswer), "it reads as unanswered");
+  assert.ok(!body.includes(m.waitingForYou), "nobody can answer it here, so it doesn't wait for the reader");
+});
+
+test("a run whose ticket updates were trimmed says so", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const text = [line(at(0), "run.start", { title: "Long histories" }), line(at(1), "ticket.add", { id: "T01", title: "Ticket 01: Work", estimateMin: 30 })].join("\n") + "\n";
+  const result = { ...fixture(text, []), trimmed: { history: { shown: 12, total: 1806 } } };
+  const body = texts(RunDetail({ colors: {}, result, isPending: false, error: null, onBack: () => {} })).join("");
+  assert.ok(body.includes(m.runHistoryTrimmed(12, 1806)), "the run view says how much of the ticket history it holds");
+});
+
+test("an empty file lists no runs, and a truncated list says how many it shows", () => {
+  const harness = runHarness();
+  const { RunList } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  assert.ok(texts(RunList({ colors: {}, runs: [], truncated: false, currentStartedAt: null, onChoose: () => {} })).join("").includes(m.noRuns));
+  const two = texts(RunList({ colors: {}, runs: [summary("Second job"), summary("First job")], truncated: true, currentStartedAt: null, onChoose: () => {} })).join("");
+  assert.ok(two.includes(m.runsTruncated(2)), "older runs left out are named");
+  assert.ok(!two.includes(m.currentRun), "with no current run named, nothing is marked current");
+});

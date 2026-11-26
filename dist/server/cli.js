@@ -20358,6 +20358,7 @@ async function withLock(folder, name, work) {
 
 // server/progress-file.ts
 var LOCK_NAME = `${PROGRESS_FILE_NAME}.lock`;
+var RUN_REPLY_BYTES = 900 * 1024;
 var InvalidEvent = class extends Error {
 };
 var parsedFiles = /* @__PURE__ */ new Map();

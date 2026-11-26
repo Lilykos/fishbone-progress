@@ -4,6 +4,7 @@ import { DeliverablesList } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
+import { RunHistoryRow } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { IconSwap, PressScale, Presence, StaggerRoot, nativeDriver } from "./motion";
@@ -96,6 +97,10 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
           />
         ) : null}
         {result?.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} /> : null}
+        {/* Orca (#50): earlier runs stay in the file; they open read-only in a dialog. */}
+        {result?.configured && directory ? (
+          <RunHistoryRow colors={colors} workspaceId={workspaceId} directory={directory} currentStartedAt={result.dashboard.run?.startedAt ?? null} />
+        ) : null}
       </ScrollView>
     </NarrowProvider>
   );
