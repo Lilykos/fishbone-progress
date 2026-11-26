@@ -24919,6 +24919,7 @@ async function updateStatus(orca, result) {
   statusAt = now;
   try {
     await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+    statusRefused.clear();
   } catch (error62) {
     const message = error62 instanceof Error ? error62.message : String(error62);
     const key = `statusBar.update\0${message}`;

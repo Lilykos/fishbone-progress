@@ -92,6 +92,8 @@ async function updateStatus(orca: OrcaServerApi, result: Look): Promise<void> {
   statusAt = now;
   try {
     await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+    // #97 round 4: a success resets the dedupe, so a later refusal logs again.
+    statusRefused.clear();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const key = `statusBar.update\u0000${message}`;

@@ -127,10 +127,12 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
 // timer. The panel's request must build the report itself, so the view works
 // even when the timer's look is refused. `serving` stands in for a panel
 // request in flight: only calls made while it is true succeed.
-type NeedsPanelOptions = { focused?: "ok" | "refused"; status?: "ok" | "refused" | "pending" };
+type NeedsPanelStatus = "ok" | "refused" | "pending";
+type NeedsPanelOptions = { focused?: "ok" | "refused"; status?: NeedsPanelStatus | (() => NeedsPanelStatus) };
 async function needsPanel(t: { after: (fn: () => unknown) => void }, root: string, list: Record<string, unknown>, options: NeedsPanelOptions = {}) {
   const focused = options.focused ?? "ok";
   const status = options.status ?? "ok";
+  const statusOf = () => (typeof status === "function" ? status() : status);
   const handlers = new Map<string, (input: unknown) => Promise<unknown>>();
   const refused: string[] = [];
   const served: string[] = [];
@@ -158,8 +160,9 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
           return { workspaceId: "w1" };
         }
         if (method === "statusBar.update") {
-          if (status === "pending") return new Promise(() => {});
-          if (status === "refused") throw new Error("plugin is not enabled with current consent");
+          const current = statusOf();
+          if (current === "pending") return new Promise(() => {});
+          if (current === "refused") throw new Error("plugin is not enabled with current consent");
           return {};
         }
         if (method === "workspace.list") return { workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" }], ...list };
@@ -479,4 +482,54 @@ test("the timer resumes after a successful call following a refusal", async (t) 
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.equal(focusCalls, 3, "a successful look clears the backoff");
   assert.equal(calls.filter((method) => method === "statusBar.update").length, 2);
+});
+
+
+// #97 round 4: a refusal is logged once; a success clears the dedupe so a
+// later refusal logs again.
+test("a refused status update logs once until a success clears it", async (t) => {
+  mock.timers.enable({ apis: ["Date"] });
+  mock.timers.setTime(1_000_000);
+  t.after(() => mock.timers.reset());
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-refused-once-"));
+  t.after(() => (process.env.HOME = previous));
+  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-refused-once-wt-")));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs refused once"], { cwd: root, out: () => {} });
+  let mode: "ok" | "refused" = "refused";
+  const { request, calls, logs } = await needsPanel(t, root, { truncated: false }, { status: () => mode });
+  const statusLogs = () => logs.filter((line) => line.startsWith("attention: statusBar.update refused")).length;
+  const statusCalls = () => calls.filter(([method]) => method === "statusBar.update").length;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  await request();
+  await settle();
+  assert.equal(statusLogs(), 1, "the first refusal logs");
+  assert.equal(statusCalls(), 1);
+  mock.timers.setTime(1_003_100);
+  await request();
+  await settle();
+  assert.equal(statusLogs(), 1, "the second refusal is not logged again");
+  assert.equal(statusCalls(), 2);
+  mock.timers.setTime(1_006_200);
+  await request();
+  await settle();
+  assert.equal(statusLogs(), 1, "the third refusal is not logged again");
+  assert.equal(statusCalls(), 3);
+
+  mode = "ok";
+  mock.timers.setTime(1_009_300);
+  await request();
+  await settle();
+  assert.equal(statusLogs(), 1, "the success logs nothing");
+  assert.equal(statusCalls(), 4);
+  mode = "refused";
+  mock.timers.setTime(1_012_400);
+  await request();
+  await settle();
+  assert.equal(statusLogs(), 2, "a refusal after a success logs again");
+  assert.equal(statusCalls(), 5);
 });
