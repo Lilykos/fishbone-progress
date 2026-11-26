@@ -181,6 +181,104 @@ test("adapter.agent finds a live agent by its session id, else its title in Orca
   assert.equal(await request("adapter.agent", { workspaceId: "w", agentId: "nobody" }), null);
 });
 
+// #89: a ticket's owner runs in its own worktree, so the workspace the panel
+// shows has no agent for it. The fake below scopes `agents.list` the way Orca
+// documents it: the agents of the workspace `workspaceId` names, or of the
+// focused one when it names none, and a refusal for an id Orca doesn't list.
+type FakeWorkspaceRow = { id: string; kind: "worktree" | "folder"; name: string; path: string; branch: string | null; hostId: string | null };
+
+function fakeWorkspace(id: string, name: string, overrides: Partial<FakeWorkspaceRow> = {}): FakeWorkspaceRow {
+  return { id, kind: "worktree", name, path: `/repo/worktrees/${name}`, branch: name, hostId: "local", ...overrides };
+}
+
+function scopedOrca(options: { focused: string; workspaces: FakeWorkspaceRow[]; agents: Record<string, unknown[]>; sessions?: unknown[] }) {
+  const calls: string[] = [];
+  const request = fakeHost({
+    "workspace.readContext": () => (calls.push("workspace.readContext"), { workspaceId: options.focused }),
+    "workspace.list": () => (calls.push("workspace.list"), { workspaces: options.workspaces, truncated: false }),
+    "agents.list": (params: { workspaceId?: string } | undefined) => {
+      const id = params?.workspaceId ?? options.focused;
+      calls.push(`agents.list:${id}`);
+      if (!options.workspaces.some((workspace) => workspace.id === id)) throw new Error(`no workspace ${id}`);
+      return { agents: options.agents[id] ?? [] };
+    },
+    "agent.listSessions": () => (calls.push("agent.listSessions"), { sessions: options.sessions ?? [], truncated: false }),
+  });
+  return { request, calls };
+}
+
+const liveOwner = { terminalId: "t9", title: "Pi owner", agent: "pi", state: "working", stateStartedAt: 0, sessionId: "s-owner" };
+
+test("an owner in another worktree is found there, with the workspace it was found in (#89)", async () => {
+  const { request, calls } = scopedOrca({
+    focused: "w-main",
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs"), fakeWorkspace("w-third", "third")],
+    agents: { "w-ticket": [liveOwner] },
+  });
+  assert.deepEqual(await request("adapter.agent", { agentId: "s-owner" }), {
+    title: "Pi owner",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    terminalId: "t9",
+    workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  });
+  // The workspace the panel shows is asked first, then the list, then each
+  // workspace in turn until the first match: the third is never asked.
+  assert.deepEqual(calls, ["workspace.readContext", "agents.list:w-main", "workspace.list", "agents.list:w-ticket"]);
+  // A later poll within the memory window asks the workspace it was found in only.
+  calls.length = 0;
+  await request("adapter.agent", { agentId: "s-owner" });
+  assert.deepEqual(calls, ["agents.list:w-ticket"], "the session's workspace is remembered, so a panel with many tickets doesn't fan out");
+});
+
+test("a named workspace is asked before the rest, and neither the scan nor the reply is larger than it must be (#89)", async () => {
+  const { request, calls } = scopedOrca({
+    focused: "w-main",
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-ticket": [liveOwner] },
+  });
+  const snapshot = (await request("adapter.agent", { workspaceId: "w-ticket", agentId: "s-owner" })) as { workspace: unknown };
+  assert.deepEqual(snapshot.workspace, { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" });
+  assert.deepEqual(calls, ["agents.list:w-ticket", "workspace.list"], "the named workspace answers, so no other is asked");
+});
+
+test("remote workspaces are not searched, and an owner that is nowhere live stays unknown (#89)", async () => {
+  const { request, calls } = scopedOrca({
+    focused: "w-main",
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-remote", "remote", { hostId: "ssh:box" })],
+    agents: { "w-remote": [liveOwner] },
+  });
+  assert.equal(await request("adapter.agent", { agentId: "s-owner" }), null);
+  assert.equal(calls.includes("agents.list:w-remote"), false, "another host's workspace is not this computer's business");
+  assert.deepEqual(calls, ["workspace.readContext", "agents.list:w-main", "workspace.list", "agent.listSessions"]);
+});
+
+test("a scan is bounded, and a miss is remembered so polling owners Orca can't place stays cheap (#89)", async () => {
+  const workspaces = [fakeWorkspace("w-focus", "focus"), ...Array.from({ length: 20 }, (_, index) => fakeWorkspace(`w-${index}`, `w${index}`))];
+  const { request, calls } = scopedOrca({ focused: "w-focus", workspaces, agents: {} });
+  assert.equal(await request("adapter.agent", { agentId: "s-nowhere" }), null);
+  const asked = calls.filter((call) => call.startsWith("agents.list:"));
+  assert.ok(asked.length <= 13, `at most the panel's workspace and the 12-workspace cap; asked ${asked.length}`);
+  calls.length = 0;
+  await request("adapter.agent", { agentId: "s-nowhere" });
+  assert.deepEqual(calls, ["agent.listSessions"], "the remembered miss asks no workspace again");
+});
+
+test("an owner that moves to another workspace is found again rather than pinned to the old one (#89)", async () => {
+  const agents: Record<string, unknown[]> = { "w-ticket": [liveOwner] };
+  const { request } = scopedOrca({
+    focused: "w-main",
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs"), fakeWorkspace("w-moved", "moved")],
+    agents,
+  });
+  assert.deepEqual(((await request("adapter.agent", { agentId: "s-owner" })) as { workspace: { id: string } }).workspace.id, "w-ticket");
+  agents["w-ticket"] = [];
+  agents["w-moved"] = [liveOwner];
+  assert.deepEqual(((await request("adapter.agent", { agentId: "s-owner" })) as { workspace: { id: string } }).workspace.id, "w-moved");
+});
+
 test("adapter.workspaces lists this computer's workspaces for the pills, leaving out remote ones", async () => {
   const request = fakeHost({
     "workspace.list": () => ({

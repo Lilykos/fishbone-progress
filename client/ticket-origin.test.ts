@@ -35,6 +35,9 @@ const workspaces: Record<string, { name: string; directory: string } | null> = {
   "w-there": { name: "renamed-worktree", directory: "/repo/worktrees/ticket-search-filters" },
   "w-gone": null,
 };
+// What the worker answered for a session (#89): null while Orca has no live
+// agent for it in any workspace on this computer.
+const liveAgents: Record<string, unknown> = {};
 const requests: [string, any][] = [];
 
 async function mount(element: unknown) {
@@ -43,6 +46,7 @@ async function mount(element: unknown) {
       request: async (name: string, input: any) => {
         requests.push([name, input]);
         if (name === "adapter.workspace") return workspaces[input?.workspaceId] ?? null;
+        if (name === "adapter.agent") return liveAgents[input?.agentId] ?? null;
         if (name === "adapter.open-workspace") return { opened: Boolean(workspaces[input?.workspaceId]) };
         return null;
       },
@@ -102,6 +106,60 @@ test("the owner's worktree comes from Orca's current name, or from the claim whe
   assert.equal(view.text(), "null");
   assert.deepEqual(requests.filter(([name]) => name === "adapter.workspace"), [], "an unclaimed row asks Orca for no workspace");
   await view.unmount();
+});
+
+// #89: the worker finds the owner's session in the worktree it runs in, which is
+// often not the one the claim recorded (a claim from the coordinator's checkout
+// names its own path, or none). That live workspace is the honest one.
+test("the worktree Orca found the owner in wins over the claim's recorded path and workspace", async (t) => {
+  requests.length = 0;
+  liveAgents["pi-1"] = {
+    title: "Pi owner",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-live", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
+  };
+  const Place = ({ value }: { value: Ticket }) => h("span", null, JSON.stringify(useOwnerPlace(value)));
+  const Where = ({ value }: { value: Ticket }) => h(TicketWhere, { colors, ticket: value, place: useOwnerPlace(value) });
+  // The claim recorded the coordinator's checkout and no workspace id.
+  const view = await mount(h(Place, { value: ticket({ owner: { agentId: "pi-1", path: "/repo/main", claimed: true } }) }));
+  t.after(() => view.unmount());
+  assert.deepEqual(JSON.parse(view.text()), { name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs", id: "w-live" });
+  // A claim naming another workspace is still overridden by the live session's.
+  const claimHere = ticket({ owner: { agentId: "pi-1", workspaceId: "w-there", path: "/repo/main", claimed: true } });
+  await view.rerender(h(Place, { value: claimHere }));
+  assert.deepEqual(JSON.parse(view.text()), { name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs", id: "w-live" });
+  // The dialog's Where line names that worktree, and its Open workspace shows it.
+  await view.rerender(h(Where, { value: claimHere }));
+  assert.match(view.text(), /ticket-tabs/);
+  assert.doesNotMatch(view.text(), /renamed-worktree/, "not the workspace the claim named");
+  const open = [...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")) as HTMLElement;
+  assert.ok(open, "the live workspace is one a person can show");
+  await act(async () => void open.click());
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace"), [
+    ["adapter.open-workspace", { workspaceId: "w-live" }],
+  ]);
+  delete liveAgents["pi-1"];
+});
+
+// A session Orca has no live agent for leaves the claim as the best answer, as
+// before (#74, #89).
+test("without a live workspace the claim's recorded workspace is still the answer", async (t) => {
+  delete liveAgents["pi-1"];
+  const view = await mount(
+    h(TicketWhere, {
+      colors,
+      ticket: ticket({ owner: { agentId: "pi-1", workspaceId: "w-there", path: "/repo/main", claimed: true } }),
+      place: { id: "w-there", name: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters" },
+    }),
+  );
+  t.after(() => view.unmount());
+  assert.match(view.text(), /renamed-worktree/);
+  const open = [...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")) as HTMLElement;
+  await act(async () => void open.click());
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "w-there" }]);
 });
 
 test("line 3 names the owner's mark, its worktree and the write-up, joined and each only when real", async () => {

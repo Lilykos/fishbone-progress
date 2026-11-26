@@ -20517,13 +20517,18 @@ async function appendProgress(directory, now, write, after) {
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
     const { event, result } = write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
-    if (event === null) return result;
-    const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: now().toISOString(), ...withoutUndefined(event) });
-    if (!checked.success) {
-      throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
-    }
+    const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
+    if (!drafts.length) return result;
+    const at = now().toISOString();
+    const lines = drafts.map((draft) => {
+      const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: at, ...withoutUndefined(draft) });
+      if (!checked.success) {
+        throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
+      }
+      return JSON.stringify(checked.data);
+    });
     const lead = text2 && !text2.endsWith("\n") ? "\n" : "";
-    const line = `${lead}${JSON.stringify(checked.data)}
+    const line = `${lead}${lines.join("\n")}
 `;
     await appendFileIn(directory, PROGRESS_FILE_NAME, line);
     await after?.(text2 + line);
@@ -21558,16 +21563,18 @@ ${modeLine(mode)}`
   // taking the ticket over.
   "ticket claim": {
     usage: `ticket claim <id>`,
-    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
     run({ positionals, state, root, session, workspace, agentCwd, cwd }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const workspaceId = workspace?.id;
       const path = workspace?.path ?? sessionWorkspace(cwd, agentCwd) ?? (workspaceId ? void 0 : root);
+      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path };
+      const started = ticket.status === "not_started";
       return {
-        event: { type: "ticket.claim", id: ticket.id, workspaceId, path },
-        message: `Claimed ${ticket.id}: this session is working on it`
+        event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,
+        message: ticket.status === "blocked" ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)` : started ? `Claimed ${ticket.id}: this session is working on it, and it is now working` : `Claimed ${ticket.id}: this session is working on it`
       };
     }
   },
@@ -21965,7 +21972,9 @@ ${command.summary}`);
           workspace: options.workspace
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
-        return { event: event && { ...event, by: options.agentId }, result: `${summary}${added}` };
+        const by = (draft) => ({ ...draft, by: options.agentId });
+        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        return { event: drafted, result: `${summary}${added}` };
       },
       (text2) => saveRunCopy(root, text2)
     );
@@ -22269,12 +22278,54 @@ function registerOrcaRequests(orca) {
     if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: "too_large" };
     return reply;
   });
+  const AGENT_PLACE_TTL_MS = 1e4;
+  const AGENT_WORKSPACE_LIMIT = 12;
+  const agentPlaces = /* @__PURE__ */ new Map();
+  const listAgents = async (workspaceId) => {
+    try {
+      const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {});
+      return live?.agents ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const localWorkspaces = async () => {
+    const list = await orca.host.call("workspace.list", {}).catch(() => null);
+    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local");
+  };
+  const findLiveAgent = async (agentId, workspaceId) => {
+    const now = Date.now();
+    const remembered = agentPlaces.get(agentId);
+    if (remembered && now - remembered.at < AGENT_PLACE_TTL_MS) {
+      if (!remembered.place) return null;
+      const agent = (await listAgents(remembered.place.id))?.find((each) => each.sessionId === agentId);
+      if (agent) return { agent, place: remembered.place };
+      agentPlaces.delete(agentId);
+    }
+    const named = workspaceId ?? (await orca.host.call("workspace.readContext", {}).catch(() => null))?.workspaceId;
+    const first = (await listAgents(named))?.find((each) => each.sessionId === agentId);
+    if (first) {
+      const row = (await localWorkspaces()).find((each) => each.id === named);
+      const place = row ? { id: row.id, name: row.name, path: row.path } : null;
+      agentPlaces.set(agentId, { place, at: now });
+      return { agent: first, place };
+    }
+    for (const row of (await localWorkspaces()).slice(0, AGENT_WORKSPACE_LIMIT)) {
+      if (row.id === named) continue;
+      const agent = (await listAgents(row.id))?.find((each) => each.sessionId === agentId);
+      if (!agent) continue;
+      const place = { id: row.id, name: row.name, path: row.path };
+      agentPlaces.set(agentId, { place, at: now });
+      return { agent, place };
+    }
+    agentPlaces.set(agentId, { place: null, at: now });
+    return null;
+  };
   orca.panels.handle("adapter.agent", async (input2) => {
     const { workspaceId, agentId } = input2 ?? {};
     if (!agentId) return null;
-    const live = await orca.host.call("agents.list", workspaceId ? { workspaceId } : {}).catch(() => null);
-    const agent = live?.agents?.find((each) => each.sessionId === agentId);
-    if (agent) return { ...agentSnapshot(agent), terminalId: agent.terminalId };
+    const found = await findLiveAgent(agentId, workspaceId);
+    if (found) return { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, ...found.place ? { workspace: found.place } : {} };
     const history = await orca.host.call("agent.listSessions", { ...workspaceId ? { workspaceId } : {}, limit: 200 }).catch(() => null);
     const session = history?.sessions?.find((each) => each.sessionId === agentId);
     return session ? { ...agentSnapshot({ title: session.title, state: null }), terminalId: null } : null;
