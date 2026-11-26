@@ -13,13 +13,13 @@ import { AgentActivityIcon, agentActivityLabel, HollowDot, StillDot, WorkingIcon
 import { agentNameOf, ownerHasMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, ThinkingDots, useOwnerPresence } from "./agent-mark";
 import type { ProgressMessages } from "./messages";
 import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-origin";
-import { IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
+import { Drawer, IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
-import { Platform, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import {
   shortTitle,
   livenessOf,
@@ -27,6 +27,7 @@ import {
   type Activity,
   type Dashboard,
   type FileIssue,
+  type HeadlinePart,
   type Liveness,
   type ProgressSegment,
   type ReportingGap,
@@ -249,6 +250,34 @@ function useNow(intervalMs: number): number {
 
 const WIDE_MIN = 760;
 
+// The run's headline: the done count as a pill, the questions and stuck parts
+// beside it. The pill's label is the whole sentence, so a screen reader hears
+// the same words the plain headline used to say (#84).
+export function RunHeadline({ colors, parts, separator }: { colors: Colors; parts: HeadlinePart[]; separator: string }) {
+  const [done, ...rest] = parts;
+  if (!done) return null;
+  return (
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", rowGap: 2 }}>
+      <View
+        accessibilityLabel={done.text}
+        style={{ alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.accent }}
+      >
+        <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 18, fontWeight: "600" }}>{done.text}</Text>
+      </View>
+      {rest.length ? (
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+          {rest.map((part) => (
+            <Text key={part.text} style={part.tone === "danger" ? { color: colors.statusDanger } : undefined}>
+              {separator}
+              {part.text}
+            </Text>
+          ))}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 function DashboardView({
   colors,
   dashboard,
@@ -324,16 +353,7 @@ function DashboardView({
             <SettingsButton colors={colors} onPress={openSettings} />
           </View>
           {dashboard.run?.subtitle ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{dashboard.run.subtitle}</Text> : null}
-          {headline.length ? (
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-              {headline.map((part, index) => (
-                <Text key={part.text} style={part.tone === "danger" ? { color: colors.statusDanger } : undefined}>
-                  {index ? m.listSeparator : ""}
-                  {part.text}
-                </Text>
-              ))}
-            </Text>
-          ) : null}
+          {headline.length ? <RunHeadline colors={colors} parts={headline} separator={m.listSeparator} /> : null}
           {dashboard.run?.finished || dashboard.ticker ? (
             <StatusLine
               icon={
@@ -483,6 +503,7 @@ function DashboardView({
               <HistoryCard
                 colors={colors}
                 workspaceId={workspaceId}
+                run={dashboard.run?.startedAt ?? null}
                 tabs={[
                   {
                     id: "activity",
@@ -536,14 +557,64 @@ const TAB_ICONS_MIN = 370;
 // panel shows the same one.
 const historyTabs = new Map<string, HistoryTab>();
 
-// Activity, answered questions and deliverables share one card: they're rarely wanted at once.
-function HistoryCard({ colors, workspaceId, tabs }: { colors: Colors; workspaceId: string; tabs: HistoryTabEntry[] }) {
+// The drawer's open state and how much of the card was last seen, per workspace
+// and run. A poll keeps the state; a new run starts closed with nothing unseen.
+interface HistoryDrawerState {
+  workspace: string;
+  run: string | null;
+  open: boolean;
+  seen: number;
+}
+
+const historyDrawers = new Map<string, HistoryDrawerState>();
+
+function historyDrawer(workspaceId: string, run: string | null, total: number): HistoryDrawerState {
+  const held = historyDrawers.get(workspaceId);
+  if (!held || held.run !== run) return { workspace: workspaceId, run, open: false, seen: total };
+  return held;
+}
+
+function useHistoryDrawer(workspaceId: string, run: string | null, total: number) {
+  const held = historyDrawer(workspaceId, run, total);
+  const [state, setState] = useState<HistoryDrawerState>(() => ({ ...held }));
+  // The store is the truth across polls; the state only tells React to draw.
+  // A different workspace with the same run must not inherit the old state.
+  const drawn = state.workspace === workspaceId && state.run === held.run ? state : held;
+  // Opening acknowledges everything shown; while it stays open, a poll's new
+  // items are already in view, so closing it starts from the latest total.
+  if (drawn.open && drawn.seen !== total) {
+    const next = { ...drawn, seen: total };
+    historyDrawers.set(workspaceId, next);
+    setState(next);
+  }
+  const set = (open: boolean) => {
+    const next = { workspace: workspaceId, run: held.run, open, seen: total };
+    historyDrawers.set(workspaceId, next);
+    setState(next);
+  };
+  return {
+    open: drawn.open,
+    unseen: drawn.open ? 0 : Math.max(0, total - drawn.seen),
+    toggle: () => set(!drawn.open),
+    openDrawer: () => set(true),
+  };
+}
+
+// Activity, answered questions and deliverables share one card: they're rarely
+// wanted at once. It starts closed; its header row keeps the tabs and gains a
+// chevron that opens the drawer (#84).
+export function HistoryCard({ colors, workspaceId, run = null, tabs }: { colors: Colors; workspaceId: string; run?: string | null; tabs: HistoryTabEntry[] }) {
   const [tab, setTab] = useState<HistoryTab>(() => historyTabs.get(workspaceId) ?? "activity");
   const [showIcons, setShowIcons] = useState(true);
   const narrow = useNarrow();
+  const { messages: m } = useProgressLanguage();
+  const total = tabs.reduce((sum, entry) => sum + entry.count, 0);
+  const drawer = useHistoryDrawer(workspaceId, run, total);
   const choose = (next: HistoryTab) => {
     historyTabs.set(workspaceId, next);
     setTab(next);
+    // Choosing a tab while the card is closed shows it: the press is the intent.
+    if (!drawer.open) drawer.openDrawer();
   };
   const current = tabs.find((entry) => entry.id === tab) ?? tabs[0];
   // The tab names its panel and the panel names the tab back (W3C APG, #59).
@@ -553,22 +624,46 @@ function HistoryCard({ colors, workspaceId, tabs }: { colors: Colors; workspaceI
       onLayout={(event) => setShowIcons(event.nativeEvent.layout.width >= TAB_ICONS_MIN)}
       style={{ margin: 12, marginBottom: 0, ...raised(colors), borderRadius: 6, overflow: "hidden" }}
     >
-      <TabStrip
-        colors={colors}
-        narrow={narrow}
-        tabs={tabs.map((entry) => ({ ...entry, icon: showIcons ? entry.icon : null }))}
-        selected={current.id}
-        onSelect={choose}
-        idBase={idBase}
-        style={{ paddingHorizontal: narrow ? 8 : 10 }}
-      />
-      <TabPanel idBase={idBase} selected={current.id}>
-        {current.count === 0 ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }}>{current.empty}</Text>
-        ) : (
-          current.content
-        )}
-      </TabPanel>
+      <View style={{ position: "relative" }}>
+        <TabStrip
+          colors={colors}
+          narrow={narrow}
+          tabs={tabs.map((entry) => ({ ...entry, icon: showIcons ? entry.icon : null }))}
+          selected={current.id}
+          onSelect={choose}
+          idBase={idBase}
+          style={{ paddingHorizontal: narrow ? 8 : 10, paddingRight: 38 }}
+        />
+        <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 6 }}>
+          {drawer.unseen > 0 ? (
+            <View
+              accessibilityLabel={`${drawer.unseen} ${m.noteKinds.new}`}
+              style={{ minWidth: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", backgroundColor: colors.accent }}
+            >
+              <Text style={{ color: colors.accentForeground, fontSize: 10, lineHeight: 14, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{drawer.unseen}</Text>
+            </View>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={m.toggleFinished(drawer.open, current.label)}
+            aria-expanded={drawer.open}
+            onPress={drawer.toggle}
+            hitSlop={8}
+            style={({ pressed }) => ({ minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center", borderRadius: 4, backgroundColor: pressed ? colors.surface1 : "transparent" })}
+          >
+            <Icon name={drawer.open ? "ChevronUp" : "ChevronDown"} size={14} color={colors.foregroundMuted} />
+          </Pressable>
+        </View>
+      </View>
+      <Drawer open={drawer.open}>
+        <TabPanel idBase={idBase} selected={current.id}>
+          {current.count === 0 ? (
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }}>{current.empty}</Text>
+          ) : (
+            current.content
+          )}
+        </TabPanel>
+      </Drawer>
     </View>
   );
 }
