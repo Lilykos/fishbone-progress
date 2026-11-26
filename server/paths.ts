@@ -66,7 +66,7 @@ export function dashboardRoot(cwd: string, dashboard: string | undefined): strin
   const paseo = paseoStateRoot();
   const fromPaseo = relative(caseFolded(paseo), caseFolded(real));
   if (!outside(fromPaseo)) {
-    throw new Error(`Refusing --dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
+    throw new Error(`Refusing dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
   }
   return findRoot(real);
 }

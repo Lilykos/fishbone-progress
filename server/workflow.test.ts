@@ -146,6 +146,55 @@ test("-- ends the global flags, so --dashboard can be a command's own text", asy
   assert.equal((await dashboardOf(directory)).activity[0].text, "--dashboard");
 });
 
+test("a stale env dashboard does not break help, only the commands that need it", async (t) => {
+  const directory = await temp(t);
+  const stale = join(directory, "gone");
+  const env = { dashboard: stale };
+
+  const help = await run(directory, ["--help"], env);
+  assert.equal(help.code, 0, help.text);
+  assert.match(help.text, /Usage: orca-progress/);
+  assert.doesNotMatch(help.text, /does not exist/, "help never resolves the dashboard");
+
+  const commandHelp = await run(directory, ["ticket", "update", "--help"], env);
+  assert.equal(commandHelp.code, 0, commandHelp.text);
+  assert.match(commandHelp.text, /Usage: orca-progress ticket update/);
+
+  const showHelp = await run(directory, ["show", "--help"], env);
+  assert.equal(showHelp.code, 0, showHelp.text);
+
+  const show = await run(directory, ["show"], env);
+  assert.equal(show.code, 1, show.text);
+  assert.match(show.text, /ORCA_PROGRESS_DASHBOARD/);
+  assert.match(show.text, /Unset ORCA_PROGRESS_DASHBOARD or pass --dashboard/);
+
+  const start = await run(directory, ["start", "Run"], env);
+  assert.equal(start.code, 1, start.text);
+  assert.match(start.text, /does not exist/);
+
+  const flag = await run(directory, ["show", "--dashboard", stale]);
+  assert.equal(flag.code, 1, flag.text);
+  assert.match(flag.text, /--dashboard/);
+  assert.doesNotMatch(flag.text, /ORCA_PROGRESS_DASHBOARD/);
+
+  const built = fileURLToPath(new URL("../dist/server/cli.js", import.meta.url));
+  const builtHelp = await promisify(execFile)(process.execPath, [built, "--help"], {
+    cwd: directory,
+    env: { ...process.env, ORCA_PROGRESS_DASHBOARD: stale },
+  });
+  assert.match(builtHelp.stdout, /Usage: orca-progress/, "the built CLI also prints help with a stale env dashboard");
+  try {
+    await promisify(execFile)(process.execPath, [built, "show"], {
+      cwd: directory,
+      env: { ...process.env, ORCA_PROGRESS_DASHBOARD: stale },
+    });
+    assert.fail("the built CLI must refuse show with a stale env dashboard");
+  } catch (error) {
+    const failed = error as { stdout?: string; stderr?: string };
+    assert.match(`${failed.stdout ?? ""}${failed.stderr ?? ""}`, /ORCA_PROGRESS_DASHBOARD/);
+  }
+});
+
 test("run update fixes a stale title or subtitle, and clearing the subtitle works", async (t) => {
   const directory = await planner(t);
   const updated = await run(directory, ["run", "update", "--title", "Reliability, honestly", "--subtitle", "with Pi medium"]);

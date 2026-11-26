@@ -185,17 +185,21 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
 // The named dashboard has to be somewhere the Progress panel could ever look:
 // an existing folder with a git root or a Progress log already. A typo is a
 // refused command, not a brand-new dashboard nobody sees (#90 fix round 1).
-function dashboardTarget(options: CliOptions, dashboard: string): string {
+function dashboardTarget(options: CliOptions, dashboard: string, fromEnv: boolean): string {
+  const source = fromEnv ? "ORCA_PROGRESS_DASHBOARD" : "--dashboard";
+  const hint = fromEnv
+    ? " Unset ORCA_PROGRESS_DASHBOARD or pass --dashboard to choose another."
+    : ' Pass the coordinator\'s worktree path as --dashboard "<path>".';
   let root: string;
   try {
     root = dashboardRoot(options.cwd, dashboard)!;
   } catch (error) {
-    throw new UsageError((error as Error).message);
+    throw new UsageError(`${(error as Error).message}${hint}`);
   }
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync(store.directory)) {
     throw new UsageError(
-      `Refusing --dashboard "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.`,
+      `Refusing ${source} "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`,
     );
   }
   return root;
@@ -895,18 +899,21 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     throw error;
   }
   const dashboardPath = flag ?? options.dashboard;
-  // Every command resolves the same target once, so a bad --dashboard is
-  // refused before show, recap or a write can touch anything.
-  let root: string;
-  try {
-    root = dashboardPath ? dashboardTarget(options, dashboardPath) : progressRoot(options.cwd, options.agentCwd);
-  } catch (error) {
-    if (error instanceof UsageError) {
-      out(error.message);
-      return 1;
+  const fromEnv = !flag && Boolean(options.dashboard);
+  // The target is resolved lazily: a stale env dashboard must not keep help (or
+  // a command that never touches a dashboard) from working (#90 fix round 2).
+  const targetRoot = () => (dashboardPath ? dashboardTarget(options, dashboardPath, fromEnv) : progressRoot(options.cwd, options.agentCwd));
+  const printedRoot = (): string | null => {
+    try {
+      return targetRoot();
+    } catch (error) {
+      if (error instanceof UsageError) {
+        out(error.message);
+        return null;
+      }
+      throw error;
     }
-    throw error;
-  }
+  };
   const [first, second] = args;
   if (!first || first === "--help" || first === "-h" || first === "help") {
     out(help());
@@ -929,6 +936,8 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         out(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
+      const root = printedRoot();
+      if (root === null) return 1;
       const store = await findStore(root);
       const recapAt = now();
       const { runs } = await readRuns(store.directory, recapAt);
@@ -972,6 +981,8 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       return 0;
     }
     if (first === "show") {
+      const root = printedRoot();
+      if (root === null) return 1;
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
@@ -1012,6 +1023,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         agentPlace = null;
       }
     }
+    const root = targetRoot();
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from: AnswerFrom = options.answerFrom ?? "agent";

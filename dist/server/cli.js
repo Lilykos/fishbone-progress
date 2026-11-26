@@ -20703,7 +20703,7 @@ function dashboardRoot(cwd, dashboard) {
   const paseo = paseoStateRoot();
   const fromPaseo = relative(caseFolded(paseo), caseFolded(real));
   if (!outside(fromPaseo)) {
-    throw new Error(`Refusing --dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
+    throw new Error(`Refusing dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
   }
   return findRoot(real);
 }
@@ -21367,17 +21367,19 @@ function takeDashboard(argv) {
   }
   return { argv: rest, dashboard };
 }
-function dashboardTarget(options, dashboard) {
+function dashboardTarget(options, dashboard, fromEnv) {
+  const source = fromEnv ? "ORCA_PROGRESS_DASHBOARD" : "--dashboard";
+  const hint = fromEnv ? " Unset ORCA_PROGRESS_DASHBOARD or pass --dashboard to choose another." : ` Pass the coordinator's worktree path as --dashboard "<path>".`;
   let root;
   try {
     root = dashboardRoot(options.cwd, dashboard);
   } catch (error62) {
-    throw new UsageError(error62.message);
+    throw new UsageError(`${error62.message}${hint}`);
   }
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync3(store.directory)) {
     throw new UsageError(
-      `Refusing --dashboard "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.`
+      `Refusing ${source} "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`
     );
   }
   return root;
@@ -21969,16 +21971,19 @@ Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
     throw error62;
   }
   const dashboardPath = flag ?? options.dashboard;
-  let root;
-  try {
-    root = dashboardPath ? dashboardTarget(options, dashboardPath) : progressRoot(options.cwd, options.agentCwd);
-  } catch (error62) {
-    if (error62 instanceof UsageError) {
-      out(error62.message);
-      return 1;
+  const fromEnv = !flag && Boolean(options.dashboard);
+  const targetRoot = () => dashboardPath ? dashboardTarget(options, dashboardPath, fromEnv) : progressRoot(options.cwd, options.agentCwd);
+  const printedRoot = () => {
+    try {
+      return targetRoot();
+    } catch (error62) {
+      if (error62 instanceof UsageError) {
+        out(error62.message);
+        return null;
+      }
+      throw error62;
     }
-    throw error62;
-  }
+  };
   const [first, second] = args;
   if (!first || first === "--help" || first === "-h" || first === "help") {
     out(help());
@@ -22007,6 +22012,8 @@ ${INSTALL_SUMMARY}`);
 Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
+      const root = printedRoot();
+      if (root === null) return 1;
       const store = await findStore(root);
       const recapAt = now();
       const { runs } = await readRuns(store.directory, recapAt);
@@ -22048,6 +22055,8 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       return 0;
     }
     if (first === "show") {
+      const root = printedRoot();
+      if (root === null) return 1;
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
@@ -22091,6 +22100,7 @@ ${command.summary}`);
         agentPlace = null;
       }
     }
+    const root = targetRoot();
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from = options.answerFrom ?? "agent";
