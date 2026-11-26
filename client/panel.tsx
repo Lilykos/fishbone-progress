@@ -363,7 +363,7 @@ function DashboardView({
                   {statusLine === "finished" || statusLine === "settled" ? (
                     <Icon name="CircleCheck" size={12} color={colors.statusSuccess} />
                   ) : (
-                    <WorkingIcon liveness={statusLine} accent={colors.accent} warning={colors.statusWarning} />
+                    <WorkingIcon liveness={statusLine} colors={colors} />
                   )}
                 </IconSwap>
               }
@@ -1190,7 +1190,7 @@ function OwnerState({
   const style = settings.status === "ready" ? settings.values.workingIndicator : DEFAULT_WORKING_INDICATOR;
   switch (ownerIndicator(presence)) {
     case "dots":
-      return <WorkingIndicator style={style} color={colors.accent} agentKind={agentKind} />;
+      return <WorkingIndicator style={style} colors={colors} agentKind={agentKind} />;
     case "clock":
       return (
         <View aria-hidden style={{ width: 14, alignItems: "center", justifyContent: "center" }}>
@@ -1234,7 +1234,7 @@ function StatusIcon({
         return <OwnerState presence={presence} colors={colors} label={m.status[status]} agentKind={agentKind} />;
       // A session Orca has lost keeps its own treatment, without the dots.
       if (presence === "unavailable") {
-        return <AgentActivityIcon activity={presence} accent={colors.accent} warning={colors.statusWarning} muted={colors.foregroundMuted} size={14} />;
+        return <AgentActivityIcon activity={presence} colors={colors} size={14} />;
       }
       // A session Orca cannot place says nothing about the agent, so it gets a
       // plain still dot: never an animation, and never "working" inferred
@@ -1243,7 +1243,7 @@ function StatusIcon({
         return <StillDot color={colors.foregroundMuted} label={m.status[status]} size={14} />;
       }
       // No owner recorded at all: the run's own activity is all there is.
-      return <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} size={14} />;
+      return <WorkingIcon liveness={liveness} colors={colors} size={14} />;
     }
     case "blocked":
       return <Icon name="Ban" size={14} color={ticketStateColor(colors, "blocked")} />;

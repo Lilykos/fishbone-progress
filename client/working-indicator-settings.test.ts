@@ -170,6 +170,28 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
     "each card draws its own style beside the label",
   );
 
+  // #111: the previews are drawn in the panel's ink, never in its accent, so a
+  // theme whose accent sinks into its background can't hide the mark in Settings
+  // either — and the preview and the row decide the same way.
+  const ink = (mark: Element | null): string[] =>
+    mark
+      ? [...mark.querySelectorAll<HTMLElement>("*")]
+          .flatMap((node) =>
+            (["color", "backgroundColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"] as const).map((name) => node.style[name]),
+          )
+          .filter((value) => Boolean(value) && value !== "transparent")
+      : [];
+  const previews = cards.map((card) => card.querySelector("[data-testid]"));
+  for (const mark of previews) {
+    assert.ok(ink(mark).length > 0, "every preview paints its mark");
+    assert.ok(ink(mark).every((value) => value !== "var(--orca-primary)"), "never the theme's accent");
+  }
+  assert.deepEqual(
+    ink(element.querySelector('[data-testid="working-indicator-spinner"]')),
+    ink(previews[0]),
+    "the Settings preview and the row draw the same ink",
+  );
+
   // Picking braille writes Orca's own setting, and the mounted row changes mark
   // without a reload (the panel reads the same store).
   await act(async () => void cards[2].click());

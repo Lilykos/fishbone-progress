@@ -79,6 +79,36 @@ export function infoColor(colors: Colors, page: PanelPage | null = livePanel()):
   return light === false ? INFO.dark : INFO.light;
 }
 
+// Which side of the theme the panel is on, from the background it paints; null
+// when nothing readable says.
+function panelIsLight(colors: Colors, page: PanelPage | null): boolean | null {
+  const background = panelBackground(colors, page);
+  return background === null ? null : isLight({ ...colors, surface0: background });
+}
+
+// The mark beside an agent at work — the ring, the dot, the braille glyph and the
+// thinking dots — is ink, not a fill: the panel's own black on a light panel and
+// white on a dark one. The accent is a fill token (buttons paint it behind
+// `accentForeground` text), and a theme can make it as dark as its background,
+// which loses a thin ring entirely; the ink clears 3:1 on either side (WCAG
+// 1.4.11). The theme's own foreground is the same answer, and stands in when the
+// panel's background cannot be read at all.
+export const WORKING_INK = { light: "#000000", dark: "#ffffff" } as const;
+
+// #103's sparkle keeps its warm, terminal colour, deepened on a light panel:
+// #f59e0b is only 2.2:1 on white, under the 3:1 a graphical mark needs.
+export const SPARKLE_COLOR = "#f59e0b";
+export const SPARKLE_ON_LIGHT = "#b45309";
+
+export function workingIndicatorColor(colors: Colors, page: PanelPage | null = livePanel()): string {
+  const light = panelIsLight(colors, page);
+  return light === null ? colors.foreground : light ? WORKING_INK.light : WORKING_INK.dark;
+}
+
+export function sparkleColor(colors: Colors, page: PanelPage | null = livePanel()): string {
+  return panelIsLight(colors, page) === true ? SPARKLE_ON_LIGHT : SPARKLE_COLOR;
+}
+
 // The row marks and the filter underlines read states the same way: a finished
 // ticket is the green check, waiting the amber clock, blocked the red ban, and
 // working the blue info token.

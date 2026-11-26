@@ -424,7 +424,7 @@ function TimelineRow({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <View style={{ width: 14, alignItems: "center" }}>
           <IconSwap swapKey={working ? `working-${liveness}` : step.waiting ? "waiting" : step.status} size={12}>
-            {working ? <WorkingIcon liveness={liveness} accent={colors.accent} warning={colors.statusWarning} /> : <Marker colors={colors} step={step} />}
+            {working ? <WorkingIcon liveness={liveness} colors={colors} /> : <Marker colors={colors} step={step} />}
           </IconSwap>
         </View>
         <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
