@@ -20700,11 +20700,7 @@ function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.open-file", async (input2) => {
     const target = await insideFocused(input2?.path);
     if (!target) return { opened: false };
-    try {
-      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
-    } catch {
-      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.file });
-    }
+    await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
     return { opened: true };
   });
   orca.panels.handle("adapter.read-page", async (input2) => {

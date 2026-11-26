@@ -211,12 +211,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   orca.panels.handle("adapter.open-file", async (input) => {
     const target = await insideFocused((input as { path?: unknown } | undefined)?.path);
     if (!target) return { opened: false };
-    // "A path inside it": relative to the workspace first, else the full path.
-    try {
-      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
-    } catch {
-      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.file });
-    }
+    // Orca takes the path relative to the workspace (checked in Orca, #5).
+    await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
     return { opened: true };
   });
   // An HTML deliverable, for the panel's sandboxed preview, or why it can't
