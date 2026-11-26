@@ -419,7 +419,7 @@ const commands: Record<string, Command> = {
   "ticket add": {
     usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
     summary:
-      "Add a ticket. Prints its id (T01, T02, ...). --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
+      "Add a ticket. Prints its id (T01, T02, ...). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree's finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
     options: {
       estimate: { type: "string" },
       status: { type: "string" },
@@ -443,7 +443,7 @@ const commands: Record<string, Command> = {
   },
   "ticket update": {
     usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },

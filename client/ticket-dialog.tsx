@@ -2,8 +2,8 @@ import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
-import type { Dashboard, Liveness, Ticket } from "../shared/dashboard";
-import { formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone, timelineLabel } from "./i18n";
+import { ticketTime, type Dashboard, type Liveness, type Ticket } from "../shared/dashboard";
+import { formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, timelineLabel } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
 import { AgentMark, ownerLiveness, useOwnerPresence } from "./agent-mark";
@@ -93,7 +93,6 @@ export function TicketStoryView({
     },
     now,
   );
-  const over = story.workedMin - ticket.estimateMin >= 1;
   const byTime = [...story.questions, ...story.activity].some((item) => item.link === "by-time");
   const source = ticketSourceAttachment(ticket);
   // Where it is worked, resolved once for the Where line (#74).
@@ -104,6 +103,12 @@ export function TicketStoryView({
   // only by the agent's own id (#96).
   const owner = useOwnerPresence(ticket.owner);
   const stepLiveness = ownerLiveness(owner.presence, liveness);
+  // #85: the ticket's real time. Active minutes count only while Progress has
+  // heard from the ticket (a live owner counts); elapsed is every working
+  // minute, so a pause is visible without being counted as work.
+  const time = ticketTime(ticket, now, { live: owner.presence === "working" });
+  const over = ticket.estimateMin > 0 && time.activeMin - ticket.estimateMin >= 1;
+  const actual = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(locale, time.activeMin);
   // Who is on the ticket: its claimed owner where there is one, else whoever
   // last wrote it (#74, #48).
   const who = ticket.owner?.agentId ?? ticket.agentId;
@@ -257,13 +262,22 @@ export function TicketStoryView({
             {detail}
           </Text>
           <Text
-            accessibilityLabel={m.workedEstimate(formatClientMinutes(locale, story.workedMin), formatClientMinutes(locale, ticket.estimateMin))}
+            accessibilityLabel={
+              ticket.estimateMin > 0 ? m.workedEstimate(actual, formatClientMinutes(locale, ticket.estimateMin)) : m.actualOnly(actual)
+            }
             style={{ color: over ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}
           >
-            {formatClientWorkDone(locale, story.workedMin, ticket.estimateMin)}
+            {formatClientTicketTime(locale, time, ticket.estimateMin, ticket.status === "done")}
           </Text>
         </View>
-        <TimeBar colors={colors} workedMin={story.workedMin} estimateMin={ticket.estimateMin} />
+        <TimeBar colors={colors} workedMin={time.activeMin} estimateMin={ticket.estimateMin} />
+        {/* Both numbers, labelled, and the rule they follow: active time can
+            never be read as hours spent, and elapsed stays available (#85). */}
+        {time.elapsedMin >= 1 ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {`${m.activeElapsed(actual, formatClientMinutes(locale, time.elapsedMin))}. ${m.activeTimeRule}`}
+          </Text>
+        ) : null}
         {ticker ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>
             {ticker}

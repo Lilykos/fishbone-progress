@@ -29,8 +29,20 @@ function formatMinutes(totalMin) {
   if (!hours) return `${minutes2}m`;
   return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
 }
+function formatSpent(totalMin) {
+  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
+}
+function formatActual(actualMin, estimateMin, done) {
+  const actual = formatSpent(actualMin);
+  if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
+  return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
+}
+function formatTicketTime(time3, estimateMin, done) {
+  const line = formatActual(time3.activeMin, estimateMin, done);
+  return time3.elapsedMin - time3.activeMin >= 1 ? `${line} (${formatMinutes(time3.elapsedMin)} elapsed)` : line;
+}
 function formatWorkDone(doneMin, totalMin, tookMin) {
-  if (tookMin !== void 0) return formatMinutes(tookMin);
+  if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
   return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
 }
 function formatClock(iso) {
@@ -20019,6 +20031,71 @@ function describeInvalid(json3) {
   return type ? `invalid ${type} event` : "not a progress event";
 }
 var STALE_AFTER_MIN = 15;
+var ACTIVE_GAP_MIN = 30;
+function ticketTime(ticket, nowMs, options = {}) {
+  const limit = ACTIVE_GAP_MIN * 6e4;
+  const awake = (ticket.awake ?? []).map(([from, to]) => [Date.parse(from), Date.parse(to)]);
+  let active = 0;
+  let elapsed = 0;
+  for (const span of workingSpans(ticket, nowMs)) {
+    elapsed += span.to - span.from;
+    const marks = span.open && options.live ? [...awake, [nowMs, nowMs]] : awake;
+    const pieces = marks.map(([from, to]) => [Math.max(from, span.from), Math.min(to, span.to)]).filter(([from, to]) => to >= from);
+    if (!pieces.length) {
+      active += Math.min(span.to - span.from, limit);
+      continue;
+    }
+    active += Math.min(pieces[0][0] - span.from, limit);
+    pieces.forEach(([from, to], index) => {
+      active += to - from;
+      if (index) active += Math.min(from - pieces[index - 1][1], limit);
+    });
+    active += Math.min(span.to - pieces[pieces.length - 1][1], limit);
+  }
+  return { activeMin: active / 6e4, elapsedMin: elapsed / 6e4 };
+}
+function markAwake(ticket, ts) {
+  const awake = ticket.awake ??= [];
+  const last = awake[awake.length - 1];
+  const at = Date.parse(ts);
+  if (!last) awake.push([ts, ts]);
+  else if (at > Date.parse(last[1])) {
+    if (at - Date.parse(last[1]) <= ACTIVE_GAP_MIN * 6e4) last[1] = ts;
+    else awake.push([ts, ts]);
+  }
+}
+function workingSpans(ticket, nowMs) {
+  const spans2 = [];
+  let open3 = null;
+  let status = "not_started";
+  for (const change of ticket.history) {
+    const at = Date.parse(change.at);
+    if (change.status !== void 0) status = change.status;
+    if (status === "working") {
+      if (open3 === null) open3 = at;
+    } else if (open3 !== null) {
+      spans2.push({ from: open3, to: Math.max(open3, at), open: false });
+      open3 = null;
+    }
+  }
+  if (open3 !== null) {
+    const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
+    spans2.push({ from: open3, to: Math.max(open3, end), open: ticket.status === "working" });
+  }
+  if (!spans2.length && ticket.workingSince) {
+    const from = Date.parse(ticket.workingSince);
+    const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
+    spans2.push({ from, to: Math.max(from, end), open: ticket.status === "working" });
+  }
+  return spans2;
+}
+function suggestedEstimate(tickets, nowMs) {
+  const sample = tickets.filter((ticket) => ticket.status === "done").map((ticket) => ticketTime(ticket, nowMs).activeMin).filter((minutes2) => minutes2 >= 1).sort((a, b) => a - b);
+  if (sample.length < 2) return null;
+  const middle = Math.floor(sample.length / 2);
+  const median = sample.length % 2 ? sample[middle] : (sample[middle - 1] + sample[middle]) / 2;
+  return { minutes: Math.round(median), sample: sample.length };
+}
 function clock(now) {
   let validUntil = Infinity;
   return {
@@ -20081,6 +20158,7 @@ function reduceProgress(parsed, now) {
           stage: event.stage,
           stageSince: event.stage ? event.ts : void 0,
           lastUpdateAt: event.ts,
+          awake: [[event.ts, event.ts]],
           history: [{ at: event.ts, status: event.status ?? "not_started", ...event.stage ? { stage: event.stage } : {} }],
           waitsFor: event.waitsFor,
           source: event.source,
@@ -20096,6 +20174,7 @@ function reduceProgress(parsed, now) {
         }
         movedOn(event.ts);
         ticket.lastUpdateAt = event.ts;
+        markAwake(ticket, event.ts);
         if (event.title !== void 0) ticket.title = event.title;
         if (event.estimateMin !== void 0) ticket.estimateMin = event.estimateMin;
         const change = { at: event.ts };
@@ -20143,6 +20222,7 @@ function reduceProgress(parsed, now) {
           ...event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}
         });
         ticket.lastUpdateAt = event.ts;
+        markAwake(ticket, event.ts);
         break;
       }
       case "ticket.remove":
@@ -20234,7 +20314,10 @@ function reduceProgress(parsed, now) {
         activity.set(event.id, { id: event.id, text: event.text, ticketId: event.ticket, at: event.ts });
         if (event.ticket) {
           const ticket = tickets.get(event.ticket);
-          if (ticket) ticket.lastUpdateAt = event.ts;
+          if (ticket) {
+            ticket.lastUpdateAt = event.ts;
+            markAwake(ticket, event.ts);
+          }
         }
         break;
       case "activity.update": {
@@ -21007,8 +21090,10 @@ function ticketStatusLine(ticket) {
   if (ticket.status === "working" && ticket.stage) return `working, ${ticket.stage} stage`;
   return RECAP_STATUS[ticket.status] ?? ticket.status;
 }
-function ticketRecapLine(ticket) {
-  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (estimate ${formatMinutes(ticket.estimateMin)})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
+function ticketRecapLine(ticket, nowMs) {
+  const time3 = ticketTime(ticket, nowMs);
+  const took = ticket.status === "done" ? formatActual(time3.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
   return parts.join(" \u2014 ");
@@ -21082,7 +21167,7 @@ function recapText(options) {
   if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
   lines.push(
     "",
-    `Everything below comes from the progress log only: no file contents, no environment, no AI. Minutes are estimates, not measurements.`,
+    `Everything below comes from the progress log only: no file contents, no environment, no AI. An estimate is the agent's own guess; active time is what Progress saw, so it leaves out long silences.`,
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
@@ -21095,16 +21180,16 @@ function recapText(options) {
   if (dashboard.tickets.length) {
     lines.push("", `${label}s (${dashboard.tickets.length})`);
     if (dashboard.tickets.length <= RECAP_MAX_TICKETS) {
-      lines.push(...dashboard.tickets.map(ticketRecapLine));
+      lines.push(...dashboard.tickets.map((ticket) => ticketRecapLine(ticket, nowMs)));
     } else {
       const remaining = dashboard.tickets.filter((ticket) => !isSettled(ticket));
       const finished = dashboard.tickets.filter(isSettled);
       if (remaining.length) {
-        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map(ticketRecapLine));
+        lines.push(`Remaining (${remaining.length})`, ...remaining.slice(0, RECAP_MAX_TICKETS).map((ticket) => ticketRecapLine(ticket, nowMs)));
         const more = moreLine(RECAP_MAX_TICKETS, remaining.length, `${label.toLowerCase()}s`);
         if (more) lines.push(more);
       } else {
-        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map(ticketRecapLine));
+        lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map((ticket) => ticketRecapLine(ticket, nowMs)));
       }
       if (finished.length) {
         const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(ticket.title, RECAP_SETTLED_TITLE_CHARS)}`);
@@ -21207,7 +21292,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${dashboard.progress.tookMin !== void 0 ? "took " : ""}${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`
     );
   }
   if (dashboard.issues.length) {
@@ -21230,8 +21315,18 @@ function dashboardText(dashboard, nowMs) {
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${formatMinutes(ticket.estimateMin)}  ${ticket.title}`);
+    const time3 = ticketTime(ticket, nowMs);
+    const took = formatTicketTime(time3, ticket.estimateMin, ticket.status === "done");
+    const line = ticket.status === "done" || time3.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${ticket.title}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
+  }
+  const suggestion = suggestedEstimate(dashboard.tickets, nowMs);
+  if (suggestion) {
+    lines.push(
+      "",
+      `Suggested estimate: ${formatMinutes(suggestion.minutes)} (median active time of ${suggestion.sample} finished ${suggestion.sample === 1 ? "ticket" : "tickets"} here). It is only a suggestion: pass --estimate yourself, or re-estimate with ticket update --estimate; nothing is applied for you.`
+    );
   }
   if (dashboard.questions.open.length) {
     lines.push("", "Questions waiting");
@@ -21620,7 +21715,7 @@ ${modeLine(mode)}`
   },
   "ticket add": {
     usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: "Add a ticket. Prints its id (T01, T02, ...). --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
+    summary: "Add a ticket. Prints its id (T01, T02, ...). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree's finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
     options: {
       estimate: { type: "string" },
       status: { type: "string" },
@@ -21644,7 +21739,7 @@ ${modeLine(mode)}`
   },
   "ticket update": {
     usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },
@@ -24073,7 +24168,7 @@ var messages = {
   reviewComment: (title) => `What should change in ${title}?`,
   reviewCommentPlaceholder: "What should change?",
   cancelReviewComment: (title) => `Cancel the changes request for ${title}`,
-  workDoneShort: "done",
+  workDoneShort: "done, by estimate",
   workDoneLong: "of estimated work done",
   stuck: "Stuck",
   possiblyStalled: "Possibly stalled",
@@ -24150,6 +24245,13 @@ var messages = {
   stageClock: (stage, clock2, duration3) => `${stage} stage since ${clock2}, ${duration3} so far`,
   workingClock: (clock2, duration3) => `working since ${clock2}, ${duration3} so far`,
   updateClock: (clock2, duration3) => `last Progress update ${clock2}, ${duration3} ago`,
+  actualOfEstimate: (actual, estimate2) => `${actual} of est ${estimate2}`,
+  tookEstimate: (took, estimate2) => `took ${took}, estimated ${estimate2}`,
+  tookOnly: (took) => `took ${took}`,
+  actualOnly: (actual) => `${actual} active`,
+  elapsedAside: (duration3) => `${duration3} elapsed`,
+  activeElapsed: (active, elapsed) => `active ${active} \xB7 elapsed ${elapsed}`,
+  activeTimeRule: "Active time counts while this ticket is working and Progress has heard from it within 30 minutes (a Progress update, or its owner agent running); a longer silence stops the clock, so it never counts as work. Elapsed is every working minute, pauses included.",
   workingIn: (workspace) => `Working in ${workspace}`,
   whereHeading: "Where",
   openWorkspace: "Open workspace",
@@ -24287,7 +24389,7 @@ var messages = {
   waitingDetail: (id, title) => `for ${id}: ${title}`,
   waitingForTicket: (id) => `Waiting for ${id}`,
   openItem: (title) => `Open ${title}`,
-  workedEstimate: (worked, estimate2) => `Worked ${worked} of a ${estimate2} estimate`,
+  workedEstimate: (worked, estimate2) => `Active ${worked} of a ${estimate2} estimate`,
   byTimeHint: (id, label) => `Items marked \u201Cby time\u201D weren't tagged to ${id}; they happened while it was the ${label.toLowerCase()} being worked on.`,
   openAgentChat: (title) => `Open the chat with ${title}`,
   stageLabel: (stage) => `${stage} stage`,
@@ -24496,7 +24598,7 @@ var messages2 = {
   reviewComment: (title) => `${title} \u9700\u8981\u4FEE\u6539\u4EC0\u4E48\uFF1F`,
   reviewCommentPlaceholder: "\u9700\u8981\u4FEE\u6539\u4EC0\u4E48\uFF1F",
   cancelReviewComment: (title) => `\u53D6\u6D88\u5BF9 ${title} \u7684\u4FEE\u6539\u8981\u6C42`,
-  workDoneShort: "\u5DF2\u5B8C\u6210",
+  workDoneShort: "done, by estimate",
   workDoneLong: "\u7684\u9884\u8BA1\u5DE5\u4F5C\u5DF2\u5B8C\u6210",
   stuck: "\u5361\u4F4F",
   possiblyStalled: "\u53EF\u80FD\u5DF2\u505C\u6EDE",
@@ -24573,6 +24675,14 @@ var messages2 = {
   stageClock: (stage, clock2, duration3) => `${stage} \u9636\u6BB5\u81EA ${clock2} \u5F00\u59CB\uFF0C\u5DF2 ${duration3}`,
   workingClock: (clock2, duration3) => `\u81EA ${clock2} \u5F00\u59CB\u5DE5\u4F5C\uFF0C\u5DF2 ${duration3}`,
   updateClock: (clock2, duration3) => `\u4E0A\u6B21\u8FDB\u5EA6\u66F4\u65B0 ${clock2}\uFF0C${duration3}\u524D`,
+  // #85 (English only: #91 deletes this catalog; keys stay for parity).
+  actualOfEstimate: (actual, estimate2) => `${actual} of est ${estimate2}`,
+  tookEstimate: (took, estimate2) => `took ${took}, estimated ${estimate2}`,
+  tookOnly: (took) => `took ${took}`,
+  actualOnly: (actual) => `${actual} active`,
+  elapsedAside: (duration3) => `${duration3} elapsed`,
+  activeElapsed: (active, elapsed) => `active ${active} \xB7 elapsed ${elapsed}`,
+  activeTimeRule: "Active time counts while this ticket is working and Progress has heard from it within 30 minutes (a Progress update, or its owner agent running); a longer silence stops the clock, so it never counts as work. Elapsed is every working minute, pauses included.",
   workingIn: (workspace) => `\u5DE5\u4F5C\u533A ${workspace}`,
   whereHeading: "\u4F4D\u7F6E",
   openWorkspace: "\u6253\u5F00\u5DE5\u4F5C\u533A",
@@ -24710,7 +24820,7 @@ var messages2 = {
   waitingDetail: (id, title) => `\u7B49\u5F85 ${id}\uFF1A${title}`,
   waitingForTicket: (id) => `\u7B49\u5F85 ${id}`,
   openItem: (title) => `\u6253\u5F00 ${title}`,
-  workedEstimate: (worked, estimate2) => `\u5DF2\u5DE5\u4F5C ${worked}\uFF0C\u9884\u8BA1 ${estimate2}`,
+  workedEstimate: (worked, estimate2) => `Active ${worked}, estimated ${estimate2}`,
   byTimeHint: (id, label) => `\u6807\u8BB0\u4E3A\u201C\u6309\u65F6\u95F4\u5173\u8054\u201D\u7684\u4E8B\u9879\u672A\u6807\u6CE8\u4E3A ${id}\uFF0C\u800C\u662F\u53D1\u751F\u5728\u8FD9\u4E2A ${label} \u6B63\u5728\u5904\u7406\u671F\u95F4\u3002`,
   openAgentChat: (title) => `\u6253\u5F00\u4E0E ${title} \u7684\u5BF9\u8BDD`,
   stageLabel: (stage) => `${stage} \u9636\u6BB5`,
@@ -24926,21 +25036,60 @@ async function look(deps) {
   }
   return { focused, readings, report: needsReport(readings, (/* @__PURE__ */ new Date()).toISOString(), truncated) };
 }
+function statusFor(result, m = messagesFor("en")) {
+  const focusedReport = result.readings.find((reading) => reading.workspace.id === result.focused)?.attention ?? null;
+  const own2 = result.report.workspaces.find((workspace) => workspace.workspaceId === result.focused);
+  const others = result.report.workspaces.filter((workspace) => workspace.workspaceId !== result.focused);
+  return statusItem(focusedReport, m, {
+    permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
+    elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
+    readFailed: result.report.workspaces.filter((workspace) => workspace.state === "error").length,
+    truncated: Boolean(result.report.truncated),
+    // A permission wait is waiting, not stuck; a blocker or a failed read
+    // elsewhere is what turns the badge red.
+    danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
+  });
+}
 var SEEN_KEY = "attention.seenQuestions";
+var RefusedHostCall = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "RefusedHostCall";
+  }
+};
 function createAttentionWatcher(deps) {
   let seen = null;
   let last = null;
+  const refused = /* @__PURE__ */ new Set();
+  const host = async (call, run2) => {
+    try {
+      return await run2();
+    } catch (error62) {
+      const message = error62 instanceof Error ? error62.message : String(error62);
+      const key = `${call}\0${message}`;
+      if (!refused.has(key)) {
+        refused.add(key);
+        deps.log?.(`attention: ${call} refused: ${message}`);
+      }
+      throw new RefusedHostCall(message);
+    }
+  };
   return {
     async tick() {
       if (!seen) {
-        const stored = await deps.storage.get(SEEN_KEY);
+        const stored = await host("storage.get", () => deps.storage.get(SEEN_KEY));
         seen = Array.isArray(stored) ? new Set(stored) : null;
       }
       const baseline = seen === null;
       const next = /* @__PURE__ */ new Set();
-      const notifyOn = await deps.setting("notifications.questions") !== false;
+      const notifyOn = await host("settings.get", () => deps.setting("notifications.questions")) !== false;
       const m = messagesFor("en");
-      const { focused, readings, report: found } = await look(deps);
+      const result = await look({
+        focused: () => host("workspace.readContext", () => deps.focused()),
+        workspaces: () => host("workspace.list", () => deps.workspaces()),
+        read: deps.read
+      });
+      const { focused, readings, report: found } = result;
       for (const { workspace, attention, failed } of readings) {
         if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
@@ -24949,30 +25098,17 @@ function createAttentionWatcher(deps) {
           const key = `${workspace.id} ${question.id}`;
           next.add(key);
           if (!baseline && !seen.has(key) && notifyOn) {
-            await deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` }).catch(() => {
+            await host("notifications.show", () => deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` })).catch(() => {
             });
           }
         }
       }
       last = found;
-      const focusedReport = readings.find((reading) => reading.workspace.id === focused)?.attention ?? null;
-      const own2 = found.workspaces.find((workspace) => workspace.workspaceId === focused);
-      const others = found.workspaces.filter((workspace) => workspace.workspaceId !== focused);
-      await deps.status(
-        statusItem(focusedReport, m, {
-          permission: own2?.items.filter((item) => item.kind === "permission").length ?? 0,
-          elsewhere: others.reduce((total, workspace) => total + workspace.items.length, 0),
-          readFailed: found.workspaces.filter((workspace) => workspace.state === "error").length,
-          truncated: Boolean(found.truncated),
-          // A permission wait is waiting, not stuck; a blocker or a failed
-          // read elsewhere is what turns the badge red.
-          danger: others.some((workspace) => workspace.state === "error" || workspace.items.some((item) => item.kind === "blocker"))
-        })
-      ).catch(() => {
+      await host("statusBar.update", () => deps.status(statusFor(result, m))).catch(() => {
       });
       const changed = baseline || next.size !== seen.size || [...next].some((key) => !seen.has(key));
       seen = next;
-      if (changed) await deps.storage.set(SEEN_KEY, [...next]).catch(() => {
+      if (changed) await host("storage.set", () => deps.storage.set(SEEN_KEY, [...next])).catch(() => {
       });
       return last;
     },
@@ -24987,6 +25123,9 @@ function createAttentionWatcher(deps) {
 var stop;
 var attentionTimer;
 var NEEDS_YOU_CACHE_MS = 2e3;
+var STATUS_UPDATE_MS = 3e3;
+var statusAt = 0;
+var statusRefused = /* @__PURE__ */ new Set();
 var needsYou = null;
 var needsYouLook = null;
 var disposables = [];
@@ -24996,6 +25135,8 @@ function keep(registration) {
   if (registration && typeof registration.dispose === "function") disposables.push(registration);
 }
 var ATTENTION_POLL_MS = 3e3;
+var ATTENTION_BACKOFF_MS = 10 * 6e4;
+var attentionRetryAt = 0;
 async function workspacesOf(orca) {
   const list = await orca.host.call("workspace.list", { includeStatus: true });
   return {
@@ -25010,6 +25151,24 @@ async function workspacesOf(orca) {
     })),
     truncated: Boolean(list?.truncated || list?.statusTruncated)
   };
+}
+async function focusedOf(orca) {
+  return (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null;
+}
+async function updateStatus(orca, result) {
+  const now = Date.now();
+  if (now - statusAt < STATUS_UPDATE_MS) return;
+  statusAt = now;
+  try {
+    await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+    statusRefused.clear();
+  } catch (error62) {
+    const message = error62 instanceof Error ? error62.message : String(error62);
+    const key = `statusBar.update\0${message}`;
+    if (statusRefused.has(key)) return;
+    statusRefused.add(key);
+    orca.log(`attention: statusBar.update refused: ${message}`);
+  }
 }
 async function attentionOf(directory) {
   const report = await handleGetAttention({ workspaceId: "", workspaceDirectory: directory }, {});
@@ -25027,15 +25186,34 @@ async function attentionOf(directory) {
 function activate(orca) {
   stopping = false;
   needsYou = null;
+  statusAt = 0;
+  statusRefused.clear();
+  attentionRetryAt = 0;
   const server = createServerContext(orca);
   stop = contribute(server);
   registerOrcaRequests(orca);
   server.handle(getNeedsYou, async () => {
     if (needsYou && Date.now() - needsYou.at < NEEDS_YOU_CACHE_MS) return needsYou.report;
     if (!needsYouLook) {
-      const running = look({ workspaces: () => workspacesOf(orca), read: attentionOf }).then(({ report }) => {
-        if (!stopping) needsYou = { at: Date.now(), report };
-        return report;
+      let focusedFailed = false;
+      const running = look({
+        focused: async () => {
+          try {
+            return await focusedOf(orca);
+          } catch {
+            focusedFailed = true;
+            return null;
+          }
+        },
+        workspaces: () => workspacesOf(orca),
+        read: attentionOf
+      }).then((result) => {
+        if (!stopping) {
+          needsYou = { at: Date.now(), report: result.report };
+          if (!focusedFailed) void updateStatus(orca, result).catch(() => {
+          });
+        }
+        return result.report;
       }).finally(() => {
         if (needsYouLook === running) needsYouLook = null;
       });
@@ -25046,17 +25224,26 @@ function activate(orca) {
   keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
     const looked = createAttentionWatcher({
-      focused: async () => (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null,
+      focused: () => focusedOf(orca),
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
       status: async (item) => void await orca.host.call("statusBar.update", { id: "progress", ...item }),
       setting: (key) => orca.settings.get(key),
-      storage: orca.storage
+      storage: orca.storage,
+      log: (message) => orca.log(message)
     });
     const poll = () => {
-      if (looking || stopping) return;
-      looking = looked.tick().then(() => void 0).catch((error62) => orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`)).finally(() => looking = null);
+      if (looking || stopping || Date.now() < attentionRetryAt) return;
+      looking = looked.tick().then(() => {
+        attentionRetryAt = 0;
+      }).catch((error62) => {
+        if (error62 instanceof RefusedHostCall) {
+          attentionRetryAt = Date.now() + ATTENTION_BACKOFF_MS;
+          return;
+        }
+        orca.log(`attention: ${error62 instanceof Error ? error62.message : error62}`);
+      }).finally(() => looking = null);
     };
     poll();
     attentionTimer = setInterval(poll, ATTENTION_POLL_MS);
