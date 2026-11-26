@@ -63,6 +63,8 @@ export type FakeOrcaHostOptions = {
   // #97: real Orca refuses a worker's timer calls. A test wraps the panel
   // request it is testing in `request`, as Orca does.
   allowWorkerCalls?: boolean;
+  // `agent.listSessions` rows, for the archived-title fallback (#96).
+  sessions?: unknown[];
 };
 
 export function fakeOrcaHost(options: FakeOrcaHostOptions) {
@@ -79,6 +81,9 @@ export function fakeOrcaHost(options: FakeOrcaHostOptions) {
     if (method === "workspace.readContext") {
       const workspace = options.workspaces.find((row) => row.id === options.focused);
       return workspace ? { workspaceId: workspace.id, branch: workspace.branch ?? "main", displayName: workspace.name, terminals: [] } : null;
+    }
+    if (method === "agent.listSessions") {
+      return { sessions: options.sessions ?? [], truncated: false };
     }
     if (method === "agents.list") {
       const workspaceId = (params as { workspaceId?: string } | undefined)?.workspaceId ?? options.focused ?? undefined;

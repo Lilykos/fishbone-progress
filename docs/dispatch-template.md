@@ -39,6 +39,9 @@ claim the ticket first (it also starts it):
 orca-progress ticket claim {TICKET} --dashboard "{DASHBOARD}"
 ```
 
+`{DASHBOARD}` is the coordinator's existing worktree path: it must be a git
+worktree or already have a Progress log, or the command refuses it.
+
 Then record as you work, always with the same `--dashboard`:
 
 ```sh

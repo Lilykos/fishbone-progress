@@ -12,9 +12,9 @@ __export(server_exports, {
   registerOrcaRequests: () => registerOrcaRequests,
   resolveWorkspace: () => resolveWorkspace
 });
-import { realpathSync as realpathSync3 } from "node:fs";
+import { realpathSync as realpathSync4 } from "node:fs";
 import { readFile as readFile5, realpath as realpath2, stat as stat4 } from "node:fs/promises";
-import { basename as basename4, relative as relative2, resolve as resolve4 } from "node:path";
+import { basename as basename4, relative as relative3, resolve as resolve4 } from "node:path";
 
 // shared/format.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -60,9 +60,9 @@ function minutesSince(iso, nowMs) {
 }
 
 // server/paths.ts
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 function outside(inside) {
   return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
 }
@@ -81,9 +81,29 @@ function findRoot(cwd) {
     directory = parent;
   }
 }
+function paseoStateRoot(home = homedir()) {
+  return join(home, ".local", "state", "paseo-progress");
+}
+function caseFolded(path) {
+  return process.platform === "darwin" || process.platform === "win32" ? path.toLowerCase() : path;
+}
 function dashboardRoot(cwd, dashboard) {
   const target = dashboard?.trim();
-  return target ? findRoot(resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()))) : void 0;
+  if (!target) return void 0;
+  const wanted = resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()));
+  let real;
+  try {
+    real = realpathSync(wanted);
+  } catch {
+    throw new Error(`No dashboard at "${wanted}": that path does not exist. Give the coordinator's worktree path.`);
+  }
+  if (!statSync(real).isDirectory()) throw new Error(`No dashboard at "${wanted}": it is not a folder. Give the coordinator's worktree path.`);
+  const paseo = paseoStateRoot();
+  const fromPaseo = relative(caseFolded(paseo), caseFolded(real));
+  if (!outside(fromPaseo)) {
+    throw new Error(`Refusing --dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
+  }
+  return findRoot(real);
 }
 function progressRoot(cwd, agentCwd) {
   const root = findRoot(cwd);
@@ -20759,7 +20779,7 @@ function withoutUndefined(value) {
 
 // server/store.ts
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { realpathSync as realpathSync2 } from "node:fs";
 import { readFile as readFile2, readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename2, join as join5, normalize, resolve as resolve2 } from "node:path";
@@ -20780,7 +20800,7 @@ function stateRoot(home = homedir2()) {
 function outsideDirectory(root, home = homedir2()) {
   let real = root;
   try {
-    real = realpathSync(root);
+    real = realpathSync2(root);
   } catch {
   }
   const hash2 = createHash("sha1").update(real).digest("hex").slice(0, 8);
@@ -20909,8 +20929,8 @@ async function listFolders(root, folder) {
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { realpathSync as realpathSync2, statSync } from "node:fs";
-import { relative, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync3, realpathSync as realpathSync3, statSync as statSync2 } from "node:fs";
+import { relative as relative2, resolve as resolve3 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -21542,14 +21562,29 @@ function takeDashboard(argv) {
     } else if (argument.startsWith("--dashboard=")) {
       dashboard = argument.slice("--dashboard=".length);
       if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+    } else if (argument === "--") {
+      rest.push(...argv.slice(index));
+      break;
     } else {
       rest.push(argument);
     }
   }
   return { argv: rest, dashboard };
 }
-function rootFor(options, dashboard) {
-  return dashboardRoot(options.cwd, dashboard) ?? progressRoot(options.cwd, options.agentCwd);
+function dashboardTarget(options, dashboard) {
+  let root;
+  try {
+    root = dashboardRoot(options.cwd, dashboard);
+  } catch (error62) {
+    throw new UsageError(error62.message);
+  }
+  const store = findStore(root);
+  if (!hasGitEntry(root) && !existsSync3(store.directory)) {
+    throw new UsageError(
+      `Refusing --dashboard "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.`
+    );
+  }
+  return root;
 }
 function modeLine(mode) {
   return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
@@ -21589,7 +21624,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative(workspace, resolve3(cwd))) ? void 0 : workspace;
+  return outside(relative2(workspace, resolve3(cwd))) ? void 0 : workspace;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -22078,14 +22113,14 @@ ${modeLine(mode)}`
 };
 function rootRelative(target, cwd, root) {
   const absolute = resolve3(cwd, target);
-  const inside = relative(root, absolute);
-  const suffix = target.endsWith("/") || statSync(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  const inside = relative2(root, absolute);
+  const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync(resolve3(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync2(resolve3(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -22106,7 +22141,7 @@ function help() {
     "",
     `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that worktree's dashboard instead: a worker in its own worktree can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim; update status and stage only at handoffs.`,
@@ -22138,6 +22173,16 @@ Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
     throw error62;
   }
   const dashboardPath = flag ?? options.dashboard;
+  let root;
+  try {
+    root = dashboardPath ? dashboardTarget(options, dashboardPath) : progressRoot(options.cwd, options.agentCwd);
+  } catch (error62) {
+    if (error62 instanceof UsageError) {
+      out(error62.message);
+      return 1;
+    }
+    throw error62;
+  }
   const [first, second] = args;
   if (!first || first === "--help" || first === "-h" || first === "help") {
     out(help());
@@ -22166,7 +22211,6 @@ ${INSTALL_SUMMARY}`);
 Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
-      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const recapAt = now();
       const { runs } = await readRuns(store.directory, recapAt);
@@ -22208,7 +22252,6 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       return 0;
     }
     if (first === "show") {
-      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
@@ -22252,7 +22295,6 @@ ${command.summary}`);
         agentPlace = null;
       }
     }
-    const root = rootFor(options, dashboardPath);
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from = options.answerFrom ?? "agent";
@@ -22298,7 +22340,7 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync2(process.argv[1]) === realpathSync2(fileURLToPath2(import.meta.url));
+    return realpathSync3(process.argv[1]) === realpathSync3(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }
@@ -22795,7 +22837,7 @@ function registerOrcaRequests(orca) {
     if ("unavailable" in workspace) return null;
     const [root, file2] = await Promise.all([realpath2(workspace.directory), realpath2(resolve4(workspace.directory, path)).catch(() => null)]);
     if (!file2) return null;
-    const inside = relative2(root, file2);
+    const inside = relative3(root, file2);
     if (!inside || outside(inside)) return null;
     return { workspaceId: context.workspaceId, file: file2, inside };
   };
@@ -22929,7 +22971,7 @@ function registerOrcaRequests(orca) {
     if (cached2 !== void 0) return cached2;
     let resolved = trimmed;
     try {
-      resolved = realpathSync3(trimmed).replace(/[\\/]+$/, "");
+      resolved = realpathSync4(trimmed).replace(/[\\/]+$/, "");
     } catch {
     }
     if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
@@ -22990,7 +23032,7 @@ function registerOrcaRequests(orca) {
 // server/dashboard.ts
 import { createHash as createHash2 } from "node:crypto";
 import { readFile as readFile6, realpath as realpath3, stat as stat5 } from "node:fs/promises";
-import { join as join8, relative as relative3, resolve as resolve5 } from "node:path";
+import { join as join8, relative as relative4, resolve as resolve5 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
   await markPanelOpened((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -23065,7 +23107,7 @@ async function runFileStates(root, deliverables) {
       states.push({ id: deliverable.id, state: "missing" });
       continue;
     }
-    if (outside(relative3(realRoot, realTarget))) {
+    if (outside(relative4(realRoot, realTarget))) {
       states.push({ id: deliverable.id, state: "outside" });
       continue;
     }
@@ -23102,10 +23144,10 @@ async function handleSetHistoryFolder(input2, _context) {
 }
 
 // server/open.ts
-import { existsSync as existsSync3 } from "node:fs";
+import { existsSync as existsSync4 } from "node:fs";
 import { readdir as readdir2, readFile as readFile7, realpath as realpath4, stat as stat6 } from "node:fs/promises";
 import { homedir as homedir6, hostname as hostname3 } from "node:os";
-import nodePath, { delimiter, dirname as dirname4, join as join9, relative as relative4, resolve as resolve6 } from "node:path";
+import nodePath, { delimiter, dirname as dirname4, join as join9, relative as relative5, resolve as resolve6 } from "node:path";
 
 // shared/markdown.ts
 var LINE_SEARCH_BYTES = 8 * 1024;
@@ -23384,10 +23426,10 @@ function localTarget(written, where, image) {
   if (!path) return null;
   const hash2 = written.indexOf("#");
   const fragment = image || hash2 < 0 ? "" : written.slice(hash2 + 1);
-  const { resolve: resolve8, relative: relative5, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
+  const { resolve: resolve8, relative: relative6, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
   const decoded = decode3(path);
   const absolute = resolve8(where.folder, decoded);
-  const inside = relative5(where.root, absolute);
+  const inside = relative6(where.root, absolute);
   if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute3(inside)) return null;
   const folder = decoded.endsWith("/") || decoded.endsWith(sep3);
   const slashed = absolute.split(sep3).join("/") + (folder && !absolute.endsWith(sep3) ? "/" : "");
@@ -23434,7 +23476,7 @@ async function defaultBrowser() {
 function canOpenFiles(platform, env) {
   if (platform === "darwin" || platform === "win32") return true;
   if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
-  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync3(join9(directory, "xdg-open")));
+  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync4(join9(directory, "xdg-open")));
 }
 function hostOpener(platform, env) {
   return async (path) => {
@@ -23451,11 +23493,11 @@ async function resolveAttachment(directory, ref, verb) {
   const folder = findAttachment(dashboard, base2)?.path;
   if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
   const path = inner ? join9(folder, inner) : folder;
-  if (outside(relative4(resolve6(worktree, folder), resolve6(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  if (outside(relative5(resolve6(worktree, folder), resolve6(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
   const realRoot = await realpath4(worktree);
   const realTarget = await realpath4(resolve6(realRoot, path)).catch(() => null);
   if (!realTarget) throw new Error(`${path} no longer exists.`);
-  const inside = relative4(realRoot, realTarget);
+  const inside = relative5(realRoot, realTarget);
   if (outside(inside)) throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
   return { path, realTarget, worktree };
 }
@@ -24537,13 +24579,13 @@ var messages = {
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
   starterPrompt: (workspace) => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then claim the one you are on: orca-progress ticket claim <id> (it also starts it).
-- Move it with orca-progress ticket update <id> --status working --stage <name>, then the stages Build, Verify and Review; re-estimate with orca-progress ticket update <id> --estimate <minutes> when you learn more. Estimates are honest guesses: the dashboard measures active time against them.
-- Record milestones with orca-progress activity add "<what changed>" --ticket <id> and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id>.
+- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then claim the one you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it).
+- Move it with orca-progress ticket update <id> --status working --stage <name> --dashboard "<my worktree>", then the stages Build, Verify and Review; re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more. Estimates are honest guesses: the dashboard measures active time against them.
+- Record milestones with orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>".
 - If I dispatched you to another worktree, record on my dashboard with --dashboard "<my worktree>" and still claim from your own worktree; a claim records your real workspace.
-- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter>.
-- Close it with orca-progress finish "<outcome>".
-Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>".`,
+- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
+- Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".
+Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifications: "Notifications",
@@ -24981,13 +25023,13 @@ var messages2 = {
   starterCopyFailed: "\u65E0\u6CD5\u590D\u5236\u542F\u52A8\u63D0\u793A\u3002\u8BF7\u6253\u5F00\u201C\u547D\u4EE4\u4E0E\u8DEF\u5F84\u201D\u5E76\u624B\u52A8\u590D\u5236\u547D\u4EE4\u3002",
   starterPrompt: (workspace) => `\u5728\u6B64\u5DE5\u4F5C\u6811\u4E2D\u4F7F\u7528 orca-progress \u6280\u80FD\uFF08\u6216 orca-progress \u547D\u4EE4\uFF09\u8BB0\u5F55\u672C\u6B21\u5DE5\u4F5C\u3002\u552F\u4E00\u7684\u5DE5\u4F5C\u6D41\u7A0B\u89C1 docs/workflow.md\u3002
 - orca-progress start "<\u4F60\u5728\u505A\u4EC0\u4E48>" \u5F00\u59CB\u8FD0\u884C\u3002\u5982\u679C\u4E0A\u4E00\u6B21\u8FD0\u884C\u5C1A\u672A\u5B8C\u6210\uFF0C\u666E\u901A\u7684 start \u4F1A\u88AB\u62D2\u7EDD\uFF1A\u8BF7\u7EE7\u7EED\u8BE5\u8FD0\u884C\uFF0C\u6216\u4EC5\u5728\u6211\u8981\u6C42\u65F6\u4F7F\u7528 --replace\u3002
-- \u7528 orca-progress ticket add "<\u6B65\u9AA4>" --estimate <\u5206\u949F> \u6DFB\u52A0\u6BCF\u4E2A\u6B65\u9AA4\uFF1B\u5982\u679C\u8BE5\u6B65\u9AA4\u6709\u5BF9\u5E94 issue\uFF0C\u8BF7\u52A0\u4E0A --source <issue \u94FE\u63A5>\u3002\u7136\u540E\u8BA4\u9886\u5F53\u524D\u6B65\u9AA4\uFF1Aorca-progress ticket claim <id>\uFF08\u5B83\u540C\u65F6\u4F1A\u628A\u8BE5\u6B65\u9AA4\u8BBE\u4E3A\u8FDB\u884C\u4E2D\uFF09\u3002
-- \u7528 orca-progress ticket update <id> --status working --stage <\u540D\u79F0> \u63A8\u8FDB\u5B83\uFF0C\u7136\u540E\u4F9D\u6B21\u4F7F\u7528 Build\u3001Verify \u548C Review \u9636\u6BB5\uFF1B\u4E86\u89E3\u66F4\u591A\u540E\u7528 orca-progress ticket update <id> --estimate <\u5206\u949F> \u91CD\u65B0\u4F30\u7B97\u3002\u4F30\u7B97\u662F\u8BDA\u5B9E\u7684\u731C\u6D4B\uFF1A\u4EEA\u8868\u76D8\u4F1A\u7528\u5B9E\u9645\u6D3B\u8DC3\u65F6\u95F4\u5BF9\u7167\u5B83\u3002
-- \u7528 orca-progress activity add "<\u53D8\u66F4>" --ticket <id> \u8BB0\u5F55\u91CC\u7A0B\u7891\uFF0C\u7528 orca-progress deliverable add "<\u6807\u9898>" <\u8DEF\u5F84> --ticket <id> \u63D0\u4EA4\u53EF\u5BA1\u9605\u7684\u6210\u679C\u3002
+- \u7528 orca-progress ticket add "<\u6B65\u9AA4>" --estimate <\u5206\u949F> \u6DFB\u52A0\u6BCF\u4E2A\u6B65\u9AA4\uFF1B\u5982\u679C\u8BE5\u6B65\u9AA4\u6709\u5BF9\u5E94 issue\uFF0C\u8BF7\u52A0\u4E0A --source <issue \u94FE\u63A5>\u3002\u7136\u540E\u8BA4\u9886\u5F53\u524D\u6B65\u9AA4\uFF1Aorca-progress ticket claim <id> --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>"\uFF08\u5B83\u540C\u65F6\u4F1A\u628A\u8BE5\u6B65\u9AA4\u8BBE\u4E3A\u8FDB\u884C\u4E2D\uFF09\u3002
+- \u7528 orca-progress ticket update <id> --status working --stage <\u540D\u79F0> \u63A8\u8FDB\u5B83\uFF0C\u7136\u540E\u4F9D\u6B21\u4F7F\u7528 Build\u3001Verify \u548C Review \u9636\u6BB5\uFF1B\u4E86\u89E3\u66F4\u591A\u540E\u7528 orca-progress ticket update <id> --estimate <\u5206\u949F> --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>" \u91CD\u65B0\u4F30\u7B97\u3002\u4F30\u7B97\u662F\u8BDA\u5B9E\u7684\u731C\u6D4B\uFF1A\u4EEA\u8868\u76D8\u4F1A\u7528\u5B9E\u9645\u6D3B\u8DC3\u65F6\u95F4\u5BF9\u7167\u5B83\u3002
+- \u7528 orca-progress activity add "<\u53D8\u66F4>" --ticket <id> --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>" \u8BB0\u5F55\u91CC\u7A0B\u7891\uFF0C\u7528 orca-progress deliverable add "<\u6807\u9898>" <\u8DEF\u5F84> --ticket <id> --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>" \u63D0\u4EA4\u53EF\u5BA1\u9605\u7684\u6210\u679C\u3002
 - \u5982\u679C\u6211\u6D3E\u4F60\u5230\u53E6\u4E00\u4E2A\u5DE5\u4F5C\u6811\uFF0C\u8BF7\u7528 --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>" \u8BB0\u5F55\u5230\u6211\u7684\u4EEA\u8868\u76D8\uFF0C\u5E76\u4ECD\u4ECE\u4F60\u81EA\u5DF1\u7684\u5DE5\u4F5C\u6811\u8BA4\u9886\uFF1B\u8BA4\u9886\u4F1A\u8BB0\u5F55\u4F60\u771F\u5B9E\u7684\u5DE5\u4F5C\u533A\u3002
-- \u4E0D\u8981\u731C\u6D4B\uFF0C\u76F4\u63A5\u95EE\u6211\uFF1Aorca-progress question ask "<\u6807\u9898>" "<\u95EE\u9898>" --option "A=<\u9009\u9879> | <\u542B\u4E49>" --recommend <\u5B57\u6BCD>\u3002
-- \u7528 orca-progress finish "<\u7ED3\u679C>" \u7ED3\u675F\u3002
-\u8BF7\u5728\u6BCF\u4E2A ticket \u7684\u5907\u6CE8\u4E2D\u5199\u4E00\u6B21\u6B64\u5DE5\u4F5C\u533A\u540D\u79F0${workspace ? `\uFF08${workspace}\uFF09` : ""}\uFF0C\u65B9\u4FBF\u6211\u533A\u5206\u4E0D\u540C\u5DE5\u4F5C\u6811\uFF1Aorca-progress ticket update <id> --note "<\u5DE5\u4F5C\u533A>"\u3002`,
+- \u4E0D\u8981\u731C\u6D4B\uFF0C\u76F4\u63A5\u95EE\u6211\uFF1Aorca-progress question ask "<\u6807\u9898>" "<\u95EE\u9898>" --option "A=<\u9009\u9879> | <\u542B\u4E49>" --recommend <\u5B57\u6BCD> --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>"\u3002
+- \u7528 orca-progress finish "<\u7ED3\u679C>" --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>" \u7ED3\u675F\u3002
+\u8BF7\u5728\u6BCF\u4E2A ticket \u7684\u5907\u6CE8\u4E2D\u5199\u4E00\u6B21\u6B64\u5DE5\u4F5C\u533A\u540D\u79F0${workspace ? `\uFF08${workspace}\uFF09` : ""}\uFF0C\u65B9\u4FBF\u6211\u533A\u5206\u4E0D\u540C\u5DE5\u4F5C\u6811\uFF1Aorca-progress ticket update <id> --note "<\u5DE5\u4F5C\u533A>" --dashboard "<\u6211\u7684\u5DE5\u4F5C\u6811>"\u3002`,
   setupDetails: "\u547D\u4EE4\u4E0E\u8DEF\u5F84",
   // Orca (#57)：面板中的通知设置，读写 Orca 自己的 notifications.questions。
   notifications: "\u901A\u77E5",
@@ -25366,14 +25408,7 @@ function activate(orca) {
     if (!event.workspaceId) return next();
     const workspace = await resolveWorkspace(orca, event.workspaceId).catch(() => null);
     if (!workspace || "unavailable" in workspace) return next();
-    return next({
-      ...event,
-      env: {
-        ...event.env,
-        ORCA_PROGRESS_AGENT_CWD: workspace.directory,
-        ORCA_PROGRESS_DASHBOARD: event.env.ORCA_PROGRESS_DASHBOARD || workspace.directory
-      }
-    });
+    return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
   }));
 }
 async function deactivate() {

@@ -86,18 +86,25 @@ test("an agent Orca starts in a workspace learns that workspace, so a subagent's
   const fire = await launchHook([{ id: "w1", path: "/repo/main", hostId: "local" }]);
   assert.deepEqual(await fire({ ...launch, workspaceId: "w1" }), {
     kind: "continue",
-    event: { ...launch, workspaceId: "w1", env: { KEEP: "1", ORCA_PROGRESS_AGENT_CWD: "/repo/main", ORCA_PROGRESS_DASHBOARD: "/repo/main" } },
+    event: { ...launch, workspaceId: "w1", env: { KEEP: "1", ORCA_PROGRESS_AGENT_CWD: "/repo/main" } },
   });
 });
 
-test("a dashboard the coordinator already named survives an agent launch (#90)", async () => {
+test("the launch hook does not choose a dashboard for the worker (#90 fix round 1)", async () => {
+  const fire = await launchHook([{ id: "w1", path: "/repo/child", hostId: "local" }]);
+  const started = (await fire({ ...launch, workspaceId: "w1" })) as { event: { env: Record<string, string> } };
+  assert.equal(started.event.env.ORCA_PROGRESS_DASHBOARD, undefined, "the flag in the worker's brief chooses the dashboard, not the hook");
+  assert.equal(started.event.env.ORCA_PROGRESS_AGENT_CWD, "/repo/child");
+});
+
+test("a dashboard already in the launch env is left as Orca gave it, not overwritten", async () => {
   const fire = await launchHook([{ id: "w1", path: "/repo/child", hostId: "local" }]);
   const started = (await fire({
     ...launch,
     workspaceId: "w1",
     env: { ...launch.env, ORCA_PROGRESS_DASHBOARD: "/repo/planner" },
   })) as { event: { env: Record<string, string> } };
-  assert.equal(started.event.env.ORCA_PROGRESS_DASHBOARD, "/repo/planner", "the coordinator's dashboard wins over the worker's own");
+  assert.equal(started.event.env.ORCA_PROGRESS_DASHBOARD, "/repo/planner", "an inherited value is reported, not replaced or chosen by us");
   assert.equal(started.event.env.ORCA_PROGRESS_AGENT_CWD, "/repo/child");
 });
 

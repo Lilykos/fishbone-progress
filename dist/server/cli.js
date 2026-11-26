@@ -6,8 +6,8 @@ var __export = (target, all) => {
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { realpathSync as realpathSync2, statSync } from "node:fs";
-import { relative, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync3, realpathSync as realpathSync3, statSync as statSync2 } from "node:fs";
+import { relative as relative2, resolve as resolve3 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -20662,9 +20662,9 @@ function withoutUndefined(value) {
 }
 
 // server/paths.ts
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname as dirname2, isAbsolute as isAbsolute2, join as join4, resolve, sep as sep2 } from "node:path";
+import { basename, dirname as dirname2, isAbsolute as isAbsolute2, join as join4, relative, resolve, sep as sep2 } from "node:path";
 function outside(inside) {
   return inside === ".." || inside.startsWith(`..${sep2}`) || isAbsolute2(inside);
 }
@@ -20683,9 +20683,29 @@ function findRoot(cwd) {
     directory = parent;
   }
 }
+function paseoStateRoot(home = homedir()) {
+  return join4(home, ".local", "state", "paseo-progress");
+}
+function caseFolded(path) {
+  return process.platform === "darwin" || process.platform === "win32" ? path.toLowerCase() : path;
+}
 function dashboardRoot(cwd, dashboard) {
   const target = dashboard?.trim();
-  return target ? findRoot(resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()))) : void 0;
+  if (!target) return void 0;
+  const wanted = resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()));
+  let real;
+  try {
+    real = realpathSync(wanted);
+  } catch {
+    throw new Error(`No dashboard at "${wanted}": that path does not exist. Give the coordinator's worktree path.`);
+  }
+  if (!statSync(real).isDirectory()) throw new Error(`No dashboard at "${wanted}": it is not a folder. Give the coordinator's worktree path.`);
+  const paseo = paseoStateRoot();
+  const fromPaseo = relative(caseFolded(paseo), caseFolded(real));
+  if (!outside(fromPaseo)) {
+    throw new Error(`Refusing --dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
+  }
+  return findRoot(real);
 }
 function progressRoot(cwd, agentCwd) {
   const root = findRoot(cwd);
@@ -20782,7 +20802,7 @@ async function installLauncher(path, platform = process.platform) {
 
 // server/store.ts
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { realpathSync as realpathSync2 } from "node:fs";
 import { readFile as readFile3, readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename3, join as join6, normalize, resolve as resolve2 } from "node:path";
@@ -20803,7 +20823,7 @@ function stateRoot(home = homedir2()) {
 function outsideDirectory(root, home = homedir2()) {
   let real = root;
   try {
-    real = realpathSync(root);
+    real = realpathSync2(root);
   } catch {
   }
   const hash2 = createHash("sha1").update(real).digest("hex").slice(0, 8);
@@ -21338,14 +21358,29 @@ function takeDashboard(argv) {
     } else if (argument.startsWith("--dashboard=")) {
       dashboard = argument.slice("--dashboard=".length);
       if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+    } else if (argument === "--") {
+      rest.push(...argv.slice(index));
+      break;
     } else {
       rest.push(argument);
     }
   }
   return { argv: rest, dashboard };
 }
-function rootFor(options, dashboard) {
-  return dashboardRoot(options.cwd, dashboard) ?? progressRoot(options.cwd, options.agentCwd);
+function dashboardTarget(options, dashboard) {
+  let root;
+  try {
+    root = dashboardRoot(options.cwd, dashboard);
+  } catch (error62) {
+    throw new UsageError(error62.message);
+  }
+  const store = findStore(root);
+  if (!hasGitEntry(root) && !existsSync3(store.directory)) {
+    throw new UsageError(
+      `Refusing --dashboard "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.`
+    );
+  }
+  return root;
 }
 function modeLine(mode) {
   return `Question mode: ${QUESTION_MODE_RULES[mode].label}, set by the user in Orca's Settings. For each question, do what "question ask" prints.`;
@@ -21385,7 +21420,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative(workspace, resolve3(cwd))) ? void 0 : workspace;
+  return outside(relative2(workspace, resolve3(cwd))) ? void 0 : workspace;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -21874,14 +21909,14 @@ ${modeLine(mode)}`
 };
 function rootRelative(target, cwd, root) {
   const absolute = resolve3(cwd, target);
-  const inside = relative(root, absolute);
-  const suffix = target.endsWith("/") || statSync(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  const inside = relative2(root, absolute);
+  const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync(resolve3(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync2(resolve3(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -21902,7 +21937,7 @@ function help() {
     "",
     `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that worktree's dashboard instead: a worker in its own worktree can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim; update status and stage only at handoffs.`,
@@ -21934,6 +21969,16 @@ Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
     throw error62;
   }
   const dashboardPath = flag ?? options.dashboard;
+  let root;
+  try {
+    root = dashboardPath ? dashboardTarget(options, dashboardPath) : progressRoot(options.cwd, options.agentCwd);
+  } catch (error62) {
+    if (error62 instanceof UsageError) {
+      out(error62.message);
+      return 1;
+    }
+    throw error62;
+  }
   const [first, second] = args;
   if (!first || first === "--help" || first === "-h" || first === "help") {
     out(help());
@@ -21962,7 +22007,6 @@ ${INSTALL_SUMMARY}`);
 Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
-      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const recapAt = now();
       const { runs } = await readRuns(store.directory, recapAt);
@@ -22004,7 +22048,6 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       return 0;
     }
     if (first === "show") {
-      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
@@ -22048,7 +22091,6 @@ ${command.summary}`);
         agentPlace = null;
       }
     }
-    const root = rootFor(options, dashboardPath);
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from = options.answerFrom ?? "agent";
@@ -22094,7 +22136,7 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync2(process.argv[1]) === realpathSync2(fileURLToPath2(import.meta.url));
+    return realpathSync3(process.argv[1]) === realpathSync3(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }

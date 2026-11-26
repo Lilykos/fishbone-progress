@@ -1,7 +1,8 @@
 // #90: one canonical workflow, a dashboard a worker can name from its own
 // worktree, and a leaner skill whose commands really run.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -12,6 +13,12 @@ import { messages } from "../client/locales/en.ts";
 import { readProgress } from "./progress-file.ts";
 import { dashboardFromEnv, dashboardRoot, runCli, type CliOptions } from "./cli.ts";
 import { findStore } from "./store.ts";
+
+// Every dashboard these tests create lives under a throwaway HOME, so the real
+// ~/.local/state/orca-progress is never touched.
+const HOME = await realpath(await mkdtemp(join(tmpdir(), "progress-workflow-home-")));
+process.env.HOME = HOME;
+test.after(() => rm(HOME, { recursive: true, force: true }));
 
 const SKILL = fileURLToPath(new URL("../skills/orca-progress/SKILL.md", import.meta.url));
 const WORKFLOW = fileURLToPath(new URL("../docs/workflow.md", import.meta.url));
@@ -64,7 +71,7 @@ test("a worker in another worktree records on the named dashboard, and its claim
   assert.equal(workerDashboard.configured, false, "nothing was written to the worker's own dashboard");
 
   const target = dashboardRoot(workerDirectory, plannerDirectory);
-  assert.equal(target, plannerDirectory, "a relative path resolves from where the command runs");
+  assert.equal(target, await realpath(plannerDirectory), "the path resolves from where the command runs");
   assert.equal(dashboardRoot(workerDirectory, undefined), undefined);
 });
 
@@ -72,6 +79,71 @@ test("ORCA_PROGRESS_DASHBOARD is the second way to name the dashboard, and the f
   assert.equal(dashboardFromEnv({ ORCA_PROGRESS_DASHBOARD: "/planner" }), "/planner");
   assert.equal(dashboardFromEnv({}), undefined);
   assert.equal(dashboardFromEnv({ ORCA_PROGRESS_DASHBOARD: "  " }), undefined);
+});
+
+test("--dashboard refuses a typo, a plain folder, a file and Paseo's state", async (t) => {
+  const worker = await temp(t);
+
+  const missing = join(worker, "typo");
+  const typo = await run(worker, ["start", "Run", "--dashboard", missing]);
+  assert.equal(typo.code, 1, typo.text);
+  assert.match(typo.text, /does not exist/);
+  assert.match(typo.text, /coordinator's worktree path/);
+  assert.equal(existsSync(findStore(missing).directory), false, "a typo never creates an orphan dashboard");
+
+  const plain = await temp(t);
+  const notWorktree = await run(worker, ["start", "Run", "--dashboard", plain]);
+  assert.equal(notWorktree.code, 1, notWorktree.text);
+  assert.match(notWorktree.text, /no worktree or Progress dashboard/);
+  assert.match(notWorktree.text, /where the Progress panel never looks/);
+  assert.equal(existsSync(findStore(plain).directory), false, "a plain folder that never had a dashboard is refused");
+
+  const file = join(worker, "a-file");
+  await writeFile(file, "not a dashboard\n");
+  const notFolder = await run(worker, ["start", "Run", "--dashboard", file]);
+  assert.equal(notFolder.code, 1, notFolder.text);
+  assert.match(notFolder.text, /not a folder/);
+
+  const paseo = join(HOME, ".local", "state", "paseo-progress");
+  await mkdir(paseo, { recursive: true });
+  const paseoRun = await run(worker, ["start", "Run", "--dashboard", paseo]);
+  assert.equal(paseoRun.code, 1, paseoRun.text);
+  assert.match(paseoRun.text, /Paseo's state/);
+});
+
+test("a folder that already has a Progress dashboard is accepted from another worktree", async (t) => {
+  const coordinator = await temp(t);
+  await run(coordinator, ["start", "Established"]);
+  const worker = await temp(t);
+  const added = await run(worker, ["ticket", "add", "Ticket 01: Added from the worker", "--estimate", "30", "--dashboard", coordinator]);
+  assert.equal(added.code, 0, added.text);
+  assert.equal((await dashboardOf(coordinator)).tickets[0].title, "Ticket 01: Added from the worker");
+  assert.equal(existsSync(findStore(worker).directory), false, "nothing is written to the worker's own dashboard");
+});
+
+test("ORCA_PROGRESS_DASHBOARD is validated through the built CLI", async (t) => {
+  const built = fileURLToPath(new URL("../dist/server/cli.js", import.meta.url));
+  const worker = await temp(t);
+  const missing = join(worker, "typo");
+  try {
+    await promisify(execFile)(process.execPath, [built, "start", "Run"], {
+      cwd: worker,
+      env: { ...process.env, ORCA_PROGRESS_DASHBOARD: missing },
+    });
+    assert.fail("a nonexistent env dashboard must be refused");
+  } catch (error) {
+    const failed = error as { stdout?: string; stderr?: string };
+    assert.match(`${failed.stdout ?? ""}${failed.stderr ?? ""}`, /does not exist/);
+  }
+  assert.equal(existsSync(findStore(missing).directory), false);
+});
+
+test("-- ends the global flags, so --dashboard can be a command's own text", async (t) => {
+  const directory = await temp(t);
+  await run(directory, ["start", "Run"]);
+  const added = await run(directory, ["activity", "add", "--", "--dashboard"]);
+  assert.equal(added.code, 0, added.text);
+  assert.equal((await dashboardOf(directory)).activity[0].text, "--dashboard");
 });
 
 test("run update fixes a stale title or subtitle, and clearing the subtitle works", async (t) => {
@@ -128,13 +200,32 @@ const KNOWN = new Set(["start", "finish", "show", "recap", "ticket", "question",
 // starts one (or follows a shell `&&`) counts, and only a real command word.
 function commandsIn(text: string): string[] {
   const found: string[] = [];
-  // A real command word after the binary is the invocation; prose such as
-  // "the orca-progress command" is not.
-  for (const match of text.matchAll(/orca-progress\s+([a-z-][^`\n]*)/g)) {
-    const command = match[1].trim().replace(/[.;,]$/, "");
+  // Every occurrence is its own invocation: two commands can share a line.
+  // A backticked prose mention ("the `orca-progress` command") has no space
+  // after the word, so it is not an invocation.
+  let from = 0;
+  while (true) {
+    const index = text.indexOf("orca-progress", from);
+    if (index === -1) break;
+    from = index + "orca-progress".length;
+    if (!/\s/.test(text[from] ?? "")) continue;
+    const lineEnd = text.indexOf("\n", from);
+    const command = cutCommand(text.slice(from, lineEnd === -1 ? text.length : lineEnd).trim());
     if (KNOWN.has(words(command)[0])) found.push(command);
   }
   return found;
+}
+
+// The command stops where the prose resumes: an unquoted `;` or `,`, or a
+// trailing full stop. A command's own quoted values have none.
+function cutCommand(text: string): string {
+  let quoted = false;
+  for (let index = 0; index < text.length; index++) {
+    const letter = text[index];
+    if (letter === '"') quoted = !quoted;
+    if (!quoted && (letter === ";" || letter === "," || letter === "`")) return text.slice(0, index).trim();
+  }
+  return text.replace(/[.;,]$/, "").trim();
 }
 
 function substitute(command: string, dashboard: string): string {
@@ -159,7 +250,7 @@ function substitute(command: string, dashboard: string): string {
     "<outcome>": "Shipped the workflow",
     "<workspace>": "workflow",
   };
-  const named: Record<string, string> = { ...values, "<path>": dashboard, "<my worktree>": dashboard, "<this worktree>": dashboard };
+  const named: Record<string, string> = { ...values, "<path>": dashboard, "<my worktree>": dashboard, "<this worktree>": dashboard, "<the dashboard's path>": dashboard };
   return command.replace(/<[^>]+>/g, (token) => named[token] ?? "value");
 }
 
@@ -197,28 +288,48 @@ function shellWords(text: string): string[] {
 // A dashboard the command can act on: an open run, a ticket, an activity, a
 // question with options, and a file to attach.
 async function seed(t: TestContext, kind: "fresh" | "open" | "done" = "open") {
-  const directory = await temp(t);
-  await writeFile(join(directory, "docs-workflow.md"), "# Workflow\n");
-  if (kind === "fresh") return directory;
-  await run(directory, ["start", "Workflow", "--subtitle", "first draft"]);
+  const coordinator = await temp(t);
+  const worker = await temp(t);
+  for (const directory of [coordinator, worker]) await writeFile(join(directory, "docs-workflow.md"), "# Workflow\n");
+  if (kind === "fresh") return { coordinator, worker };
+  await run(coordinator, ["start", "Workflow", "--subtitle", "first draft"]);
   if (kind === "done") {
-    await run(directory, ["ticket", "add", "Ticket 03: Skill", "--estimate", "30", "--status", "done"]);
-    return directory;
+    await run(coordinator, ["ticket", "add", "Ticket 03: Skill", "--estimate", "30", "--status", "done"]);
+    return { coordinator, worker };
   }
   for (const [id, title] of [["01", "Dashboard targeting"], ["02", "One workflow"], ["03", "Skill"]] as const) {
-    await run(directory, ["ticket", "add", `Ticket ${id}: ${title}`, "--estimate", "30"]);
+    await run(coordinator, ["ticket", "add", `Ticket ${id}: ${title}`, "--estimate", "30"]);
   }
-  await run(directory, ["question", "ask", "Format", "CSV or JSON?", "--option", "A=CSV | A file", "--option", "B=JSON | A file", "--recommend", "A"]);
-  return directory;
+  await run(coordinator, ["question", "ask", "Format", "CSV or JSON?", "--option", "A=CSV | A file", "--option", "B=JSON | A file", "--recommend", "A"]);
+  return { coordinator, worker };
+}
+
+// A worker command must name the coordinator's dashboard: run from its own
+// worktree with no env dashboard, an omitted flag is a failure (#90 fix round 1).
+function needsDashboard(command: string): boolean {
+  const [first, second] = words(command);
+  return (first === "finish") || (first === "ticket" && ["claim", "update"].includes(second)) || (first === "question" && ["answer", "update"].includes(second)) || (["activity", "deliverable"].includes(first) && second === "add") || (first === "ticker" && second === "set");
+}
+
+function assertWorkerCommandsNameDashboard(source: string, commands: string[]) {
+  for (const command of commands) {
+    if (!needsDashboard(command)) continue;
+    assert.match(command, /--dashboard/, `${source}: a worker command must pass --dashboard: orca-progress ${command}`);
+  }
 }
 
 async function executesEveryCommand(t: TestContext, source: string, commands: string[]) {
   assert.ok(commands.length >= 5, `found ${commands.length} commands in ${source}`);
+  assertWorkerCommandsNameDashboard(source, commands);
   for (const command of commands) {
     const first = words(command)[0];
     const kind = first === "start" ? "fresh" : first === "finish" ? "done" : "open";
-    const directory = await seed(t, kind);
-    const argv = shellWords(substitute(command, directory));
+    const { coordinator, worker } = await seed(t, kind);
+    // Worker actions run from the worker's own worktree; the flag is what
+    // points them at the coordinator's log. A setup command runs where the
+    // coordinator works.
+    const directory = command.includes("--dashboard") ? worker : coordinator;
+    const argv = shellWords(substitute(command, coordinator));
     const result = await run(directory, argv, {
       agentId: "session-workflow",
       agentCwd: directory,
@@ -242,8 +353,9 @@ test("every command the skill shows also runs against the built CLI", async (t) 
   for (const command of commands) {
     const first = words(command)[0];
     const kind = first === "start" ? "fresh" : first === "finish" ? "done" : "open";
-    const directory = await seed(t, kind);
-    const args = shellWords(substitute(command, directory));
+    const { coordinator, worker } = await seed(t, kind);
+    const directory = command.includes("--dashboard") ? worker : coordinator;
+    const args = shellWords(substitute(command, coordinator));
     try {
       await promisify(execFile)(process.execPath, [built, ...args], {
         cwd: directory,

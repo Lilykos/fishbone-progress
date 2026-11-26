@@ -34,3 +34,8 @@ change it here first.
 `--dashboard <path>` (or `ORCA_PROGRESS_DASHBOARD`) changes the log a command
 writes to, never where the command runs. A claim therefore still records the
 worker's real workspace, and the coordinator's dashboard shows the work.
+
+The path must already exist as a folder that is a git worktree or already has a
+Progress log; a typo is refused with the log path it would have used, so it can
+never create a dashboard nobody sees. Paseo's own state
+(`~/.local/state/paseo-progress`) is refused.

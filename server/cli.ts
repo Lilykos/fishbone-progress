@@ -1,7 +1,7 @@
 // The command agents run to record progress. Each command appends one event
 // to the worktree's progress file and prints what it recorded.
 import { execFile } from "node:child_process";
-import { realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -9,7 +9,7 @@ import { isSettled, type Dashboard, type NextIds, type Question, type Ticket } f
 import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
-import { dashboardRoot, findRoot, outside, progressRoot } from "./paths.ts";
+import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot } from "./paths.ts";
 
 export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
@@ -171,6 +171,10 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
     } else if (argument.startsWith("--dashboard=")) {
       dashboard = argument.slice("--dashboard=".length);
       if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+    } else if (argument === "--") {
+      // After --, nothing is a flag; the command's own parser decides.
+      rest.push(...argv.slice(index));
+      break;
     } else {
       rest.push(argument);
     }
@@ -178,8 +182,23 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
   return { argv: rest, dashboard };
 }
 
-function rootFor(options: CliOptions, dashboard: string | undefined): string {
-  return dashboardRoot(options.cwd, dashboard) ?? progressRoot(options.cwd, options.agentCwd);
+// The named dashboard has to be somewhere the Progress panel could ever look:
+// an existing folder with a git root or a Progress log already. A typo is a
+// refused command, not a brand-new dashboard nobody sees (#90 fix round 1).
+function dashboardTarget(options: CliOptions, dashboard: string): string {
+  let root: string;
+  try {
+    root = dashboardRoot(options.cwd, dashboard)!;
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
+  const store = findStore(root);
+  if (!hasGitEntry(root) && !existsSync(store.directory)) {
+    throw new UsageError(
+      `Refusing --dashboard "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.`,
+    );
+  }
+  return root;
 }
 
 function modeLine(mode: QuestionMode): string {
@@ -844,7 +863,7 @@ function help(): string {
     "",
     `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that worktree's dashboard instead: a worker in its own worktree can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim; update status and stage only at handoffs.`,
@@ -876,6 +895,18 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     throw error;
   }
   const dashboardPath = flag ?? options.dashboard;
+  // Every command resolves the same target once, so a bad --dashboard is
+  // refused before show, recap or a write can touch anything.
+  let root: string;
+  try {
+    root = dashboardPath ? dashboardTarget(options, dashboardPath) : progressRoot(options.cwd, options.agentCwd);
+  } catch (error) {
+    if (error instanceof UsageError) {
+      out(error.message);
+      return 1;
+    }
+    throw error;
+  }
   const [first, second] = args;
   if (!first || first === "--help" || first === "-h" || first === "help") {
     out(help());
@@ -898,7 +929,6 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         out(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
-      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const recapAt = now();
       const { runs } = await readRuns(store.directory, recapAt);
@@ -942,7 +972,6 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       return 0;
     }
     if (first === "show") {
-      const root = rootFor(options, dashboardPath);
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
@@ -983,7 +1012,6 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         agentPlace = null;
       }
     }
-    const root = rootFor(options, dashboardPath);
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from: AnswerFrom = options.answerFrom ?? "agent";
