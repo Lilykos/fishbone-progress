@@ -10,7 +10,7 @@ import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { type FileHandle, link, open, realpath, rm, stat, unlink } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { outside } from "./paths.ts";
-import { type ExpectedFile, openVerified, type OpenTrace } from "./safe-open.ts";
+import { type ExpectedFile, openVerified, readExactly, type OpenTrace } from "./safe-open.ts";
 import { findStore, stateRoot } from "./store.ts";
 
 export const SNAPSHOT_FOLDER = "attachments";
@@ -165,17 +165,11 @@ export async function copyIntoAttachments(
     // check is not read, so the limit means what it says. A read that comes up
     // short is a source that changed under us, not a smaller report: nothing is
     // published.
-    const content = Buffer.alloc(info.size);
-    let read = 0;
-    while (read < content.length) {
-      const { bytesRead } = await handle.read(content, read, content.length - read, read);
-      if (!bytesRead) break;
-      read += bytesRead;
-    }
-    if (read !== info.size) return { state: "changed" };
+    const content = await readExactly(handle, info.size);
+    if (content.length !== info.size) return { state: "changed" };
     const target = await writeOwnedFile(folder, name, content, trace);
     if (!target) return { state: "unavailable" };
-    return { state: "copied", path: target, bytes: read, source: real };
+    return { state: "copied", path: target, bytes: content.length, source: real };
   } finally {
     await handle.close().catch(() => {});
   }

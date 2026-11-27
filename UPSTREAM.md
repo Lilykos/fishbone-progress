@@ -21,6 +21,8 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 
 ## Changed upstream files
 
+Import and recap share run selection, import shares copy failure handling, and snapshot copying uses the bounded reader while rejecting short reads (#123).
+
 | File | Change | Why |
 |---|---|---|
 | `client/*.test.ts` | `../../test-support/` → `../test-support/` | Upstream sits one folder deeper in its monorepo |
