@@ -13,16 +13,77 @@ import { useProgressLanguage } from "./language";
 import { useLauncher, useSkill, useToolsState, setupRows, type SetupRow } from "./launcher";
 import { BlockView } from "./blocks";
 
+// Compact Settings: the screen is grouped like Orca's own plugin settings: a heading with one
+// line of purpose, then a card of labelled rows with the control beside the label.
+// Every choice is still here, and it still saves the moment it changes.
 export function QuestionSettings({ theme, host }: PluginSurfaceProps) {
   return (
     <>
+      <SavedNote colors={theme.colors} />
       <SetupSettings colors={theme.colors} hostId={host.id} />
       <WorkingIndicatorSettings colors={theme.colors} />
-      <QuestionModeSettings theme={theme} />
-      <NotificationSettings colors={theme.colors} />
-      <SkillSettings colors={theme.colors} hostId={host.id} />
-      <ToolsSettings colors={theme.colors} hostId={host.id} />
+      <QuestionsSettings colors={theme.colors} />
+      <AgentSettings colors={theme.colors} hostId={host.id} />
     </>
+  );
+}
+
+type Colors = PluginSurfaceProps["theme"]["colors"];
+
+const mutedText = (colors: Colors) => ({ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 });
+
+// Luna's review of cb78b48: a group's title is a heading, so a screen reader can
+// move from group to group by heading instead of reading the screen. react-native
+// web draws `accessibilityRole="header"` as a heading element and takes its level
+// from `aria-level` — an h1 without it — and react-native's own types don't declare
+// that prop, which is why the level is spread in rather than passed directly. The
+// dialog's title is the screen's accessible name, not a heading, so the groups are
+// the second level.
+const SECTION_HEADING = { "aria-level": 2 } as const;
+
+// Saves happen on change, so the screen says so once — the reference plugin's one
+// quiet line instead of a Save button that would only add a click.
+function SavedNote({ colors }: { colors: Colors }) {
+  const { messages: m } = useProgressLanguage();
+  return (
+    <Text testID="settings-saves" style={{ alignSelf: "flex-end", marginTop: -8, marginBottom: 2, color: colors.foregroundMuted, fontSize: 11.5 }}>
+      {m.savesOnTheirOwn}
+    </Text>
+  );
+}
+
+// One group: a small heading, one line about what the group does, and its card.
+// The icon stays, because it is how the rest of Settings was found before.
+function Section({
+  colors,
+  id,
+  icon,
+  title,
+  hint,
+  children,
+}: {
+  colors: Colors;
+  id: string;
+  icon: string;
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <View testID={`settings-group-${id}`} style={{ marginBottom: 18 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 2 }}>
+        <Icon name={icon} size={13} color={colors.foregroundMuted} />
+        <Text accessibilityRole="header" {...SECTION_HEADING} style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
+          {title}
+        </Text>
+      </View>
+      {hint ? (
+        <Text style={{ ...mutedText(colors), marginTop: 1, marginBottom: 6, marginLeft: 2 }}>{hint}</Text>
+      ) : (
+        <View style={{ height: 6 }} />
+      )}
+      <SettingsCard testID="settings-panel">{children}</SettingsCard>
+    </View>
   );
 }
 
@@ -38,151 +99,150 @@ function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
   const failed = launcher.error ?? skill.error;
   const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
   return (
-    <Section colors={colors} icon="Wrench" title={m.setup}>
+    <Section colors={colors} id="setup" icon="Wrench" title={m.setup}>
       {failed ? (
-        <SettingsCard>
-          <SettingsAction label={m.setupUnreadable(errorText(failed, m.unknownError))} actionLabel={m.reload} onPress={reload} />
-        </SettingsCard>
+        <SettingsAction first label={m.setupUnreadable(errorText(failed, m.unknownError))} actionLabel={m.reload} onPress={reload} />
       ) : !launcher.status || !skill.status ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{m.loadingSettings}</Text>
-      ) : (
-        <SettingsCard>
-          {rows.length ? (
-            rows.map((row) =>
-              row.action ? (
-                <SettingsAction
-                  key={row.id}
-                  label={row.title}
-                  hint={row.text}
-                  actionLabel={pending(row) ? m.installing : row.action}
-                  disabled={pending(row)}
-                  onPress={() => (row.repair === "command" ? launcher.install() : skill.install(row.id === "sync"))}
-                />
-              ) : (
-                <SettingsRow key={row.id} label={row.title} hint={row.text} />
-              ),
-            )
-          ) : (
-            <SettingsRow label={m.setupHealthy} />
-          )}
-        </SettingsCard>
-      )}
-    </Section>
-  );
-}
-
-// Writes Orca's own `notifications.questions` setting, which the worker reads;
-// it is the same switch as Orca's plugin settings, not a copy.
-function NotificationSettings({ colors }: { colors: Colors }) {
-  const { messages: m } = useProgressLanguage();
-  const settings = useSettings(notificationsSettings);
-  const muted = { color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 };
-  return (
-    <Section colors={colors} icon="Flag" title={m.notifications}>
-      {settings.status === "loading" ? (
-        <Text style={muted}>{m.loadingSettings}</Text>
-      ) : settings.status !== "ready" ? (
-        <SettingsRecovery colors={colors} settings={settings} resetLabel={m.resetTo(m.switchOn)} />
-      ) : (
-        <SettingsCard>
-          <SettingsRow label={m.notifyQuestions} hint={m.notifyQuestionsHint} error={settings.saveError}>
-            <Switch
-              label={m.notifyQuestions}
-              checked={settings.values.questions}
-              disabled={settings.saving}
-              onCheckedChange={(questions) => void settings.save({ questions }, settings.revision)}
+        <SettingsRow first label={m.loadingSettings} />
+      ) : rows.length ? (
+        rows.map((row, index) =>
+          row.action ? (
+            <SettingsAction
+              key={row.id}
+              first={index === 0}
+              label={row.title}
+              hint={row.text}
+              actionLabel={pending(row) ? m.installing : row.action}
+              disabled={pending(row)}
+              onPress={() => (row.repair === "command" ? launcher.install() : skill.install(row.id === "sync"))}
             />
-          </SettingsRow>
-        </SettingsCard>
+          ) : (
+            <SettingsRow key={row.id} first={index === 0} label={row.title} hint={row.text} />
+          ),
+        )
+      ) : (
+        <SettingsRow first label={m.setupHealthy} />
       )}
     </Section>
   );
 }
 
-// #103: the owner picks how a working ticket's row draws its agent. Every card
-// carries a live preview of its own mark (still under reduced motion, #59), and
-// the save writes Orca's own `display.workingIndicator`, the setting the panel
-// reads for its rows.
+// #103, Compact Settings: the owner picks how a working ticket's row draws its agent. The six
+// styles are compact chips that each preview their own mark (still under reduced
+// motion, #59); the chosen style's one-line hint sits under them, and every chip
+// keeps its own line as the radio's description. The save writes Orca's own
+// `display.workingIndicator`, the setting the panel reads for its rows.
 function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
   const { messages: m } = useProgressLanguage();
   const settings = useSettings(workingIndicatorSettings);
-  const muted = { color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 };
   return (
-    <Section colors={colors} icon="Activity" title={m.display}>
+    <Section colors={colors} id="display" icon="Activity" title={m.display} hint={m.workingIndicatorHint}>
       {settings.status === "loading" ? (
-        <Text style={muted}>{m.loadingSettings}</Text>
+        <SettingsRow first label={m.loadingSettings} />
       ) : settings.status !== "ready" ? (
-        <SettingsRecovery colors={colors} settings={settings} resetLabel={m.resetTo(m.workingIndicators.spinner.label)} />
+        <SettingsRecovery settings={settings} resetLabel={m.resetTo(m.workingIndicators.spinner.label)} />
       ) : (
-        <SettingsCard>
-          <View style={{ padding: 12, gap: 6 }}>
-            <Text style={{ ...muted, marginBottom: 2 }}>{m.workingIndicatorHint}</Text>
-            <RadioCards
-              label={m.workingIndicator}
-              value={settings.values.workingIndicator}
-              options={WORKING_INDICATORS.map((style) => ({
-                value: style,
-                label: m.workingIndicators[style].label,
-                description: m.workingIndicators[style].hint,
-                // The preview sits in the option card: surface2 while it is the chosen one,
-                // surface0 otherwise (adapter/ui.tsx RadioCards), and that card itself
-                // sits on the SettingsCard's surface1 — which is what shows when the
-                // card's own fill is transparent.
-                preview: (
-                  <WorkingIndicator
-                    style={style}
-                    colors={colors}
-                    surface={style === settings.values.workingIndicator ? "surface2" : "surface0"}
-                    restsOn="surface1"
-                  />
-                ),
-              }))}
-              disabled={settings.saving}
-              onValueChange={(workingIndicator) => void settings.save({ ...settings.values, workingIndicator }, settings.revision)}
-            />
-            {settings.saveError ? <Text style={{ color: colors.statusDanger, fontSize: 12 }}>{settings.saveError}</Text> : null}
-          </View>
-        </SettingsCard>
+        <View style={{ padding: 12, gap: 8 }}>
+          <RadioCards
+            variant="chips"
+            label={m.workingIndicator}
+            value={settings.values.workingIndicator}
+            options={WORKING_INDICATORS.map((style) => ({
+              value: style,
+              label: m.workingIndicators[style].label,
+              description: m.workingIndicators[style].hint,
+              // The chosen chip paints surface2, an unchosen one surface0, and the
+              // card under both is surface1 — what a transparent chip shows (#111).
+              preview: (
+                <WorkingIndicator
+                  style={style}
+                  colors={colors}
+                  surface={style === settings.values.workingIndicator ? "surface2" : "surface0"}
+                  restsOn="surface1"
+                />
+              ),
+            }))}
+            disabled={settings.saving}
+            onValueChange={(workingIndicator) => void settings.save({ ...settings.values, workingIndicator }, settings.revision)}
+          />
+          <Text testID="settings-indicator-hint" style={mutedText(colors)}>
+            {m.workingIndicators[settings.values.workingIndicator].hint}
+          </Text>
+          {settings.saveError ? <Text style={{ color: colors.statusDanger, fontSize: 12 }}>{settings.saveError}</Text> : null}
+        </View>
       )}
     </Section>
   );
 }
 
-type Colors = PluginSurfaceProps["theme"]["colors"];
-
-// Paseo's SettingsSection has no icon slot, so this copies its layout and adds one.
-function Section({ colors, icon, title, children }: { colors: Colors; icon: string; title: string; children: ReactNode }) {
+// The question mode and the notifications switch are one group: what agents do
+// while a question waits, and how the owner hears about it. Two settings stores,
+// two rows, one card.
+function QuestionsSettings({ colors }: { colors: Colors }) {
+  const { messages: m } = useProgressLanguage();
+  const modes = useSettings(questionSettings);
+  const notifications = useSettings(notificationsSettings);
   return (
-    <View style={{ marginBottom: 24 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, marginLeft: 4 }}>
-        <Icon name={icon} size={14} color={colors.foregroundMuted} />
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: "400" }}>{title}</Text>
-      </View>
-      <View style={{ gap: 12 }}>{children}</View>
-    </View>
+    <Section colors={colors} id="questions" icon="MessageCircleQuestion" title={m.questions} hint={m.questionsHint}>
+      {modes.status === "loading" ? (
+        <SettingsRow first label={m.loadingSettings} />
+      ) : modes.status !== "ready" ? (
+        <SettingsRecovery settings={modes} first resetLabel={m.resetTo(m.questionModes[DEFAULT_QUESTION_MODE].label)} />
+      ) : (
+        <RadioCards
+          variant="rows"
+          label={m.questionMode}
+          value={modes.values.mode}
+          options={QUESTION_MODES.map((mode) => ({ value: mode, label: m.questionModes[mode].label, description: m.questionModes[mode].hint }))}
+          disabled={modes.saving}
+          onValueChange={(mode) => void modes.save({ ...modes.values, mode }, modes.revision)}
+        />
+      )}
+      {notifications.status === "loading" ? (
+        <SettingsRow label={m.loadingSettings} />
+      ) : notifications.status !== "ready" ? (
+        <SettingsRecovery settings={notifications} resetLabel={m.resetTo(m.switchOn)} />
+      ) : (
+        <SettingsRow label={m.notifyQuestions} hint={m.notifyQuestionsHint} error={notifications.saveError}>
+          <Switch
+            label={m.notifyQuestions}
+            checked={notifications.values.questions}
+            disabled={notifications.saving}
+            onCheckedChange={(questions) => void notifications.save({ questions }, notifications.revision)}
+          />
+        </SettingsRow>
+      )}
+    </Section>
   );
 }
 
-function SkillSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
+// The agent side of Settings: the skill agents read (with its document), and how
+// Paseo 0.14 and later hand agents the Progress tools, when the host reports it.
+function AgentSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
   const { messages: m } = useProgressLanguage();
   const fetchSkill = useRpc(readSkill);
   const document = useQuery({ queryKey: ["progress", "skill-document", hostId], queryFn: () => fetchSkill({}), staleTime: 60_000 });
   const [open, setOpen] = useState(false);
   const blocks = document.data ? withoutTitle(parseBlocks(document.data.markdown)) : [];
-  const muted = { color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 };
+  const tools = useToolsState(hostId);
   return (
-    <Section colors={colors} icon="Sparkles" title={m.agentSkill}>
-      <SettingsCard>
+    <>
+      <Section colors={colors} id="agent" icon="Sparkles" title={m.agentSkill}>
         {/* Installing and repairing the skill live in Setup; this row only reads it. */}
-        <SettingsAction label={m.skillName} hint={document.data?.description || undefined} actionLabel={m.viewSkill} onPress={() => setOpen(true)} />
-      </SettingsCard>
+        <SettingsAction first label={m.skillName} hint={document.data?.description || undefined} actionLabel={m.viewSkill} onPress={() => setOpen(true)} />
+        {tools === "on" || tools === "off" ? (
+          <SettingsRow label={m.paseoTools} hint={tools === "on" ? m.toolsOn : m.toolsNote[1]}>
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{tools === "on" ? m.toolsStateOn : m.toolsStateOff}</Text>
+          </SettingsRow>
+        ) : null}
+      </Section>
       {/* Paseo draws the modal outside this tree, past the language context, so it only gets finished text. */}
       <Modal title={m.skillName} icon={<Icon name="Sparkles" size={16} color={colors.foregroundMuted} />} open={open} onOpenChange={setOpen}>
         <Modal.Content>
           {document.error ? (
-            <Text style={muted}>{m.readError(errorText(document.error, m.unknownError))}</Text>
+            <Text style={mutedText(colors)}>{m.readError(errorText(document.error, m.unknownError))}</Text>
           ) : !document.data ? (
-            <Text style={muted}>{m.loading}</Text>
+            <Text style={mutedText(colors)}>{m.loading}</Text>
           ) : (
             <View style={{ gap: 8 }}>
               {blocks.map((block, index) => (
@@ -192,73 +252,28 @@ function SkillSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
           )}
         </Modal.Content>
       </Modal>
-    </Section>
+    </>
   );
 }
 
-// Paseo 0.14 and later only: whether agents get the Progress tools, and how to turn them on.
-function ToolsSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
-  const { messages: m } = useProgressLanguage();
-  const tools = useToolsState(hostId);
-  if (tools !== "on" && tools !== "off") return null;
-  return (
-    <Section colors={colors} icon="Wrench" title={m.agentTools}>
-      <SettingsCard>
-        <SettingsRow label={m.paseoTools} hint={tools === "on" ? m.toolsOn : m.toolsNote[1]}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>{tools === "on" ? m.toolsStateOn : m.toolsStateOff}</Text>
-        </SettingsRow>
-      </SettingsCard>
-    </Section>
-  );
-}
-
-function QuestionModeSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
-  const { messages: m } = useProgressLanguage();
-  const settings = useSettings(questionSettings);
-  const muted = { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 19 };
-  return (
-    <Section colors={theme.colors} icon="MessageCircleQuestion" title={m.questions}>
-      {settings.status === "loading" ? (
-        <Text style={muted}>{m.loadingSettings}</Text>
-      ) : settings.status !== "ready" ? (
-        <SettingsRecovery colors={theme.colors} settings={settings} resetLabel={m.resetTo(m.questionModes[DEFAULT_QUESTION_MODE].label)} />
-      ) : (
-        <SettingsCard>
-          <View style={{ padding: 12, gap: 6 }}>
-            <RadioCards
-              label={m.questionMode}
-              value={settings.values.mode}
-              options={QUESTION_MODES.map((mode) => ({ value: mode, label: m.questionModes[mode].label, description: m.questionModes[mode].hint }))}
-              disabled={settings.saving}
-              onValueChange={(mode) => void settings.save({ ...settings.values, mode }, settings.revision)}
-            />
-            {settings.saveError ? <Text style={{ color: theme.colors.statusDanger, fontSize: 12 }}>{settings.saveError}</Text> : null}
-          </View>
-        </SettingsCard>
-      )}
-    </Section>
-  );
-}
-
+// A setting that cannot be read or does not hold what this version understands:
+// the reason on the row, and the two repairs beside it.
 function SettingsRecovery({
-  colors,
   settings,
   resetLabel,
+  first = false,
 }: {
-  colors: Colors;
   settings: { status: "error" | "invalid"; error: string; reload(): Promise<void>; reset(): Promise<boolean> };
   resetLabel?: string;
+  first?: boolean;
 }) {
   const { messages: m } = useProgressLanguage();
   return (
     <>
-      <Text style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{settings.error}</Text>
-      <SettingsCard>
-        <SettingsAction label={m.tryAgain} actionLabel={m.reload} onPress={settings.reload} />
-        {settings.status === "invalid" ? (
-          <SettingsAction label={resetLabel ?? m.resetTo(m.systemLanguage)} actionLabel={m.reset} onPress={settings.reset} />
-        ) : null}
-      </SettingsCard>
+      <SettingsAction first={first} label={settings.error} actionLabel={m.reload} onPress={() => void settings.reload()} />
+      {settings.status === "invalid" ? (
+        <SettingsAction label={resetLabel ?? m.resetTo(m.systemLanguage)} actionLabel={m.reset} onPress={() => void settings.reset()} />
+      ) : null}
     </>
   );
 }

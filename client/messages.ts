@@ -244,10 +244,13 @@ export interface ProgressMessages {
   skillLinkOutdated: string;
   installing: string;
   loadingSettings: string;
-  tryAgain: string;
   reload: string;
   reset: string;
   questionMode: string;
+  // Compact Settings: saves are immediate, so the screen says so once; and what the Questions
+  // group covers.
+  savesOnTheirOwn: string;
+  questionsHint: string;
   display: string;
   systemLanguage: string;
   readProgressError: (error: string) => string;
