@@ -21480,17 +21480,11 @@ async function copyIntoAttachments(worktree, source, options = {}) {
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
     trace?.afterCheck?.();
     mkdirSync(folder.lexical, { recursive: true, mode: 448 });
-    const content = Buffer.alloc(info.size);
-    let read = 0;
-    while (read < content.length) {
-      const { bytesRead } = await handle.read(content, read, content.length - read, read);
-      if (!bytesRead) break;
-      read += bytesRead;
-    }
-    if (read !== info.size) return { state: "changed" };
+    const content = await readExactly(handle, info.size);
+    if (content.length !== info.size) return { state: "changed" };
     const target = await writeOwnedFile(folder, name, content, trace);
     if (!target) return { state: "unavailable" };
-    return { state: "copied", path: target, bytes: read, source: real };
+    return { state: "copied", path: target, bytes: content.length, source: real };
   } finally {
     await handle.close().catch(() => {
     });
@@ -22942,40 +22936,27 @@ ${modeLine(mode)}`
         throw new UsageError(
           expected === deliverable.path ? `${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.` : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`
         );
-      if (!canonical) {
+      const missing = () => {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
         throw new UsageError(
           `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`
         );
-      }
+      };
+      if (!canonical) return missing();
       const confirmed = statSync2(canonical, { throwIfNoEntry: false });
-      if (!confirmed) {
-        if (found.state === "present")
-          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
-        throw new UsageError(
-          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`
-        );
-      }
+      if (!confirmed) return missing();
       if (!confirmed.isFile())
         throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
+      const expect = { real: canonical, dev: confirmed.dev, ino: confirmed.ino };
       const copied = await copyOrExplain(root, canonical, {
         name: snapshotNameFor(deliverable.path, scope),
-        expect: { real: canonical, dev: confirmed.dev, ino: confirmed.ino }
+        expect
       });
-      if (copied.state === "missing") {
-        if (found.state === "present")
-          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
-        throw new UsageError(
-          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`
-        );
-      }
+      if (copied.state === "missing") return missing();
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
       if (copied.state === "special") throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
-      if (copied.state === "changed")
-        throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
-      if (copied.state === "unavailable")
-        throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
+      copyFailure(copied, deliverable.path);
       if (copied.state === "tooLarge")
         throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
       const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
@@ -23106,10 +23087,7 @@ async function recordPath(target, cwd, root, id, scope) {
       note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree${copied.source === absolute ? "" : `; the file it names is ${copied.source}`})`
     };
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
-  if (copied.state === "changed")
-    throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
-  if (copied.state === "unavailable")
-    throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
+  copyFailure(copied, absolute);
   if (copied.state === "folder")
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")
@@ -23134,6 +23112,12 @@ async function recordPath(target, cwd, root, id, scope) {
     // resolves to when the operator gets around to it.
     note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope.runId)})`
   };
+}
+function copyFailure(copied, source) {
+  if (copied.state === "changed")
+    throw new UsageError(`${source} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+  if (copied.state === "unavailable")
+    throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
 }
 async function copyOrExplain(worktree, source, options = {}) {
   try {
@@ -23272,7 +23256,7 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       const listed = (run2) => `"${run2.title}" (started ${formatClock(run2.startedAt)})`;
       const byId = /^#(\d+)$/.exec(title);
       const index = /^\d+$/.test(title) ? Number(title) : void 0;
-      let match = byId ? runs.find((run2) => run2.id === Number(byId[1])) : index === void 0 ? void 0 : runs[index - 1];
+      let match = pickRun(runs, title);
       if (byId && !match) {
         out(`No run #${byId[1]} among the newest ${MAX_RUNS} runs of this worktree.
 Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
@@ -23285,11 +23269,8 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
       if (!match) {
-        if (title.toLowerCase() === "latest") match = runs[0];
         const folded = title.toLowerCase();
         const matches = match ? [match] : runs.filter((run2) => run2.title.toLowerCase().includes(folded));
-        const exact = matches.filter((run2) => run2.title.toLowerCase() === folded);
-        match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : void 0;
         if (!match) {
           const why = matches.length > 1 ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.` : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
           out(`${why}
