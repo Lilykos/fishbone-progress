@@ -3,7 +3,7 @@
 // running outside a Git checkout. The full pipeline is `npm run verify` itself.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -16,6 +16,19 @@ async function temp(t: test.TestContext, prefix: string): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), prefix));
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
   return root;
+}
+
+/**
+ * The environment for npm children this test starts. `npm test --ignore-scripts` (what
+ * `npm run verify` uses) exports npm_config_ignore_scripts=true to everything beneath it,
+ * which would silently skip `pretest` in the nested npm runs below. Strip it so they see
+ * npm's defaults.
+ */
+function npmEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env.npm_config_ignore_scripts;
+  delete env.NPM_CONFIG_IGNORE_SCRIPTS;
+  return env;
 }
 
 async function runVerify(root: string, args: string[]) {
@@ -108,4 +121,33 @@ test("--help documents every step and the platform limits", () => {
   for (const step of ["typecheck", "build", "test", "diff", "manifest"]) assert.match(result.stdout, new RegExp(`\\b${step}\\b`));
   assert.match(result.stdout, /Linux.*#18/s);
   assert.doesNotMatch(result.stdout, /Windows/i);
+});
+
+test("verify builds once, test-only and standalone npm test build first", async (t) => {
+  const root = await project(t);
+  const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  packageJson.scripts = { ...packageJson.scripts, build: "node scripts/probe.mjs build", pretest: "node scripts/probe.mjs build", test: "node scripts/probe.mjs test" };
+  await writeFile(join(root, "package.json"), JSON.stringify(packageJson));
+  await writeFile(join(root, "scripts", "probe.mjs"), 'import { appendFileSync } from "node:fs"; appendFileSync("calls", process.argv[2] + "\\n");');
+  for (const [command, args, expected] of [
+    [process.execPath, [join(root, "scripts", "verify.mjs"), "--only=build,test"], "build\ntest\n"],
+    [process.execPath, [join(root, "scripts", "verify.mjs"), "--only=test"], "build\ntest\n"],
+    ["npm", ["test"], "build\ntest\n"],
+  ] as const) {
+    await rm(join(root, "calls"), { force: true });
+    const result = spawnSync(command, args, { cwd: root, encoding: "utf8", timeout: 30_000, env: npmEnv() });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(await readFile(join(root, "calls"), "utf8"), expected);
+  }
+});
+
+test("verify rejects a build that changes bundle bytes", async (t) => {
+  const root = await project(t);
+  await mkdir(join(root, "dist"));
+  await writeFile(join(root, "dist", "worker.mjs"), "stale");
+  await writeFile(join(root, "package.json"), JSON.stringify({ scripts: { build: "node scripts/build.mjs" } }));
+  await writeFile(join(root, "scripts", "build.mjs"), 'import { writeFileSync } from "node:fs"; writeFileSync("dist/worker.mjs", "fresh");');
+  const result = await runVerify(root, ["--only=build"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /dist\/worker.mjs/);
 });
