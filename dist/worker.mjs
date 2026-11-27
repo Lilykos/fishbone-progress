@@ -2076,8 +2076,8 @@ function emoji() {
 }
 var ipv4 = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/;
 var ipv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-var mac = (delimiter2) => {
-  const escapedDelim = escapeRegex(delimiter2 ?? ":");
+var mac = (delimiter) => {
+  const escapedDelim = escapeRegex(delimiter ?? ":");
   return new RegExp(`^(?:[0-9A-F]{2}${escapedDelim}){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}${escapedDelim}){5}[0-9a-f]{2}$`);
 };
 var cidrv4 = /^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/([0-9]|[1-2][0-9]|3[0-2])$/;
@@ -20763,11 +20763,11 @@ function withoutUndefined(value) {
 }
 
 // server/open.ts
-import { existsSync as existsSync2, mkdirSync as mkdirSync2 } from "node:fs";
+import { mkdirSync as mkdirSync2 } from "node:fs";
 import { readdir as readdir2, rm as rm3, stat as statFile } from "node:fs/promises";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { homedir as homedir3, hostname as hostname3 } from "node:os";
-import nodePath, { basename as basename4, delimiter, dirname as dirname4, join as join7, relative as relative4, resolve as resolve4 } from "node:path";
+import nodePath, { basename as basename4, dirname as dirname4, join as join7, relative as relative4, resolve as resolve4 } from "node:path";
 
 // shared/attachments.ts
 function deliverableAttachment(deliverable) {
@@ -21575,7 +21575,6 @@ async function writeOwnedFile(folder, name, content, trace) {
 // server/open.ts
 function openCommand(path, platform, browser) {
   if (platform === "win32") return ["explorer", [path]];
-  if (platform !== "darwin") return ["xdg-open", [path]];
   const toBrowser = previewKind(path) === "text";
   return toBrowser ? ["open", ["-b", browser ?? "com.apple.Safari", path]] : ["open", [path]];
 }
@@ -21589,14 +21588,12 @@ async function defaultBrowser() {
     return null;
   }
 }
-function canOpenFiles(platform, env) {
-  if (platform === "darwin" || platform === "win32") return true;
-  if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
-  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync2(join7(directory, "xdg-open")));
+function canOpenFiles(platform) {
+  return platform === "darwin" || platform === "win32";
 }
-function hostOpener(platform, env) {
+function hostOpener(platform) {
   return async (path) => {
-    if (!canOpenFiles(platform, env)) throw new Error(`Can't open files on ${hostname3()}`);
+    if (!canOpenFiles(platform)) throw new Error(`Can't open files on ${hostname3()}`);
     const browser = platform === "darwin" ? await defaultBrowser() : null;
     const [command, args] = openCommand(path, platform, browser);
     await runProgram(command, args);
@@ -21795,21 +21792,21 @@ async function handleReadDeliverablePiece(input2, _context) {
   return readDeliverablePiece(input2.workspaceDirectory, input2.ref, input2.offset, input2.runId);
 }
 async function handleOpenDeliverable(input2, _context) {
-  return openDeliverable(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env), input2.runId);
+  return openDeliverable(input2.workspaceDirectory, input2.ref, hostOpener(process.platform), input2.runId);
 }
 async function handleCanOpenOnHost(_input, _context) {
-  return { canOpen: canOpenFiles(process.platform, process.env) };
+  return { canOpen: canOpenFiles(process.platform) };
 }
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync4, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
+import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
 import { basename as basename6, dirname as dirname6, join as join10, relative as relative5, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
 // server/launcher.ts
-import { existsSync as existsSync3 } from "node:fs";
+import { existsSync as existsSync2 } from "node:fs";
 import { readFile as readFile3 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
 import { basename as basename5, dirname as dirname5, join as join8, posix, win32 } from "node:path";
@@ -21817,7 +21814,7 @@ import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "progress";
 function pluginRoot(from = dirname5(fileURLToPath(import.meta.url))) {
   let directory = from;
-  while (!existsSync3(join8(directory, "orca-plugin.json"))) {
+  while (!existsSync2(join8(directory, "orca-plugin.json"))) {
     const parent = dirname5(directory);
     if (parent === directory) return dirname5(from);
     directory = parent;
@@ -22413,7 +22410,7 @@ function dashboardTarget(options, dashboard, fromEnv) {
     throw new UsageError(`${error62.message}${hint}`);
   }
   const store = findStore(root);
-  if (!hasGitEntry(root) && !existsSync4(store.directory)) {
+  if (!hasGitEntry(root) && !existsSync3(store.directory)) {
     throw new UsageError(
       `Refusing ${source} "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`
     );
@@ -24649,7 +24646,6 @@ function pluginKey(root) {
 }
 function cliCandidates(platform, env = process.env) {
   const own2 = env.ORCA_CLI_COMMAND ? [env.ORCA_CLI_COMMAND] : [];
-  if (platform === "linux") return [...own2, "orca-ide"];
   if (platform === "win32") return [...own2, "orca", ...env.LOCALAPPDATA ? [`${env.LOCALAPPDATA}\\Programs\\Orca\\resources\\bin\\orca.cmd`] : []];
   return [...own2, "orca", ...platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : []];
 }

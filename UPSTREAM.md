@@ -31,6 +31,8 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 
 ## Changed upstream files
 
+Progress is macOS only: the Linux branch of `server/open.ts` (`xdg-open` and the desktop-session check) is gone, so opening files is available on macOS and Windows only, and the `canOpenFiles` and `hostOpener` arguments no longer include the environment.
+
 Issue #126 removes the constant English context and its wrappers in favor of direct catalog reads, retaining the catalog and legacy setting behavior. Current preview and I/O comments and report guidance were updated; historical records remain intact.
 
 Import and recap share run selection, import shares copy failure handling, and snapshot copying uses the bounded reader while rejecting short reads (#123).
@@ -52,6 +54,7 @@ Import and recap share run selection, import shares copy failure handling, and s
 | `server/dashboard.ts` | Picking a history folder saves the current run there at once (new test in `server/progress.test.ts`) | Otherwise Save to repo looked like it did nothing until the agent's next update |
 | `client/deliverables.test.ts`, `client/lifecycle.test.ts`, `server/progress.test.ts` | The PDF tests assert Orca's behavior above (one row link on every platform, no PDF file panel, no preview) | Follows the change above |
 | `server/cli.ts` (`deliverable add` help) | HTML deliverables open in the Progress panel's sandboxed preview in Orca | Where they open now |
+| `server/open.ts`, `server/progress.test.ts` | No Linux opener: `openCommand` has no `xdg-open` case, `canOpenFiles(platform)` and `hostOpener(platform)` are true on macOS and Windows only (the Linux test is now a refusal test for a non-macOS, non-Windows host) | Progress is macOS only |
 | `server/cli.ts` (`start`), `skills/orca-progress/SKILL.md` | An ordinary `start` refuses while a run is unfinished, prints what is still open and how to inspect, continue or replace it; `start --replace` is the explicit opt-in, and both runs' events stay in the file (#51). The skill says to continue an open run and only replace when the user asks. | A second agent must not hide work in progress from the dashboard |
 | `server/tool.ts`, `index.server.ts`, `index.client.tsx`, `client/chat-row*`, `client/pdf*`, `adapter/host.tsx` | Removed unreachable Paseo agent tools, chat rows, custom PDF editor and PDF preview (#119); the tools-status RPC still reports unsupported. PDF rows and archived PDF host opening, and the server PDF read RPC, remain | Orca exposes no agent tool, timeline or custom editor contribution; its frames cannot preview PDFs |
 | `client/launcher.tsx`, `client/panel.tsx` | `paseo-progress` → `orca-progress` in the empty state's example and the skill banner's folder names | Orca names |
