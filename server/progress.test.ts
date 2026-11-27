@@ -3935,3 +3935,25 @@ test("a repaired archived report is not rewritten by a later run's copy", async 
   const two = await previewDeliverable(w.directory, "D1");
   assert.match((two as { markdown: string }).markdown, /Run two/, "the later run reads its own copy");
 });
+
+test("ticket source references resolve against the requested run after a new run starts", async (t) => {
+  const w = await worktree(t);
+  await writeFile(join(w.directory, "first.txt"), "First source");
+  await writeFile(join(w.directory, "second.txt"), "Second source");
+  await w.run("start", "First");
+  await w.run("ticket", "add", "First ticket", "--estimate", "30", "--status", "done", "--source", "first.txt");
+  const first = (await readRuns(w.store)).runs[0].id;
+  // A request issued for this run can reach the server after the next starts.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const pending = gate.then(() => previewDeliverable(w.directory, "T01.source", first));
+  await w.run("finish", "Done");
+  await w.run("start", "Second");
+  await w.run("ticket", "add", "Second ticket", "--estimate", "30", "--source", "second.txt");
+  const second = (await readRuns(w.store)).runs[0].id;
+  release();
+  assert.equal((await pending as { text: string }).text, "First source");
+  assert.equal((await previewDeliverable(w.directory, "T01.source", second) as { text: string }).text, "Second source");
+  assert.equal((await previewDeliverable(w.directory, "T01.source", first) as { text: string }).text, "First source");
+  assert.equal((await previewDeliverable(w.directory, "T01.source") as { text: string }).text, "Second source");
+});
