@@ -13,7 +13,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { copyText, modalIsOpen, Modal, PageFrame, setPageOpener, toastApi, ToastHost, useModalOpen, type PageTarget } from "./ui.tsx";
+import { copyText, Modal, PageFrame, setPageOpener, toastApi, ToastHost, type PageTarget } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 
@@ -69,62 +69,20 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   const contributions = store<Contributions>({ panel: null, settings: new Map(), files: [], pills: new Map() });
   const settingsOpen = store<string | null>(null);
   const popover = store<number | null>(null);
-  // HTML deliverables render as sanitized static pages in a sandboxed frame.
-  const page = store<{ name: string; html: string; path: string } | null>(null);
-  // The reason a page can't be shown, with what the reader can do about it;
-  // never a claim that it opened until the host confirms (#46).
-  const pageNotice = store<PageNotice | null>(null);
-  // One read or fallback open at a time: a second click while one is pending
-  // is ignored, so a double click can't open two tabs (#46 fix round 1).
-  const pagePending = store(false);
-  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-  const clearNoticeTimer = () => {
-    if (noticeTimer) clearTimeout(noticeTimer);
-    noticeTimer = undefined;
-  };
-  const clearPageNotice = () => {
-    clearNoticeTimer();
-    pageNotice.set(null);
-  };
-  const showPageNotice = (notice: PageNotice) => {
-    clearNoticeTimer();
-    pageNotice.set(notice);
-  };
-  const showSuccess = (path: string, target: PageTarget, message: string, verified?: string) => {
-    // A receipt has nothing to press, so while a dialog is open it would sit in
-    // the inert panel: hidden from the reader and marked aria-hidden for a
-    // screen reader. The toast system already draws above a dialog and announces
-    // through the live region the modal machinery leaves alone (#112 recheck).
-    // The recovery dialog's job is done by then, so it is cleared first: the run
-    // the reader came from is back, and no dead Copy control is left behind.
-    if (modalIsOpen()) {
-      pageNotice.set(null);
-      toastApi.show(message, { variant: "success" });
-      return;
-    }
-    showPageNotice({ path, target, verified, message, actions: [], tone: "success" });
-    noticeTimer = setTimeout(() => {
-      noticeTimer = undefined;
-      if (pageNotice.get()?.message === message) pageNotice.set(null);
-    }, 4_000);
-  };
-  // Every open bumps this, so a read or fallback answer from an older workspace
-  // has nothing to show and nothing to open (#11, #46).
+  const page = store<PageState>({ kind: "closed" });
   let pageRequest = 0;
   const request = (name: string, input: unknown) => frame.plugin.request(name, input);
   const stillCurrent = (openedIn: string | null, token: number) => token === pageRequest && focus.get() === openedIn;
-  const settlePending = (token: number) => {
-    if (token === pageRequest) pagePending.set(false);
+  const closePage = () => {
+    pageRequest++;
+    page.set({ kind: "closed" });
   };
-  // The workspace the panel shows rides along, so the worker confines the read
-  // and the fallback open to it even if Orca's focus has already moved.
   const readPage = (target: PageTarget) => {
     const named = typeof target === "string" ? { path: target } : target;
     const path = named.path ?? "";
     const openedIn = focus.get();
     const token = ++pageRequest;
-    clearPageNotice();
-    pagePending.set(true);
+    page.set({ kind: "loading", target });
     const input: PageRequest = {
       ...(named.path ? { path: named.path } : {}),
       ...(named.ref ? { ref: named.ref } : {}),
@@ -137,57 +95,41 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
         if (!stillCurrent(openedIn, token)) return;
         const answer = result as PageReply | null;
         if (answer && "html" in answer) {
-          // The verified path, not the recorded one: the copy is what exists.
-          page.set({ name: answer.name, html: answer.html, path: answer.path ?? path });
-          return;
+          page.set({ kind: "ready", page: { name: answer.name, html: answer.html, path: answer.path ?? path } });
+        } else {
+          page.set({ kind: "error", notice: { path, target: named, verified: answer?.path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing) }, busy: false });
         }
-        page.set(null);
-        showPageNotice({ path, target: named, verified: answer?.path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing) });
       })
       .catch(() => {
-        if (!stillCurrent(openedIn, token)) return;
-        page.set(null);
-        showPageNotice({ path, target: named, ...PAGE_PROBLEM.unreadable });
-      })
-      .finally(() => settlePending(token));
+        if (stillCurrent(openedIn, token)) page.set({ kind: "error", notice: { path, target: named, ...PAGE_PROBLEM.unreadable }, busy: false });
+      });
   };
-  // Copies a path the panel may not open itself, so the way out is a path the
-  // user can paste into their own app.
-  const copyPath = async (path: string, target: PageTarget, verified?: string) => {
-    try {
-      await copyText(verified ?? path);
-      showSuccess(path, target, "Copied this page's path.", verified);
-    } catch {
-      showPageNotice({ path, target, verified, ...PAGE_PROBLEM.copy_failed });
+  const pageAction = (notice: PageNotice, action: PageAction) => {
+    const current = page.get();
+    if (current.kind !== "error" || current.busy || current.notice !== notice) return;
+    if (action.kind === "retry") {
+      readPage(notice.target);
+      return;
     }
-  };
-  const openInOrca = (path: string, target: PageTarget) => {
-    if (pagePending.get()) return;
     const openedIn = focus.get();
-    const token = pageRequest;
-    pagePending.set(true);
-    void request("adapter.open-file", { path, ...(openedIn ? { workspaceId: openedIn } : {}) })
-      .then((result) => {
-        if (!stillCurrent(openedIn, token)) return;
-        if ((result as { opened?: boolean } | null)?.opened === true) {
-          showSuccess(path, target, `Opened ${path.split(/[\\/]/).pop() ?? path} in an Orca tab.`);
-          return;
-        }
-        showPageNotice({ path, target, ...PAGE_PROBLEM.open_failed });
-      })
-      .catch(() => {
-        if (!stillCurrent(openedIn, token)) return;
-        showPageNotice({ path, target, ...PAGE_PROBLEM.open_failed });
-      })
-      .finally(() => settlePending(token));
+    const token = ++pageRequest;
+    page.set({ ...current, busy: true });
+    const operation = action.kind === "copy"
+      ? copyText(notice.verified ?? notice.path).then(() => true)
+      : request("adapter.open-file", { path: notice.path, ...(openedIn ? { workspaceId: openedIn } : {}) })
+          .then((result) => (result as { opened?: boolean } | null)?.opened === true);
+    void operation.then((success) => {
+      if (!stillCurrent(openedIn, token)) return;
+      if (!success) throw new Error("Recovery failed");
+      closePage();
+      toastApi.show(action.kind === "copy" ? "Copied this page's path." : `Opened ${notice.path.split(/[\\/]/).pop() ?? notice.path} in an Orca tab.`, { variant: "success" });
+    }).catch(() => {
+      if (!stillCurrent(openedIn, token)) return;
+      page.set({ kind: "error", notice: { ...notice, ...(action.kind === "copy" ? PAGE_PROBLEM.copy_failed : PAGE_PROBLEM.open_failed) }, busy: false });
+    });
   };
-  // A preview, its notice and the pill's popover belong to the workspace they
-  // were opened in: a focus switch closes them and cancels their work.
   focus.subscribe(() => {
-    pageRequest++;
-    page.set(null);
-    clearPageNotice();
-    pagePending.set(false);
+    closePage();
     popover.set(null);
   });
   setPageOpener(readPage);
@@ -260,22 +202,14 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
         settingsOpen={settingsOpen}
         popover={popover}
         page={page}
-        pageNotice={pageNotice}
-        pagePending={pagePending}
-        onPageAction={(notice, action) => {
-          if (pagePending.get()) return;
-          // The same target, reference and run included: a repaired archived
-          // page is found again, while the recorded path alone may not be.
-          if (action.kind === "retry") readPage(notice.target);
-          else if (action.kind === "copy") void copyPath(notice.path, notice.target, notice.verified);
-          else openInOrca(notice.path, notice.target);
-        }}
+        onPageAction={pageAction}
+        closePage={closePage}
         request={request}
       />
     </QueryClientProvider>,
   );
   return () => {
-    clearNoticeTimer();
+    closePage();
     stop?.();
     setPageOpener(null);
     react.unmount();
@@ -292,7 +226,12 @@ type PageProblem = { message: string; actions: PageAction[] };
 // `target` is what the reader asked for — retry repeats exactly that, reference
 // and run included; `path` is the recorded path the notice names and Open uses;
 // `verified` is the file the worker actually read, which Copy names.
-type PageNotice = PageProblem & { path: string; target: PageTarget; verified?: string; tone?: "warning" | "success" };
+type PageNotice = PageProblem & { path: string; target: PageTarget; verified?: string };
+type PageState =
+  | { kind: "closed" }
+  | { kind: "loading"; target: PageTarget }
+  | { kind: "ready"; page: ShownPage }
+  | { kind: "error"; notice: PageNotice; busy: boolean };
 
 // Why a page can't be previewed, and the way out that makes sense for it.
 const PAGE_PROBLEM: Record<string, PageProblem> = {
@@ -338,15 +277,13 @@ function PanelHost({
   settingsOpen,
   popover,
   page,
-  pageNotice,
-  pagePending,
   onPageAction,
+  closePage,
   request,
 }: {
   focus: Store<string | null>;
-  page: Store<ShownPage | null> & { set(next: ShownPage | null): void };
-  pageNotice: Store<PageNotice | null> & { set(next: PageNotice | null): void };
-  pagePending: Store<boolean>;
+  page: Store<PageState>;
+  closePage: () => void;
   onPageAction: (notice: PageNotice, action: PageAction) => void;
   contributions: Store<Contributions>;
   settingsOpen: Store<string | null> & { set(id: string | null): void };
@@ -356,9 +293,9 @@ function PanelHost({
   const workspaceId = useStore(focus);
   const { panel, settings, pills } = useStore(contributions);
   const openSettingsId = useStore(settingsOpen);
-  const shownPage = useStore(page);
-  const shownNotice = useStore(pageNotice);
-  const pageBusy = useStore(pagePending);
+  const pageState = useStore(page);
+  const shownNotice = pageState.kind === "error" ? pageState.notice : null;
+  const pageBusy = pageState.kind === "error" && pageState.busy;
   const layout = useLayout();
   const [tabState, setTabState] = useState<unknown>(undefined);
   const surface = useMemo(
@@ -390,26 +327,21 @@ function PanelHost({
   const focusedPill = useFocusedPill(workspaceId, known);
   const shownPills = [...pills.values()].filter((pill) => pill.workspaceId === workspaceId);
   if (focusedPill && workspaceId && panel) shownPills.push({ key: 0, workspaceId, button: focusedPill });
-  // A page's failure with actions is a dialog of its own, not a banner in the
-  // panel: the run browser's modal marks everything behind it inert, so a Retry
-  // or Copy left in the panel background could be seen but never pressed — by a
-  // pointer or a screen reader (#112 recheck). Announcements with nothing to
-  // press stay in the panel, where they cost no layer.
   const noticeBody = shownNotice ? (
     <View
-      accessibilityRole={shownNotice.tone === "success" ? undefined : "alert"}
-      aria-live={shownNotice.tone === "success" ? "polite" : "assertive"}
+      accessibilityRole="alert"
+      aria-live="assertive"
       style={{
         margin: 12,
         padding: 12,
         gap: 8,
         borderRadius: 8,
         borderWidth: 1,
-        borderColor: shownNotice.tone === "success" ? colors.border : colors.statusDanger,
+        borderColor: colors.statusDanger,
         backgroundColor: colors.surface1,
       }}
     >
-      <Text style={{ color: shownNotice.tone === "success" ? colors.foreground : colors.statusDanger, fontSize: 13, lineHeight: 19 }}>{shownNotice.message}</Text>
+      <Text style={{ color: colors.statusDanger, fontSize: 13, lineHeight: 19 }}>{shownNotice.message}</Text>
       {shownNotice.actions.length ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           {shownNotice.actions.map((action) => (
@@ -427,17 +359,8 @@ function PanelHost({
       ) : null}
     </View>
   ) : null;
-  // A dialog over the panel marks everything behind it inert, so an actionable
-  // notice moves into the live layer — a dialog of its own above whatever is
-  // open — while a notice over the bare panel stays a banner. A failure can be
-  // seen but never pressed otherwise (#112 recheck).
-  const actionable = Boolean(shownNotice && shownNotice.actions.length);
-  const overPanel = useModalOpen();
-  const noticeInDialog = actionable && overPanel;
-  const notice = noticeInDialog ? null : noticeBody;
   return (
     <View style={{ flex: 1, minHeight: "100%", backgroundColor: colors.surface0 }}>
-      {notice}
       {workspaceId ? (
         <WorkspaceIdContext.Provider value={workspaceId}>
           <PillStrip pills={shownPills} workspaceId={workspaceId} surface={surface} popover={popover} />
@@ -470,13 +393,10 @@ function PanelHost({
           </Modal.Content>
         ) : null}
       </Modal>
-      <Modal title={shownPage?.name ?? ""} open={Boolean(shownPage)} onOpenChange={(open) => !open && page.set(null)}>
-        {shownPage ? <PagePreview page={shownPage} /> : null}
-      </Modal>
-      {/* Above whatever is open: the dialog the reader is in (the run browser)
-          keeps its place, and this one's Retry and Copy are the live controls. */}
-      <Modal title="Page preview" open={noticeInDialog} onOpenChange={(open) => !open && pageNotice.set(null)}>
-        <Modal.Content>{noticeInDialog ? noticeBody : null}</Modal.Content>
+      <Modal title={pageState.kind === "ready" ? pageState.page.name : "Page preview"} open={pageState.kind !== "closed"} onOpenChange={(open) => !open && closePage()}>
+        {pageState.kind === "ready" ? <PagePreview page={pageState.page} /> : (
+          <Modal.Content>{pageState.kind === "loading" ? <Text aria-live="polite">Loading page…</Text> : noticeBody}</Modal.Content>
+        )}
       </Modal>
       <ToastHost />
     </View>
