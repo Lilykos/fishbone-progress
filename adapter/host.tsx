@@ -108,7 +108,7 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   const popover = store<number | null>(null);
   // An HTML deliverable, shown in Paseo's way: a sandboxed frame that runs the
   // page's own scripts and gives it no storage, dialogs or network origin.
-  const page = store<{ name: string; html: string } | null>(null);
+  const page = store<{ name: string; html: string; path: string } | null>(null);
   // The reason a page can't be shown, with what the reader can do about it;
   // never a claim that it opened until the host confirms (#46).
   const pageNotice = store<PageNotice | null>(null);
@@ -155,7 +155,7 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
         if (!stillCurrent(openedIn, token)) return;
         const answer = result as { name: string; html: string } | { error?: string } | null;
         if (answer && "html" in answer) {
-          page.set({ name: answer.name, html: answer.html });
+          page.set({ name: answer.name, html: answer.html, path });
           return;
         }
         page.set(null);
@@ -313,6 +313,10 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   };
 }
 
+// The page the panel is showing, and the path it came from (so a reader can take
+// the interactive version elsewhere).
+type ShownPage = { name: string; html: string; path: string };
+
 type PageAction = { label: string; kind: "retry" | "open" | "copy" };
 type PageProblem = { message: string; actions: PageAction[] };
 type PageNotice = PageProblem & { path: string; tone?: "warning" | "success" };
@@ -363,7 +367,7 @@ function PanelHost({
   request,
 }: {
   focus: Store<string | null>;
-  page: Store<{ name: string; html: string } | null> & { set(next: { name: string; html: string } | null): void };
+  page: Store<ShownPage | null> & { set(next: ShownPage | null): void };
   pageNotice: Store<PageNotice | null>;
   pagePending: Store<boolean>;
   onPageAction: (notice: PageNotice, action: PageAction) => void;
@@ -474,7 +478,7 @@ function PanelHost({
         ) : null}
       </Modal>
       <Modal title={shownPage?.name ?? ""} open={Boolean(shownPage)} onOpenChange={(open) => !open && page.set(null)}>
-        {shownPage ? <PageFrame page={shownPage} /> : null}
+        {shownPage ? <PagePreview page={shownPage} /> : null}
       </Modal>
       <ToastHost />
     </View>
@@ -596,4 +600,40 @@ export function mountFile(contribute: (client: PluginClientContext) => void | ((
     react.unmount();
     closeQueryClient(queryClient);
   };
+}
+
+// The page itself, with the static contract in words: a reader who wants the
+// page's scripts and links can take its path and open it themselves.
+function PagePreview({ page }: { page: ShownPage }) {
+  const colors = orcaTheme.colors;
+  const [copied, setCopied] = useState(false);
+  return (
+    <View style={{ gap: 8 }}>
+      <PageFrame page={page} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}>
+        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>Static preview: scripts and links don't run here.</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Copy the page's path"
+          onPress={() => {
+            void copyText(page.path).then(
+              () => setCopied(true),
+              () => setCopied(false),
+            );
+          }}
+          style={({ pressed }: { pressed: boolean }) => ({
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface2,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{copied ? "Copied" : "Copy path"}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
 }

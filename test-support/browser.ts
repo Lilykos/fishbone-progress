@@ -166,6 +166,8 @@ export type BrowserPage = {
   cdp: Devtools;
   evaluate<T>(expression: string): Promise<T>;
   press(key: string, shift?: boolean): Promise<void>;
+  /** A real left click at CSS coordinates, as a person would make it. */
+  click(x: number, y: number): Promise<void>;
   /** Dispatches a real wheel event at CSS coordinates, as a trackpad or mouse would. */
   wheel(x: number, y: number, deltaX: number, deltaY: number): Promise<void>;
   waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, label: string, timeout?: number): Promise<T>;
@@ -289,10 +291,15 @@ export async function withBrowser(options: BrowserOptions, run: (page: BrowserPa
       await cdp!.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...params });
       await cdp!.send("Input.dispatchKeyEvent", { type: "keyUp", ...params });
     };
+    const click = async (x: number, y: number) => {
+      await cdp!.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+      await cdp!.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+    };
     const browser: BrowserPage = {
       cdp,
       evaluate,
       press,
+      click,
       async wheel(x, y, deltaX, deltaY) {
         await cdp!.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX, deltaY, pointerType: "mouse" });
       },

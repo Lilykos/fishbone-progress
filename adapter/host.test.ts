@@ -183,6 +183,10 @@ test("an HTML page opens as a static preview over the panel: no scripts, no way 
   assert.doesNotMatch(srcdoc, /refresh/i, "a refresh meta cannot navigate it either");
   assert.doesNotMatch(srcdoc, /href=/i, "a link target is text, not a way out");
   assert.match(document.body.textContent ?? "", /report\.html/);
+  // The static contract is in words where it matters, with a way to take the
+  // interactive page elsewhere.
+  assert.match(document.body.textContent ?? "", /Static preview: scripts and links don't run here\./);
+  assert.ok(button(document.body, /Copy path/), "the reader can copy the page's path");
   await view.unmount();
 });
 
@@ -573,4 +577,31 @@ test("the page's policy is placed first and the ways out are removed", async () 
   assert.doesNotMatch(hostile, /href=/i, "link targets are dropped");
   assert.doesNotMatch(hostile, /onload=/i, "event handlers are dropped");
   assert.match(hostile, /link/, "the report's own words stay");
+});
+
+// The hole Luna found: a namespaced link attribute (`xlink:href`) is a link, and
+// an attribute check on the full name missed it. Everything that can point at a
+// URL goes, by local name and by DOMPurify's own rule that only `data:` passes.
+test("the static page keeps no way to point at a URL, in any namespace", async () => {
+  const { pageDocument } = await import("./ui.tsx");
+  const namespaced = pageDocument(
+    '<!doctype html><html><body><h1>Report</h1><svg xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="http://example.com/svg"><text>click me</text></a><a href="http://example.com/svg2"><text>two</text></a><use href="http://example.com/s.svg#x"></use><image xlink:href="http://example.com/i.png"></image></svg><img src="http://example.com/x.png" srcset="http://example.com/y.png 1x"><a href="javascript:alert(1)">bad</a><div ping="http://example.com/p" formaction="http://example.com/f" data-x="1">note</div><form action="http://example.com/f"><input formaction="http://example.com/g"></form></body></html>',
+  );
+  assert.doesNotMatch(namespaced, /xlink:href/i, "a namespaced link is removed");
+  assert.doesNotMatch(namespaced, /\shref=/i, "a plain link is removed");
+  assert.doesNotMatch(namespaced, /srcset=/i, "a candidate list is removed");
+  assert.doesNotMatch(namespaced, /javascript:/i, "a script URL is removed");
+  assert.doesNotMatch(namespaced, /\sping=/i, "a ping is removed");
+  assert.doesNotMatch(namespaced, /formaction=/i, "a form action is removed");
+  assert.doesNotMatch(namespaced, /<form|<input/i, "forms and their controls are removed");
+  assert.doesNotMatch(namespaced, /<img[^>]*src="http/i, "a remote image is removed");
+  assert.match(namespaced, /<text>click me<\/text>/, "the report's own words stay");
+  // What a report is for still works: markup, inline CSS and embedded images.
+  const report = pageDocument(
+    '<!doctype html><html><head><style>h1{color:#123}</style></head><body><h1>Report</h1><img src="data:image/png;base64,AA" alt="shot"></body></html>',
+  );
+  assert.match(report, /<style>h1\{color:#123\}<\/style>/, "inline CSS stays");
+  assert.match(report, /<h1>Report<\/h1>/);
+  assert.match(report, /src="data:image\/png;base64,AA"/, "a data: image stays");
+  assert.match(report, /alt="shot"/);
 });
