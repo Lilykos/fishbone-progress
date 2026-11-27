@@ -1614,7 +1614,9 @@ test("adapter.read-page reads an archived run's report by reference and run", as
   // Before the repair the recorded path is outside the workspace, and the page
   // reads only once the copy exists (the panel shows the row's own state).
   await runCli(["deliverable", "import", "D1", "--source", report, "--run", "2"], { cwd: root, out: () => {} });
-  const archived = (await request("adapter.read-page", { ref: "D1", runId: earlier.id, workspaceId: "w" })) as { html?: string; name?: string };
+  await (await import("node:fs/promises")).unlink(report);
+  const archived = (await request("adapter.read-page", { ref: "D1", runId: earlier.id, workspaceId: "w" })) as { html?: string; name?: string; path?: string };
+  assert.deepEqual(await request("adapter.read-page", { path: archived.path, workspaceId: "w" }), archived, "both target forms read the same verified copy");
   assert.equal(archived.html, "<h1>Archived review</h1>", "the repaired copy is what the archived row draws");
   // The name is the copy's own, which is the file the panel is reading.
   assert.match(archived.name ?? "", /^report-.*\.html$/, "the reply names the copy it read");
@@ -1636,6 +1638,7 @@ test("adapter.read-page reads an archived run's report by reference and run", as
   const big = (await request("adapter.read-page", { ref: "D2", workspaceId: "w" })) as { error?: string; path?: string };
   assert.equal(big.error, "too_large_copy", "the reply budget refuses it");
   assert.equal(big.path, await realpath(bigCopy), "and names the file it read");
+  assert.deepEqual(await request("adapter.read-page", { path: bigCopy, workspaceId: "w" }), big, "both target forms apply the same JSON budget");
 
   // Ids restart with every run: a row drawn for another telling of D1 is refused
   // instead of reading this one's page (#112 review).

@@ -5,16 +5,17 @@
 // Orca agents use the `orca-progress` command; it has no agent tool API.
 import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import { basename, relative, resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
-import { readDeliverablePage } from "../server/open.ts";
-import { readExactly, openVerified } from "../server/safe-open.ts";
+import { readDeliverablePage, readVerifiedPage } from "../server/open.ts";
+import { openVerified } from "../server/safe-open.ts";
 import { attachmentsFolder } from "../server/snapshot.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
 import type { Question } from "../shared/dashboard.ts";
 import type { ProgressEvent } from "../shared/events.ts";
+import { MAX_PAGE_BYTES, type PageRead, type PageReply } from "../shared/page.ts";
 import { planReview, reviewRequest, type ReviewReply } from "../shared/rpc.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
@@ -129,7 +130,6 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
 
 // Orca answers a request with at most 1 MiB. A page reply is budgeted in UTF-8
 // bytes of the complete JSON, with headroom for the transport's envelope.
-const MAX_PAGE_BYTES = 900 * 1024;
 
 // Whether this Orca offers a host method (#54). `has` arrived with host API 1.2,
 // so an Orca older than that has no `has`: the route is then treated as present
@@ -520,44 +520,25 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       addedAt?: unknown;
       workspaceId?: unknown;
     };
+    let page: PageRead;
     if (typeof ref === "string" && ref) {
       const focused = await focusedWorkspace(workspaceId);
       if (!focused) return { error: "outside" };
       const run = typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : undefined;
-      const page = await readDeliverablePage(focused.directory, ref, run, typeof addedAt === "string" && addedAt ? addedAt : undefined);
-      if (page.state !== "ok") {
-        if (page.state === "too_large") return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
-        return { error: page.state };
-      }
-      // The verified file rides along: the panel's Copy action names the copy
-      // that exists, not a recorded path that may be gone (#112 review).
-      const reply = { html: page.html, name: page.name, path: page.path };
-      // Over the reply budget after JSON escaping: the verified copy still rides
-      // along, because Copy names the file that exists (#112 recheck).
-      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
-      return reply;
+      page = await readDeliverablePage(focused.directory, ref, run, typeof addedAt === "string" && addedAt ? addedAt : undefined);
+    } else {
+      const opened = await insideFocusedPage(path, workspaceId);
+      if (!opened) return { error: "outside" };
+      if (opened.state === "directory") return { error: "missing" };
+      page = await readVerifiedPage(opened, opened.copy);
     }
-    const page = await insideFocusedPage(path, workspaceId);
-    if (!page) return { error: "outside" };
-    // A folder named .html is no page, exactly like a missing one (#13).
-    if (page.state === "directory") return { error: "missing" };
-    const { handle, real, info, copy } = page;
-    try {
-      // Web pages only, judged by the real file after links (#13).
-      if (!/\.html?$/i.test(real)) return { error: "not_page" };
-      // A file over the budget can't come back under it: JSON only adds bytes.
-      if (info.size > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large", path: real };
-      // Exactly the bytes the handle measured, so a file that grew behind the
-      // check is not read past the budget.
-      const html = (await readExactly(handle, info.size)).toString("utf8");
-      const reply = { html, name: basename(real), path: real };
-      // Orca carries the whole reply as UTF-8 JSON, where non-ASCII characters
-      // and escaped quotes take more than one byte (#46).
-      if (Buffer.byteLength(JSON.stringify({ ...reply, path: real }), "utf8") > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large", path: real };
-      return reply;
-    } finally {
-      await handle.close().catch(() => {});
+    if (page.state !== "ok") {
+      if (page.state === "too_large") return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
+      return { error: page.state } satisfies PageReply;
     }
+    const reply: PageReply = { html: page.html, name: page.name, path: page.path };
+    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
+    return reply;
   });
   // A ticket's owner works in its own worktree, not in the workspace the panel
   // shows, and Orca's `agents.list` answers for one workspace at a time (#89).

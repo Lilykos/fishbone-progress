@@ -7,7 +7,7 @@ var __export = (target, all) => {
 // adapter/server.ts
 import { realpathSync as realpathSync5 } from "node:fs";
 import { realpath as realpath4 } from "node:fs/promises";
-import { basename as basename7, relative as relative6, resolve as resolve6 } from "node:path";
+import { relative as relative6, resolve as resolve6 } from "node:path";
 
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
@@ -20625,11 +20625,9 @@ var InvalidEvent = class extends Error {
 var parsedFiles = /* @__PURE__ */ new Map();
 var dashboards = /* @__PURE__ */ new WeakMap();
 async function readProgress(directory, now = /* @__PURE__ */ new Date()) {
-  const parsed = await readParsed(directory);
+  const live = await readLive(directory, now);
   const panelOpened = await exists(join4(directory, PANEL_OPENED_NAME));
-  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened, runId: null };
-  const slices = runSlices(parsed);
-  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened, runId: slices.at(-1)?.id ?? null };
+  return { ...live, panelOpened };
 }
 async function readLive(directory, now = /* @__PURE__ */ new Date(), trace) {
   const parsed = await readParsed(directory);
@@ -20864,6 +20862,9 @@ function splitRef(ref) {
   const [base2, ...rest] = ref.split("/");
   return { base: base2, inner: rest.join("/") };
 }
+
+// shared/page.ts
+var MAX_PAGE_BYTES = 900 * 1024;
 
 // shared/markdown.ts
 var LINE_SEARCH_BYTES = 8 * 1024;
@@ -21682,7 +21683,6 @@ async function pruneHostOpens(folder) {
   }
 }
 var MAX_PREVIEW_BYTES = 720 * 1024;
-var MAX_PAGE_BYTES = 900 * 1024;
 var MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
 var PIECED_LIMIT_BYTES = {
   video: 200 * 1024 * 1024,
@@ -21739,6 +21739,17 @@ function tooLarge(path, size) {
 function formatBytes(size) {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
+async function readVerifiedPage(opened, copy) {
+  const { handle, real, info } = opened;
+  try {
+    if (!/\.html?$/i.test(real)) return { state: "not_page", copy };
+    if (info.size > MAX_PAGE_BYTES) return { state: "too_large", copy, bytes: info.size, path: real };
+    return { state: "ok", html: (await readExactly(handle, info.size)).toString("utf8"), name: basename4(real), copy, path: real };
+  } finally {
+    await handle.close().catch(() => {
+    });
+  }
+}
 async function readDeliverablePage(directory, id, runId, expectedAddedAt) {
   let resolved;
   try {
@@ -21754,15 +21765,7 @@ async function readDeliverablePage(directory, id, runId, expectedAddedAt) {
   if (opened.state === "changed") return { state: "changed", copy };
   if (opened.state === "special") return { state: "special", copy };
   if (opened.state === "directory") return { state: "not_page", copy };
-  const { handle, real, info } = opened;
-  try {
-    if (!/\.html?$/i.test(real)) return { state: "not_page", copy };
-    if (info.size > MAX_PAGE_BYTES) return { state: "too_large", copy, bytes: info.size, path: real };
-    return { state: "ok", html: (await readExactly(handle, info.size)).toString("utf8"), name: basename4(real), copy, path: real };
-  } finally {
-    await handle.close().catch(() => {
-    });
-  }
+  return readVerifiedPage(opened, copy);
 }
 async function readDeliverablePiece(directory, id, offset, runId) {
   const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
@@ -23728,7 +23731,6 @@ function createServerContext(orca) {
     }
   };
 }
-var MAX_PAGE_BYTES2 = 900 * 1024;
 var hostOffers = (orca, method) => typeof orca.host.has === "function" ? orca.host.has(method) : true;
 function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.workspace", async (input2) => {
@@ -23961,34 +23963,25 @@ function registerOrcaRequests(orca) {
   });
   orca.panels.handle("adapter.read-page", async (input2) => {
     const { path, ref, runId, addedAt, workspaceId } = input2 ?? {};
+    let page;
     if (typeof ref === "string" && ref) {
       const focused = await focusedWorkspace(workspaceId);
       if (!focused) return { error: "outside" };
       const run = typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : void 0;
-      const page2 = await readDeliverablePage(focused.directory, ref, run, typeof addedAt === "string" && addedAt ? addedAt : void 0);
-      if (page2.state !== "ok") {
-        if (page2.state === "too_large") return { error: page2.copy ? "too_large_copy" : "too_large", path: page2.path };
-        return { error: page2.state };
-      }
-      const reply = { html: page2.html, name: page2.name, path: page2.path };
-      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES2) return { error: page2.copy ? "too_large_copy" : "too_large", path: page2.path };
-      return reply;
+      page = await readDeliverablePage(focused.directory, ref, run, typeof addedAt === "string" && addedAt ? addedAt : void 0);
+    } else {
+      const opened = await insideFocusedPage(path, workspaceId);
+      if (!opened) return { error: "outside" };
+      if (opened.state === "directory") return { error: "missing" };
+      page = await readVerifiedPage(opened, opened.copy);
     }
-    const page = await insideFocusedPage(path, workspaceId);
-    if (!page) return { error: "outside" };
-    if (page.state === "directory") return { error: "missing" };
-    const { handle, real, info, copy } = page;
-    try {
-      if (!/\.html?$/i.test(real)) return { error: "not_page" };
-      if (info.size > MAX_PAGE_BYTES2) return { error: copy ? "too_large_copy" : "too_large", path: real };
-      const html = (await readExactly(handle, info.size)).toString("utf8");
-      const reply = { html, name: basename7(real), path: real };
-      if (Buffer.byteLength(JSON.stringify({ ...reply, path: real }), "utf8") > MAX_PAGE_BYTES2) return { error: copy ? "too_large_copy" : "too_large", path: real };
-      return reply;
-    } finally {
-      await handle.close().catch(() => {
-      });
+    if (page.state !== "ok") {
+      if (page.state === "too_large") return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
+      return { error: page.state };
     }
+    const reply = { html: page.html, name: page.name, path: page.path };
+    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
+    return reply;
   });
   const AGENT_SCAN_TTL_MS = 5e3;
   const OPEN_AGENT_SCAN_MS = 1e3;
@@ -24275,7 +24268,7 @@ async function handleSetHistoryFolder(input2, _context) {
 // server/skill.ts
 import { lstat as lstat2, readFile as readFile7, readlink } from "node:fs/promises";
 import { homedir as homedir7 } from "node:os";
-import { basename as basename8, dirname as dirname8, join as join13, resolve as resolve7 } from "node:path";
+import { basename as basename7, dirname as dirname8, join as join13, resolve as resolve7 } from "node:path";
 
 // server/skillshare.ts
 import { readFile as readFile6 } from "node:fs/promises";
@@ -24408,11 +24401,11 @@ async function skillState2(path, pluginDirectory) {
   if (!stats.isSymbolicLink()) return "foreign";
   const target = resolve7(dirname8(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  if (basename8(target) !== SKILL_NAME || basename8(dirname8(target)) !== "skills") return "foreign";
+  if (basename7(target) !== SKILL_NAME || basename7(dirname8(target)) !== "skills") return "foreign";
   return await isCopyOfThisPlugin(dirname8(dirname8(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (basename8(pluginDirectory) === "current" && dirname8(root) === dirname8(pluginDirectory)) return true;
+  if (basename7(pluginDirectory) === "current" && dirname8(root) === dirname8(pluginDirectory)) return true;
   const manifest = await readFile7(join13(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && JSON.parse(manifest).id === "progress";
@@ -24424,7 +24417,7 @@ async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
   for (const path of paths) {
     if (await skillState2(path, pluginDirectory) !== "outdated") continue;
-    await removeLinkIn(dirname8(path), basename8(path));
+    await removeLinkIn(dirname8(path), basename7(path));
     await link2(path, pluginDirectory);
     wrote = true;
   }
@@ -24442,7 +24435,7 @@ async function installSkill2(paths, pluginDirectory) {
   return wrote;
 }
 async function link2(path, pluginDirectory) {
-  await linkFolderIn(dirname8(path), basename8(path), skillSource(pluginDirectory));
+  await linkFolderIn(dirname8(path), basename7(path), skillSource(pluginDirectory));
 }
 async function skillStatus2(paths, pluginDirectory) {
   const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState2(path, pluginDirectory) })));
