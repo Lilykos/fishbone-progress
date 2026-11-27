@@ -475,3 +475,26 @@ test("the starter prompt, dispatch template, CLAUDE.md and --help agree with the
   assert.match(help.join("\n"), /--dashboard/);
   assert.match(help.join("\n"), /claim/);
 });
+
+// #6: a real agent read Review as a stage like any other and finished a ticket
+// that no one had reviewed, and its first claim had no agent to record because a
+// terminal pane doesn't always export ORCA_AGENT_SESSION_ID. Both readings cost a
+// worker real time, so every copy says the same thing.
+test("every copy says Review is conditional and how a claim names its agent", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const prompt = messages.starterPrompt("workflow");
+  const help: string[] = [];
+  assert.equal(await runCli(["--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+
+  const review = /review is open|being reviewed|while a review/i;
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["--help", help.join("\n")]] as const) {
+    assert.match(text, review, `${name} says Review is only while a review is open`);
+    assert.doesNotMatch(text, /stages Build, Verify, Review/i, `${name} does not list Review as a normal stage`);
+  }
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch]] as const) {
+    assert.match(text, /ORCA_PROGRESS_AGENT_ID/, `${name} says how a claim names its agent`);
+    assert.match(text, /orca agent list/, `${name} says where the session id comes from`);
+  }
+});

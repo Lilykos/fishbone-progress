@@ -14,7 +14,7 @@ The user watches a live dashboard in Orca for this worktree. Keep it live: recor
 The workflow is stated once here and in `docs/workflow.md`; the starter prompt, the dispatch template and `--help` quote it.
 
 - **Coordinator:** one ticket per unit of work, with an honest `--estimate` and `--source <issue URL>`; dispatch workers with the ticket id and the dashboard path; never claim; update status and stage only at handoffs.
-- **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it also starts the ticket); record each stage Build → Verify → Review; `activity add --ticket` at milestones; re-estimate with `ticket update --estimate` when you learn more; `deliverable add` for reports (one recorded from your own worktree is copied into the dashboard's attachments, so it previews there; `deliverable import <id> --source <the path it recorded> [--run <title or number>]` copies the file of one recorded before that). Record from your own worktree with `--dashboard`, never `cd`.
+- **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it also starts the ticket); record Build and Verify stages, and Review when the ticket is being reviewed; `activity add --ticket` at milestones; re-estimate with `ticket update --estimate` when you learn more; `deliverable add` for reports (one recorded from your own worktree is copied into the dashboard's attachments, so it previews there; `deliverable import <id> --source <the path it recorded> [--run <title or number>]` copies the file of one recorded before that). Record from your own worktree with `--dashboard`, never `cd`.
 - **Reviewer:** claim the ticket when review starts, and record findings as activity or a deliverable.
 
 ## 1. Set up
@@ -29,9 +29,11 @@ Done when `show` lists every ticket with an estimate.
 
 ## 2. Work
 
-Claim the ticket you work before anything else: `orca-progress ticket claim <id> --dashboard "<this worktree>"` when the log belongs to another worktree. It sets a ticket that hasn't started to working, records your agent and worktree, and a blocked ticket stays blocked. If you only coordinate, don't claim: the ticket keeps its worker's owner through your updates.
+Claim the ticket you work before anything else: `orca-progress ticket claim <id> --dashboard "<this worktree>"` when the log belongs to another worktree. It sets a ticket that hasn't started to working, records your agent and worktree, and a blocked ticket stays blocked. Active time is counted from when a ticket starts working, which a claim does, so work recorded before it shows as 0m. If you only coordinate, don't claim: the ticket keeps its worker's owner through your updates.
 
-Move each ticket through `--status working --stage Build`, then the stages `Verify` and `Review`, then `--status done`. A ticket another session adds is part of the plan: work it in order. Along the way record what the user would want to see: `deliverable add` for anything reviewable, `activity add` for milestones, `ticker set` for what you are doing right now. Tag each with `--ticket` unless it covers the whole run.
+- A terminal doesn't always export `ORCA_AGENT_SESSION_ID`, and `ticket claim` refuses when it can't name your agent. Take your own `orcaSessionId` from `orca agent list --json` and put it in `ORCA_PROGRESS_AGENT_ID` on the claim itself: an export in one shell does not survive the next command.
+
+Move each ticket through `--status working --stage Build`, then `--stage Verify`, then `--status done`; add `--stage Review` only while a review is open on the ticket; without a review open it finishes after Verify. A ticket another session adds is part of the plan: work it in order. Along the way record what the user would want to see: `deliverable add` for anything reviewable, `activity add` for milestones, `ticker set` for what you are doing right now. Tag each with `--ticket` unless it covers the whole run.
 
 - Keep estimates honest: the dashboard measures active time against them. When you learn more, re-estimate with `orca-progress ticket update <id> --estimate <minutes> --dashboard "<this worktree>"`; `show` offers the median active time of this worktree's finished tickets as a suggestion, and nothing applies one for you. A ticket past its estimate with no update shows "No Progress update for …": uncertainty, not a blocker, so keep recording.
 - `--status blocked` and `stuck set` are for things outside the run, like a service that's down or missing access.
@@ -57,7 +59,7 @@ When a decision belongs to the user, ask it with `question ask`, lettered `--opt
 
 The user picks the question mode in Orca's Settings, and `question ask` prints what that mode means for this question. Do what it prints. Record the reply with `question answer <id> <choice> --words "<their words>" --dashboard "<this worktree>"`, and do what that prints too.
 
-The user can also answer in the panel: `show` marks it as recorded in the panel until you confirm it with `question answer`; do that, and never overwrite their answer. When the question is about how something looks, attach the file with `--file`. Answer questions in chat and add detail with `question update <id> --background --dashboard "<this worktree>"`; if it changes your mind, pass the new `--recommend` too.
+The user can also answer in the panel: `show` marks it as recorded in the panel until you confirm it with `question answer <id> <choice> --dashboard "<this worktree>"`; do that, and never overwrite their answer. An answer can also reach you as mail from the coordinator. Run `show` first: if it says the answer was recorded in the panel, confirm it with `question answer`; if it is already answered without that, leave it alone, unless the mail corrects an answer you recorded yourself. When the question is about how something looks, attach the file with `--file`. Answer questions in chat and add detail with `question update <id> --background --dashboard "<this worktree>"`; if it changes your mind, pass the new `--recommend` too.
 
 ## 4. Finish
 

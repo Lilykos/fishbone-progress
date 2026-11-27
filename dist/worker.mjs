@@ -22706,7 +22706,7 @@ ${modeLine(mode)}`
     summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
     run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
-      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
+      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
       const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
@@ -23170,7 +23170,7 @@ function help() {
     "",
     `Working with Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim; update status and stage only at handoffs.`,
-    `  Worker: ticket claim first (which also starts it), stages Build, Verify, Review, activity add --ticket at milestones, re-estimate when you learn more, deliverable add for reports.`,
+    `  Worker: ticket claim first (which also starts it), stages Build and Verify (Review while a review is open), activity add --ticket at milestones, re-estimate when you learn more, deliverable add for reports.`,
     `  Reviewer: claim the ticket when review starts, and record findings as activity or a deliverable.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
@@ -25032,7 +25032,7 @@ var messages = {
   starterPrompt: (workspace) => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
 - Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then claim the one you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it).
-- Move it with orca-progress ticket update <id> --status working --stage <name> --dashboard "<my worktree>", then the stages Build, Verify and Review; re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more. Estimates are honest guesses: the dashboard measures active time against them.
+- Move it with orca-progress ticket update <id> --status working --stage <name> --dashboard "<my worktree>", then the stages Build and Verify (Review only while a review is open); re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more. Estimates are honest guesses: the dashboard measures active time against them.
 - Record milestones with orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>".
 - If I dispatched you to another worktree, record on my dashboard with --dashboard "<my worktree>" and still claim from your own worktree; a claim records your real workspace.
 - Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".

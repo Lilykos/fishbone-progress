@@ -1003,6 +1003,8 @@ test("the owner goes when the ticket is done or skipped, and a claim needs a ses
   const outside = await w.run("ticket", "claim", "T03");
   assert.equal(outside.code, 1);
   assert.match(outside.text, /needs an Orca agent session/i, "a claim outside an Orca session has no owner to record");
+  assert.match(outside.text, /ORCA_PROGRESS_AGENT_ID/, "the refusal names the variable that fixes it");
+  assert.match(outside.text, /orca agent list/i, "the refusal says where the id comes from");
   const finished = await w.runAs("pi-1", "ticket", "claim", "T01");
   assert.equal(finished.code, 1);
   assert.match(finished.text, /T01 is done/);

@@ -604,7 +604,7 @@ const commands: Record<string, RecordCommand> = {
       "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
     run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
-      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket.");
+      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       // Which agent and which of its own session ids work this ticket: the panel
       // asks Orca's plugin API by those, never by the Orca session id (#96).
@@ -1204,7 +1204,7 @@ function help(): string {
     "",
     `Working with Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim; update status and stage only at handoffs.`,
-    `  Worker: ticket claim first (which also starts it), stages Build, Verify, Review, activity add --ticket at milestones, re-estimate when you learn more, deliverable add for reports.`,
+    `  Worker: ticket claim first (which also starts it), stages Build and Verify (Review while a review is open), activity add --ticket at milestones, re-estimate when you learn more, deliverable add for reports.`,
     `  Reviewer: claim the ticket when review starts, and record findings as activity or a deliverable.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
