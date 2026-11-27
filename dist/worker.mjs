@@ -23085,12 +23085,17 @@ function rootRelative(target, cwd, root) {
 }
 async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve5(cwd, target);
-  let canonical = absolute;
+  const canonicalRoot = realpathSync4(root);
+  const canonicalCwd = realpathSync4(cwd);
+  const fromCwd = relative5(cwd, absolute);
+  const rooted = outside(fromCwd) ? resolve5(canonicalCwd, target) : resolve5(canonicalCwd, fromCwd);
+  let canonical = rooted;
   try {
     canonical = realpathSync4(absolute);
   } catch {
   }
-  if (!outside(relative5(root, absolute)) && !outside(relative5(root, canonical))) return { path: rootRelative(target, cwd, root), note: "" };
+  if (!outside(relative5(canonicalRoot, rooted)) && !outside(relative5(canonicalRoot, canonical)))
+    return { path: rootRelative(rooted, canonicalCwd, canonicalRoot), note: "" };
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
     return {

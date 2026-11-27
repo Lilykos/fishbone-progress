@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
@@ -171,9 +172,10 @@ test("an earlier run opens with its own tickets, questions and deliverables, nev
 test("a deliverable whose file was removed or moved says so instead of failing", async (t) => {
   const w = await worktree(t);
   await mkdir(join(w.directory, "reports"));
-  await writeFile(join(w.directory, "reports", "a.md"), "# A\n");
+  const reportPath = `reports/missing-${randomUUID()}.md`;
+  await writeFile(join(w.directory, reportPath), "# A\n");
   await w.run("start", "Run");
-  await w.run("deliverable", "add", "Report", "reports/a.md");
+  await w.run("deliverable", "add", "Report", reportPath);
   await w.run("deliverable", "add", "Docs", "https://example.com/progress");
   const input = { workspaceId: "ws-1", workspaceDirectory: w.directory };
   const runId = (await readRuns(w.store)).runs[0].id;
@@ -182,19 +184,19 @@ test("a deliverable whose file was removed or moved says so instead of failing",
     { id: "D1", state: "present" },
   ]);
 
-  await unlink(join(w.directory, "reports", "a.md"));
+  await unlink(join(w.directory, reportPath));
   const missing = await handleGetRun({ ...input, runId }, context);
   assert.deepEqual(missing.files, [
     { id: "D2", state: "url" },
     { id: "D1", state: "missing" },
   ]);
-  assert.equal(missing.dashboard.deliverables.find((deliverable) => deliverable.id === "D1")?.path, "reports/a.md", "the recorded path is kept for the explanation");
+  assert.equal(missing.dashboard.deliverables.find((deliverable) => deliverable.id === "D1")?.path, reportPath, "the recorded path is kept for the explanation");
 
   // Moved out of the worktree: the link still exists, but it leads outside.
   const elsewhere = await mkdtemp(join(tmpdir(), "progress-outside-"));
   t.after(() => rm(elsewhere, { recursive: true, force: true }));
   await writeFile(join(elsewhere, "a.md"), "# A\n");
-  await symlink(join(elsewhere, "a.md"), join(w.directory, "reports", "a.md"));
+  await symlink(join(elsewhere, "a.md"), join(w.directory, reportPath));
   const outside = await handleGetRun({ ...input, runId }, context);
   assert.deepEqual(outside.files.find((file) => file.id === "D1"), { id: "D1", state: "outside" });
 });
