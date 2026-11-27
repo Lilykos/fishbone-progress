@@ -13,7 +13,7 @@ Progress bundles the packages below into `panel/app.js` (the panel) and `dist/wo
 | zod | 4.6.7 | MIT | panel, worker |
 | marked | 15.0.12 | MIT | panel |
 | lucide-react | 0.545.0 | ISC | panel |
-| dompurify | 3.2.6 | (MPL-2.0 OR Apache-2.0) | panel |
+| dompurify | 3.5.0 | (MPL-2.0 OR Apache-2.0) | panel |
 | @babel/runtime | 7.29.7 | MIT | panel |
 | css-in-js-utils | 3.1.0 | MIT | panel |
 | fbjs | 3.0.5 | MIT | panel |
