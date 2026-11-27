@@ -2374,8 +2374,14 @@ test("a generated command quotes every word, including one that starts with =", 
   assert.match(words[5], /^'.*'$/, "and the `=`-leading source is one quoted word");
   const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
+  const { readRuns: readRunsNow } = await import("./progress-file.ts");
+  const live = (await readRunsNow(w.store)).runs[0];
   const argv = await argvThroughShell(t, said![1], sandbox);
-  assert.deepEqual(argv, ["deliverable", "import", "D1", "--source", await realpath(equals)], "the `=`-leading word arrives as itself");
+  assert.deepEqual(
+    argv,
+    ["deliverable", "import", "D1", "--source", await realpath(equals), "--run", `#${live.id}`],
+    "the `=`-leading word arrives as itself, and the run is named by its id",
+  );
   assert.ok(argv.every((word) => !word.startsWith("/bin/")), "and never turned into a command's path");
 });
 
@@ -3616,8 +3622,10 @@ test("a suggested import command is one literal argument list, and names its run
   await w.run("finish", "Reviewed");
   await w.run("start", "Phase 2: release");
 
-  // The id is reused, so the suggestion repeats the run the operator named —
-  // here the ordinal they typed, which is still the run they meant.
+  // The id is reused, so the suggestion names the run by its own stable id —
+  // not the ordinal the operator typed, which a later run would shift.
+  const { readRuns: readRunsNow } = await import("./progress-file.ts");
+  const named = (await readRunsNow(w.store)).runs.find((run) => run.title.startsWith("Phase 1"))!;
   const suggested = await w.run("deliverable", "import", "D1", "--run", "2");
   assert.equal(suggested.code, 1, suggested.text);
   const said = suggested.text.match(/Copy it with: (orca-progress deliverable import .*)$/m);
@@ -3626,7 +3634,7 @@ test("a suggested import command is one literal argument list, and names its run
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   assert.deepEqual(
     await argvThroughShell(t, said![1], sandbox),
-    ["deliverable", "import", "D1", "--source", canonical, "--run", "2"],
+    ["deliverable", "import", "D1", "--source", canonical, "--run", `#${named.id}`],
     "every argument arrives exactly as generated, and nothing in it expanded",
   );
   assert.deepEqual(await readdir(sandbox), [], "nothing in the command was executed by the shell");
@@ -3648,6 +3656,66 @@ test("a suggested import command is one literal argument list, and names its run
   const byTitle = await w.run("deliverable", "import", "D1", "--source", canonical, "--run", "#999");
   assert.equal(byTitle.code, 1, byTitle.text);
   assert.match(byTitle.text, /No run matches "#999"/);
+});
+
+// #112 recheck (P2): a hint's selector must still mean the same run after
+// another one starts. Keeping the ordinal the operator typed repaired a
+// different run — its D1 had the same recorded source — and left the first one
+// alone.
+test("a hinted selector still repairs the same run after the ordinals drift", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "report.md");
+  await writeFile(report, "# First run\n");
+  await w.run("start", "Repeat");
+  await writeFile(report, "# First run\n");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Report", path: report, kind: "file" })}\n`,
+  );
+  await w.run("finish", "done");
+  // The second run records the same source as its own D1; the third has none.
+  await w.run("start", "Repeat");
+  await writeFile(report, "# Second run\n");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(3).toISOString(), type: "deliverable.add", id: "D1", title: "Report", path: report, kind: "file" })}\n`,
+  );
+  await w.run("finish", "done");
+  await w.run("start", "Release");
+
+  const { readRuns: readTheRuns } = await import("./progress-file.ts");
+  const runs = (await readTheRuns(w.store)).runs;
+  const first = runs.find((run) => run.title === "Repeat" && run.id !== runs.find((other) => other.title === "Repeat")!.id)!;
+  const ordinalOfFirst = runs.findIndex((run) => run.id === first.id) + 1;
+  // The operator points at the first run by its ordinal.
+  const asked = await w.run("deliverable", "import", "D1", "--run", String(ordinalOfFirst));
+  assert.equal(asked.code, 1, asked.text);
+  const said = asked.text.match(/Copy it with: (orca-progress deliverable import .*)$/m);
+  assert.ok(said, asked.text);
+  const canonical = await realpath(report);
+  const argv = await argvThroughShell(t, said![1], w.directory);
+  assert.deepEqual(argv, ["deliverable", "import", "D1", "--source", canonical, "--run", `#${first.id}`], "the hint carries the stable id, not the ordinal");
+
+  // Another run starts before the operator retries: the ordinal now points at
+  // the other Repeat, but the hint still names the run it resolved.
+  await w.run("start", "Afterwards");
+  await w.run("finish", "done");
+  await w.run("start", "Release again");
+  await w.run("deliverable", "add", "Latest", "https://example.com/pr/1");
+  const repaired = await w.run(...(argv as [string, ...string[]]));
+  assert.equal(repaired.code, 0, repaired.text);
+  // The run the hint named got the copy; the other Repeat's D1 did not.
+  const { previewDeliverable } = await import("./open.ts");
+  const { snapshotNameFor } = await import("./snapshot.ts");
+  const second = runs.find((run) => run.title === "Repeat" && run.id !== first.id)!;
+  const one = await previewDeliverable(w.directory, "D1", first.id);
+  assert.equal(one.kind, "markdown", "the run the hint named is the run repaired");
+  await assert.rejects(previewDeliverable(w.directory, "D1", second.id), /is outside this worktree/, "the other run's D1 was not touched");
+  const copies = await readdir(join(w.store, "attachments"));
+  assert.ok(copies.includes(snapshotNameFor(report, { runId: first.id, deliverableId: "D1" })), `the copy is run one's: ${copies.join(", ")}`);
+  assert.ok(!copies.includes(snapshotNameFor(report, { runId: second.id, deliverableId: "D1" })), "nothing was repaired for the run the drifted ordinal pointed at");
 });
 
 test("two runs with the same title, and titles that look like selectors, still get a usable hint", async (t) => {

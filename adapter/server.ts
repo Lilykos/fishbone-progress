@@ -553,7 +553,9 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       // The verified file rides along: the panel's Copy action names the copy
       // that exists, not a recorded path that may be gone (#112 review).
       const reply = { html: page.html, name: page.name, path: page.path };
-      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large" };
+      // Over the reply budget after JSON escaping: the verified copy still rides
+      // along, because Copy names the file that exists (#112 recheck).
+      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
       return reply;
     }
     const page = await insideFocusedPage(path, workspaceId);

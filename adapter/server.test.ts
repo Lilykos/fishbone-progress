@@ -1624,6 +1624,19 @@ test("adapter.read-page reads an archived run's report by reference and run", as
   assert.deepEqual(await request("adapter.read-page", { ref: "D1", runId: earlier.id, workspaceId: "other" }), { error: "outside" });
   // A reference the run doesn't have is missing, not an arbitrary path.
   assert.deepEqual(await request("adapter.read-page", { ref: "D9", runId: earlier.id, workspaceId: "w" }), { error: "missing" });
+  // A ref-based page over the reply budget after JSON escaping still names the
+  // copy the worker read, so the panel's Copy offers a file that exists
+  // (#112 recheck). 600 KiB of quotes fits on disk and doubles in JSON.
+  const bigCopy = join(findStore(root).directory, "attachments", "bigD1.html");
+  await (await import("node:fs/promises")).writeFile(bigCopy, "<h1>Big</h1>" + '"'.repeat(600 * 1024));
+  await appendFile(
+    join(findStore(root).directory, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: new Date().toISOString(), type: "deliverable.add", id: "D2", title: "Big page", path: bigCopy, kind: "file" })}\n`,
+  );
+  const big = (await request("adapter.read-page", { ref: "D2", workspaceId: "w" })) as { error?: string; path?: string };
+  assert.equal(big.error, "too_large_copy", "the reply budget refuses it");
+  assert.equal(big.path, await realpath(bigCopy), "and names the file it read");
+
   // Ids restart with every run: a row drawn for another telling of D1 is refused
   // instead of reading this one's page (#112 review).
   assert.deepEqual(

@@ -22126,7 +22126,7 @@ ${modeLine(mode)}`
   // untouched.
   "deliverable import": {
     usage: `deliverable import <id> --source <the path it recorded> [--run <title, number, latest or #id>]`,
-    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run with --run when an earlier one was chosen.",
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -22164,7 +22164,7 @@ ${modeLine(mode)}`
       const earlier = from && from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
       const scope = from ? { runId: from.id, deliverableId: deliverable.id } : void 0;
-      const runOption = earlier ? ` --run ${quoteArg(named !== void 0 ? named : `#${from?.id}`)}` : "";
+      const runOption = from ? ` --run ${quoteArg(`#${from.id}`)}` : "";
       const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(

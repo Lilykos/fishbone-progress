@@ -10,7 +10,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, registerFileBytes, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { copyText, Modal, PageFrame, setPageOpener, ToastHost, type PageTarget } from "./ui.tsx";
+import { copyText, Modal, PageFrame, setPageOpener, ToastHost, useModalOpen, type PageTarget } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 const DIRECTORY_POLL_MS = 5_000;
@@ -386,7 +386,7 @@ function PanelHost({
 }: {
   focus: Store<string | null>;
   page: Store<ShownPage | null> & { set(next: ShownPage | null): void };
-  pageNotice: Store<PageNotice | null>;
+  pageNotice: Store<PageNotice | null> & { set(next: PageNotice | null): void };
   pagePending: Store<boolean>;
   onPageAction: (notice: PageNotice, action: PageAction) => void;
   contributions: Store<Contributions>;
@@ -428,7 +428,12 @@ function PanelHost({
     enabled: Boolean(workspaceId),
     refetchInterval: 3_000,
   }).data;
-  const notice = shownNotice ? (
+  // A page's failure with actions is a dialog of its own, not a banner in the
+  // panel: the run browser's modal marks everything behind it inert, so a Retry
+  // or Copy left in the panel background could be seen but never pressed — by a
+  // pointer or a screen reader (#112 recheck). Announcements with nothing to
+  // press stay in the panel, where they cost no layer.
+  const noticeBody = shownNotice ? (
     <View
       accessibilityRole={shownNotice.tone === "success" ? undefined : "alert"}
       aria-live={shownNotice.tone === "success" ? "polite" : "assertive"}
@@ -460,6 +465,14 @@ function PanelHost({
       ) : null}
     </View>
   ) : null;
+  // A dialog over the panel marks everything behind it inert, so an actionable
+  // notice moves into the live layer — a dialog of its own above whatever is
+  // open — while a notice over the bare panel stays a banner. A failure can be
+  // seen but never pressed otherwise (#112 recheck).
+  const actionable = Boolean(shownNotice && shownNotice.actions.length);
+  const overPanel = useModalOpen();
+  const noticeInDialog = actionable && overPanel;
+  const notice = noticeInDialog ? null : noticeBody;
   return (
     <View style={{ flex: 1, minHeight: "100%", backgroundColor: colors.surface0 }}>
       {notice}
@@ -497,6 +510,11 @@ function PanelHost({
       </Modal>
       <Modal title={shownPage?.name ?? ""} open={Boolean(shownPage)} onOpenChange={(open) => !open && page.set(null)}>
         {shownPage ? <PagePreview page={shownPage} /> : null}
+      </Modal>
+      {/* Above whatever is open: the dialog the reader is in (the run browser)
+          keeps its place, and this one's Retry and Copy are the live controls. */}
+      <Modal title="Page preview" open={noticeInDialog} onOpenChange={(open) => !open && pageNotice.set(null)}>
+        <Modal.Content>{noticeInDialog ? noticeBody : null}</Modal.Content>
       </Modal>
       <ToastHost />
     </View>

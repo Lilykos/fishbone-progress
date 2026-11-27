@@ -136,6 +136,29 @@ type ModalLayer = {
 };
 
 const modalLayers: ModalLayer[] = [];
+// Whether a dialog is over the panel, so a caller can put its controls in the
+// live layer instead of behind an inert one (#112 recheck).
+const modalOpenListeners = new Set<() => void>();
+let modalOpenSnapshot = false;
+export function modalIsOpen(): boolean {
+  return modalLayers.length > 0;
+}
+export function useModalOpen(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      modalOpenListeners.add(listener);
+      return () => void modalOpenListeners.delete(listener);
+    },
+    modalIsOpen,
+    () => false,
+  );
+}
+function publishModalOpen() {
+  const open = modalLayers.length > 0;
+  if (open === modalOpenSnapshot) return;
+  modalOpenSnapshot = open;
+  for (const listener of [...modalOpenListeners]) listener();
+}
 const inertBeforeModal = new Map<HTMLElement, { inert: boolean; inertAttribute: boolean; ariaHidden: string | null }>();
 let modalBodyObserver: MutationObserver | null = null;
 
@@ -169,6 +192,7 @@ function liveRegionHost(): HTMLElement | null {
 }
 
 function syncModalBackground() {
+  publishModalOpen();
   const top = modalLayers.at(-1);
   const activeRoot = top?.root;
   if (!top) {
