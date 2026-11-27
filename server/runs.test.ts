@@ -11,7 +11,7 @@ import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { runCli } from "./cli.ts";
 import { previewDeliverable } from "./open.ts";
-import { handleGetRun, handleListRuns } from "./dashboard.ts";
+import { handleGetDashboard, handleGetRun, handleListRuns } from "./dashboard.ts";
 import { MAX_RUNS, RUN_ACTIVITY_LIMIT, RUN_REPLY_BYTES, readRun, readRuns } from "./progress-file.ts";
 import { outsideDirectory } from "./store.ts";
 import { EVENT_VERSION, PROGRESS_FILE_NAME } from "../shared/events.ts";
@@ -395,4 +395,20 @@ test("a workspace below the worktree root lists the root's runs", async (t) => {
     listed.runs.map((run) => run.title),
     ["From the app"],
   );
+});
+
+
+test("dashboard returns the identity of its own live run", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "First");
+  const first = await handleGetDashboard({ workspaceId: "w", workspaceDirectory: w.directory }, context);
+  assert.ok("dashboard" in first);
+  assert.equal(first.runId, (await readRuns(w.store)).runs[0].id);
+  await w.run("finish", "Done");
+  await w.run("start", "Second");
+  const second = await handleGetDashboard({ workspaceId: "w", workspaceDirectory: w.directory }, context);
+  assert.ok("dashboard" in second);
+  assert.equal(second.dashboard.run?.title, "Second");
+  assert.equal(second.runId, (await readRuns(w.store)).runs[0].id);
+  assert.notEqual(first.runId, second.runId);
 });

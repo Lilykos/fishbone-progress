@@ -79,9 +79,9 @@ export function PreviewContent({
       queryFn: () => checkHost({ workspaceId, workspaceDirectory }),
       staleTime: Infinity,
     }).data?.canOpen === true && isHostOpenable(attachment);
-  const loadingKey = (target: Attachment) => ["progress", "preview-loading", workspaceId, runId ?? "current", target.ref, target.path];
+  const loadingKey = (target: Attachment) => ["progress", "preview-loading", workspaceId, runId ?? "current", target.ref, target.path, target.addedAt ?? ""];
   const previewQuery = (target: Attachment) => ({
-    queryKey: ["progress", "preview", workspaceId, runId ?? "current", target.ref, target.path],
+    queryKey: ["progress", "preview", workspaceId, runId ?? "current", target.ref, target.path, target.addedAt ?? ""],
     // An image or video's shape is measured here and cached with it, not held in
     // this component: Paseo remounts it when `onLong` flips the host's scrolling,
     // and a remount that forgot the shape fell back to 16:10, flipped `long` back,
@@ -107,7 +107,8 @@ export function PreviewContent({
   });
   // Stepping to another file keeps this one on screen (dimmed) until the next loads,
   // so the dialog doesn't collapse to a spinner and back.
-  const preview = useQuery({ ...previewQuery(attachment), placeholderData: (previous) => previous });
+  const preview = useQuery({ ...previewQuery(attachment), placeholderData: (previous, previousQuery) =>
+    previousQuery?.queryKey[2] === workspaceId && previousQuery.queryKey[3] === (runId ?? "current") ? previous : undefined });
   const stepping = preview.isPlaceholderData;
   const loading = useQuery({ queryKey: loadingKey(attachment), queryFn: () => 0, enabled: false }).data;
   // Load the next file in the direction of travel ahead of time, so stepping is
@@ -171,7 +172,7 @@ export function PreviewContent({
   // else is measured, and once it's too tall it stays long: Paseo remounting the
   // content when the dialog stops scrolling, an image that fails and shrinks, or a
   // diagram that grows can't flip it back. Kept in the query cache to survive the remount.
-  const longKey = ["progress", "preview-long", workspaceId, attachment.ref, attachment.path];
+  const longKey = ["progress", "preview-long", workspaceId, runId ?? "current", attachment.ref, attachment.path, attachment.addedAt ?? ""];
   const latched = useQuery({ queryKey: longKey, queryFn: () => false, enabled: false }).data === true;
   const data = preview.data;
   const markdown = data?.kind === "markdown" ? data.markdown : null;
