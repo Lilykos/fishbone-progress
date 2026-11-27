@@ -74,8 +74,9 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   assert.deepEqual(await handlers.get("progress.tools.status")!({}, {}), { state: "unsupported" });
 
   // The panel's `orca`, wired to that worker the way plugin.request is.
+  const panelRequests: string[] = [];
   (globalThis as Record<string, unknown>).orca = {
-    plugin: { request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" })) },
+    plugin: { request: async (name: string, input: unknown) => (panelRequests.push(name), orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" }))) },
     host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
@@ -97,6 +98,10 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   assert.match(shown, /Q1Should the repo be public\?Waiting for you/, "the open question");
   assert.match(shown, /Questions1 waiting/, "the open-question count stays on the questions section (#55)");
   assert.match(shown, /1 question/, "the attention pill in the strip");
+  assert.ok(!panelRequests.includes("adapter.workspaces"), "the focused strip does not list every workspace");
+  await panel.press(/^Progress needs you$/);
+  assert.match(document.querySelector("[role=dialog]")?.textContent ?? "", /Should the repo be public/, "the pill opens the question popover");
+  await panel.press(/^Close$/);
 
   // Save to repo: the folder picker lists the repo's folders, and Use <folder>
   // starts saving the run history there.

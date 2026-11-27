@@ -137,7 +137,6 @@ export interface PluginClientContext {
   addTimelineTransformer(contribution: unknown): () => void;
   addTimelineRenderer(contribution: { kind: string; version: number; schema: unknown; Component: ComponentType<PluginTimelineItemProps<any>> }): () => void;
   addComposerPill(contribution: { id: string; workspaceId: string; agentId?: string; button: PluginButton }): PluginButtonRegistration;
-  paseo: { agents: PaseoDirectory; workspaces: PaseoDirectory };
   openPanel(id: string, options: { workspaceId: string; location?: string }): void;
   openSettings(id?: string): void;
   rpc<C extends PluginRpcContract>(contract: C, input: unknown): Promise<any>;
@@ -255,11 +254,3 @@ export function useAgentQueries(owners: Array<string | AgentOwnerLookup>): Agent
 export async function openExternalUrl(url: string): Promise<void> {
   await orcaFrame().host.call("shell.openExternal", { url });
 }
-
-// Types only: upstream's client/directory.ts derives Paseo's client types
-// from it. Nothing in Orca calls it.
-type PaseoDirectory = {
-  subscribe(handler: (update: any) => void): () => void;
-  list(options?: any): Promise<{ entries: any[]; pageInfo: { hasMore: boolean; nextCursor?: string | null }; subscription?: { subscribe(observer: { snapshot(snapshot: any): void; update(message: any): void; error?(error: unknown): void }): () => void; release(): Promise<void> } }>;
-};
-export declare function getPaseoClient(serverId: string): { agents: PaseoDirectory; workspaces: PaseoDirectory };
