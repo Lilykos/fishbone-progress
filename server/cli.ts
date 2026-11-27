@@ -15,6 +15,7 @@ export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
 import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName, snapshotNameFor } from "./snapshot.ts";
+import { type ExpectedFile } from "./safe-open.ts";
 import { readQuestionMode } from "./question-mode.ts";
 import { dashboardText, recapText } from "../shared/show.ts";
 import { formatClock, formatMinutes } from "../shared/format.ts";
@@ -891,40 +892,27 @@ const commands: Record<string, RecordCommand> = {
       // the rootless copy reader is never called on a name it would resolve
       // again. An explicit `deliverable add` promises nothing more than the path
       // the agent gave, which is why only an import carries this.
-      if (!canonical) {
+      const missing = (): never => {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
         throw new UsageError(
-          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`,
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path!)}`,
         );
-      }
+      };
+      if (!canonical) return missing();
       const confirmed = statSync(canonical, { throwIfNoEntry: false });
-      if (!confirmed) {
-        if (found.state === "present")
-          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
-        throw new UsageError(
-          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`,
-        );
-      }
+      if (!confirmed) return missing();
       if (!confirmed.isFile())
         throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
+      const expect: ExpectedFile = { real: canonical, dev: confirmed.dev, ino: confirmed.ino };
       const copied = await copyOrExplain(root, canonical, {
         name: snapshotNameFor(deliverable.path, scope),
-        expect: { real: canonical, dev: confirmed.dev, ino: confirmed.ino },
+        expect,
       });
-      if (copied.state === "missing") {
-        if (found.state === "present")
-          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
-        throw new UsageError(
-          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`,
-        );
-      }
+      if (copied.state === "missing") return missing();
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
       if (copied.state === "special") throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
-      if (copied.state === "changed")
-        throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
-      if (copied.state === "unavailable")
-        throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
+      copyFailure(copied, deliverable.path);
       if (copied.state === "tooLarge")
         throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
       const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
@@ -1084,10 +1072,7 @@ async function recordPath(
       note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree${copied.source === absolute ? "" : `; the file it names is ${copied.source}`})`,
     };
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
-  if (copied.state === "changed")
-    throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
-  if (copied.state === "unavailable")
-    throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
+  copyFailure(copied, absolute);
   if (copied.state === "folder")
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")
@@ -1118,6 +1103,13 @@ async function recordPath(
     // resolves to when the operator gets around to it.
     note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope.runId)})`,
   };
+}
+
+function copyFailure(copied: CopyResult, source: string): asserts copied is Exclude<CopyResult, { state: "changed" | "unavailable" }> {
+  if (copied.state === "changed")
+    throw new UsageError(`${source} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+  if (copied.state === "unavailable")
+    throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
 }
 
 // A copy that can't be made (a full disk, a folder this user can't write) is
@@ -1295,7 +1287,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       // command uses, since a title can repeat or look like a number.
       const byId = /^#(\d+)$/.exec(title);
       const index = /^\d+$/.test(title) ? Number(title) : undefined;
-      let match = byId ? runs.find((run) => run.id === Number(byId[1])) : index === undefined ? undefined : runs[index - 1];
+      let match = pickRun(runs, title);
       if (byId && !match) {
         out(`No run #${byId[1]} among the newest ${MAX_RUNS} runs of this worktree.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
@@ -1306,11 +1298,8 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         return 1;
       }
       if (!match) {
-        if (title.toLowerCase() === "latest") match = runs[0];
         const folded = title.toLowerCase();
         const matches = match ? [match] : runs.filter((run) => run.title.toLowerCase().includes(folded));
-        const exact = matches.filter((run) => run.title.toLowerCase() === folded);
-        match = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : undefined;
         if (!match) {
           const why =
             matches.length > 1
