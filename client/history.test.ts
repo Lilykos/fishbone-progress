@@ -49,7 +49,6 @@ function historyHarness() {
           },
         ];
       },
-      useContext: () => ({ locale: "en", messages }),
     },
     "@getpaseo/plugin/client": {
       useRpc:

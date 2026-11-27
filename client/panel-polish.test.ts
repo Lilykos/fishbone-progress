@@ -45,7 +45,8 @@ function harness(narrow = false) {
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useContext: (context: any) => (context?._currentValue === null ? { locale: "en", messages } : narrow),
+      // The narrow context starts false (#55); the null-default contexts stay null.
+      useContext: (context: any) => (context?._currentValue === null ? null : narrow),
       useState: (initial: any) => {
         const slot = state.cursor++;
         if (!(slot in state.slots)) state.slots[slot] = typeof initial === "function" ? initial() : initial;

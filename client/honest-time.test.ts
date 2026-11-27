@@ -53,14 +53,14 @@ const colors = {
 };
 
 function harness() {
-  let messages: unknown;
   let slots: unknown[] = [];
   let cursor = 0;
   let answer: { pending: boolean; snapshot: unknown } = { pending: false, snapshot: null };
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useContext: () => ({ locale: "en", messages }),
+      // No provider is mounted, so every context reads its own default (#55).
+      useContext: (context: any) => context?._currentValue ?? null,
       useState(initial: unknown) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
@@ -105,7 +105,6 @@ function harness() {
     },
     "@getpaseo/plugin/client/ui": { Icon: () => null },
   });
-  messages = h.load("client/i18n.ts").messages;
   return {
     h,
     setAgent(snapshot: unknown) {

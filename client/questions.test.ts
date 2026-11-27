@@ -38,12 +38,11 @@ function text(node: unknown): string {
 function AnimatedValue() {}
 
 function renderQuestion(question: Record<string, unknown>, platform = "web", narrow = false) {
-  let messages: unknown;
   const h = clientHarness(directory, {
     react: {
       ...React,
-      // The language context starts null; the narrow context starts false (#55).
-      useContext: (context: any) => (context?._currentValue === null ? { locale: "en", messages } : narrow),
+      // The narrow context starts false (#55); the null-default contexts stay null.
+      useContext: (context: any) => (context?._currentValue === null ? null : narrow),
       useState: (initial: unknown) => [initial, () => {}],
       useRef: (initial: unknown) => ({ current: initial }),
       useEffect() {},
@@ -59,7 +58,6 @@ function renderQuestion(question: Record<string, unknown>, platform = "web", nar
     },
     "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown: "Markdown", useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messages;
   const { QuestionView } = h.load("client/questions.tsx");
   const colors = new Proxy({}, { get: () => "#112233" }); // every theme color, one hex
   return expand(QuestionView({ colors, question, now: Date.parse("2026-11-06T12:00:00Z"), root: "/repo", onCopy() {}, onOpenAttachment() {} }));

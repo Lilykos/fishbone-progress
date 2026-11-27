@@ -12,14 +12,12 @@ const Markdown = () => null;
 const deliverable = (id: string, path: string) => ({ id, title: id, path, kind: "file", addedAt: "2026-10-30T00:00:00Z" });
 
 function linkTargets(platform: string, deliverables = [deliverable("D1", "docs/My spec (v2).pdf"), deliverable("D2", "docs/notes.md")]): string[] {
-  let messages: unknown;
   const h = clientHarness(directory, {
-    react: { ...React, useState: (initial: unknown) => [initial, () => {}], useContext: () => ({ locale: "en", messages }) },
+    react: { ...React, useState: (initial: unknown) => [initial, () => {}] },
     "react-native": { Platform: { OS: platform }, View: "View", Text: "Text" },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown, useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messages;
   const { DeliverablesList } = h.load("client/deliverables.tsx");
   const drawn = DeliverablesList({
     colors: {},
@@ -115,15 +113,13 @@ const testColors = {
 // The deliverables module, with the panel's messages and enough of a theme and a
 // host for the rows: the review buttons and the file actions draw for real.
 function load() {
-  let messages: unknown;
   const h = clientHarness(directory, {
-    react: { ...React, useState: (initial: unknown) => [initial, () => {}], useContext: () => ({ locale: "en", messages }) },
+    react: { ...React, useState: (initial: unknown) => [initial, () => {}] },
     "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text", TextInput: "TextInput" },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}), orcaFrame: () => ({ plugin: { request: async () => ({ state: "recorded" }) } }) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown, useToast: () => ({ show() {}, error() {} }), copyText: async () => {} },
     "@tanstack/react-query": { useQueryClient: () => ({ invalidateQueries: async () => {} }) },
   });
-  messages = h.load("client/i18n.ts").messages;
   return h.load("client/deliverables.tsx");
 }
 
