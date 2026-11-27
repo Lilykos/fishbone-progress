@@ -7,7 +7,7 @@ var __export = (target, all) => {
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
-import { relative as relative4, resolve as resolve4 } from "node:path";
+import { basename as basename5, dirname as dirname5, join as join9, relative as relative4, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -22164,7 +22164,6 @@ ${modeLine(mode)}`
       const earlier = from && from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
       const scope = from ? { runId: from.id, deliverableId: deliverable.id } : void 0;
-      const runOption = from ? ` --run ${quoteArg(`#${from.id}`)}` : "";
       const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
@@ -22177,7 +22176,7 @@ ${modeLine(mode)}`
       const source = stringOption(values.source);
       if (source === void 0)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${quoteArg(deliverable.id)} --source ${quoteArg(expected)}${runOption}`
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from?.id)}`
         );
       if (source.trim() !== expected)
         throw new UsageError(
@@ -22311,6 +22310,9 @@ ${modeLine(mode)}`
     }
   }
 };
+function importHint(id, source, runId) {
+  return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)}${runId === void 0 ? "" : ` --run ${quoteArg(`#${runId}`)}`}`;
+}
 function rootRelative(target, cwd, root) {
   const absolute = resolve4(cwd, target);
   const inside = relative4(root, absolute);
@@ -22338,9 +22340,18 @@ async function recordPath(target, cwd, root, id, scope) {
     throw new UsageError(
       `${absolute} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`
     );
+  let willBe = absolute;
+  try {
+    willBe = join9(realpathSync4(dirname5(absolute)), basename5(absolute));
+  } catch {
+    willBe = absolute;
+  }
   return {
     path: rootRelative(target, cwd, root),
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(absolute)})`
+    // The deferred hint names the run it was recorded in: the same pending path
+    // added as D1 in two runs would otherwise repair whichever run the id
+    // resolves to when the operator gets around to it.
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope?.runId)})`
   };
 }
 async function copyOrExplain(worktree, source, options = {}) {

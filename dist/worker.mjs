@@ -14,7 +14,7 @@ __export(server_exports, {
 });
 import { realpathSync as realpathSync5 } from "node:fs";
 import { realpath as realpath4 } from "node:fs/promises";
-import { basename as basename6, relative as relative6, resolve as resolve6 } from "node:path";
+import { basename as basename7, relative as relative6, resolve as resolve6 } from "node:path";
 
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
@@ -21813,7 +21813,7 @@ async function handleCanOpenOnHost(_input, _context) {
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync4, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
-import { relative as relative5, resolve as resolve5 } from "node:path";
+import { basename as basename6, dirname as dirname6, join as join10, relative as relative5, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -22923,7 +22923,6 @@ ${modeLine(mode)}`
       const earlier = from && from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
       const scope = from ? { runId: from.id, deliverableId: deliverable.id } : void 0;
-      const runOption = from ? ` --run ${quoteArg(`#${from.id}`)}` : "";
       const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
@@ -22936,7 +22935,7 @@ ${modeLine(mode)}`
       const source = stringOption(values.source);
       if (source === void 0)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${quoteArg(deliverable.id)} --source ${quoteArg(expected)}${runOption}`
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from?.id)}`
         );
       if (source.trim() !== expected)
         throw new UsageError(
@@ -23070,6 +23069,9 @@ ${modeLine(mode)}`
     }
   }
 };
+function importHint(id, source, runId) {
+  return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)}${runId === void 0 ? "" : ` --run ${quoteArg(`#${runId}`)}`}`;
+}
 function rootRelative(target, cwd, root) {
   const absolute = resolve5(cwd, target);
   const inside = relative5(root, absolute);
@@ -23097,9 +23099,18 @@ async function recordPath(target, cwd, root, id, scope) {
     throw new UsageError(
       `${absolute} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`
     );
+  let willBe = absolute;
+  try {
+    willBe = join10(realpathSync4(dirname6(absolute)), basename6(absolute));
+  } catch {
+    willBe = absolute;
+  }
   return {
     path: rootRelative(target, cwd, root),
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(absolute)})`
+    // The deferred hint names the run it was recorded in: the same pending path
+    // added as D1 in two runs would otherwise repair whichever run the id
+    // resolves to when the operator gets around to it.
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope?.runId)})`
   };
 }
 async function copyOrExplain(worktree, source, options = {}) {
@@ -23962,7 +23973,7 @@ function registerOrcaRequests(orca) {
       if (!/\.html?$/i.test(real)) return { error: "not_page" };
       if (info.size > MAX_PAGE_BYTES2) return { error: copy ? "too_large_copy" : "too_large", path: real };
       const html = (await readExactly(handle, info.size)).toString("utf8");
-      const reply = { html, name: basename6(real), path: real };
+      const reply = { html, name: basename7(real), path: real };
       if (Buffer.byteLength(JSON.stringify({ ...reply, path: real }), "utf8") > MAX_PAGE_BYTES2) return { error: copy ? "too_large_copy" : "too_large", path: real };
       return reply;
     } finally {
@@ -24142,7 +24153,7 @@ function registerOrcaRequests(orca) {
 // server/dashboard.ts
 import { createHash as createHash3 } from "node:crypto";
 import { readFile as readFile5, stat as stat6 } from "node:fs/promises";
-import { join as join10 } from "node:path";
+import { join as join11 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
   await markPanelOpened((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -24152,7 +24163,7 @@ async function handleGetDashboard(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const store = await findStore(root);
   const result = await readProgress(store.directory);
-  const file2 = join10(store.shown, PROGRESS_FILE_NAME);
+  const file2 = join11(store.shown, PROGRESS_FILE_NAME);
   const savedTo = await historyFolder(root);
   const inRepo = await inGitRepo(root);
   const lastSave = savedTo ? await lastSaveStatus(root) : null;
@@ -24246,7 +24257,7 @@ async function handleSetHistoryFolder(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const savedTo = await setHistoryFolder(root, input2.folder);
   if (savedTo) {
-    const text2 = await readFile5(join10(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    const text2 = await readFile5(join11(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
     if (text2) await saveRunCopy(root, text2);
   }
   return { savedTo };
@@ -24255,11 +24266,11 @@ async function handleSetHistoryFolder(input2, _context) {
 // server/skill.ts
 import { lstat as lstat2, readFile as readFile7, readlink } from "node:fs/promises";
 import { homedir as homedir7 } from "node:os";
-import { basename as basename7, dirname as dirname7, join as join12, resolve as resolve7 } from "node:path";
+import { basename as basename8, dirname as dirname8, join as join13, resolve as resolve7 } from "node:path";
 
 // server/skillshare.ts
 import { readFile as readFile6 } from "node:fs/promises";
-import { dirname as dirname6, join as join11 } from "node:path";
+import { dirname as dirname7, join as join12 } from "node:path";
 var runSkillshare = async (args) => {
   try {
     const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
@@ -24290,7 +24301,7 @@ async function recordedSource(run2) {
   return entry ? typeof entry.source === "string" ? entry.source : "" : null;
 }
 async function sameSkill(a, b) {
-  const [left, right] = await Promise.all([a, b].map((folder) => readFile6(join11(folder, "SKILL.md"), "utf8").catch(() => null)));
+  const [left, right] = await Promise.all([a, b].map((folder) => readFile6(join12(folder, "SKILL.md"), "utf8").catch(() => null)));
   return left !== null && left === right;
 }
 async function syncDiff(run2) {
@@ -24322,18 +24333,18 @@ async function syncDiff(run2) {
 async function skillshareStatus(pluginDirectory, run2 = runSkillshare) {
   const source = await sourceFolder(run2);
   if (!source) return null;
-  const path = join11(source, SKILL_NAME);
+  const path = join12(source, SKILL_NAME);
   const recorded = await recordedSource(run2);
   const result = (state) => ({ state, targets: [{ path, state }], manager: "skillshare" });
   if (recorded === void 0) return null;
   if (recorded === null) {
-    const there = await readFile6(join11(path, "SKILL.md")).then(
+    const there = await readFile6(join12(path, "SKILL.md")).then(
       () => true,
       () => false
     );
     return result(there ? "foreign" : "missing");
   }
-  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname6(dirname6(recorded)), pluginDirectory);
+  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname7(dirname7(recorded)), pluginDirectory);
   if (!ours) return result("foreign");
   const sourceCurrent = recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory));
   const diff = await syncDiff(run2);
@@ -24377,23 +24388,23 @@ async function refreshSkillshare(pluginDirectory, run2 = runSkillshare) {
 // server/skill.ts
 var SKILL_NAME = "orca-progress";
 function defaultSkillPaths(home = homedir7()) {
-  return [".agents", ".claude", ".codex"].map((folder) => join12(home, folder, "skills", SKILL_NAME));
+  return [".agents", ".claude", ".codex"].map((folder) => join13(home, folder, "skills", SKILL_NAME));
 }
 function skillSource(pluginDirectory) {
-  return join12(pluginDirectory, "skills", SKILL_NAME);
+  return join13(pluginDirectory, "skills", SKILL_NAME);
 }
 async function skillState2(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats) return "missing";
   if (!stats.isSymbolicLink()) return "foreign";
-  const target = resolve7(dirname7(path), await readlink(path));
+  const target = resolve7(dirname8(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  if (basename7(target) !== SKILL_NAME || basename7(dirname7(target)) !== "skills") return "foreign";
-  return await isCopyOfThisPlugin(dirname7(dirname7(target)), pluginDirectory) ? "outdated" : "foreign";
+  if (basename8(target) !== SKILL_NAME || basename8(dirname8(target)) !== "skills") return "foreign";
+  return await isCopyOfThisPlugin(dirname8(dirname8(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (basename7(pluginDirectory) === "current" && dirname7(root) === dirname7(pluginDirectory)) return true;
-  const manifest = await readFile7(join12(root, "orca-plugin.json"), "utf8").catch(() => null);
+  if (basename8(pluginDirectory) === "current" && dirname8(root) === dirname8(pluginDirectory)) return true;
+  const manifest = await readFile7(join13(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && JSON.parse(manifest).id === "progress";
   } catch {
@@ -24404,7 +24415,7 @@ async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
   for (const path of paths) {
     if (await skillState2(path, pluginDirectory) !== "outdated") continue;
-    await removeLinkIn(dirname7(path), basename7(path));
+    await removeLinkIn(dirname8(path), basename8(path));
     await link2(path, pluginDirectory);
     wrote = true;
   }
@@ -24422,7 +24433,7 @@ async function installSkill2(paths, pluginDirectory) {
   return wrote;
 }
 async function link2(path, pluginDirectory) {
-  await linkFolderIn(dirname7(path), basename7(path), skillSource(pluginDirectory));
+  await linkFolderIn(dirname8(path), basename8(path), skillSource(pluginDirectory));
 }
 async function skillStatus2(paths, pluginDirectory) {
   const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState2(path, pluginDirectory) })));
@@ -24450,7 +24461,7 @@ function skillDocument(text2) {
   return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }
 async function handleReadSkill() {
-  return skillDocument(await readFile7(join12(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
+  return skillDocument(await readFile7(join13(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
 }
 async function handleInstallSkill() {
   await repairSkill();
@@ -24664,7 +24675,7 @@ async function handleToolsStatus(_input, { paseo }) {
 // server/whats-new.ts
 import { readdir as readdir3, readFile as readFile8 } from "node:fs/promises";
 import { homedir as homedir8 } from "node:os";
-import { join as join13 } from "node:path";
+import { join as join14 } from "node:path";
 
 // shared/whats-new.ts
 var NOTE_KINDS = {
@@ -24697,7 +24708,7 @@ var seenSchema = external_exports.object({ seen: external_exports.string().regex
 var packageSchema = external_exports.object({ version: external_exports.string() });
 var WHATS_NEW_NAME = "whats-new.json";
 function whatsNewPath(home = homedir8()) {
-  return join13(stateRoot(home), WHATS_NEW_NAME);
+  return join14(stateRoot(home), WHATS_NEW_NAME);
 }
 function changelog(readme) {
   const releases = [];
@@ -24780,8 +24791,8 @@ async function whatsNew({ version: version2, readme }, home = homedir8()) {
 var release = null;
 function currentRelease() {
   release ??= findPluginDirectory().then(async (directory) => ({
-    version: packageSchema.parse(JSON.parse(await readFile8(join13(directory, "package.json"), "utf8"))).version,
-    readme: await readFile8(join13(directory, "README.md"), "utf8").catch(() => null)
+    version: packageSchema.parse(JSON.parse(await readFile8(join14(directory, "package.json"), "utf8"))).version,
+    readme: await readFile8(join14(directory, "README.md"), "utf8").catch(() => null)
   }));
   release.catch(() => {
     release = null;

@@ -2176,10 +2176,56 @@ test("recording outside the worktree refuses a folder and an oversized file, and
   const missing = await w.run("deliverable", "add", "Later", join(away, "not-written.md"));
   assert.equal(missing.code, 0, missing.text);
   assert.match(missing.text, /doesn't exist yet/);
-  assert.match(missing.text, /deliverable import 'D1'/);
+  assert.match(missing.text, /deliverable import 'D1' --source .* --run '#\d+'/, "the hint names the run it was recorded in");
   const { dashboard } = await readProgress(w.store);
   assert.equal(dashboard.deliverables[0].path, join(away, "not-written.md"), "recorded as written, so the row still names it");
   await assert.rejects(previewDeliverable(w.directory, "D1"), /no longer exists/);
+});
+
+// #112 recheck (P2): the hint a pending `add` prints is deferred — the operator
+// runs it once the file exists, possibly after another run has started. It has to
+// name the run the deliverable was recorded in, or it repairs whichever run's D1
+// the id resolves to by then.
+test("a deferred add hint names its run, and a delayed retry repairs that run", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const pending = join(scratch, "later.md");
+  // The same not-yet-written path is recorded as D1 in two runs.
+  await w.run("start", "Repeat");
+  const first = await w.run("deliverable", "add", "Report", pending);
+  assert.equal(first.code, 0, first.text);
+  const firstSaid = first.text.match(/orca-progress deliverable import .*?--run '#\d+'/m);
+  assert.ok(firstSaid, first.text);
+  await w.run("finish", "done");
+  await w.run("start", "Repeat");
+  const second = await w.run("deliverable", "add", "Report", pending);
+  assert.equal(second.code, 0, second.text);
+  const secondSaid = second.text.match(/orca-progress deliverable import .*?--run '#\d+'/m);
+  assert.ok(secondSaid, second.text);
+  await w.run("finish", "done");
+  // A later run takes the live slot; the file appears only afterwards.
+  await w.run("start", "Release");
+  await writeFile(pending, "# Review\n");
+
+  const { readRuns: readTheRuns } = await import("./progress-file.ts");
+  const runs = (await readTheRuns(w.store)).runs;
+  const [runOne, runTwo] = runs.filter((run) => run.title === "Repeat").sort((a, b) => a.id - b.id);
+  const argvOne = await argvThroughShell(t, firstSaid![0], w.directory);
+  const argvTwo = await argvThroughShell(t, secondSaid![0], w.directory);
+  assert.deepEqual(argvOne.slice(5), ["--run", `#${runOne.id}`], "the first run's hint names the first run");
+  assert.deepEqual(argvTwo.slice(5), ["--run", `#${runTwo.id}`], "the second run's hint names the second run");
+
+  // The delayed retry of the first hint repairs run one — and only it.
+  const repaired = await w.run(...(argvOne as [string, ...string[]]));
+  assert.equal(repaired.code, 0, repaired.text);
+  const { previewDeliverable } = await import("./open.ts");
+  const { snapshotNameFor } = await import("./snapshot.ts");
+  assert.equal((await previewDeliverable(w.directory, "D1", runOne.id)).kind, "markdown", "run one's D1 reads");
+  await assert.rejects(previewDeliverable(w.directory, "D1", runTwo.id), /is outside this worktree/, "the other run's pending D1 was not repaired");
+  const copies = await readdir(join(w.store, "attachments"));
+  assert.ok(copies.includes(snapshotNameFor(pending, { runId: runOne.id, deliverableId: "D1" })), `the copy is run one's: ${copies.join(", ")}`);
+  assert.ok(!copies.includes(snapshotNameFor(pending, { runId: runTwo.id, deliverableId: "D1" })), "and nothing was copied for the other run");
 });
 
 test("deliverable import copies a report recorded before the fix, and keeps its review", async (t) => {

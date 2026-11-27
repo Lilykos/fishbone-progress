@@ -554,6 +554,17 @@ test("an oversized archived page's Copy names the copy, not the recorded path", 
     assert.match(copied[0].split("/").pop() ?? "", /^review-[0-9a-f]{8}-r\d+-D1\.html$/, "the repaired copy, by its own name");
     assert.doesNotMatch(copied[0], /scratch|reports\/review\.html$/, "not the recorded scratchpad path");
     assert.match(sheet(), /Copied this page's path/);
+    // The receipt is a live region the open dialog doesn't silence: a polite
+    // region inside the panel would be inert and aria-hidden behind the run
+    // browser (#112 recheck).
+    const receipts = [...document.querySelectorAll<HTMLElement>("[role=status], [aria-live=polite]")].filter((node) =>
+      /Copied this page's path/.test(node.textContent ?? ""),
+    );
+    assert.ok(receipts.length, "the receipt is announced");
+    for (const node of receipts) {
+      assert.equal(node.closest("[inert]"), null, "and not behind an inert layer");
+      assert.equal(node.closest("[aria-hidden='true']"), null, "nor hidden from a screen reader");
+    }
   } finally {
     document.execCommand = exec;
     assert.ok(element);

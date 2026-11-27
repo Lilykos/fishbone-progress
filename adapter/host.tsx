@@ -10,7 +10,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, registerFileBytes, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { copyText, Modal, PageFrame, setPageOpener, ToastHost, useModalOpen, type PageTarget } from "./ui.tsx";
+import { copyText, modalIsOpen, Modal, PageFrame, setPageOpener, toastApi, ToastHost, useModalOpen, type PageTarget } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 const DIRECTORY_POLL_MS = 5_000;
@@ -129,6 +129,14 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     pageNotice.set(notice);
   };
   const showSuccess = (path: string, target: PageTarget, message: string, verified?: string) => {
+    // A receipt has nothing to press, so while a dialog is open it would sit in
+    // the inert panel: hidden from the reader and marked aria-hidden for a
+    // screen reader. The toast system already draws above a dialog and announces
+    // through the live region the modal machinery leaves alone (#112 recheck).
+    if (modalIsOpen()) {
+      toastApi.show(message, { variant: "success" });
+      return;
+    }
     showPageNotice({ path, target, verified, message, actions: [], tone: "success" });
     noticeTimer = setTimeout(() => {
       noticeTimer = undefined;

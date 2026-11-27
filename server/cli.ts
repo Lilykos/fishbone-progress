@@ -2,7 +2,7 @@
 // to the worktree's progress file and prints what it recorded.
 import { execFile } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isSettled, type Dashboard, type Deliverable, type NextIds, type Question, type Ticket } from "../shared/dashboard.ts";
@@ -840,12 +840,6 @@ const commands: Record<string, RecordCommand> = {
       // The copy belongs to this run and deliverable, so a second run recording
       // the same source never reads this one's repaired report.
       const scope = from ? { runId: from.id, deliverableId: deliverable.id } : undefined;
-      // Every hinted command names the run by its own stable id. An ordinal or a
-      // title is only true at the moment it is typed: by the time the operator
-      // runs the hint, a new run has shifted the ordinals, a title may repeat,
-      // and the live run itself may have become an earlier one — any of which
-      // would repair another run's telling of D1 (#112 recheck).
-      const runOption = from ? ` --run ${quoteArg(`#${from.id}`)}` : "";
       const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
@@ -873,7 +867,7 @@ const commands: Record<string, RecordCommand> = {
       const source = stringOption(values.source);
       if (source === undefined)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${quoteArg(deliverable.id)} --source ${quoteArg(expected)}${runOption}`,
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from?.id)}`,
         );
       if (source.trim() !== expected)
         throw new UsageError(
@@ -1017,6 +1011,14 @@ const commands: Record<string, RecordCommand> = {
   },
 };
 
+// The import command a refusal suggests: the id, the file the operator saw, and
+// the run by its own stable id — never an ordinal or a title, which a run
+// starting later would point elsewhere (#112 recheck). Every generated import
+// command comes from here, the deferred `deliverable add` hint included.
+function importHint(id: string, source: string, runId?: number): string {
+  return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)}${runId === undefined ? "" : ` --run ${quoteArg(`#${runId}`)}`}`;
+}
+
 // Stored relative to the worktree root so the panel can resolve it against
 // the workspace directory; paths outside the worktree stay absolute.
 function rootRelative(target: string, cwd: string, root: string): string {
@@ -1060,9 +1062,21 @@ async function recordPath(
     throw new UsageError(
       `${absolute} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`,
     );
+  // The file isn't there yet, so its own canonical path can't be asked for; the
+  // folder it will be in can be. Naming that form now is what the import asks
+  // the operator to confirm once the file exists, so the hint runs as printed.
+  let willBe = absolute;
+  try {
+    willBe = join(realpathSync(dirname(absolute)), basename(absolute));
+  } catch {
+    willBe = absolute;
+  }
   return {
     path: rootRelative(target, cwd, root),
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(absolute)})`,
+    // The deferred hint names the run it was recorded in: the same pending path
+    // added as D1 in two runs would otherwise repair whichever run the id
+    // resolves to when the operator gets around to it.
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope?.runId)})`,
   };
 }
 
