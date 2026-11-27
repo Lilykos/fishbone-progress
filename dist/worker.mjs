@@ -23087,8 +23087,14 @@ async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve5(cwd, target);
   const canonicalRoot = realpathSync4(root);
   const canonicalCwd = realpathSync4(cwd);
-  const fromCwd = relative5(cwd, absolute);
-  const rooted = outside(fromCwd) ? resolve5(canonicalCwd, target) : resolve5(canonicalCwd, fromCwd);
+  let lexicalRoot = resolve5(cwd);
+  while (realpathSync4(lexicalRoot) !== canonicalRoot) {
+    const parent = dirname6(lexicalRoot);
+    if (parent === lexicalRoot) break;
+    lexicalRoot = parent;
+  }
+  const fromRoot = relative5(lexicalRoot, absolute);
+  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve5(canonicalRoot, fromRoot) : resolve5(canonicalCwd, target);
   let canonical = rooted;
   try {
     canonical = realpathSync4(absolute);

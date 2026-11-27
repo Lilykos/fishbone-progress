@@ -1054,8 +1054,18 @@ async function recordPath(
   const absolute = resolve(cwd, target);
   const canonicalRoot = realpathSync(root);
   const canonicalCwd = realpathSync(cwd);
-  const fromCwd = relative(cwd, absolute);
-  const rooted = outside(fromCwd) ? resolve(canonicalCwd, target) : resolve(canonicalCwd, fromCwd);
+  // Find the spelling of the worktree that contains cwd, even when an
+  // ancestor of that spelling is a symlink (for example /tmp on macOS).
+  let lexicalRoot = resolve(cwd);
+  while (realpathSync(lexicalRoot) !== canonicalRoot) {
+    const parent = dirname(lexicalRoot);
+    if (parent === lexicalRoot) break;
+    lexicalRoot = parent;
+  }
+  const fromRoot = relative(lexicalRoot, absolute);
+  const rooted = !outside(fromRoot) && realpathSync(lexicalRoot) === canonicalRoot
+    ? resolve(canonicalRoot, fromRoot)
+    : resolve(canonicalCwd, target);
   let canonical = rooted;
   try {
     canonical = realpathSync(absolute);
