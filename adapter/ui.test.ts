@@ -4,7 +4,7 @@ import test from "node:test";
 import { createElement as h } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { copyText, Icon, Loading, Markdown, Modal, type PageTarget, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Loading, Markdown, Modal, pageDocument, type PageTarget, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
 
 async function render(element: ReturnType<typeof h>) {
   const container = document.createElement("div");
@@ -281,6 +281,160 @@ test("Markdown renders formatting and drops scripts and event handlers", async (
   assert.equal(view.container.querySelector("script"), null);
   assert.equal(view.container.querySelector("img")?.getAttribute("onerror"), null);
   assert.equal((globalThis as Record<string, unknown>).hacked, undefined);
+});
+
+// Sanitizer checks read the tree the browser built, not the HTML string: a
+// payload that survives as text but re-parses into live markup is caught too.
+// Live tags are the ones that load, run, submit or navigate; `unsafe` flags a
+// URL attribute, and any event handler or SMIL `attributeName="href"` is live.
+// A bare button, textarea or select does nothing without a form, so only the
+// page's forbid list (which removes them) counts them.
+const LIVE_TAGS = ["script", "style", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "input", "meta", "link", "base"];
+const URL_ATTRS = new Set(["href", "src", "action", "formaction", "srcdoc", "data", "poster", "background", "srcset", "ping", "codebase", "dynsrc", "lowsrc"]);
+function liveLeftovers(root: ParentNode, unsafe: (value: string, attr: string) => boolean, tags = LIVE_TAGS): string[] {
+  const found: string[] = [];
+  for (const node of root.querySelectorAll("*")) {
+    const tag = node.localName;
+    const csp = tag === "meta" && node.getAttribute("http-equiv") === "Content-Security-Policy";
+    if (tags.includes(tag) && !csp) found.push(`<${tag}>`);
+    if (node.getAttribute("attributename")?.toLowerCase().includes("href")) found.push(`${tag} attributeName=href`);
+    for (const attr of [...node.attributes]) {
+      if (attr.localName.toLowerCase().startsWith("on")) found.push(`${tag} ${attr.name}`);
+      else if (URL_ATTRS.has(attr.localName.toLowerCase()) && unsafe(attr.value.replace(/[\u0000- \u007f-\u009f]/g, "").toLowerCase(), attr.name)) {
+        found.push(`${tag} ${attr.name}=${attr.value}`);
+      }
+    }
+  }
+  return found;
+}
+// Markdown keeps `data:image/*` on an image's src (DOMPurify's DATA_URI_TAGS):
+// an image cannot run script. Every other data: URL is out.
+const unsafeMarkdownUrl = (value: string, attr: string) =>
+  /^(?:javascript|vbscript):/.test(value) || (value.startsWith("data:") && !(attr === "src" && value.startsWith("data:image/")));
+const unsafePageUrl = (value: string, attr: string) => !(attr === "src" && value.startsWith("data:"));
+const PAGE_TAGS = [...LIVE_TAGS.filter((tag) => tag !== "style"), "button", "textarea", "select", "option", "optgroup", "datalist", "output"];
+
+const MARKDOWN_RAW_HTML = [
+  '<svg onload="window.hacked = 1"><circle r="1"/></svg>',
+  '<details open ontoggle="window.hacked = 1"><summary>x</summary></details>',
+  '<form action="javascript:window.hacked = 1"><button formaction="javascript:window.hacked = 1">go</button></form>',
+  '<input autofocus onfocus="window.hacked = 1">',
+  "<style>@import url(https://example.com/x.css);</style><p>after</p>",
+  '<meta http-equiv="refresh" content="0;url=https://example.com/">',
+  '<link rel="stylesheet" href="https://example.com/x.css">',
+  '<base href="https://example.com/">',
+  '<iframe srcdoc="<script>window.hacked = 1</script>"></iframe>',
+  '<object data="javascript:window.hacked = 1"></object>',
+  '<embed src="data:text/html,<script>window.hacked=1</script>">',
+  '<math href="javascript:window.hacked = 1"><mi>x</mi></math>',
+  '<svg><a xlink:href="javascript:window.hacked = 1"><text>click</text></a></svg>',
+  '<svg><animate attributeName="href" values="javascript:window.hacked = 1"/><a><text>x</text></a></svg>',
+  '<svg><set attributeName="href" to="javascript:window.hacked = 1"/><a><text>x</text></a></svg>',
+];
+
+// Mutation-XSS shapes: markup that a sanitizer sees as inert text (a comment,
+// an attribute value, raw-text or foreign content) and a browser re-parses live.
+const MARKDOWN_MUTATION = [
+  '<noscript><p title="</noscript><img src=x onerror=window.hacked=1>">',
+  '<math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=1 onerror=window.hacked=1&gt;">',
+  "<form><math><mtext></form><form><mglyph><style></math><img src onerror=window.hacked=1>",
+  '<svg></p><style><a id="</style><img src=1 onerror=window.hacked=1>">',
+  "<svg><style><img src=x onerror=window.hacked=1></style></svg>",
+  '<math><mi><mtext><table><mglyph><svg><mtext><textarea><path id="</textarea><img src onerror=window.hacked=1>">',
+  '<xmp><p title="</xmp><img src=x onerror=window.hacked=1>">',
+  '<iframe><p title="</iframe><img src=x onerror=window.hacked=1>">',
+  '<textarea><img title="</textarea><img src=x onerror=window.hacked=1>">',
+  "<template><style></template><img src=x onerror=window.hacked=1>",
+];
+
+const MARKDOWN_URLS = [
+  "[a](javascript:window.hacked=1)",
+  "[b](JaVaScRiPt:window.hacked=1)",
+  "[c](&#106;avascript:window.hacked=1)",
+  "[d](java&#x09;script:window.hacked=1)",
+  "[e](data:text/html;base64,PHNjcmlwdD53aW5kb3cuaGFja2VkPTE8L3NjcmlwdD4=)",
+  "![f](data:image/svg+xml,%3Csvg%20onload%3D%22window.hacked%3D1%22%2F%3E)",
+  "[g](vbscript:msgbox)",
+  '<a href="javascript:window.hacked=1">h</a>',
+  '<a href=" javascript:window.hacked=1">i</a>',
+  '<img src="x" srcset="javascript:window.hacked=1 1x">',
+];
+
+test("the leftover check finds live markup and passes a clean tree", () => {
+  const parse = (html: string) => new DOMParser().parseFromString(html, "text/html");
+  assert.deepEqual(liveLeftovers(parse('<a href="javascript:x">y</a><svg onload="1"></svg>'), unsafeMarkdownUrl), ["a href=javascript:x", "svg onload"]);
+  assert.deepEqual(liveLeftovers(parse('<p><a href="https://example.com/">ok</a></p>'), unsafeMarkdownUrl), []);
+});
+
+test("Markdown leaves no live markup from raw HTML payloads", async () => {
+  for (const payload of MARKDOWN_RAW_HTML) {
+    const view = await render(h(Markdown, null, payload));
+    try {
+      assert.deepEqual(liveLeftovers(view.container, unsafeMarkdownUrl), [], payload);
+      assert.deepEqual(liveLeftovers(new DOMParser().parseFromString(view.container.innerHTML, "text/html"), unsafeMarkdownUrl), [], `re-parsed: ${payload}`);
+    } finally {
+      await view.unmount();
+    }
+  }
+  // The control: formatting and a safe link still render.
+  const kept = await render(h(Markdown, null, "**kept** [ok](https://example.com/)"));
+  assert.ok(kept.container.querySelector("strong"));
+  assert.equal(kept.container.querySelector("a")?.getAttribute("href"), "https://example.com/");
+  await kept.unmount();
+});
+
+test("Markdown leaves no mutation-XSS payload live after the browser re-parses it", async () => {
+  for (const payload of MARKDOWN_MUTATION) {
+    const view = await render(h(Markdown, null, payload));
+    try {
+      assert.deepEqual(liveLeftovers(view.container, unsafeMarkdownUrl), [], payload);
+      assert.deepEqual(liveLeftovers(new DOMParser().parseFromString(view.container.innerHTML, "text/html"), unsafeMarkdownUrl), [], `re-parsed: ${payload}`);
+    } finally {
+      await view.unmount();
+    }
+  }
+});
+
+test("Markdown links and images never carry javascript:, vbscript: or data: URLs", async () => {
+  for (const source of MARKDOWN_URLS) {
+    const view = await render(h(Markdown, null, source));
+    try {
+      assert.deepEqual(liveLeftovers(view.container, unsafeMarkdownUrl), [], source);
+    } finally {
+      await view.unmount();
+    }
+  }
+});
+
+test("a report's page keeps nothing that can navigate, submit, run or fetch", () => {
+  const report = [
+    '<!doctype html><html><head><base href="https://example.com/"><meta http-equiv="refresh" content="0;url=https://example.com/">',
+    '<link rel="stylesheet" href="https://example.com/x.css"><script>window.hacked=1</script></head>',
+    '<body onload="window.hacked=1"><h1 id="top">Report</h1><a href="https://example.com/">link</a>',
+    '<img src="https://example.com/x.png" onerror="window.hacked=1">',
+    '<form action="https://example.com/"><input name="q"><button formaction="https://example.com/">go</button></form>',
+    '<iframe src="https://example.com/"></iframe><object data="https://example.com/x.swf"></object><embed src="https://example.com/x">',
+    '<svg><a xlink:href="https://example.com/"><text>x</text></a><animate attributeName="href" values="javascript:window.hacked=1"/>',
+    '<set attributeName="href" to="javascript:window.hacked=1"/></svg>',
+    '<math href="javascript:window.hacked=1"><mi>m</mi></math><template><img src="https://example.com/t.png"></template>',
+    "</body></html>",
+  ].join("");
+  const out = pageDocument(report);
+  const doc = new DOMParser().parseFromString(out, "text/html");
+  assert.deepEqual(liveLeftovers(doc, unsafePageUrl, PAGE_TAGS), []);
+  assert.equal(doc.querySelector("h1")?.textContent, "Report", "the report's own text stays");
+  const policies = [...doc.querySelectorAll("meta")].filter((meta) => meta.getAttribute("http-equiv") === "Content-Security-Policy");
+  assert.equal(policies.length, 1, "exactly one policy, the panel's own");
+  assert.equal(doc.head.firstElementChild, policies[0], "the policy comes first");
+});
+
+test("a report's page survives mutation-XSS payloads without live markup", () => {
+  for (const payload of MARKDOWN_MUTATION) {
+    const out = pageDocument(payload);
+    const doc = new DOMParser().parseFromString(out, "text/html");
+    assert.deepEqual(liveLeftovers(doc, unsafePageUrl, PAGE_TAGS), [], payload);
+    assert.deepEqual(liveLeftovers(new DOMParser().parseFromString(doc.body.innerHTML, "text/html"), unsafePageUrl, PAGE_TAGS), [], `re-parsed: ${payload}`);
+  }
 });
 
 test("a Markdown link opens on the web through Orca, and a local file through the worker", async () => {
