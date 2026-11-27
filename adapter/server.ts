@@ -146,10 +146,6 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
   });
-  orca.panels.handle("adapter.workspaces", async () => {
-    const list = (await orca.host.call("workspace.list", { includeStatus: true })) as { workspaces?: OrcaWorkspaceRow[] } | undefined;
-    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
-  });
   // Shows another workspace in Orca, as clicking it in the sidebar does (#74).
   // Only a deliberate press reaches this: nothing moves the owner's window by
   // itself, and a workspace Orca no longer lists is refused.
