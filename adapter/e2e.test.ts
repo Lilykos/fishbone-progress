@@ -2,11 +2,11 @@
 // worker serves it, and upstream's index.client.tsx draws it through the host.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
-import { appendFile, mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
+import { tempFolder } from "../test-support/cleanup.ts";
 import { act } from "react";
 import { runCli } from "../server/cli.ts";
 import { findStore } from "../server/store.ts";
@@ -46,9 +46,9 @@ function panelWait(element: HTMLElement) {
 
 test("a run recorded with the command shows on upstream's dashboard in the Orca panel", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  const root = await realpath(await tempFolder("orca-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
   await cli("start", "Port Paseo Progress to Orca");
@@ -125,9 +125,9 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
 // that disappears while its panel is open stops showing its old dashboard.
 test("the panel for a remote workspace says so, and one whose workspace disappears drops its dashboard", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  const root = await realpath(await tempFolder("orca-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   await runCli(["start", "Soon gone"], { cwd: root, out: () => {} });
 
@@ -171,9 +171,9 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
 // refused there, the panel's real query retries, and the next (bounded) reply draws.
 test("an over-budget panel reply is refused and the next poll recovers", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  const root = await realpath(await tempFolder("orca-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   await runCli(["start", "Recovered run"], { cwd: root, out: () => {} });
 
@@ -233,9 +233,9 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
 // no agent is messaged, started or credited, and no ticket moves.
 test("a deliverable's review lives in the Deliverables tab, and marking it reviewed records the owner's own review", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  const root = await realpath(await tempFolder("orca-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
   await cli("start", "Review run");
@@ -353,11 +353,11 @@ test("a deliverable's review lives in the Deliverables tab, and marking it revie
 // focused workspace (the popover a page outside the workspace drew).
 test("an HTML report recorded from another worktree previews in the panel's sandboxed page", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  const root = await realpath(await tempFolder("orca-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
-  const worker = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-worker-")));
+  const worker = await realpath(await tempFolder("orca-progress-e2e-worker-"));
   await mkdir(join(worker, "reports"));
   await writeFile(join(worker, "reports", "review.html"), "<h1>Review of PR 870</h1>");
   const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
@@ -420,11 +420,11 @@ test("an HTML report recorded from another worktree previews in the panel's sand
 // run browser is still open.
 async function archivedPagePanel(t: test.TestContext, html: string, extension = "html") {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  const root = await realpath(await tempFolder("orca-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
-  const scratch = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-scratch-")));
+  const scratch = await realpath(await tempFolder("orca-progress-e2e-scratch-"));
   await mkdir(join(scratch, "reports"));
   const report = join(scratch, "reports", `review.${extension}`);
   await writeFile(report, html);

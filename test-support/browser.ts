@@ -7,12 +7,12 @@
 // teardown still kills Chrome, closes the fixture server and removes the profile.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
+import { removeFolder, tempFolder, trackChild } from "./cleanup.ts";
 
 export const OVERALL_TIMEOUT_MS = Number(process.env.ORCA_BROWSER_TIMEOUT_MS ?? "") || 60_000;
 export const bound = (ms: number) => Math.min(ms, OVERALL_TIMEOUT_MS);
@@ -223,6 +223,8 @@ async function launchOnce(chromePath: string, profile: string): Promise<Launch> 
     `--user-data-dir=${profile}`,
     "about:blank",
   ], { stdio: "ignore" });
+  // Registered before the wait: a check cancelled at its timeout runs no teardown.
+  trackChild(chrome);
 
   // Fail fast on a spawn error or a Chrome that exits before it opens its port.
   const chromeFailed = new Promise<never>((_, rejectChrome) => {
@@ -253,7 +255,7 @@ export async function withBrowser(options: BrowserOptions, run: (page: BrowserPa
   const chromePath = await findChrome();
   if (!chromePath) return false;
 
-  const work = await mkdtemp(join(tmpdir(), "orca-progress-browser-"));
+  const work = await tempFolder("orca-progress-browser-");
   let chrome: ReturnType<typeof spawn> | undefined;
   let cdp: Devtools | undefined;
   const server = createServer(async (request, response) => {
@@ -350,6 +352,6 @@ export async function withBrowser(options: BrowserOptions, run: (page: BrowserPa
     cdp?.close();
     if (chrome && chrome.exitCode === null) chrome.kill("SIGKILL");
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    await rm(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    await removeFolder(work);
   }
 }
