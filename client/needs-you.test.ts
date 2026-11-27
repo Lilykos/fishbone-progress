@@ -52,11 +52,9 @@ const colors = {
 };
 
 function harness() {
-  let messages: unknown;
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useContext: () => ({ locale: "en", messages }),
       useState: (initial: unknown) => [typeof initial === "function" ? (initial as () => unknown)() : initial, () => {}],
       useEffect: () => {},
       useCallback: (callback: unknown) => callback,
@@ -73,7 +71,6 @@ function harness() {
     "@getpaseo/plugin/client": { useRpc: () => async () => null, openExternalUrl: async () => {} },
     "@getpaseo/plugin/client/ui": { Icon: () => null },
   });
-  messages = h.load("client/i18n.ts").messages;
   return { h, view: h.load("client/needs-you.tsx") };
 }
 

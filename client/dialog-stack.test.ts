@@ -12,7 +12,6 @@ type Element = { type: unknown; props: Record<string, any> };
 function dialogHarness(pluginRequest: (name: string, input: unknown) => Promise<unknown> = async () => ({})) {
   const slots: unknown[] = [];
   let slot = 0;
-  let messages: unknown;
   const h = clientHarness(directory, {
     react: {
       ...React,
@@ -33,7 +32,6 @@ function dialogHarness(pluginRequest: (name: string, input: unknown) => Promise<
       },
       useEffect() {},
       useMemo(make: () => unknown) { return make(); },
-      useContext: () => ({ locale: "en", messages }),
     },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@tanstack/react-query": {
@@ -54,7 +52,6 @@ function dialogHarness(pluginRequest: (name: string, input: unknown) => Promise<
       copyText: async () => {},
     },
   });
-  messages = h.load("client/i18n.ts").messages;
   const clientCore = h.load("adapter/client-core");
   clientCore.orcaFrame = () => ({ plugin: { request: pluginRequest } });
   const { StackedDialog } = h.load("client/dialog-stack.tsx");

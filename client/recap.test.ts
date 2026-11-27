@@ -56,7 +56,6 @@ function harness() {
     react: {
       ...React,
       useState: (initial: unknown) => [typeof initial === "function" ? (initial as () => unknown)() : initial, () => {}],
-      useContext: () => ({ locale: "en", messages }),
     },
     "react-native": {
       View: "View",

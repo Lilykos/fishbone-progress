@@ -24,7 +24,6 @@ function renderPreview(
     path = "shot.png",
   }: { window?: Window; fullScreen?: boolean; leftFullScreen?: boolean; canOpen?: boolean; path?: string } = {},
 ): { preview: unknown; layer: Element | undefined; fullScreenCalls: boolean[]; openInOrcaCalls: number[]; openOnHostCalls: number[] } {
-  let messages: unknown;
   const h = clientHarness(directory, {
     react: {
       ...React,
@@ -32,7 +31,6 @@ function renderPreview(
       useRef: (current: unknown) => ({ current }),
       useEffect: (effect: () => void) => effect(),
       useMemo: (make: () => unknown) => make(),
-      useContext: () => ({ locale: "en", messages }),
     },
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => window },
     "@tanstack/react-query": {
@@ -44,7 +42,6 @@ function renderPreview(
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null, useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messages;
   const { PreviewContent } = h.load("client/preview.tsx");
   const shot = { ref: "shot", title: "Shot", path };
   const fullScreenCalls: boolean[] = [];
@@ -160,7 +157,6 @@ type MarkdownCase = { markdown: string; truncated?: boolean; ownScroll?: boolean
 const Markdown = () => null;
 
 function renderMarkdown({ markdown, truncated = false, ownScroll = false, latched = false, stepping = false }: MarkdownCase) {
-  let messages: unknown;
   const latches: unknown[] = [];
   const h = clientHarness(directory, {
     react: {
@@ -169,7 +165,6 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
       useRef: (current: unknown) => ({ current }),
       useEffect: (effect: () => void) => effect(),
       useMemo: (make: () => unknown) => make(),
-      useContext: () => ({ locale: "en", messages }),
     },
     "react-native": {
       Platform: { OS: "web" },
@@ -191,7 +186,6 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: "ScrollView", Markdown, useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messages;
   const { PreviewContent, markdownFloor, roomForContent } = h.load("client/preview.tsx");
   // Expanding the mark the way the browser would: its own render carries the
   // progressbar role and the accessible name.
@@ -332,7 +326,6 @@ const textOf = (node: unknown): string => {
 // to name that run: its D3 is not the live run's D3.
 test("a preview asked for an earlier run names that run in its request", async () => {
   const calls: Array<{ name: string; input: Record<string, any> }> = [];
-  let messages: unknown;
   const h = clientHarness(directory, {
     react: {
       ...React,
@@ -340,7 +333,6 @@ test("a preview asked for an earlier run names that run in its request", async (
       useRef: (current: unknown) => ({ current }),
       useEffect: (effect: () => void) => effect(),
       useMemo: (make: () => unknown) => make(),
-      useContext: () => ({ locale: "en", messages }),
     },
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
     "@tanstack/react-query": {
@@ -358,7 +350,6 @@ test("a preview asked for an earlier run names that run in its request", async (
     },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null, useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messages;
   const { PreviewContent } = h.load("client/preview.tsx");
   PreviewContent({
     colors: { surface0: "#000000", surface1: "#000000" },
@@ -389,9 +380,8 @@ test("preview cache separates reused deliverables across runs and additions", as
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const pending: Promise<unknown>[] = [];
   const keys: unknown[][] = [];
-  let messages: unknown;
   const h = clientHarness(directory, {
-    react: { ...React, useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f(), useContext: () => ({ locale: "en", messages }) },
+    react: { ...React, useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f() },
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
     "@tanstack/react-query": {
       useQueryClient: () => cache,
@@ -404,7 +394,6 @@ test("preview cache separates reused deliverables across runs and additions", as
     "@getpaseo/plugin/client": { useRpc: () => async (input: any) => ({ kind: "text", text: `run ${input.runId}` }) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null, useToast: () => ({}), copyText: async () => {} },
   });
-  messages = h.load("client/i18n.ts").messages;
   const { PreviewContent } = h.load("client/preview.tsx");
   const render = (runId: number, addedAt: string) => PreviewContent({
     colors: { surface0: "#000", surface1: "#000" }, attachment: { ref: "D1", title: "Report", path: "report.md", addedAt },
@@ -430,15 +419,13 @@ test("preview cache separates reused deliverables across runs and additions", as
 
 test("placeholder never carries a preview across runs", () => {
   let options: any;
-  let messages: unknown;
   const h = clientHarness(directory, {
-    react: { ...React, useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f(), useContext: () => ({ locale: "en", messages }) },
+    react: { ...React, useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f() },
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
     "@tanstack/react-query": { useQueryClient: () => ({}), useQuery: (o: any) => { if (o.queryKey[1] === "preview") options = o; return { isPending: true }; } },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null },
   });
-  messages = h.load("client/i18n.ts").messages;
   h.load("client/preview.tsx").PreviewContent({ colors: { surface0: "#000000", surface1: "#000000" }, attachment: { ref: "Q1/1", path: "a.md" }, workspaceId: "w", workspaceDirectory: "/w", runId: 2, fullScreen: false, leftFullScreen: false, onFullScreen() {}, onLong() {}, onOpenOnHost() {}, onOpenInOrca() {}, onCopyPath() {}, onOpenEntry() {} });
   const previous = { kind: "text", text: "old" };
   assert.equal(options.placeholderData(previous, { queryKey: ["progress", "preview", "w", 1, "Q1/1", "a.md", ""] }), undefined);

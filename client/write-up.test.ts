@@ -18,15 +18,13 @@ function find(node: unknown, matches: (element: Element) => boolean): Element | 
 const Markdown = () => null;
 
 function renderWriteUp(data: unknown, path: string, all = false) {
-  let messages: unknown;
   const h = clientHarness(directory, {
-    react: { ...React, useState: () => [all, () => {}], useMemo: (make: () => unknown) => make(), useContext: () => ({ locale: "en", messages }) },
+    react: { ...React, useState: () => [all, () => {}], useMemo: (make: () => unknown) => make() },
     "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text" },
     "@tanstack/react-query": { useQuery: () => ({ data }) },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown },
   });
-  messages = h.load("client/i18n.ts").messages;
   const { WriteUp } = h.load("client/write-up.tsx");
   const drawn = WriteUp({ colors: {}, source: { ref: "T01.source", title: path, path }, workspaceId: "w", workspaceDirectory: "/w", onOpen() {} });
   return {

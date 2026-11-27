@@ -88,7 +88,6 @@ const colors = {
 };
 
 function harness() {
-  let messages: unknown;
   let slots: unknown[] = [];
   let cursor = 0;
   // The panel reads `useAgentQuery` at call time, so swapping its value swaps the
@@ -111,7 +110,8 @@ function harness() {
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useContext: () => ({ locale: "en", messages }),
+      // No provider is mounted, so every context reads its own default (#55).
+      useContext: (context: any) => context?._currentValue ?? null,
       useState(initial: unknown) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
@@ -144,7 +144,6 @@ function harness() {
     "@getpaseo/plugin/client": pluginClient,
     "@getpaseo/plugin/client/ui": { Icon: () => null },
   });
-  messages = h.load("client/i18n.ts").messages;
   return {
     h,
     core: h.load("adapter/client-core.ts"),

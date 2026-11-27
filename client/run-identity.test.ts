@@ -38,11 +38,11 @@ function expand(node: unknown): unknown {
 const colors = new Proxy({}, { get: () => "#112233" }) as Record<string, string>;
 
 function harness(narrow = false) {
-  let messages: any;
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useContext: (context: any) => (context?._currentValue === null ? { messages } : narrow),
+      // The narrow context starts false (#55); the null-default contexts stay null.
+      useContext: (context: any) => (context?._currentValue === null ? null : narrow),
     },
     "react-native": {
       Platform: { OS: "web" },
@@ -51,7 +51,6 @@ function harness(narrow = false) {
       Pressable: "Pressable",
     },
   });
-  messages = h.load("client/i18n.ts").messages;
   return h;
 }
 

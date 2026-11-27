@@ -40,11 +40,11 @@ function harness({ narrow = true }: { narrow?: boolean } = {}) {
   const h = clientHarness(directory, {
     react: {
       ...React,
-      // The panel reads two contexts here: the language, and the narrow flag that
-      // decides whether the filter tabs fit or scroll.
+      // The panel reads the narrow flag here, which decides whether the filter tabs
+      // fit or scroll; every other context keeps its null default.
       useContext: (context: unknown) => {
         const { NarrowProvider } = h.load("client/narrow.tsx");
-        return context === NarrowProvider ? narrow : { locale: "en", messages };
+        return context === NarrowProvider ? narrow : null;
       },
       useEffect() {},
       useLayoutEffect() {},
