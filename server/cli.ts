@@ -1074,7 +1074,7 @@ async function recordPath(
     // canonical location yet; retain their historical recordable behavior.
   }
   if (!outside(relative(canonicalRoot, rooted)) && !outside(relative(canonicalRoot, canonical)))
-    return { path: rootRelative(rooted, canonicalCwd, canonicalRoot), note: "" };
+    return { path: rootRelative(target.endsWith("/") ? `${rooted}/` : rooted, canonicalCwd, canonicalRoot), note: "" };
   // The copy is named for this run and deliverable, so another run recording the
   // same source gets a copy of its own instead of overwriting this one.
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });

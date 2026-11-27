@@ -220,6 +220,7 @@ test("local sibling and pending paths under a symlinked worktree stay local", as
   assert.equal(await run("deliverable", "add", "Sibling", join(alias, "reports", "a.md")), 0);
   assert.equal(await run("deliverable", "add", "Pending", join(alias, "reports", "pending.md")), 0);
   assert.equal(await run("deliverable", "add", "Relative", "../reports/a.md"), 0);
+  assert.equal(await run("deliverable", "add", "Pending folder", `${join(alias, "reports", "future")}/`), 0);
   assert.equal(await run("deliverable", "add", "Local parent link", join(alias, "local-link", "a.md")), 0);
   assert.equal(await run("deliverable", "add", "External parent link", join(alias, "external-link", "outside.md")), 0);
   const runId = (await readRuns(w.store)).runs[0].id;
@@ -227,9 +228,9 @@ test("local sibling and pending paths under a symlinked worktree stay local", as
   const dashboard = (await handleGetRun(input, context)).dashboard;
   const paths = dashboard.deliverables.map((d) => d.path!);
   assert.equal(await readFile(paths[0], "utf8"), "external content");
-  assert.deepEqual(paths.slice(1), ["local-link/a.md", "reports/a.md", "reports/pending.md", "reports/a.md"]);
+  assert.deepEqual(paths.slice(1), ["local-link/a.md", "reports/future/", "reports/a.md", "reports/pending.md", "reports/a.md"]);
   await unlink(join(w.directory, "reports", "a.md"));
-  assert.deepEqual((await handleGetRun(input, context)).files.map((f) => f.state), ["present", "missing", "missing", "missing", "missing"]);
+  assert.deepEqual((await handleGetRun(input, context)).files.map((f) => f.state), ["present", "missing", "missing", "missing", "missing", "missing"]);
 });
 
 test("a malformed line is an issue of the run it sits in, and hides no run", async (t) => {

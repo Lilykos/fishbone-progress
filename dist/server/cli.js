@@ -22342,7 +22342,7 @@ async function recordPath(target, cwd, root, id, scope) {
   } catch {
   }
   if (!outside(relative4(canonicalRoot, rooted)) && !outside(relative4(canonicalRoot, canonical)))
-    return { path: rootRelative(rooted, canonicalCwd, canonicalRoot), note: "" };
+    return { path: rootRelative(target.endsWith("/") ? `${rooted}/` : rooted, canonicalCwd, canonicalRoot), note: "" };
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
     return {
