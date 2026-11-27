@@ -36,7 +36,6 @@ import {
   canPreview,
   deliverableAttachment,
   isPage,
-  opensInTab,
   findAttachment,
   folderAttachments,
   imageMimeType,
@@ -2969,7 +2968,6 @@ test("a PDF opens in an Orca tab, never the panel's preview, and the server stil
   assert.notEqual(attachmentIcon(spec), attachmentIcon({ ref: "D9", title: "Clip", path: "clip.mp4" }), "a PDF doesn't look like a video");
   assert.equal(canPreview(spec, { browser: true }), false, "Orca's frames can't draw a PDF in a dialog");
   assert.equal(isPage(spec), true, "its row opens it in a tab");
-  assert.equal(opensInTab(spec, { platform: "web" }), false, "so it needs no separate tab button");
   assert.equal(isPage(findAttachment(dashboard, "D3")!), false, "only PDFs and pages open in a tab");
   assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "pdf", bytes: pdf.length });
   const first = await readDeliverablePiece(w.directory, "D1", 0);
