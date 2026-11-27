@@ -45,7 +45,7 @@ Move each ticket through `--status working --stage Build`, then the stages `Veri
   orca-progress activity add "<what changed>" --ticket T03 --dashboard "<this worktree>"
   ```
 
-- An HTML deliverable opens in the Progress panel's preview as a static page, drawn offline: its markup, its inline CSS and its `data:` images. Scripts, refresh redirects, event handlers and link targets are removed, so the report cannot reach the web and an interactive page will not run there. Write it self-contained: CSS in the page, images embedded as `data:` URIs, and no `http(s)` styles, fonts, media or scripts. For a clickable or scripted version, keep the page inside the worktree and open it from there.
+- An HTML deliverable opens in the Progress panel's preview as a static page, drawn offline: its markup, its inline CSS and its `data:` images. Scripts, refresh redirects, event handlers and link targets are removed, so the report cannot reach the web and an interactive page will not run there. Write it self-contained: CSS in the page, images embedded as `data:` URIs, and no `http(s)` styles, fonts, media or scripts; draw a chart as static SVG or a `data:` image, not with a script. For a clickable or scripted version, open the page in your own browser: the preview offers its path to copy.
 
 ### Reviews
 
