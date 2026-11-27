@@ -124,7 +124,7 @@ function checkManifest() {
 const STEPS = [
   { name: "typecheck", describe: "TypeScript types (tsc --noEmit)", run: () => execute("typecheck", npmCommand(), ["run", "typecheck"]) },
   { name: "build", describe: "rebuild the bundles and check they were fresh", run: checkBuild },
-  { name: "test", describe: "node:test suite, which builds first", run: () => execute("test", npmCommand(), ["test"]) },
+  { name: "test", describe: "node:test suite", run: (built) => execute("test", npmCommand(), built ? ["test", "--ignore-scripts"] : ["test"]) },
   { name: "diff", describe: "whitespace (git diff --check)", run: checkDiff },
   { name: "manifest", describe: "Orca manifest (orca plugin validate and check)", run: checkManifest },
 ];
@@ -174,7 +174,7 @@ async function main(argv) {
   const skipped = [];
   for (const step of selected) {
     console.log(`▶ ${step.name}: ${step.describe}`);
-    const result = await step.run();
+    const result = await step.run(selected.some((item) => item.name === "build"));
     if (!result.ok) {
       console.error(`\n✘ ${step.name} failed${result.status ? ` (exit ${result.status})` : ""}`);
       if (result.output.trim()) console.error(`\n${result.output.trim()}`);
