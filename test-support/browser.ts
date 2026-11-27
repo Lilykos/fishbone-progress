@@ -5,7 +5,7 @@
 // A Chrome that starts but stalls must fail the check instead of hanging the
 // suite: every step waits with a timeout, the test itself is bounded, and the
 // teardown still kills Chrome, closes the fixture server and removes the profile.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -16,7 +16,9 @@ import { build } from "esbuild";
 
 export const OVERALL_TIMEOUT_MS = Number(process.env.ORCA_BROWSER_TIMEOUT_MS ?? "") || 60_000;
 export const bound = (ms: number) => Math.min(ms, OVERALL_TIMEOUT_MS);
-const PORT_TIMEOUT_MS = bound(10_000);
+// One launch's budget for Chrome to open its DevTools port. Measured on a loaded
+// machine a cold start can pass 10s, so this is generous and the launch is retried once.
+const PORT_TIMEOUT_MS = bound(25_000);
 const CONNECT_TIMEOUT_MS = bound(10_000);
 const SEND_TIMEOUT_MS = bound(5_000);
 const LOAD_TIMEOUT_MS = bound(10_000);
@@ -185,13 +187,73 @@ export type BrowserOptions = {
   height?: number;
 };
 
+type Launch = { chrome: ChildProcess; port: string };
+
+// Starts Chrome and waits for it to open its DevTools port. A loaded machine can
+// take longer than one budget to start Chrome, so a launch that never opens its
+// port is relaunched once, into a fresh profile (a port file left by the stalled
+// attempt must not be read as the new one's). Both failures are reported, so a
+// Chrome that is really broken still fails the check with the reason.
+async function launchChrome(chromePath: string, work: string): Promise<Launch> {
+  try {
+    return await launchOnce(chromePath, join(work, "profile-1"));
+  } catch (first) {
+    try {
+      return await launchOnce(chromePath, join(work, "profile-2"));
+    } catch (second) {
+      const firstReason = first instanceof Error ? first.message : String(first);
+      const secondReason = second instanceof Error ? second.message : String(second);
+      throw new Error(`${secondReason} (the first launch failed too: ${firstReason})`);
+    }
+  }
+}
+
+async function launchOnce(chromePath: string, profile: string): Promise<Launch> {
+  const chrome = spawn(chromePath, [
+    "--headless=new",
+    "--disable-gpu",
+    "--disable-extensions",
+    "--disable-background-networking",
+    "--disable-sync",
+    "--metrics-recording-only",
+    "--mute-audio",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${profile}`,
+    "about:blank",
+  ], { stdio: "ignore" });
+
+  // Fail fast on a spawn error or a Chrome that exits before it opens its port.
+  const chromeFailed = new Promise<never>((_, rejectChrome) => {
+    chrome.once("error", (error) => rejectChrome(new Error(`Chrome could not start: ${error.message}`)));
+    chrome.once("exit", (code, signal) => rejectChrome(new Error(`Chrome exited (code ${code}, signal ${signal}) before opening its DevTools port`)));
+  });
+
+  const activePort = join(profile, "DevToolsActivePort");
+  try {
+    const started = await Promise.race([
+      waitFor(
+        async () => (existsSync(activePort) ? (await readFile(activePort, "utf8")).trim().split("\n") : null),
+        (value) => Boolean(value?.[0]),
+        "Chrome's DevTools port",
+        PORT_TIMEOUT_MS,
+      ),
+      chromeFailed,
+    ]);
+    return { chrome, port: started![0] };
+  } catch (error) {
+    if (chrome.exitCode === null) chrome.kill("SIGKILL");
+    throw error;
+  }
+}
+
 /** Runs `run` against a real headless Chrome; false when no Chrome is installed. */
 export async function withBrowser(options: BrowserOptions, run: (page: BrowserPage) => Promise<void>): Promise<boolean> {
   const chromePath = await findChrome();
   if (!chromePath) return false;
 
   const work = await mkdtemp(join(tmpdir(), "orca-progress-browser-"));
-  const profile = join(work, "profile");
   let chrome: ReturnType<typeof spawn> | undefined;
   let cdp: Devtools | undefined;
   const server = createServer(async (request, response) => {
@@ -226,38 +288,9 @@ export async function withBrowser(options: BrowserOptions, run: (page: BrowserPa
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
     const { port } = server.address() as AddressInfo;
 
-    chrome = spawn(chromePath, [
-      "--headless=new",
-      "--disable-gpu",
-      "--disable-extensions",
-      "--disable-background-networking",
-      "--disable-sync",
-      "--metrics-recording-only",
-      "--mute-audio",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "about:blank",
-    ], { stdio: "ignore" });
-
-    // Fail fast on a spawn error or a Chrome that exits before it opens its port.
-    const chromeFailed = new Promise<never>((_, rejectChrome) => {
-      chrome!.once("error", (error) => rejectChrome(new Error(`Chrome could not start: ${error.message}`)));
-      chrome!.once("exit", (code, signal) => rejectChrome(new Error(`Chrome exited (code ${code}, signal ${signal}) before opening its DevTools port`)));
-    });
-
-    const activePort = join(profile, "DevToolsActivePort");
-    const started = await Promise.race([
-      waitFor(
-        async () => (existsSync(activePort) ? (await readFile(activePort, "utf8")).trim().split("\n") : null),
-        (value) => Boolean(value?.[0]),
-        "Chrome's DevTools port",
-        PORT_TIMEOUT_MS,
-      ),
-      chromeFailed,
-    ]);
-    const browserPort = started![0];
+    const launched = await launchChrome(chromePath, work);
+    chrome = launched.chrome;
+    const browserPort = launched.port;
     const targets = (await fetchJson(`http://127.0.0.1:${browserPort}/json/list`, "/json/list")) as Array<{ type: string; webSocketDebuggerUrl: string }>;
     const page = targets.find((target) => target.type === "page");
     if (!page) throw new Error("Chrome exposes a page target");

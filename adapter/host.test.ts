@@ -5,6 +5,7 @@ import { act, createElement as h } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { mountClient } from "./host.tsx";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { waitFor } from "../test-support/wait.ts";
 
 type Listener = (payload: any) => void;
 
@@ -727,13 +728,33 @@ test("a local workspace becoming remote at the same path hides its cached pill",
   });
   const view = await mount(panelSays("progress of"));
   t.after(() => view.unmount());
-  assert.ok(view.root.querySelector('[aria-label="Progress needs you"]'), "the local pill is visible");
+  const pillShown = () => view.root.querySelector('[aria-label="Progress needs you"]');
+  // The pill takes two worker answers and a render to appear, so wait for it
+  // rather than for a fixed delay that a loaded machine can overrun (#144).
+  await untilDrawn(pillShown, "the local pill is visible");
   rows[0].hostId = "ssh-box";
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 3200)));
+  // The workspace is re-read on the host's three-second poll, so wait for the
+  // remote snapshot and the pill's removal together.
+  await untilDrawn(() => remoteSeen && !pillShown(), "the local pill to leave once the workspace is remote");
   assert.ok(remoteSeen, "the host has returned the remote snapshot");
-  assert.ok(!view.root.querySelector('[aria-label="Progress needs you"]'), "the local pill disappears");
+  assert.ok(!pillShown(), "the local pill disappears");
   assert.equal(requests.filter(([name]) => name === "progress.attention").length, 1);
   rows[0].hostId = "local";
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 3200)));
-  assert.ok(view.root.querySelector('[aria-label="Progress needs you"]'), "the pill returns when the workspace is local again");
+  await untilDrawn(pillShown, "the pill returns when the workspace is local again");
+  assert.ok(pillShown(), "the pill returns when the workspace is local again");
 });
+
+// Polls until the panel shows what the test expects, flushing each read through
+// act() so React has drawn the change first. A state that never comes fails with
+// the label, after the wait's own deadline.
+function untilDrawn(done: () => unknown, label: string) {
+  return waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+      return done();
+    },
+    (value) => Boolean(value),
+    label,
+    { step: 0 },
+  );
+}

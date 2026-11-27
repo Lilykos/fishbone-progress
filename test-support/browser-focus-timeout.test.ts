@@ -3,11 +3,13 @@
 // with a short overall timeout, and assert the failure names the timeout.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { findChrome } from "./browser.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const browserTest = join("test-support", "browser-focus.test.ts");
@@ -65,3 +67,35 @@ for (const [mode, behaviour] of cases) {
     assert.ok(elapsed < 20_000, `failed in ${elapsed}ms instead of hanging the suite`);
   });
 }
+
+// A launch that fails before it opens its port is not the end of the checks: the
+// harness relaunches Chrome once into a fresh profile. The first launch here exits
+// at once; the second is the real Chrome. (A launch that stalls is bounded by the
+// port budget, which is too long to exercise in a test.)
+test("a Chrome whose first launch exits before opening its port is relaunched once, and the check passes", { timeout: 120_000 }, async (t) => {
+  if (process.platform === "win32") {
+    t.skip("The launch wrapper is a shell script; this check runs on POSIX only.");
+    return;
+  }
+  const realChrome = await findChrome();
+  if (!realChrome) return t.skip("no Chrome is installed, so there is no launch to retry");
+  const dir = await mkdtemp(join(tmpdir(), "orca-progress-retry-chrome-"));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
+  const marker = join(dir, "first-launch");
+  const wrapper = join(dir, "first-launch-stalls.sh");
+  await writeFile(wrapper, '#!/bin/sh\nif [ ! -e "$RETRY_MARKER" ]; then : > "$RETRY_MARKER"; exit 75; fi\nexec "$REAL_CHROME" "$@"\n');
+  await chmod(wrapper, 0o755);
+
+  // node:test refuses to start a nested run while its own NODE_TEST_CONTEXT is set.
+  const env: NodeJS.ProcessEnv = { ...process.env, CHROME_PATH: wrapper, REAL_CHROME: realChrome, RETRY_MARKER: marker, ORCA_BROWSER_TIMEOUT_MS: "60000" };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, ["--import", "./test-support/register-tsx.mjs", "--test", "--test-force-exit", browserTest], {
+    cwd: root,
+    encoding: "utf8",
+    env,
+    timeout: 90_000,
+  });
+  const output = `${result.stdout}\n${result.stderr}`;
+  assert.ok(existsSync(marker), "the first launch was the one that failed");
+  assert.equal(result.status, 0, `the check passes on the relaunched Chrome:\n${output}`);
+});
