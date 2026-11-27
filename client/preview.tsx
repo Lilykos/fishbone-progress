@@ -34,9 +34,9 @@ type PreviewProps = {
   workspaceDirectory: string;
   // Reading an earlier run's file: its deliverable ids live in that run.
   runId?: number;
-  onOpenOnHost(): void;
-  onOpenInOrca(): void;
-  onCopyPath(): void;
+  onOpenOnHost(path?: string): void;
+  onOpenInOrca(path?: string): void;
+  onCopyPath(path?: string): void;
   onBack?(): void;
   gallery?: Gallery;
   onOpenEntry(attachment: Attachment, group: Attachment[]): void;
@@ -273,9 +273,10 @@ export function PreviewContent({
         <PressScale
           accessibilityRole="button"
           accessibilityLabel={m.copyItemPath(attachment.title)}
+          disabled={stepping || preview.isPending}
           hitSlop={6}
           outerStyle={{ marginVertical: -3 }}
-          onPress={onCopyPath}
+          onPress={() => onCopyPath(!stepping && preview.data && "path" in preview.data ? preview.data.path : undefined)}
           style={({ pressed, hovered }) => ({
             padding: 4,
             borderRadius: 4,
@@ -310,9 +311,9 @@ export function PreviewContent({
           <DialogButton colors={colors} icon="RotateCw" label={m.refresh} accessibilityLabel={m.refreshPreview} onPress={() => void preview.refetch()} />
         ) : null}
         {preview.error && fileKind === "image" && isHostOpenable(attachment) ? (
-          <DialogButton colors={colors} icon="ExternalLink" label={m.openInOrca} accessibilityLabel={m.openInOrca} onPress={onOpenInOrca} />
+          <DialogButton colors={colors} icon="ExternalLink" label={m.openInOrca} accessibilityLabel={m.openInOrca} onPress={() => onOpenInOrca(!stepping && preview.data && "path" in preview.data ? preview.data.path : undefined)} />
         ) : null}
-        {canOpen ? <DialogButton colors={colors} icon="ExternalLink" label={m.open} accessibilityLabel={m.openDefault} onPress={onOpenOnHost} /> : null}
+        {canOpen ? <DialogButton colors={colors} icon="ExternalLink" label={m.open} accessibilityLabel={m.openDefault} onPress={() => onOpenOnHost(!stepping && preview.data && "path" in preview.data ? preview.data.path : undefined)} /> : null}
       </View>
     </View>
   );

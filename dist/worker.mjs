@@ -21711,19 +21711,19 @@ async function previewDeliverable(directory, id, runId) {
     const { size } = info;
     if (isPieced(kind)) {
       if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
-      return kind === "video" ? { kind, mimeType: videoMimeType(real), bytes: size } : { kind, bytes: size };
+      return kind === "video" ? { kind, mimeType: videoMimeType(real), bytes: size, path: real } : { kind, bytes: size, path: real };
     }
     if (kind === "text") {
       const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(Math.min(size, MAX_PREVIEW_TEXT_BYTES)), position: 0 });
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
-      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
+      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated, path: real };
       const where = { root, folder: dirname4(resolve4(root, path)), path: nodePath };
-      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
+      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated, path: real };
     }
     if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
     const data = await readExactly(handle, size);
-    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size };
+    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size, path: real };
   } finally {
     await handle.close().catch(() => {
     });
@@ -23601,11 +23601,11 @@ var previewDeliverable2 = defineRpc({
     runId: external_exports.number().int().min(1).optional()
   }),
   output: external_exports.discriminatedUnion("kind", [
-    external_exports.object({ kind: external_exports.literal("image"), dataUri: external_exports.string(), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("video"), mimeType: external_exports.string(), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("pdf"), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("text"), text: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
-    external_exports.object({ kind: external_exports.literal("markdown"), markdown: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
+    external_exports.object({ kind: external_exports.literal("image"), path: external_exports.string(), dataUri: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("video"), path: external_exports.string(), mimeType: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("pdf"), path: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("text"), path: external_exports.string(), text: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
+    external_exports.object({ kind: external_exports.literal("markdown"), path: external_exports.string(), markdown: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
     external_exports.object({ kind: external_exports.literal("folder"), entries: external_exports.array(external_exports.object({ name: external_exports.string(), folder: external_exports.boolean() })), truncated: external_exports.boolean() })
   ])
 });
