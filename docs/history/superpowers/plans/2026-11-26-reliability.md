@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, React 19, react-native-web, TanStack Query, Zod, node:test/jsdom, esbuild, Orca CLI/worker API.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-progress-improvements-design.md` (approved direction and constraints); GitHub roadmap #61 and issues #41–#46.
+**Spec:** `docs/history/superpowers/specs/2026-11-26-progress-improvements-design.md` (approved direction and constraints); GitHub roadmap #61 and issues #41–#46.
 
 ## Global Constraints
 

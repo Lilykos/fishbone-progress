@@ -1,6 +1,6 @@
 # Orca Progress tasks
 
-Scope, decisions (D1–D8), constraints and Review Focus: [plan.md](plan.md). Check a box only after its verification passes. Sizes are relative scope (S/M/L), not calendar promises. Upstream = `~/Repos/paseo-plugins/progress` @ `5929e52`.
+Scope, decisions (D1–D8), constraints and Review Focus: [plan.md](plan.md). Check a box only after its verification passes. Sizes are relative scope (S/M/L), not calendar promises. Upstream = Paseo Progress (`stevecastaneda/paseo-plugins`, `progress/`) @ `5929e52`.
 
 ## 01 — Bootstrap and verbatim vendor (S)
 
@@ -14,7 +14,7 @@ Dependencies: none.
 
 ## 02 — Feasibility spike: Orca can host the upstream UI (M)
 
-Throwaway folder `spike/` (deleted at the end of the task). Findings go in plan.md under a new "Spike findings" section.
+A throwaway plugin folder, deleted at the end of the task. Findings go in plan.md under a new "Spike findings" section.
 
 - [x] `orca plugin create spike --template worker-panel`; switch the panel to an HTML entry that loads an esbuild bundle of React 19 + react-dom + react-native-web rendering `View`/`Text`/`Pressable`/`ScrollView` styled with `var(--orca-foreground)` etc. Verify with `orca plugin dev watch spike --check --shot`: the shot shows the themed text in light and dark.
 - [x] Measure the minified bundle, including react-query, zod and the lucide subset. Confirm whether Orca's 1 MiB limit applies to prebuilt `.js`, and whether ESM chunk splitting loads.
@@ -161,7 +161,7 @@ The 15 tasks above are done (1.0.0 on `main`, 303 tests). Everything left is a G
 
 - Roadmap: https://github.com/Lilykos/orca-progress/issues/25
 - Milestone: https://github.com/Lilykos/orca-progress/milestone/1
-- How to work on the repo: [CLAUDE.md](../CLAUDE.md)
+- How to work on the repo: [CLAUDE.md](../../../CLAUDE.md)
 
 Order: (1) check it in a real Orca: #2 #3 #4 #5 #8 #6 · (2) skillshare: #9 then #1 · (3) review fixes: #10 #11 #12 #13 #14 #16 · (4) keep it stable: #17 #7 #18 · (5) release: #19 #21 #22 (publish only on the owner's word). Later: #15 #23 #24.
 
@@ -169,4 +169,4 @@ CI (#20, PR #35) was dropped at the owner's request because GitHub Actions credi
 
 ## Approved review improvements — 2026-11-26
 
-The owner approved the feature/UI review and requested Orca subagents (Luna high implementation, Terra medium review). All 20 improvements are tracked as issues #41–#60 under [roadmap #61](https://github.com/Lilykos/orca-progress/issues/61). The first implementation batch is the six confirmed reliability defects, #41–#46: [approved design](../docs/superpowers/specs/2026-11-26-progress-improvements-design.md), [implementation plan](../docs/superpowers/plans/2026-11-26-reliability.md). Later subsystem plans follow the dependencies in #61. No CI; GUI verification and publishing still require separate approval.
+The owner approved the feature/UI review and requested Orca subagents (Luna high implementation, Terra medium review). All 20 improvements are tracked as issues #41–#60 under [roadmap #61](https://github.com/Lilykos/orca-progress/issues/61). The first implementation batch is the six confirmed reliability defects, #41–#46: [approved design](../superpowers/specs/2026-11-26-progress-improvements-design.md), [implementation plan](../superpowers/plans/2026-11-26-reliability.md). Later subsystem plans follow the dependencies in #61. No CI; GUI verification and publishing still require separate approval.
