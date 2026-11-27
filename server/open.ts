@@ -5,11 +5,11 @@
 // that was proven to be that file, so a swap between the check and the read is
 // refused instead of followed.
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { readdir, rm, stat as statFile, type FileHandle } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
-import nodePath, { basename, delimiter, dirname, join, relative, resolve } from "node:path";
+import nodePath, { basename, dirname, join, relative, resolve } from "node:path";
 import {
   findAttachment,
   type FolderEntry,
@@ -41,7 +41,6 @@ export type Opener = (path: string) => Promise<void>;
 // away. The browser shows them as text.
 export function openCommand(path: string, platform: NodeJS.Platform, browser: string | null): [string, string[]] {
   if (platform === "win32") return ["explorer", [path]];
-  if (platform !== "darwin") return ["xdg-open", [path]];
   const toBrowser = previewKind(path) === "text";
   return toBrowser ? ["open", ["-b", browser ?? "com.apple.Safari", path]] : ["open", [path]];
 }
@@ -58,15 +57,14 @@ async function defaultBrowser(): Promise<string | null> {
   }
 }
 
-export function canOpenFiles(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): boolean {
-  if (platform === "darwin" || platform === "win32") return true;
-  if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
-  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync(join(directory, "xdg-open")));
+// Progress opens files on macOS and Windows only; any other host refuses.
+export function canOpenFiles(platform: NodeJS.Platform): boolean {
+  return platform === "darwin" || platform === "win32";
 }
 
-export function hostOpener(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): Opener {
+export function hostOpener(platform: NodeJS.Platform): Opener {
   return async (path) => {
-    if (!canOpenFiles(platform, env)) throw new Error(`Can't open files on ${hostname()}`);
+    if (!canOpenFiles(platform)) throw new Error(`Can't open files on ${hostname()}`);
     const browser = platform === "darwin" ? await defaultBrowser() : null;
     const [command, args] = openCommand(path, platform, browser);
     await runProgram(command, args);
@@ -348,9 +346,9 @@ export async function handleOpenDeliverable(
   input: { workspaceId: string; workspaceDirectory: string; ref: string; runId?: number },
   _context: PluginHandlerContext,
 ) {
-  return openDeliverable(input.workspaceDirectory, input.ref, hostOpener(process.platform, process.env), input.runId);
+  return openDeliverable(input.workspaceDirectory, input.ref, hostOpener(process.platform), input.runId);
 }
 
 export async function handleCanOpenOnHost(_input: { workspaceId: string; workspaceDirectory: string }, _context: PluginHandlerContext) {
-  return { canOpen: canOpenFiles(process.platform, process.env) };
+  return { canOpen: canOpenFiles(process.platform) };
 }

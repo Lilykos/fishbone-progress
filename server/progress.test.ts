@@ -2785,23 +2785,15 @@ test("a folder with more entries than the preview lists says it stopped", async 
   assert.equal(listed.kind === "folder" && listed.truncated, true);
 });
 
-test("a Linux server with no desktop says it can't open files, and the preview hides Open", async (t) => {
+test("files open on macOS and Windows only: any other host says it can't open files, and the preview hides Open", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
   await writeFile(join(w.directory, "report.pdf"), "%PDF");
   await w.run("deliverable", "add", "Report", "report.pdf");
-  const bin = await mkdtemp(join(tmpdir(), "progress-bin-"));
-  const empty = await mkdtemp(join(tmpdir(), "progress-empty-"));
-  t.after(() => Promise.all([bin, empty].map((path) => rm(path, { recursive: true, force: true }))));
-  const server = { PATH: empty };
-  await assert.rejects(openDeliverable(w.directory, "D1", hostOpener("linux", server)), { message: `Can't open files on ${hostname()}` });
-  assert.equal(canOpenFiles("linux", server), false, "no desktop and no xdg-open");
-  await writeFile(join(bin, "xdg-open"), "#!/bin/sh\n", { mode: 0o755 });
-  assert.equal(canOpenFiles("linux", { PATH: bin }), false, "xdg-open without a desktop session");
-  assert.equal(canOpenFiles("linux", { PATH: empty, DISPLAY: ":0" }), false, "a desktop session without xdg-open");
-  assert.equal(canOpenFiles("linux", { PATH: bin, WAYLAND_DISPLAY: "wayland-0" }), true);
-  assert.equal(canOpenFiles("darwin", {}), true);
-  assert.equal(canOpenFiles("win32", {}), true);
+  await assert.rejects(openDeliverable(w.directory, "D1", hostOpener("freebsd")), { message: `Can't open files on ${hostname()}` });
+  assert.equal(canOpenFiles("freebsd"), false, "not macOS or Windows, whatever the desktop");
+  assert.equal(canOpenFiles("darwin"), true);
+  assert.equal(canOpenFiles("win32"), true);
 });
 
 test("every screen gives an attachment the same icon, and SVGs preview only where a browser draws them", async (t) => {
@@ -3058,7 +3050,6 @@ test("plain-text deliverables open in the default browser; pictures, video, audi
   assert.deepEqual(openCommand("/w/spec.md", "darwin", "com.google.chrome"), ["open", ["-b", "com.google.chrome", "/w/spec.md"]]);
   assert.deepEqual(openCommand("/w/NOTES.TXT", "darwin", null), ["open", ["-b", "com.apple.Safari", "/w/NOTES.TXT"]], "Safari when no default browser is set");
   assert.deepEqual(openCommand("/w/shot.png", "darwin", "com.google.chrome"), ["open", ["/w/shot.png"]]);
-  assert.deepEqual(openCommand("/w/spec.md", "linux", null), ["xdg-open", ["/w/spec.md"]]);
 });
 
 test("the skill is linked for every agent only on request, follows the copy Paseo runs, and never replaces another file", async (t) => {

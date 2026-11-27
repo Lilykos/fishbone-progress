@@ -148,9 +148,8 @@ Steps:
   diff       git diff --check and git diff --cached --check
   manifest   orca plugin validate and check, skipped when the orca CLI is absent
 
-It runs on this machine only. The browser checks use headless Chrome/Chromium and
-skip with a message when it is not installed; Linux manual coverage stays
-tracked by #18 and is not claimed by this command.`);
+It runs on this machine only, and Progress is macOS only. The browser checks use
+headless Chrome/Chromium and skip with a message when it is not installed.`);
 }
 
 async function main(argv) {
@@ -194,7 +193,6 @@ async function main(argv) {
     `\n✔ verify passed: ${checked} step${checked === 1 ? "" : "s"} checked${skipped.length ? `, ${skipped.length} skipped` : ""} on ${process.platform}.`,
   );
   if (skipped.length) console.log(`  Skipped: ${skipped.join(", ")}.`);
-  console.log(`  Linux manual coverage stays tracked by #18.`);
   return 0;
 }
 

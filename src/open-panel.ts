@@ -14,11 +14,9 @@ export function pluginKey(root: string): string {
 }
 
 // Where Orca's CLI may be, in order. Orca names it in ORCA_CLI_COMMAND when it
-// sets that. On Linux a bare `orca` is usually the GNOME screen reader, so only
-// Orca's own `orca-ide` is tried there (#18).
+// sets that.
 export function cliCandidates(platform: NodeJS.Platform, env: Record<string, string | undefined> = process.env): string[] {
   const own = env.ORCA_CLI_COMMAND ? [env.ORCA_CLI_COMMAND] : [];
-  if (platform === "linux") return [...own, "orca-ide"];
   if (platform === "win32") return [...own, "orca", ...(env.LOCALAPPDATA ? [`${env.LOCALAPPDATA}\\Programs\\Orca\\resources\\bin\\orca.cmd`] : [])];
   return [...own, "orca", ...(platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : [])];
 }
