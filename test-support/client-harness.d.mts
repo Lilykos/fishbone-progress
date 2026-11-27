@@ -9,21 +9,17 @@ export function clientHarness(
   workspaces: any;
   registrations: Array<{ removed: boolean; placement: string; button: any; updates: number }>;
   requests: Array<{ name: string; input: any }>;
-  watches: Map<string, unknown>;
   /** Workspace panels and Command Center items the contribution registered. */
   panels: Array<any & { removed: boolean }>;
   filePanels: Array<any & { removed: boolean }>;
   commandItems: Array<any & { removed: boolean }>;
   /** Calls to client.openPanel. */
   openedPanels: Array<{ id: string; workspaceId?: string; location?: string }>;
-  /** Slash commands, timeline renderers and attachment sources the contribution registered. */
-  slashCommands: Array<any & { removed: boolean }>;
+  /** Timeline renderers the contribution registered. */
   timelineTransformers: Array<any & { removed: boolean }>;
   timelineRenderers: Array<any & { removed: boolean }>;
-  attachmentSources: Array<any & { removed: boolean }>;
   settingsScreens: Array<any & { removed: boolean }>;
   screens: Array<any & { removed: boolean }>;
-  openedScreens: any[];
   /** URLs passed to openExternalUrl. */
   opened: string[];
   timers: Map<number, { callback(): void; delay: number }>;
