@@ -4,10 +4,6 @@
 
 Please don't open a public issue for a security problem. Report it privately with GitHub's private vulnerability reporting: on [the repository](https://github.com/Lilykos/orca-progress), open **Security → Report a vulnerability** (or go to `/security/advisories/new`). Include the Orca and macOS versions, the steps to reproduce, and what you expected to happen.
 
-## Supported versions
-
-Only the latest release on `main` is supported. Fixes land there; there are no backports.
-
 ## Scope
 
 - **Platform:** macOS only. Reports that depend on Linux or Windows behavior are out of scope.

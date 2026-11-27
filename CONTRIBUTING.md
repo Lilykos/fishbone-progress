@@ -4,6 +4,8 @@ Progress supports macOS only. Linux and Windows are not supported.
 
 ## Setup
 
+Needs Node `^22.18.0 || >=23.6.0`.
+
 ```sh
 npm ci
 npm run verify
