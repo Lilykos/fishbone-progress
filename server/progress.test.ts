@@ -2197,7 +2197,7 @@ test("deliverable import copies a report recorded before the fix, and keeps its 
       .join("\n")}\n`,
   );
   await assert.rejects(previewDeliverable(w.directory, "D1"), /is outside this worktree/);
-  const imported = await w.run("deliverable", "import", "D1", "--source", join(scratch, "t03-review.md"));
+  const imported = await w.run("deliverable", "import", "D1", "--source", await realpath(join(scratch, "t03-review.md")));
   assert.equal(imported.code, 0, imported.text);
   assert.match(imported.text, /Imported D1: .*copied .* into this dashboard's attachments/);
   const { dashboard } = await readProgress(w.store);
@@ -2237,7 +2237,7 @@ test("a report recorded in a finished run is repaired too, and that run's record
   // inspectable there once it is a copy — and the live run's ids never leak in.
   await assert.rejects(previewDeliverable(w.directory, "D1", finishedRun.id), /is outside this worktree/);
   await assert.rejects(previewDeliverable(w.directory, "D1"), /No local deliverable D1/);
-  const imported = await w.run("deliverable", "import", "D1", "--source", report);
+  const imported = await w.run("deliverable", "import", "D1", "--source", await realpath(report));
   assert.equal(imported.code, 0, imported.text);
   assert.match(imported.text, /Copied .* into this dashboard's attachments, for the run "Phase 1: rename"/);
   assert.equal(await readFile(recorded, "utf8"), before, "a finished run's log is left exactly as written");
@@ -2279,7 +2279,7 @@ test("deliverable import names an earlier run when the live one reuses the id", 
   await w.run("deliverable", "add", "Live report", "reports/live.md");
 
   // Without --run the id in the run the panel shows wins: it is already readable.
-  const shadowed = await w.run("deliverable", "import", "D1", "--source", report);
+  const shadowed = await w.run("deliverable", "import", "D1", "--source", await realpath(report));
   assert.equal(shadowed.code, 1, shadowed.text);
   assert.match(shadowed.text, /D1 already points inside this worktree/);
   const typo = await w.run("deliverable", "import", "D1", "--source", report, "--run", "no such run");
@@ -2290,7 +2290,7 @@ test("deliverable import names an earlier run when the live one reuses the id", 
   assert.match(absent.text, /The run "Phase 2: release" has no deliverable D5\. Its deliverables: D1\./);
 
   const before = await readFile(join(w.store, "progress.jsonl"), "utf8");
-  const archived = await w.run("deliverable", "import", "D1", "--source", report, "--run", "2");
+  const archived = await w.run("deliverable", "import", "D1", "--source", await realpath(report), "--run", "2");
   assert.equal(archived.code, 0, archived.text);
   assert.match(archived.text, /Copied .* into this dashboard's attachments, for the run "Phase 1: review"/);
   assert.equal(await readFile(join(w.store, "progress.jsonl"), "utf8"), before, "an earlier run's log is left as written");
@@ -3393,4 +3393,38 @@ test("the app is handed a copy of the validated file, and a large file is refuse
     /too large to hand to its app from here/,
   );
   assert.equal(handed.length, 1, "nothing more reached the app");
+});
+
+// A recorded name can be a link: the confirmation is about the file, so the
+// resolved target has to be named, and recording one says which file it read.
+test("deliverable import confirms a link's target, not just the link's name", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => Promise.all([rm(away, { recursive: true, force: true }), rm(scratch, { recursive: true, force: true })]));
+  const secret = join(away, "secret.md");
+  await writeFile(secret, "# Secret\n");
+  const link = join(scratch, "review.md");
+  await symlink(secret, link);
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Review", path: link, kind: "file" })}\n`,
+  );
+  const target = await realpath(secret);
+  const bare = await w.run("deliverable", "import", "D1");
+  assert.equal(bare.code, 1, bare.text);
+  assert.match(bare.text, /which is .*secret\.md/, "the hint names the file the link leads to");
+  const viaLink = await w.run("deliverable", "import", "D1", "--source", link);
+  assert.equal(viaLink.code, 1, viaLink.text);
+  assert.match(viaLink.text, /is recorded at .*review\.md, which is .*secret\.md, not .*review\.md\. Nothing was copied\./);
+  const copied = await w.run("deliverable", "import", "D1", "--source", target);
+  assert.equal(copied.code, 0, copied.text);
+  assert.match(copied.text, /copied .*secret\.md into this dashboard's attachments/);
+  const { dashboard } = await w.dashboard();
+  assert.match(await readFile(dashboard.deliverables[0].path!, "utf8"), /# Secret/, "the copy holds the target's bytes");
+  // Recording a link makes the same point at once: the copy's note names the file.
+  const added = await w.run("deliverable", "add", "Linked review", link);
+  assert.equal(added.code, 0, added.text);
+  assert.match(added.text, /the file it names is .*secret\.md/);
 });

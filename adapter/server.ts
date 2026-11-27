@@ -496,14 +496,18 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    // The workspace first, then its own attachments folder — proven to be the
-    // plugin's own, so a link where it should be is no root at all. Both opens
-    // prove the handle is the file that path names, so a path swapped for a link
-    // after the checks is refused instead of read.
+    // Each root is resolved once, here, and handed to the open as the anchored
+    // real path: a folder renamed and replaced by a link after this point cannot
+    // become the root the read is measured against.
+    const workspaceReal = await realpath(focused.directory).catch(() => null);
+    if (!workspaceReal) return null;
     const copies = attachmentsFolder(focused.directory)?.real;
-    for (const root of copies ? [focused.directory, copies] : [focused.directory]) {
-      const opened = await openVerified(resolve(focused.directory, path), { root });
-      if (opened.state === "opened") return { ...opened, copy: root !== focused.directory };
+    for (const [root, rootReal, copy] of [
+      [focused.directory, workspaceReal, false],
+      ...(copies ? [[copies, copies, true] as const] : []),
+    ] as const) {
+      const opened = await openVerified(resolve(root, path), { realRoot: rootReal });
+      if (opened.state === "opened") return { ...opened, copy };
       if (opened.state === "directory") return { state: "directory" as const };
       if (opened.state === "outside") continue;
       return null;

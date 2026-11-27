@@ -20937,7 +20937,7 @@ async function recordSave(root, status) {
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
-import { open as open4, rename as rename2, rm as rm2 } from "node:fs/promises";
+import { open as open4, realpath as realpath3, rename as rename2, rm as rm2, stat as stat5 } from "node:fs/promises";
 import { basename as basename4, dirname as dirname4, extname, join as join7, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/safe-open.ts
@@ -20945,8 +20945,8 @@ import { constants } from "node:fs";
 import { open as open3, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { relative as relative2 } from "node:path";
 async function openVerified(path, options = {}) {
-  const root = options.root === void 0 ? null : await realpath2(options.root).catch(() => null);
-  if (options.root !== void 0 && !root) return { state: "missing" };
+  const root = options.realRoot !== void 0 ? options.realRoot : options.root === void 0 ? null : await realpath2(options.root).catch(() => null);
+  if ((options.realRoot !== void 0 || options.root !== void 0) && !root) return { state: "missing" };
   const real = await realpath2(path).catch(() => null);
   if (!real) return { state: "missing" };
   if (root && outside(relative2(root, real))) return { state: "outside" };
@@ -21058,7 +21058,6 @@ async function copyIntoAttachments(worktree, source, name = snapshotName(source)
     if (!outside(relative3(folder.real, real))) return { state: "inside", path: real };
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
     trace?.afterCheck?.();
-    if (lstatSync(folder.lexical, { throwIfNoEntry: false })?.isSymbolicLink()) return { state: "unavailable" };
     mkdirSync(folder.lexical, { recursive: true, mode: 448 });
     const content = Buffer.alloc(info.size);
     let read = 0;
@@ -21068,23 +21067,9 @@ async function copyIntoAttachments(worktree, source, name = snapshotName(source)
       read += bytesRead;
     }
     if (read !== info.size) return { state: "changed" };
-    const target = join7(folder.lexical, name);
-    const temporary = join7(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
-    let written = false;
-    try {
-      const file2 = await open4(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384);
-      try {
-        await file2.writeFile(content);
-      } finally {
-        await file2.close().catch(() => {
-        });
-      }
-      await rename2(temporary, target);
-      written = true;
-    } finally {
-      if (!written) await rm2(temporary, { force: true });
-    }
-    return { state: "copied", path: target, bytes: read };
+    const target = await writeOwnedFile(folder, name, content, trace);
+    if (!target) return { state: "unavailable" };
+    return { state: "copied", path: target, bytes: read, source: real };
   } finally {
     await handle.close().catch(() => {
     });
@@ -21103,9 +21088,11 @@ function resolveRecordedFile(worktree, recorded) {
   } catch {
     realTarget = null;
   }
-  if (realTarget && !outside(relative3(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
+  if (realTarget && !outside(relative3(realWorktree, realTarget)))
+    return { state: "present", real: realTarget, root: worktree, rootReal: realWorktree, copy: false, repaired: false };
   const folder = attachmentsFolder(worktree)?.real ?? null;
-  if (realTarget && folder && !outside(relative3(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
+  if (realTarget && folder && !outside(relative3(folder, realTarget)))
+    return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
   let repaired = null;
   if (folder) {
     try {
@@ -21114,8 +21101,44 @@ function resolveRecordedFile(worktree, recorded) {
       repaired = null;
     }
   }
-  if (folder && repaired && !outside(relative3(folder, repaired))) return { state: "present", real: repaired, root: folder, copy: true, repaired: true };
+  if (folder && repaired && !outside(relative3(folder, repaired)))
+    return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
   return realTarget ? { state: "outside" } : { state: "missing" };
+}
+async function writeOwnedFile(folder, name, content, trace) {
+  const directory = await open4(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
+  if (!directory) return null;
+  const temporary = join7(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
+  let file2 = null;
+  let placed = false;
+  try {
+    const [info, current] = await Promise.all([directory.stat(), realpath3(folder.lexical).catch(() => null)]);
+    const anchor2 = current === folder.real ? await stat5(folder.real).catch(() => null) : null;
+    if (!info.isDirectory() || !anchor2 || anchor2.dev !== info.dev || anchor2.ino !== info.ino) return null;
+    trace?.afterAnchor?.();
+    file2 = await open4(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384).catch(() => null);
+    if (!file2) return null;
+    const created = await file2.stat().catch(() => null);
+    const where = await realpath3(temporary).catch(() => null);
+    const at = where ? await stat5(where).catch(() => null) : null;
+    if (!created || !where || outside(relative3(folder.real, where)) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
+    await file2.writeFile(content);
+    await file2.close();
+    file2 = null;
+    const still = await realpath3(temporary).catch(() => null);
+    if (!still || outside(relative3(folder.real, still))) return null;
+    const target = join7(folder.lexical, name);
+    await rename2(temporary, target);
+    placed = true;
+    const final = await realpath3(target).catch(() => null);
+    if (!final || outside(relative3(folder.real, final))) return null;
+    return target;
+  } finally {
+    await file2?.close().catch(() => {
+    });
+    if (!placed) await rm2(temporary, { force: true }).catch(() => {
+    });
+  }
 }
 
 // server/question-mode.ts
@@ -22026,7 +22049,7 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
+    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
@@ -22104,14 +22127,19 @@ ${modeLine(mode)}`
           found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
         );
       }
+      const absolute = resolve4(root, deliverable.path);
+      const target = sourceOfOrNull(absolute);
+      const expected = target && target !== absolute ? target : deliverable.path;
       const source = stringOption(values.source);
       if (source === void 0)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(deliverable.path)}`
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(expected)}`
         );
-      if (source.trim() !== deliverable.path)
-        throw new UsageError(`${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.`);
-      const copied = await copyOrExplain(root, resolve4(root, deliverable.path), snapshotName(deliverable.path));
+      if (source.trim() !== expected)
+        throw new UsageError(
+          expected === deliverable.path ? `${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.` : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`
+        );
+      const copied = await copyOrExplain(root, expected, snapshotName(deliverable.path));
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
@@ -22230,7 +22258,10 @@ async function recordPath(target, cwd, root, id) {
   if (!outside(relative4(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
   const copied = await copyOrExplain(root, absolute);
   if (copied.state === "copied")
-    return { path: copied.path, note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree)` };
+    return {
+      path: copied.path,
+      note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree${copied.source === absolute ? "" : `; the file it names is ${copied.source}`})`
+    };
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
   if (copied.state === "changed")
     throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
@@ -22266,10 +22297,13 @@ function quoteArg(value) {
   return /^[A-Za-z0-9._/:-]+$/.test(value) ? value : `"${value.replace(/[\\"]/g, (character) => `\\${character}`)}"`;
 }
 function sourceOf(root, recorded) {
+  return sourceOfOrNull(resolve4(root, recorded)) ?? recorded;
+}
+function sourceOfOrNull(absolute) {
   try {
-    return realpathSync4(resolve4(root, recorded));
+    return realpathSync4(absolute);
   } catch {
-    return recorded;
+    return null;
   }
 }
 function mib(bytes) {

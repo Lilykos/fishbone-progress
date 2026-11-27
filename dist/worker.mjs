@@ -13,7 +13,7 @@ __export(server_exports, {
   resolveWorkspace: () => resolveWorkspace
 });
 import { realpathSync as realpathSync5 } from "node:fs";
-import { realpath as realpath3 } from "node:fs/promises";
+import { realpath as realpath4 } from "node:fs/promises";
 import { basename as basename5, relative as relative5, resolve as resolve5 } from "node:path";
 
 // server/paths.ts
@@ -20076,21 +20076,21 @@ function markAwake(ticket, ts) {
 }
 function workingSpans(ticket, nowMs) {
   const spans2 = [];
-  let open6 = null;
+  let open5 = null;
   let status = "not_started";
   for (const change of ticket.history) {
     const at = Date.parse(change.at);
     if (change.status !== void 0) status = change.status;
     if (status === "working") {
-      if (open6 === null) open6 = at;
-    } else if (open6 !== null) {
-      spans2.push({ from: open6, to: Math.max(open6, at), open: false });
-      open6 = null;
+      if (open5 === null) open5 = at;
+    } else if (open5 !== null) {
+      spans2.push({ from: open5, to: Math.max(open5, at), open: false });
+      open5 = null;
     }
   }
-  if (open6 !== null) {
+  if (open5 !== null) {
     const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
-    spans2.push({ from: open6, to: Math.max(open6, end), open: ticket.status === "working" });
+    spans2.push({ from: open5, to: Math.max(open5, end), open: ticket.status === "working" });
   }
   if (!spans2.length && ticket.workingSince) {
     const from = Date.parse(ticket.workingSince);
@@ -20386,16 +20386,16 @@ function reduceProgress(parsed, now) {
   const stuck = stuckItems(list, [...manualStuck.values()]);
   const reporting = finished ? [] : reportingGaps(list, time3.reached);
   const allQuestions = [...questions.values()];
-  const open6 = allQuestions.filter((question) => !question.answer);
+  const open5 = allQuestions.filter((question) => !question.answer);
   const answered = allQuestions.filter((question) => question.answer).sort((a, b) => Date.parse(b.answer.at) - Date.parse(a.answer.at));
   const dashboard = {
     run: run2,
     updatedAt,
     stale: !finished && updatedAt !== null && time3.reached(Date.parse(updatedAt) + STALE_AFTER_MIN * 6e4),
-    headline: headline(list, itemLabel, open6.length, stuck.length),
+    headline: headline(list, itemLabel, open5.length, stuck.length),
     reporting,
     stuck,
-    questions: { open: open6, answered },
+    questions: { open: open5, answered },
     activity: [...activity.values()].reverse(),
     ticker,
     deliverables: [...deliverables.values()].reverse().map((deliverable) => {
@@ -20765,8 +20765,8 @@ import { constants } from "node:fs";
 import { open as open3, realpath, stat as stat3 } from "node:fs/promises";
 import { relative as relative2 } from "node:path";
 async function openVerified(path, options = {}) {
-  const root = options.root === void 0 ? null : await realpath(options.root).catch(() => null);
-  if (options.root !== void 0 && !root) return { state: "missing" };
+  const root = options.realRoot !== void 0 ? options.realRoot : options.root === void 0 ? null : await realpath(options.root).catch(() => null);
+  if ((options.realRoot !== void 0 || options.root !== void 0) && !root) return { state: "missing" };
   const real = await realpath(path).catch(() => null);
   if (!real) return { state: "missing" };
   if (root && outside(relative2(root, real))) return { state: "outside" };
@@ -20832,7 +20832,7 @@ async function readExactly(handle, size) {
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
-import { open as open4, rename as rename2, rm as rm2 } from "node:fs/promises";
+import { open as open4, realpath as realpath3, rename as rename2, rm as rm2, stat as stat5 } from "node:fs/promises";
 import { basename as basename3, dirname as dirname3, extname, join as join6, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/store.ts
@@ -21045,7 +21045,6 @@ async function copyIntoAttachments(worktree, source, name = snapshotName(source)
     if (!outside(relative3(folder.real, real))) return { state: "inside", path: real };
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
     trace?.afterCheck?.();
-    if (lstatSync(folder.lexical, { throwIfNoEntry: false })?.isSymbolicLink()) return { state: "unavailable" };
     mkdirSync(folder.lexical, { recursive: true, mode: 448 });
     const content = Buffer.alloc(info.size);
     let read = 0;
@@ -21055,23 +21054,9 @@ async function copyIntoAttachments(worktree, source, name = snapshotName(source)
       read += bytesRead;
     }
     if (read !== info.size) return { state: "changed" };
-    const target = join6(folder.lexical, name);
-    const temporary = join6(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
-    let written = false;
-    try {
-      const file2 = await open4(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384);
-      try {
-        await file2.writeFile(content);
-      } finally {
-        await file2.close().catch(() => {
-        });
-      }
-      await rename2(temporary, target);
-      written = true;
-    } finally {
-      if (!written) await rm2(temporary, { force: true });
-    }
-    return { state: "copied", path: target, bytes: read };
+    const target = await writeOwnedFile(folder, name, content, trace);
+    if (!target) return { state: "unavailable" };
+    return { state: "copied", path: target, bytes: read, source: real };
   } finally {
     await handle.close().catch(() => {
     });
@@ -21090,9 +21075,11 @@ function resolveRecordedFile(worktree, recorded) {
   } catch {
     realTarget = null;
   }
-  if (realTarget && !outside(relative3(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
+  if (realTarget && !outside(relative3(realWorktree, realTarget)))
+    return { state: "present", real: realTarget, root: worktree, rootReal: realWorktree, copy: false, repaired: false };
   const folder = attachmentsFolder(worktree)?.real ?? null;
-  if (realTarget && folder && !outside(relative3(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
+  if (realTarget && folder && !outside(relative3(folder, realTarget)))
+    return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
   let repaired = null;
   if (folder) {
     try {
@@ -21101,8 +21088,44 @@ function resolveRecordedFile(worktree, recorded) {
       repaired = null;
     }
   }
-  if (folder && repaired && !outside(relative3(folder, repaired))) return { state: "present", real: repaired, root: folder, copy: true, repaired: true };
+  if (folder && repaired && !outside(relative3(folder, repaired)))
+    return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
   return realTarget ? { state: "outside" } : { state: "missing" };
+}
+async function writeOwnedFile(folder, name, content, trace) {
+  const directory = await open4(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
+  if (!directory) return null;
+  const temporary = join6(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
+  let file2 = null;
+  let placed = false;
+  try {
+    const [info, current] = await Promise.all([directory.stat(), realpath3(folder.lexical).catch(() => null)]);
+    const anchor2 = current === folder.real ? await stat5(folder.real).catch(() => null) : null;
+    if (!info.isDirectory() || !anchor2 || anchor2.dev !== info.dev || anchor2.ino !== info.ino) return null;
+    trace?.afterAnchor?.();
+    file2 = await open4(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384).catch(() => null);
+    if (!file2) return null;
+    const created = await file2.stat().catch(() => null);
+    const where = await realpath3(temporary).catch(() => null);
+    const at = where ? await stat5(where).catch(() => null) : null;
+    if (!created || !where || outside(relative3(folder.real, where)) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
+    await file2.writeFile(content);
+    await file2.close();
+    file2 = null;
+    const still = await realpath3(temporary).catch(() => null);
+    if (!still || outside(relative3(folder.real, still))) return null;
+    const target = join6(folder.lexical, name);
+    await rename2(temporary, target);
+    placed = true;
+    const final = await realpath3(target).catch(() => null);
+    if (!final || outside(relative3(folder.real, final))) return null;
+    return target;
+  } finally {
+    await file2?.close().catch(() => {
+    });
+    if (!placed) await rm2(temporary, { force: true }).catch(() => {
+    });
+  }
 }
 
 // server/cli.ts
@@ -21880,10 +21903,10 @@ function existingActivity(state, id) {
 }
 function existingQuestion(state, id) {
   const wanted = required2(id, "question id").toUpperCase();
-  const { open: open6, answered } = state.dashboard.questions;
-  const question = [...open6, ...answered].find((candidate) => candidate.id === wanted);
+  const { open: open5, answered } = state.dashboard.questions;
+  const question = [...open5, ...answered].find((candidate) => candidate.id === wanted);
   if (!question) {
-    const known = [...open6, ...answered].map((candidate) => candidate.id).join(", ") || "none";
+    const known = [...open5, ...answered].map((candidate) => candidate.id).join(", ") || "none";
     throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
   }
   return question;
@@ -22237,7 +22260,7 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
+    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
@@ -22315,14 +22338,19 @@ ${modeLine(mode)}`
           found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
         );
       }
+      const absolute = resolve4(root, deliverable.path);
+      const target = sourceOfOrNull(absolute);
+      const expected = target && target !== absolute ? target : deliverable.path;
       const source = stringOption(values.source);
       if (source === void 0)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(deliverable.path)}`
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(expected)}`
         );
-      if (source.trim() !== deliverable.path)
-        throw new UsageError(`${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.`);
-      const copied = await copyOrExplain(root, resolve4(root, deliverable.path), snapshotName(deliverable.path));
+      if (source.trim() !== expected)
+        throw new UsageError(
+          expected === deliverable.path ? `${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.` : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`
+        );
+      const copied = await copyOrExplain(root, expected, snapshotName(deliverable.path));
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
@@ -22441,7 +22469,10 @@ async function recordPath(target, cwd, root, id) {
   if (!outside(relative4(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
   const copied = await copyOrExplain(root, absolute);
   if (copied.state === "copied")
-    return { path: copied.path, note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree)` };
+    return {
+      path: copied.path,
+      note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree${copied.source === absolute ? "" : `; the file it names is ${copied.source}`})`
+    };
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
   if (copied.state === "changed")
     throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
@@ -22477,10 +22508,13 @@ function quoteArg(value) {
   return /^[A-Za-z0-9._/:-]+$/.test(value) ? value : `"${value.replace(/[\\"]/g, (character) => `\\${character}`)}"`;
 }
 function sourceOf(root, recorded) {
+  return sourceOfOrNull(resolve4(root, recorded)) ?? recorded;
+}
+function sourceOfOrNull(absolute) {
   try {
-    return realpathSync4(resolve4(root, recorded));
+    return realpathSync4(absolute);
   } catch {
-    return recorded;
+    return null;
   }
 }
 function mib(bytes) {
@@ -23252,7 +23286,7 @@ function registerOrcaRequests(orca) {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    const [root, file2] = await Promise.all([realpath3(focused.directory), realpath3(resolve5(focused.directory, path)).catch(() => null)]);
+    const [root, file2] = await Promise.all([realpath4(focused.directory), realpath4(resolve5(focused.directory, path)).catch(() => null)]);
     if (!file2) return null;
     const inside = relative5(root, file2);
     if (!inside || outside(inside)) return null;
@@ -23262,10 +23296,15 @@ function registerOrcaRequests(orca) {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
+    const workspaceReal = await realpath4(focused.directory).catch(() => null);
+    if (!workspaceReal) return null;
     const copies = attachmentsFolder(focused.directory)?.real;
-    for (const root of copies ? [focused.directory, copies] : [focused.directory]) {
-      const opened = await openVerified(resolve5(focused.directory, path), { root });
-      if (opened.state === "opened") return { ...opened, copy: root !== focused.directory };
+    for (const [root, rootReal, copy] of [
+      [focused.directory, workspaceReal, false],
+      ...copies ? [[copies, copies, true]] : []
+    ]) {
+      const opened = await openVerified(resolve5(root, path), { realRoot: rootReal });
+      if (opened.state === "opened") return { ...opened, copy };
       if (opened.state === "directory") return { state: "directory" };
       if (opened.state === "outside") continue;
       return null;
@@ -23468,7 +23507,7 @@ function registerOrcaRequests(orca) {
 
 // server/dashboard.ts
 import { createHash as createHash3 } from "node:crypto";
-import { readFile as readFile5, stat as stat5 } from "node:fs/promises";
+import { readFile as readFile5, stat as stat6 } from "node:fs/promises";
 import { join as join9 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
@@ -23543,7 +23582,7 @@ async function runFileStates(root, deliverables) {
       states.push({ id: deliverable.id, state: found.state });
       continue;
     }
-    const info = await stat5(found.real).catch(() => null);
+    const info = await stat6(found.real).catch(() => null);
     if (!info) {
       states.push({ id: deliverable.id, state: "missing" });
       continue;
@@ -23580,8 +23619,8 @@ async function handleSetHistoryFolder(input2, _context) {
 }
 
 // server/open.ts
-import { constants as constants3, existsSync as existsSync4, mkdirSync as mkdirSync2 } from "node:fs";
-import { open as open5, readdir as readdir2, rename as rename3, rm as rm3, stat as statFile } from "node:fs/promises";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2 } from "node:fs";
+import { readdir as readdir2, rm as rm3, stat as statFile } from "node:fs/promises";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { homedir as homedir6, hostname as hostname3 } from "node:os";
 import nodePath, { basename as basename6, delimiter, dirname as dirname5, join as join10, relative as relative6, resolve as resolve6 } from "node:path";
@@ -23618,14 +23657,14 @@ function prepareMarkdown(bytes, truncated, where) {
 }
 function fenceFrontMatter(text2) {
   const close = /^(?:---|\.\.\.)[ \t]*$/m;
-  const open6 = /^---[ \t]*\n/.exec(text2);
-  if (!open6) return text2;
-  const end = close.exec(text2.slice(open6[0].length));
+  const open5 = /^---[ \t]*\n/.exec(text2);
+  if (!open5) return text2;
+  const end = close.exec(text2.slice(open5[0].length));
   if (!end) return text2;
-  const body = text2.slice(open6[0].length, open6[0].length + end.index);
+  const body = text2.slice(open5[0].length, open5[0].length + end.index);
   const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/^[ \t]*(`+)/gm), (match) => match[1].length + 1)));
   return `${fence}yaml
-${body}${fence}${text2.slice(open6[0].length + end.index + end[0].length)}`;
+${body}${fence}${text2.slice(open5[0].length + end.index + end[0].length)}`;
 }
 var QUOTES = /^(?:[ ]{0,3}>[ ]?)*/;
 var FENCE = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/;
@@ -23769,10 +23808,10 @@ function rewriteTargets(source, where) {
 function inlineTargets(text2, mask, add) {
   for (let close = text2.indexOf("]("); close >= 0; close = text2.indexOf("](", close + 1)) {
     if (mask[close] || escaped(text2, close)) continue;
-    const open6 = linkOpen(text2, mask, close);
-    if (open6 < 0) continue;
+    const open5 = linkOpen(text2, mask, close);
+    if (open5 < 0) continue;
     const destination = inlineDestination(text2, close + 2);
-    if (destination) add(destination.start, destination.end, destination.target, open6 > 0 && text2[open6 - 1] === "!" && !escaped(text2, open6 - 1));
+    if (destination) add(destination.start, destination.end, destination.target, open5 > 0 && text2[open5 - 1] === "!" && !escaped(text2, open5 - 1));
   }
 }
 function linkOpen(text2, mask, close) {
@@ -23829,17 +23868,17 @@ function definitionTarget(line) {
   if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
   return { start, end, target: unescape(line[start] === "<" ? line.slice(start + 1, end - 1) : line.slice(start, end)) };
 }
-function angleEnd(text2, open6) {
-  for (let index = open6 + 1; index < text2.length; index++) {
+function angleEnd(text2, open5) {
+  for (let index = open5 + 1; index < text2.length; index++) {
     if (text2[index] === "\\") index++;
     else if (text2[index] === ">") return index;
     else if (text2[index] === "<" || text2[index] === "\n") return -1;
   }
   return -1;
 }
-function titleEnd(text2, open6) {
-  const close = text2[open6] === "(" ? ")" : text2[open6];
-  for (let index = open6 + 1; index < text2.length; index++) {
+function titleEnd(text2, open5) {
+  const close = text2[open5] === "(" ? ")" : text2[open5];
+  for (let index = open5 + 1; index < text2.length; index++) {
     if (text2[index] === "\\") index++;
     else if (text2[index] === close) return index + 1;
   }
@@ -23940,15 +23979,15 @@ async function resolveAttachment(directory, ref, verb, runId) {
   const found = resolveRecordedFile(worktree, path);
   if (found.state === "missing") throw new Error(`${path} no longer exists.`);
   if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget: found.real, root: found.root };
+  return { path, realTarget: found.real, root: found.root, rootReal: found.rootReal };
 }
 var HOST_OPEN_FOLDER = "opens";
 var MAX_HOST_OPEN_BYTES = 64 * 1024 * 1024;
 var HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1e3;
 async function openDeliverable2(directory, id, opener, runId) {
-  const { path, realTarget, root } = await resolveAttachment(directory, id, "opened", runId);
+  const { path, realTarget, rootReal } = await resolveAttachment(directory, id, "opened", runId);
   const worktree = findRoot(directory);
-  const opened = await openVerified(realTarget, { root });
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
   if (opened.state === "directory" || !opensOnHost(opened.real))
@@ -23974,17 +24013,10 @@ async function copyForHost(worktree, handle, size, source) {
   const content = await readExactly(handle, size);
   if (content.length !== size) throw new Error(`${source} changed while Progress read it, so it was not opened. Try again.`);
   const name = basename6(source) || "file";
-  const target = join10(folder.lexical, randomUUID3(), name);
-  mkdirSync2(dirname5(target), { recursive: true, mode: 448 });
-  const temporary = `${target}.${randomUUID3()}.tmp`;
-  const file2 = await open5(temporary, constants3.O_CREAT | constants3.O_EXCL | constants3.O_WRONLY | constants3.O_NOFOLLOW, 384);
-  try {
-    await file2.writeFile(content);
-  } finally {
-    await file2.close().catch(() => {
-    });
-  }
-  await rename3(temporary, target);
+  const folderName = randomUUID3();
+  mkdirSync2(join10(folder.lexical, folderName), { recursive: true, mode: 448 });
+  const target = await writeOwnedFile({ lexical: join10(folder.lexical, folderName), real: join10(folder.real, folderName) }, name, content);
+  if (!target) throw new Error("Progress couldn't make a copy to open: its own folder isn't where it should be.");
   return target;
 }
 async function pruneHostOpens(folder) {
@@ -24005,8 +24037,8 @@ var PIECED_LIMIT_BYTES = {
 var PIECE_BYTES = 512 * 1024;
 var MAX_FOLDER_ENTRIES = 500;
 async function previewDeliverable2(directory, id, runId) {
-  const { path, realTarget, root } = await resolveAttachment(directory, id, "previewed", runId);
-  const opened = await openVerified(realTarget, { root });
+  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
   if (opened.state === "directory") return { kind: "folder", ...await listFolder(opened.real) };
@@ -24052,8 +24084,8 @@ function formatBytes(size) {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
 async function readDeliverablePiece2(directory, id, offset, runId) {
-  const { path, realTarget, root } = await resolveAttachment(directory, id, "previewed", runId);
-  const opened = await openVerified(realTarget, { root });
+  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
   if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);
@@ -25048,6 +25080,7 @@ var messages = {
   stageLabel: (stage) => `${stage} stage`,
   soFar: (duration3) => `${duration3} so far`,
   opened: (title) => `Opened ${title}`,
+  openedCopy: (title) => `Opened a copy of ${title}`,
   copyItemPath: (title) => `Copy the path of ${title}`,
   readError: (error62) => `Couldn't read it here: ${error62}`,
   showOlder: (count) => `Show ${count} older`,

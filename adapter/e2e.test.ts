@@ -388,7 +388,7 @@ test("an HTML report recorded from another worktree previews in the panel's sand
   );
   const shown = element.textContent ?? "";
   assert.doesNotMatch(shown, /isn't in the focused workspace/, "the copy is read, not refused as outside the workspace");
-  assert.equal(frame!.getAttribute("sandbox"), "allow-scripts", "the page's sandbox is unchanged");
+  assert.equal(frame!.getAttribute("sandbox"), "", "the page is drawn static: no scripts, no way out");
   const srcdoc = frame!.getAttribute("srcdoc") ?? "";
   assert.match(srcdoc, /Content-Security-Policy" content="default-src 'none'/, "the frame's policy travels with the page");
   assert.match(srcdoc, /<h1>Review of PR 870<\/h1>/, "the copy's own content is what the panel draws");

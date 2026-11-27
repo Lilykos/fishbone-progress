@@ -901,25 +901,40 @@ export function SettingsAction({ actionLabel, onPress, disabled, ...row }: Setti
   );
 }
 
-// The page a report opens in: the panel's own sandboxed frame. A sandbox takes
-// away the frame's same-origin powers but still lets it load from the web, so a
-// Content-Security-Policy travels inside the document: a report may draw itself
-// with inline styles and inline scripts, and load images, fonts and media as
-// data URIs, and nothing else. A report's own policy can only add to this one.
-export const PAGE_SANDBOX = "allow-scripts";
-export const PAGE_POLICY = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'";
+// The page a report opens in is drawn **static**, on purpose. A sandbox takes
+// away a frame's same-origin powers, but it cannot stop the frame from navigating
+// itself: an inline script or a `<meta http-equiv=refresh>` can send the report's
+// own text to any URL, and CSP has no navigation directive left to forbid it
+// (subresource rules do not cover a frame's own navigation). Since the panel
+// cannot enforce "no network" for a live frame, it removes the ways to navigate
+// instead of claiming them sandboxed: scripts and base elements are dropped,
+// refresh metas, event handlers and link targets are removed, forms and popups
+// are sandboxed out, and the frame carries a policy that allows only inline
+// styles and data: images, fonts and media. What is left is the report's own
+// markup, CSS and embedded images, drawn offline.
+export const PAGE_SANDBOX = "";
+export const PAGE_POLICY = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'";
 
-// The policy has to be in force before anything else in the document, so it is
-// placed before every element — right after the doctype, which has to stay first
-// for standards mode — and never after a tag found by pattern: a comment or a
-// script's own text can spell <head>, and a policy inside a comment protects
-// nothing. Only the BOM, whitespace, comments and a doctype may precede it, and
-// none of those loads or runs anything.
+// The report as the panel will draw it: the same document the browser would
+// build, with every way out of it removed, and the policy as the head's first
+// element. Comments, scripts' text and malformed markup cannot move it — there is
+// no pattern to fool, because the document is parsed rather than searched.
 export function pageDocument(html: string): string {
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`;
-  const lead = /^(?:\uFEFF|\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i.exec(html);
-  const at = lead ? lead[0].length : 0;
-  return html.slice(0, at) + meta + html.slice(at);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const meta of [...doc.querySelectorAll("meta")]) {
+    const kind = (meta.getAttribute("http-equiv") ?? "").trim().toLowerCase();
+    if (kind === "refresh" || kind === "set-cookie") meta.remove();
+  }
+  for (const element of [...doc.querySelectorAll("script, base")]) element.remove();
+  for (const link of [...doc.querySelectorAll("a[href], area[href]")]) link.removeAttribute("href");
+  for (const element of [...doc.querySelectorAll("*")]) {
+    for (const attribute of [...element.attributes]) if (/^on/i.test(attribute.name)) element.removeAttribute(attribute.name);
+  }
+  const meta = doc.createElement("meta");
+  meta.setAttribute("http-equiv", "Content-Security-Policy");
+  meta.setAttribute("content", PAGE_POLICY);
+  doc.head.prepend(meta);
+  return `<!doctype html>${doc.documentElement.outerHTML}`;
 }
 
 export function PageFrame({ page }: { page: { name: string; html: string } }) {

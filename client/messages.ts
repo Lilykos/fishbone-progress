@@ -305,6 +305,7 @@ export interface ProgressMessages {
   stageLabel: (stage: string) => string;
   soFar: (duration: string) => string;
   opened: (title: string) => string;
+  openedCopy: (title: string) => string;
   copyItemPath: (title: string) => string;
   readError: (error: string) => string;
   showOlder: (count: number) => string;

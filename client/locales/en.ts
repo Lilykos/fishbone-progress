@@ -342,6 +342,7 @@ export const messages: ProgressMessages = {
   stageLabel: (stage: string) => `${stage} stage`,
   soFar: (duration: string) => `${duration} so far`,
   opened: (title: string) => `Opened ${title}`,
+  openedCopy: (title: string) => `Opened a copy of ${title}`,
   copyItemPath: (title: string) => `Copy the path of ${title}`,
   readError: (error: string) => `Couldn't read it here: ${error}`,
   showOlder: (count: number) => `Show ${count} older`,

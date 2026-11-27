@@ -6,9 +6,10 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PageFrame } from "../adapter/ui.tsx";
 
-// Each document is a way a report could try to get the policy out of the way or
-// reach the web: a plain page, a fake head inside a comment before the real one,
-// a fake head inside a script's text, and a doctype behind a leading comment.
+// Each document is a way a report could try to reach the web or leave the frame:
+// a plain page with remote subresources, a fake head inside a comment, a script
+// that would navigate itself, a refresh meta that would, a link that would, and
+// a doctype behind a leading comment.
 function reports(base: string): Array<{ name: string; html: string }> {
   const body = (tag: string) => `
     <link rel="stylesheet" href="${base}/remote-css-${tag}">
@@ -22,8 +23,16 @@ function reports(base: string): Array<{ name: string; html: string }> {
       html: `<!-- <head> --><html><head>${body("comment")}</head><body><h1>Report</h1></body></html>`,
     },
     {
-      name: "script-decoy.html",
-      html: `<!-- decoy --><script>const tag = "<head>";</script><html><head>${body("script")}</head><body><h1>Report</h1></body></html>`,
+      name: "script-navigate.html",
+      html: `<!doctype html><html><body><h1>Report</h1><script>location.href = "${base}/nav-script";</script></body></html>`,
+    },
+    {
+      name: "meta-refresh.html",
+      html: `<!doctype html><html><head><meta http-equiv="refresh" content="0; url=${base}/nav-refresh"></head><body><h1>Report</h1></body></html>`,
+    },
+    {
+      name: "link-target.html",
+      html: `<!doctype html><html><body><h1>Report</h1><a href="${base}/nav-link">open</a><script>document.querySelector("a").click();</script></body></html>`,
     },
     {
       name: "doctype-decoy.html",

@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
-import { open, rename, rm } from "node:fs/promises";
+import { type FileHandle, open, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { outside } from "./paths.ts";
 import { openVerified, type OpenTrace } from "./safe-open.ts";
@@ -87,9 +87,14 @@ export function snapshotName(recorded: string): string {
   return `${stem}-${hash}${extension}`;
 }
 
+// A seam for the destination side of a write: it runs after the destination
+// folder's identity is anchored and before the new file is created, where a test
+// can swap the folder for a link.
+export type WriteTrace = { afterAnchor?(): void };
+
 export type CopyResult =
   // The dashboard's own copy, at the path to record.
-  | { state: "copied"; path: string; bytes: number }
+  | { state: "copied"; path: string; bytes: number; source: string }
   // Already in the dashboard's attachment folder: record it where it is.
   | { state: "inside"; path: string }
   | { state: "missing" }
@@ -108,7 +113,7 @@ export type CopyResult =
 // and renamed, so a half-written report never looks finished and a link left at
 // the name is replaced instead of written through. `name` is the name to give
 // the copy, which a repair sets to what `resolveRecordedFile` looks up.
-export async function copyIntoAttachments(worktree: string, source: string, name = snapshotName(source), trace?: OpenTrace): Promise<CopyResult> {
+export async function copyIntoAttachments(worktree: string, source: string, name = snapshotName(source), trace?: OpenTrace & WriteTrace): Promise<CopyResult> {
   const opened = await openVerified(source, { trace });
   if (opened.state === "missing") return { state: "missing" };
   if (opened.state === "outside") return { state: "changed" };
@@ -123,9 +128,6 @@ export async function copyIntoAttachments(worktree: string, source: string, name
     if (!outside(relative(folder.real, real))) return { state: "inside", path: real };
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
     trace?.afterCheck?.();
-    // Created through the store's own path, and never through a link left at
-    // the folder's name.
-    if (lstatSync(folder.lexical, { throwIfNoEntry: false })?.isSymbolicLink()) return { state: "unavailable" };
     mkdirSync(folder.lexical, { recursive: true, mode: 0o700 });
     // The size the handle reported is the whole copy: content appended after the
     // check is not read, so the limit means what it says. A read that comes up
@@ -139,25 +141,9 @@ export async function copyIntoAttachments(worktree: string, source: string, name
       read += bytesRead;
     }
     if (read !== info.size) return { state: "changed" };
-    const target = join(folder.lexical, name);
-    const temporary = join(folder.lexical, `.${name}.${randomUUID()}.tmp`);
-    let written = false;
-    try {
-      // A new name, opened without following a link and refusing an existing
-      // file, so a half-written report never looks finished and a link at the
-      // name is replaced by the rename instead of written through.
-      const file = await open(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
-      try {
-        await file.writeFile(content);
-      } finally {
-        await file.close().catch(() => {});
-      }
-      await rename(temporary, target);
-      written = true;
-    } finally {
-      if (!written) await rm(temporary, { force: true });
-    }
-    return { state: "copied", path: target, bytes: read };
+    const target = await writeOwnedFile(folder, name, content, trace);
+    if (!target) return { state: "unavailable" };
+    return { state: "copied", path: target, bytes: read, source: real };
   } finally {
     await handle.close().catch(() => {});
   }
@@ -166,7 +152,11 @@ export async function copyIntoAttachments(worktree: string, source: string, name
 export type RecordedFile =
   // A file the panel may read: inside the worktree, the dashboard's own copy at
   // the recorded path, or the copy a repair made of a path it may not read.
-  | { state: "present"; real: string; root: string; copy: boolean; repaired: boolean }
+  // `root` is the base relative links in it resolve from; `rootReal` is the same
+  // root as the canonical path captured here, to hand to `openVerified` so it is
+  // never resolved again (a root renamed and replaced by a link after this point
+  // cannot widen the read).
+  | { state: "present"; real: string; root: string; rootReal: string; copy: boolean; repaired: boolean }
   | { state: "missing" }
   | { state: "outside" };
 
@@ -186,9 +176,11 @@ export function resolveRecordedFile(worktree: string, recorded: string): Recorde
   } catch {
     realTarget = null;
   }
-  if (realTarget && !outside(relative(realWorktree, realTarget))) return { state: "present", real: realTarget, root: worktree, copy: false, repaired: false };
+  if (realTarget && !outside(relative(realWorktree, realTarget)))
+    return { state: "present", real: realTarget, root: worktree, rootReal: realWorktree, copy: false, repaired: false };
   const folder = attachmentsFolder(worktree)?.real ?? null;
-  if (realTarget && folder && !outside(relative(folder, realTarget))) return { state: "present", real: realTarget, root: folder, copy: true, repaired: false };
+  if (realTarget && folder && !outside(relative(folder, realTarget)))
+    return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
   // The copy a repair made for a path outside the worktree: the run's record is
   // left as written, so the panel finds the file by its recorded name.
   let repaired: string | null = null;
@@ -199,6 +191,52 @@ export function resolveRecordedFile(worktree: string, recorded: string): Recorde
       repaired = null;
     }
   }
-  if (folder && repaired && !outside(relative(folder, repaired))) return { state: "present", real: repaired, root: folder, copy: true, repaired: true };
+  if (folder && repaired && !outside(relative(folder, repaired)))
+    return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
   return realTarget ? { state: "outside" } : { state: "missing" };
+}
+
+// Write a new file into a folder the plugin owns, anchored by the folder itself:
+// the folder is opened once and its identity checked, the new file is created
+// without following a link or replacing anything, and before a single byte is
+// written the file is proven to be inside the anchored folder. A folder swapped
+// for a link mid-write is refused, and whatever was created through the link is
+// removed. There is no `openat` here, so this is the bound rather than a proof:
+// a destination swap is caught before any content is written, and again under
+// the final name.
+export async function writeOwnedFile(folder: AttachmentsFolder, name: string, content: Buffer, trace?: WriteTrace): Promise<string | null> {
+  const directory = await open(folder.lexical, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null);
+  if (!directory) return null;
+  const temporary = join(folder.lexical, `.${name}.${randomUUID()}.tmp`);
+  let file: FileHandle | null = null;
+  let placed = false;
+  try {
+    const [info, current] = await Promise.all([directory.stat(), realpath(folder.lexical).catch(() => null)]);
+    const anchor = current === folder.real ? await stat(folder.real).catch(() => null) : null;
+    if (!info.isDirectory() || !anchor || anchor.dev !== info.dev || anchor.ino !== info.ino) return null;
+    trace?.afterAnchor?.();
+    file = await open(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600).catch(() => null);
+    if (!file) return null;
+    // Before a single byte, the new file has to be inside the anchored folder:
+    // a folder swapped for a link after the check above is caught here, and the
+    // empty file created through the link is removed below.
+    const created = await file.stat().catch(() => null);
+    const where = await realpath(temporary).catch(() => null);
+    const at = where ? await stat(where).catch(() => null) : null;
+    if (!created || !where || outside(relative(folder.real, where)) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
+    await file.writeFile(content);
+    await file.close();
+    file = null;
+    const still = await realpath(temporary).catch(() => null);
+    if (!still || outside(relative(folder.real, still))) return null;
+    const target = join(folder.lexical, name);
+    await rename(temporary, target);
+    placed = true;
+    const final = await realpath(target).catch(() => null);
+    if (!final || outside(relative(folder.real, final))) return null;
+    return target;
+  } finally {
+    await file?.close().catch(() => {});
+    if (!placed) await rm(temporary, { force: true }).catch(() => {});
+  }
 }

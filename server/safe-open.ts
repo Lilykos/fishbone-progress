@@ -27,14 +27,18 @@ export type OpenedFile =
 export type OpenTrace = { beforeOpen?(real: string): void; afterOpen?(real: string): void; afterCheck?(): void };
 
 // Open `path` and prove the handle may be read from. `root` is the folder the
-// file has to be inside when the decision came from one; a caller that only has
-// the file itself (the CLI copying a source an operator named) may leave it out,
-// and then the canonical path after the open must still be the one validated
-// before it. Links are resolved to find the file and refused at the last step,
-// so a file or a folder swapped for a link is not read through it.
-export async function openVerified(path: string, options: { root?: string; trace?: OpenTrace } = {}): Promise<OpenedFile> {
-  const root = options.root === undefined ? null : await realpath(options.root).catch(() => null);
-  if (options.root !== undefined && !root) return { state: "missing" };
+// file has to be inside when the decision came from one; `realRoot` is a root the
+// caller already resolved and anchored, and it is used exactly as given — a
+// folder renamed and replaced by a link after that capture must not become the
+// root. A caller that only has the file itself (the CLI copying a source an
+// operator named) leaves both out, and then the canonical path after the open
+// must still be the one validated before it. Links are resolved to find the file
+// and refused at the last step, so a file or a folder swapped for a link is not
+// read through it.
+export async function openVerified(path: string, options: { root?: string; realRoot?: string; trace?: OpenTrace } = {}): Promise<OpenedFile> {
+  const root =
+    options.realRoot !== undefined ? options.realRoot : options.root === undefined ? null : await realpath(options.root).catch(() => null);
+  if ((options.realRoot !== undefined || options.root !== undefined) && !root) return { state: "missing" };
   const real = await realpath(path).catch(() => null);
   if (!real) return { state: "missing" };
   if (root && outside(relative(root, real))) return { state: "outside" };

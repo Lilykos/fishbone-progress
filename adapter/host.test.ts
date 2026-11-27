@@ -159,18 +159,29 @@ test("chat-row contributions are accepted and draw nothing, since Orca has no ch
   await view.unmount();
 });
 
-test("an HTML page opens in a sandboxed preview over the panel, scripts on and nothing else", async () => {
-  stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ html: "<h1>Report</h1>", name: "report.html" }) });
+test("an HTML page opens as a static preview over the panel: no scripts, no way out", async () => {
+  stubOrca(
+    { workspaceId: "w-1" },
+    {
+      "adapter.read-page": () => ({
+        html: '<html><head><meta http-equiv="refresh" content="0;url=http://example.com/?d=1"></head><body><h1>Report</h1><script>location="http://example.com"</script><a href="http://example.com">link</a></body></html>',
+        name: "report.html",
+      }),
+    },
+  );
   const view = await mount(panelSays("progress of"));
   const { openPage } = await import("./ui.tsx");
   await act(async () => openPage("/repo/report.html"));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   const frame = document.querySelector("iframe") as HTMLIFrameElement;
   assert.ok(frame, "the preview is open");
-  assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
+  assert.equal(frame.getAttribute("sandbox"), "", "nothing is allowed: no scripts, forms, popups or top navigation");
   const srcdoc = frame.getAttribute("srcdoc") ?? "";
-  assert.match(srcdoc, /^<meta http-equiv="Content-Security-Policy" content="default-src 'none'/, "the page carries its own policy before any content");
-  assert.match(srcdoc, /<h1>Report<\/h1>/);
+  assert.match(srcdoc, /<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'/, "the page carries its policy as the first thing in the head");
+  assert.match(srcdoc, /<h1>Report<\/h1>/, "the report itself is drawn");
+  assert.doesNotMatch(srcdoc, /<script/i, "a script cannot navigate the frame to a remote host");
+  assert.doesNotMatch(srcdoc, /refresh/i, "a refresh meta cannot navigate it either");
+  assert.doesNotMatch(srcdoc, /href=/i, "a link target is text, not a way out");
   assert.match(document.body.textContent ?? "", /report\.html/);
   await view.unmount();
 });
@@ -528,26 +539,38 @@ test("an oversized copied page offers its path instead of a dead Open in Orca", 
   }
 });
 
-// The policy has to be in force before anything a report can write. A comment or
-// a script's own text can spell <head>, and a policy placed after one protects
-// nothing: the placement is decided by the document's start, not by a tag found
-// in it.
-test("the page's policy is placed before any content a report can write", async () => {
+// The policy has to be in force before anything a report can write, and the
+// document is parsed rather than searched: comments and script text cannot move
+// it, and the ways out of a live frame are removed instead of sandboxed.
+test("the page's policy is placed first and the ways out are removed", async () => {
   const { pageDocument, PAGE_POLICY } = await import("./ui.tsx");
   const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`;
-  const cases: Array<[string, string]> = [
-    ["<h1>Report</h1>", ""],
-    ["<!doctype html><html><head><title>x</title></head><body>Report</body></html>", "<!doctype html>"],
-    ["<!-- <head> --><html><head><title>x</title></head><body>Report</body></html>", ""],
-    ['<!-- decoy --><script>const tag = "<head>";</script><html><body>Report</body></html>', ""],
-    ["\n<!-- first -->\n<!doctype html><html><head></head><body>Report</body></html>", "\n<!-- first -->\n<!doctype html>"],
-    ["<!-- unterminated comment <!doctype html>", ""],
+  const cases = [
+    "<h1>Report</h1>",
+    "<!doctype html><html><head><title>x</title></head><body>Report</body></html>",
+    "<!-- <head> --><html><head><title>x</title></head><body>Report</body></html>",
+    '<!-- decoy --><script>const tag = "<head>";</script><html><body>Report</body></html>',
+    "\n<!-- first -->\n<!doctype html><html><head></head><body>Report</body></html>",
   ];
-  for (const [html, prefix] of cases) {
+  for (const html of cases) {
     const doc = pageDocument(html);
-    assert.ok(doc.startsWith(`${prefix}${meta}`), `the policy follows only ${JSON.stringify(prefix)}: ${JSON.stringify(doc.slice(0, 80))}`);
+    assert.ok(doc.startsWith(`<!doctype html><html><head>${meta}`), `the policy is the head's first element: ${JSON.stringify(doc.slice(0, 90))}`);
     assert.equal((doc.match(/Content-Security-Policy/g) ?? []).length, 1, "exactly one policy");
+    assert.match(doc, /Report/, "the report itself is kept");
   }
-  assert.ok(pageDocument("<!-- <head> --><h1>x</h1>").startsWith(meta), "a fake head in a comment never moves the policy into it");
-  assert.ok(pageDocument('<script>const tag = "<head>";</script><h1>x</h1>').startsWith(meta), "a fake head in a script never moves it either");
+  // An unterminated comment swallows the rest of the document, and still cannot
+  // come before the policy.
+  assert.ok(
+    pageDocument("<!-- unterminated comment <!doctype html><h1>Report</h1>").startsWith(`<!doctype html><html><head>${meta}`),
+    "an unterminated comment cannot precede the policy",
+  );
+  const hostile = pageDocument(
+    '<!doctype html><html><head><meta http-equiv="Refresh" content="0;url=http://example.com"><base href="http://example.com/"><script src="http://example.com/x.js"></script></head><body onload="open()"><a href="http://example.com" ping="http://example.com">link</a><form action="http://example.com"></form></body></html>',
+  );
+  assert.doesNotMatch(hostile, /refresh/i, "a refresh meta is dropped");
+  assert.doesNotMatch(hostile, /<base/i, "a base element is dropped");
+  assert.doesNotMatch(hostile, /<script/i, "scripts are dropped, so nothing can navigate the frame");
+  assert.doesNotMatch(hostile, /href=/i, "link targets are dropped");
+  assert.doesNotMatch(hostile, /onload=/i, "event handlers are dropped");
+  assert.match(hostile, /link/, "the report's own words stay");
 });

@@ -45,10 +45,7 @@ Move each ticket through `--status working --stage Build`, then the stages `Veri
   orca-progress activity add "<what changed>" --ticket T03 --dashboard "<this worktree>"
   ```
 
-- An HTML deliverable opens in the Progress panel's preview, a sandboxed frame. Write the page for it:
-  - Keep it self-contained, with its CSS in the page and images embedded as data URIs. The frame's own policy allows inline styles and scripts and data: images, fonts and media, and blocks everything from the web.
-  - Keep the page's state in variables: localStorage, sessionStorage, cookies and IndexedDB throw. Show messages in the page: `alert`, `confirm`, `prompt` and `window.open` do nothing (`confirm` false, `prompt` null), and a form never submits.
-  - To copy text, select a hidden textarea and call `document.execCommand("copy")`; `navigator.clipboard` throws. Check that each script parses first: one syntax error stops that whole script, and the page can open blank.
+- An HTML deliverable opens in the Progress panel's preview as a static page, drawn offline: its markup, its inline CSS and its `data:` images. Scripts, refresh redirects, event handlers and link targets are removed, so the report cannot reach the web and an interactive page will not run there. Write it self-contained: CSS in the page, images embedded as `data:` URIs, and no `http(s)` styles, fonts, media or scripts. For a clickable or scripted version, keep the page inside the worktree and open it from there.
 
 ### Reviews
 

@@ -5,8 +5,8 @@
 // that was proven to be that file, so a swap between the check and the read is
 // refused instead of followed.
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { constants, existsSync, mkdirSync } from "node:fs";
-import { open, readdir, rename, rm, stat as statFile, type FileHandle } from "node:fs/promises";
+import { existsSync, mkdirSync } from "node:fs";
+import { readdir, rm, stat as statFile, type FileHandle } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
 import nodePath, { basename, delimiter, dirname, join, relative, resolve } from "node:path";
@@ -26,7 +26,7 @@ import { prepareMarkdown, previewText } from "../shared/markdown.ts";
 import { readProgress, readRun } from "./progress-file.ts";
 import { findRoot, outside } from "./paths.ts";
 import { openVerified, readExactly } from "./safe-open.ts";
-import { ownedFolder, resolveRecordedFile } from "./snapshot.ts";
+import { ownedFolder, resolveRecordedFile, writeOwnedFile } from "./snapshot.ts";
 import { findStore } from "./store.ts";
 import { runProgram } from "./system.ts";
 
@@ -86,7 +86,7 @@ async function resolveAttachment(
   ref: string,
   verb: string,
   runId?: number,
-): Promise<{ path: string; realTarget: string; root: string }> {
+): Promise<{ path: string; realTarget: string; root: string; rootReal: string }> {
   const { base, inner } = splitRef(ref);
   const worktree = findRoot(directory);
   const dashboard = await attachmentDashboard((await findStore(worktree)).directory, runId);
@@ -97,7 +97,7 @@ async function resolveAttachment(
   const found = resolveRecordedFile(worktree, path);
   if (found.state === "missing") throw new Error(`${path} no longer exists.`);
   if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget: found.real, root: found.root };
+  return { path, realTarget: found.real, root: found.root, rootReal: found.rootReal };
 }
 
 // Opening on the host hands a *path* to another program, which reads it later —
@@ -118,9 +118,9 @@ const HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1000;
 // The real file is checked, not the name the agent recorded, so a link named
 // like a figure can't hand a script to the default app.
 export async function openDeliverable(directory: string, id: string, opener: Opener, runId?: number): Promise<{ opened: string }> {
-  const { path, realTarget, root } = await resolveAttachment(directory, id, "opened", runId);
+  const { path, realTarget, rootReal } = await resolveAttachment(directory, id, "opened", runId);
   const worktree = findRoot(directory);
-  const opened = await openVerified(realTarget, { root });
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
   if (opened.state === "directory" || !opensOnHost(opened.real))
@@ -148,17 +148,12 @@ async function copyForHost(worktree: string, handle: FileHandle, size: number, s
   await pruneHostOpens(folder.lexical);
   const content = await readExactly(handle, size);
   if (content.length !== size) throw new Error(`${source} changed while Progress read it, so it was not opened. Try again.`);
+  // A folder of its own for this open, so the app shows the file's own name.
   const name = basename(source) || "file";
-  const target = join(folder.lexical, randomUUID(), name);
-  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-  const temporary = `${target}.${randomUUID()}.tmp`;
-  const file = await open(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
-  try {
-    await file.writeFile(content);
-  } finally {
-    await file.close().catch(() => {});
-  }
-  await rename(temporary, target);
+  const folderName = randomUUID();
+  mkdirSync(join(folder.lexical, folderName), { recursive: true, mode: 0o700 });
+  const target = await writeOwnedFile({ lexical: join(folder.lexical, folderName), real: join(folder.real, folderName) }, name, content);
+  if (!target) throw new Error("Progress couldn't make a copy to open: its own folder isn't where it should be.");
   return target;
 }
 
@@ -198,8 +193,8 @@ export type Preview =
   | { kind: "folder"; entries: FolderEntry[]; truncated: boolean };
 
 export async function previewDeliverable(directory: string, id: string, runId?: number): Promise<Preview> {
-  const { path, realTarget, root } = await resolveAttachment(directory, id, "previewed", runId);
-  const opened = await openVerified(realTarget, { root });
+  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
   if (opened.state === "directory") return { kind: "folder", ...(await listFolder(opened.real)) };
@@ -252,8 +247,8 @@ function formatBytes(size: number): string {
 }
 
 export async function readDeliverablePiece(directory: string, id: string, offset: number, runId?: number): Promise<{ data: string; bytes: number }> {
-  const { path, realTarget, root } = await resolveAttachment(directory, id, "previewed", runId);
-  const opened = await openVerified(realTarget, { root });
+  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
   if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);

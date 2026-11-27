@@ -11,7 +11,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { findStore } from "./store.ts";
 import { openVerified } from "./safe-open.ts";
-import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile } from "./snapshot.ts";
+import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile, writeOwnedFile } from "./snapshot.ts";
 
 // Working files live under the home folder, so each test run gets its own and
 // the real ~/.local/state/orca-progress is never touched.
@@ -176,4 +176,46 @@ test("a link where the dashboard's attachments folder should be is no folder at 
   // A record pointing into the linked folder is not a readable copy either.
   const recorded = join(store, "attachments", "kept.md");
   assert.deepEqual(resolveRecordedFile(worktree, recorded), { state: "outside" });
+});
+
+// A root captured and anchored by the caller is used as it is: a folder renamed
+// and replaced by a link after that capture must not become the root.
+test("an anchored root does not follow a folder swapped after it was captured", async (t) => {
+  const { outside } = await roots(t);
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  t.after(() => rm(worktree, { recursive: true, force: true }));
+  await mkdir(join(worktree, ".git"));
+  const store = findStore(worktree).directory;
+  await mkdir(join(store, "attachments"), { recursive: true });
+  const captured = join(store, "attachments");
+  await writeFile(join(captured, "kept.md"), "# Kept\n");
+  // The folder is renamed aside and its old name points at an outside folder.
+  renameSync(captured, `${captured}-real`);
+  symlinkSync(outside, captured);
+  await writeFile(join(outside, "secret.md"), "# Secret\n");
+  assert.equal(
+    (await openVerified(join(outside, "secret.md"), { realRoot: captured })).state,
+    "outside",
+    "the captured root is the folder that was checked, not what its old name points at now",
+  );
+});
+
+test("a copy into a folder swapped while it is written leaves nothing outside", async (t) => {
+  const { outside } = await roots(t);
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  t.after(() => rm(worktree, { recursive: true, force: true }));
+  await mkdir(join(worktree, ".git"));
+  const store = findStore(worktree).directory;
+  const report = join(outside, "review.md");
+  await writeFile(report, "# Review\n\nNo blockers.\n");
+  // The swap happens after the destination folder's identity was anchored and
+  // before the new file is created.
+  const result = await copyIntoAttachments(worktree, report, "review-copy.md", {
+    afterAnchor() {
+      renameSync(join(store, "attachments"), join(store, "attachments-real"));
+      symlinkSync(outside, join(store, "attachments"));
+    },
+  });
+  assert.deepEqual(result, { state: "unavailable" }, "a destination swapped for a link is refused");
+  assert.deepEqual(await readdir(outside).then((names) => names.sort()), ["review.md"], "nothing was written outside the store");
 });

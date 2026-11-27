@@ -754,7 +754,7 @@ const commands: Record<string, RecordCommand> = {
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's sandboxed preview in Orca, which blocks everything from the web, so put its CSS in the page and embed images as data URIs. In the preview, storage APIs and navigator.clipboard throw an error. The alert, confirm, prompt and window.open calls and form submits do nothing. One syntax error stops a whole script.`,
+    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web — a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
       const title = required(positionals[0], "deliverable title");
@@ -844,16 +844,28 @@ const commands: Record<string, RecordCommand> = {
       // A progress log is a file any agent can write, so it never decides which
       // host file gets copied on its own: the operator names the path the run
       // recorded, and a different one is refused before anything is read.
+      // A recorded path can be a link, or sit under a folder that is one: the
+      // name says one thing and the bytes another. The confirmation is about the
+      // file, so when the path resolves to somewhere else the operator has to
+      // name that resolved path — the recorded spelling is refused, and both are
+      // shown. (`sourceOf` prints what was read on success, too.)
+      const absolute = resolve(root, deliverable.path);
+      const target = sourceOfOrNull(absolute);
+      const expected = target && target !== absolute ? target : deliverable.path;
       const source = stringOption(values.source);
       if (source === undefined)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(deliverable.path)}`,
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(expected)}`,
         );
-      if (source.trim() !== deliverable.path)
-        throw new UsageError(`${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.`);
+      if (source.trim() !== expected)
+        throw new UsageError(
+          expected === deliverable.path
+            ? `${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.`
+            : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`,
+        );
       // The copy is named after the path the run recorded, which is how the
       // panel finds it when the record itself can't change.
-      const copied = await copyOrExplain(root, resolve(root, deliverable.path), snapshotName(deliverable.path));
+      const copied = await copyOrExplain(root, expected, snapshotName(deliverable.path));
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
@@ -981,7 +993,10 @@ async function recordPath(target: string, cwd: string, root: string, id: string)
   if (!outside(relative(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
   const copied = await copyOrExplain(root, absolute);
   if (copied.state === "copied")
-    return { path: copied.path, note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree)` };
+    return {
+      path: copied.path,
+      note: ` (copied into this dashboard's attachments, because ${absolute} is outside this worktree${copied.source === absolute ? "" : `; the file it names is ${copied.source}`})`,
+    };
   if (copied.state === "inside") return { path: copied.path, note: " (already in this dashboard's attachments)" };
   if (copied.state === "changed")
     throw new UsageError(`${absolute} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
@@ -1029,10 +1044,15 @@ function quoteArg(value: string): string {
 // The file the copy actually reads: the recorded path, links resolved, so the
 // command's own output names what a reader can check.
 function sourceOf(root: string, recorded: string): string {
+  return sourceOfOrNull(resolve(root, recorded)) ?? recorded;
+}
+
+// The file a path names with every link resolved, or null when it isn't there.
+function sourceOfOrNull(absolute: string): string | null {
   try {
-    return realpathSync(resolve(root, recorded));
+    return realpathSync(absolute);
   } catch {
-    return recorded;
+    return null;
   }
 }
 
