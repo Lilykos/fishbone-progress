@@ -10,7 +10,7 @@ Progress bundles the packages below into `panel/app.js` (the panel) and `dist/wo
 | react-native-web | 0.21.2 | MIT | panel |
 | @tanstack/react-query | 5.104.0 | MIT | panel |
 | @tanstack/query-core | 5.104.0 | MIT | panel |
-| zod | 4.6.7 | MIT | panel, worker |
+| zod | 4.6.7 | MIT | panel, worker, command |
 | marked | 15.0.12 | MIT | panel |
 | lucide-react | 0.545.0 | ISC | panel |
 | dompurify | 3.5.0 | (MPL-2.0 OR Apache-2.0) | panel |
@@ -22,6 +22,8 @@ Progress bundles the packages below into `panel/app.js` (the panel) and `dist/wo
 | nullthrows | 1.1.1 | MIT | panel |
 | postcss-value-parser | 4.2.0 | MIT | panel |
 | styleq | 0.1.3 | MIT | panel |
+| memoize-one | 6.0.0 | MIT | panel |
+| @react-native/normalize-colors | 0.74.89 | MIT | panel |
 | Lobe Icons (agent marks, vendored path data) | 1.106.0 generation | MIT | panel |
 
 Lobe Icons is not in `package-lock.json`: its marks are copied into `client/agent-icons.ts`, and its notice is in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
@@ -62,6 +64,10 @@ The components below are MIT licensed. Each copyright notice listed here, with t
   - Copyright (c) Bogdan Chadkin <trysound@yandex.ru>
 - `styleq`
   - Copyright (c) Nicolas Gallagher
+- `memoize-one`
+  - Copyright (c) 2019 Alexander Reardon
+- `@react-native/normalize-colors`
+  - Copyright (c) Meta Platforms, Inc. and affiliates.
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy
