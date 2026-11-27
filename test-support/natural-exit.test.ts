@@ -46,13 +46,19 @@ const REAP_GRACE_MS = 5_000;
 const processGroups = process.platform !== "win32";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// Whether a pid is still running. A process that has exited but is not reaped yet
+// (a zombie, or one in the last instants of its exit) still answers kill(pid, 0),
+// while the process group the runner checks no longer counts it. So a pid counts
+// as left only while `ps` lists it in a state other than zombie.
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
   }
+  const listed = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
+  const state = listed.status === 0 ? listed.stdout.trim() : "";
+  return state !== "" && !state.startsWith("Z");
 };
 
 // The pids a tree fixture recorded. A blank, partial or broken file yields none:
