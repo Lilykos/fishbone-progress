@@ -703,3 +703,30 @@ test("opening the panel while attention is in flight suppresses the first-run nu
   assert.equal(view.root.querySelector('[aria-label="Open Progress"]'), null);
   await view.unmount();
 });
+
+test("a local workspace becoming remote at the same path hides its cached pill", async (t) => {
+  const { workspaceSnapshot } = await import("./client-core.ts");
+  const rows = [{ id: "w-1", kind: "worktree" as const, name: "main", path: "/repo", branch: "main", hostId: "local", status: { state: "working" as const } }];
+  const fake = fakeOrcaHost({ workspaces: rows, focused: "w-1", allowWorkerCalls: true });
+  let remoteSeen = false;
+  const { requests } = stubOrca({ workspaceId: "w-1" }, {
+    "adapter.workspace": async () => {
+      const result = await fake.host.call("workspace.list", { includeStatus: true }) as { workspaces: typeof rows };
+      const snapshot = workspaceSnapshot(result.workspaces[0]);
+      if (!snapshot.local) remoteSeen = true;
+      return snapshot;
+    },
+    "progress.attention": () => ({ configured: true, questions: 1, stuck: 0, run: "ticketsLeft", panelOpened: true }),
+  });
+  const view = await mount(panelSays("progress of"));
+  t.after(() => view.unmount());
+  assert.ok(view.root.querySelector('[aria-label="Progress needs you"]'), "the local pill is visible");
+  rows[0].hostId = "ssh-box";
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 3200)));
+  assert.ok(remoteSeen, "the host has returned the remote snapshot");
+  assert.ok(!view.root.querySelector('[aria-label="Progress needs you"]'), "the local pill disappears");
+  assert.equal(requests.filter(([name]) => name === "progress.attention").length, 1);
+  rows[0].hostId = "local";
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 3200)));
+  assert.ok(view.root.querySelector('[aria-label="Progress needs you"]'), "the pill returns when the workspace is local again");
+});

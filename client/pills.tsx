@@ -38,6 +38,7 @@ export function useFocusedPill(workspaceId: string | null, workspace: { director
     opened.current++;
     queryClient.setQueryData<AttentionResult>(queryKey, (report) => report ? { ...report, panelOpened: true } : undefined);
   }), [workspaceId, workspace?.directory, queryClient]);
+  if (workspace?.local === false) return null;
   const pill = pillFor(query.data, { phone: Platform.OS !== "web", running: workspace?.status === "running" }, messages);
   if (!pill) return null;
   const icon = pill.icon;
