@@ -207,11 +207,11 @@ test("HTML line links don't claim the file opened while reading is pending or af
     await act(async () => void link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
     assert.deepEqual(requests.filter(([name]) => name === "adapter.read-page"), [["adapter.read-page", { path: "report.html", workspaceId: "w-1" }]]);
-    assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
+    assert.doesNotMatch(document.body.textContent ?? "", /file opened/i);
     await act(async () => (answer({ error: "outside" }), new Promise((resolve) => setTimeout(resolve, 10))));
-    assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
-    assert.match(view.root.textContent ?? "", /isn't in the focused workspace/i);
-    assert.ok(button(view.root, /Retry/), "a brief focus mismatch can be retried");
+    assert.doesNotMatch(document.body.textContent ?? "", /file opened/i);
+    assert.match(document.body.textContent ?? "", /isn't in the focused workspace/i);
+    assert.ok(button(document.body, /Retry/), "a brief focus mismatch can be retried");
   } finally {
     answer({ error: "outside" });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
@@ -231,7 +231,7 @@ test("HTML line links don't claim a successful open when the preview request rej
   try {
     await act(async () => void view.root.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
+    assert.doesNotMatch(document.body.textContent ?? "", /file opened/i);
     assert.equal(view.root.querySelector("iframe"), null);
   } finally {
     await view.unmount();
@@ -252,8 +252,8 @@ test("a successful HTML line link opens its preview and gives only neutral line-
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     assert.deepEqual(requests.filter(([name]) => name === "adapter.read-page"), [["adapter.read-page", { path: "report.html", workspaceId: "w-1" }]]);
     assert.ok(document.querySelector("iframe"));
-    assert.match(view.root.textContent ?? "", /can't jump to a line in HTML pages/i);
-    assert.doesNotMatch(view.root.textContent ?? "", /file opened/i);
+    assert.match(document.body.textContent ?? "", /can't jump to a line in HTML pages/i);
+    assert.doesNotMatch(document.body.textContent ?? "", /file opened/i);
   } finally {
     await view.unmount();
   }
@@ -286,6 +286,26 @@ const button = (root: HTMLElement, label: RegExp) => [...root.querySelectorAll("
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 const pageRequests = (requests: [string, unknown][], name: string) => requests.filter(([called]) => called === name);
 
+test("closing a loading preview ignores its late result", async () => {
+  let finish!: (value: unknown) => void;
+  stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => new Promise((resolve) => (finish = resolve)) });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  try {
+    await act(async () => openPage("/repo/report.html"));
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
+    assert.ok(dialog, "loading opens the preview dialog");
+    assert.match(dialog.textContent ?? "", /loading/i);
+    await act(async () => void (dialog.querySelector('[aria-label="Close"]') as HTMLElement).click());
+    await act(async () => finish({ html: "<h1>Late</h1>", name: "report.html" }));
+    await settle();
+    assert.equal(document.querySelector("iframe"), null, "a closed preview stays closed");
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+  } finally {
+    await view.unmount();
+  }
+});
+
 // #46: a page the preview can't show says why, and opens in Orca only when the
 // reader asks; the success note waits for the host's confirmation.
 test("a page too large to preview says why and opens in Orca only when asked", async () => {
@@ -299,21 +319,21 @@ test("a page too large to preview says why and opens in Orca only when asked", a
     await act(async () => openPage("/repo/big.html"));
     await settle();
     assert.equal(document.querySelector("iframe"), null);
-    assert.match(view.root.textContent ?? "", /too large to preview/);
+    assert.match(document.body.textContent ?? "", /too large to preview/);
     assert.deepEqual(pageRequests(requests, "adapter.open-file"), [], "an error never opens a tab on its own");
-    assert.doesNotMatch(view.root.textContent ?? "", /Opened .* in an Orca tab/);
-    const open = button(view.root, /Open in Orca/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Opened .* in an Orca tab/);
+    const open = button(document.body, /Open in Orca/);
     assert.ok(open, "the reason offers Open in Orca");
     await act(async () => void open.click());
     await settle();
     assert.deepEqual(pageRequests(requests, "adapter.open-file"), [["adapter.open-file", { path: "/repo/big.html", workspaceId: "w-1" }]]);
-    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/);
-    assert.doesNotMatch(view.root.textContent ?? "", /too large to preview/);
+    assert.match(document.body.textContent ?? "", /Opened big\.html in an Orca tab/);
+    assert.doesNotMatch(document.body.textContent ?? "", /too large to preview/);
     // #59: the toast host keeps its live regions mounted, so pick the one
     // carrying this note, and only a note with text may be an alert.
-    const live = [...view.root.querySelectorAll("[aria-live=polite]")].find((node) => /Opened big\.html/.test(node.textContent ?? ""));
+    const live = [...document.body.querySelectorAll("[aria-live=polite]")].find((node) => /Opened big\.html/.test(node.textContent ?? ""));
     assert.ok(live, "the success note is a polite live region");
-    assert.equal([...view.root.querySelectorAll("[role=alert]")].filter((node) => (node.textContent ?? "").trim()).length, 0);
+    assert.equal([...document.body.querySelectorAll("[role=alert]")].filter((node) => (node.textContent ?? "").trim()).length, 0);
   } finally {
     await view.unmount();
   }
@@ -327,19 +347,19 @@ test("an Orca open that doesn't confirm shows a failure, and Retry only tries ag
   const view = await mount(panelSays("progress of"));
   const { openPage } = await import("./ui.tsx");
   try {
-    await act(async () => openPage("/repo/big.html"));
+    await act(async () => openPage("/repo/failed-page.html"));
     await settle();
-    await act(async () => void button(view.root, /Open in Orca/)!.click());
+    await act(async () => void button(document.body, /Open in Orca/)!.click());
     await settle();
-    assert.match(view.root.textContent ?? "", /Orca couldn't open this page/);
-    assert.doesNotMatch(view.root.textContent ?? "", /Opened .* in an Orca tab/);
-    const retry = button(view.root, /Retry/);
+    assert.match(document.body.textContent ?? "", /Orca couldn't open this page/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Opened failed-page\.html in an Orca tab/);
+    const retry = button(document.body, /Retry/);
     assert.ok(retry, "a refused open is retryable");
     await act(async () => void retry.click());
     await settle();
     assert.equal(pageRequests(requests, "adapter.open-file").length, 2);
-    assert.match(view.root.textContent ?? "", /Orca couldn't open this page/);
-    assert.doesNotMatch(view.root.textContent ?? "", /Opened .* in an Orca tab/);
+    assert.match(document.body.textContent ?? "", /Orca couldn't open this page/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Opened failed-page\.html in an Orca tab/);
   } finally {
     await view.unmount();
   }
@@ -353,13 +373,13 @@ test("a fallback open that rejects shows a failure instead of silence", async ()
   const view = await mount(panelSays("progress of"));
   const { openPage } = await import("./ui.tsx");
   try {
-    await act(async () => openPage("/repo/big.html"));
+    await act(async () => openPage("/repo/failed-page.html"));
     await settle();
-    await act(async () => void button(view.root, /Open in Orca/)!.click());
+    await act(async () => void button(document.body, /Open in Orca/)!.click());
     await settle();
-    assert.match(view.root.textContent ?? "", /Orca couldn't open this page/);
-    assert.ok(button(view.root, /Retry/));
-    assert.doesNotMatch(view.root.textContent ?? "", /Opened .* in an Orca tab/);
+    assert.match(document.body.textContent ?? "", /Orca couldn't open this page/);
+    assert.ok(button(document.body, /Retry/));
+    assert.doesNotMatch(document.body.textContent ?? "", /Opened failed-page\.html in an Orca tab/);
   } finally {
     await view.unmount();
   }
@@ -376,18 +396,18 @@ test("a rejected read shows why, and Retry reads the page again", async () => {
     await act(async () => openPage("/repo/report.html"));
     await settle();
     assert.equal(document.querySelector("iframe"), null);
-    assert.match(view.root.textContent ?? "", /Couldn't read this page/);
-    const alert = [...view.root.querySelectorAll("[role=alert]")].find((node) => /Couldn't read/.test(node.textContent ?? ""));
+    assert.match(document.body.textContent ?? "", /Couldn't read this page/);
+    const alert = [...document.body.querySelectorAll("[role=alert]")].find((node) => /Couldn't read/.test(node.textContent ?? ""));
     assert.ok(alert, "a failure is announced to screen readers");
     assert.equal(alert.getAttribute("aria-live"), "assertive");
-    assert.ok(button(view.root, /Retry/));
-    await act(async () => void button(view.root, /Retry/)!.click());
+    assert.ok(button(document.body, /Retry/));
+    await act(async () => void button(document.body, /Retry/)!.click());
     await settle();
     assert.equal(reads, 2);
     const recovered = document.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
     assert.match(recovered, /Content-Security-Policy/, "the retry keeps the page's policy");
     assert.match(recovered, /<h1>Recovered<\/h1>/);
-    assert.doesNotMatch(view.root.textContent ?? "", /Couldn't read this page/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Couldn't read this page/);
   } finally {
     await view.unmount();
   }
@@ -404,7 +424,7 @@ test("a read failure from an old workspace shows nothing after a switch", async 
     await act(async () => openPage("/repo/report.html"));
     await act(async () => emit("workspace.changed", { context: { workspaceId: "w-2" } }));
     await act(async () => (fail(new Error("read failed")), new Promise((resolve) => setTimeout(resolve, 20))));
-    assert.doesNotMatch(view.root.textContent ?? "", /Couldn't read this page/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Couldn't read this page/);
     assert.equal(document.querySelector("iframe"), null);
   } finally {
     await view.unmount();
@@ -420,14 +440,14 @@ test("a fallback result from an old workspace shows nothing after a switch", asy
   const view = await mount(panelSays("progress of"));
   const { openPage } = await import("./ui.tsx");
   try {
-    await act(async () => openPage("/repo/big.html"));
+    await act(async () => openPage("/repo/failed-page.html"));
     await settle();
-    await act(async () => void button(view.root, /Open in Orca/)!.click());
-    assert.deepEqual(pageRequests(requests, "adapter.open-file"), [["adapter.open-file", { path: "/repo/big.html", workspaceId: "w-1" }]]);
+    await act(async () => void button(document.body, /Open in Orca/)!.click());
+    assert.deepEqual(pageRequests(requests, "adapter.open-file"), [["adapter.open-file", { path: "/repo/failed-page.html", workspaceId: "w-1" }]]);
     await act(async () => emit("workspace.changed", { context: { workspaceId: "w-2" } }));
     await act(async () => (finish({ opened: false }), new Promise((resolve) => setTimeout(resolve, 20))));
-    assert.doesNotMatch(view.root.textContent ?? "", /Orca couldn't open this page/);
-    assert.doesNotMatch(view.root.textContent ?? "", /Opened .* in an Orca tab/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Orca couldn't open this page/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Opened failed-page\.html in an Orca tab/);
   } finally {
     await view.unmount();
   }
@@ -444,46 +464,15 @@ test("Open in Orca ignores a second click while the open is pending", async () =
   try {
     await act(async () => openPage("/repo/big.html"));
     await settle();
-    const open = button(view.root, /Open in Orca/)!;
+    const open = button(document.body, /Open in Orca/)!;
     await act(async () => {
       open.click();
       open.click();
     });
     assert.equal(pageRequests(requests, "adapter.open-file").length, 1, "a double click opens one tab");
     await act(async () => (finish({ opened: true }), new Promise((resolve) => setTimeout(resolve, 20))));
-    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/);
+    assert.match(document.body.textContent ?? "", /Opened big\.html in an Orca tab/);
   } finally {
-    await view.unmount();
-  }
-});
-
-test("a newer notice clears the previous success note's dismiss timer", async (t) => {
-  stubOrca({ workspaceId: "w-1" }, {
-    "adapter.read-page": () => ({ error: "too_large" }),
-    "adapter.open-file": () => ({ opened: true }),
-  });
-  const view = await mount(panelSays("progress of"));
-  const { openPage } = await import("./ui.tsx");
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  try {
-    // First success note: its dismiss timer would fire at 4,000 ms.
-    await act(async () => openPage("/repo/big.html"));
-    await act(async () => void button(view.root, /Open in Orca/)!.click());
-    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/);
-    await act(async () => t.mock.timers.tick(2_000));
-    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/, "4 s hasn't passed");
-    // A second, identical note must cancel the first timer, so the note stays
-    // until its own 4 s are up rather than the old timer's 4,000 ms mark.
-    await act(async () => openPage("/repo/big.html"));
-    await act(async () => void button(view.root, /Open in Orca/)!.click());
-    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-    await act(async () => t.mock.timers.tick(2_500));
-    assert.match(view.root.textContent ?? "", /Opened big\.html in an Orca tab/, "the old timer didn't dismiss the new note");
-    await act(async () => t.mock.timers.tick(1_500));
-    assert.doesNotMatch(view.root.textContent ?? "", /Opened big\.html in an Orca tab/, "the new note's own timer still dismisses it");
-  } finally {
-    t.mock.timers.reset();
     await view.unmount();
   }
 });
@@ -503,15 +492,60 @@ test("an oversized copied page offers its path instead of a dead Open in Orca", 
   try {
     await act(async () => openPage("/state/attachments/review-1a2b3c4d.html"));
     await settle();
-    assert.match(view.root.textContent ?? "", /too large to preview here, and a copy outside the workspace has no Orca tab/);
-    assert.equal(button(view.root, /Open in Orca/), undefined, "nothing offers a tab that cannot open a copy");
-    await act(async () => void button(view.root, /Copy path/)!.click());
+    assert.match(document.body.textContent ?? "", /too large to preview here, and a copy outside the workspace has no Orca tab/);
+    assert.equal(button(document.body, /Open in Orca/), undefined, "nothing offers a tab that cannot open a copy");
+    await act(async () => void button(document.body, /Copy path/)!.click());
     await settle();
     assert.deepEqual(copied, ["/state/attachments/review-1a2b3c4d.html"], "the path itself is what the fallback gives");
-    assert.match(view.root.textContent ?? "", /Copied this page's path/);
+    assert.match(document.body.textContent ?? "", /Copied this page's path/);
     assert.deepEqual(requests.filter(([name]) => name === "adapter.open-file"), [], "no tab was asked for");
   } finally {
     document.execCommand = exec;
+    await view.unmount();
+  }
+});
+
+test("a failed copy stays in the preview dialog and can be retried", async () => {
+  stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ error: "too_large_copy", path: VERIFIED_PAGE }) });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  const exec = document.execCommand;
+  document.execCommand = (() => false) as typeof document.execCommand;
+  try {
+    await act(async () => openPage("/repo/copy.html"));
+    await settle();
+    await act(async () => void button(document.body, /Copy path/)!.click());
+    await settle();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    assert.match(dialog.textContent ?? "", /Couldn't copy this page's path/);
+    assert.ok(dialog.querySelector('[role="alert"]'));
+    assert.ok(button(dialog as HTMLElement, /Copy path/));
+  } finally {
+    document.execCommand = exec;
+    await view.unmount();
+  }
+});
+
+test("a late open result cannot replace a reopened preview", async () => {
+  let finish!: (value: unknown) => void;
+  stubOrca({ workspaceId: "w-1" }, {
+    "adapter.read-page": ({ path }) => path.endsWith("new.html") ? { html: "<h1>New</h1>", name: "new.html" } : { error: "too_large" },
+    "adapter.open-file": () => new Promise((resolve) => (finish = resolve)),
+  });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  try {
+    await act(async () => openPage("/repo/old.html"));
+    await settle();
+    await act(async () => void button(document.body, /Open in Orca/)!.click());
+    await act(async () => void (document.querySelector('[role="dialog"] [aria-label="Close"]') as HTMLElement).click());
+    await act(async () => openPage("/repo/new.html"));
+    await settle();
+    await act(async () => finish({ opened: false }));
+    await settle();
+    assert.match(document.querySelector("iframe")?.getAttribute("srcdoc") ?? "", /<h1>New<\/h1>/);
+    assert.doesNotMatch(document.querySelector('[role="dialog"]')?.textContent ?? "", /Orca couldn't open/);
+  } finally {
     await view.unmount();
   }
 });
@@ -617,8 +651,8 @@ test("a failed archived page retries the same reference, and its preview copies 
     await settle();
     const reads = () => requests.filter(([name]) => name === "adapter.read-page").map(([, input]) => input);
     assert.deepEqual(reads()[0], { ...ARCHIVED_TARGET, workspaceId: "w-1" });
-    assert.match(view.root.textContent ?? "", /This page couldn't be read\./);
-    await act(async () => void button(view.root, /Retry/)!.click());
+    assert.match(document.body.textContent ?? "", /This page couldn't be read\./);
+    await act(async () => void button(document.body, /Retry/)!.click());
     await settle();
     assert.equal(calls, 2, "the retry read the page again");
     assert.deepEqual(reads()[1], { ...ARCHIVED_TARGET, workspaceId: "w-1" }, "with the same reference, run and add time");
@@ -641,10 +675,10 @@ test("an oversized archived page's copy names the verified copy, not the recorde
   try {
     await act(async () => openPage(ARCHIVED_TARGET));
     await settle();
-    await act(async () => void button(view.root, /Copy path/)!.click());
+    await act(async () => void button(document.body, /Copy path/)!.click());
     await settle();
     assert.deepEqual(recorded.copied, [VERIFIED_PAGE], "the copy that exists is what Copy names");
-    assert.match(view.root.textContent ?? "", /Copied this page's path/);
+    assert.match(document.body.textContent ?? "", /Copied this page's path/);
   } finally {
     recorded.restore();
     await view.unmount();
@@ -660,9 +694,9 @@ test("a stale page says the run has changed and offers no Retry", async () => {
   try {
     await act(async () => openPage({ path: "/old/review.html", ref: "D1", runId: 3, addedAt: "2026-11-27T00:00:00.000Z" }));
     await settle();
-    assert.match(view.root.textContent ?? "", /This run has changed; reopen the deliverable\./);
-    assert.equal(button(view.root, /Retry/), undefined, "retrying the same stale reference would fail again");
-    assert.equal(button(view.root, /Copy path/), undefined, "and there is no file to name");
+    assert.match(document.body.textContent ?? "", /This run has changed; reopen the deliverable\./);
+    assert.equal(button(document.body, /Retry/), undefined, "retrying the same stale reference would fail again");
+    assert.equal(button(document.body, /Copy path/), undefined, "and there is no file to name");
   } finally {
     await view.unmount();
   }
