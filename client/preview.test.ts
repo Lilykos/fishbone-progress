@@ -253,7 +253,7 @@ test("a Markdown file drawn taller than the dialog latches long; one that fits d
   wrapper!.props.onLayout({ nativeEvent: { layout: { height: room - 50 } } });
   assert.deepEqual(latches(), [], "Paseo's first empty layout and a height that fits leave it alone");
   wrapper!.props.onLayout({ nativeEvent: { layout: { height: room * 2 } } });
-  assert.deepEqual(latches(), [[["progress", "preview-long", "w", "D1", "docs/report.md"], true]]);
+  assert.deepEqual(latches(), [[["progress", "preview-long", "w", "current", "D1", "docs/report.md", ""], true]]);
 });
 
 test("a latched Markdown file stays long and isn't measured again", () => {
@@ -452,4 +452,48 @@ test("a preview asked for an earlier run names that run in its request", async (
     [["progress.deliverable.preview", "D1", 3]],
     "the archived run travels with the reference",
   );
+});
+
+
+test("preview cache separates reused deliverables across runs and additions", async () => {
+  const { QueryClient } = await import("@tanstack/react-query");
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const pending: Promise<unknown>[] = [];
+  const keys: unknown[][] = [];
+  let messages: unknown;
+  const h = clientHarness(directory, {
+    react: { ...React, useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f(), useContext: () => ({ locale: "en", messages }) },
+    "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
+    "@tanstack/react-query": {
+      useQueryClient: () => cache,
+      useQuery: (options: any) => {
+        keys.push(options.queryKey);
+        if (options.queryKey[1] === "preview") pending.push(cache.fetchQuery(options));
+        return { data: cache.getQueryData(options.queryKey), isPending: true, isPlaceholderData: false };
+      },
+    },
+    "@getpaseo/plugin/client": { useRpc: () => async (input: any) => ({ kind: "text", text: `run ${input.runId}` }) },
+    "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null, useToast: () => ({}), copyText: async () => {} },
+  });
+  messages = h.load("client/i18n.ts").messages;
+  const { PreviewContent } = h.load("client/preview.tsx");
+  const render = (runId: number, addedAt: string) => PreviewContent({
+    colors: { surface0: "#000", surface1: "#000" }, attachment: { ref: "D1", title: "Report", path: "report.md", addedAt },
+    workspaceId: "w", workspaceDirectory: "/w", runId, fullScreen: false, leftFullScreen: false,
+    onFullScreen() {}, onLong() {}, onOpenOnHost() {}, onOpenInOrca() {}, onCopyPath() {}, onOpenEntry() {},
+  });
+  render(1, "a");
+  await Promise.all(pending);
+  render(2, "a");
+  await Promise.all(pending);
+  assert.deepEqual(cache.getQueryData(["progress", "preview", "w", 1, "D1", "report.md", "a"]), { kind: "text", text: "run 1" });
+  assert.deepEqual(cache.getQueryData(["progress", "preview", "w", 2, "D1", "report.md", "a"]), { kind: "text", text: "run 2" });
+  render(2, "b");
+  await Promise.all(pending);
+  assert.ok(cache.getQueryData(["progress", "preview", "w", 2, "D1", "report.md", "b"]));
+  for (const kind of ["preview-loading", "preview-long"]) {
+    assert.ok(keys.some((key) => JSON.stringify(key) === JSON.stringify(["progress", kind, "w", 1, "D1", "report.md", "a"])));
+    assert.ok(keys.some((key) => JSON.stringify(key) === JSON.stringify(["progress", kind, "w", 2, "D1", "report.md", "b"])));
+  }
+  cache.clear();
 });
