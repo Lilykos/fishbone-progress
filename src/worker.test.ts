@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { mock } from "node:test";
+import { tempFolder } from "../test-support/cleanup.ts";
 // The bundle Orca runs (npm test builds it first): upstream imports without extensions, as Paseo bundles it.
 import activate, { deactivate } from "../dist/worker.mjs";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 
 test("the worker starts upstream's server and answers every upstream RPC", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-home-"));
+  process.env.HOME = await tempFolder("orca-progress-home-");
   t.after(() => (process.env.HOME = previous));
   const handled: string[] = [];
   const commands: string[] = [];
@@ -116,12 +115,12 @@ test("an agent outside a known local workspace starts unchanged", async () => {
 });
 
 test("the worker puts the focused workspace's progress in Orca's status bar", async (t) => {
-  const { mkdtemp, mkdir, realpath } = await import("node:fs/promises");
+  const { mkdir, realpath } = await import("node:fs/promises");
   const { runCli } = await import("../server/cli.ts");
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-status-"));
+  process.env.HOME = await tempFolder("orca-progress-status-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-status-wt-")));
+  const root = await realpath(await tempFolder("orca-progress-status-wt-"));
   await mkdir(join(root, ".git"));
   await runCli(["start", "Status"], { cwd: root, out: () => {} });
   await runCli(["question", "ask", "Pick", "Which one?", "--option", "A=One | x", "--option", "B=Two | y", "--recommend", "A"], { cwd: root, out: () => {} });
@@ -219,10 +218,10 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
 
 test("the panel's request builds the Needs you report when the timer's calls are refused", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-"));
+  process.env.HOME = await tempFolder("orca-progress-needs-");
   t.after(() => (process.env.HOME = previous));
-  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-wt-")));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("orca-progress-needs-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs"], { cwd: root, out: () => {} });
@@ -247,10 +246,10 @@ test("the panel's request builds the Needs you report when the timer's calls are
 
 test("a truncated workspace list says some workspaces weren't checked", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-cut-"));
+  process.env.HOME = await tempFolder("orca-progress-needs-cut-");
   t.after(() => (process.env.HOME = previous));
-  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-cut-wt-")));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("orca-progress-needs-cut-wt-"));
   await mkdir(join(root, ".git"));
   const { request } = await needsPanel(t, root, { truncated: true });
   const report = await request();
@@ -266,9 +265,8 @@ test("if Orca can't list workspaces, an agent still starts, unchanged", async ()
 // #14: after deactivate resolves, nothing the worker registered is left and
 // no tick still in flight calls Orca or writes storage.
 test("deactivate disposes what the worker registered and waits for a look in flight", async (t) => {
-  const { mkdtemp } = await import("node:fs/promises");
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-stop-"));
+  process.env.HOME = await tempFolder("orca-progress-stop-");
   t.after(() => (process.env.HOME = previous));
   const disposed: string[] = [];
   const disposable = (name: string) => ({ dispose: () => void disposed.push(name) });
@@ -335,10 +333,10 @@ test("the worker logs a refused timer host call once per call and reason", async
 // host calls, so the same look keeps the Progress status bar current there.
 test("the panel's request keeps the status bar current, throttled to one update", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-status-"));
+  process.env.HOME = await tempFolder("orca-progress-needs-status-");
   t.after(() => (process.env.HOME = previous));
-  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-status-wt-")));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("orca-progress-needs-status-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs status"], { cwd: root, out: () => {} });
@@ -386,10 +384,10 @@ test("a refused timer look backs off instead of retrying every poll", async (t) 
 // alone; the panel's report still comes back.
 test("a refused focused read keeps the last status bar text", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-focus-"));
+  process.env.HOME = await tempFolder("orca-progress-needs-focus-");
   t.after(() => (process.env.HOME = previous));
-  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-focus-wt-")));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("orca-progress-needs-focus-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs focus"], { cwd: root, out: () => {} });
@@ -404,10 +402,10 @@ test("a refused focused read keeps the last status bar text", async (t) => {
 // #97 round 3: the panel's reply must not wait for the status bar host call.
 test("the panel's reply does not wait for the status bar update", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-pending-"));
+  process.env.HOME = await tempFolder("orca-progress-needs-pending-");
   t.after(() => (process.env.HOME = previous));
-  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-pending-wt-")));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("orca-progress-needs-pending-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs pending"], { cwd: root, out: () => {} });
@@ -420,10 +418,10 @@ test("the panel's reply does not wait for the status bar update", async (t) => {
 // #97 round 3: a refused statusBar.update is contained and named once.
 test("a refused statusBar.update is contained and logged once", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-status-refused-"));
+  process.env.HOME = await tempFolder("orca-progress-needs-status-refused-");
   t.after(() => (process.env.HOME = previous));
-  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-status-refused-wt-")));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("orca-progress-needs-status-refused-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs status refused"], { cwd: root, out: () => {} });
@@ -446,10 +444,10 @@ test("the status bar update is throttled to three seconds", async (t) => {
   mock.timers.setTime(1_000_000);
   t.after(() => mock.timers.reset());
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-throttle-"));
+  process.env.HOME = await tempFolder("orca-progress-needs-throttle-");
   t.after(() => (process.env.HOME = previous));
-  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-throttle-wt-")));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("orca-progress-needs-throttle-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs throttle"], { cwd: root, out: () => {} });
@@ -518,10 +516,10 @@ test("a refused status update logs once until a success clears it", async (t) =>
   mock.timers.setTime(1_000_000);
   t.after(() => mock.timers.reset());
   const previous = process.env.HOME;
-  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-needs-refused-once-"));
+  process.env.HOME = await tempFolder("orca-progress-needs-refused-once-");
   t.after(() => (process.env.HOME = previous));
-  const { mkdtemp: make, mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await make(join(tmpdir(), "orca-progress-needs-refused-once-wt-")));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("orca-progress-needs-refused-once-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs refused once"], { cwd: root, out: () => {} });

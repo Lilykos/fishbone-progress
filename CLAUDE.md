@@ -25,7 +25,7 @@ The workflow is stated once in [docs/workflow.md](docs/workflow.md); `skills/orc
 | `panel/` | The HTML panel; `app.js` is a committed bundle |
 | `dist/` | Committed worker and CLI bundles (Orca installs from Git with no build step) |
 | `skills/orca-progress/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
-| `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture, and realistic Orca fakes: workspace-scoped `agents.list` with native session ids, CSS-variable theme colors, and refused worker-initiated host calls |
+| `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture, and realistic Orca fakes: workspace-scoped `agents.list` with native session ids, CSS-variable theme colors, refused worker-initiated host calls. Temp folders and browsers a check starts are removed when the test process exits (`test-support/cleanup.ts`), because node:test cancels a check that times out |
 
 ## Commands
 

@@ -3,9 +3,9 @@
 // running outside a Git checkout. The full pipeline is `npm run verify` itself.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { removeFolder, tempFolder } from "../test-support/cleanup.ts";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { changedBundles, digestBundles } from "./verify.mjs";
@@ -13,8 +13,8 @@ import { changedBundles, digestBundles } from "./verify.mjs";
 const script = join(dirname(fileURLToPath(import.meta.url)), "verify.mjs");
 
 async function temp(t: test.TestContext, prefix: string): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), prefix));
-  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
+  const root = await tempFolder(prefix);
+  t.after(() => removeFolder(root));
   return root;
 }
 

@@ -23,11 +23,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempFolder } from "./cleanup.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 // The file it runs needs the committed bundles; `npm test` and `npm run verify`
@@ -173,7 +173,7 @@ function runBounded({ command, args, cwd, deadlineMs, env = process.env, signal 
 // A leader that starts a child of its own, writes both pids, and then runs `body`.
 // `sleeper` is the code the child runs, so a tree can outlive its leader.
 async function runTree(t: { after(fn: () => unknown): void; signal?: AbortSignal }, options: { body: string; sleeper: string; deadlineMs: number }) {
-  const work = await mkdtemp(join(tmpdir(), "orca-progress-tree-"));
+  const work = await tempFolder("orca-progress-tree-");
   const file = join(work, "pids.txt");
   const script = join(work, "tree.mjs");
   await writeFile(

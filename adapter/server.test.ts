@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, mkdir, readFile, readdir, realpath, symlink } from "node:fs/promises";
 import { join, sep } from "node:path";
 import test from "node:test";
+import { tempFolder } from "../test-support/cleanup.ts";
 import { z } from "zod";
 import { defineRpc } from "@getpaseo/plugin";
 import { createServerContext, type OrcaServerApi } from "@getpaseo/plugin/server";
@@ -44,8 +44,8 @@ function fakeOrca(workspaces: Row[], settings: Record<string, unknown> = {}) {
 }
 
 async function gitDir(t: test.TestContext) {
-  const home = await mkdtemp(join(tmpdir(), "orca-progress-home-"));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-wt-")));
+  const home = await tempFolder("orca-progress-home-");
+  const root = await realpath(await tempFolder("orca-progress-wt-"));
   await mkdir(join(root, ".git"));
   const previous = process.env.HOME;
   process.env.HOME = home;
@@ -403,8 +403,8 @@ test("an archived session is found by either id the claim recorded (#96 F6)", as
 });
 
 test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (t) => {
-  const real = await realpath(await mkdtemp(join(tmpdir(), "orca-owner-wt-")));
-  const linkDir = await realpath(await mkdtemp(join(tmpdir(), "orca-owner-link-")));
+  const real = await realpath(await tempFolder("orca-owner-wt-"));
+  const linkDir = await realpath(await tempFolder("orca-owner-link-"));
   const link = join(linkDir, "linked-wt");
   await symlink(real, link);
   const { request } = scopedOrca({
@@ -1131,7 +1131,7 @@ test("adapter.read-page reads a page copied into the workspace's Progress attach
   await write(join(copies, "review-1a2b3c4d.html"), "<h1>Review</h1>");
   await write(join(store, "progress.jsonl"), "{}\n");
   await link("/etc/hosts", join(copies, "escape.html"));
-  const other = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-other-")));
+  const other = await realpath(await tempFolder("orca-progress-other-"));
   await makeDir(join(other, ".git"));
   const otherCopies = join(findStore(other).directory, "attachments");
   await makeDir(otherCopies, { recursive: true });
@@ -1176,8 +1176,8 @@ test("adapter.read-page reads a page copied into the workspace's Progress attach
 // read nor open a page in the workspace that replaced the one it named.
 test("adapter.read-page and adapter.open-file refuse a workspace whose focus moved on", async (t) => {
   const { root } = await gitDir(t);
-  const { mkdtemp: makeTemp, realpath: resolveReal, writeFile: write } = await import("node:fs/promises");
-  const other = await resolveReal(await makeTemp(join(tmpdir(), "orca-progress-other-")));
+  const { realpath: resolveReal, writeFile: write } = await import("node:fs/promises");
+  const other = await resolveReal(await tempFolder("orca-progress-other-"));
   await write(join(root, "one.html"), "<p>one</p>");
   await write(join(other, "two.html"), "<p>two</p>");
   let focused = "w1";
@@ -1578,7 +1578,7 @@ test("a changes request made only of control characters is refused as empty", as
 // attachments opens there — including when the live run reuses its id.
 test("adapter.read-page reads an archived run's report by reference and run", async (t) => {
   const { root } = await gitDir(t);
-  const scratch = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-scratch-")));
+  const scratch = await realpath(await tempFolder("orca-progress-scratch-"));
   t.after(() => import("node:fs/promises").then(({ rm }) => rm(scratch, { recursive: true, force: true })));
   const report = join(scratch, "report.html");
   await (await import("node:fs/promises")).writeFile(report, "<h1>Archived review</h1>");
