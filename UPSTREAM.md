@@ -2,6 +2,16 @@
 
 Orca Progress is a port of **Paseo Progress** by Steve Castaneda, MIT licensed.
 
+**Summary**
+
+- This file lists every change Orca Progress makes to Paseo Progress's files, and why.
+- [Changed upstream files](#changed-upstream-files): each edited upstream file, with one line per change.
+- [Upstream files left out](#upstream-files-left-out): upstream files not ported, and the reason for each.
+- [Added for Orca](#added-for-orca): files that exist only in this port (the Orca manifest, `adapter/`, `src/`, `panel/`).
+- Upstream's code (`client/`, `server/`, `shared/`, `skills/`, `index.*.ts`) changes as little as possible. Test edits for approved behavior changes are listed too.
+- A change to an upstream file goes into this file in the same commit (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+- `git diff c221fdb -- client server shared skills index.client.tsx index.server.ts` shows all of it.
+
 | | |
 |---|---|
 | Repository | https://github.com/stevecastaneda/paseo-plugins |
