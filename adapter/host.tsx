@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { Pressable, Text, View } from "react-native";
+import { useFocusedPill } from "../client/pills.tsx";
+import type { WorkspaceSnapshot } from "./client-core.ts";
 import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, registerFileBytes, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
@@ -13,7 +15,6 @@ import { callPluginRpc } from "./plugin.ts";
 import { copyText, modalIsOpen, Modal, PageFrame, setPageOpener, toastApi, ToastHost, useModalOpen, type PageTarget } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
-const DIRECTORY_POLL_MS = 5_000;
 
 type Pill = { key: number; workspaceId: string; agentId?: string; button: PluginButton };
 type Contributions = {
@@ -36,45 +37,6 @@ function store<T>(initial: T) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-  };
-}
-
-// Paseo's directory lists, as upstream's client/directory.ts observes them: a
-// subscription that delivers the first page as a snapshot. Orca has no
-// directory feed for panels, so the snapshot is delivered again every poll,
-// which upstream handles as it does a reconnect.
-function polledDirectory(load: () => Promise<unknown[]>) {
-  return async () => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let released = false;
-    const page = async () => ({ entries: await load(), pageInfo: { hasMore: false } });
-    const first = await page();
-    return {
-      ...first,
-      subscription: {
-        subscribe(observer: { snapshot(result: unknown): void; error?(error: unknown): void }) {
-          const tick = async () => {
-            if (released) return;
-            try {
-              observer.snapshot(await page());
-            } catch (error) {
-              observer.error?.(error);
-              return;
-            }
-            timer = setTimeout(tick, DIRECTORY_POLL_MS);
-          };
-          void tick();
-          return () => {
-            released = true;
-            if (timer) clearTimeout(timer);
-          };
-        },
-        async release() {
-          released = true;
-          if (timer) clearTimeout(timer);
-        },
-      },
-    };
   };
 }
 
@@ -283,22 +245,7 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
       settingsOpen.set(id ?? [...contributions.get().settings.keys()][0] ?? null);
     },
     rpc: (contract, input) => callPluginRpc(contract, request, input as never),
-    paseo: {
-      // Paseo's live feed; Orca's is the polled snapshot list() returns.
-      workspaces: {
-        subscribe: () => () => {},
-        list: polledDirectory(async () =>
-          ((await request("adapter.workspaces", {})) as { id: string; directory: string; projectRootPath: string; status: string }[] | null ?? []).map((workspace) => ({
-            id: workspace.id,
-            workspaceDirectory: workspace.directory,
-            projectRootPath: workspace.projectRootPath,
-            status: workspace.status,
-          })),
-        ),
-      },
-      // One pill slot for the focused workspace: the strip only shows that one.
-      agents: { subscribe: () => () => {}, list: polledDirectory(async () => (focus.get() ? [{ agent: { id: `panel:${focus.get()}`, workspaceId: focus.get() } }] : [])) },
-    },
+
   };
 
   const stop = contribute(client);
@@ -430,15 +377,18 @@ function PanelHost({
     [layout.width, layout.height],
   );
   const screen = openSettingsId ? settings.get(openSettingsId) : undefined;
-  const shownPills = [...pills.values()].filter((pill) => pill.workspaceId === workspaceId);
+
   // The same query upstream's useWorkspace reads: null once the worker no
   // longer knows the focused workspace, undefined while it hasn't answered.
   const known = useQuery({
     queryKey: ["adapter", "workspace", workspaceId ?? ""],
-    queryFn: async () => (await request("adapter.workspace", { workspaceId })) as object | null,
+    queryFn: async () => (await request("adapter.workspace", { workspaceId })) as WorkspaceSnapshot | null,
     enabled: Boolean(workspaceId),
     refetchInterval: 3_000,
   }).data;
+  const focusedPill = useFocusedPill(workspaceId, known);
+  const shownPills = [...pills.values()].filter((pill) => pill.workspaceId === workspaceId);
+  if (focusedPill && workspaceId && panel) shownPills.push({ key: 0, workspaceId, button: focusedPill });
   // A page's failure with actions is a dialog of its own, not a banner in the
   // panel: the run browser's modal marks everything behind it inert, so a Retry
   // or Copy left in the panel background could be seen but never pressed — by a
@@ -546,7 +496,8 @@ function PillStrip({
   const open = useStore(popover);
   if (!pills.length) return null;
   const opened = pills.find((pill) => pill.key === open);
-  const behavior = opened?.button.behavior as { kind: "popover"; Content: ComponentType<any> } | undefined;
+  const candidate = opened?.button.behavior as { kind: string; Content?: ComponentType<any> } | undefined;
+  const behavior = candidate?.kind === "popover" && candidate.Content ? { Content: candidate.Content } : undefined;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingTop: 10 }}>
       {pills.map((pill) => {
@@ -603,11 +554,6 @@ export function mountFile(contribute: (client: PluginClientContext) => void | ((
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
   let panel: { Component: ComponentType<any> } | null = null;
   const none = () => () => {};
-  const emptyDirectory = async () => ({
-    entries: [],
-    pageInfo: { hasMore: false },
-    subscription: { subscribe: (observer: { snapshot(result: unknown): void }) => (observer.snapshot({ entries: [], pageInfo: { hasMore: false } }), () => {}), release: async () => {} },
-  });
   const client: PluginClientContext = {
     addWorkspacePanel: none,
     addCommandCenterItem: none,
@@ -622,7 +568,6 @@ export function mountFile(contribute: (client: PluginClientContext) => void | ((
     openPanel() {},
     openSettings() {},
     rpc: (contract, input) => callPluginRpc(contract, (name, value) => orcaFrame().plugin.request(name, value), input as never),
-    paseo: { workspaces: { subscribe: none, list: emptyDirectory }, agents: { subscribe: none, list: emptyDirectory } },
   };
   const stop = contribute(client);
   registerFileBytes(file.name, file.bytes, extension === "pdf" ? "application/pdf" : "application/octet-stream");

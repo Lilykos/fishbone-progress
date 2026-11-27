@@ -599,20 +599,6 @@ test("an owner that moves to another workspace is found again rather than pinned
   assert.deepEqual(((await request("adapter.agent", claim)) as { workspace: { id: string } }).workspace.id, "w-moved");
 });
 
-test("adapter.workspaces lists this computer's workspaces for the pills, leaving out remote ones", async () => {
-  const request = fakeHost({
-    "workspace.list": () => ({
-      workspaces: [
-        { id: "a", kind: "worktree", name: "a", path: "/a", branch: "a", hostId: "local", status: { state: "working" } },
-        { id: "b", kind: "folder", name: "b", path: "/b", branch: null, hostId: null },
-        { id: "c", kind: "worktree", name: "c", path: "/srv/c", branch: "c", hostId: "ssh:box" },
-      ],
-    }),
-  });
-  const rows = (await request("adapter.workspaces", {})) as { id: string; status: string }[];
-  assert.deepEqual(rows.map((row) => [row.id, row.status]), [["a", "running"], ["b", "done"]]);
-});
-
 // #54: Orca has no plugin route that focuses a native chat, and a chat has no
 // terminal to focus, so the supported route is the workspace the chat lives in.
 // The session is found by its Orca session id, never by title or agent kind.

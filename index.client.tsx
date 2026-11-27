@@ -1,7 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { Platform } from "react-native";
 import { ProgressPanel } from "./client/panel";
-import { contributePills, progressPanel } from "./client/pills";
+import { progressPanel } from "./client/pills";
 import { QuestionSettings } from "./client/settings";
 import { ProgressLanguageProvider } from "./client/language";
 import { PdfPanel } from "./client/pdf";
@@ -12,7 +12,6 @@ import { ChatRowView } from "./client/chat-row-view";
 const SETTINGS_ID = "settings";
 
 export default function contribute(client: PluginClientContext) {
-  const stopPills = contributePills(client);
   const panel = progressPanel();
   const stopPanel = client.addWorkspacePanel({
     id: panel.id,
@@ -78,6 +77,5 @@ export default function contribute(client: PluginClientContext) {
     void stopSettings();
     void stopPanel();
     void stopCommand();
-    stopPills();
   };
 }
