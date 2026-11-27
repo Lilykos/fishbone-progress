@@ -84,7 +84,7 @@ test("recap prints the handoff text for the current run and writes nothing", asy
 
   // The help the agent reads names it, and its own help explains it.
   const help = await w.run("--help");
-  assert.match(help.text, /^ {2}recap \[--run <title>\]$/m);
+  assert.match(help.text, /^ {2}recap \[--run <title, number, latest or #id>\]$/m);
   const own = await w.run("recap", "--help");
   assert.equal(own.code, 0);
   assert.match(own.text, /Usage: orca-progress recap/);

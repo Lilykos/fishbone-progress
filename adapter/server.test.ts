@@ -1088,12 +1088,14 @@ test("adapter.read-page reads an HTML deliverable of the focused workspace for t
     "workspace.readContext": () => ({ workspaceId: "w" }),
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
   });
-  assert.deepEqual(await request("adapter.read-page", { path: join(root, "report.html") }), { html: "<h1>Report</h1>", name: "report.html" });
+  // The reply names the file it read as well as its name: the panel's Copy
+  // action has to name the copy that exists (#112 recheck).
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "report.html") }), { html: "<h1>Report</h1>", name: "report.html", path: join(root, "report.html") });
   assert.deepEqual(await request("adapter.read-page", { path: "/etc/hosts" }), { error: "outside" });
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "gone.html") }), { error: "outside" }, "a path that isn't there is refused as outside");
   // Under 900 KB on disk, but quotes double in JSON: past what Orca sends back.
   await write(join(root, "big.html"), '"'.repeat(600 * 1024));
-  assert.deepEqual(await request("adapter.read-page", { path: join(root, "big.html") }), { error: "too_large" });
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "big.html") }), { error: "too_large", path: await realpath(join(root, "big.html")) });
 });
 
 // #46: Orca carries the reply as UTF-8 JSON, so the budget is the bytes of the
@@ -1114,10 +1116,11 @@ test("adapter.read-page budgets the complete reply in UTF-8 bytes", async (t) =>
   // 308,602 UTF-16 units of html, so the old `.length` guard passed it. Its
   // JSON reply is 921,831 bytes, past the 900 KiB budget.
   await write(join(root, "mixed.html"), "€".repeat(306_600) + '"'.repeat(1_000));
-  assert.deepEqual(orcaReply(await request("adapter.read-page", { path: join(root, "mixed.html") })), { error: "too_large" });
+  const mixed = orcaReply(await request("adapter.read-page", { path: join(root, "mixed.html") })) as { error?: string };
+  assert.equal(mixed.error, "too_large");
   // The exact edge: the complete reply is 900 KiB, so it fits; one more byte
   // doesn't. The raw file is under the old stat guard in both cases.
-  const overhead = Buffer.byteLength(JSON.stringify({ html: "", name: "edge.html" }), "utf8");
+  const overhead = Buffer.byteLength(JSON.stringify({ html: "", name: "edge.html", path: join(root, "edge.html") }), "utf8");
   const exact = 900 * 1024 - overhead;
   await write(join(root, "edge.html"), "a".repeat(exact));
   const edge = orcaReply(await request("adapter.read-page", { path: join(root, "edge.html") })) as { html?: string; name?: string; error?: string };
@@ -1126,7 +1129,7 @@ test("adapter.read-page budgets the complete reply in UTF-8 bytes", async (t) =>
   assert.equal(edge.html?.length, exact);
   assert.equal(Buffer.byteLength(JSON.stringify(edge), "utf8"), 900 * 1024, "the accepted reply is the budget exactly");
   await write(join(root, "edge.html"), "a".repeat(exact + 1));
-  assert.deepEqual(orcaReply(await request("adapter.read-page", { path: join(root, "edge.html") })), { error: "too_large" }, "one byte over is refused");
+  assert.equal((orcaReply(await request("adapter.read-page", { path: join(root, "edge.html") })) as { error?: string }).error, "too_large", "one byte over is refused");
 });
 
 // The page preview's second root: this workspace's own Progress attachments,
@@ -1156,14 +1159,9 @@ test("adapter.read-page reads a page copied into the workspace's Progress attach
       ],
     }),
   });
-  assert.deepEqual(await request("adapter.read-page", { path: join(copies, "review-1a2b3c4d.html") }), {
-    html: "<h1>Review</h1>",
-    name: "review-1a2b3c4d.html",
-  });
-  assert.deepEqual(await request("adapter.read-page", { workspaceId: "w", path: join(copies, "review-1a2b3c4d.html") }), {
-    html: "<h1>Review</h1>",
-    name: "review-1a2b3c4d.html",
-  });
+  const copiedPage = { html: "<h1>Review</h1>", name: "review-1a2b3c4d.html", path: await realpath(join(copies, "review-1a2b3c4d.html")) };
+  assert.deepEqual(await request("adapter.read-page", { path: join(copies, "review-1a2b3c4d.html") }), copiedPage);
+  assert.deepEqual(await request("adapter.read-page", { workspaceId: "w", path: join(copies, "review-1a2b3c4d.html") }), copiedPage);
   assert.deepEqual(await request("adapter.read-page", { path: join(store, "progress.jsonl") }), { error: "outside" }, "one step up from the copies is not readable");
   assert.deepEqual(await request("adapter.read-page", { path: join(copies, "escape.html") }), { error: "outside" }, "a link in the copies can't lead out");
   assert.deepEqual(await request("adapter.read-page", { path: join(otherCopies, "theirs-1a2b3c4d.html") }), { error: "outside" }, "another workspace's copies are not this one's");
@@ -1176,10 +1174,16 @@ test("adapter.read-page reads a page copied into the workspace's Progress attach
   // A copy over the page budget is named as one: the panel can offer the path,
   // because no Orca tab can open a file outside the workspace.
   await write(join(copies, "huge-1a2b3c4d.html"), "x".repeat(900 * 1024 + 1));
-  assert.deepEqual(await request("adapter.read-page", { path: join(copies, "huge-1a2b3c4d.html") }), { error: "too_large_copy" });
+  assert.deepEqual(await request("adapter.read-page", { path: join(copies, "huge-1a2b3c4d.html") }), {
+    error: "too_large_copy",
+    path: await realpath(join(copies, "huge-1a2b3c4d.html")),
+  });
   // A workspace page over the budget stays the plain too_large: Orca can open it in a tab.
   await write(join(root, "huge.html"), "x".repeat(900 * 1024 + 1));
-  assert.deepEqual(await request("adapter.read-page", { path: join(root, "huge.html") }), { error: "too_large" });
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "huge.html") }), {
+    error: "too_large",
+    path: await realpath(join(root, "huge.html")),
+  });
 });
 
 // #46: a request that outlived a focus switch is refused, so it can neither
@@ -1202,7 +1206,11 @@ test("adapter.read-page and adapter.open-file refuse a workspace whose focus mov
     }),
     "editor.open": (params) => (opened.push(params), { opened: true }),
   });
-  assert.deepEqual(await request("adapter.read-page", { workspaceId: "w1", path: join(root, "one.html") }), { html: "<p>one</p>", name: "one.html" });
+  assert.deepEqual(await request("adapter.read-page", { workspaceId: "w1", path: join(root, "one.html") }), {
+    html: "<p>one</p>",
+    name: "one.html",
+    path: join(root, "one.html"),
+  });
   assert.deepEqual(await request("adapter.open-file", { workspaceId: "w1", path: join(root, "one.html") }), { opened: true });
   // Orca's focus moved to w2 while the panel's request was in flight.
   focused = "w2";
@@ -1229,7 +1237,7 @@ test("adapter.read-page reads only .html and .htm files", async (t) => {
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "trick.html") }), { error: "not_page" }, "a link is judged by what it leads to");
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "escape.html") }), { error: "outside" }, "a link can't lead out of the workspace");
   assert.deepEqual(await request("adapter.read-page", { path: join(root, "folder.html") }), { error: "missing" }, "a directory named .html is missing, not a page");
-  assert.deepEqual(await request("adapter.read-page", { path: join(root, "page.HTM") }), { html: "<p>ok</p>", name: "page.HTM" });
+  assert.deepEqual(await request("adapter.read-page", { path: join(root, "page.HTM") }), { html: "<p>ok</p>", name: "page.HTM", path: join(root, "page.HTM") });
 });
 
 // #12: a relative link resolves against the focused workspace, not the worker's folder.

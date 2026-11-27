@@ -547,10 +547,12 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       const run = typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : undefined;
       const page = await readDeliverablePage(focused.directory, ref, run, typeof addedAt === "string" && addedAt ? addedAt : undefined);
       if (page.state !== "ok") {
-        if (page.state === "too_large") return { error: page.copy ? "too_large_copy" : "too_large" };
+        if (page.state === "too_large") return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
         return { error: page.state };
       }
-      const reply = { html: page.html, name: page.name };
+      // The verified file rides along: the panel's Copy action names the copy
+      // that exists, not a recorded path that may be gone (#112 review).
+      const reply = { html: page.html, name: page.name, path: page.path };
       if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large" };
       return reply;
     }
@@ -563,14 +565,14 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       // Web pages only, judged by the real file after links (#13).
       if (!/\.html?$/i.test(real)) return { error: "not_page" };
       // A file over the budget can't come back under it: JSON only adds bytes.
-      if (info.size > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large" };
+      if (info.size > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large", path: real };
       // Exactly the bytes the handle measured, so a file that grew behind the
       // check is not read past the budget.
       const html = (await readExactly(handle, info.size)).toString("utf8");
-      const reply = { html, name: basename(real) };
+      const reply = { html, name: basename(real), path: real };
       // Orca carries the whole reply as UTF-8 JSON, where non-ASCII characters
       // and escaped quotes take more than one byte (#46).
-      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large" };
+      if (Buffer.byteLength(JSON.stringify({ ...reply, path: real }), "utf8") > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large", path: real };
       return reply;
     } finally {
       await handle.close().catch(() => {});

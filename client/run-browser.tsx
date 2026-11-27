@@ -12,15 +12,11 @@ import { ActivityIndicator, Text, View } from "react-native";
 import type { Activity, Deliverable } from "../shared/dashboard";
 import {
   type Attachment,
-  absolutePath,
   deliverableAttachment,
-  followPageLink,
   isHostOpenable,
   isHtmlPage,
   isPreviewable,
   isPage,
-  PageLink,
-  pageLinkRef,
   pageTarget,
   useAttachmentOpener,
 } from "./attachments";
@@ -298,14 +294,12 @@ export function RunDetail({
   // the preview dialog, a page in the panel's static page preview, and a
   // host-openable one goes to its app. A file that is gone offers nothing (#50).
   const openArchived = (attachment: Attachment) => {
-    // An HTML page is read by this run's reference, so a report repaired into
-    // the dashboard's attachments opens from its copy, not from the path the run
-    // recorded (#112 review). A PDF opens in its own app from the same validated
-    // copy, because the path it recorded may be outside the workspace. A phone
-    // keeps the row's own link for an HTML page.
+    // One action per row (#112 review): an HTML page opens in the panel's static
+    // page preview, read by this run's reference so a repaired copy is what
+    // draws; a PDF opens in its own app from the same validated copy; anything
+    // else is the live row's behaviour. No row also follows a Markdown link, so
+    // no press ever takes two paths.
     if (isHtmlPage(attachment)) {
-      const link = pageLinkRef(attachment);
-      if (link && !followPageLink(link)) return;
       openPage(pageTarget(attachment, directory, runId));
       return;
     }
@@ -465,7 +459,6 @@ function deliverableRow({
   onOpen?(attachment: Attachment): void;
 }) {
   const attachment = deliverableAttachment(deliverable);
-  const link = onOpen ? pageLinkRef(attachment) : null;
   const row = (
     <>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
@@ -507,13 +500,9 @@ function deliverableRow({
         onSurface1
         accessibilityRole={deliverable.url ? "link" : "button"}
         accessibilityLabel={m.openItem(deliverable.title)}
-        onPress={() => {
-          if (link && !followPageLink(link)) return;
-          onOpen(attachment);
-        }}
+        onPress={() => onOpen(attachment)}
         style={{ gap: 1 }}
       >
-        {link ? <PageLink link={link} path={absolutePath(deliverable.path!, directory)} /> : null}
         {row}
       </PressableRow>
     </View>

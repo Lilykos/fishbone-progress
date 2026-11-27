@@ -605,3 +605,92 @@ test("the static page keeps no way to point at a URL, in any namespace", async (
   assert.match(report, /src="data:image\/png;base64,AA"/, "a data: image stays");
   assert.match(report, /alt="shot"/);
 });
+
+// #112 recheck (P2): recovery keeps what was asked for. The first read names
+// the deliverable, its run and its add time; Retry repeats exactly that, and the
+// preview's Copy names the file the worker really read (the repaired copy), not
+// the recorded path that may be gone.
+const RECORDED_PAGE = "/old/scratchpad/reports/review.html";
+const VERIFIED_PAGE = "/state/attachments/review-1a2b3c4d-r3-D1.html";
+const ARCHIVED_TARGET = { path: RECORDED_PAGE, ref: "D1", runId: 3, addedAt: "2026-11-27T00:00:00.000Z" };
+
+function copyRecorder() {
+  const copied: string[] = [];
+  const exec = document.execCommand;
+  document.execCommand = ((command: string) => {
+    copied.push(document.querySelector("textarea")?.value ?? "");
+    return command === "copy";
+  }) as typeof document.execCommand;
+  return { copied, restore: () => (document.execCommand = exec) };
+}
+
+test("a failed archived page retries the same reference, and its preview copies the verified copy", async () => {
+  let calls = 0;
+  const { requests } = stubOrca(
+    { workspaceId: "w-1" },
+    {
+      "adapter.read-page": () => {
+        calls++;
+        // The first answer can't find the file the row names; the retry draws it.
+        return calls === 1 ? { error: "missing" } : { html: "<h1>Archived review</h1>", name: "review-1a2b3c4d-r3-D1.html", path: VERIFIED_PAGE };
+      },
+    },
+  );
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  const recorded = copyRecorder();
+  try {
+    await act(async () => openPage(ARCHIVED_TARGET));
+    await settle();
+    const reads = () => requests.filter(([name]) => name === "adapter.read-page").map(([, input]) => input);
+    assert.deepEqual(reads()[0], { ...ARCHIVED_TARGET, workspaceId: "w-1" });
+    assert.match(view.root.textContent ?? "", /This page couldn't be read\./);
+    await act(async () => void button(view.root, /Retry/)!.click());
+    await settle();
+    assert.equal(calls, 2, "the retry read the page again");
+    assert.deepEqual(reads()[1], { ...ARCHIVED_TARGET, workspaceId: "w-1" }, "with the same reference, run and add time");
+    assert.ok(document.querySelector("iframe"), "and the page draws");
+    // The preview is a dialog of its own, drawn beside the panel.
+    await act(async () => void button(document.body, /Copy path/)!.click());
+    await settle();
+    assert.deepEqual(recorded.copied, [VERIFIED_PAGE], "the preview copies the file that was read, not the recorded path");
+  } finally {
+    recorded.restore();
+    await view.unmount();
+  }
+});
+
+test("an oversized archived page's copy names the verified copy, not the recorded path", async () => {
+  stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ error: "too_large_copy", path: VERIFIED_PAGE }) });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  const recorded = copyRecorder();
+  try {
+    await act(async () => openPage(ARCHIVED_TARGET));
+    await settle();
+    await act(async () => void button(view.root, /Copy path/)!.click());
+    await settle();
+    assert.deepEqual(recorded.copied, [VERIFIED_PAGE], "the copy that exists is what Copy names");
+    assert.match(view.root.textContent ?? "", /Copied this page's path/);
+  } finally {
+    recorded.restore();
+    await view.unmount();
+  }
+});
+
+// A row drawn before the run changed cannot be retried into working: the row
+// itself is out of date, so the notice says so and offers nothing to press.
+test("a stale page says the run has changed and offers no Retry", async () => {
+  stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ error: "stale" }) });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  try {
+    await act(async () => openPage({ path: "/old/review.html", ref: "D1", runId: 3, addedAt: "2026-11-27T00:00:00.000Z" }));
+    await settle();
+    assert.match(view.root.textContent ?? "", /This run has changed; reopen the deliverable\./);
+    assert.equal(button(view.root, /Retry/), undefined, "retrying the same stale reference would fail again");
+    assert.equal(button(view.root, /Copy path/), undefined, "and there is no file to name");
+  } finally {
+    await view.unmount();
+  }
+});

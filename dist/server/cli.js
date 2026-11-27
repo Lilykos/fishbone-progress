@@ -20568,13 +20568,16 @@ async function readProgress(directory, now = /* @__PURE__ */ new Date()) {
   const parsed = await readParsed(directory);
   const panelOpened = await exists(join3(directory, PANEL_OPENED_NAME));
   if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened };
+  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened };
+}
+function dashboardAt(parsed, now) {
   let cached2 = dashboards.get(parsed);
   if (!cached2 || now.getTime() < cached2.from || now.getTime() >= cached2.until) {
     const { dashboard, validUntil } = reduceProgress(parsed, now);
     cached2 = { dashboard, from: now.getTime(), until: validUntil };
     dashboards.set(parsed, cached2);
   }
-  return { configured: true, dashboard: cached2.dashboard, panelOpened };
+  return cached2.dashboard;
 }
 async function readLatestRun(directory) {
   return latestRun((await readParsed(directory))?.events ?? []).map(({ event }) => event);
@@ -22122,8 +22125,8 @@ ${modeLine(mode)}`
   // deliverable itself stays: its title, ticket and the owner's review are
   // untouched.
   "deliverable import": {
-    usage: `deliverable import <id> --source <the path it recorded> [--run <title, number or latest>]`,
-    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run with --run when an earlier one was chosen.",
+    usage: `deliverable import <id> --source <the path it recorded> [--run <title, number, latest or #id>]`,
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run with --run when an earlier one was chosen.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -22135,7 +22138,7 @@ ${modeLine(mode)}`
       let from;
       if (named !== void 0) {
         from = pickRun(runs, named);
-        if (!from) throw new UsageError(`No run matches "${named}". Runs: ${runs.map((run) => `"${run.title}"`).join(", ") || "none"}. Use --run <title>, --run latest, or --run <number> (1 is the newest).`);
+        if (!from) throw new UsageError(`No run matches "${named}". Runs: ${runs.map((run) => `"${run.title}"`).join(", ") || "none"}. Use --run <title>, --run latest, --run <number> (1 is the newest) or --run <#id> (the run's own id).`);
         const found2 = await readRun(directory, from.id);
         deliverable = found2?.dashboard.deliverables.find((entry) => entry.id === wanted);
         if (!deliverable)
@@ -22161,7 +22164,7 @@ ${modeLine(mode)}`
       const earlier = from && from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
       const scope = from ? { runId: from.id, deliverableId: deliverable.id } : void 0;
-      const runOption = earlier ? ` --run ${quoteArg(earlier)}` : "";
+      const runOption = earlier ? ` --run ${quoteArg(named !== void 0 ? named : `#${from?.id}`)}` : "";
       const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
@@ -22169,8 +22172,8 @@ ${modeLine(mode)}`
         );
       }
       const absolute = resolve4(root, deliverable.path);
-      const target = sourceOfOrNull(absolute);
-      const expected = target && target !== absolute ? target : deliverable.path;
+      const canonical = sourceOfOrNull(absolute);
+      const expected = canonical && canonical !== absolute ? canonical : deliverable.path;
       const source = stringOption(values.source);
       if (source === void 0)
         throw new UsageError(
@@ -22180,9 +22183,27 @@ ${modeLine(mode)}`
         throw new UsageError(
           expected === deliverable.path ? `${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.` : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`
         );
-      const confirmed = statSync2(expected, { throwIfNoEntry: false });
-      const expect = confirmed?.isFile() ? { real: expected, dev: confirmed.dev, ino: confirmed.ino } : void 0;
-      const copied = await copyOrExplain(root, expected, { name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }), expect });
+      if (!canonical) {
+        if (found.state === "present")
+          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
+        throw new UsageError(
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`
+        );
+      }
+      const confirmed = statSync2(canonical, { throwIfNoEntry: false });
+      if (!confirmed) {
+        if (found.state === "present")
+          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
+        throw new UsageError(
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`
+        );
+      }
+      if (!confirmed.isFile())
+        throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
+      const copied = await copyOrExplain(root, canonical, {
+        name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }),
+        expect: { real: canonical, dev: confirmed.dev, ino: confirmed.ino }
+      });
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
@@ -22330,6 +22351,8 @@ async function copyOrExplain(worktree, source, options = {}) {
   }
 }
 function pickRun(runs, wanted) {
+  const byId = /^#(\d+)$/.exec(wanted);
+  if (byId) return runs.find((run) => run.id === Number(byId[1]));
   if (/^\d+$/.test(wanted)) return runs[Number(wanted) - 1];
   const folded = wanted.toLowerCase();
   if (folded === "latest") return runs[0];
@@ -22338,7 +22361,6 @@ function pickRun(runs, wanted) {
   return exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : void 0;
 }
 function quoteArg(value) {
-  if (/^[A-Za-z0-9._/:=@%+-]+$/.test(value)) return value;
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 function sourceOf(root, recorded) {
@@ -22361,8 +22383,8 @@ function guessKind(target, isUrl, cwd) {
   return "file";
 }
 var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
-var RECAP_USAGE = "recap [--run <title>]";
-var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, or a number counting back from the newest (2 is the run before the newest), among the newest ${MAX_RUNS} runs.`;
+var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
+var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 var INSTALL_SUMMARY = "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 var DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
 function commandSummary(name) {
@@ -22462,8 +22484,14 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 0;
       }
       const listed = (run2) => `"${run2.title}" (started ${formatClock(run2.startedAt)})`;
+      const byId = /^#(\d+)$/.exec(title);
       const index = /^\d+$/.test(title) ? Number(title) : void 0;
-      let match = index === void 0 ? void 0 : runs[index - 1];
+      let match = byId ? runs.find((run2) => run2.id === Number(byId[1])) : index === void 0 ? void 0 : runs[index - 1];
+      if (byId && !match) {
+        out(`No run #${byId[1]} among the newest ${MAX_RUNS} runs of this worktree.
+Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
       if (index !== void 0 && (!match || index < 1)) {
         const why = index < 1 ? `--run ${title} starts at 1 for the newest run.` : `This worktree has ${runs.length} run${runs.length === 1 ? "" : "s"} among the newest ${MAX_RUNS}.`;
         out(`${why}

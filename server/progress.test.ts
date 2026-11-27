@@ -1,8 +1,8 @@
 // End to end: run the agent's commands in a throwaway worktree, then read the
 // dashboard the panel would get.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { execFile, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync } from "node:fs";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { placementOf, runCli } from "./cli.ts";
 import { handleGetAttention, handleGetDashboard, handleGetRun, handleListFolders, handleMarkPanelOpened, handleSetHistoryFolder } from "./dashboard.ts";
-import { markPanelOpened, readProgress, readRuns } from "./progress-file.ts";
+import { markPanelOpened, readLive, readProgress, readRuns } from "./progress-file.ts";
 import { formatMinutes, formatTimeOfDay, formatWorkDone } from "../shared/format.ts";
 import { finishedToFold, headlineText, livenessOf, statusLineState, type Ticket } from "../shared/dashboard.ts";
 import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus } from "./launcher.ts";
@@ -2176,7 +2176,7 @@ test("recording outside the worktree refuses a folder and an oversized file, and
   const missing = await w.run("deliverable", "add", "Later", join(away, "not-written.md"));
   assert.equal(missing.code, 0, missing.text);
   assert.match(missing.text, /doesn't exist yet/);
-  assert.match(missing.text, /deliverable import D1/);
+  assert.match(missing.text, /deliverable import 'D1'/);
   const { dashboard } = await readProgress(w.store);
   assert.equal(dashboard.deliverables[0].path, join(away, "not-written.md"), "recorded as written, so the row still names it");
   await assert.rejects(previewDeliverable(w.directory, "D1"), /no longer exists/);
@@ -2345,6 +2345,149 @@ test("deliverable import refuses a link, a file that is already readable, and on
   assert.match(gone.text, /deliverable add/);
   const { dashboard } = await readProgress(w.store);
   assert.equal(dashboard.deliverables.find((entry) => entry.id === "D1")!.path, "reports/kept.md", "nothing changed");
+});
+
+// #112 recheck (P2): an argument that starts with `=` is a command name to zsh
+// (`=ls` expands), so no generated word is ever left bare — and the shell hands
+// back exactly what was generated.
+test("a generated command quotes every word, including one that starts with =", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const equals = join(scratch, "=ls");
+  await writeFile(equals, "# Review\n");
+  await w.run("start", "Run");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "=title", path: equals, kind: "file" })}\n`,
+  );
+  const suggested = await w.run("deliverable", "import", "D1");
+  assert.equal(suggested.code, 1, suggested.text);
+  const said = suggested.text.match(/Copy it with: (orca-progress deliverable import .*)$/m);
+  assert.ok(said, suggested.text);
+  // The interpolated values are quoted, so a `=cmd` is text: the only bare
+  // words left are the command, its subcommand and its own flag names.
+  const words = said![1].split(" ").filter(Boolean);
+  assert.deepEqual(words.slice(0, 3), ["orca-progress", "deliverable", "import"]);
+  assert.equal(words[3], "'D1'", "the id is quoted");
+  assert.equal(words[4], "--source", "the flag is the command's own word");
+  assert.match(words[5], /^'.*'$/, "and the `=`-leading source is one quoted word");
+  const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
+  t.after(() => rm(sandbox, { recursive: true, force: true }));
+  const argv = await argvThroughShell(t, said![1], sandbox);
+  assert.deepEqual(argv, ["deliverable", "import", "D1", "--source", await realpath(equals)], "the `=`-leading word arrives as itself");
+  assert.ok(argv.every((word) => !word.startsWith("/bin/")), "and never turned into a command's path");
+});
+
+// #112 recheck (P1): the live dashboard and the id of the run it belongs to are
+// one answer from one snapshot. Read separately, a run starting between them
+// paired one run's D1 with the next run's copy scope.
+test("the live dashboard and its run id come from one log snapshot", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "report.md");
+  await writeFile(report, "# One\n");
+  await w.run("start", "First");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Report", path: report, kind: "file" })}\n`,
+  );
+  await w.run("finish", "done");
+  const log = join(w.store, "progress.jsonl");
+  const runsBefore = (await readRuns(w.store)).runs;
+  // A new run, reusing D1 for the same recorded path, starts after the snapshot
+  // was parsed: the answer must still be the pair that was read.
+  const live = await readLive(w.store, minutes(5), {
+    afterParse() {
+      appendFileSync(
+        log,
+        `${JSON.stringify({ v: 1, ts: minutes(4).toISOString(), type: "run.start", title: "Second" })}\n` +
+          `${JSON.stringify({ v: 1, ts: minutes(4).toISOString(), type: "deliverable.add", id: "D1", title: "Report two", path: report, kind: "file" })}\n`,
+      );
+    },
+  });
+  assert.equal(live.dashboard.run?.title, "First", "the dashboard is the snapshot that was read");
+  assert.equal(live.runId, runsBefore.find((run) => run.title === "First")!.id, "and the id is that same run's");
+  assert.equal(live.dashboard.deliverables[0].title, "Report", "its D1 is the snapshot's D1");
+  // The next read is a new snapshot, and the pair moves together.
+  const next = await readLive(w.store, minutes(6));
+  assert.equal(next.dashboard.run?.title, "Second");
+  assert.notEqual(next.runId, live.runId, "the new run gets its own id");
+  assert.equal(next.dashboard.deliverables[0].title, "Report two");
+});
+
+// #112 recheck (P1): the path the operator was shown is a spelling, while the
+// file it names is what gets stat-ed and copied. A worktree-relative record read
+// from a subdirectory used to be stat-ed and copied against the process cwd, so
+// the confirmation was about one file and the copy could be another.
+test("a relative recorded source is confirmed and copied by its canonical path, not the process cwd", async (t) => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), "progress-base-")));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const root = join(base, "worktree");
+  await mkdir(join(root, "sub"), { recursive: true });
+  await git(root, "init", "-q");
+  const report = join(base, "report.md");
+  await writeFile(report, "# Review one\n");
+  const store = outsideDirectory(root);
+  // A legacy record: a path relative to the worktree that steps out of it.
+  await runCli(["start", "Legacy"], { cwd: root, out: () => {} });
+  await appendFile(
+    join(store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Report", path: "../report.md", kind: "file" })}\n`,
+  );
+  // A decoy where the cwd-relative spelling would land: the worktree's own
+  // report.md, which is not the file the record names.
+  await writeFile(join(root, "report.md"), "# Decoy\n");
+  const asked: string[] = [];
+  const refused = await runCli(["deliverable", "import", "D1"], { cwd: join(root, "sub"), out: (line) => asked.push(line) });
+  assert.equal(refused, 1, "the first try asks for --source");
+  assert.match(asked.join("\n"), /--source/);
+  // The operator names the path the run recorded (the spelling); the command
+  // stats and copies the canonical file that spelling resolves to against the
+  // worktree, not against wherever it happens to run. The working directory is
+  // moved to a subfolder for the call: resolving the spelling against it lands
+  // on the worktree's own report.md, which is not the file the record names.
+  const here = process.cwd();
+  process.chdir(join(root, "sub"));
+  let imported: number;
+  try {
+    imported = await runCli(["deliverable", "import", "D1", "--source", "../report.md"], { cwd: join(root, "sub"), out: () => {} });
+  } finally {
+    process.chdir(here);
+  }
+  assert.equal(imported, 0, "the recorded spelling is accepted");
+  const { dashboard } = await readProgress(store);
+  const copy = dashboard.deliverables[0].path!;
+  assert.match(await readFile(copy, "utf8"), /# Review one/, "the file the record names is the file copied");
+  assert.doesNotMatch(await readFile(copy, "utf8"), /Decoy/, "not the file the cwd-relative spelling would reach");
+});
+
+// #112 recheck (P1): no confirmed regular file, no import — the rootless copy
+// reader is never called on a name it would resolve again.
+test("an import refuses a source that is missing or not a regular file, and copies nothing", { skip: process.platform === "win32" }, async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const pipe = join(scratch, "report.md");
+  execFileSync("mkfifo", [pipe]);
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Pipe", path: pipe, kind: "file" })}\n`,
+  );
+  const special = await w.run("deliverable", "import", "D1", "--source", await realpath(pipe));
+  assert.equal(special.code, 1, special.text);
+  assert.match(special.text, /isn't a regular file/, "a pipe is refused, not opened");
+  const gone = join(scratch, "gone.md");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(3).toISOString(), type: "deliverable.add", id: "D2", title: "Gone", path: gone, kind: "file" })}\n`,
+  );
+  const missing = await w.run("deliverable", "import", "D2", "--source", await realpath(gone).catch(() => gone));
+  assert.equal(missing.code, 1, missing.text);
+  assert.match(missing.text, /no longer exists, so there is nothing to copy/);
+  assert.deepEqual(await readdir(join(w.store, "attachments")).catch(() => []), [], "nothing was copied");
 });
 
 test("the panel reads only inside the worktree or the dashboard's own attachments folder", async (t) => {
@@ -3436,14 +3579,35 @@ test("deliverable import confirms a link's target, not just the link's name", as
   assert.match(added.text, /the file it names is .*secret\.md/);
 });
 
-// #112 review (P1): the command prints a suggested import for the operator to
-// run. Double quotes left `$…` and backticks live, so a path a log recorded
-// could have run a command in the shell that ran the suggestion.
-test("a suggested import command is read literally by a shell, and names the run it came from", async (t) => {
+// #112 review (P1, P2): the command prints a suggested import for the operator
+// to run. Every argument is one literal shell word — no `$…`, backticks, `=cmd`
+// or quote tricks — and the run it names is one the CLI resolves back to the
+// same run, not a title that may repeat or look like a number.
+async function argvThroughShell(t: TestContext, command: string, cwd: string): Promise<string[]> {
+  // A stub the shell finds first, so the suggested command is really parsed,
+  // word-split and expanded by `sh` — and nothing in it can run.
+  const bin = await mkdtemp(join(tmpdir(), "progress-bin-"));
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  await writeFile(join(bin, "orca-progress"), '#!/bin/sh\nfor word in "$@"; do printf "%s\\0" "$word"; done\n', { mode: 0o700 });
+  const seen = join(bin, "argv");
+  const ran = spawnSync("sh", ["-c", `${command} > ${JSON.stringify(seen)}`], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
+  });
+  assert.equal(ran.status, 0, `the suggested command runs: ${ran.stderr}`);
+  return (await readFile(seen, "utf8")).split("\0").filter(Boolean);
+}
+
+test("a suggested import command is one literal argument list, and names its run unambiguously", async (t) => {
   const w = await worktree(t);
   const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const nasty = join(scratch, `$(touch pwned)'quote`.concat(".md"));
+  await writeFile(nasty, "# Review\n");
+  // mkdtemp hands back /var/…, which is a link to /private/var/…: the hint
+  // names the file it resolved to.
+  const canonical = await realpath(nasty);
   await w.run("start", "Phase 1: review");
   await appendFile(
     join(w.store, "progress.jsonl"),
@@ -3451,23 +3615,72 @@ test("a suggested import command is read literally by a shell, and names the run
   );
   await w.run("finish", "Reviewed");
   await w.run("start", "Phase 2: release");
-  await w.run("deliverable", "add", "Live", "https://example.com/pr/870");
 
-  // The id is reused, so the suggestion has to keep the run the operator named.
+  // The id is reused, so the suggestion repeats the run the operator named —
+  // here the ordinal they typed, which is still the run they meant.
   const suggested = await w.run("deliverable", "import", "D1", "--run", "2");
   assert.equal(suggested.code, 1, suggested.text);
-  assert.match(suggested.text, /Copy it with: orca-progress deliverable import D1 --source /);
-  assert.match(suggested.text, /--run 'Phase 1: review'$|--run 'Phase 1: review'/, "the suggested command keeps the run");
-  // Every interpolated argument is single-quoted, so nothing in it expands.
-  assert.ok(suggested.text.includes(`--source '${nasty.replace(/'/g, `'\\''`)}' --run 'Phase 1: review'`), `the source is one literal word: ${suggested.text}`);
-  // And the shell agrees: running the suggested command runs nothing in it.
   const said = suggested.text.match(/Copy it with: (orca-progress deliverable import .*)$/m);
-  assert.ok(said, "the suggestion is a whole command");
+  assert.ok(said, `the suggestion is a whole command: ${suggested.text}`);
   const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
-  const ran = spawnSync("sh", ["-c", said![1]], { cwd: sandbox, encoding: "utf8" });
-  assert.equal(ran.status, 1, "the file isn't there, so the command fails");
+  assert.deepEqual(
+    await argvThroughShell(t, said![1], sandbox),
+    ["deliverable", "import", "D1", "--source", canonical, "--run", "2"],
+    "every argument arrives exactly as generated, and nothing in it expanded",
+  );
   assert.deepEqual(await readdir(sandbox), [], "nothing in the command was executed by the shell");
+
+  // Found in an earlier run without --run: the hint names that run by its id,
+  // because the title can repeat or be read as an ordinal or `latest`.
+  const auto = await w.run("deliverable", "import", "D1");
+  assert.equal(auto.code, 1, auto.text);
+  const autoSaid = auto.text.match(/Copy it with: (orca-progress deliverable import .*)$/m);
+  assert.ok(autoSaid, auto.text);
+  const { readRuns: readTheRuns } = await import("./progress-file.ts");
+  const older = (await readTheRuns(w.store)).runs.find((run) => run.title.startsWith("Phase 1"))!;
+  assert.deepEqual(await argvThroughShell(t, autoSaid![1], sandbox), ["deliverable", "import", "D1", "--source", canonical, "--run", `#${older.id}`], "the hint names the run by its own id");
+  // And that selector is one the CLI resolves back to the same run.
+  const repaired = await w.run("deliverable", "import", "D1", "--source", canonical, "--run", `#${older.id}`);
+  assert.equal(repaired.code, 0, repaired.text);
+  assert.match(repaired.text, /for the run "Phase 1: review"/);
+  // A title that looks like a selector is still only a title when it is one.
+  const byTitle = await w.run("deliverable", "import", "D1", "--source", canonical, "--run", "#999");
+  assert.equal(byTitle.code, 1, byTitle.text);
+  assert.match(byTitle.text, /No run matches "#999"/);
+});
+
+test("two runs with the same title, and titles that look like selectors, still get a usable hint", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "report.md");
+  await writeFile(report, "# Review\n");
+  // The deliverable lives in the second run, whose title repeats; the runs after
+  // it are called `latest` and `2`, which are selectors of their own.
+  await w.run("start", "Repeat");
+  await w.run("finish", "done");
+  await w.run("start", "Repeat");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(9).toISOString(), type: "deliverable.add", id: "D1", title: "Report", path: report, kind: "file" })}\n`,
+  );
+  await w.run("finish", "done");
+  for (const title of ["latest", "2"]) {
+    await w.run("start", title);
+    await w.run("finish", "done");
+  }
+  const { readRuns: readTheRuns } = await import("./progress-file.ts");
+  const runs = (await readTheRuns(w.store)).runs;
+  const target = runs.find((run) => run.title === "Repeat")!; // the newer of the two
+  await w.run("start", "Release");
+  const hinted = await w.run("deliverable", "import", "D1");
+  assert.equal(hinted.code, 1, hinted.text);
+  const said = hinted.text.match(/Copy it with: (orca-progress deliverable import .*)$/m);
+  assert.ok(said, hinted.text);
+  assert.match(said![1], /--run '#\d+'$/, `the hint names an id, not a repeated title: ${said![1]}`);
+  const named = Number(/--run '#(\d+)'$/.exec(said![1])![1]);
+  assert.equal(named, target.id, "and it is the run that holds the deliverable");
 });
 
 test("a suggestion's title and path are literal too when the file is gone", async (t) => {
@@ -3482,17 +3695,16 @@ test("a suggestion's title and path are literal too when the file is gone", asyn
   );
   const goneRun = await w.run("deliverable", "import", "D1", "--source", gone);
   assert.equal(goneRun.code, 1, goneRun.text);
-  assert.ok(
-    goneRun.text.includes(`deliverable add 'Report $(id) \`id\`' '${gone.replace(/'/g, `'\\''`)}'`),
-    `both arguments are one literal word: ${goneRun.text}`,
-  );
-  // Running it executes nothing: the sandbox stays empty.
-  const said = goneRun.text.match(/deliverable add .*$/m);
-  assert.ok(said);
+  const said = goneRun.text.match(/orca-progress deliverable add .*$/m);
+  assert.ok(said, goneRun.text);
   const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
-  spawnSync("sh", ["-c", said![0]], { cwd: sandbox, encoding: "utf8" });
-  assert.deepEqual(await readdir(sandbox), [], "the backticks and $(…) stayed text");
+  assert.deepEqual(
+    await argvThroughShell(t, said![0], sandbox),
+    ["deliverable", "add", "Report $(id) `id`", gone],
+    "both arguments are one literal word, and the backticks and $(…) stayed text",
+  );
+  assert.deepEqual(await readdir(sandbox), [], "nothing in the command was executed");
 });
 
 // #112 review (P1): two runs recording the same source path each keep their own

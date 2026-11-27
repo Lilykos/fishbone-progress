@@ -792,9 +792,9 @@ const commands: Record<string, RecordCommand> = {
   // deliverable itself stays: its title, ticket and the owner's review are
   // untouched.
   "deliverable import": {
-    usage: `deliverable import <id> --source <the path it recorded> [--run <title, number or latest>]`,
+    usage: `deliverable import <id> --source <the path it recorded> [--run <title, number, latest or #id>]`,
     summary:
-      "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run with --run when an earlier one was chosen.",
+      "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run with --run when an earlier one was chosen.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -809,7 +809,7 @@ const commands: Record<string, RecordCommand> = {
       let from: (typeof runs)[number] | undefined;
       if (named !== undefined) {
         from = pickRun(runs, named);
-        if (!from) throw new UsageError(`No run matches "${named}". Runs: ${runs.map((run) => `"${run.title}"`).join(", ") || "none"}. Use --run <title>, --run latest, or --run <number> (1 is the newest).`);
+        if (!from) throw new UsageError(`No run matches "${named}". Runs: ${runs.map((run) => `"${run.title}"`).join(", ") || "none"}. Use --run <title>, --run latest, --run <number> (1 is the newest) or --run <#id> (the run's own id).`);
         const found = await readRun(directory, from.id);
         deliverable = found?.dashboard.deliverables.find((entry) => entry.id === wanted);
         if (!deliverable)
@@ -840,10 +840,11 @@ const commands: Record<string, RecordCommand> = {
       // The copy belongs to this run and deliverable, so a second run recording
       // the same source never reads this one's repaired report.
       const scope = from ? { runId: from.id, deliverableId: deliverable.id } : undefined;
-      // A named earlier run is named again in every command this suggests: the
-      // live run reuses the same ids, so a suggestion without --run would repair
-      // the wrong deliverable.
-      const runOption = earlier ? ` --run ${quoteArg(earlier)}` : "";
+      // The live run reuses the same ids, so a suggestion for an earlier run has
+      // to name it: the operator's own --run spelling when they gave one (an
+      // ordinal stays the ordinal they typed), else the run's own id — a title
+      // can repeat, or be read as a number or `latest` and select another run.
+      const runOption = earlier ? ` --run ${quoteArg(named !== undefined ? named : `#${from?.id}`)}` : "";
       const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
@@ -860,9 +861,14 @@ const commands: Record<string, RecordCommand> = {
       // file, so when the path resolves to somewhere else the operator has to
       // name that resolved path — the recorded spelling is refused, and both are
       // shown. (`sourceOf` prints what was read on success, too.)
+      // The path the operator was shown (what `--source` has to name), and the
+      // file it really is. The spelling is relative to the dashboard's worktree,
+      // while this command runs somewhere inside it: stat and open use the
+      // canonical absolute path, so the file confirmed is the file read whatever
+      // the process cwd is.
       const absolute = resolve(root, deliverable.path);
-      const target = sourceOfOrNull(absolute);
-      const expected = target && target !== absolute ? target : deliverable.path;
+      const canonical = sourceOfOrNull(absolute);
+      const expected = canonical && canonical !== absolute ? canonical : deliverable.path;
       const source = stringOption(values.source);
       if (source === undefined)
         throw new UsageError(
@@ -875,13 +881,33 @@ const commands: Record<string, RecordCommand> = {
             : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`,
         );
       // The file the operator confirmed is the file the copy reads: its canonical
-      // path and its identity (`dev`/`ino`) travel into the open, so a name
-      // redirected between the confirmation and the read is refused instead of
-      // copied. An explicit `deliverable add` promises nothing more than the path
+      // ABSOLUTE path and its identity (`dev`/`ino`) travel into the open, so a
+      // name redirected between the confirmation and the read is refused instead
+      // of copied. Without a confirmed regular file there is no import at all —
+      // the rootless copy reader is never called on a name it would resolve
+      // again. An explicit `deliverable add` promises nothing more than the path
       // the agent gave, which is why only an import carries this.
-      const confirmed = statSync(expected, { throwIfNoEntry: false });
-      const expect = confirmed?.isFile() ? { real: expected, dev: confirmed.dev, ino: confirmed.ino } : undefined;
-      const copied = await copyOrExplain(root, expected, { name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }), expect });
+      if (!canonical) {
+        if (found.state === "present")
+          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
+        throw new UsageError(
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`,
+        );
+      }
+      const confirmed = statSync(canonical, { throwIfNoEntry: false });
+      if (!confirmed) {
+        if (found.state === "present")
+          throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
+        throw new UsageError(
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`,
+        );
+      }
+      if (!confirmed.isFile())
+        throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
+      const copied = await copyOrExplain(root, canonical, {
+        name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }),
+        expect: { real: canonical, dev: confirmed.dev, ino: confirmed.ino },
+      });
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
@@ -1056,7 +1082,11 @@ async function copyOrExplain(
 
 // A run named the way `recap --run` names one: a number counting back from the
 // newest, `latest`, or part of its title.
-function pickRun<T extends { title: string }>(runs: readonly T[], wanted: string): T | undefined {
+function pickRun<T extends { id: number; title: string }>(runs: readonly T[], wanted: string): T | undefined {
+  // `#12` is the run's own id, which no title, ordinal or `latest` can be
+  // mistaken for: two runs can share a title, and a title can look like a number.
+  const byId = /^#(\d+)$/.exec(wanted);
+  if (byId) return runs.find((run) => run.id === Number(byId[1]));
   if (/^\d+$/.test(wanted)) return runs[Number(wanted) - 1];
   const folded = wanted.toLowerCase();
   if (folded === "latest") return runs[0];
@@ -1066,12 +1096,12 @@ function pickRun<T extends { title: string }>(runs: readonly T[], wanted: string
 }
 
 // An argument a shell reads back as exactly this word, for a command the output
-// suggests. Double quotes were not enough: a shell still expands `$…`, backticks
-// and history inside them, so a path a log recorded could have run a command.
-// Single quotes leave the shell nothing to expand; a quote inside the value
-// closes the string, escapes itself and opens a new one.
+// suggests. Every argument is quoted, with no bare-word shortcut: a shell still
+// expands things a "safe-looking" word can start with — `=cmd` (zsh), `~user`,
+// history `!` — which a recorded path or title may begin with. Single quotes
+// leave the shell nothing to expand; a quote inside the value closes the
+// string, escapes itself and opens a new one.
 function quoteArg(value: string): string {
-  if (/^[A-Za-z0-9._/:=@%+-]+$/.test(value)) return value;
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
@@ -1102,9 +1132,9 @@ function guessKind(target: string, isUrl: boolean, cwd: string): (typeof DELIVER
 }
 
 const SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
-const RECAP_USAGE = "recap [--run <title>]";
+const RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 const RECAP_SUMMARY =
-  `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, or a number counting back from the newest (2 is the run before the newest), among the newest ${MAX_RUNS} runs.`;
+  `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 const INSTALL_SUMMARY =
   "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 const DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
@@ -1206,8 +1236,15 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       // `latest` and a number counting back from the newest disambiguate runs
       // that share a title, without exposing the line-number id.
       const listed = (run: (typeof runs)[number]) => `"${run.title}" (started ${formatClock(run.startedAt)})`;
+      // `#<id>` names one run by its own id: the unambiguous form a suggested
+      // command uses, since a title can repeat or look like a number.
+      const byId = /^#(\d+)$/.exec(title);
       const index = /^\d+$/.test(title) ? Number(title) : undefined;
-      let match = index === undefined ? undefined : runs[index - 1];
+      let match = byId ? runs.find((run) => run.id === Number(byId[1])) : index === undefined ? undefined : runs[index - 1];
+      if (byId && !match) {
+        out(`No run #${byId[1]} among the newest ${MAX_RUNS} runs of this worktree.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
+      }
       if (index !== undefined && (!match || index < 1)) {
         const why = index < 1 ? `--run ${title} starts at 1 for the newest run.` : `This worktree has ${runs.length} run${runs.length === 1 ? "" : "s"} among the newest ${MAX_RUNS}.`;
         out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);

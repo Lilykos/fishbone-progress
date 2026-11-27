@@ -68,6 +68,9 @@ const current = [
 
 function runHarness() {
   const requests: Array<{ name: string; input: Record<string, any> }> = [];
+  // The page preview's opener: a row that is a page asks the host for exactly
+  // this, once, and never also follows a Markdown link.
+  const pages: Array<Record<string, any>> = [];
   const cache = new Map<string, { data?: unknown; error?: unknown; promise?: Promise<unknown> }>();
   const settling: Promise<unknown>[] = [];
   const slots: unknown[] = [];
@@ -130,6 +133,7 @@ function runHarness() {
       Icon: () => null,
       // The archived rows use the panel's own opener, which reads the toast API.
       useToast: () => ({ show: () => {}, error: () => {} }),
+      openPage: (target: Record<string, any>) => pages.push(target),
     },
   });
   messages = h.load("client/i18n.ts").messages;
@@ -137,6 +141,7 @@ function runHarness() {
     h,
     messages,
     requests,
+    pages,
     get inspected() {
       return inspected;
     },
@@ -478,6 +483,50 @@ test("an earlier run keeps the reviews it was given, read-only (#53)", () => {
     "an old run offers no way to review again: only going back",
   );
 });
+
+// #112 recheck (P2): one press, one action. An archived row holds no Markdown
+// link any more, so an HTML page asks for the panel's page preview once (by
+// reference) and a PDF asks for a host open once — never both, and never a
+// second attempt against the path the run recorded.
+test("an archived row takes exactly one action, for a page and for a PDF", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const page = fixture(archived, [{ id: "D1", state: "present" }]);
+  // Make the archived D1 an HTML page, and then a PDF, in the same run record.
+  const asPage = { ...page, dashboard: { ...page.dashboard, deliverables: [{ ...page.dashboard.deliverables[0], title: "Archived page", path: "reports/a.html" }] } };
+  const props = { colors: {}, workspaceId: "ws-1", runId: 3, directory: "/repo", historical: true, isPending: false, error: null, onBack: () => {}, onOpenDeliverable: () => assert.fail("a page is not the preview dialog") };
+  const html = harness.render(RunDetail, { ...props, result: asPage });
+  const htmlRow = elements(html).find((element) => element.props?.accessibilityRole === "button" && texts(element).join("").includes("Archived page"));
+  assert.ok(htmlRow, "the HTML row is a press");
+  assert.equal(linksIn(htmlRow!).length, 0, "and holds no hidden Markdown link to follow as well");
+  htmlRow!.props.onPress();
+  assert.deepEqual(
+    harness.pages.map(({ path, ref, runId }) => ({ path, ref, runId })),
+    [{ path: "/repo/reports/a.html", ref: "D1", runId: 3 }],
+    "one page preview, for this run's reference",
+  );
+  assert.deepEqual(harness.requests.filter(({ name }) => name === "adapter.open-file"), [], "and no tab was asked for");
+
+  harness.pages.length = 0;
+  const asPdf = { ...page, dashboard: { ...page.dashboard, deliverables: [{ ...page.dashboard.deliverables[0], title: "Archived pdf", path: "reports/a.pdf" }] } };
+  const pdf = harness.render(RunDetail, { ...props, result: asPdf });
+  const pdfRow = elements(pdf).find((element) => element.props?.accessibilityRole === "button" && texts(element).join("").includes("Archived pdf"));
+  assert.ok(pdfRow, "the PDF row is a press");
+  assert.equal(linksIn(pdfRow!).length, 0, "with no Markdown link to open an editor tab as well");
+  pdfRow!.props.onPress();
+  assert.deepEqual(
+    harness.requests.filter(({ name }) => name === "progress.deliverable.open").map(({ input }) => ({ ref: input.ref, runId: input.runId })),
+    [{ ref: "D1", runId: 3 }],
+    "one host open, from this run's own copy",
+  );
+  assert.deepEqual(harness.pages, [], "and the page preview was not asked for");
+});
+
+// Every Markdown link inside a row, as the leaf string a Markdown element is
+// handed: a hidden `[page](…)` is what a press would follow as well.
+function linksIn(node: unknown): string[] {
+  return texts(node).filter((value) => /\[[^\]]*\]\([^)]*\)/.test(value));
+}
 
 // The recovered report: a deliverable an earlier run recorded from another
 // worktree, copied into this workspace's attachments, is inspectable again from

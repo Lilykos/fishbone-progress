@@ -22,8 +22,9 @@ import {
   textFormat,
   videoMimeType,
 } from "../shared/attachments.ts";
+import type { Dashboard } from "../shared/dashboard.ts";
 import { prepareMarkdown, previewText } from "../shared/markdown.ts";
-import { readProgress, readRun, readRuns } from "./progress-file.ts";
+import { readLive, readRun } from "./progress-file.ts";
 import { findRoot, outside } from "./paths.ts";
 import { openVerified, readExactly } from "./safe-open.ts";
 import { type CopyScope, ownedFolder, resolveRecordedFile, writeOwnedFile } from "./snapshot.ts";
@@ -70,23 +71,21 @@ export function hostOpener(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): O
   };
 }
 
-// The dashboard an attachment reference belongs to: the run the panel is
-// showing, or — when the run browser names one — that earlier run, read-only.
-async function attachmentDashboard(store: string, runId: number | undefined) {
-  if (runId === undefined) return (await readProgress(store)).dashboard;
-  const found = await readRun(store, runId);
-  if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
-  return found.dashboard;
-}
-
-// The copy scope a reference belongs to: a deliverable in the run being read —
-// the one the panel asked for, or the newest one — so one run's repaired report
-// is never read as another run's.
-async function deliveryScope(store: string, runId: number | undefined, base: string): Promise<CopyScope | undefined> {
-  if (!/^D\d+$/.test(base)) return undefined;
-  if (runId !== undefined) return { runId, deliverableId: base };
-  const { runs } = await readRuns(store);
-  return runs[0] ? { runId: runs[0].id, deliverableId: base } : undefined;
+// The dashboard an attachment reference belongs to and, for a deliverable, the
+// copy scope it belongs with — both taken from the SAME read. The live run's
+// dashboard and its id used to come from two reads, so a run starting between
+// them could pair one run's D1 with the next run's copy scope (#112 review).
+async function attachmentRun(
+  store: string,
+  runId: number | undefined,
+): Promise<{ dashboard: Dashboard; scopeRunId: number | null }> {
+  if (runId !== undefined) {
+    const found = await readRun(store, runId);
+    if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
+    return { dashboard: found.dashboard, scopeRunId: runId };
+  }
+  const live = await readLive(store);
+  return { dashboard: live.dashboard, scopeRunId: live.runId };
 }
 
 // A deliverable or question attachment the agent recorded, found by reference,
@@ -100,13 +99,14 @@ async function resolveAttachment(
   const { base, inner } = splitRef(ref);
   const worktree = findRoot(directory);
   const store = (await findStore(worktree)).directory;
-  const dashboard = await attachmentDashboard(store, runId);
+  const { dashboard, scopeRunId } = await attachmentRun(store, runId);
   const attachment = findAttachment(dashboard, base);
   const folder = attachment?.path;
   if (!folder) throw new Error(`No local ${base.startsWith("Q") ? "attachment" : "deliverable"} ${base} in this worktree.`);
   const path = inner ? join(folder, inner) : folder;
   if (outside(relative(resolve(worktree, folder), resolve(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
-  const scope = await deliveryScope(store, runId, base);
+  // A deliverable's copy is looked up for the run the metadata came from.
+  const scope: CopyScope | undefined = /^D\d+$/.test(base) && scopeRunId !== null ? { runId: scopeRunId, deliverableId: base } : undefined;
   const found = resolveRecordedFile(worktree, path, scope);
   if (found.state === "missing") throw new Error(`${path} no longer exists.`);
   if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
@@ -273,9 +273,11 @@ function formatBytes(size: number): string {
 // a copy outside the workspace (this dashboard's attachments, or one a repair
 // made), which has no Orca tab to fall back on.
 export type PageRead =
-  | { state: "ok"; html: string; name: string; copy: boolean }
+  // `path` is the file the bytes came from (links resolved): the verified copy,
+  // which is what a Copy action has to name even when the recorded path is gone.
+  | { state: "ok"; html: string; name: string; copy: boolean; path: string }
   | { state: "missing" | "outside" | "changed" | "special" | "not_page" | "stale"; copy: boolean }
-  | { state: "too_large"; copy: boolean; bytes: number };
+  | { state: "too_large"; copy: boolean; bytes: number; path: string };
 
 // An HTML deliverable's page, found by the dashboard, run and reference the
 // panel is showing — the same verified lookup text, images and host opens use.
@@ -303,8 +305,8 @@ export async function readDeliverablePage(directory: string, id: string, runId?:
   try {
     // Web pages only, judged by the real file after links (#13).
     if (!/\.html?$/i.test(real)) return { state: "not_page", copy };
-    if (info.size > MAX_PAGE_BYTES) return { state: "too_large", copy, bytes: info.size };
-    return { state: "ok", html: (await readExactly(handle, info.size)).toString("utf8"), name: basename(real), copy };
+    if (info.size > MAX_PAGE_BYTES) return { state: "too_large", copy, bytes: info.size, path: real };
+    return { state: "ok", html: (await readExactly(handle, info.size)).toString("utf8"), name: basename(real), copy, path: real };
   } finally {
     await handle.close().catch(() => {});
   }

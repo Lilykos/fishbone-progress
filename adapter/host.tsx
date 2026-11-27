@@ -128,8 +128,8 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     clearNoticeTimer();
     pageNotice.set(notice);
   };
-  const showSuccess = (path: string, message: string) => {
-    showPageNotice({ path, message, actions: [], tone: "success" });
+  const showSuccess = (path: string, target: PageTarget, message: string, verified?: string) => {
+    showPageNotice({ path, target, verified, message, actions: [], tone: "success" });
     noticeTimer = setTimeout(() => {
       noticeTimer = undefined;
       if (pageNotice.get()?.message === message) pageNotice.set(null);
@@ -161,32 +161,33 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     })
       .then((result) => {
         if (!stillCurrent(openedIn, token)) return;
-        const answer = result as { name: string; html: string } | { error?: string } | null;
+        const answer = result as { name: string; html: string; path?: string } | { error?: string; path?: string } | null;
         if (answer && "html" in answer) {
-          page.set({ name: answer.name, html: answer.html, path });
+          // The verified path, not the recorded one: the copy is what exists.
+          page.set({ name: answer.name, html: answer.html, path: answer.path ?? path });
           return;
         }
         page.set(null);
-        showPageNotice({ path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing) });
+        showPageNotice({ path, target: named, verified: answer?.path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing) });
       })
       .catch(() => {
         if (!stillCurrent(openedIn, token)) return;
         page.set(null);
-        showPageNotice({ path, ...PAGE_PROBLEM.unreadable });
+        showPageNotice({ path, target: named, ...PAGE_PROBLEM.unreadable });
       })
       .finally(() => settlePending(token));
   };
   // Copies a path the panel may not open itself, so the way out is a path the
   // user can paste into their own app.
-  const copyPath = async (path: string) => {
+  const copyPath = async (path: string, target: PageTarget, verified?: string) => {
     try {
-      await copyText(path);
-      showSuccess(path, "Copied this page's path.");
+      await copyText(verified ?? path);
+      showSuccess(path, target, "Copied this page's path.", verified);
     } catch {
-      showPageNotice({ path, ...PAGE_PROBLEM.copy_failed });
+      showPageNotice({ path, target, verified, ...PAGE_PROBLEM.copy_failed });
     }
   };
-  const openInOrca = (path: string) => {
+  const openInOrca = (path: string, target: PageTarget) => {
     if (pagePending.get()) return;
     const openedIn = focus.get();
     const token = pageRequest;
@@ -195,14 +196,14 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
       .then((result) => {
         if (!stillCurrent(openedIn, token)) return;
         if ((result as { opened?: boolean } | null)?.opened === true) {
-          showSuccess(path, `Opened ${path.split(/[\\/]/).pop() ?? path} in an Orca tab.`);
+          showSuccess(path, target, `Opened ${path.split(/[\\/]/).pop() ?? path} in an Orca tab.`);
           return;
         }
-        showPageNotice({ path, ...PAGE_PROBLEM.open_failed });
+        showPageNotice({ path, target, ...PAGE_PROBLEM.open_failed });
       })
       .catch(() => {
         if (!stillCurrent(openedIn, token)) return;
-        showPageNotice({ path, ...PAGE_PROBLEM.open_failed });
+        showPageNotice({ path, target, ...PAGE_PROBLEM.open_failed });
       })
       .finally(() => settlePending(token));
   };
@@ -304,9 +305,11 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
         pagePending={pagePending}
         onPageAction={(notice, action) => {
           if (pagePending.get()) return;
-          if (action.kind === "retry") readPage(notice.path);
-          else if (action.kind === "copy") void copyPath(notice.path);
-          else openInOrca(notice.path);
+          // The same target, reference and run included: a repaired archived
+          // page is found again, while the recorded path alone may not be.
+          if (action.kind === "retry") readPage(notice.target);
+          else if (action.kind === "copy") void copyPath(notice.path, notice.target, notice.verified);
+          else openInOrca(notice.path, notice.target);
         }}
         request={request}
       />
@@ -327,7 +330,10 @@ type ShownPage = { name: string; html: string; path: string };
 
 type PageAction = { label: string; kind: "retry" | "open" | "copy" };
 type PageProblem = { message: string; actions: PageAction[] };
-type PageNotice = PageProblem & { path: string; tone?: "warning" | "success" };
+// `target` is what the reader asked for — retry repeats exactly that, reference
+// and run included; `path` is the recorded path the notice names and Open uses;
+// `verified` is the file the worker actually read, which Copy names.
+type PageNotice = PageProblem & { path: string; target: PageTarget; verified?: string; tone?: "warning" | "success" };
 
 // Why a page can't be previewed, and the way out that makes sense for it.
 const PAGE_PROBLEM: Record<string, PageProblem> = {
@@ -343,7 +349,8 @@ const PAGE_PROBLEM: Record<string, PageProblem> = {
   not_page: { message: "This file isn't a web page.", actions: [{ label: "Open in Orca", kind: "open" }] },
   // Ids restart with every run: a row the panel drew before the run changed is
   // refused rather than reading the new run's telling of the same id.
-  stale: { message: "This run has changed; reopen the deliverable.", actions: [{ label: "Retry", kind: "retry" }] },
+  // Nothing to retry: the row itself is out of date, so the reader reopens it.
+  stale: { message: "This run has changed; reopen the deliverable.", actions: [] },
   unreadable: { message: "Couldn't read this page.", actions: [{ label: "Retry", kind: "retry" }] },
   open_failed: { message: "Orca couldn't open this page.", actions: [{ label: "Retry", kind: "open" }] },
   copy_failed: { message: "Couldn't copy this page's path.", actions: [{ label: "Copy path", kind: "copy" }] },

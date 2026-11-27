@@ -46,6 +46,31 @@ export async function readProgress(directory: string, now = new Date()): Promise
   const parsed = await readParsed(directory);
   const panelOpened = await exists(join(directory, PANEL_OPENED_NAME));
   if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened };
+  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened };
+}
+
+// What the panel is showing, with the id of the run it belongs to, both derived
+// from ONE parsed log. A run that starts between two reads must not pair one
+// run's deliverable metadata with another run's copy scope (#112 review).
+//
+// `trace.afterParse` runs once the log's snapshot is taken and before anything
+// is derived from it, which is where a test appends a new run: the answer still
+// comes from the snapshot that was read, so the pair stays consistent.
+export async function readLive(
+  directory: string,
+  now = new Date(),
+  trace?: { afterParse?(): void },
+): Promise<{ configured: boolean; dashboard: Dashboard; runId: number | null }> {
+  const parsed = await readParsed(directory);
+  trace?.afterParse?.();
+  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, runId: null };
+  const slices = runSlices(parsed);
+  return { configured: true, dashboard: dashboardAt(parsed, now), runId: slices.length ? slices[slices.length - 1].id : null };
+}
+
+// The dashboard at `now` for one parsed snapshot, kept until its stale or
+// overdue state moves with the clock.
+function dashboardAt(parsed: ReturnType<typeof parseProgress>, now: Date): Dashboard {
   let cached = dashboards.get(parsed);
   // A backwards clock jump must also re-evaluate stale/overdue state.
   if (!cached || now.getTime() < cached.from || now.getTime() >= cached.until) {
@@ -53,7 +78,7 @@ export async function readProgress(directory: string, now = new Date()): Promise
     cached = { dashboard, from: now.getTime(), until: validUntil };
     dashboards.set(parsed, cached);
   }
-  return { configured: true, dashboard: cached.dashboard, panelOpened };
+  return cached.dashboard;
 }
 
 // The events of the latest run, oldest first.
