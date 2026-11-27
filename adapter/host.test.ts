@@ -118,36 +118,6 @@ test("a composer pill for the focused workspace shows in the strip, and its popo
   await view.unmount();
 });
 
-test("client.paseo lists Orca's workspaces and agents the way upstream's directory observer reads them", async () => {
-  stubOrca({ workspaceId: "w-1" }, {
-    "adapter.workspaces": () => [{ id: "w-1", directory: "/r", projectRootPath: "/r", status: "running" }],
-  });
-  let client!: PluginClientContext;
-  const view = await mount((given) => ((client = given), () => {}));
-  const workspaces = await client.paseo.workspaces.list({ subscribe: {} });
-  const snapshots: unknown[] = [];
-  const stop = workspaces.subscription!.subscribe({ snapshot: (first: unknown) => snapshots.push(first), update() {} });
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-  assert.deepEqual(JSON.parse(JSON.stringify(snapshots[0])), {
-    entries: [{ id: "w-1", workspaceDirectory: "/r", projectRootPath: "/r", status: "running" }],
-    pageInfo: { hasMore: false },
-  });
-  const agents = await client.paseo.agents.list({ subscribe: {} });
-  const agentSnapshots: { entries: { agent: { id: string; workspaceId: string } }[] }[] = [];
-  const stopAgents = agents.subscription!.subscribe({ snapshot: (first: (typeof agentSnapshots)[number]) => agentSnapshots.push(first), update() {} });
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-  assert.deepEqual(
-    agentSnapshots[0].entries.map((entry) => entry.agent),
-    [{ id: "panel:w-1", workspaceId: "w-1" }],
-    "one pill slot for the focused workspace, which the strip shows",
-  );
-  stop();
-  stopAgents();
-  await workspaces.subscription!.release();
-  await agents.subscription!.release();
-  await view.unmount();
-});
-
 test("chat-row contributions are accepted and draw nothing, since Orca has no chat timeline", async () => {
   stubOrca({ workspaceId: "w-1" });
   const view = await mount((client) => {
@@ -700,4 +670,70 @@ test("a stale page says the run has changed and offers no Retry", async () => {
   } finally {
     await view.unmount();
   }
+});
+
+test("focused attention ignores a delayed old workspace after switching and stops on unmount", async () => {
+  let finishOld!: (value: unknown) => void;
+  const old = new Promise((resolve) => { finishOld = resolve; });
+  const report = (questions: number) => ({ configured: true, questions, stuck: 0, run: "ticketsLeft", panelOpened: true });
+  const { emit, requests } = stubOrca({ workspaceId: "w-1" }, {
+    "adapter.workspace": ({ workspaceId }) => ({ id: workspaceId, directory: `/${workspaceId}`, status: "running" }),
+    "progress.attention": ({ workspaceId }) => workspaceId === "w-1" ? old : report(2),
+  });
+  const view = await mount(panelSays("progress of"));
+  await act(async () => emit("workspace.changed", { context: { workspaceId: "w-2" } }));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+  assert.match(view.root.textContent ?? "", /2 questions/);
+  await act(async () => { finishOld(report(1)); await old; });
+  assert.doesNotMatch(view.root.textContent ?? "", /1 question/);
+  assert.match(view.root.textContent ?? "", /2 questions/);
+  assert.deepEqual(requests.filter(([name]) => name === "progress.attention").map(([, input]: any) => input.workspaceId), ["w-1", "w-2"]);
+  assert.ok(!requests.some(([name]) => name === "adapter.workspaces"));
+  await view.unmount();
+});
+
+test("opening the panel while attention is in flight suppresses the first-run nudge", async () => {
+  let finish!: (value: unknown) => void;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  stubOrca({ workspaceId: "w-1" }, {
+    "adapter.workspace": ({ workspaceId }) => ({ id: workspaceId, directory: "/repo", status: "running" }),
+    "progress.attention": () => pending,
+  });
+  const view = await mount(panelSays("progress of"));
+  const { notePanelOpened } = await import("../client/panel-opened.ts");
+  await act(async () => {
+    notePanelOpened("w-1");
+    finish({ configured: true, questions: 0, stuck: 0, run: "ticketsLeft", panelOpened: false });
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.equal(view.root.querySelector('[aria-label="Open Progress"]'), null);
+  await view.unmount();
+});
+
+test("a local workspace becoming remote at the same path hides its cached pill", async (t) => {
+  const { workspaceSnapshot } = await import("./client-core.ts");
+  const rows = [{ id: "w-1", kind: "worktree" as const, name: "main", path: "/repo", branch: "main", hostId: "local", status: { state: "working" as const } }];
+  const fake = fakeOrcaHost({ workspaces: rows, focused: "w-1", allowWorkerCalls: true });
+  let remoteSeen = false;
+  const { requests } = stubOrca({ workspaceId: "w-1" }, {
+    "adapter.workspace": async () => {
+      const result = await fake.host.call("workspace.list", { includeStatus: true }) as { workspaces: typeof rows };
+      const snapshot = workspaceSnapshot(result.workspaces[0]);
+      if (!snapshot.local) remoteSeen = true;
+      return snapshot;
+    },
+    "progress.attention": () => ({ configured: true, questions: 1, stuck: 0, run: "ticketsLeft", panelOpened: true }),
+  });
+  const view = await mount(panelSays("progress of"));
+  t.after(() => view.unmount());
+  assert.ok(view.root.querySelector('[aria-label="Progress needs you"]'), "the local pill is visible");
+  rows[0].hostId = "ssh-box";
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 3200)));
+  assert.ok(remoteSeen, "the host has returned the remote snapshot");
+  assert.ok(!view.root.querySelector('[aria-label="Progress needs you"]'), "the local pill disappears");
+  assert.equal(requests.filter(([name]) => name === "progress.attention").length, 1);
+  rows[0].hostId = "local";
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 3200)));
+  assert.ok(view.root.querySelector('[aria-label="Progress needs you"]'), "the pill returns when the workspace is local again");
 });

@@ -26,6 +26,7 @@ Import and recap share run selection, import shares copy failure handling, and s
 | File | Change | Why |
 |---|---|---|
 | `client/*.test.ts` | `../../test-support/` → `../test-support/` | Upstream sits one folder deeper in its monorepo |
+| `index.client.tsx`, `client/pills.tsx`, `client/directory.ts`, `adapter/host.tsx`, `adapter/server.ts` | Replace the simulated multi-agent directory subscriptions with one focused-workspace React Query, sharing the host workspace snapshot; remove the directory observer and unused `adapter.workspaces` route. Keep the existing pill state and popover, the panel-open marker and idle polling, suppressing cached local pills when the workspace becomes remote, while Needs you and notifications retain their separate all-workspace scan (#124) | Orca exposes one focused panel strip and no agent directory subscription |
 | `server/cli.ts`, `shared/show.ts` | Command `paseo-progress` → `orca-progress`; "Paseo's Settings" → "Orca's Settings"; agent id from `ORCA_PROGRESS_AGENT_ID` or `ORCA_AGENT_SESSION_ID`, workspace from `ORCA_PROGRESS_AGENT_CWD` | Orca names; Orca gives every agent session an id |
 | `server/store.ts` | State root `~/.local/state/orca-progress/`; git config key `orca-progress.saveRuns` | Paseo and Orca keep separate logs and settings |
 | `server/launcher.ts` | The launcher names the plugin folder it was installed from (Orca's `current` copy for installs) instead of asking `paseo plugin ls` | Orca's CLI doesn't report plugin folders |

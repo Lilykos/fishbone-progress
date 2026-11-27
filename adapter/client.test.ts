@@ -108,6 +108,7 @@ test("a workspace row becomes upstream's snapshot: its directory, and running wh
   const row = { id: "w", kind: "worktree" as const, name: "feat", project: "Repo", projectId: "p", path: "/r/feat", branch: "feat", hostId: "local" };
   assert.deepEqual(workspaceSnapshot({ ...row, status: { state: "working" as const } }), {
     id: "w",
+    local: true,
     projectId: "p",
     projectDisplayName: "Repo",
     projectRootPath: "/r/feat",
@@ -122,6 +123,7 @@ test("a workspace row becomes upstream's snapshot: its directory, and running wh
   assert.equal(workspaceSnapshot({ ...row, status: { state: "permission" as const } }).status, "needs_input");
   assert.equal(workspaceSnapshot({ ...row, kind: "folder", status: { state: "done" as const } }).kind, "directory");
   assert.equal(workspaceSnapshot(row).status, "done");
+  assert.equal(workspaceSnapshot({ ...row, hostId: "ssh:remote" }).local, false);
 });
 
 test("an agent becomes upstream's snapshot: its title, and needing permission while Orca shows it blocked", () => {

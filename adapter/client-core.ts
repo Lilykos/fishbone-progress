@@ -173,6 +173,7 @@ export function workspaceSnapshot(row: OrcaWorkspaceRow) {
   const state = row.status?.state;
   return {
     id: row.id,
+    local: row.hostId == null || row.hostId === "local",
     projectId: row.projectId ?? "",
     projectDisplayName: row.project ?? row.name,
     projectRootPath: row.path,

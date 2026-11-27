@@ -23625,6 +23625,7 @@ function workspaceSnapshot(row) {
   const state = row.status?.state;
   return {
     id: row.id,
+    local: row.hostId == null || row.hostId === "local",
     projectId: row.projectId ?? "",
     projectDisplayName: row.project ?? row.name,
     projectRootPath: row.path,
@@ -23719,10 +23720,6 @@ function registerOrcaRequests(orca) {
     const list = await orca.host.call("workspace.list", { includeStatus: true });
     const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
-  });
-  orca.panels.handle("adapter.workspaces", async () => {
-    const list = await orca.host.call("workspace.list", { includeStatus: true });
-    return (list?.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local").map(workspaceSnapshot);
   });
   orca.panels.handle("adapter.open-workspace", async (input2) => {
     const { workspaceId } = input2 ?? {};
