@@ -39,6 +39,11 @@ claim the ticket first (it also starts it):
 orca-progress ticket claim {TICKET} --dashboard "{DASHBOARD}"
 ```
 
+A terminal doesn't always export `ORCA_AGENT_SESSION_ID`, and the claim then
+refuses because it cannot name you. Take your own `orcaSessionId` from
+`orca agent list --json` and put it in `ORCA_PROGRESS_AGENT_ID` on the claim
+itself: an export in one shell does not survive the next command.
+
 `{DASHBOARD}` is the coordinator's existing worktree path: it must be a git
 worktree or already have a Progress log, or the command refuses it.
 
@@ -49,7 +54,8 @@ orca-progress ticket update {TICKET} --status working --stage Build --dashboard 
 orca-progress activity add "<what changed>" --ticket {TICKET} --dashboard "{DASHBOARD}"
 ```
 
-Stages: Build, then Verify while testing, Review when ready. Re-estimate with
+Stages: Build, then Verify while testing, and Review only while a review is open
+on the ticket. Re-estimate with
 `--estimate <minutes>` when you learn more. Do not mark the ticket done; the
 coordinator closes it after review.
 

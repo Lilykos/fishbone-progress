@@ -16,9 +16,11 @@ change it here first.
 
 ## Worker
 
-- `orca-progress ticket claim <id>` first. It records your agent, workspace and worktree, and starts a ticket that has not started.
+- `orca-progress ticket claim <id>` first. It records your agent, workspace and worktree, and starts a ticket that has not started. Active time is counted from when a ticket starts working, which a claim does, so work you record before
+  claiming shows as 0m.
 - Record from your own worktree; name the coordinator's dashboard with `--dashboard "<path>"` or `ORCA_PROGRESS_DASHBOARD`. Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
-- Stages: `ticket update <id> --status working --stage Build`, then `--stage Verify`, `--stage Review`, then `--status done`.
+- A terminal does not always export `ORCA_AGENT_SESSION_ID`, and `ticket claim` refuses when it cannot name your agent: take your own `orcaSessionId` from `orca agent list --json` and put it in `ORCA_PROGRESS_AGENT_ID` on the claim itself, since an export in one shell does not survive the next command.
+- Stages: `ticket update <id> --status working --stage Build`, then `--stage Verify`, then `--status done`. Add `--stage Review` only while a review is open on the ticket; without a review open it finishes after Verify.
 - `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable.
 - Re-estimate with `ticket update <id> --estimate <minutes>` when you learn more. Nothing rewrites an estimate for you.
 - `finish "<outcome>"` closes the run once every ticket is done or skipped and every question is answered.
