@@ -20567,8 +20567,9 @@ var dashboards = /* @__PURE__ */ new WeakMap();
 async function readProgress(directory, now = /* @__PURE__ */ new Date()) {
   const parsed = await readParsed(directory);
   const panelOpened = await exists(join3(directory, PANEL_OPENED_NAME));
-  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened };
-  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened };
+  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened, runId: null };
+  const slices = runSlices(parsed);
+  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened, runId: slices.at(-1)?.id ?? null };
 }
 function dashboardAt(parsed, now) {
   let cached2 = dashboards.get(parsed);
@@ -22326,7 +22327,23 @@ function rootRelative(target, cwd, root) {
 }
 async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve4(cwd, target);
-  if (!outside(relative4(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
+  const canonicalRoot = realpathSync4(root);
+  const canonicalCwd = realpathSync4(cwd);
+  let lexicalRoot = resolve4(cwd);
+  while (realpathSync4(lexicalRoot) !== canonicalRoot) {
+    const parent = dirname5(lexicalRoot);
+    if (parent === lexicalRoot) break;
+    lexicalRoot = parent;
+  }
+  const fromRoot = relative4(lexicalRoot, absolute);
+  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve4(canonicalRoot, fromRoot) : resolve4(canonicalCwd, target);
+  let canonical = rooted;
+  try {
+    canonical = realpathSync4(absolute);
+  } catch {
+  }
+  if (!outside(relative4(canonicalRoot, rooted)) && !outside(relative4(canonicalRoot, canonical)))
+    return { path: rootRelative(target.endsWith("/") ? `${rooted}/` : rooted, canonicalCwd, canonicalRoot), note: "" };
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
     return {

@@ -127,15 +127,15 @@ export function StackedDialog({
                 workspaceId={context.workspaceId}
                 workspaceDirectory={context.workspaceDirectory}
                 runId={context.runId}
-                onOpenOnHost={() => {
+                onOpenOnHost={(path) => {
                   onClose();
-                  void opener.openOnHost(preview.attachment);
+                  void opener.openOnHost(preview.attachment, path);
                 }}
-                onOpenInOrca={() => {
+                onOpenInOrca={(path) => {
                   onClose();
-                  void opener.openInOrca(preview.attachment);
+                  void opener.openInOrca(preview.attachment, path);
                 }}
-                onCopyPath={() => void opener.copyPath(preview.attachment)}
+                onCopyPath={(path) => void opener.copyPath(path ? { ...preview.attachment, path } : preview.attachment)}
                 onBack={back}
                 gallery={{
                   items: preview.group,

@@ -33,9 +33,9 @@ type PreviewProps = {
   workspaceDirectory: string;
   // Reading an earlier run's file: its deliverable ids live in that run.
   runId?: number;
-  onOpenOnHost(): void;
-  onOpenInOrca(): void;
-  onCopyPath(): void;
+  onOpenOnHost(path?: string): void;
+  onOpenInOrca(path?: string): void;
+  onCopyPath(path?: string): void;
   onBack?(): void;
   gallery?: Gallery;
   onOpenEntry(attachment: Attachment, group: Attachment[]): void;
@@ -78,9 +78,9 @@ export function PreviewContent({
       queryFn: () => checkHost({ workspaceId, workspaceDirectory }),
       staleTime: Infinity,
     }).data?.canOpen === true && isHostOpenable(attachment);
-  const loadingKey = (target: Attachment) => ["progress", "preview-loading", workspaceId, runId ?? "current", target.ref, target.path];
+  const loadingKey = (target: Attachment) => ["progress", "preview-loading", workspaceId, runId ?? "current", target.ref, target.path, target.addedAt ?? ""];
   const previewQuery = (target: Attachment) => ({
-    queryKey: ["progress", "preview", workspaceId, runId ?? "current", target.ref, target.path],
+    queryKey: ["progress", "preview", workspaceId, runId ?? "current", target.ref, target.path, target.addedAt ?? ""],
     // An image or video's shape is measured here and cached with it, not held in
     // this component: Paseo remounts it when `onLong` flips the host's scrolling,
     // and a remount that forgot the shape fell back to 16:10, flipped `long` back,
@@ -106,7 +106,8 @@ export function PreviewContent({
   });
   // Stepping to another file keeps this one on screen (dimmed) until the next loads,
   // so the dialog doesn't collapse to a spinner and back.
-  const preview = useQuery({ ...previewQuery(attachment), placeholderData: (previous) => previous });
+  const preview = useQuery({ ...previewQuery(attachment), placeholderData: (previous, previousQuery) =>
+    previousQuery?.queryKey[2] === workspaceId && previousQuery.queryKey[3] === (runId ?? "current") ? previous : undefined });
   const stepping = preview.isPlaceholderData;
   const loading = useQuery({ queryKey: loadingKey(attachment), queryFn: () => 0, enabled: false }).data;
   // Load the next file in the direction of travel ahead of time, so stepping is
@@ -170,7 +171,7 @@ export function PreviewContent({
   // else is measured, and once it's too tall it stays long: Paseo remounting the
   // content when the dialog stops scrolling, an image that fails and shrinks, or a
   // diagram that grows can't flip it back. Kept in the query cache to survive the remount.
-  const longKey = ["progress", "preview-long", workspaceId, attachment.ref, attachment.path];
+  const longKey = ["progress", "preview-long", workspaceId, runId ?? "current", attachment.ref, attachment.path, attachment.addedAt ?? ""];
   const latched = useQuery({ queryKey: longKey, queryFn: () => false, enabled: false }).data === true;
   const data = preview.data;
   const markdown = data?.kind === "markdown" ? data.markdown : null;
@@ -271,9 +272,10 @@ export function PreviewContent({
         <PressScale
           accessibilityRole="button"
           accessibilityLabel={m.copyItemPath(attachment.title)}
+          disabled={stepping || preview.isPending}
           hitSlop={6}
           outerStyle={{ marginVertical: -3 }}
-          onPress={onCopyPath}
+          onPress={() => onCopyPath(!stepping && preview.data && "path" in preview.data ? preview.data.path : undefined)}
           style={({ pressed, hovered }) => ({
             padding: 4,
             borderRadius: 4,
@@ -308,9 +310,9 @@ export function PreviewContent({
           <DialogButton colors={colors} icon="RotateCw" label={m.refresh} accessibilityLabel={m.refreshPreview} onPress={() => void preview.refetch()} />
         ) : null}
         {preview.error && fileKind === "image" && isHostOpenable(attachment) ? (
-          <DialogButton colors={colors} icon="ExternalLink" label={m.openInOrca} accessibilityLabel={m.openInOrca} onPress={onOpenInOrca} />
+          <DialogButton colors={colors} icon="ExternalLink" label={m.openInOrca} accessibilityLabel={m.openInOrca} onPress={() => onOpenInOrca(!stepping && preview.data && "path" in preview.data ? preview.data.path : undefined)} />
         ) : null}
-        {canOpen ? <DialogButton colors={colors} icon="ExternalLink" label={m.open} accessibilityLabel={m.openDefault} onPress={onOpenOnHost} /> : null}
+        {canOpen ? <DialogButton colors={colors} icon="ExternalLink" label={m.open} accessibilityLabel={m.openDefault} onPress={() => onOpenOnHost(!stepping && preview.data && "path" in preview.data ? preview.data.path : undefined)} /> : null}
       </View>
     </View>
   );

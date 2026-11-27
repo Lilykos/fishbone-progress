@@ -42,12 +42,13 @@ export function AttentionPopover({ theme, host, layout, workspaceId, close, open
   const copy = useCopy();
   // Previews open in a dialog over the popover, which stays open to return to.
   // Links and other files leave Paseo, so the popover closes for those.
-  const [previewing, setPreviewing] = useState<{ attachment: Attachment; group: Attachment[] } | null>(null);
+  const [previewing, setPreviewing] = useState<{ attachment: Attachment; group: Attachment[]; runId: number | undefined } | null>(null);
   const group = useRef<Attachment[]>([]);
   const opener = useAttachmentOpener({
     workspaceId,
     workspaceDirectory: root,
-    onPreview: (attachment) => setPreviewing({ attachment, group: galleryFiles(group.current) }),
+    runId: query.data?.runId ?? undefined,
+    onPreview: (attachment) => setPreviewing({ attachment, group: galleryFiles(group.current), runId: query.data?.runId ?? undefined }),
   });
   return (
     <View style={{ width: 360, maxWidth: "100%", gap: 8 }}>
@@ -79,8 +80,9 @@ export function AttentionPopover({ theme, host, layout, workspaceId, close, open
         colors={colors}
         now={Date.now()}
         onClose={() => setPreviewing(null)}
-        context={{ workspaceId, workspaceDirectory: root }}
-        root={previewing ? { kind: "preview", ...previewing, fullScreen: false } : null}
+        key={query.data?.runId ?? "none"}
+        context={{ workspaceId, workspaceDirectory: root, runId: query.data?.runId ?? undefined }}
+        root={previewing && previewing.runId === (query.data?.runId ?? undefined) ? { kind: "preview", ...previewing, fullScreen: false } : null}
       />
       <View style={{ paddingTop: touch ? 12 : 8, borderTopWidth: 1, borderTopColor: colors.border }}>
         {/* A full 44pt touch target on phones; desktop keeps the compact button. */}

@@ -151,7 +151,7 @@ test("a name starting with two dots is inside the worktree", async (t) => {
   await w.run("deliverable", "add", "Notes", "..notes/a.md");
   const { dashboard } = await w.dashboard();
   assert.equal(dashboard.deliverables[0].path, "..notes/a.md");
-  assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "markdown", markdown: "# A", bytes: 3, truncated: false });
+  assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "markdown", markdown: "# A", bytes: 3, truncated: false, path: await realpath(join(w.directory, "..notes/a.md")) });
 });
 
 test("finish closes the run only once everything is settled, and keeps it on the dashboard", async (t) => {
@@ -610,7 +610,7 @@ test("a workspace below the worktree root reads the root's progress and attachme
   assert.equal((await handleGetAttention(input, context)).questions, 1);
   await handleMarkPanelOpened(input, context);
   assert.equal((await handleGetAttention(input, context)).panelOpened, true);
-  assert.deepEqual(await previewDeliverable(workspace, "D1"), { kind: "markdown", markdown: "# A", bytes: 3, truncated: false });
+  assert.deepEqual(await previewDeliverable(workspace, "D1"), { kind: "markdown", markdown: "# A", bytes: 3, truncated: false, path: await realpath(join(w.directory, "reports/review.md")) });
 });
 
 test("the handler reads the requested workspace directory without calling Paseo", async (t) => {
@@ -849,7 +849,7 @@ test("a ticket links to where it's written up: a file in the worktree or a link,
     /T01 .*Ticket 01: Login\n      Source: specs\/01-login.md\n.*T02 .*\n      Source: https:\/\/linear.app\/acme\/issue\/ENG-12 \(ENG-12\)\n.*T03 .*No write-up(\n|$)/,
   );
 
-  assert.deepEqual(await previewDeliverable(w.directory, "T01.source"), { kind: "markdown", markdown: "# Login\n", bytes: 8, truncated: false });
+  assert.deepEqual(await previewDeliverable(w.directory, "T01.source"), { kind: "markdown", markdown: "# Login\n", bytes: 8, truncated: false, path: await realpath(join(w.directory, "specs/01-login.md")) });
 
   assert.equal((await w.run("ticket", "update", "T03", "--source", "specs/01-login.md=Shared spec")).text, "Updated T03: source specs/01-login.md");
   await w.run("ticket", "update", "T02", "--source", "");
@@ -2148,6 +2148,7 @@ test("a report recorded from outside the worktree is copied into the dashboard's
   const preview = await previewDeliverable(w.directory, "D1");
   assert.equal(preview.kind, "markdown");
   assert.match((preview as { markdown: string }).markdown, /No blockers\./);
+  assert.equal(preview.kind === "markdown" && preview.path, await realpath(recorded));
   assert.equal(dashboard.deliverables[0].kind, "file", "the kind is still guessed from the recorded name");
   // The copy is what the panel reads, so the worker's scratchpad going away
   // (or being cleaned up) doesn't take the review with it.
@@ -2155,6 +2156,20 @@ test("a report recorded from outside the worktree is copied into the dashboard's
   assert.match(((await previewDeliverable(w.directory, "D1")) as { markdown: string }).markdown, /No blockers\./);
   const { files } = await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: (await readRuns(w.store)).runs[0].id }, {} as PluginHandlerContext);
   assert.deepEqual(files, [{ id: "D1", state: "present" }], "the run browser sees the copy as a file the panel can open");
+});
+
+test("a worktree path symlink to an external report is copied and previews", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const source = join(scratch, "linked.md");
+  await writeFile(source, "# external report\n");
+  await symlink(source, join(w.directory, "linked.md"));
+  const added = await w.run("deliverable", "add", "Linked report", "linked.md");
+  assert.equal(added.code, 0, added.text);
+  assert.match(added.text, /copied into this dashboard's attachments/);
+  assert.match((await previewDeliverable(w.directory, "D1") as { markdown: string }).markdown, /external report/);
 });
 
 test("recording outside the worktree refuses a folder and an oversized file, and warns about one that isn't there yet", async (t) => {
@@ -2724,9 +2739,9 @@ test("a folder deliverable previews as its files, each found by the folder's id"
     "a folder and its text files preview on any screen",
   );
   assert.equal(findAttachment(dashboard, "Q1.1")?.path, "shots/", "a folder given without a slash is stored as one, so it lists too");
-  assert.deepEqual(await previewDeliverable(w.directory, "D1/step 2.md"), { kind: "markdown", markdown: "# Two", bytes: 5, truncated: false });
+  assert.deepEqual(await previewDeliverable(w.directory, "D1/step 2.md"), { kind: "markdown", markdown: "# Two", bytes: 5, truncated: false, path: await realpath(join(w.directory, "shots/step 2.md")) });
   assert.deepEqual(await previewDeliverable(w.directory, "D1/older"), { kind: "folder", entries: [{ name: "first.md", folder: false }], truncated: false });
-  assert.deepEqual(await previewDeliverable(w.directory, "D1/older/first.md"), { kind: "markdown", markdown: "# First", bytes: 7, truncated: false });
+  assert.deepEqual(await previewDeliverable(w.directory, "D1/older/first.md"), { kind: "markdown", markdown: "# First", bytes: 7, truncated: false, path: await realpath(join(w.directory, "shots/older/first.md")) });
   const opened: string[] = [];
   await openDeliverable(w.directory, "D1/older/first.md", async (path) => {
     opened.push(path);
@@ -2823,11 +2838,11 @@ test("a Markdown deliverable previews with its links pointed at its own folder, 
   for (const directory of [w.directory, workspace]) {
     assert.deepEqual(
       await previewDeliverable(directory, "D1"),
-      { kind: "markdown", markdown: expected, bytes: Buffer.byteLength(report) + 2, truncated: false },
+      { kind: "markdown", markdown: expected, bytes: Buffer.byteLength(report) + 2, truncated: false, path: await realpath(join(folder, "README.md")) },
       "resolved from the file's folder in the worktree, whichever workspace asks",
     );
   }
-  assert.deepEqual(await previewDeliverable(w.directory, "D2"), { kind: "text", text: "import X from './x'\n\n[a](b.md)\n", bytes: 31, truncated: false });
+  assert.deepEqual(await previewDeliverable(w.directory, "D2"), { kind: "text", text: "import X from './x'\n\n[a](b.md)\n", bytes: 31, truncated: false, path: await realpath(join(w.directory, "docs/intro.mdx")) });
 });
 
 test("image and text deliverables preview, only inside the worktree", async (t) => {
@@ -2845,8 +2860,9 @@ test("image and text deliverables preview, only inside the worktree", async (t) 
     kind: "image",
     dataUri: `data:image/png;base64,${png.toString("base64")}`,
     bytes: png.length,
+    path: await realpath(join(w.directory, "shots/home.PNG")),
   });
-  assert.deepEqual(await previewDeliverable(w.directory, "D2"), { kind: "markdown", markdown: "# Notes", bytes: 7, truncated: false });
+  assert.deepEqual(await previewDeliverable(w.directory, "D2"), { kind: "markdown", markdown: "# Notes", bytes: 7, truncated: false, path: await realpath(join(w.directory, "shots/notes.md")) });
   await writeFile(join(w.directory, "shots", "data.bin"), "x");
   await w.run("deliverable", "add", "Data", "shots/data.bin");
   await assert.rejects(previewDeliverable(w.directory, "D5"), /isn't an image, video, PDF or text file/);
@@ -2862,8 +2878,9 @@ test("image and text deliverables preview, only inside the worktree", async (t) 
     text: longLog.slice(0, MAX_PREVIEW_TEXT_BYTES),
     bytes: longLog.length,
     truncated: true,
+    path: await realpath(join(w.directory, "shots/long.log")),
   });
-  assert.deepEqual(await previewDeliverable(w.directory, "D7"), { kind: "text", text: "", bytes: 0, truncated: false });
+  assert.deepEqual(await previewDeliverable(w.directory, "D7"), { kind: "text", text: "", bytes: 0, truncated: false, path: await realpath(join(w.directory, "shots/empty.txt")) });
   const line = "a log line ending in é\n";
   const lines = line.repeat(Math.ceil(MAX_PREVIEW_TEXT_BYTES / Buffer.byteLength(line)));
   const exact = "y\n".repeat(MAX_PREVIEW_TEXT_BYTES / 2 - 2) + "zzé";
@@ -2875,7 +2892,7 @@ test("image and text deliverables preview, only inside the worktree", async (t) 
   assert.ok(cut.kind === "text" && cut.truncated && cut.text.endsWith(line) && lines.startsWith(cut.text), "a cut log ends after its last whole line");
   assert.deepEqual(
     await previewDeliverable(w.directory, "D9"),
-    { kind: "text", text: exact, bytes: MAX_PREVIEW_TEXT_BYTES, truncated: false },
+    { kind: "text", text: exact, bytes: MAX_PREVIEW_TEXT_BYTES, truncated: false, path: await realpath(join(w.directory, "shots/exact.txt")) },
     "a file exactly at the limit comes back whole",
   );
   assert.equal(imageMimeType("a/b.jpeg"), "image/jpeg");
@@ -2916,7 +2933,7 @@ test("a video previews as its type and size, then arrives in pieces", async (t) 
   assert.equal(attachmentIcon(demo), "Video");
   assert.equal(canPreview(demo, { browser: true }), true);
   assert.equal(canPreview(demo, { browser: false }), false, "the phone apps have no video player");
-  assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "video", mimeType: "video/quicktime", bytes: clip.length });
+  assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "video", mimeType: "video/quicktime", bytes: clip.length, path: await realpath(join(w.directory, "clips/demo.MOV")) });
   assert.equal(PIECE_BYTES, 512 * 1024);
   assert.ok(clip.length > oldPieceBytes, "the fixture crosses one old 4 MiB piece boundary");
   const pieces: Array<{ data: string; bytes: number }> = [];
@@ -2969,7 +2986,7 @@ test("a PDF opens in an Orca tab, never the panel's preview, and the server stil
   assert.equal(canPreview(spec, { browser: true }), false, "Orca's frames can't draw a PDF in a dialog");
   assert.equal(isPage(spec), true, "its row opens it in a tab");
   assert.equal(isPage(findAttachment(dashboard, "D3")!), false, "only PDFs and pages open in a tab");
-  assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "pdf", bytes: pdf.length });
+  assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "pdf", bytes: pdf.length, path: await realpath(join(w.directory, "docs/spec.PDF")) });
   const first = await readDeliverablePiece(w.directory, "D1", 0);
   const second = await readDeliverablePiece(w.directory, "D1", PIECE_BYTES);
   assert.equal(first.bytes, pdf.length);
@@ -3019,6 +3036,7 @@ test("question attachments take paths or links, and open and preview like delive
     kind: "image",
     dataUri: `data:image/png;base64,${png.toString("base64")}`,
     bytes: png.length,
+    path: await realpath(join(w.directory, "shots/before.png")),
   });
   const opened: string[] = [];
   await openDeliverable(w.directory, "Q1.1", async (path) => {
@@ -3932,4 +3950,26 @@ test("a repaired archived report is not rewritten by a later run's copy", async 
   assert.match((one as { markdown: string }).markdown, /Run one/, "the repaired archived report keeps the bytes it was repaired from");
   const two = await previewDeliverable(w.directory, "D1");
   assert.match((two as { markdown: string }).markdown, /Run two/, "the later run reads its own copy");
+});
+
+test("ticket source references resolve against the requested run after a new run starts", async (t) => {
+  const w = await worktree(t);
+  await writeFile(join(w.directory, "first.txt"), "First source");
+  await writeFile(join(w.directory, "second.txt"), "Second source");
+  await w.run("start", "First");
+  await w.run("ticket", "add", "First ticket", "--estimate", "30", "--status", "done", "--source", "first.txt");
+  const first = (await readRuns(w.store)).runs[0].id;
+  // A request issued for this run can reach the server after the next starts.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const pending = gate.then(() => previewDeliverable(w.directory, "T01.source", first));
+  await w.run("finish", "Done");
+  await w.run("start", "Second");
+  await w.run("ticket", "add", "Second ticket", "--estimate", "30", "--source", "second.txt");
+  const second = (await readRuns(w.store)).runs[0].id;
+  release();
+  assert.equal((await pending as { text: string }).text, "First source");
+  assert.equal((await previewDeliverable(w.directory, "T01.source", second) as { text: string }).text, "Second source");
+  assert.equal((await previewDeliverable(w.directory, "T01.source", first) as { text: string }).text, "First source");
+  assert.equal((await previewDeliverable(w.directory, "T01.source") as { text: string }).text, "Second source");
 });

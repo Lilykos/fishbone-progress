@@ -206,11 +206,11 @@ export const PIECE_BYTES = 512 * 1024;
 export const MAX_FOLDER_ENTRIES = 500;
 
 export type Preview =
-  | { kind: "image"; dataUri: string; bytes: number }
-  | { kind: "video"; mimeType: string; bytes: number }
-  | { kind: "pdf"; bytes: number }
-  | { kind: "text"; text: string; bytes: number; truncated: boolean }
-  | { kind: "markdown"; markdown: string; bytes: number; truncated: boolean }
+  | { kind: "image"; dataUri: string; bytes: number; path: string }
+  | { kind: "video"; mimeType: string; bytes: number; path: string }
+  | { kind: "pdf"; bytes: number; path: string }
+  | { kind: "text"; text: string; bytes: number; truncated: boolean; path: string }
+  | { kind: "markdown"; markdown: string; bytes: number; truncated: boolean; path: string }
   | { kind: "folder"; entries: FolderEntry[]; truncated: boolean };
 
 export async function previewDeliverable(directory: string, id: string, runId?: number): Promise<Preview> {
@@ -229,20 +229,20 @@ export async function previewDeliverable(directory: string, id: string, runId?: 
     const { size } = info;
     if (isPieced(kind)) {
       if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
-      return kind === "video" ? { kind, mimeType: videoMimeType(real)!, bytes: size } : { kind, bytes: size };
+      return kind === "video" ? { kind, mimeType: videoMimeType(real)!, bytes: size, path: real } : { kind, bytes: size, path: real };
     }
     if (kind === "text") {
       // Read only what's shown, so a huge log doesn't load whole.
       const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(Math.min(size, MAX_PREVIEW_TEXT_BYTES)), position: 0 });
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
-      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
+      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated, path: real };
       const where = { root, folder: dirname(resolve(root, path)), path: nodePath };
-      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
+      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated, path: real };
     }
     if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
     const data = await readExactly(handle, size);
-    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size };
+    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size, path: real };
   } finally {
     await handle.close().catch(() => {});
   }
