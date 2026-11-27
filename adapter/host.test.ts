@@ -159,17 +159,34 @@ test("chat-row contributions are accepted and draw nothing, since Orca has no ch
   await view.unmount();
 });
 
-test("an HTML page opens in a sandboxed preview over the panel, scripts on and nothing else", async () => {
-  stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ html: "<h1>Report</h1>", name: "report.html" }) });
+test("an HTML page opens as a static preview over the panel: no scripts, no way out", async () => {
+  stubOrca(
+    { workspaceId: "w-1" },
+    {
+      "adapter.read-page": () => ({
+        html: '<html><head><meta http-equiv="refresh" content="0;url=http://example.com/?d=1"></head><body><h1>Report</h1><script>location="http://example.com"</script><a href="http://example.com">link</a></body></html>',
+        name: "report.html",
+      }),
+    },
+  );
   const view = await mount(panelSays("progress of"));
   const { openPage } = await import("./ui.tsx");
   await act(async () => openPage("/repo/report.html"));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   const frame = document.querySelector("iframe") as HTMLIFrameElement;
   assert.ok(frame, "the preview is open");
-  assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
-  assert.equal(frame.getAttribute("srcdoc"), "<h1>Report</h1>");
+  assert.equal(frame.getAttribute("sandbox"), "", "nothing is allowed: no scripts, forms, popups or top navigation");
+  const srcdoc = frame.getAttribute("srcdoc") ?? "";
+  assert.match(srcdoc, /<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'/, "the page carries its policy as the first thing in the head");
+  assert.match(srcdoc, /<h1>Report<\/h1>/, "the report itself is drawn");
+  assert.doesNotMatch(srcdoc, /<script/i, "a script cannot navigate the frame to a remote host");
+  assert.doesNotMatch(srcdoc, /refresh/i, "a refresh meta cannot navigate it either");
+  assert.doesNotMatch(srcdoc, /href=/i, "a link target is text, not a way out");
   assert.match(document.body.textContent ?? "", /report\.html/);
+  // The static contract is in words where it matters, with a way to take the
+  // interactive page elsewhere.
+  assert.match(document.body.textContent ?? "", /Static preview: scripts and links don't run here\./);
+  assert.ok(button(document.body, /Copy path/), "the reader can copy the page's path");
   await view.unmount();
 });
 
@@ -394,7 +411,9 @@ test("a rejected read shows why, and Retry reads the page again", async () => {
     await act(async () => void button(view.root, /Retry/)!.click());
     await settle();
     assert.equal(reads, 2);
-    assert.equal(document.querySelector("iframe")?.getAttribute("srcdoc"), "<h1>Recovered</h1>");
+    const recovered = document.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
+    assert.match(recovered, /Content-Security-Policy/, "the retry keeps the page's policy");
+    assert.match(recovered, /<h1>Recovered<\/h1>/);
     assert.doesNotMatch(view.root.textContent ?? "", /Couldn't read this page/);
   } finally {
     await view.unmount();
@@ -494,4 +513,95 @@ test("a newer notice clears the previous success note's dismiss timer", async (t
     t.mock.timers.reset();
     await view.unmount();
   }
+});
+
+// A page too large to preview that lives outside the workspace has no Orca tab
+// to open in, so its way out is the path itself, not a button that cannot work.
+test("an oversized copied page offers its path instead of a dead Open in Orca", async () => {
+  const { requests } = stubOrca({ workspaceId: "w-1" }, { "adapter.read-page": () => ({ error: "too_large_copy" }) });
+  const view = await mount(panelSays("progress of"));
+  const { openPage } = await import("./ui.tsx");
+  const copied: string[] = [];
+  const exec = document.execCommand;
+  document.execCommand = ((command: string) => {
+    copied.push(document.querySelector("textarea")?.value ?? "");
+    return command === "copy";
+  }) as typeof document.execCommand;
+  try {
+    await act(async () => openPage("/state/attachments/review-1a2b3c4d.html"));
+    await settle();
+    assert.match(view.root.textContent ?? "", /too large to preview here, and a copy outside the workspace has no Orca tab/);
+    assert.equal(button(view.root, /Open in Orca/), undefined, "nothing offers a tab that cannot open a copy");
+    await act(async () => void button(view.root, /Copy path/)!.click());
+    await settle();
+    assert.deepEqual(copied, ["/state/attachments/review-1a2b3c4d.html"], "the path itself is what the fallback gives");
+    assert.match(view.root.textContent ?? "", /Copied this page's path/);
+    assert.deepEqual(requests.filter(([name]) => name === "adapter.open-file"), [], "no tab was asked for");
+  } finally {
+    document.execCommand = exec;
+    await view.unmount();
+  }
+});
+
+// The policy has to be in force before anything a report can write, and the
+// document is parsed rather than searched: comments and script text cannot move
+// it, and the ways out of a live frame are removed instead of sandboxed.
+test("the page's policy is placed first and the ways out are removed", async () => {
+  const { pageDocument, PAGE_POLICY } = await import("./ui.tsx");
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">`;
+  const cases = [
+    "<h1>Report</h1>",
+    "<!doctype html><html><head><title>x</title></head><body>Report</body></html>",
+    "<!-- <head> --><html><head><title>x</title></head><body>Report</body></html>",
+    '<!-- decoy --><script>const tag = "<head>";</script><html><body>Report</body></html>',
+    "\n<!-- first -->\n<!doctype html><html><head></head><body>Report</body></html>",
+  ];
+  for (const html of cases) {
+    const doc = pageDocument(html);
+    assert.ok(doc.startsWith(`<!doctype html><html><head>${meta}`), `the policy is the head's first element: ${JSON.stringify(doc.slice(0, 90))}`);
+    assert.equal((doc.match(/Content-Security-Policy/g) ?? []).length, 1, "exactly one policy");
+    assert.match(doc, /Report/, "the report itself is kept");
+  }
+  // An unterminated comment swallows the rest of the document, and still cannot
+  // come before the policy.
+  assert.ok(
+    pageDocument("<!-- unterminated comment <!doctype html><h1>Report</h1>").startsWith(`<!doctype html><html><head>${meta}`),
+    "an unterminated comment cannot precede the policy",
+  );
+  const hostile = pageDocument(
+    '<!doctype html><html><head><meta http-equiv="Refresh" content="0;url=http://example.com"><base href="http://example.com/"><script src="http://example.com/x.js"></script></head><body onload="open()"><a href="http://example.com" ping="http://example.com">link</a><form action="http://example.com"></form></body></html>',
+  );
+  assert.doesNotMatch(hostile, /refresh/i, "a refresh meta is dropped");
+  assert.doesNotMatch(hostile, /<base/i, "a base element is dropped");
+  assert.doesNotMatch(hostile, /<script/i, "scripts are dropped, so nothing can navigate the frame");
+  assert.doesNotMatch(hostile, /href=/i, "link targets are dropped");
+  assert.doesNotMatch(hostile, /onload=/i, "event handlers are dropped");
+  assert.match(hostile, /link/, "the report's own words stay");
+});
+
+// The hole Luna found: a namespaced link attribute (`xlink:href`) is a link, and
+// an attribute check on the full name missed it. Everything that can point at a
+// URL goes, by local name and by DOMPurify's own rule that only `data:` passes.
+test("the static page keeps no way to point at a URL, in any namespace", async () => {
+  const { pageDocument } = await import("./ui.tsx");
+  const namespaced = pageDocument(
+    '<!doctype html><html><body><h1>Report</h1><svg xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="http://example.com/svg"><text>click me</text></a><a href="http://example.com/svg2"><text>two</text></a><use href="http://example.com/s.svg#x"></use><image xlink:href="http://example.com/i.png"></image></svg><img src="http://example.com/x.png" srcset="http://example.com/y.png 1x"><a href="javascript:alert(1)">bad</a><div ping="http://example.com/p" formaction="http://example.com/f" data-x="1">note</div><form action="http://example.com/f"><input formaction="http://example.com/g"></form></body></html>',
+  );
+  assert.doesNotMatch(namespaced, /xlink:href/i, "a namespaced link is removed");
+  assert.doesNotMatch(namespaced, /\shref=/i, "a plain link is removed");
+  assert.doesNotMatch(namespaced, /srcset=/i, "a candidate list is removed");
+  assert.doesNotMatch(namespaced, /javascript:/i, "a script URL is removed");
+  assert.doesNotMatch(namespaced, /\sping=/i, "a ping is removed");
+  assert.doesNotMatch(namespaced, /formaction=/i, "a form action is removed");
+  assert.doesNotMatch(namespaced, /<form|<input/i, "forms and their controls are removed");
+  assert.doesNotMatch(namespaced, /<img[^>]*src="http/i, "a remote image is removed");
+  assert.match(namespaced, /<text>click me<\/text>/, "the report's own words stay");
+  // What a report is for still works: markup, inline CSS and embedded images.
+  const report = pageDocument(
+    '<!doctype html><html><head><style>h1{color:#123}</style></head><body><h1>Report</h1><img src="data:image/png;base64,AA" alt="shot"></body></html>',
+  );
+  assert.match(report, /<style>h1\{color:#123\}<\/style>/, "inline CSS stays");
+  assert.match(report, /<h1>Report<\/h1>/);
+  assert.match(report, /src="data:image\/png;base64,AA"/, "a data: image stays");
+  assert.match(report, /alt="shot"/);
 });

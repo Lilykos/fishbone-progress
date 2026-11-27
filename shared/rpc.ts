@@ -316,6 +316,8 @@ export const openDeliverable = defineRpc({
     workspaceDirectory: z.string().min(1),
     // A deliverable ("D3") or a question attachment ("Q7.2").
     ref: z.string().min(1),
+    // The run to read it from, when it is an earlier run the browser shows.
+    runId: z.number().int().min(1).optional(),
   }),
   output: z.object({ opened: z.string() }),
 });
@@ -337,6 +339,8 @@ export const previewDeliverable = defineRpc({
     workspaceDirectory: z.string().min(1),
     // A deliverable ("D3") or a question attachment ("Q7.2").
     ref: z.string().min(1),
+    // The run to read it from, when it is an earlier run the browser shows.
+    runId: z.number().int().min(1).optional(),
   }),
   output: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("image"), dataUri: z.string(), bytes: z.number() }),
@@ -354,6 +358,8 @@ export const readDeliverablePiece = defineRpc({
     workspaceId: z.string().min(1),
     workspaceDirectory: z.string().min(1),
     ref: z.string().min(1),
+    // The run to read it from, when it is an earlier run the browser shows.
+    runId: z.number().int().min(1).optional(),
     offset: z.number().int().min(0),
   }),
   output: z.object({ data: z.string(), bytes: z.number() }),

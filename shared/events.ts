@@ -186,7 +186,9 @@ export const eventSchema = z.discriminatedUnion("type", [
     delivery: z.object({ state: z.enum(["accepted", "failed"]), reason: text.optional() }).optional(),
   }),
   z.object({ ...base, type: z.literal("question.remove"), id: text }),
-  // `path` is relative to the worktree root, or absolute when outside it.
+  // `path` is relative to the worktree root, or absolute: a file recorded from
+  // outside that worktree is copied into the dashboard's own attachments and
+  // recorded by the copy's path.
   z
     .object({
       ...base,
@@ -213,6 +215,14 @@ export const eventSchema = z.discriminatedUnion("type", [
     // Changes requested (#53 fix round 1, F5).
     comment: z.string().trim().min(1).max(MAX_REVIEW_COMMENT_CHARS).optional(),
   }),
+  // Where a recorded deliverable lives now: a report recorded from
+  // another worktree is copied into the dashboard's own attachments, and a log
+  // written before that keeps its own path until `deliverable import` copies
+  // it. Additive: an older reader reports one line it can't use while loading
+  // the rest, and nothing else in the run changes.
+  z
+    .object({ ...base, type: z.literal("deliverable.update"), id: text, path: text.optional(), title: text.optional() })
+    .refine((event) => event.path !== undefined || event.title !== undefined, "A deliverable update changes its path or title"),
   z.object({ ...base, type: z.literal("deliverable.remove"), id: text }),
   z.object({ ...base, type: z.literal("activity.add"), id: text, text, ticket: text.optional() }),
   z.object({ ...base, type: z.literal("activity.update"), id: text, text }),

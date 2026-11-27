@@ -137,8 +137,11 @@ export async function readRun(directory: string, id: number, now = new Date()): 
 export async function appendProgress<T>(
   directory: string,
   now: () => Date,
-  // `events` is the latest run as it is now, oldest first.
-  write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) => { event: EventDraft | EventDraft[] | null; result: T },
+  // `events` is the latest run as it is now, oldest first. A command that has
+  // to read the file's earlier runs before it decides answers with a promise.
+  write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) =>
+    | { event: EventDraft | EventDraft[] | null; result: T }
+    | Promise<{ event: EventDraft | EventDraft[] | null; result: T }>,
   // Runs before the lock is released, with the whole file as it now is.
   after?: (text: string) => Promise<void>,
 ): Promise<T> {
@@ -147,7 +150,7 @@ export async function appendProgress<T>(
     const text = (await readText(directory)) ?? "";
     const parsed = parseProgress(text);
     const { dashboard, nextIds } = reduceProgress(parsed, now());
-    const { event, result } = write({ dashboard, nextIds, events: latestRun(parsed.events).map((line) => line.event) });
+    const { event, result } = await write({ dashboard, nextIds, events: latestRun(parsed.events).map((line) => line.event) });
     const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
     // Nothing changed, so the file and its saved copy stay as they are.
     if (!drafts.length) return result;

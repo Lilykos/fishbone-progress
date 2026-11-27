@@ -38,11 +38,14 @@ export function useAttachmentOpener({
   workspaceId,
   workspaceDirectory,
   navigation,
+  runId,
   onPreview,
 }: {
   workspaceId: string;
   workspaceDirectory: string;
   navigation?: Navigation;
+  // Reading an earlier run's file: its deliverable ids live in that run.
+  runId?: number;
   onPreview?(attachment: Attachment): void;
 }) {
   const { messages: m } = useProgressLanguage();
@@ -58,8 +61,10 @@ export function useAttachmentOpener({
   }
   async function openOnHost(attachment: Attachment) {
     try {
-      await openOnHostRpc({ workspaceId, workspaceDirectory, ref: attachment.ref });
-      toast.show(m.opened(attachment.title), { variant: "success" });
+      await openOnHostRpc({ workspaceId, workspaceDirectory, ref: attachment.ref, ...(runId === undefined ? {} : { runId }) });
+      // What opens is the plugin's own copy of the validated bytes, not the file
+      // the row names, so the receipt says so.
+      toast.show(m.openedCopy(attachment.title), { variant: "success" });
     } catch (error) {
       await copyPath(attachment, `${errorText(error, m.openFailure)}. `);
     }

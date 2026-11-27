@@ -2,7 +2,7 @@
 // worker serves it, and upstream's index.client.tsx draws it through the host.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -329,4 +329,67 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
   );
   assert.equal(lines.filter((event) => event.type === "ticket.update").length, 0, "a review completes no ticket");
   assert.ok(!hostCalls.includes("terminal.sendText") && !hostCalls.includes("terminal.focus"), "no agent is messaged or opened");
+});
+
+// The page preview's own path, not the Markdown one: an HTML report a worker
+// recorded from its own worktree is copied into the dashboard's attachments, and
+// the panel's sandboxed page reads the copy instead of saying it is outside the
+// focused workspace (the popover a page outside the workspace drew).
+test("an HTML report recorded from another worktree previews in the panel's sandboxed page", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  execFileSync("git", ["init", "-q", root]);
+  const worker = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-worker-")));
+  await mkdir(join(worker, "reports"));
+  await writeFile(join(worker, "reports", "review.html"), "<h1>Review of PR 870</h1>");
+  const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
+  await cli(root, "start", "Page run");
+  await cli(worker, "deliverable", "add", "Review page", "reports/review.html", "--dashboard", root);
+
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
+  const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: (method: string, params?: unknown) => fake.host.call(method, params) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: {
+      request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" })),
+    },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+  const panel = panelWait(element);
+
+  await panel.press(/Deliverables/);
+  await panel.press(/Review page/);
+  // The frame itself is what proves the preview: the row already carries the
+  // file's name, so waiting for the name would race the read.
+  const frame = await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      return [...document.querySelectorAll("iframe")].find((node) => /^review-[0-9a-f]{8}\.html$/.test(node.getAttribute("title") ?? "")) ?? null;
+    },
+    (node) => Boolean(node),
+    "the copied page's preview",
+    { step: 0 },
+  );
+  const shown = element.textContent ?? "";
+  assert.doesNotMatch(shown, /isn't in the focused workspace/, "the copy is read, not refused as outside the workspace");
+  assert.equal(frame!.getAttribute("sandbox"), "", "the page is drawn static: no scripts, no way out");
+  const srcdoc = frame!.getAttribute("srcdoc") ?? "";
+  assert.match(srcdoc, /Content-Security-Policy" content="default-src 'none'/, "the frame's policy travels with the page");
+  assert.match(srcdoc, /<h1>Review of PR 870<\/h1>/, "the copy's own content is what the panel draws");
 });

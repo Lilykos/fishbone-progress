@@ -1,6 +1,7 @@
 // End to end: run the agent's commands in a throwaway worktree, then read the
 // dashboard the panel would get.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
@@ -10,8 +11,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { placementOf, runCli } from "./cli.ts";
-import { handleGetAttention, handleGetDashboard, handleListFolders, handleMarkPanelOpened, handleSetHistoryFolder } from "./dashboard.ts";
-import { markPanelOpened, readProgress } from "./progress-file.ts";
+import { handleGetAttention, handleGetDashboard, handleGetRun, handleListFolders, handleMarkPanelOpened, handleSetHistoryFolder } from "./dashboard.ts";
+import { markPanelOpened, readProgress, readRuns } from "./progress-file.ts";
 import { formatMinutes, formatTimeOfDay, formatWorkDone } from "../shared/format.ts";
 import { finishedToFold, headlineText, livenessOf, statusLineState, type Ticket } from "../shared/dashboard.ts";
 import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus } from "./launcher.ts";
@@ -20,6 +21,7 @@ import {
   canOpenFiles,
   hostOpener,
   MAX_FOLDER_ENTRIES,
+  MAX_HOST_OPEN_BYTES,
   MAX_PREVIEW_BYTES,
   MAX_PREVIEW_TEXT_BYTES,
   openCommand,
@@ -42,6 +44,7 @@ import {
   opensOnHost,
 } from "../shared/attachments.ts";
 import { findStore, outsideDirectory, runFileName } from "./store.ts";
+import { MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName } from "./snapshot.ts";
 import { mirrorQuestionMode, questionModePath, readQuestionMode, writeQuestionMode } from "./question-mode.ts";
 import type { QuestionMode } from "../shared/question-modes.ts";
 import { ticketStory } from "../shared/ticket-story.ts";
@@ -2095,20 +2098,266 @@ test("a local deliverable opens on the daemon host by id, only inside the worktr
   await writeFile(join(w.directory, "reports", "review.pdf"), "%PDF");
   await w.run("deliverable", "add", "Review", "reports/review.pdf");
   await w.run("deliverable", "add", "Gone", "reports/missing.pdf");
-  await w.run("deliverable", "add", "Outside", tmpdir());
+  // A log written before recording copied outside files, or by hand.
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  await writeFile(join(away, "outside.pdf"), "%PDF");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(5).toISOString(), type: "deliverable.add", id: "D3", title: "Outside", path: join(away, "outside.pdf"), kind: "file" })}\n`,
+  );
   await w.run("deliverable", "add", "Preview", "https://example.com");
   const opened: string[] = [];
   const opener = async (path: string) => {
     opened.push(path);
   };
-  const root = await realpath(w.directory);
-  assert.deepEqual(await openDeliverable(w.directory, "D1", opener), { opened: join(root, "reports", "review.pdf") });
-  assert.deepEqual(opened, [join(root, "reports", "review.pdf")]);
+  const result = await openDeliverable(w.directory, "D1", opener);
+  assert.equal(opened.length, 1);
+  const copy = opened[0];
+  assert.ok(copy.startsWith(join(w.store, "opens")), `the app is handed the plugin's own copy, not the worktree path (${copy})`);
+  assert.equal(basename(copy), "review.pdf", "the app shows the file's own name");
+  assert.equal(await readFile(copy, "utf8"), "%PDF", "the bytes it opens are the ones the handle proved");
+  assert.deepEqual(result, { opened: copy });
   await assert.rejects(openDeliverable(w.directory, "D2", opener), /reports\/missing\.pdf no longer exists/);
   await assert.rejects(openDeliverable(w.directory, "D3", opener), /is outside this worktree/);
   await assert.rejects(openDeliverable(w.directory, "D4", opener), /No local deliverable D4/, "web links are not opened on the host");
   await assert.rejects(openDeliverable(w.directory, "D9", opener), /No local deliverable D9/);
   assert.equal(opened.length, 1);
+});
+
+test("a report recorded from outside the worktree is copied into the dashboard's own attachments, and previews", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await w.run("ticket", "add", "Ticket 01: Rename links", "--estimate", "30");
+  // A reviewer's own scratchpad, the way an agent working in another worktree
+  // records one: an absolute path that is not in this dashboard's worktree.
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  await writeFile(join(scratch, "t03-review.md"), "# Review of PR #870\n\nNo blockers.\n");
+  const added = await w.run("deliverable", "add", "Review of PR #870", join(scratch, "t03-review.md"), "--ticket", "T01");
+  assert.equal(added.code, 0, added.text);
+  assert.match(added.text, /copied into this dashboard's attachments/);
+  const { dashboard } = await readProgress(w.store);
+  const recorded = dashboard.deliverables[0].path!;
+  assert.equal(dirname(recorded), join(w.store, "attachments"), "the copy lives in the dashboard's own folder, outside the repo");
+  assert.match(basename(recorded), /^t03-review-[0-9a-f]{8}\.md$/, "the name keeps the file's, and the source path so two reports never collide");
+  assert.ok(!recorded.startsWith(scratch), "the recorded path is the copy, not the agent's scratchpad");
+  const preview = await previewDeliverable(w.directory, "D1");
+  assert.equal(preview.kind, "markdown");
+  assert.match((preview as { markdown: string }).markdown, /No blockers\./);
+  assert.equal(dashboard.deliverables[0].kind, "file", "the kind is still guessed from the recorded name");
+  // The copy is what the panel reads, so the worker's scratchpad going away
+  // (or being cleaned up) doesn't take the review with it.
+  await rm(scratch, { recursive: true, force: true });
+  assert.match(((await previewDeliverable(w.directory, "D1")) as { markdown: string }).markdown, /No blockers\./);
+  const { files } = await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: (await readRuns(w.store)).runs[0].id }, {} as PluginHandlerContext);
+  assert.deepEqual(files, [{ id: "D1", state: "present" }], "the run browser sees the copy as a file the panel can open");
+});
+
+test("recording outside the worktree refuses a folder and an oversized file, and warns about one that isn't there yet", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  await mkdir(join(away, "shots"));
+  const folder = await w.run("deliverable", "add", "Shots", join(away, "shots"));
+  assert.equal(folder.code, 1, folder.text);
+  assert.match(folder.text, /is a folder outside this worktree/);
+  assert.match(folder.text, /Record the files instead/);
+  await writeFile(join(away, "huge.pdf"), "%PDF");
+  await truncate(join(away, "huge.pdf"), MAX_SNAPSHOT_BYTES + 1);
+  const huge = await w.run("deliverable", "add", "Huge", join(away, "huge.pdf"));
+  assert.equal(huge.code, 1, huge.text);
+  assert.match(huge.text, /too large to copy into this dashboard/);
+  const missing = await w.run("deliverable", "add", "Later", join(away, "not-written.md"));
+  assert.equal(missing.code, 0, missing.text);
+  assert.match(missing.text, /doesn't exist yet/);
+  assert.match(missing.text, /deliverable import D1/);
+  const { dashboard } = await readProgress(w.store);
+  assert.equal(dashboard.deliverables[0].path, join(away, "not-written.md"), "recorded as written, so the row still names it");
+  await assert.rejects(previewDeliverable(w.directory, "D1"), /no longer exists/);
+});
+
+test("deliverable import copies a report recorded before the fix, and keeps its review", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await w.run("ticket", "add", "Ticket 03: Review", "--estimate", "30");
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  await writeFile(join(scratch, "t03-review.md"), "# Review\n\nTwo nits.\n");
+  // Exactly what the Verbatim dashboard holds: recorded from a worker's own
+  // worktree, pointed at a scratchpad outside the dashboard's worktree.
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${[
+      { v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Review of PR #870", path: join(scratch, "t03-review.md"), ticket: "T01", kind: "file" },
+      { v: 1, ts: minutes(3).toISOString(), type: "deliverable.review", id: "D1", state: "reviewed" },
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n")}\n`,
+  );
+  await assert.rejects(previewDeliverable(w.directory, "D1"), /is outside this worktree/);
+  const imported = await w.run("deliverable", "import", "D1", "--source", await realpath(join(scratch, "t03-review.md")));
+  assert.equal(imported.code, 0, imported.text);
+  assert.match(imported.text, /Imported D1: .*copied .* into this dashboard's attachments/);
+  const { dashboard } = await readProgress(w.store);
+  const deliverable = dashboard.deliverables.find((entry) => entry.id === "D1")!;
+  assert.equal(dirname(deliverable.path!), join(w.store, "attachments"));
+  assert.equal(deliverable.review?.state, "reviewed", "the owner's review stays on the deliverable");
+  assert.equal(deliverable.title, "Review of PR #870");
+  assert.match(((await previewDeliverable(w.directory, "D1")) as { markdown: string }).markdown, /Two nits\./);
+  const opener = async () => {};
+  await openDeliverable(w.directory, "D1", opener);
+});
+
+test("a report recorded in a finished run is repaired too, and that run's record is left as written", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "t03-review.md");
+  await writeFile(report, "# Review\n\nShips as it is.\n");
+  await w.run("start", "Phase 1: rename");
+  await w.run("ticket", "add", "Ticket 03: Review", "--estimate", "30", "--status", "done");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Review of PR #870", path: report, ticket: "T01", kind: "file" })}\n`,
+  );
+  await w.run("finish", "The rename is in");
+  await w.run("start", "Phase 2: verify");
+  const runs = (await readRuns(w.store)).runs;
+  const recorded = join(w.store, "progress.jsonl");
+  const before = await readFile(recorded, "utf8");
+  const finishedRun = runs.find((run) => run.title.startsWith("Phase 1"))!;
+  assert.deepEqual(
+    (await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: finishedRun.id }, {} as PluginHandlerContext)).files,
+    [{ id: "D1", state: "outside" }],
+    "an earlier run's report is outside the worktree, as recorded",
+  );
+  // The run browser reads a deliverable through its own run, so the report is
+  // inspectable there once it is a copy — and the live run's ids never leak in.
+  await assert.rejects(previewDeliverable(w.directory, "D1", finishedRun.id), /is outside this worktree/);
+  await assert.rejects(previewDeliverable(w.directory, "D1"), /No local deliverable D1/);
+  const imported = await w.run("deliverable", "import", "D1", "--source", await realpath(report));
+  assert.equal(imported.code, 0, imported.text);
+  assert.match(imported.text, /Copied .* into this dashboard's attachments, for the run "Phase 1: rename"/);
+  assert.equal(await readFile(recorded, "utf8"), before, "a finished run's log is left exactly as written");
+  assert.deepEqual(
+    (await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: finishedRun.id }, {} as PluginHandlerContext)).files,
+    [{ id: "D1", state: "present" }],
+    "the run browser reads the copy by the name the run recorded",
+  );
+  const archived = await previewDeliverable(w.directory, "D1", finishedRun.id);
+  assert.equal(archived.kind, "markdown");
+  assert.match((archived as { markdown: string }).markdown, /Ships as it is\./, "the archived run's report can be read from its own run");
+  await assert.rejects(previewDeliverable(w.directory, "D1", 999), /That run isn't in this worktree's progress file any more/);
+  const copy = join(w.store, "attachments", snapshotName(report));
+  assert.equal(await readFile(copy, "utf8"), "# Review\n\nShips as it is.\n", "the report is safe in the dashboard's own folder");
+  // The copy answers for that one path only: another path outside is still
+  // refused, so a copied report never becomes a way to read anything else.
+  const other = join(scratch, "other.md");
+  await writeFile(other, "# Other\n");
+  assert.deepEqual(resolveRecordedFile(w.directory, other), { state: "outside" });
+  assert.deepEqual(resolveRecordedFile(w.directory, join(scratch, "gone.md")), { state: "missing" });
+});
+
+test("deliverable import names an earlier run when the live one reuses the id", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "t03-review.md");
+  await writeFile(report, "# Review\n\nTwo nits.\n");
+  await w.run("start", "Phase 1: review");
+  await w.run("ticket", "add", "Ticket 03: Review", "--estimate", "30", "--status", "done");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Review of PR #870", path: report, ticket: "T01", kind: "file" })}\n`,
+  );
+  await w.run("finish", "Reviewed");
+  await w.run("start", "Phase 2: release");
+  await mkdir(join(w.directory, "reports"));
+  await writeFile(join(w.directory, "reports", "live.md"), "# Live\n");
+  await w.run("deliverable", "add", "Live report", "reports/live.md");
+
+  // Without --run the id in the run the panel shows wins: it is already readable.
+  const shadowed = await w.run("deliverable", "import", "D1", "--source", await realpath(report));
+  assert.equal(shadowed.code, 1, shadowed.text);
+  assert.match(shadowed.text, /D1 already points inside this worktree/);
+  const typo = await w.run("deliverable", "import", "D1", "--source", report, "--run", "no such run");
+  assert.equal(typo.code, 1, typo.text);
+  assert.match(typo.text, /No run matches "no such run"\. Runs: "Phase 2: release", "Phase 1: review"/);
+  const absent = await w.run("deliverable", "import", "D5", "--run", "1");
+  assert.equal(absent.code, 1, absent.text);
+  assert.match(absent.text, /The run "Phase 2: release" has no deliverable D5\. Its deliverables: D1\./);
+
+  const before = await readFile(join(w.store, "progress.jsonl"), "utf8");
+  const archived = await w.run("deliverable", "import", "D1", "--source", await realpath(report), "--run", "2");
+  assert.equal(archived.code, 0, archived.text);
+  assert.match(archived.text, /Copied .* into this dashboard's attachments, for the run "Phase 1: review"/);
+  assert.equal(await readFile(join(w.store, "progress.jsonl"), "utf8"), before, "an earlier run's log is left as written");
+  const runs = (await readRuns(w.store)).runs;
+  const phase1 = runs.find((run) => run.title.startsWith("Phase 1"))!;
+  const preview = await previewDeliverable(w.directory, "D1", phase1.id);
+  assert.equal(preview.kind, "markdown");
+  assert.match((preview as { markdown: string }).markdown, /Two nits\./);
+  assert.equal((await readProgress(w.store)).dashboard.deliverables.find((entry) => entry.id === "D1")!.path, "reports/live.md", "the live run's D1 is untouched");
+});
+
+test("deliverable import refuses a link, a file that is already readable, and one that is gone", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await mkdir(join(w.directory, "reports"));
+  await writeFile(join(w.directory, "reports", "kept.md"), "# Kept\n");
+  await w.run("deliverable", "add", "Kept", "reports/kept.md");
+  await w.run("deliverable", "add", "Site", "https://example.com/pr/870");
+  const nothingToCopy = await w.run("deliverable", "import", "D1");
+  assert.equal(nothingToCopy.code, 1, nothingToCopy.text);
+  assert.match(nothingToCopy.text, /D1 already points inside this worktree/, "a file the panel can already read needs no confirmed source");
+  const quote = await w.run("deliverable", "import", "D1", "--source", "reports/kept.md");
+  assert.equal(quote.code, 1, quote.text);
+  assert.match(quote.text, /D1 already points inside this worktree/);
+  const link = await w.run("deliverable", "import", "D2");
+  assert.equal(link.code, 1, link.text);
+  assert.match(link.text, /D2 is a link, so it has no file to copy/);
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(4).toISOString(), type: "deliverable.add", id: "D3", title: "Gone", path: join(away, "gone.md"), kind: "file" })}\n`,
+  );
+  const unconfirmed = await w.run("deliverable", "import", "D3");
+  assert.equal(unconfirmed.code, 1, unconfirmed.text);
+  assert.match(unconfirmed.text, /D3 was recorded at .*gone\.md/, "a log never picks the file on its own");
+  assert.match(unconfirmed.text, /--source /, "the command says how to confirm it");
+  const wrong = await w.run("deliverable", "import", "D3", "--source", join(w.directory, "reports", "kept.md"));
+  assert.equal(wrong.code, 1, wrong.text);
+  assert.match(wrong.text, /D3 was recorded at .*gone\.md, not .*kept\.md\. Nothing was copied\./);
+  assert.equal(existsSync(join(w.store, "attachments", snapshotName(join(away, "gone.md")))), false, "a refused source copies nothing");
+  const gone = await w.run("deliverable", "import", "D3", "--source", join(away, "gone.md"));
+  assert.equal(gone.code, 1, gone.text);
+  assert.match(gone.text, /no longer exists, so there is nothing to copy/);
+  assert.match(gone.text, /deliverable add/);
+  const { dashboard } = await readProgress(w.store);
+  assert.equal(dashboard.deliverables.find((entry) => entry.id === "D1")!.path, "reports/kept.md", "nothing changed");
+});
+
+test("the panel reads only inside the worktree or the dashboard's own attachments folder", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  await writeFile(join(away, "secret.md"), "# Secret\n");
+  await mkdir(join(w.store, "attachments"), { recursive: true });
+  await symlink(join(away, "secret.md"), join(w.store, "attachments", "link.md"));
+  const record = (id: string, path: string) =>
+    appendFile(join(w.store, "progress.jsonl"), `${JSON.stringify({ v: 1, ts: minutes(5).toISOString(), type: "deliverable.add", id, title: id, path, kind: "file" })}\n`);
+  await record("D1", join(away, "secret.md"));
+  await record("D2", join(w.store, "progress.jsonl"));
+  await record("D3", join(w.store, "attachments", "link.md"));
+  await record("D4", join(w.store, "attachments", "..", "progress.jsonl"));
+  for (const id of ["D1", "D2", "D3", "D4"]) {
+    await assert.rejects(previewDeliverable(w.directory, id), /is outside this worktree, so it was not previewed/, `${id} is refused`);
+    await assert.rejects(openDeliverable(w.directory, id, async () => {}), /is outside this worktree, so it was not opened/, `${id} never opens`);
+  }
 });
 
 test("only files whose default app shows them open on the host, and the panel offers Open for exactly those", async (t) => {
@@ -2224,7 +2473,9 @@ test("a folder deliverable previews as its files, each found by the folder's id"
   await openDeliverable(w.directory, "D1/older/first.md", async (path) => {
     opened.push(path);
   });
-  assert.deepEqual(opened, [join(await realpath(w.directory), "shots", "older", "first.md")]);
+  assert.equal(opened.length, 1);
+  assert.equal(basename(opened[0]), "first.md");
+  assert.equal(await readFile(opened[0], "utf8"), "# First", "a file inside a folder opens as its own copy too");
 });
 
 test("a file inside a folder deliverable can't step out of the folder or the worktree", async (t) => {
@@ -2516,7 +2767,9 @@ test("question attachments take paths or links, and open and preview like delive
   await openDeliverable(w.directory, "Q1.1", async (path) => {
     opened.push(path);
   });
-  assert.deepEqual(opened, [join(await realpath(w.directory), "shots", "before.png")]);
+  assert.equal(opened.length, 1);
+  assert.equal(basename(opened[0]), "before.png");
+  assert.deepEqual(await readFile(opened[0]), png, "the app opens a copy of exactly the attachment's bytes");
   await assert.rejects(
     openDeliverable(w.directory, "Q1.9", async () => {}),
     /No local attachment Q1\.9/,
@@ -3101,4 +3354,77 @@ test("a suggested estimate is offered by show and never applied for the agent", 
   const added = dashboard.tickets.find((ticket) => ticket.title === "Four")!;
   assert.equal(added.estimateMin, 45, "a new ticket keeps the estimate its author gave it, not the suggestion");
   assert.equal(dashboard.tickets[0].estimateMin, 60, "and no finished ticket's estimate was rewritten");
+});
+
+// Host-open hands a path to another program, which reads it later. What it gets
+// is a private copy of exactly the bytes the handle proved, so swapping the
+// recorded path afterwards changes nothing the app sees, and a file too large to
+// copy is refused instead of opened by its recorded path.
+test("the app is handed a copy of the validated file, and a large file is refused rather than reopened", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await mkdir(join(w.directory, "reports"));
+  await writeFile(join(w.directory, "reports", "review.md"), "# Review\n\nNo blockers.\n");
+  await w.run("deliverable", "add", "Review", "reports/review.md");
+  const secret = await mkdtemp(join(tmpdir(), "progress-secret-"));
+  t.after(() => rm(secret, { recursive: true, force: true }));
+  await writeFile(join(secret, "secret.md"), "# Secret\n");
+  const handed: string[] = [];
+  await openDeliverable(w.directory, "D1", async (path) => {
+    handed.push(path);
+  });
+  assert.equal(handed.length, 1);
+  // The recorded path is replaced after the press: the app still reads the
+  // validated bytes, because it was never handed that path.
+  await rm(join(w.directory, "reports", "review.md"));
+  await symlink(join(secret, "secret.md"), join(w.directory, "reports", "review.md"));
+  assert.equal(await readFile(handed[0], "utf8"), "# Review\n\nNo blockers.\n", "the copy is what the app reads");
+  assert.notEqual(handed[0], join(w.directory, "reports", "review.md"));
+  assert.ok(handed[0].startsWith(join(w.store, "opens")), "the copy lives in the plugin's own folder");
+  // Too large to copy is refused, never handed over by its own path.
+  const big = join(w.directory, "big.pdf");
+  await writeFile(big, "%PDF");
+  await truncate(big, MAX_HOST_OPEN_BYTES + 1);
+  await w.run("deliverable", "add", "Big", "big.pdf");
+  await assert.rejects(
+    openDeliverable(w.directory, "D2", async (path) => {
+      handed.push(path);
+    }),
+    /too large to hand to its app from here/,
+  );
+  assert.equal(handed.length, 1, "nothing more reached the app");
+});
+
+// A recorded name can be a link: the confirmation is about the file, so the
+// resolved target has to be named, and recording one says which file it read.
+test("deliverable import confirms a link's target, not just the link's name", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => Promise.all([rm(away, { recursive: true, force: true }), rm(scratch, { recursive: true, force: true })]));
+  const secret = join(away, "secret.md");
+  await writeFile(secret, "# Secret\n");
+  const link = join(scratch, "review.md");
+  await symlink(secret, link);
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Review", path: link, kind: "file" })}\n`,
+  );
+  const target = await realpath(secret);
+  const bare = await w.run("deliverable", "import", "D1");
+  assert.equal(bare.code, 1, bare.text);
+  assert.match(bare.text, /which is .*secret\.md/, "the hint names the file the link leads to");
+  const viaLink = await w.run("deliverable", "import", "D1", "--source", link);
+  assert.equal(viaLink.code, 1, viaLink.text);
+  assert.match(viaLink.text, /is recorded at .*review\.md, which is .*secret\.md, not .*review\.md\. Nothing was copied\./);
+  const copied = await w.run("deliverable", "import", "D1", "--source", target);
+  assert.equal(copied.code, 0, copied.text);
+  assert.match(copied.text, /copied .*secret\.md into this dashboard's attachments/);
+  const { dashboard } = await w.dashboard();
+  assert.match(await readFile(dashboard.deliverables[0].path!, "utf8"), /# Secret/, "the copy holds the target's bytes");
+  // Recording a link makes the same point at once: the copy's note names the file.
+  const added = await w.run("deliverable", "add", "Linked review", link);
+  assert.equal(added.code, 0, added.text);
+  assert.match(added.text, /the file it names is .*secret\.md/);
 });
