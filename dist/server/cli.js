@@ -22326,7 +22326,7 @@ function rootRelative(target, cwd, root) {
 }
 async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve4(cwd, target);
-  if (!outside(relative4(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
+  if (!outside(relative4(root, absolute)) && !outside(relative4(root, realpathSync4(absolute)))) return { path: rootRelative(target, cwd, root), note: "" };
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
     return {
