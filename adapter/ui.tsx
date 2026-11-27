@@ -395,7 +395,11 @@ const publishToasts = (next: Toast[]) => {
 function showToast(message: string, options: ToastOptions = {}) {
   const toast = { id: nextToast++, message, variant: options.variant ?? "default" };
   publishToasts([...toasts, toast].slice(-3));
-  setTimeout(() => publishToasts(toasts.filter((each) => each.id !== toast.id)), options.durationMs ?? 3_500);
+  const timer = setTimeout(() => publishToasts(toasts.filter((each) => each.id !== toast.id)), options.durationMs ?? 3_500) as unknown as { unref?(): void };
+  // The adapter also runs inside a Node process (the worker, and the tests that
+  // drive the whole panel): a toast on its way out must not be the reason that
+  // process stays alive. A browser's setTimeout has no `unref`.
+  timer?.unref?.();
 }
 // For code outside a component; useToast below is the same thing for components.
 export const toastApi = { show: showToast, error: (message: string) => showToast(message, { variant: "error" }) };
