@@ -107,7 +107,8 @@ export function PreviewContent({
   });
   // Stepping to another file keeps this one on screen (dimmed) until the next loads,
   // so the dialog doesn't collapse to a spinner and back.
-  const preview = useQuery({ ...previewQuery(attachment), placeholderData: (previous) => previous });
+  const preview = useQuery({ ...previewQuery(attachment), placeholderData: (previous, previousQuery) =>
+    previousQuery?.queryKey[2] === workspaceId && previousQuery.queryKey[3] === (runId ?? "current") ? previous : undefined });
   const stepping = preview.isPlaceholderData;
   const loading = useQuery({ queryKey: loadingKey(attachment), queryFn: () => 0, enabled: false }).data;
   // Load the next file in the direction of travel ahead of time, so stepping is

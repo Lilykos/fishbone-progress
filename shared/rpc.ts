@@ -17,6 +17,7 @@ import type { WhatsNew } from "./whats-new.ts";
 export type DashboardResult = {
   configured: boolean;
   dashboard: Dashboard;
+  runId: number | null;
   panelOpened: boolean;
   file: string;
   savedTo: string | null;

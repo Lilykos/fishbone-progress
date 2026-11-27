@@ -20634,8 +20634,9 @@ var dashboards = /* @__PURE__ */ new WeakMap();
 async function readProgress(directory, now = /* @__PURE__ */ new Date()) {
   const parsed = await readParsed(directory);
   const panelOpened = await exists(join4(directory, PANEL_OPENED_NAME));
-  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened };
-  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened };
+  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened, runId: null };
+  const slices = runSlices(parsed);
+  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened, runId: slices.at(-1)?.id ?? null };
 }
 async function readLive(directory, now = /* @__PURE__ */ new Date(), trace) {
   const parsed = await readParsed(directory);

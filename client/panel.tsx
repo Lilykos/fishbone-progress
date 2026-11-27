@@ -101,10 +101,11 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         {/* Keyed by run: a new run starts with fresh tabs, pages and dialogs. */}
         {result?.configured ? (
           <DashboardView
-            key={result.dashboard.run?.startedAt ?? "none"}
+            key={result.runId ?? "none"}
             colors={colors}
             openSettings={openSettings}
             dashboard={result.dashboard}
+            runId={result.runId ?? undefined}
             compact={layout.compact}
             workspaceId={workspaceId}
             workspaceDirectory={result.root}
@@ -284,6 +285,7 @@ export function RunHeadline({ colors, parts, separator }: { colors: Colors; part
 function DashboardView({
   colors,
   dashboard,
+  runId,
   compact,
   workspaceId,
   workspaceDirectory,
@@ -294,6 +296,7 @@ function DashboardView({
   openSettings(): void;
   colors: Colors;
   dashboard: Dashboard;
+  runId?: number;
   compact: boolean;
   workspaceId: string;
   workspaceDirectory: string;
@@ -338,7 +341,7 @@ function DashboardView({
   const statusLine = statusLineState(dashboard, liveness);
   // Two columns when opened as a wide tab; one in the narrow Explorer pane.
   const [wide, setWide] = useState(false);
-  const attachmentContext = { workspaceId, workspaceDirectory, navigation };
+  const attachmentContext = { workspaceId, workspaceDirectory, navigation, runId };
   // The search, the filter and the open ticket, kept per workspace so a poll
   // or a return to this workspace shows them again; a new run starts over, since
   // its tickets are a different set and reuse the same ids.
@@ -538,6 +541,7 @@ function DashboardView({
                       <DeliverablesList
                         colors={colors}
                         deliverables={dashboard.deliverables}
+                        runId={runId}
                         now={now}
                         workspaceId={workspaceId}
                         workspaceDirectory={workspaceDirectory}

@@ -497,3 +497,21 @@ test("preview cache separates reused deliverables across runs and additions", as
   }
   cache.clear();
 });
+
+
+test("placeholder never carries a preview across runs", () => {
+  let options: any;
+  let messages: unknown;
+  const h = clientHarness(directory, {
+    react: { ...React, useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f(), useContext: () => ({ locale: "en", messages }) },
+    "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
+    "@tanstack/react-query": { useQueryClient: () => ({}), useQuery: (o: any) => { if (o.queryKey[1] === "preview") options = o; return { isPending: true }; } },
+    "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
+    "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null },
+  });
+  messages = h.load("client/i18n.ts").messages;
+  h.load("client/preview.tsx").PreviewContent({ colors: { surface0: "#000000", surface1: "#000000" }, attachment: { ref: "Q1/1", path: "a.md" }, workspaceId: "w", workspaceDirectory: "/w", runId: 2, fullScreen: false, leftFullScreen: false, onFullScreen() {}, onLong() {}, onOpenOnHost() {}, onOpenInOrca() {}, onCopyPath() {}, onOpenEntry() {} });
+  const previous = { kind: "text", text: "old" };
+  assert.equal(options.placeholderData(previous, { queryKey: ["progress", "preview", "w", 1, "Q1/1", "a.md", ""] }), undefined);
+  assert.equal(options.placeholderData(previous, { queryKey: ["progress", "preview", "w", 2, "Q1/2", "b.md", ""] }), previous);
+});
