@@ -133,7 +133,10 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     // the inert panel: hidden from the reader and marked aria-hidden for a
     // screen reader. The toast system already draws above a dialog and announces
     // through the live region the modal machinery leaves alone (#112 recheck).
+    // The recovery dialog's job is done by then, so it is cleared first: the run
+    // the reader came from is back, and no dead Copy control is left behind.
     if (modalIsOpen()) {
+      pageNotice.set(null);
       toastApi.show(message, { variant: "success" });
       return;
     }

@@ -554,6 +554,13 @@ test("an oversized archived page's Copy names the copy, not the recorded path", 
     assert.match(copied[0].split("/").pop() ?? "", /^review-[0-9a-f]{8}-r\d+-D1\.html$/, "the repaired copy, by its own name");
     assert.doesNotMatch(copied[0], /scratch|reports\/review\.html$/, "not the recorded scratchpad path");
     assert.match(sheet(), /Copied this page's path/);
+    // The recovery dialog is gone once the copy is made: the reader is back on
+    // the archived run, with no dead Copy control left in a dialog
+    // (#112 recheck, P3).
+    assert.equal(copy!.isConnected, false, "the recovery dialog closed");
+    const dialogs = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].map((node) => node.getAttribute("aria-label"));
+    assert.ok(dialogs.includes("Runs"), `the archived run is back: ${JSON.stringify(dialogs)}`);
+    assert.ok(!dialogs.includes("Page preview"), "and the recovery dialog is not");
     // The receipt is a live region the open dialog doesn't silence: a polite
     // region inside the panel would be inert and aria-hidden behind the run
     // browser (#112 recheck).

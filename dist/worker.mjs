@@ -22935,7 +22935,7 @@ ${modeLine(mode)}`
       const source = stringOption(values.source);
       if (source === void 0)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from?.id)}`
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from.id)}`
         );
       if (source.trim() !== expected)
         throw new UsageError(
@@ -23070,7 +23070,7 @@ ${modeLine(mode)}`
   }
 };
 function importHint(id, source, runId) {
-  return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)}${runId === void 0 ? "" : ` --run ${quoteArg(`#${runId}`)}`}`;
+  return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)} --run ${quoteArg(`#${runId}`)}`;
 }
 function rootRelative(target, cwd, root) {
   const absolute = resolve5(cwd, target);
@@ -23105,12 +23105,17 @@ async function recordPath(target, cwd, root, id, scope) {
   } catch {
     willBe = absolute;
   }
+  if (scope === void 0)
+    return {
+      path: rootRelative(target, cwd, root),
+      note: ` (${absolute} doesn't exist yet, so nothing was copied, and no run has been started to record it in: start one with ${USAGE_NAME} start "<title>" and add it again once the file exists)`
+    };
   return {
     path: rootRelative(target, cwd, root),
     // The deferred hint names the run it was recorded in: the same pending path
     // added as D1 in two runs would otherwise repair whichever run the id
     // resolves to when the operator gets around to it.
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope?.runId)})`
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope.runId)})`
   };
 }
 async function copyOrExplain(worktree, source, options = {}) {

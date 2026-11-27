@@ -2182,6 +2182,45 @@ test("recording outside the worktree refuses a folder and an oversized file, and
   await assert.rejects(previewDeliverable(w.directory, "D1"), /no longer exists/);
 });
 
+// #112 recheck (P2): a pending add before any run has no run to name, and its
+// id is reused by the first run — so it must offer no runnable command at all,
+// or that command would quietly repair the first run's D1.
+test("a pending add before any run prints no command, and says how to record it under one", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const pending = join(scratch, "later.md");
+  // No `start`: this record belongs to no run.
+  const before = await w.run("deliverable", "add", "Report", pending);
+  assert.equal(before.code, 0, before.text);
+  assert.doesNotMatch(before.text, /--source/, "no import command is offered without a run to name");
+  assert.match(before.text, /start "<title>"/, "the note says to start a run");
+  assert.match(before.text, /add it again once the file exists/, "and to record it again when the file is there");
+
+  // The first run starts, reusing D1; the pre-run record is not part of it.
+  await w.run("start", "First");
+  const { dashboard } = await readProgress(w.store);
+  assert.deepEqual(dashboard.deliverables, [], "a record made before any run is not in the run");
+  const inRun = await w.run("deliverable", "add", "Report", pending);
+  assert.equal(inRun.code, 0, inRun.text);
+  const said = inRun.text.match(/orca-progress deliverable import .*?--run '#\d+'/m);
+  assert.ok(said, `the in-run hint names its run: ${inRun.text}`);
+
+  // The file appears, and the hint repairs exactly the run that recorded it.
+  await writeFile(pending, "# Review\n");
+  const { readRuns: readTheRuns } = await import("./progress-file.ts");
+  const run = (await readTheRuns(w.store)).runs[0];
+  const argv = await argvThroughShell(t, said![0], w.directory);
+  assert.deepEqual(argv.slice(5), ["--run", `#${run.id}`]);
+  const repaired = await w.run(...(argv as [string, ...string[]]));
+  assert.equal(repaired.code, 0, repaired.text);
+  const { previewDeliverable } = await import("./open.ts");
+  assert.equal((await previewDeliverable(w.directory, "D1", run.id)).kind, "markdown", "the run's pending D1 is readable");
+  assert.deepEqual(await readdir(join(w.store, "attachments")).then((names) => names.filter((name) => name.endsWith(".md"))), [
+    (await import("./snapshot.ts")).snapshotNameFor(pending, { runId: run.id, deliverableId: "D1" }),
+  ], "one copy, for that run and deliverable");
+});
+
 // #112 recheck (P2): the hint a pending `add` prints is deferred — the operator
 // runs it once the file exists, possibly after another run has started. It has to
 // name the run the deliverable was recorded in, or it repairs whichever run's D1

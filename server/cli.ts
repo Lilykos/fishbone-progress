@@ -867,7 +867,7 @@ const commands: Record<string, RecordCommand> = {
       const source = stringOption(values.source);
       if (source === undefined)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from?.id)}`,
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from!.id)}`,
         );
       if (source.trim() !== expected)
         throw new UsageError(
@@ -1014,9 +1014,10 @@ const commands: Record<string, RecordCommand> = {
 // The import command a refusal suggests: the id, the file the operator saw, and
 // the run by its own stable id — never an ordinal or a title, which a run
 // starting later would point elsewhere (#112 recheck). Every generated import
-// command comes from here, the deferred `deliverable add` hint included.
-function importHint(id: string, source: string, runId?: number): string {
-  return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)}${runId === undefined ? "" : ` --run ${quoteArg(`#${runId}`)}`}`;
+// command comes from here, and the run is required: an unscoped `--run`-less
+// command would repair whichever run the id resolves to when it is finally run.
+function importHint(id: string, source: string, runId: number): string {
+  return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)} --run ${quoteArg(`#${runId}`)}`;
 }
 
 // Stored relative to the worktree root so the panel can resolve it against
@@ -1071,12 +1072,20 @@ async function recordPath(
   } catch {
     willBe = absolute;
   }
+  // A pending file recorded before any run has no run to name, and its id will
+  // be reused by the first run: a runnable hint would repair that run's D1
+  // instead (#112 recheck). So it is not printed; the note says how to get one.
+  if (scope === undefined)
+    return {
+      path: rootRelative(target, cwd, root),
+      note: ` (${absolute} doesn't exist yet, so nothing was copied, and no run has been started to record it in: start one with ${USAGE_NAME} start "<title>" and add it again once the file exists)`,
+    };
   return {
     path: rootRelative(target, cwd, root),
     // The deferred hint names the run it was recorded in: the same pending path
     // added as D1 in two runs would otherwise repair whichever run the id
     // resolves to when the operator gets around to it.
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope?.runId)})`,
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${importHint(id, willBe, scope.runId)})`,
   };
 }
 
