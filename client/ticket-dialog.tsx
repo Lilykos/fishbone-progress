@@ -17,7 +17,7 @@ import { StatusBadge } from "./status-badge";
 import { type TabEntry, TabPanel, TabStrip } from "./tabs";
 import { TimeBar } from "./time-bar";
 import { WriteUp } from "./write-up";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type AttachmentContext = { workspaceId: string; workspaceDirectory: string; runId?: number; navigation?: PluginWorkspacePanelProps["navigation"] };
@@ -83,7 +83,6 @@ export function TicketStoryView({
   // Undefined where Paseo can't navigate to an agent.
   onOpenAgent?(agentId: string): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const story = ticketStory(
     ticket,
     {
@@ -337,7 +336,6 @@ function agentTitle(raw: string | null, fallback: string): string {
 // agent; an archived one leaves nothing to open. Its state shows only when it
 // needs the user.
 function AgentRow({ colors, agentId, onOpen }: { colors: Colors; agentId: string; onOpen?(agentId: string): void }) {
-  const { messages: m } = useProgressLanguage();
   const { presence, snapshot } = useOwnerPresence(agentId);
   if (!snapshot) return null;
   const agent = {
@@ -379,14 +377,12 @@ function AgentRow({ colors, agentId, onOpen }: { colors: Colors; agentId: string
 }
 
 function LinkNote({ colors, link }: { colors: Colors; link: Link }) {
-  const { messages: m } = useProgressLanguage();
   return link === "by-time" ? <Text style={{ color: colors.foregroundMuted, opacity: 0.7 }}>{m.byTime}</Text> : null;
 }
 
 // The same icons as the ticket rows, so a step reads like the status it was.
 // Past stage steps get an accent ringed dot: work that happened, now over.
 function Marker({ colors, step }: { colors: Colors; step: TimelineStep & { waiting?: boolean } }) {
-  const { messages: m } = useProgressLanguage();
   if (step.waiting || (step.status === "not_started" && step.label.kind !== "added")) return <StillDot color={colors.foregroundMuted} label={m.waiting} />;
   const icon =
     step.label.kind === "added"
@@ -416,7 +412,6 @@ function TimelineRow({
   now: number;
   liveness: Liveness;
 }) {
-  const { messages: m } = useProgressLanguage();
   const current = last && step.minutes !== null;
   const working = current && step.status === "working";
   return (

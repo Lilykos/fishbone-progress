@@ -9,7 +9,7 @@ import { notificationsSettings, questionSettings, workingIndicatorSettings, WORK
 import { WorkingIndicator } from "./agent-mark";
 import { parseBlocks, withoutTitle } from "../shared/blocks";
 import { errorText } from "./errors";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { useLauncher, useSkill, useToolsState, setupRows, type SetupRow } from "./launcher";
 import { BlockView } from "./blocks";
 
@@ -44,7 +44,6 @@ const SECTION_HEADING = { "aria-level": 2 } as const;
 // Saves happen on change, so the screen says so once — the reference plugin's one
 // quiet line instead of a Save button that would only add a click.
 function SavedNote({ colors }: { colors: Colors }) {
-  const { messages: m } = useProgressLanguage();
   return (
     <Text testID="settings-saves" style={{ alignSelf: "flex-end", marginTop: -8, marginBottom: 2, color: colors.foregroundMuted, fontSize: 11.5 }}>
       {m.savesOnTheirOwn}
@@ -90,7 +89,6 @@ function Section({
 // #57: the same checklist the panel draws, beside the settings that repair it.
 // A healthy setup keeps to one quiet line and offers no buttons.
 function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
-  const { messages: m } = useProgressLanguage();
   const launcher = useLauncher(hostId);
   const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
@@ -133,7 +131,6 @@ function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
 // keeps its own line as the radio's description. The save writes Orca's own
 // `display.workingIndicator`, the setting the panel reads for its rows.
 function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
-  const { messages: m } = useProgressLanguage();
   const settings = useSettings(workingIndicatorSettings);
   return (
     <Section colors={colors} id="display" icon="Activity" title={m.display} hint={m.workingIndicatorHint}>
@@ -179,7 +176,6 @@ function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
 // while a question waits, and how the owner hears about it. Two settings stores,
 // two rows, one card.
 function QuestionsSettings({ colors }: { colors: Colors }) {
-  const { messages: m } = useProgressLanguage();
   const modes = useSettings(questionSettings);
   const notifications = useSettings(notificationsSettings);
   return (
@@ -228,7 +224,6 @@ function QuestionsSettings({ colors }: { colors: Colors }) {
 // The agent side of Settings: the skill agents read (with its document), and how
 // Paseo 0.14 and later hand agents the Progress tools, when the host reports it.
 function AgentSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
-  const { messages: m } = useProgressLanguage();
   const fetchSkill = useRpc(readSkill);
   const document = useQuery({ queryKey: ["progress", "skill-document", hostId], queryFn: () => fetchSkill({}), staleTime: 60_000 });
   const [open, setOpen] = useState(false);
@@ -276,7 +271,6 @@ function SettingsRecovery({
   resetLabel?: string;
   first?: boolean;
 }) {
-  const { messages: m } = useProgressLanguage();
   return (
     <>
       <SettingsAction first={first} label={settings.error} actionLabel={m.reload} onPress={() => void settings.reload()} />

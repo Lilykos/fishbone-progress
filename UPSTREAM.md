@@ -21,6 +21,8 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 
 ## Changed upstream files
 
+Issue #126 removes the constant English context and its wrappers in favor of direct catalog reads, retaining the catalog and legacy setting behavior. Current preview and I/O comments and report guidance were updated; historical records remain intact.
+
 Import and recap share run selection, import shares copy failure handling, and snapshot copying uses the bounded reader while rejecting short reads (#123).
 
 | File | Change | Why |

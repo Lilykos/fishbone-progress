@@ -7,7 +7,7 @@ import { localLinkTarget } from "../shared/markdown";
 import { errorText } from "./errors";
 import { PressableRow } from "./row";
 import { openDeliverable } from "../shared/rpc";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { orcaFrame } from "../adapter/client-core";
 
 export { type Attachment, attachmentIcon, deliverableAttachment, isPage, questionAttachments, shortName, ticketSourceAttachment } from "../shared/attachments";
@@ -54,7 +54,6 @@ export function useAttachmentOpener({
   runId?: number;
   onPreview?(attachment: Attachment): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const toast = useToast();
   const openOnHostRpc = useRpc(openDeliverable);
   async function copyPath(attachment: Attachment, prefix = "") {
@@ -194,7 +193,6 @@ export function AttachmentList({
   onOpen(attachment: Attachment, group: Attachment[]): void;
   onSurface1?: boolean;
 }) {
-  const { messages: m } = useProgressLanguage();
   if (!attachments.length) return null;
   return (
     <View style={{ gap: ATTACHMENT_ROW.gap }}>

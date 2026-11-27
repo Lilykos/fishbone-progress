@@ -4,11 +4,10 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h } from "react";
+import { act, Fragment, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
-import { ProgressLanguageProvider } from "./language.tsx";
 import { PressableRow } from "./row.tsx";
 import { elsewhere, githubSource, sourceShort, TicketOrigin, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
 import { TicketStoryView } from "./ticket-dialog.tsx";
@@ -73,7 +72,7 @@ async function mount(element: unknown) {
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   const render = (next: unknown) =>
-    act(async () => void root.render(h(QueryClientProvider, { client }, h(ProgressLanguageProvider, null, next as never))));
+    act(async () => void root.render(h(QueryClientProvider, { client }, h(Fragment, null, next as never))));
   await render(element);
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   return {

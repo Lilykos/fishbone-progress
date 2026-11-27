@@ -8,7 +8,7 @@ import React from "react";
 import { Text } from "react-native";
 import type { Dashboard } from "../shared/dashboard";
 import { recapText, type RecapFileState } from "../shared/show";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { PressScale } from "./motion";
 
 export function CopyRecapButton({
@@ -27,7 +27,6 @@ export function CopyRecapButton({
   // What the run browser found at each deliverable's path (#50).
   files?: readonly RecapFileState[];
 }) {
-  const { messages: m } = useProgressLanguage();
   const toast = useToast();
   const copy = async () => {
     try {

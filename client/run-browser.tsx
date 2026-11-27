@@ -26,7 +26,7 @@ import { ReviewState } from "./review";
 import { getRun, listRuns, type RunFileState, type RunResult, type RunSummary } from "../shared/rpc";
 import { errorText } from "./errors";
 import { formatClientClock, formatClientMinutes } from "./i18n";
-import { ProgressLanguageProvider, useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { PressScale } from "./motion";
 import { CopyRecapButton } from "./recap";
 import { PressableRow } from "./row";
@@ -55,7 +55,6 @@ export function RunHistoryRow({
   directory: string;
   currentStartedAt: string | null;
 }) {
-  const { messages: m } = useProgressLanguage();
   const [open, setOpen] = useState(false);
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4, marginHorizontal: 12, marginTop: 12 }}>
@@ -100,7 +99,6 @@ export function RunBrowser({
   onClose(): void;
   currentStartedAt: string | null;
 }) {
-  const { messages: m } = useProgressLanguage();
   const [chosen, setChosen] = useState<number | null>(null);
   // A deliverable of the shown run a reader opened: the same preview dialog the
   // live run uses, read from that run's own record.
@@ -134,7 +132,7 @@ export function RunBrowser({
         }}
       >
         <Modal.Content>
-          <ProgressLanguageProvider>
+
             {chosen === null ? (
               <RunList
                 colors={colors}
@@ -163,7 +161,7 @@ export function RunBrowser({
                 }}
               />
             )}
-          </ProgressLanguageProvider>
+
         </Modal.Content>
       </Modal>
     {/* Over the browser, not inside it: its own layer, so closing it returns to
@@ -200,7 +198,6 @@ export function RunList({
   error?: unknown;
   onChoose(runId: number): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   return (
     <View style={{ gap: 2 }}>
       <Text style={muted(colors)}>{m.runsIntro}</Text>
@@ -281,7 +278,6 @@ export function RunDetail({
   error: unknown;
   onBack(): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const run = result?.run;
   const dashboard = result?.dashboard;
   const files = result?.files ?? [];
@@ -451,7 +447,7 @@ function deliverableRow({
   onOpen,
 }: {
   colors: Colors;
-  m: ReturnType<typeof useProgressLanguage>["messages"];
+  m: import("./messages").ProgressMessages;
   deliverable: Deliverable;
   file: RunFileState | undefined;
   index: number;
@@ -512,7 +508,6 @@ function deliverableRow({
 // Newest first, 10 at a time. A run with more updates than the reply carried
 // says how many it has.
 export function ActivityRows({ colors, activity, shownTotal }: { colors: Colors; activity: Activity[]; shownTotal: number }) {
-  const { messages: m } = useProgressLanguage();
   const paged = usePaged(activity);
   return (
     <View>

@@ -9,7 +9,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { getNeedsYou, type NeedsYouItem, type NeedsYouReport, type NeedsYouWorkspace } from "../shared/rpc";
 import { formatClientAgo } from "./i18n";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { rowTint } from "./row";
 import { SectionTitle } from "./section-title";
 
@@ -42,7 +42,6 @@ function WorkspaceBlock({
   now: number;
   onOpen(workspaceId: string): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   // A failed read knows nothing about the work, so it says nothing about it.
   const work = workspace.work === undefined ? null : workspace.work === "continuing" ? m.workContinuing : m.workStopped;
   return (
@@ -121,7 +120,6 @@ export function NeedsYouView({
   failed?: boolean;
   onOpen(workspaceId: string): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const unknown = !report || report.at === null;
   const others = (report?.workspaces ?? []).filter((workspace) => workspace.workspaceId !== workspaceId && (workspace.state === "error" || workspace.items.length > 0));
   const remote = report?.remote ?? 0;

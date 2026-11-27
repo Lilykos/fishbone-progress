@@ -20,8 +20,6 @@ change it here first.
 - Record from your own worktree; name the coordinator's dashboard with `--dashboard "<path>"` or `ORCA_PROGRESS_DASHBOARD`. Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
 - Stages: `ticket update <id> --status working --stage Build`, then `--stage Verify`, `--stage Review`, then `--status done`.
 - `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable.
-- A file recorded before any run is started belongs to no run: a pending one gets no import command, only the advice to start a run and add it again, because the first run reuses the same ids.
-- A deliverable whose file is outside the dashboard's worktree — your own checkout, a scratchpad — is copied into the dashboard's own attachments when you record it, so the panel previews it and the copy outlives your worktree. A folder outside is refused: record its files. `deliverable import <id> --source <the path it recorded>` copies the file of a deliverable recorded before that, in this run or an earlier one (an earlier or finished run keeps the path it recorded; the panel reads the copy recorded for that run and deliverable, and a copy is never rewritten once made). `--source` is the path you saw on the row, so a log alone never picks a file to copy; `--run <title, number, latest or #id>` names an earlier run when the live one reuses the id (`#<id>` is the run's own id, for when titles repeat; the commands a refusal suggests always use it — the deferred hint a pending `add` prints included — so a hint still repairs the same run after another one starts).
 - Re-estimate with `ticket update <id> --estimate <minutes>` when you learn more. Nothing rewrites an estimate for you.
 - `finish "<outcome>"` closes the run once every ticket is done or skipped and every question is answered.
 
@@ -41,3 +39,9 @@ The path must already exist as a folder that is a git worktree or already has a
 Progress log; a typo is refused with the log path it would have used, so it can
 never create a dashboard nobody sees. Paseo's own state
 (`~/.local/state/paseo-progress`) is refused.
+
+## Report compatibility
+
+HTML reports render as sanitized static pages in a sandbox: inline CSS and data images are supported; scripts, links, refreshes and network access are disabled. A file outside the dashboard worktree is copied into its attachments when recorded; external folders are refused. PDFs need a path inside the focused workspace to open in an Orca tab.
+
+For an older deliverable, `deliverable import <id> --source <the path it recorded>` copies the file you identified. Use `--run <title, number, latest or #id>` for an earlier run; `#id` identifies the run even when titles repeat. Finished runs retain their recorded paths and read their own copies. A file recorded before any run has no run: start one and add it again.

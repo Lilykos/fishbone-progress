@@ -107,8 +107,7 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   const contributions = store<Contributions>({ panel: null, settings: new Map(), files: [], pills: new Map() });
   const settingsOpen = store<string | null>(null);
   const popover = store<number | null>(null);
-  // An HTML deliverable, shown in Paseo's way: a sandboxed frame that runs the
-  // page's own scripts and gives it no storage, dialogs or network origin.
+  // HTML deliverables render as sanitized static pages in a sandboxed frame.
   const page = store<{ name: string; html: string; path: string } | null>(null);
   // The reason a page can't be shown, with what the reader can do about it;
   // never a claim that it opened until the host confirms (#46).

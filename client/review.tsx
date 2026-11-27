@@ -12,7 +12,7 @@ import type { DeliverableReview } from "../shared/dashboard";
 import { MAX_REVIEW_COMMENT_CHARS, type ReviewState as ReviewStateName } from "../shared/events";
 import type { ReviewReply } from "../shared/rpc";
 import { errorText } from "./errors";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import type { ProgressMessages } from "./messages";
 import { PressScale } from "./motion";
 import { raised, tint } from "./surfaces";
@@ -36,7 +36,6 @@ function reviewTone(colors: Colors, state: ReviewStateName | undefined): string 
 // One deliverable's verdict, with the comment the owner asked for. Read-only:
 // the archived run browser draws the same words for a run that is over.
 export function ReviewState({ colors, review, compact = false }: { colors: Colors; review?: DeliverableReview; compact?: boolean }) {
-  const { messages: m } = useProgressLanguage();
   const tone = reviewTone(colors, review?.state);
   return (
     <View style={{ gap: compact ? 0 : 1, alignItems: "flex-start" }}>
@@ -88,7 +87,6 @@ export function ReviewControls({
   addedAt: string;
   review?: DeliverableReview;
 }) {
-  const { messages: m } = useProgressLanguage();
   const toast = useToast();
   const queryClient = useQueryClient();
   // The comment field only appears when the owner asks for changes, so the row

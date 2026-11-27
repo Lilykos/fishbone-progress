@@ -3,12 +3,11 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h } from "react";
+import { act, Fragment, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { Text } from "react-native";
 import { HistoryCard } from "./panel.tsx";
 import { NarrowProvider } from "./narrow.tsx";
-import { ProgressLanguageProvider } from "./language.tsx";
 
 const colors = {
   surface0: "#ffffff",
@@ -35,7 +34,7 @@ async function mount(workspaceId: string) {
   document.body.append(container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(h(ProgressLanguageProvider, null, h(NarrowProvider, { value: false }, h(HistoryCard, { colors, workspaceId, run: "run-a", tabs }))));
+    root.render(h(Fragment, null, h(NarrowProvider, { value: false }, h(HistoryCard, { colors, workspaceId, run: "run-a", tabs }))));
   });
   return {
     container,

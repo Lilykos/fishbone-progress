@@ -53,7 +53,7 @@ import { ShowMoreRow, usePaged } from "./show-more";
 import { notePanelOpened } from "./panel-opened";
 import { NARROW_MAX, NarrowProvider, useNarrow } from "./narrow";
 import { errorText } from "./errors";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -66,7 +66,6 @@ export function ProgressPanel(props: PanelProps) {
 }
 
 function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openSettings }: PanelProps) {
-  const { messages: m } = useProgressLanguage();
   const colors = theme.colors;
   const directory = useWorkspace(workspaceId, (workspace) => workspace.directory);
   const query = useDashboard(host.id, workspaceId, directory);
@@ -142,7 +141,6 @@ function useMarkPanelOpened(workspaceId: string, directory: string | null, neede
 
 // Optical: the 24px button centers on a 20 to 21px title line.
 function SettingsButton({ colors, onPress }: { colors: Colors; onPress(): void }) {
-  const { messages: m } = useProgressLanguage();
   return (
     <PressScale
       accessibilityRole="button"
@@ -160,7 +158,6 @@ function SettingsButton({ colors, onPress }: { colors: Colors; onPress(): void }
 // #57: the empty state leads with the prompt to hand an agent. Raw commands
 // and the progress file's path stay behind one expandable details press.
 function EmptyState({ colors, hostId, workspaceId, file, openSettings }: { colors: Colors; hostId: string; workspaceId: string; file: string; openSettings(): void }) {
-  const { messages: m } = useProgressLanguage();
   const tools = useToolsState(hostId);
   const workspace = useWorkspace(workspaceId, (snapshot) => snapshot.name);
   const toast = useToast();
@@ -303,7 +300,6 @@ function DashboardView({
   file: string;
   navigation: PluginWorkspacePanelProps["navigation"];
 }) {
-  const { messages: m } = useProgressLanguage();
   const headline = clientHeadline(dashboard);
   const now = useNow(15_000);
   const hasHistory = dashboard.activity.length + dashboard.questions.answered.length + dashboard.deliverables.length > 0;
@@ -627,7 +623,6 @@ export function HistoryCard({ colors, workspaceId, run = null, tabs }: { colors:
   const [tab, setTab] = useState<HistoryTab>(() => historyTabs.get(workspaceId) ?? "activity");
   const [showIcons, setShowIcons] = useState(true);
   const narrow = useNarrow();
-  const { messages: m } = useProgressLanguage();
   const total = tabs.reduce((sum, entry) => sum + entry.count, 0);
   const drawer = useHistoryDrawer(workspaceId, run, total);
   const choose = (next: HistoryTab) => {
@@ -711,7 +706,6 @@ function ActivityList({ colors, activity, now }: { colors: Colors; activity: Act
 
 // Small and non-blocking: the rest of the dashboard still renders.
 function IssuesNotice({ colors, issues, file }: { colors: Colors; issues: FileIssue[]; file: string }) {
-  const { messages: m } = useProgressLanguage();
   const shown = issues.slice(0, 5);
   return (
     <View style={{ flexDirection: "row", gap: 8, margin: 12, marginBottom: 0, padding: 8, borderRadius: 6, backgroundColor: colors.surface1 }}>
@@ -759,7 +753,6 @@ function Card({
 }
 
 function ProgressBar({ colors, progress, liveness }: { colors: Colors; progress: Dashboard["progress"]; liveness: Liveness }) {
-  const { messages: m } = useProgressLanguage();
   const narrow = useNarrow();
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -804,7 +797,6 @@ function Segment({ colors, segment, liveness }: { colors: Colors; segment: Progr
 const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", manual: "Flag" };
 
 function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem[]; now: number }) {
-  const { messages: m } = useProgressLanguage();
   const narrow = useNarrow();
   return (
     <View style={{ margin: 12, marginBottom: 0, borderWidth: 1, borderColor: colors.statusDanger, borderRadius: 6, overflow: "hidden" }}>
@@ -860,7 +852,6 @@ export function TicketList({
   navigation: PluginWorkspacePanelProps["navigation"];
   view: TicketViewState;
 }) {
-  const { messages: m } = useProgressLanguage();
   const label = dashboard.run?.itemLabel ?? "Ticket";
   // A ticket's write-up opens from its row the same way it opens in the dialog (#74).
   const opener = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation });
@@ -908,7 +899,6 @@ export function TicketList({
 // Sits on the ticket rows' columns: status icon, label, estimate, then the
 // chevron, which points the way the list will move, like "Show 10 older".
 function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
-  const { messages: m } = useProgressLanguage();
   const done = tickets.filter((ticket) => ticket.status === "done").length;
   const skipped = tickets.length - done;
   const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
@@ -992,7 +982,6 @@ export function TicketRow({
   deliverables: number;
   reporting?: ReportingGap;
 }) {
-  const { messages: m } = useProgressLanguage();
   // The ticket's owner (#74): the session that claimed it, else the last one to
   // set it working, never whoever merely noted something on it (#48). A session
   // Orca can't place is unknown, which says nothing about the agent.
@@ -1185,7 +1174,6 @@ export function ticketMetaParts({
 // visible rows at 320px and past the row's edge at 430px whenever the stage name
 // ran long, while #55 had left the estimate slot empty (#55 review).
 function TicketMeta({ colors, parts, pinned }: { colors: Colors; parts: string[]; pinned: number }) {
-  const { messages: m } = useProgressLanguage();
   if (!parts.length) return null;
   const style = { color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 };
   const head = parts.slice(0, pinned);
@@ -1226,7 +1214,6 @@ function OwnerState({
   // The owner's brand, for "Agent's own" (#103).
   agentKind?: string | null;
 }) {
-  const { messages: m } = useProgressLanguage();
   const settings = useSettings(workingIndicatorSettings);
   const style = settings.status === "ready" ? settings.values.workingIndicator : DEFAULT_WORKING_INDICATOR;
   switch (ownerIndicator(presence)) {
@@ -1263,7 +1250,6 @@ function StatusIcon({
   // The owner's brand, for the "Agent's own" working style (#103).
   agentKind?: string | null;
 }) {
-  const { messages: m } = useProgressLanguage();
   if (waiting) return <StillDot color={colors.foregroundMuted} label={m.waiting} size={14} />;
   switch (status) {
     case "done":

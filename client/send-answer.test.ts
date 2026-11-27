@@ -4,12 +4,11 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h, useState } from "react";
+import { act, Fragment, createElement as h, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { WorkspaceIdContext } from "./orca-workspace.ts";
-import { ProgressLanguageProvider } from "./language.tsx";
 import { AnswerFlow } from "./send-answer.tsx";
 import { QuestionView } from "./questions.tsx";
 import type { Question } from "../shared/dashboard.ts";
@@ -55,13 +54,13 @@ async function mount(element: unknown) {
   document.body.append(container);
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  await act(async () => void root.render(h(QueryClientProvider, { client }, h(WorkspaceIdContext.Provider, { value: "w" }, h(ProgressLanguageProvider, null, element as never)))));
+  await act(async () => void root.render(h(QueryClientProvider, { client }, h(WorkspaceIdContext.Provider, { value: "w" }, h(Fragment, null, element as never)))));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   return {
     container,
     // The panel's poll would bring the recorded answer back; tests rerender instead.
     async rerender(next: unknown) {
-      await act(async () => void root.render(h(QueryClientProvider, { client }, h(WorkspaceIdContext.Provider, { value: "w" }, h(ProgressLanguageProvider, null, next as never)))));
+      await act(async () => void root.render(h(QueryClientProvider, { client }, h(WorkspaceIdContext.Provider, { value: "w" }, h(Fragment, null, next as never)))));
       await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
     },
     unmount: () => act(async () => root.unmount()),

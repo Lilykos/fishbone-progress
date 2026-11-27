@@ -11,7 +11,7 @@ import { PressScale } from "./motion";
 import { StackedDialog } from "./dialog-stack";
 import { raised } from "./surfaces";
 import { When } from "./when";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { useNarrow } from "./narrow";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -26,7 +26,6 @@ export function replyWithChoice(question: Pick<Question, "id" | "title">, letter
 }
 
 export function useCopy() {
-  const { messages: m } = useProgressLanguage();
   const toast = useToast();
   return async function copy(question: Question, letter?: string) {
     try {
@@ -60,7 +59,6 @@ export function QuestionsSection({
   now: number;
   context: AttachmentContext;
 }) {
-  const { messages: m } = useProgressLanguage();
   const [openId, setOpenId] = useState<string | null>(null);
   const copy = useCopy();
   return (
@@ -112,7 +110,6 @@ export function QuestionsSection({
 // Settled questions, one line each (title and the choice). Press a row for the rest.
 // Rows only: the panel's tabbed card supplies the frame.
 export function AnsweredQuestionsList({ colors, questions, now, context }: { colors: Colors; questions: Question[]; now: number; context: AttachmentContext }) {
-  const { messages: m } = useProgressLanguage();
   const [openId, setOpenId] = useState<string | null>(null);
   const paged = usePaged(questions);
   return (
@@ -169,7 +166,6 @@ export function AnsweredQuestionsList({ colors, questions, now, context }: { col
 }
 
 function AnswerSummary({ colors, question, now }: { colors: Colors; question: Question; now: number }) {
-  const { messages: m } = useProgressLanguage();
   const answer = question.answer!;
   const chosen = question.options.find((option) => option.letter === answer.choice);
   return (
@@ -190,7 +186,6 @@ function AnswerSummary({ colors, question, now }: { colors: Colors; question: Qu
 }
 
 function QuestionRow({ colors, question, first, onOpen, onCopy }: { colors: Colors; question: Question; first: boolean; onOpen(): void; onCopy(): void }) {
-  const { messages: m } = useProgressLanguage();
   return (
     <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 10, borderTopWidth: first ? 0 : 1, borderTopColor: colors.border }}>
       <PressScale
@@ -266,7 +261,6 @@ export function QuestionView({
 // Under an open question: whether the agent stopped, waits, or builds its pick,
 // and its pick when there are no lettered options to tag.
 export function QuestionState({ colors, question }: { colors: Colors; question: Question }) {
-  const { messages: m } = useProgressLanguage();
   const value = { color: colors.foreground };
   // The letter alone means nothing in the rows that don't list the options.
   const pick = question.options.find((option) => option.letter === question.recommended);
@@ -324,7 +318,6 @@ export function QuestionDetail({
   onOpenAttachment(attachment: Attachment, group: Attachment[]): void;
   onSurface1?: boolean;
 }) {
-  const { messages: m } = useProgressLanguage();
   // #55: at a narrow width the option label needs the room the Copy words took.
   // The press stays, with its name for a screen reader and its icon.
   const narrow = useNarrow();

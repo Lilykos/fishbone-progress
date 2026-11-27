@@ -206,8 +206,7 @@ export function attachmentIcon(attachment: Attachment): string {
   return kind ? PREVIEW_ICON[kind] : attachment.path.endsWith("/") ? "Folder" : "File";
 }
 
-// An HTML page opens in the panel's sandboxed preview (Paseo: a tab), which runs the
-// page's scripts and blocks everything it would load from the web.
+// HTML opens as a sanitized static page in the panel's sandboxed preview.
 export function isPage(attachment: Attachment): boolean {
   // Orca: a PDF too, so its row opens it in Orca's own viewer.
   const kind = previewKind(attachment.path ?? "");

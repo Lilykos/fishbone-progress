@@ -176,13 +176,11 @@ test("timeline descriptors keep English labels and distinguish Added from later 
 });
 
 function languageHarness() {
-  let current: unknown;
   const cleanups: Array<() => void> = [];
   const definitions: string[] = [];
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useContext: () => current,
       useSyncExternalStore: (subscribe: (listener: () => void) => () => void, snapshot: () => unknown) => {
         cleanups.push(subscribe(() => {}));
         return snapshot();
@@ -196,32 +194,15 @@ function languageHarness() {
       },
     },
   });
-  function renderProvider() {
-    const rendered = h.load("client/language.tsx").ProgressLanguageProvider({ children: null });
-    current = rendered.props.value;
-    return rendered.props.value;
-  }
-  return { h, cleanups, definitions, renderProvider };
+  return { h, cleanups, definitions };
 }
 
-test("the language provider renders English and never reads the removed display setting", () => {
-  const h = languageHarness();
-  const language = h.renderProvider();
-  assert.deepEqual(Object.keys(language), ["messages"], "the provider hands out the English catalog and no locale");
-  assert.equal(language.messages.questions, "Questions", "the English catalog is used even with zh-CN stored");
-  assert.equal(language.messages.noProgress, "No progress recorded yet");
-  assert.deepEqual(h.definitions, [], "no display.language read, so an old stored value can't break the panel");
-});
-
-// #83/#91: the pills read the panel's language provider, which is English only
-// now. The in-place update still holds, and a later poll changes the count in
+// #83/#91: the pills use the English catalog. A later poll changes the count in
 // the same pill instead of registering a new one.
 test("pill icons keep English copy and update a same-mode label in place", async () => {
   for (const attention of [true, false]) {
     const harness = languageHarness();
     const { h, cleanups } = harness;
-    // The icon reads the provider's value through the harness's useContext stub.
-    harness.renderProvider();
     const { contributePills, PILL_POLL_MS } = h.load("client/pills.tsx");
     h.responses["progress.attention"] = {
       configured: true,
@@ -239,10 +220,10 @@ test("pill icons keep English copy and update a same-mode label in place", async
     assert.equal(pill.button.label, attention ? "2Q · 1 stuck" : "Progress");
     const renderIcon = () => {
       const icon = pill.button.icon({ workspaceId: "w", size: 12, color: "gray", theme: { colors: {} } });
-      const child = icon.props.children;
-      child.type(child.props);
+      icon.type(icon.props);
     };
     renderIcon();
+    assert.deepEqual(harness.definitions, [], "legacy display settings are not read");
     assert.equal(pill.button.title, attention ? "Progress needs you" : "Open Progress", "the pill stays English");
     assert.equal(pill.button.label, attention ? "2Q · 1 stuck" : "Progress");
     assert.equal(h.registrations.length, 1);

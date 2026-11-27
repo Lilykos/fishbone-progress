@@ -9,14 +9,13 @@ import { spans } from "../shared/blocks";
 import { PressScale, Presence } from "./motion";
 import { isLight, raised, tint } from "./surfaces";
 import { BlockView, Spans } from "./blocks";
-import { ProgressLanguageProvider, useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // Once after an update: the headline of what changed, with the full notes a
 // press away. Closing either hides both until the next version.
 export function WhatsNewBanner({ colors, host }: { colors: Colors; host: PluginWorkspacePanelProps["host"] }) {
-  const { messages: m } = useProgressLanguage();
   const fetchWhatsNew = useRpc(getWhatsNew);
   const dismiss = useRpc(dismissWhatsNew);
   const queryClient = useQueryClient();
@@ -98,7 +97,7 @@ export function WhatsNewBanner({ colors, host }: { colors: Colors; host: PluginW
         }}
       >
         <Modal.Content>
-          <ProgressLanguageProvider>
+
             {shown ? <Releases colors={colors} releases={shown.releases} /> : null}
             <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 8 }}>
               <PressScale
@@ -115,7 +114,7 @@ export function WhatsNewBanner({ colors, host }: { colors: Colors; host: PluginW
                 <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.gotIt}</Text>
               </PressScale>
             </View>
-          </ProgressLanguageProvider>
+
         </Modal.Content>
       </Modal>
     </>
@@ -188,7 +187,6 @@ const TONE_COLOR: Record<NoteTone, (colors: Colors) => string> = {
 // Sits on the title's first line: 18px tall, 1px down in its 20px line. As wide
 // as "Improved" at least, so the titles beside the tags start at one edge.
 function KindTag({ colors, kind }: { colors: Colors; kind: NoteKind }) {
-  const { messages: m } = useProgressLanguage();
   const color = TONE_COLOR[NOTE_KINDS[kind].tone](colors);
   return (
     <View style={{ marginTop: 1, minWidth: 64, borderRadius: 4, paddingHorizontal: 7, backgroundColor: tint(color, colors) }}>

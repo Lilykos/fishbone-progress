@@ -21,7 +21,7 @@ import { StackedDialog } from "./dialog-stack";
 import { galleryFiles } from "./preview";
 import { PressableRow } from "./row";
 import { ShowMoreRow, usePaged } from "./show-more";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 export { absolutePath } from "./attachments";
 
@@ -101,7 +101,6 @@ function DeliverableRow({
   open(attachment: Attachment): void | Promise<void>;
   copyPath(attachment: Attachment, prefix?: string): void | Promise<void>;
 }) {
-  const { messages: m } = useProgressLanguage();
   const attachment = deliverableAttachment(deliverable);
   const link = pageLinkRef(attachment);
   return (

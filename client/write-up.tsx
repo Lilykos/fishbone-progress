@@ -10,7 +10,7 @@ import { type Attachment, absolutePath, followPageLink, PageLink, pageLinkRef } 
 import { PressableRow } from "./row";
 import { SourceLink } from "./ticket-origin";
 import { errorText } from "./errors";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -34,7 +34,6 @@ export function WriteUp({
   runId?: number;
   onOpen(attachment: Attachment, group: Attachment[]): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const fetchPreview = useRpc(previewDeliverable);
   const readable = Boolean(source.path && previewKind(source.path) === "text");
   // The same query as the preview dialog, so opening the file after reading here is instant.

@@ -1,11 +1,10 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h } from "react";
+import { act, Fragment, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
-import { ProgressLanguageProvider } from "./language.tsx";
 import { PreviewContent } from "./preview.tsx";
 
 const delay = () => new Promise((resolve) => setTimeout(resolve, 30));
@@ -25,7 +24,7 @@ test("real preview keeps pending current-run reads, question and folder entries 
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const render = async (runId: number, ref: string, path: string) => {
-    await act(async () => { root.render(h(QueryClientProvider, { client }, h(ProgressLanguageProvider, null,
+    await act(async () => { root.render(h(QueryClientProvider, { client }, h(Fragment, null,
       h(PreviewContent, { colors: orcaTheme.colors, attachment: { ref, title: ref, path }, workspaceId: "w", workspaceDirectory: "/w", runId, fullScreen: false, leftFullScreen: false, ownScroll: false, onFullScreen() {}, onLong() {}, onOpenOnHost() {}, onOpenInOrca() {}, onCopyPath() {}, onOpenEntry() {} })))); await delay(); });
     await act(delay);
   };
@@ -57,7 +56,7 @@ test("piece reads and long-layout latches stay scoped to their run", async () =>
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const longs: boolean[] = [];
   const render = async (runId: number, ref: string, path: string) => {
-    await act(async () => { root.render(h(QueryClientProvider, { client }, h(ProgressLanguageProvider, null,
+    await act(async () => { root.render(h(QueryClientProvider, { client }, h(Fragment, null,
       h(PreviewContent, { colors: orcaTheme.colors, attachment: { ref, title: ref, path }, workspaceId: "w", workspaceDirectory: "/w", runId, fullScreen: false, leftFullScreen: false, ownScroll: false, onFullScreen() {}, onLong(v: boolean) { longs.push(v); }, onOpenOnHost() {}, onOpenInOrca() {}, onCopyPath() {}, onOpenEntry() {} })))); await delay(); });
     await act(delay);
   };

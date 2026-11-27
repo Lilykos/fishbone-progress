@@ -5,7 +5,7 @@ import { Pressable, Text, View, type ViewStyle } from "react-native";
 import type { Ticket } from "../shared/dashboard";
 import type { FileLink } from "../shared/events";
 import { AgentMark } from "./agent-mark";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { PressableRow } from "./row";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -100,7 +100,6 @@ export function TicketOrigin({
   ownRoot: string;
   onOpenSource?(): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const worktree = elsewhere(place, ownRoot);
   const dry = !agentKind && !worktree && !ticket.source;
   if (dry) return null;
@@ -156,7 +155,6 @@ export function SourceLink({
   // A page's hidden Markdown link, kept inside the pressable it backs.
   children?: React.ReactNode;
 }) {
-  const { messages: m } = useProgressLanguage();
   const github = githubSource(source);
   const text = github ? `#${github.number}` : label;
   const name = github ? (github.kind === "pull" ? m.openPullOnGitHub(github.number) : m.openIssueOnGitHub(github.number)) : m.openSourceLink;
@@ -217,7 +215,6 @@ export function SourceLink({
 // selectable path and, when Orca still lists that workspace, an explicit way to
 // show it. Nothing here switches the owner's window by itself (#74).
 export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket: Ticket; place: Place | null }) {
-  const { messages: m } = useProgressLanguage();
   if (!place) return null;
   // Only an id the worker or the plugin's own workspace API resolved: the raw id
   // a #96 claim recorded is Orca's CLI form, which the plugin can't open (#96 F2).
@@ -242,7 +239,6 @@ export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket:
 // Asks Orca's worker to show that workspace, the way clicking it in the sidebar
 // does. Only a press reaches it, never a render.
 function OpenWorkspace({ colors, workspaceId }: { colors: Colors; workspaceId: string }) {
-  const { messages: m } = useProgressLanguage();
   const [state, setState] = React.useState<"idle" | "opening" | "gone">("idle");
   const open = async () => {
     setState("opening");

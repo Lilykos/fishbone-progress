@@ -13,7 +13,6 @@ import { createRoot } from "react-dom/client";
 import { View } from "react-native";
 import { RadioCards, SettingsCard } from "@getpaseo/plugin/client/ui";
 import { WorkingIndicator } from "../client/agent-mark.tsx";
-import { ProgressLanguageProvider } from "../client/language.tsx";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { TicketRow } from "../client/panel.tsx";
 import type { Ticket } from "../shared/dashboard.ts";
@@ -70,7 +69,7 @@ function App() {
   }, []);
   return (
     <QueryClientProvider client={client}>
-      <ProgressLanguageProvider>
+
         <NarrowProvider value={narrow}>
           {/* The panel body: surface0. The working row is painted surface1 (#1026/#10). */}
           <View id="panel" style={{ backgroundColor: colors.surface0, width: "100%", padding: 0 }}>
@@ -131,7 +130,7 @@ function App() {
             Theme
           </button>
         </NarrowProvider>
-      </ProgressLanguageProvider>
+
     </QueryClientProvider>
   );
 }

@@ -9,7 +9,6 @@ import { onPanelOpened } from "./panel-opened";
 import { IconSwap } from "./motion";
 import { Spinner } from "./spinner";
 import { messages } from "./i18n";
-import { ProgressLanguageProvider } from "./language";
 import { AttentionPopover } from "./pill-popover";
 
 export const PILL_POLL_MS = 5_000;
@@ -58,9 +57,7 @@ export function contributePills(client: PluginClientContext) {
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function PillIcon(props: PluginButtonIconProps) {
     return (
-      <ProgressLanguageProvider>
         <PillMark {...props} />
-      </ProgressLanguageProvider>
     );
   }
 
@@ -101,9 +98,7 @@ export function contributePills(client: PluginClientContext) {
 
   function PillContent(props: PluginButtonContentProps) {
     return (
-      <ProgressLanguageProvider>
         <AttentionPopover {...props} openPanel={() => openPanel(props.workspaceId)} />
-      </ProgressLanguageProvider>
     );
   }
 
