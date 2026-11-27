@@ -214,16 +214,6 @@ export function isPage(attachment: Attachment): boolean {
   return !isFolder(attachment) && (kind === "html" || kind === "pdf");
 }
 
-// Android's viewer has no PDF support. Orca: nor do Orca's plugin frames, so no
-// PDF panel or tab button; a PDF's row opens it in Orca's own viewer (isPage).
-export function showsPdfs(_platform: string): boolean {
-  return false;
-}
-
-export function opensInTab(attachment: Attachment, where: { platform: string }): boolean {
-  return showsPdfs(where.platform) && previewKind(attachment.path ?? "") === "pdf";
-}
-
 // The short name people recognize: a file or folder's own name, or a link's site.
 export function shortName(attachment: Attachment): string {
   if (attachment.url) {
