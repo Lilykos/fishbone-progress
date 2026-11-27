@@ -71,8 +71,6 @@ function harness(narrow = false) {
       Markdown: "Markdown",
       Modal: "Modal",
       Announcer: "Announcer",
-      Loading: "Loading",
-      DocumentFrame: "DocumentFrame",
       ScrollView: "ScrollView",
       TextInput: "TextInput",
       Switch: "Switch",

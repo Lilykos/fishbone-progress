@@ -1,7 +1,7 @@
 // End to end: run the agent's commands in a throwaway worktree, then read the
 // dashboard the panel would get.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, renameSync, symlinkSync } from "node:fs";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
@@ -12,8 +12,9 @@ import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { placementOf, runCli } from "./cli.ts";
 import { handleGetAttention, handleGetDashboard, handleGetRun, handleListFolders, handleMarkPanelOpened, handleSetHistoryFolder } from "./dashboard.ts";
+import { RUN_REPLY_BYTES } from "./progress-file.ts";
 import { markPanelOpened, readLive, readProgress, readRuns } from "./progress-file.ts";
-import { formatMinutes, formatTimeOfDay, formatWorkDone } from "../shared/format.ts";
+import { formatMinutes, formatWorkDone } from "../shared/format.ts";
 import { finishedToFold, headlineText, livenessOf, statusLineState, type Ticket } from "../shared/dashboard.ts";
 import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus } from "./launcher.ts";
 import { defaultSkillPaths, installSkill, relinkSkill, skillDocument, skillSource, skillStatus } from "./skill.ts";
@@ -362,6 +363,28 @@ test("a ticket's story: its stages with durations, and what belongs to it exactl
   );
 });
 
+// #150 review: age alone was taken as proof of a crash, so a command that was
+// still copying a deliverable could have its lock taken away mid-append and two
+// writers could hand out the same id. A lock from a command that may still be
+// working is waited on, and the timeout tells the user what to do instead.
+test("a lock a command may still hold is not stolen", { timeout: 30_000 }, async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const lock = join(w.store, "progress.jsonl.lock");
+  await mkdir(lock, { recursive: true });
+  // One minute old: past the old 30-second rule, inside a plausible long command.
+  const old = new Date(Date.now() - 60_000);
+  await utimes(lock, old, old);
+  const before = await readFile(join(w.store, "progress.jsonl"), "utf8");
+  await assert.rejects(
+    w.run("activity", "add", "From another agent"),
+    (error: Error) => /Timed out waiting for/.test(error.message) && /delete it/.test(error.message),
+    "the command waits instead of writing beside the holder, and says what to do if it is abandoned",
+  );
+  assert.equal(await readFile(join(w.store, "progress.jsonl"), "utf8"), before, "nothing was appended");
+  assert.equal((await readdir(w.store)).includes("progress.jsonl.lock"), true, "the lock is left for its owner");
+});
+
 test("a ticket waiting for another is not stuck, even if marked blocked, until that one is done", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Release");
@@ -611,6 +634,101 @@ test("a workspace below the worktree root reads the root's progress and attachme
   await handleMarkPanelOpened(input, context);
   assert.equal((await handleGetAttention(input, context)).panelOpened, true);
   assert.deepEqual(await previewDeliverable(workspace, "D1"), { kind: "markdown", markdown: "# A", bytes: 3, truncated: false, path: await realpath(join(w.directory, "reports/review.md")) });
+});
+
+// #150 review: the live dashboard is the reply the panel polls, and nothing
+// bounded it while a long job kept appending activity. Orca refuses a JSON reply
+// over 1 MiB, so the panel would fail exactly on the biggest runs. The live reply
+// now trims like the archived one, and says what it left out.
+test("a long run's live dashboard stays inside Orca's reply budget", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Long run");
+  await w.run("ticket", "add", "Ticket 01: One", "--estimate", "30");
+  // About 40 KiB a line, 30 of them: comfortably past the 900 KiB budget the
+  // archived-run reply already respects.
+  const line = "x".repeat(40_000);
+  for (let i = 0; i < 30; i += 1) {
+    assert.equal((await w.run("activity", "add", `Entry ${i} ${line}`)).code, 0);
+  }
+  const result = await handleGetDashboard({ workspaceId: "ws-1", workspaceDirectory: w.directory }, { paseo: {} as PluginHandlerContext["paseo"] });
+  assert.ok("dashboard" in result);
+  const bytes = Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
+  assert.ok(bytes <= RUN_REPLY_BYTES, `the live reply is ${bytes} bytes, over the ${RUN_REPLY_BYTES} budget`);
+  assert.ok(result.dashboard.activity.length < 30, "the oldest activity was left out instead of the reply being refused");
+  assert.equal(result.dashboard.activity[0].text.startsWith("Entry 29 "), true, "the newest entry is still there");
+  assert.equal(result.trimmed?.activity?.total, 30, "the reply says how much activity the run has");
+  assert.equal(result.trimmed?.activity?.shown, result.dashboard.activity.length);
+});
+
+// #150 review, second round: with activity and history gone, one huge *current*
+// field still filled the reply. Text is clamped as the last resort, and the reply
+// says so, so no single string can make the panel unreachable.
+// #150 review: the field that filled a reply had to come from somewhere. One
+// absurd string is refused at write time, naming the field, while ordinary long
+// prose (and every log written before this rule) still goes in.
+test("a single absurdly long field is refused when it is written", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const refused = await w.run("activity", "add", "x".repeat(70_000));
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.text, /may hold at most 64000/);
+  assert.equal((await w.run("activity", "add", "y".repeat(60_000))).code, 0, "long prose still fits");
+});
+
+// #150 review, third round: a field the clamp's list missed (a stage, an answer,
+// a recorded path) still filled the reply. The bound is now over the whole reply,
+// so any one string or any long list is cut and marked.
+test("any single huge field is clamped, whatever the field is", async (t) => {
+  const huge = "s".repeat(1_100_000);
+  const write = async (w: Awaited<ReturnType<typeof worktree>>, ...lines: object[]) => {
+    await appendFile(join(w.store, "progress.jsonl"), lines.map((line) => JSON.stringify({ v: 1, ts: new Date().toISOString(), ...line })).join("\n") + "\n");
+  };
+  const cases: [string, object[]][] = [
+    ["a ticket stage", [{ type: "ticket.add", id: "T01", title: "One", estimateMin: 30 }, { type: "ticket.update", id: "T01", stage: huge }]],
+    [
+      "an answer's own words",
+      [
+        { type: "question.ask", id: "Q1", title: "Pick", question: "Which?", options: [{ letter: "A", label: "One" }], recommend: "A" },
+        { type: "question.answer", id: "Q1", choice: "A", words: huge },
+      ],
+    ],
+    ["a deliverable's recorded path", [{ type: "deliverable.add", id: "D1", title: "Report", path: `reports/${huge}.md` }]],
+    [
+      "three hundred long tickets",
+      Array.from({ length: 300 }, (_, index) => ({ type: "ticket.add", id: `T${String(index + 1).padStart(3, "0")}`, title: "t".repeat(3_000), estimateMin: 10 })),
+    ],
+    [
+      // Within the write cap, under the per-string clamp, and still too much: only a
+      // cap on how many items a reply carries can answer this one.
+      "eight hundred medium tickets",
+      Array.from({ length: 800 }, (_, index) => ({ type: "ticket.add", id: `T${String(index + 1).padStart(3, "0")}`, title: "t".repeat(2_000), estimateMin: 10 })),
+    ],
+  ];
+  for (const [what, lines] of cases) {
+    const w = await worktree(t);
+    await w.run("start", "Run");
+    await write(w, ...lines);
+    const result = await handleGetDashboard({ workspaceId: "ws-1", workspaceDirectory: w.directory }, { paseo: {} as PluginHandlerContext["paseo"] });
+    assert.ok("dashboard" in result);
+    const bytes = Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
+    assert.ok(bytes <= RUN_REPLY_BYTES, `${what} made a ${bytes}-byte reply`);
+    assert.ok(result.trimmed?.text || result.trimmed?.items || result.trimmed?.history, `${what} is marked as cut`);
+  }
+});
+
+test("a reply over budget with nothing left to trim clamps the text and says so", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Long run");
+  // Written straight into the log, as a log from before the write-time cap would
+  // be: the reply still has to stay inside Orca's budget.
+  const huge = "t".repeat(1_100_000);
+  await appendFile(join(w.store, "progress.jsonl"), `${JSON.stringify({ v: 1, ts: new Date().toISOString(), type: "ticket.add", id: "T01", title: huge, estimateMin: 30 })}\n`);
+  const result = await handleGetDashboard({ workspaceId: "ws-1", workspaceDirectory: w.directory }, { paseo: {} as PluginHandlerContext["paseo"] });
+  assert.ok("dashboard" in result);
+  const bytes = Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
+  assert.ok(bytes <= RUN_REPLY_BYTES, `the live reply is ${bytes} bytes, over the ${RUN_REPLY_BYTES} budget`);
+  assert.equal(result.trimmed?.text, true, "the reply says a field was cut");
+  assert.ok((result.dashboard.tickets[0]?.title.length ?? 0) < 2_100, "the title is clamped, not removed");
 });
 
 test("the handler reads the requested workspace directory without calling Paseo", async (t) => {
@@ -1364,8 +1482,6 @@ test("a run whose tickets are all done or skipped never turns stale", async (t) 
 
 test("display helpers format durations and hours the way the panel shows them", () => {
   const morning = new Date(2026, 9, 5, 2, 8).toISOString();
-  assert.equal(formatTimeOfDay(morning, new Date(2026, 9, 5, 23, 0).getTime()), "2:08 AM", "same day: just the time");
-  assert.equal(formatTimeOfDay(morning, new Date(2026, 9, 6, 9, 0).getTime()), "Oct 5, 2:08 AM", "another day: the date too");
   assert.equal(formatMinutes(0.5), "<1m");
   assert.equal(formatMinutes(12), "12m");
   assert.equal(formatMinutes(602), "10h 2m");
@@ -1978,11 +2094,13 @@ test("concurrent writers never share an id or produce a broken line", async (t) 
   );
 });
 
-test("a lock left behind by a crashed command is taken over", async (t) => {
+test("a lock left behind by a crashed command is taken over", { timeout: 30_000 }, async (t) => {
   const w = await worktree(t);
   const lock = join(w.store, "progress.jsonl.lock");
   await mkdir(lock, { recursive: true });
-  const old = new Date(Date.now() - 60_000);
+  // Older than the lock's stale threshold, which sits past the slowest thing a
+  // live command does while holding it (#150 review).
+  const old = new Date(Date.now() - 3 * 60_000);
   await utimes(lock, old, old);
   assert.equal((await w.run("start", "After crash")).code, 0);
 });
@@ -2773,6 +2891,53 @@ test("a file inside a folder deliverable can't step out of the folder or the wor
   await assert.rejects(
     openDeliverable(w.directory, "D9/a.md", async () => {}),
     /No local deliverable D9/,
+  );
+});
+
+// #150 review: the folder check was lexical, so a symlink to a *sibling* inside
+// the same worktree passed it and the panel could browse outside the recorded
+// folder — including into .git. The recorded folder is now resolved as well.
+test("a symlink inside a folder deliverable cannot reach a sibling or .git", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await mkdir(join(w.directory, "shots"));
+  await mkdir(join(w.directory, "private"));
+  await writeFile(join(w.directory, "private", "secret.md"), "# Secret");
+  await mkdir(join(w.directory, ".git"), { recursive: true });
+  await writeFile(join(w.directory, ".git", "config"), "[core]");
+  await symlink(join(w.directory, "private"), join(w.directory, "shots", "sibling"));
+  await symlink(join(w.directory, ".git"), join(w.directory, "shots", "gitlink"));
+  await w.run("deliverable", "add", "Screenshots", "shots/");
+  await assert.rejects(
+    previewDeliverable(w.directory, "D1/sibling/secret.md"),
+    /outside shots\//,
+    "a sibling directory reached through a link is still outside the folder",
+  );
+  await assert.rejects(previewDeliverable(w.directory, "D1/gitlink/config"), /outside shots\//, ".git is not reachable through a folder");
+  await assert.rejects(openDeliverable(w.directory, "D1/sibling/secret.md", async () => {}), /outside shots\//);
+});
+
+// #150 review, second pass: a child swapped for a sibling link after the folder
+// pre-check is refused end to end. (Today the open's own identity check catches
+// this; the folder root it is given as well is belt and braces, and this test
+// documents the behaviour rather than the wiring.)
+test("a folder child swapped for a sibling link after the check is refused", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  await mkdir(join(w.directory, "shots"));
+  await mkdir(join(w.directory, "private"));
+  await writeFile(join(w.directory, "shots", "figure.md"), "# Figure");
+  await writeFile(join(w.directory, "private", "secret.md"), "# Secret");
+  await w.run("deliverable", "add", "Screenshots", "shots/");
+  await assert.rejects(
+    previewDeliverable(w.directory, "D1/figure.md", undefined, {
+      beforeOpen() {
+        renameSync(join(w.directory, "shots", "figure.md"), join(w.directory, "shots", "figure.orig.md"));
+        symlinkSync(join(w.directory, "private", "secret.md"), join(w.directory, "shots", "figure.md"));
+      },
+    }),
+    /outside shots\//,
+    "a swap after the check is refused end to end",
   );
 });
 

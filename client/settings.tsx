@@ -268,14 +268,14 @@ function SettingsRecovery({
   first = false,
 }: {
   settings: { status: "error" | "invalid"; error: string; reload(): Promise<void>; reset(): Promise<boolean> };
-  resetLabel?: string;
+  resetLabel: string;
   first?: boolean;
 }) {
   return (
     <>
       <SettingsAction first={first} label={settings.error} actionLabel={m.reload} onPress={() => void settings.reload()} />
       {settings.status === "invalid" ? (
-        <SettingsAction label={resetLabel ?? m.resetTo(m.systemLanguage)} actionLabel={m.reset} onPress={() => void settings.reset()} />
+        <SettingsAction label={resetLabel} actionLabel={m.reset} onPress={() => void settings.reset()} />
       ) : null}
     </>
   );

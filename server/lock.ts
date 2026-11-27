@@ -4,8 +4,13 @@ import { createFolderIn, removeIn } from "./system.ts";
 
 const RETRY_MS = 25;
 const WAIT_MS = 10_000;
-// A lock older than this was left by a command that crashed.
-const STALE_MS = 30_000;
+// A lock older than this was left by a command that crashed. It has to sit past
+// the slowest thing a command may do while holding the lock — copying a
+// deliverable, or saving a run into git — because age alone is not proof of a
+// crash: stealing a live lock lets two writers hand out the same id (#150 review).
+// A genuinely abandoned lock is reported by the timeout below, which says how to
+// clear it.
+const STALE_MS = 2 * 60_000;
 
 // Serializes read-then-append so two commands never hand out the same id or
 // interleave a line. mkdir is atomic, so only one process creates the folder.

@@ -10,6 +10,19 @@ import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 import type { TimelineStep } from "../shared/ticket-story.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
+// Code with its full-line comments removed: a commented-out `m.key` is not a
+// reader, and scanning comments was letting dead keys look used (#150 review).
+function withoutComments(source: string): string {
+  return source
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      return !(trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*"));
+    })
+    .join("\n");
+}
+
+
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 // #91: one catalog, English. No second catalog to keep in step and no language
@@ -40,7 +53,7 @@ test("every message key used in the client exists in the English catalog", () =>
   ];
   const used = new Map<string, Set<string>>();
   for (const file of files) {
-    for (const match of readFileSync(join(directory, file), "utf8").matchAll(/\b(?:m|messages)\.([A-Za-z][A-Za-z0-9]*)/g)) {
+    for (const match of withoutComments(readFileSync(join(directory, file), "utf8")).matchAll(/\b(?:m|messages)\.([A-Za-z][A-Za-z0-9]*)/g)) {
       const where = used.get(match[1]) ?? new Set<string>();
       where.add(file);
       used.set(match[1], where);
@@ -52,6 +65,30 @@ test("every message key used in the client exists in the English catalog", () =>
   assert.ok(used.has("lessThanMinute"), "the scan covers messages.<key> reads, not only m.<key>");
   const missing = [...used].filter(([key]) => !(key in messages)).map(([key, where]) => `${key} (${[...where].join(", ")})`);
   assert.deepEqual(missing, [], "a key the client speaks must exist in the English catalog");
+});
+
+// The other direction (#150 review): a catalog key nothing reads is dead weight
+// that keeps being copied forward and reads as if a screen still uses it. The
+// scan above proves reads resolve; this proves keys are read at all.
+test("every catalog key is read somewhere, or is listed as deliberately kept", () => {
+  const { messages } = clientHarness(directory).load("client/i18n.ts");
+  const client = join(directory, "client");
+  const files = [
+    ...readdirSync(client, { recursive: true })
+      .filter((name): name is string => typeof name === "string" && /\.tsx?$/.test(name) && !name.includes(".test.") && !name.startsWith("locales/"))
+      .map((name) => join("client", name)),
+    join("src", "attention.ts"),
+  ];
+  const read = new Set<string>();
+  for (const file of files) {
+    for (const match of withoutComments(readFileSync(join(directory, file), "utf8")).matchAll(/\b(?:m|messages)\.([A-Za-z][A-Za-z0-9]*)/g)) read.add(match[1]);
+  }
+  // Kept on purpose: the Paseo agent-tools copy. Orca reports that feature as
+  // unsupported, so these strings never render, and UPSTREAM.md says to leave
+  // them as upstream's words.
+  const kept = new Set(["agentTools"]);
+  const unread = Object.keys(messages).filter((key) => !read.has(key) && !kept.has(key));
+  assert.deepEqual(unread, [], "a catalog key no screen reads should be deleted, not carried");
 });
 
 // #83: the panel is English only, so the display-language document is gone,

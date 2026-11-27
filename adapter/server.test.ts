@@ -653,6 +653,60 @@ test("adapter.open-agent re-reads the agents when its scan is older than a press
   assert.deepEqual(focused, []);
 });
 
+// #150 review: `liveAgent` deliberately answers from the last row it saw while a
+// workspace can't be read, which is right for a dot and wrong for a press — a
+// remembered terminal id can be a terminal Orca has since reused. Display keeps
+// the last row; an action must come from the scan just taken.
+test("a press never acts on a remembered agent row whose workspace could not be read", async (t) => {
+  const clock = fakeClock(t);
+  const focused: unknown[] = [];
+  const opened: unknown[] = [];
+  let readable = true;
+  const request = fakeHost({
+    "workspace.list": () => ({ workspaces: [fakeWorkspace("w", "feat")], truncated: false }),
+    "agents.list": () => {
+      if (!readable) throw new Error("agents.list failed for w");
+      return { agents: [terminalAgent, chatAgent] };
+    },
+    "terminal.focus": (params) => (focused.push(params), { focused: true }),
+    "workspace.open": (params) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: true });
+  assert.deepEqual(focused, [{ terminalId: "t7" }], "sanity: the first press acts on a live row");
+
+  readable = false;
+  clock(1_500);
+  const shown = (await request("adapter.agent", { agentId: "s-7" })) as { title?: string | null; terminalId?: string | null } | null;
+  assert.equal(shown?.title, "Terminal", "the panel still draws the row it last saw");
+  assert.equal(shown?.terminalId, "t7");
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: false }, "but a press does not act on it");
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-chat" }), { opened: false });
+  assert.deepEqual(focused, [{ terminalId: "t7" }], "no second focus");
+  assert.deepEqual(opened, [], "no window moved from a row this scan could not read");
+});
+
+// #150 review: a truncated `workspace.list` was treated as complete, so a
+// workspace that simply fell off the end looked like a closed one and its last
+// row was deleted. Only a complete list may prove an agent gone.
+test("a truncated workspace list is not proof that an agent's workspace is gone", async (t) => {
+  const clock = fakeClock(t);
+  const focused: unknown[] = [];
+  let truncated = false;
+  const request = fakeHost({
+    "workspace.list": () => ({ workspaces: truncated ? [fakeWorkspace("other", "other")] : [fakeWorkspace("w", "feat"), fakeWorkspace("other", "other")], truncated }),
+    "agents.list": (params: { workspaceId?: string }) => (params?.workspaceId === "w" ? { agents: [terminalAgent] } : { agents: [] }),
+    "terminal.focus": (params) => (focused.push(params), { focused: true }),
+  });
+  assert.equal(((await request("adapter.agent", { agentId: "s-7" })) as { title?: string | null } | null)?.title, "Terminal");
+  truncated = true;
+  // Past the scan's own TTL, so the next read really re-scans the shorter list.
+  clock(6_000);
+  const shown = (await request("adapter.agent", { agentId: "s-7" })) as { title?: string | null } | null;
+  assert.equal(shown?.title, "Terminal", "a workspace missing from a truncated list is not a closed one");
+  assert.deepEqual(await request("adapter.open-agent", { agentId: "s-7" }), { opened: false }, "and not somewhere to send a press either");
+  assert.deepEqual(focused, []);
+});
+
 test("adapter.open-agent claims no navigation its host can't do", async () => {
   const focused: unknown[] = [];
   const request = fakeHost({ ...openScan([terminalAgent, chatAgent]), "terminal.focus": (params) => (focused.push(params), { focused: true }) }, [], (method) => method !== "workspace.open");
@@ -974,6 +1028,62 @@ test("a recorded native id finds the asker exactly, and a miss is never another 
   assert.deepEqual(sent, [{ terminalId: "t8", text: "Q1 (Ship it): A", enter: true }], "an exact native id is the one case that may be typed into");
   const gone = answerHost(root, () => [], sent, undefined, undefined, { "w-asker": [other] });
   assert.deepEqual(await gone("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "asker_gone" }, "the native id is exact: no fallback to the other claude");
+});
+
+// #150 review: an exact id that isn't in the scan is only "gone" when the scan
+// actually read the asker's workspace. A truncated list, or a workspace that
+// refused, looked at nothing — the panel must not be told the agent closed.
+test("an asker missing from a scan that couldn't read its workspace is not called gone", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "claude" }, "claude-native-asker");
+  // The asker's workspace answers the list but refuses agents.list; `w` reads fine.
+  const request = fakeHost({
+    "workspace.list": () => ({
+      workspaces: [
+        { id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" },
+        { id: "w-asker", kind: "worktree", name: "w-asker", path: `${root}-asker`, branch: "w-asker", hostId: "local" },
+      ],
+      truncated: false,
+    }),
+    "agents.list": (params: { workspaceId?: string } | undefined) => {
+      if (params?.workspaceId === "w-asker") throw new Error("agents.list failed for w-asker");
+      return { agents: [] };
+    },
+  });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "no_session" }, "unread is not gone");
+});
+
+// A complete list that no longer names the asker's workspace is the strongest
+// proof of gone there is, and keeps its own copy (#150 review, second pass).
+test("an asker whose workspace a complete list no longer names is gone, not unknown", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "claude" }, "claude-native-asker");
+  const request = fakeHost({
+    "workspace.list": () => ({
+      workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }],
+      truncated: false,
+    }),
+    "agents.list": () => ({ agents: [] }),
+  });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "asker_gone" });
+});
+
+// A question with no workspace recorded (a native id and a kind only) may only be
+// called gone when every listed workspace actually answered (#150 review, third pass).
+test("an asker with no recorded workspace is not called gone over an unread one", async (t) => {
+  const root = await askedRun(t, "Ship it", { agentKind: "claude" }, "claude-native-asker");
+  const request = fakeHost({
+    "workspace.list": () => ({
+      workspaces: [
+        { id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" },
+        { id: "w-other", kind: "worktree", name: "w-other", path: `${root}-other`, branch: "w-other", hostId: "local" },
+      ],
+      truncated: false,
+    }),
+    "agents.list": (params: { workspaceId?: string } | undefined) => {
+      if (params?.workspaceId === "w-other") throw new Error("agents.list failed for w-other");
+      return { agents: [] };
+    },
+  });
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "no_session" }, "one unread workspace is not proof");
 });
 
 // #54 fix 2: a question asked before the asker was recorded keeps `by` alone,

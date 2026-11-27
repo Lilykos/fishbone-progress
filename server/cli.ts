@@ -86,7 +86,7 @@ function ownerOf(input: {
     (sameWorkspace ? input.agentPlace?.path : undefined) ??
     // #90: with --dashboard, `root` is the coordinator's log, not where this
     // agent is, so the fallback path is the command's own worktree.
-    (workspaceId ? undefined : (findRoot(input.cwd) ?? input.root));
+    (workspaceId ? undefined : findRoot(input.cwd));
   const agentKind = input.agentPlace?.agentKind;
   return { workspaceId, path, agentKind, nativeAgentId: nativeAgentIdOf(agentKind) };
 }
@@ -1186,14 +1186,6 @@ const INSTALL_SUMMARY =
   "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 const DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
 
-// The agent tools describe themselves with the summaries agents see in --help.
-export function commandSummary(name: string): string {
-  if (name === "show") return SHOW_SUMMARY;
-  const command = commands[name];
-  if (!command) throw new Error(`No command named ${name}.`);
-  return command.summary;
-}
-
 function help(): string {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
@@ -1297,17 +1289,17 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
+      // No `--run latest` and nothing matched exactly: the only answer left is the
+      // title, and a run is read only when exactly one carries it.
       if (!match) {
         const folded = title.toLowerCase();
-        const matches = match ? [match] : runs.filter((run) => run.title.toLowerCase().includes(folded));
-        if (!match) {
-          const why =
-            matches.length > 1
-              ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.`
-              : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
-          out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
-          return 1;
-        }
+        const matches = runs.filter((run) => run.title.toLowerCase().includes(folded));
+        const why =
+          matches.length > 1
+            ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.`
+            : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
+        out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        return 1;
       }
       const run = await readRun(store.directory, match.id, recapAt);
       if (!run) {

@@ -5,7 +5,7 @@
 // that was proven to be that file, so a swap between the check and the read is
 // refused instead of followed.
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { readdir, rm, stat as statFile, type FileHandle } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
@@ -28,7 +28,7 @@ import type { OpenedFile } from "./safe-open.ts";
 import { prepareMarkdown, previewText } from "../shared/markdown.ts";
 import { readLive, readRun } from "./progress-file.ts";
 import { findRoot, outside } from "./paths.ts";
-import { openVerified, readExactly } from "./safe-open.ts";
+import { openVerified, readExactly, type OpenTrace } from "./safe-open.ts";
 import { type CopyScope, ownedFolder, resolveRecordedFile, writeOwnedFile } from "./snapshot.ts";
 import { findStore } from "./store.ts";
 import { runProgram } from "./system.ts";
@@ -95,7 +95,7 @@ async function resolveAttachment(
   ref: string,
   verb: string,
   runId?: number,
-): Promise<{ path: string; realTarget: string; root: string; rootReal: string; copy: boolean; scope?: CopyScope; addedAt?: string }> {
+): Promise<{ path: string; realTarget: string; root: string; rootReal: string; copy: boolean; scope?: CopyScope; addedAt?: string; where: string }> {
   const { base, inner } = splitRef(ref);
   const worktree = findRoot(directory);
   const store = (await findStore(worktree)).directory;
@@ -110,7 +110,26 @@ async function resolveAttachment(
   const found = resolveRecordedFile(worktree, path, scope);
   if (found.state === "missing") throw new Error(`${path} no longer exists.`);
   if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget: found.real, root: found.root, rootReal: found.rootReal, copy: found.copy, scope, addedAt: attachment?.addedAt };
+  // A recorded folder is a boundary of its own, not only the worktree: the check
+  // above is lexical, so `shots/link -> sibling` used to browse past it (#150
+  // review). Resolve the folder too and require the resolved child to stay inside
+  // it. A plugin-owned copy is already the file the worker validated.
+  let folderReal: string | null = null;
+  if (inner && !found.copy) {
+    try {
+      folderReal = realpathSync(resolve(worktree, folder));
+    } catch {
+      throw new Error(`${folder} no longer exists.`);
+    }
+    if (outside(relative(folderReal, found.real))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  }
+  // A child of a recorded folder is verified against *that* folder, not only the
+  // worktree: the check above can be raced by a swap, and the verified open is the
+  // one that has to hold the line (#150 review).
+  const rootReal = folderReal ?? found.rootReal;
+  // What the file had to stay inside, for the refusal a caller then prints.
+  const where = folderReal && inner ? folder : "this worktree";
+  return { path, realTarget: found.real, root: found.root, rootReal, copy: found.copy, scope, addedAt: attachment?.addedAt, where };
 }
 
 // Opening on the host hands a *path* to another program, which reads it later —
@@ -130,12 +149,12 @@ const HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1000;
 
 // The real file is checked, not the name the agent recorded, so a link named
 // like a figure can't hand a script to the default app.
-export async function openDeliverable(directory: string, id: string, opener: Opener, runId?: number): Promise<{ opened: string }> {
-  const { path, realTarget, rootReal } = await resolveAttachment(directory, id, "opened", runId);
+export async function openDeliverable(directory: string, id: string, opener: Opener, runId?: number, trace?: OpenTrace): Promise<{ opened: string }> {
+  const { path, realTarget, rootReal, where } = await resolveAttachment(directory, id, "opened", runId);
   const worktree = findRoot(directory);
-  const opened = await openVerified(realTarget, { realRoot: rootReal });
+  const opened = await openVerified(realTarget, { realRoot: rootReal, trace });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not opened.`);
   if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not opened. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it was not opened.`);
   if (opened.state === "directory") throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
@@ -209,11 +228,11 @@ export type Preview =
   | { kind: "markdown"; markdown: string; bytes: number; truncated: boolean; path: string }
   | { kind: "folder"; entries: FolderEntry[]; truncated: boolean };
 
-export async function previewDeliverable(directory: string, id: string, runId?: number): Promise<Preview> {
-  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
-  const opened = await openVerified(realTarget, { realRoot: rootReal });
+export async function previewDeliverable(directory: string, id: string, runId?: number, trace?: OpenTrace): Promise<Preview> {
+  const { path, realTarget, root, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { realRoot: rootReal, trace });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
   if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not previewed. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") return { kind: "folder", ...(await listFolder(opened.real)) };
@@ -303,10 +322,10 @@ export async function readDeliverablePage(directory: string, id: string, runId?:
 }
 
 export async function readDeliverablePiece(directory: string, id: string, offset: number, runId?: number): Promise<{ data: string; bytes: number }> {
-  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
+  const { path, realTarget, root, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
   if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not previewed. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);

@@ -21,7 +21,6 @@ type Pill = { key: number; workspaceId: string; agentId?: string; button: Plugin
 type Contributions = {
   panel: { id: string; title: string; Component: ComponentType<PluginWorkspacePanelProps> } | null;
   settings: Map<string, { title: string; Component: ComponentType<PluginSurfaceProps> }>;
-  files: { id: string; extensions: string[]; Component: ComponentType<any> }[];
   pills: Map<number, Pill>;
 };
 
@@ -66,7 +65,7 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   const frame = orcaFrame();
   const focus = createFocusStore(frame);
   void focus.load();
-  const contributions = store<Contributions>({ panel: null, settings: new Map(), files: [], pills: new Map() });
+  const contributions = store<Contributions>({ panel: null, settings: new Map(), pills: new Map() });
   const settingsOpen = store<string | null>(null);
   const popover = store<number | null>(null);
   const page = store<PageState>({ kind: "closed" });
@@ -143,10 +142,10 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     },
     // The palette command lives in orca-plugin.json; the worker opens the panel.
     addCommandCenterItem: () => () => {},
-    addFilePanel(contribution) {
-      change((current) => ({ files: [...current.files, { id: contribution.id, extensions: contribution.files.extensions, Component: contribution.Component }] }));
-      return () => change((current) => ({ files: current.files.filter((file) => file.id !== contribution.id) }));
-    },
+    // The panel contributes no file editors, so upstream's file-panel call is
+    // accepted and remembered nowhere: storing an editor nothing ever mounts was
+    // dead state kept alive by its own plumbing (#150 review).
+    addFilePanel: () => () => {},
     addSettingsScreen(contribution) {
       change((current) => ({ settings: new Map(current.settings).set(contribution.id, contribution) }));
       return () =>

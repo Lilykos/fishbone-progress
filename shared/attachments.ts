@@ -118,8 +118,6 @@ export function isPieced(kind: PreviewKind | null): kind is PiecedKind {
   return kind === "video" || kind === "pdf";
 }
 
-export const PDF_MIME_TYPE = "application/pdf";
-
 const DOCUMENT_KINDS: Record<string, "pdf" | "html"> = {
   ".pdf": "pdf",
   ".html": "html",

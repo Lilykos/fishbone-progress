@@ -5,7 +5,7 @@ var __export = (target, all) => {
 };
 
 // adapter/server.ts
-import { realpathSync as realpathSync5 } from "node:fs";
+import { realpathSync as realpathSync6 } from "node:fs";
 import { realpath as realpath4 } from "node:fs/promises";
 import { relative as relative6, resolve as resolve6 } from "node:path";
 
@@ -20585,7 +20585,7 @@ async function removeLinkIn(folder, name) {
 // server/lock.ts
 var RETRY_MS = 25;
 var WAIT_MS = 1e4;
-var STALE_MS = 3e4;
+var STALE_MS = 2 * 6e4;
 async function withLock(folder, name, work) {
   const lockPath = join3(folder, name);
   const started = Date.now();
@@ -20705,6 +20705,7 @@ async function appendProgress(directory, now, write, after) {
     if (!drafts.length) return result;
     const at = now().toISOString();
     const lines = drafts.map((draft) => {
+      assertBoundedText(draft);
       const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: at, ...withoutUndefined(draft) });
       if (!checked.success) {
         throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
@@ -20718,6 +20719,18 @@ async function appendProgress(directory, now, write, after) {
     await after?.(text2 + line);
     return result;
   });
+}
+var MAX_EVENT_TEXT_CHARS = 64e3;
+function assertBoundedText(value, path = "event") {
+  if (typeof value === "string") {
+    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Progress field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => assertBoundedText(item, `${path}[${index}]`));
+    return;
+  }
+  if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) assertBoundedText(item, `${path}.${key}`);
 }
 async function markPanelOpened(directory) {
   await writeFileIn(directory, PANEL_OPENED_NAME, "");
@@ -20763,7 +20776,7 @@ function withoutUndefined(value) {
 }
 
 // server/open.ts
-import { mkdirSync as mkdirSync2 } from "node:fs";
+import { mkdirSync as mkdirSync2, realpathSync as realpathSync4 } from "node:fs";
 import { readdir as readdir2, rm as rm3, stat as statFile } from "node:fs/promises";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { homedir as homedir3, hostname as hostname3 } from "node:os";
@@ -21622,17 +21635,28 @@ async function resolveAttachment(directory, ref, verb, runId) {
   const found = resolveRecordedFile(worktree, path, scope);
   if (found.state === "missing") throw new Error(`${path} no longer exists.`);
   if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget: found.real, root: found.root, rootReal: found.rootReal, copy: found.copy, scope, addedAt: attachment?.addedAt };
+  let folderReal = null;
+  if (inner && !found.copy) {
+    try {
+      folderReal = realpathSync4(resolve4(worktree, folder));
+    } catch {
+      throw new Error(`${folder} no longer exists.`);
+    }
+    if (outside(relative4(folderReal, found.real))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  }
+  const rootReal = folderReal ?? found.rootReal;
+  const where = folderReal && inner ? folder : "this worktree";
+  return { path, realTarget: found.real, root: found.root, rootReal, copy: found.copy, scope, addedAt: attachment?.addedAt, where };
 }
 var HOST_OPEN_FOLDER = "opens";
 var MAX_HOST_OPEN_BYTES = 64 * 1024 * 1024;
 var HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1e3;
-async function openDeliverable(directory, id, opener, runId) {
-  const { path, realTarget, rootReal } = await resolveAttachment(directory, id, "opened", runId);
+async function openDeliverable(directory, id, opener, runId, trace) {
+  const { path, realTarget, rootReal, where } = await resolveAttachment(directory, id, "opened", runId);
   const worktree = findRoot(directory);
-  const opened = await openVerified(realTarget, { realRoot: rootReal });
+  const opened = await openVerified(realTarget, { realRoot: rootReal, trace });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not opened.`);
   if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not opened. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it was not opened.`);
   if (opened.state === "directory") throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
@@ -21681,11 +21705,11 @@ var PIECED_LIMIT_BYTES = {
 };
 var PIECE_BYTES = 512 * 1024;
 var MAX_FOLDER_ENTRIES = 500;
-async function previewDeliverable(directory, id, runId) {
-  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
-  const opened = await openVerified(realTarget, { realRoot: rootReal });
+async function previewDeliverable(directory, id, runId, trace) {
+  const { path, realTarget, root, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { realRoot: rootReal, trace });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
   if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not previewed. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") return { kind: "folder", ...await listFolder(opened.real) };
@@ -21703,8 +21727,8 @@ async function previewDeliverable(directory, id, runId) {
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
       if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated, path: real };
-      const where = { root, folder: dirname4(resolve4(root, path)), path: nodePath };
-      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated, path: real };
+      const where2 = { root, folder: dirname4(resolve4(root, path)), path: nodePath };
+      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where2), bytes: size, truncated, path: real };
     }
     if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
     const data = await readExactly(handle, size);
@@ -21759,10 +21783,10 @@ async function readDeliverablePage(directory, id, runId, expectedAddedAt) {
   return readVerifiedPage(opened, copy);
 }
 async function readDeliverablePiece(directory, id, offset, runId) {
-  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
+  const { path, realTarget, root, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
   if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not previewed. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);
@@ -21800,7 +21824,7 @@ async function handleCanOpenOnHost(_input, _context) {
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
+import { existsSync as existsSync3, realpathSync as realpathSync5, statSync as statSync2 } from "node:fs";
 import { basename as basename6, dirname as dirname6, join as join10, relative as relative5, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
@@ -22339,7 +22363,7 @@ function ownerOf(input2) {
   const sameWorkspace = Boolean(input2.agentPlace?.workspaceId) && input2.agentPlace?.workspaceId === workspaceId;
   const path = input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? // #90: with --dashboard, `root` is the coordinator's log, not where this
   // agent is, so the fallback path is the command's own worktree.
-  (workspaceId ? void 0 : findRoot(input2.cwd) ?? input2.root);
+  (workspaceId ? void 0 : findRoot(input2.cwd));
   const agentKind = input2.agentPlace?.agentKind;
   return { workspaceId, path, agentKind, nativeAgentId: nativeAgentIdOf(agentKind) };
 }
@@ -23060,19 +23084,19 @@ function rootRelative(target, cwd, root) {
 }
 async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve5(cwd, target);
-  const canonicalRoot = realpathSync4(root);
-  const canonicalCwd = realpathSync4(cwd);
+  const canonicalRoot = realpathSync5(root);
+  const canonicalCwd = realpathSync5(cwd);
   let lexicalRoot = resolve5(cwd);
-  while (realpathSync4(lexicalRoot) !== canonicalRoot) {
+  while (realpathSync5(lexicalRoot) !== canonicalRoot) {
     const parent = dirname6(lexicalRoot);
     if (parent === lexicalRoot) break;
     lexicalRoot = parent;
   }
   const fromRoot = relative5(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve5(canonicalRoot, fromRoot) : resolve5(canonicalCwd, target);
+  const rooted = !outside(fromRoot) && realpathSync5(lexicalRoot) === canonicalRoot ? resolve5(canonicalRoot, fromRoot) : resolve5(canonicalCwd, target);
   let canonical = rooted;
   try {
-    canonical = realpathSync4(absolute);
+    canonical = realpathSync5(absolute);
   } catch {
   }
   if (!outside(relative5(canonicalRoot, rooted)) && !outside(relative5(canonicalRoot, canonical)))
@@ -23093,7 +23117,7 @@ async function recordPath(target, cwd, root, id, scope) {
     );
   let willBe = absolute;
   try {
-    willBe = join10(realpathSync4(dirname6(absolute)), basename6(absolute));
+    willBe = join10(realpathSync5(dirname6(absolute)), basename6(absolute));
   } catch {
     willBe = absolute;
   }
@@ -23141,7 +23165,7 @@ function sourceOf(root, recorded) {
 }
 function sourceOfOrNull(absolute) {
   try {
-    return realpathSync4(absolute);
+    return realpathSync5(absolute);
   } catch {
     return null;
   }
@@ -23267,13 +23291,11 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       }
       if (!match) {
         const folded = title.toLowerCase();
-        const matches = match ? [match] : runs.filter((run2) => run2.title.toLowerCase().includes(folded));
-        if (!match) {
-          const why = matches.length > 1 ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.` : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
-          out(`${why}
+        const matches = runs.filter((run2) => run2.title.toLowerCase().includes(folded));
+        const why = matches.length > 1 ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.` : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
+        out(`${why}
 Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
-          return 1;
-        }
+        return 1;
       }
       const run = await readRun(store.directory, match.id, recapAt);
       if (!run) {
@@ -23376,7 +23398,7 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync4(process.argv[1]) === realpathSync4(fileURLToPath2(import.meta.url));
+    return realpathSync5(process.argv[1]) === realpathSync5(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }
@@ -23729,7 +23751,7 @@ function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.open-agent", async (input2) => {
     const { agentId } = input2 ?? {};
     if (!agentId) return { opened: false };
-    const found = liveAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
+    const found = freshAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
       if (!hostOffers(orca, "terminal.focus")) return { opened: false };
@@ -23770,17 +23792,24 @@ function registerOrcaRequests(orca) {
     let placed;
     let certain = false;
     if (asked.byNativeAgentId) {
-      const row = liveAgent(snapshot, asked.byNativeAgentId);
+      const row = freshAgent(snapshot, asked.byNativeAgentId);
       placed = row ? { row } : null;
       certain = Boolean(row);
     } else if (asked.byWorkspaceId && asked.byAgentKind) {
       placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
     } else {
-      const row = liveAgent(snapshot, by);
+      const row = freshAgent(snapshot, by);
       placed = row ? { row } : null;
     }
     if (placed && "ambiguous" in placed) return { available: false, reason: "ambiguous" };
-    if (!placed) return { available: false, reason: named ? "asker_gone" : "no_session" };
+    if (!placed) {
+      const workspace = asked.byWorkspaceId ? claimedWorkspace(snapshot, asked.byWorkspaceId) : null;
+      const gone = snapshot.known !== null && asked.byWorkspaceId !== void 0 && workspace === null;
+      const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
+      const read = asked.byWorkspaceId === void 0 ? everywhereRead : workspace !== null && snapshot.listed.has(workspace);
+      const scanned = gone || snapshot.known !== null && read;
+      return { available: false, reason: named && scanned ? "asker_gone" : "no_session" };
+    }
     const agent = placed.row.agent;
     if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
     if (!certain) return { available: false, reason: "unconfirmed" };
@@ -24032,7 +24061,7 @@ function registerOrcaRequests(orca) {
     }
     const history = answered(await answerInTime(orca.host.call("agent.listSessions", { limit: 200 })));
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
-    return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
+    return { at, live, listed, known: list && !list.truncated ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
   };
   const currentScan = async (maxAgeMs = AGENT_SCAN_TTL_MS) => {
     if (scan && Date.now() - scan.at < maxAgeMs) return scan;
@@ -24046,6 +24075,7 @@ function registerOrcaRequests(orca) {
     }
     return scanInFlight;
   };
+  const freshAgent = (snapshot, agentId) => snapshot.live.get(agentId) ?? null;
   const liveAgent = (snapshot, agentId) => {
     const found = snapshot.live.get(agentId);
     if (found) {
@@ -24069,7 +24099,7 @@ function registerOrcaRequests(orca) {
     if (cached2 !== void 0) return cached2;
     let resolved = trimmed;
     try {
-      resolved = realpathSync5(trimmed).replace(/[\\/]+$/, "");
+      resolved = realpathSync6(trimmed).replace(/[\\/]+$/, "");
     } catch {
     }
     if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
@@ -24154,7 +24184,23 @@ async function handleGetDashboard(input2, _context) {
     versions.set(result.dashboard, cached2);
   }
   const { version: version2 } = cached2;
-  return input2.since === version2 ? { unchanged: true, version: version2 } : { ...result, file: file2, savedTo, inRepo, lastSave, root, version: version2 };
+  if (input2.since === version2) return { unchanged: true, version: version2 };
+  const { dashboard, trimmed } = fitDashboard(
+    result.dashboard,
+    (candidate, marks) => replyBytes({ ...result, dashboard: candidate, file: file2, savedTo, inRepo, lastSave, root, version: version2, ...hasTrim(marks) ? { trimmed: marks } : {} }) <= RUN_REPLY_BYTES,
+    result.dashboard.activity.length
+  );
+  return boundReply({
+    ...result,
+    dashboard,
+    file: file2,
+    savedTo,
+    inRepo,
+    lastSave,
+    root,
+    version: version2,
+    ...hasTrim(trimmed) ? { trimmed } : {}
+  });
 }
 async function handleListRuns(input2, _context) {
   return readRuns((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -24165,26 +24211,108 @@ async function handleGetRun(input2, _context) {
   if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
   const files = await runFileStates(root, input2.runId, found.dashboard.deliverables);
   const activityTotal = found.dashboard.activity.length;
-  const historyTotal = found.dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
-  const longestHistory = found.dashboard.tickets.reduce((longest, ticket) => Math.max(longest, ticket.history.length), 0);
-  let activityLimit = Math.min(RUN_ACTIVITY_LIMIT, activityTotal);
+  const { dashboard, trimmed } = fitDashboard(
+    found.dashboard,
+    (candidate, marks) => replyBytes({ run: found.summary, dashboard: candidate, files, activityTotal, ...marks.history ? { trimmed: { history: marks.history } } : {} }) <= RUN_REPLY_BYTES,
+    RUN_ACTIVITY_LIMIT
+  );
+  return boundReply({
+    run: found.summary,
+    dashboard,
+    files,
+    activityTotal,
+    ...trimmed.history ? { trimmed: { history: trimmed.history } } : {}
+  });
+}
+var hasTrim = (marks) => Boolean(marks.activity || marks.history || marks.text || marks.items);
+function fitDashboard(dashboard, fits, activityLimitStart) {
+  const activityTotal = dashboard.activity.length;
+  const historyTotal = dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+  const longestHistory = dashboard.tickets.reduce((longest, ticket) => Math.max(longest, ticket.history.length), 0);
+  let activityLimit = Math.min(activityLimitStart, activityTotal);
   let historyLimit = longestHistory;
-  for (; ; ) {
-    let dashboard = activityLimit >= activityTotal ? found.dashboard : { ...found.dashboard, activity: found.dashboard.activity.slice(0, activityLimit) };
-    if (historyLimit < longestHistory) dashboard = { ...dashboard, tickets: trimHistories(dashboard.tickets, historyLimit) };
-    const shownHistory = dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
-    const result = {
-      run: found.summary,
-      dashboard,
-      files,
-      activityTotal,
-      ...shownHistory < historyTotal ? { trimmed: { history: { shown: shownHistory, total: historyTotal } } } : {}
+  const marksFor = (candidate) => {
+    const shownHistory = candidate.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+    return {
+      ...activityLimit < activityTotal ? { activity: { shown: candidate.activity.length, total: activityTotal } } : {},
+      ...shownHistory < historyTotal ? { history: { shown: shownHistory, total: historyTotal } } : {}
     };
-    if (replyBytes(result) <= RUN_REPLY_BYTES) return result;
+  };
+  for (; ; ) {
+    let candidate = activityLimit >= activityTotal ? dashboard : { ...dashboard, activity: dashboard.activity.slice(0, activityLimit) };
+    if (historyLimit < longestHistory) candidate = { ...candidate, tickets: trimHistories(candidate.tickets, historyLimit) };
+    const trimmed = marksFor(candidate);
+    if (fits(candidate, trimmed)) return { dashboard: candidate, trimmed };
     if (activityLimit > 0) activityLimit = Math.floor(activityLimit / 2);
     else if (historyLimit > 1) historyLimit = Math.max(1, Math.floor(historyLimit / 2));
-    else return result;
+    else return { dashboard: candidate, trimmed: marksFor(candidate) };
   }
+}
+var REPLY_TEXT_CHARS = 2e3;
+var NARROW_TEXT_CHARS = 200;
+function boundReply(reply) {
+  for (const [textChars, itemCap] of [
+    [REPLY_TEXT_CHARS, Infinity],
+    [REPLY_TEXT_CHARS, 50],
+    [NARROW_TEXT_CHARS, 20],
+    [NARROW_TEXT_CHARS, 5]
+  ]) {
+    const capped2 = capEverything(reply, textChars, itemCap);
+    if (!capped2.text && !capped2.items) {
+      if (replyBytes(reply) <= RUN_REPLY_BYTES) return reply;
+      continue;
+    }
+    const base3 = capped2.value;
+    const marks = {
+      ...base3.trimmed ?? {},
+      ...capped2.text ? { text: true } : {},
+      ...capped2.items ? { items: true } : {}
+    };
+    if (capped2.items) {
+      const shown2 = base3.dashboard;
+      if (marks.history && shown2) {
+        const history = shown2.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+        marks.history = { shown: history, total: marks.history.total };
+      }
+      if (marks.activity && shown2) marks.activity = { shown: shown2.activity.length, total: marks.activity.total };
+    }
+    const bounded = { ...base3, trimmed: marks };
+    if (replyBytes(bounded) <= RUN_REPLY_BYTES) return bounded;
+  }
+  const capped = capEverything(reply, NARROW_TEXT_CHARS, 5);
+  const base2 = capped.value;
+  return { ...base2, trimmed: { ...base2.trimmed ?? {}, ...capped.text ? { text: true } : {}, ...capped.items ? { items: true } : {} } };
+}
+function capEverything(value, textChars, itemCap) {
+  const cut = { text: false, items: false };
+  const walk = (item) => {
+    if (typeof item === "string") {
+      if (item.length <= textChars) return item;
+      cut.text = true;
+      return `${item.slice(0, textChars)}\u2026`;
+    }
+    if (Array.isArray(item)) {
+      const shown2 = itemCap === Infinity || item.length <= itemCap ? item : item.slice(0, itemCap);
+      const mapped = shown2.map(walk);
+      const changedLength = shown2.length !== item.length;
+      if (changedLength) cut.items = true;
+      return mapped.some((entry, index) => entry !== shown2[index]) || changedLength ? mapped : item;
+    }
+    if (item && typeof item === "object") {
+      const entries = Object.entries(item);
+      let changed = false;
+      const next = {};
+      for (const [key, entry] of entries) {
+        const walked2 = walk(entry);
+        if (walked2 !== entry) changed = true;
+        next[key] = walked2;
+      }
+      return changed ? next : item;
+    }
+    return item;
+  };
+  const walked = walk(value);
+  return { value: walked, text: cut.text, items: cut.items };
 }
 function trimHistories(tickets, limit) {
   return tickets.map((ticket) => ticket.history.length > limit ? { ...ticket, history: ticket.history.slice(-limit) } : ticket);
@@ -24748,8 +24876,6 @@ var messages = {
   possiblyStalled: "Possibly stalled",
   paused: "Paused",
   waiting: "Waiting",
-  workingSince: "Working since ",
-  startedWorking: "Started working ",
   flagged: "Flagged ",
   questions: "Questions",
   copyFailure: "Could not copy. Select the text and use Copy.",
@@ -24780,6 +24906,10 @@ var messages = {
   answerAcknowledged: "The agent recorded this answer ",
   answerDeliverFailed: (reason) => `Couldn't type it into the agent's terminal: ${reason}`,
   answerFailure: "Couldn't record the answer. Nothing was saved.",
+  // The answer is recorded; only the second step, typing it into the terminal,
+  // never came back. Never say nothing was saved (see the #150 review).
+  answerDeliveryUnknown: "Orca didn't answer; the answer is saved here",
+  answerTargetUnknown: "Couldn't check where the agent runs. The answer is saved here: copy it, or try again in a moment.",
   answerRetry: "Try again",
   answerDeliver: "Type it into the terminal",
   answerChange: "Change answer",
@@ -24823,7 +24953,6 @@ var messages = {
   ownerIdleOn: (agent, title) => `${agent} is idle on ${title}`,
   metaSeparator: " \xB7 ",
   stageFor: (stage, duration3) => `${stage} ${duration3}`,
-  workingFor: (duration3) => `working ${duration3}`,
   updatedAgo: (duration3) => `updated ${duration3} ago`,
   noUpdateFor: (duration3) => `no update for ${duration3}`,
   stageClock: (stage, clock2, duration3) => `${stage} stage since ${clock2}, ${duration3} so far`,
@@ -24845,8 +24974,6 @@ var messages = {
   openIssueOnGitHub: (number4) => `Open issue #${number4} on GitHub`,
   openPullOnGitHub: (number4) => `Open pull request #${number4} on GitHub`,
   openSourceLink: "Open source",
-  lastProgressUpdate: "Last Progress update ",
-  noRecentUpdate: (duration3) => `No Progress update for ${duration3}`,
   writeUp: "Write-up",
   timeline: "Timeline",
   untitledAgent: "Untitled agent",
@@ -24884,7 +25011,6 @@ var messages = {
   fileChanged: "the file changed while it was loading. Try again.",
   refresh: "Refresh",
   refreshPreview: "Read the file again",
-  openInTab: (title) => `Open ${title} in a tab`,
   localHistory: "Run history stays on this computer.",
   historyStopped: "Runs will stay on this computer. Files already saved stay in the repo.",
   historyFailure: "Could not change where runs are saved.",
@@ -24916,8 +25042,6 @@ var messages = {
   agentSkill: "Agent Skills",
   skillName: "orca-progress skill",
   viewSkill: "View skill",
-  skillNotInstalled: "Not installed",
-  skillLinkOutdated: "Link out of date",
   installing: "Installing\u2026",
   loadingSettings: "Loading settings\u2026",
   reload: "Reload",
@@ -24929,7 +25053,6 @@ var messages = {
   display: "Display",
   workingIndicator: "Working indicator",
   workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
-  systemLanguage: "System",
   readProgressError: (error62) => `Could not read progress: ${error62}`,
   savedOutside: ["Progress is saved outside the repo, in ", ", so git never sees it."],
   staleWarning: (duration3) => `Possibly stale. No update for ${duration3}. The work may have stopped, so working items show a warning until the next update.`,
@@ -24943,7 +25066,6 @@ var messages = {
   skippedCount: (count) => `${count} skipped`,
   toggleFinished: (shown2, label) => `${shown2 ? "Hide" : "Show"} ${label}`,
   details: (id) => `${id} details`,
-  stageStarted: (stage) => `${stage} stage started `,
   waitsFor: (title) => `Waits for ${title}`,
   hasDeliverables: (count) => count === 1 ? "Has a deliverable" : `Has ${count} deliverables`,
   questionCount: (count) => `${count} ${count === 1 ? "question" : "questions"}`,
@@ -24994,7 +25116,6 @@ var messages = {
   updatedTo: (version2) => `Updated to ${version2}:`,
   whatsNewTitle: (version2) => `What\u2019s new in Progress ${version2}`,
   loadingPieces: (kind, percent) => `Loading ${kind === "pdf" ? "PDF" : "video"}, ${percent}%`,
-  pdfTooLarge: (megabytes) => `This PDF is ${megabytes} MB, too large to show here.`,
   previewError: (error62) => `Could not preview it: ${error62}`,
   emptyFolder: (title) => `Nothing in ${title} yet.`,
   firstEntries: (count) => `Showing the first ${count}.`,
@@ -25040,11 +25161,9 @@ var messages = {
 Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
-  notifications: "Notifications",
   notifyQuestions: "Notify me when an agent asks a question",
   notifyQuestionsHint: "A desktop notification for each new question, in every workspace where an agent records progress.",
   switchOn: "On",
-  switchOff: "Off",
   resetTo: (label) => `Go back to ${label}`,
   ago: (duration3) => `${duration3} ago`,
   workDone: (done, total) => `${done} of ${total}`,
@@ -25066,7 +25185,6 @@ Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's 
     if (filter) return `No ${items} ${filter.toLowerCase()} right now.`;
     return `No ${items}.`;
   },
-  filterItems: (label) => `Filter ${label.toLowerCase()}s`,
   // Orca (#58): what the last save into the repo's chosen folder actually did.
   historySaveOk: (when) => `Last saved ${when}.`,
   historySaveFailed: (folder) => `The last save failed, so ${folder} may not have this run.`,
@@ -25098,6 +25216,7 @@ Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's 
   allRuns: "All runs",
   runFailure: "Couldn't open that run.",
   runActivityShown: (shown2, total) => `Showing the newest ${shown2} of ${total} updates.`,
+  runTextTrimmed: "Some text was shortened to keep the panel loading.",
   runFileMissing: (path) => `No file at ${path} any more: it was moved or deleted.`,
   runFileOutside: (path) => `${path} now points outside this worktree, so it can't be opened from here.`,
   runNoAnswer: "Not answered",
