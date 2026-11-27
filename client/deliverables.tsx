@@ -1,10 +1,8 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import { Icon, Markdown } from "@getpaseo/plugin/client/ui";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { Deliverable } from "../shared/dashboard";
-import { opensInTab } from "../shared/attachments";
-import { localLinkTarget } from "../shared/markdown";
 import {
   type Attachment,
   absolutePath,
@@ -31,8 +29,6 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type Navigation = PluginWorkspacePanelProps["navigation"];
 
 const ROW_GAP = 8;
-const BUTTON_PAIR_GAP = 4;
-const TAP_AREA_FILL = Array(8).fill("████").join(" ");
 
 // The Deliverables tab: newest first, 10 at a time (see usePaged).
 export function DeliverablesList({
@@ -107,7 +103,6 @@ function DeliverableRow({
 }) {
   const { messages: m } = useProgressLanguage();
   const attachment = deliverableAttachment(deliverable);
-  const tab = opensInTab(attachment, { platform: Platform.OS });
   const link = pageLinkRef(attachment);
   return (
     <View style={{ borderTopWidth: divider ? 1 : 0, borderTopColor: colors.border }}>
@@ -144,15 +139,12 @@ function DeliverableRow({
         </View>
         {/* Under Copy, so Copy still takes its own presses. */}
         {link ? <PageLink link={link} path={absolutePath(deliverable.path!, workspaceDirectory)} /> : null}
-        {tab ? (
-          <TabButton colors={colors} label={m.openInTab(deliverable.title)} target={localLinkTarget(absolutePath(deliverable.path!, workspaceDirectory))} />
-        ) : null}
         {deliverable.path ? (
           // Optical: the 22px button centers on the 18px title line.
           <PressScale
             accessibilityRole="button"
             accessibilityLabel={m.copyItemPath(deliverable.title)}
-            hitSlop={tab ? { top: 6, bottom: 6, left: BUTTON_PAIR_GAP / 2, right: 6 } : 6}
+            hitSlop={6}
             outerStyle={{ marginTop: -2 }}
             onPress={() => void copyPath(attachment)}
             // A step above the row's own hover tint (surface1), so it reads as its own target.
@@ -183,33 +175,5 @@ function DeliverableRow({
         />
       </View>
     </View>
-  );
-}
-
-function keepPressFromRow() {}
-
-// A Paseo Markdown link to a local file is the only way a plugin can open a tab.
-// A browser sends touches to a clear view; iOS ignores a view under 1% opaque.
-function TabButton({ colors, label, target }: { colors: Colors; label: string; target: string }) {
-  const linkTakesFocus = Platform.OS === "web";
-  return (
-    <PressScale
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      focusable={!linkTakesFocus}
-      outerStyle={{ marginTop: -2, marginEnd: BUTTON_PAIR_GAP - ROW_GAP, alignSelf: "flex-start" }}
-      onPress={keepPressFromRow}
-      style={({ pressed, hovered }) => ({
-        padding: 4,
-        borderRadius: 4,
-        overflow: "hidden",
-        backgroundColor: pressed ? colors.border : hovered ? colors.surface2 : "transparent",
-      })}
-    >
-      <Icon name="Maximize2" size={14} color={colors.foregroundMuted} />
-      <View style={{ position: "absolute", top: -24, start: -24, width: 72, height: 72, opacity: Platform.OS === "web" ? 0 : 0.011 }}>
-        <Markdown>{`[${TAP_AREA_FILL}](${target})`}</Markdown>
-      </View>
-    </PressScale>
   );
 }

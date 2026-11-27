@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType 
 import { createRoot } from "react-dom/client";
 import { Pressable, Text, View } from "react-native";
 import { WorkspaceIdContext } from "../client/orca-workspace.ts";
-import { orcaTheme, registerFileBytes, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
+import { orcaTheme, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
 import { copyText, modalIsOpen, Modal, PageFrame, setPageOpener, toastApi, ToastHost, useModalOpen, type PageTarget } from "./ui.tsx";
@@ -594,59 +594,6 @@ function PillStrip({
       </Modal>
     </View>
   );
-}
-
-// A file Orca opened in this plugin's custom editor (a PDF): upstream's file
-// panel for its extension draws it, from the bytes Orca hands the editor.
-// Everything else upstream contributes has no place in an editor tab.
-export function mountFile(contribute: (client: PluginClientContext) => void | (() => void), root: HTMLElement, file: { name: string; bytes: ArrayBuffer }): () => void {
-  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-  let panel: { Component: ComponentType<any> } | null = null;
-  const none = () => () => {};
-  const emptyDirectory = async () => ({
-    entries: [],
-    pageInfo: { hasMore: false },
-    subscription: { subscribe: (observer: { snapshot(result: unknown): void }) => (observer.snapshot({ entries: [], pageInfo: { hasMore: false } }), () => {}), release: async () => {} },
-  });
-  const client: PluginClientContext = {
-    addWorkspacePanel: none,
-    addCommandCenterItem: none,
-    addSettingsScreen: none,
-    addTimelineTransformer: none,
-    addTimelineRenderer: none,
-    addFilePanel(contribution) {
-      if (contribution.files.extensions.map((each) => each.toLowerCase()).includes(extension)) panel = contribution;
-      return () => {};
-    },
-    addComposerPill: () => ({ update() {}, remove() {} }),
-    openPanel() {},
-    openSettings() {},
-    rpc: (contract, input) => callPluginRpc(contract, (name, value) => orcaFrame().plugin.request(name, value), input as never),
-    paseo: { workspaces: { subscribe: none, list: emptyDirectory }, agents: { subscribe: none, list: emptyDirectory } },
-  };
-  const stop = contribute(client);
-  registerFileBytes(file.name, file.bytes, extension === "pdf" ? "application/pdf" : "application/octet-stream");
-  const queryClient = new QueryClient();
-  const react = createRoot(root);
-  const Panel = (panel as { Component: ComponentType<any> } | null)?.Component;
-  const pluginFile = { path: file.name, workspaceId: "", size: file.bytes.byteLength };
-  react.render(
-    <QueryClientProvider client={queryClient}>
-      <View style={{ flex: 1, minHeight: "100%", backgroundColor: colors.surface0 }}>
-        {Panel ? (
-          <Panel theme={orcaTheme} host={{ id: "local", label: "This computer" }} layout={{ compact: false, platform: "web" }} workspaceId="" params={{ path: file.name }} revision={0} tab={{ state: undefined, setState() {}, setModified() {} }} file={pluginFile} />
-        ) : (
-          <Text style={{ color: colors.foregroundMuted, padding: 16 }}>Progress can't show this file.</Text>
-        )}
-        <ToastHost />
-      </View>
-    </QueryClientProvider>,
-  );
-  return () => {
-    stop?.();
-    react.unmount();
-    closeQueryClient(queryClient);
-  };
 }
 
 // The page itself, with the static contract in words: a reader who wants the

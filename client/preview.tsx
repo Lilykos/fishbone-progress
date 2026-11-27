@@ -5,12 +5,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, type LayoutChangeEvent, Platform, Pressable, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { ATTACHMENT_ROW, type Attachment, AttachmentList, isHostOpenable, isPreviewable } from "./attachments";
 import { errorText } from "./errors";
-import { folderAttachments, isFolder, isPieced, PDF_MIME_TYPE, previewKind } from "../shared/attachments";
+import { folderAttachments, isFolder, isPieced, previewKind } from "../shared/attachments";
 import { canOpenOnHost, previewDeliverable, readDeliverablePiece } from "../shared/rpc";
 import { LoadingMark, PressScale } from "./motion";
 import { imageOutline, raised } from "./surfaces";
 import { FileChangedError, loadPieces } from "./pieces";
-import { PdfFrame } from "./pdf";
 import { videoRatio, VideoPlayer } from "./video";
 import { useProgressLanguage } from "./language";
 
@@ -89,15 +88,15 @@ export function PreviewContent({
     queryFn: async () => {
       const data = await fetchPreview({ workspaceId, workspaceDirectory, ref: target.ref, ...(runId === undefined ? {} : { runId }) });
       if (data.kind === "image") return { ...data, ...(await imageSize(data.dataUri)) };
-      if (data.kind !== "video" && data.kind !== "pdf") return data;
+      if (data.kind !== "video") return data;
       queryClient.setQueryData(loadingKey(target), 0);
       const blob = await loadPieces({
         bytes: data.bytes,
-        mimeType: data.kind === "video" ? data.mimeType : PDF_MIME_TYPE,
+        mimeType: data.mimeType,
         readPiece: (offset) => readPiece({ workspaceId, workspaceDirectory, ref: target.ref, offset, ...(runId === undefined ? {} : { runId }) }),
         onProgress: (loaded) => queryClient.setQueryData(loadingKey(target), loaded / data.bytes),
       });
-      return data.kind === "video" ? { ...data, blob, ratio: await videoRatio(blob) } : { ...data, blob };
+      return { ...data, blob, ratio: await videoRatio(blob) };
     },
     staleTime: isPieced(previewKind(target.path ?? "")) ? Infinity : 30_000,
     gcTime: 30_000,
@@ -164,7 +163,7 @@ export function PreviewContent({
     if (fullScreen && !preview.isPending && !showsLayer) onFullScreen(false);
   }, [fullScreen, preview.isPending, showsLayer]);
   const room = roomForContent(windowHeight);
-  const maxMediaHeight = preview.data?.kind === "video" || preview.data?.kind === "pdf" ? Math.min(640, Math.max(200, room)) : 640;
+  const maxMediaHeight = preview.data?.kind === "video" ? Math.min(640, Math.max(200, room)) : 640;
   const mediaFrame = { borderRadius: 6, ...imageOutline(colors), backgroundColor: colors.surface1, opacity: stepping ? 0.6 : 1 } as const;
   const mediaStyle = { width: "100%", aspectRatio, maxHeight: maxMediaHeight, ...mediaFrame } as const;
   // Markdown's height depends on the user's text size, which a plugin can't read,
@@ -256,7 +255,6 @@ export function PreviewContent({
         </Pressable>
       ) : null}
       {preview.data?.kind === "video" ? <VideoPlayer blob={preview.data.blob} label={attachment.title} style={mediaStyle} /> : null}
-      {preview.data?.kind === "pdf" ? <PdfFrame blob={preview.data.blob} style={{ width: "100%", height: maxMediaHeight, ...mediaFrame }} /> : null}
     </>
   );
   // The path as a caption under the file, where it has the full width, with Copy

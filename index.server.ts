@@ -12,7 +12,7 @@ import { handleInstallLauncher, handleLauncherStatus } from "./server/launcher";
 import { handleCanOpenOnHost, handleOpenDeliverable, handlePreviewDeliverable, handleReadDeliverablePiece } from "./server/open";
 import { mirrorQuestionMode } from "./server/question-mode";
 import { handleInstallSkill, handleReadSkill, handleSkillStatus, repairSkill } from "./server/skill";
-import { attachProgressTools, handleToolsStatus } from "./server/tool";
+import { handleToolsStatus } from "./server/tool";
 import { handleDismissWhatsNew, handleGetWhatsNew } from "./server/whats-new";
 import {
   canOpenOnHost,
@@ -62,7 +62,6 @@ export default function contribute(server: PluginServerContext) {
   // worktree folder, which would look like an earlier version's.
   void handleGetWhatsNew().catch(() => {});
   void repairSkill();
-  attachProgressTools(server);
   // Orca (#83): no display-language setting is registered any more; the panel
   // always renders English and ignores a value an older build stored.
   const mirror = mirrorQuestionMode(server.registerSettings(questionSettings));

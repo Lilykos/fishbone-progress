@@ -127,6 +127,25 @@ async function mount() {
   return { element, text, waitFor, buttons, button, press, unmount: () => act(async () => unmount()) };
 }
 
+test("Orca contribution registers no timeline or file panels", async () => {
+  stubOrca({});
+  const registrations: string[] = [];
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => {
+    unmount = mountClient((client) => contribute({
+      ...client,
+      addTimelineTransformer: (...args) => { registrations.push("transformer"); return client.addTimelineTransformer(...args); },
+      addTimelineRenderer: (...args) => { registrations.push("renderer"); return client.addTimelineRenderer(...args); },
+      addFilePanel: (...args) => { registrations.push("file"); return client.addFilePanel(...args); },
+    }), element);
+  });
+  assert.deepEqual(registrations, []);
+  await act(async () => unmount());
+  element.remove();
+});
+
 test("first use: one setup checklist, a starter prompt, and details behind a press", async () => {
   const launcherPath = "/tmp/home/.local/bin/orca-progress";
   const { requests } = stubOrca({

@@ -2,9 +2,7 @@
 // inside an Orca plugin worker. RPC handlers become `orca.panels.handle`
 // handlers, and registered settings read Orca's plugin settings.
 //
-// No `defineAgentTool` export: upstream's server/tool.ts checks for it and
-// leaves the Progress agent tools off, because Orca plugins can't contribute
-// tools to agents. Agents use the `orca-progress` command instead.
+// Orca agents use the `orca-progress` command; it has no agent tool API.
 import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
@@ -39,8 +37,6 @@ export interface OrcaServerApi {
 }
 
 export type PluginCleanup = () => void | Promise<void>;
-// Upstream reads `paseo` only to ask whether Paseo's agent tools are on. There
-// is no Paseo in Orca, so it is always undefined.
 export interface PluginHandlerContext {
   paseo?: any;
 }
@@ -57,24 +53,9 @@ export interface PluginServerContext {
     handler: (input: ZodOutput<InputSchema>, context: PluginHandlerContext) => unknown,
   ): void;
   registerSettings<Schema extends ZodType>(definition: SettingsDefinition<Schema>): PluginSettings<Schema>;
-  // Paseo's agent lifecycle hooks. Orca has no Paseo agent sessions, so nothing
-  // ever fires them: upstream's tool.ts registers one, and it simply never runs.
-  before(name: string, handler: (input: any) => unknown): PluginCleanup;
-  after(name: string, handler: (input: any) => unknown): PluginCleanup;
+
 }
 export type PluginServerContribution = (server: PluginServerContext) => PluginCleanup | void;
-// Types upstream's tool files name; nothing in Orca produces them.
-export type AgentToolContext = any;
-export interface AgentToolDefinition {
-  name: string;
-  title?: string;
-  description: string;
-  input: any;
-  execute(input: any, context: AgentToolContext): AgentToolResult | Promise<AgentToolResult>;
-}
-export type AgentToolResult = any;
-export type PluginSessionOpenRequest = { tools: AgentToolDefinition[]; [key: string]: unknown };
-
 // Orca hands a thrown error's `code` to the panel when it is a host error code.
 export class RequestError extends Error {
   readonly code: "invalid_params" | "unavailable";
@@ -103,8 +84,6 @@ const UNAVAILABLE = {
 
 export function createServerContext(orca: OrcaServerApi): PluginServerContext {
   return {
-    before: () => () => {},
-    after: () => () => {},
     handle(contract, handler) {
       orca.panels.handle(contract.name, async (raw) => {
         const parsed = await contract.input.safeParseAsync(raw ?? {});
