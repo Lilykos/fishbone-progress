@@ -18,6 +18,19 @@ async function temp(t: test.TestContext, prefix: string): Promise<string> {
   return root;
 }
 
+/**
+ * The environment for npm children this test starts. `npm test --ignore-scripts` (what
+ * `npm run verify` uses) exports npm_config_ignore_scripts=true to everything beneath it,
+ * which would silently skip `pretest` in the nested npm runs below. Strip it so they see
+ * npm's defaults.
+ */
+function npmEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env.npm_config_ignore_scripts;
+  delete env.NPM_CONFIG_IGNORE_SCRIPTS;
+  return env;
+}
+
 async function runVerify(root: string, args: string[]) {
   return spawnSync(process.execPath, [join(root, "scripts", "verify.mjs"), ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
 }
@@ -122,7 +135,7 @@ test("verify builds once, test-only and standalone npm test build first", async 
     ["npm", ["test"], "build\ntest\n"],
   ] as const) {
     await rm(join(root, "calls"), { force: true });
-    const result = spawnSync(command, args, { cwd: root, encoding: "utf8", timeout: 30_000 });
+    const result = spawnSync(command, args, { cwd: root, encoding: "utf8", timeout: 30_000, env: npmEnv() });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(await readFile(join(root, "calls"), "utf8"), expected);
   }
