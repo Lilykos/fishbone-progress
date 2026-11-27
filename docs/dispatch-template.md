@@ -57,6 +57,10 @@ Never: push, open or merge PRs, close issues, reload the live plugin, use the
 owner's Orca window, install anything globally, touch Paseo files, add CI, add
 runtime dependencies, or publish.
 
+Record the report as a deliverable with `--dashboard`; a file outside the
+dashboard's worktree is copied into the dashboard's attachments, so it previews
+there and survives your worktree.
+
 Write the detailed report to `{REPORT_PATH}`. Include: plan, what changed,
 changed files, how each acceptance criterion is met, exact RED/GREEN commands
 and results, commit SHA, self-review, concerns and anything left unverified

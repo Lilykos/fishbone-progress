@@ -2,7 +2,7 @@
 // worker serves it, and upstream's index.client.tsx draws it through the host.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -221,10 +221,11 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
   assert.ok(dashboardRequests >= 2, `the panel retried (${dashboardRequests} progress.get requests)`);
 });
 
-// #53: the owner reviews what the agent produced from the panel itself, without
-// opening the Deliverables tab, and the review is recorded in the log as theirs —
+// #53: the owner reviews what the agent produced from the panel itself, in the
+// Deliverables tab where the deliverable is drawn and nowhere else: the top of the
+// panel does not repeat the outputs. The review is recorded in the log as theirs —
 // no agent is messaged, started or credited, and no ticket moves.
-test("a deliverable awaiting review shows above the tabs, and marking it reviewed records the owner's own review", async (t) => {
+test("a deliverable's review lives in the Deliverables tab, and marking it reviewed records the owner's own review", async (t) => {
   const previous = process.env.HOME;
   process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
   t.after(() => (process.env.HOME = previous));
@@ -277,22 +278,33 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
   t.after(() => act(async () => unmount()));
   const panel = panelWait(element);
 
-  // The history card opens on Activity, so this is the top of the panel, not the
-  // Deliverables tab.
-  const shown = await panel.textWhen((text) => /To review/.test(text), "the review strip");
-  assert.match(shown, /To review/, "the compact list is at the top of the panel");
-  assert.doesNotMatch(shown, /Ready to review/, "the strip offers a first look without a state tag on the row");
-  assert.match(shown, /Report draft/);
+  // The history card opens on Activity, so this is the top of the panel: a
+  // deliverable and its review are not repeated here.
+  const top = await panel.textWhen((text) => /Review run/.test(text), "the dashboard to draw the run");
+  assert.doesNotMatch(top, /To review/, "no second list of what is waiting for a first look above the tabs");
+  assert.doesNotMatch(top, /Report draft/, "the deliverable is drawn in its own tab, not at the top");
+  // A quiet cue instead of a list (#112 review P3): the Deliverables tab carries
+  // one small dot and, for a screen reader, the words "1 ready to review" — the
+  // tab's own label and count are unchanged.
+  const deliverablesTab = () => [...document.querySelectorAll<HTMLElement>("[role=tab]")].find((node) => /Deliverables/.test(node.textContent ?? ""));
+  const cue = () => {
+    const node = deliverablesTab();
+    const described = node?.getAttribute("aria-describedby");
+    return { label: node?.textContent ?? "", words: described ? (document.getElementById(described)?.textContent ?? null) : null };
+  };
+  const before = cue();
+  assert.match(before.label, /^Package?Deliverables1$|Deliverables1$/, `the tab keeps its label and count: ${JSON.stringify(before)}`);
+  assert.equal(before.words, "1 ready to review", "the tab says what is waiting, without a second list");
   // From here on the panel's reads of the log wait, so only the review press's
-  // own reread can clear the strip.
+  // own reread can change the row.
   holdDashboard = true;
-  // The strip stays calm: one Review press per row, then the actions.
-  await panel.press(/^Review Report draft/);
+  await panel.press(/Deliverables/);
+  const shown = await panel.textWhen((text) => /Ready to review/.test(text), "the deliverable's review state in the Deliverables tab");
+  assert.match(shown, /Report draft/, "the deliverable and its state are drawn together");
+  // The review is one press away, where the deliverable is.
   await panel.press(/^Mark Report draft reviewed/);
-  // The record's own reply is what calms the row; wait for that, not for a sleep.
-  await panel.textWhen((text) => !/Ready to review/.test(text), "the review press to be recorded");
-  // The review is in the log, but the panel's reread is still held: the strip
-  // stays, because it is the reread that clears it, not the press.
+  // The review is in the log, but the panel's reread is still held: the row keeps
+  // the state it last read, because it is the reread that changes it.
   await waitFor(
     async () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
@@ -302,18 +314,16 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
     "the panel to reread the log after the review",
     { step: 0 },
   );
-  assert.match(element.textContent ?? "", /To review/, "the strip stays until the panel reads the log again");
+  assert.match(element.textContent ?? "", /Ready to review/, "the row waits for the panel to read the log again rather than guessing");
   for (const release of held) release();
   held.clear();
   holdDashboard = false;
-  // Nothing awaits the owner any more, so the strip goes away: the press was
-  // recorded and the panel read the log again rather than guessing.
-  const cleared = await panel.textWhen((text) => !/To review/.test(text), "the review strip to clear once the log is read again");
-  assert.doesNotMatch(cleared, /Ready to review/);
-  assert.doesNotMatch(cleared, /To review/, "the strip draws nothing once everything is reviewed");
-  // The Deliverables tab of the same run draws the state it now has.
-  await panel.press(/Deliverables/);
-  assert.match(await panel.textWhen((text) => /Reviewed/.test(text), "the reviewed state in the Deliverables tab"), /Reviewed/);
+  // The reread is what shows the review: the press was recorded and the panel read
+  // the log again rather than guessing.
+  const reviewed = await panel.textWhen((text) => /Reviewed/.test(text), "the reviewed state once the log is read again");
+  assert.doesNotMatch(reviewed, /Ready to review/);
+  assert.doesNotMatch(reviewed, /To review/, "nothing draws a second list of the outputs");
+  assert.equal(cue().words, null, "with nothing waiting, the cue is gone");
   const dashboard = (await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as {
     dashboard: { deliverables: { review?: { state: string; at: string } }[] };
   };
@@ -330,3 +340,246 @@ test("a deliverable awaiting review shows above the tabs, and marking it reviewe
   assert.equal(lines.filter((event) => event.type === "ticket.update").length, 0, "a review completes no ticket");
   assert.ok(!hostCalls.includes("terminal.sendText") && !hostCalls.includes("terminal.focus"), "no agent is messaged or opened");
 });
+
+// The page preview's own path, not the Markdown one: an HTML report a worker
+// recorded from its own worktree is copied into the dashboard's attachments, and
+// the panel's sandboxed page reads the copy instead of saying it is outside the
+// focused workspace (the popover a page outside the workspace drew).
+test("an HTML report recorded from another worktree previews in the panel's sandboxed page", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  execFileSync("git", ["init", "-q", root]);
+  const worker = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-worker-")));
+  await mkdir(join(worker, "reports"));
+  await writeFile(join(worker, "reports", "review.html"), "<h1>Review of PR 870</h1>");
+  const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
+  await cli(root, "start", "Page run");
+  await cli(worker, "deliverable", "add", "Review page", "reports/review.html", "--dashboard", root);
+
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
+  const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: (method: string, params?: unknown) => fake.host.call(method, params) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: {
+      request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" })),
+    },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+  const panel = panelWait(element);
+
+  await panel.press(/Deliverables/);
+  await panel.press(/Review page/);
+  // The frame itself is what proves the preview: the row already carries the
+  // file's name, so waiting for the name would race the read.
+  const frame = await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      // The copy is named for its run and deliverable: one run's report is
+      // never another run's file.
+      return [...document.querySelectorAll("iframe")].find((node) => /^review-[0-9a-f]{8}-r\d+-D1\.html$/.test(node.getAttribute("title") ?? "")) ?? null;
+    },
+    (node) => Boolean(node),
+    "the copied page's preview",
+    { step: 0 },
+  );
+  const shown = element.textContent ?? "";
+  assert.doesNotMatch(shown, /isn't in the focused workspace/, "the copy is read, not refused as outside the workspace");
+  assert.equal(frame!.getAttribute("sandbox"), "", "the page is drawn static: no scripts, no way out");
+  const srcdoc = frame!.getAttribute("srcdoc") ?? "";
+  assert.match(srcdoc, /Content-Security-Policy" content="default-src 'none'/, "the frame's policy travels with the page");
+  assert.match(srcdoc, /<h1>Review of PR 870<\/h1>/, "the copy's own content is what the panel draws");
+});
+
+// #112 review (P1) and recheck (P2): a finished run's HTML report is opened
+// from the panel's static preview through its own run and reference. The
+// recorded path stays the scratchpad it came from (an earlier run's record is
+// never rewritten), so the read has to find the copy the repair made — with the
+// live run reusing D1 — and its recovery actions have to be pressable while the
+// run browser is still open.
+async function archivedPagePanel(t: test.TestContext, html: string) {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  execFileSync("git", ["init", "-q", root]);
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-scratch-")));
+  await mkdir(join(scratch, "reports"));
+  const report = join(scratch, "reports", "review.html");
+  await writeFile(report, html);
+  const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
+  await cli(root, "start", "Phase 1: review");
+  // A report recorded before recording copied files in: the record keeps the
+  // scratchpad path, so the panel can only read it once it is repaired.
+  await appendFile(
+    join(findStore(root).directory, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: new Date().toISOString(), type: "deliverable.add", id: "D1", title: "Review page", path: report, kind: "file" })}\n`,
+  );
+  await cli(root, "finish", "Reviewed");
+  await cli(root, "start", "Phase 2: release");
+  const imported = await runCli(["deliverable", "import", "D1", "--source", report, "--run", "2"], { cwd: root, out: () => {} });
+  assert.equal(imported, 0, "the repair succeeds");
+
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
+  const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: (method: string, params?: unknown) => fake.host.call(method, params) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+  const pageRequests: unknown[] = [];
+  // One failure can be injected into the next page read, as a transient one is.
+  const injection = { failNext: false };
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: {
+      request: async (name: string, input: unknown) => {
+        if (name === "adapter.read-page") {
+          pageRequests.push(JSON.parse(JSON.stringify(input ?? {})));
+          if (injection.failNext) {
+            injection.failNext = false;
+            return orcaReply({ error: "missing" });
+          }
+        }
+        return orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" }));
+      },
+    },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+  const panel = panelWait(element);
+  const sheet = () => document.body.textContent ?? "";
+  const sheetWhen = (done: (text: string) => boolean, label: string) =>
+    waitFor(
+      async () => {
+        await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+        return sheet();
+      },
+      done,
+      label,
+      { step: 0 },
+    );
+  return { root, scratch, report, cli, panel, element, pageRequests, injection, sheet, sheetWhen };
+}
+
+// The archived run browser open on the page's row is where its Retry lives.
+async function openArchivedPage(spot: Awaited<ReturnType<typeof archivedPagePanel>>) {
+  const { panel, sheetWhen } = spot;
+  await panel.textWhen((text) => /Phase 2: release/.test(text), "the live run");
+  await panel.press(/^Browse runs$/);
+  await sheetWhen((text) => /Phase 1: review/.test(text), "the run list");
+  await panel.press(/^Open Phase 1: review$/);
+  await sheetWhen((text) => /Review page/.test(text), "the archived run's deliverable");
+}
+
+test("an archived run's repaired HTML report opens in the panel's page preview", async (t) => {
+  const spot = await archivedPagePanel(t, "<h1>Archived review</h1><script>window.__ran = true</script>");
+  const { element, pageRequests, injection, panel, sheetWhen } = spot;
+  await openArchivedPage(spot);
+  // A transient failure first: the notice's Retry has to be a live control, not
+  // one left inert behind the run browser's dialog (#112 recheck).
+  injection.failNext = true;
+  await panel.press(/^Open Review page$/);
+  await sheetWhen((text) => /This page couldn't be read/.test(text), "the transient failure's notice");
+  const retry = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((node) => /Retry/.test(node.textContent ?? ""));
+  assert.ok(retry, "the failure offers Retry");
+  assert.equal(retry!.closest("[inert]"), null, "and it is not behind an inert layer");
+  assert.equal(retry!.closest("[aria-hidden='true']"), null, "nor hidden from a screen reader");
+  await act(async () => void retry!.click());
+  const frame = await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      return [...document.querySelectorAll("iframe")].find((node) => (node.getAttribute("srcdoc") ?? "").includes("Archived review")) ?? null;
+    },
+    (node) => Boolean(node),
+    "the archived page after the retry",
+    { step: 0 },
+  );
+  assert.equal(frame!.getAttribute("sandbox"), "", "the archived page is drawn static too");
+  assert.doesNotMatch(frame!.getAttribute("srcdoc") ?? "", /<script/i, "its script is dropped like any other page's");
+  assert.doesNotMatch(element.textContent ?? "", /isn't in the focused workspace/, "the copy is read, not refused as outside");
+  // The read named the run and the reference, not the recorded path.
+  const last = pageRequests[pageRequests.length - 1] as { ref?: string; runId?: number; path?: string };
+  assert.equal(last.ref, "D1", `the page request names the deliverable: ${JSON.stringify(last)}`);
+  assert.equal(typeof last.runId, "number", "and the run it belongs to");
+});
+
+// #112 recheck (P2): a ref-based page whose JSON reply is over the budget still
+// names the copy the worker read, so Copy offers a file that exists.
+test("an oversized archived page's Copy names the copy, not the recorded path", async (t) => {
+  // 600 KiB of quotes: under the raw-file budget, past it once JSON escapes them.
+  const spot = await archivedPagePanel(t, "<h1>Big review</h1>" + '"'.repeat(600 * 1024));
+  const { element, injection, sheet, sheetWhen, root } = spot;
+  await openArchivedPage(spot);
+  const copied: string[] = [];
+  const exec = document.execCommand;
+  document.execCommand = ((command: string) => {
+    copied.push(document.querySelector("textarea")?.value ?? "");
+    return command === "copy";
+  }) as typeof document.execCommand;
+  try {
+    await openArchivedRow(spot);
+    await sheetWhen((text) => /too large to preview here, and a copy outside the workspace/.test(text), "the oversized copy's notice");
+    const copy = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((node) => /Copy path/.test(node.textContent ?? ""));
+    assert.ok(copy, "the notice offers its path");
+    assert.equal(copy!.closest("[inert]"), null, "and it is pressable above the run browser");
+    await act(async () => void copy!.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+    const verified = await realpath(join(findStore(root).directory, "attachments"));
+    assert.equal(copied.length, 1, "one path was copied");
+    assert.ok(copied[0].startsWith(verified), `the copy is the file the worker read: ${copied[0]}`);
+    assert.match(copied[0].split("/").pop() ?? "", /^review-[0-9a-f]{8}-r\d+-D1\.html$/, "the repaired copy, by its own name");
+    assert.doesNotMatch(copied[0], /scratch|reports\/review\.html$/, "not the recorded scratchpad path");
+    assert.match(sheet(), /Copied this page's path/);
+    // The recovery dialog is gone once the copy is made: the reader is back on
+    // the archived run, with no dead Copy control left in a dialog
+    // (#112 recheck, P3).
+    assert.equal(copy!.isConnected, false, "the recovery dialog closed");
+    const dialogs = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].map((node) => node.getAttribute("aria-label"));
+    assert.ok(dialogs.includes("Runs"), `the archived run is back: ${JSON.stringify(dialogs)}`);
+    assert.ok(!dialogs.includes("Page preview"), "and the recovery dialog is not");
+    // The receipt is a live region the open dialog doesn't silence: a polite
+    // region inside the panel would be inert and aria-hidden behind the run
+    // browser (#112 recheck).
+    const receipts = [...document.querySelectorAll<HTMLElement>("[role=status], [aria-live=polite]")].filter((node) =>
+      /Copied this page's path/.test(node.textContent ?? ""),
+    );
+    assert.ok(receipts.length, "the receipt is announced");
+    for (const node of receipts) {
+      assert.equal(node.closest("[inert]"), null, "and not behind an inert layer");
+      assert.equal(node.closest("[aria-hidden='true']"), null, "nor hidden from a screen reader");
+    }
+  } finally {
+    document.execCommand = exec;
+    assert.ok(element);
+    void injection;
+  }
+});
+
+async function openArchivedRow(spot: Awaited<ReturnType<typeof archivedPagePanel>>) {
+  await spot.panel.press(/^Open Review page$/);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+}

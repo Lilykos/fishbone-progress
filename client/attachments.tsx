@@ -1,8 +1,8 @@
 import { openExternalUrl, type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
-import { copyText, Icon, Markdown, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Markdown, openPage, type PageTarget, useToast } from "@getpaseo/plugin/client/ui";
 import React, { createRef, type RefObject } from "react";
 import { Platform, Text, View } from "react-native";
-import { type Attachment, attachmentIcon, canPreview, isFolder, isPage, opensOnHost, shortName } from "../shared/attachments";
+import { type Attachment, attachmentIcon, canPreview, isFolder, isPage, opensOnHost, previewKind, shortName } from "../shared/attachments";
 import { localLinkTarget } from "../shared/markdown";
 import { errorText } from "./errors";
 import { PressableRow } from "./row";
@@ -10,7 +10,7 @@ import { openDeliverable } from "../shared/rpc";
 import { useProgressLanguage } from "./language";
 import { orcaFrame } from "../adapter/client-core";
 
-export { type Attachment, attachmentIcon, deliverableAttachment, questionAttachments, shortName, ticketSourceAttachment } from "../shared/attachments";
+export { type Attachment, attachmentIcon, deliverableAttachment, isPage, questionAttachments, shortName, ticketSourceAttachment } from "../shared/attachments";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type Navigation = PluginWorkspacePanelProps["navigation"];
@@ -18,6 +18,12 @@ type Navigation = PluginWorkspacePanelProps["navigation"];
 // Shown in Paseo's preview dialog rather than handed to another app.
 export function isPreviewable(attachment: Attachment): boolean {
   return canPreview(attachment, { browser: Platform.OS === "web" });
+}
+
+// An HTML page, which the panel draws in its own static preview. `isPage` also
+// covers a PDF, which opens in Orca's own viewer from its row's link instead.
+export function isHtmlPage(attachment: Attachment): boolean {
+  return !isFolder(attachment) && previewKind(attachment.path ?? "") === "html";
 }
 
 // Whether Open hands it to the host's default app. The server makes the same
@@ -38,11 +44,14 @@ export function useAttachmentOpener({
   workspaceId,
   workspaceDirectory,
   navigation,
+  runId,
   onPreview,
 }: {
   workspaceId: string;
   workspaceDirectory: string;
   navigation?: Navigation;
+  // Reading an earlier run's file: its deliverable ids live in that run.
+  runId?: number;
   onPreview?(attachment: Attachment): void;
 }) {
   const { messages: m } = useProgressLanguage();
@@ -58,8 +67,10 @@ export function useAttachmentOpener({
   }
   async function openOnHost(attachment: Attachment) {
     try {
-      await openOnHostRpc({ workspaceId, workspaceDirectory, ref: attachment.ref });
-      toast.show(m.opened(attachment.title), { variant: "success" });
+      await openOnHostRpc({ workspaceId, workspaceDirectory, ref: attachment.ref, ...(runId === undefined ? {} : { runId }) });
+      // What opens is the plugin's own copy of the validated bytes, not the file
+      // the row names, so the receipt says so.
+      toast.show(m.openedCopy(attachment.title), { variant: "success" });
     } catch (error) {
       await copyPath(attachment, `${errorText(error, m.openFailure)}. `);
     }
@@ -83,7 +94,16 @@ export function useAttachmentOpener({
       }
       return;
     }
-    // A page's row is a link to it, which already opened it in a tab.
+    // An HTML page opens in the panel's own static preview, read by the
+    // dashboard, run and reference rather than by the recorded path: a report
+    // repaired into the dashboard's attachments — or one in a finished run,
+    // whose record keeps the path it was given — is read from its copy (#112
+    // review). A phone opens the row's own Markdown link instead. A PDF keeps
+    // its link: its own viewer opens it.
+    if (isHtmlPage(attachment)) {
+      if (Platform.OS === "web") openPage(pageTarget(attachment, workspaceDirectory, runId));
+      return;
+    }
     if (isPage(attachment)) return;
     if (onPreview && isPreviewable(attachment)) {
       onPreview(attachment);
@@ -119,6 +139,17 @@ export function PageLink({ link, path }: { link: RefObject<View | null>; path: s
   );
 }
 
+// The page a row opens: its recorded path (what a notice names and Copy copies)
+// and the reference the worker reads it by.
+export function pageTarget(attachment: Attachment, root: string, runId?: number): PageTarget {
+  return {
+    ...(attachment.path ? { path: absolutePath(attachment.path, root) } : {}),
+    ref: attachment.ref,
+    ...(runId === undefined ? {} : { runId }),
+    ...(attachment.addedAt ? { addedAt: attachment.addedAt } : {}),
+  };
+}
+
 // The plugin compiles without the DOM's types.
 type LinkElement = { querySelector(selector: string): { click(): void } | null };
 let clickingPageLink = false;
@@ -139,7 +170,11 @@ export function followPageLink(link: RefObject<View | null>): boolean {
 }
 
 export function pageLinkRef(attachment: Attachment): RefObject<View | null> | null {
-  return isPage(attachment) ? createRef<View>() : null;
+  // A browser opens an HTML page through `openPage`, which carries the reference
+  // the worker reads; only a phone needs the row's own link. A PDF keeps its
+  // link everywhere: that link is how its viewer opens it.
+  const needed = isPage(attachment) && (!isHtmlPage(attachment) || Platform.OS !== "web");
+  return needed ? createRef<View>() : null;
 }
 
 // A question's attachments as pressable rows.

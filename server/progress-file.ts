@@ -46,6 +46,31 @@ export async function readProgress(directory: string, now = new Date()): Promise
   const parsed = await readParsed(directory);
   const panelOpened = await exists(join(directory, PANEL_OPENED_NAME));
   if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened };
+  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened };
+}
+
+// What the panel is showing, with the id of the run it belongs to, both derived
+// from ONE parsed log. A run that starts between two reads must not pair one
+// run's deliverable metadata with another run's copy scope (#112 review).
+//
+// `trace.afterParse` runs once the log's snapshot is taken and before anything
+// is derived from it, which is where a test appends a new run: the answer still
+// comes from the snapshot that was read, so the pair stays consistent.
+export async function readLive(
+  directory: string,
+  now = new Date(),
+  trace?: { afterParse?(): void },
+): Promise<{ configured: boolean; dashboard: Dashboard; runId: number | null }> {
+  const parsed = await readParsed(directory);
+  trace?.afterParse?.();
+  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, runId: null };
+  const slices = runSlices(parsed);
+  return { configured: true, dashboard: dashboardAt(parsed, now), runId: slices.length ? slices[slices.length - 1].id : null };
+}
+
+// The dashboard at `now` for one parsed snapshot, kept until its stale or
+// overdue state moves with the clock.
+function dashboardAt(parsed: ReturnType<typeof parseProgress>, now: Date): Dashboard {
   let cached = dashboards.get(parsed);
   // A backwards clock jump must also re-evaluate stale/overdue state.
   if (!cached || now.getTime() < cached.from || now.getTime() >= cached.until) {
@@ -53,7 +78,7 @@ export async function readProgress(directory: string, now = new Date()): Promise
     cached = { dashboard, from: now.getTime(), until: validUntil };
     dashboards.set(parsed, cached);
   }
-  return { configured: true, dashboard: cached.dashboard, panelOpened };
+  return cached.dashboard;
 }
 
 // The events of the latest run, oldest first.
@@ -137,8 +162,11 @@ export async function readRun(directory: string, id: number, now = new Date()): 
 export async function appendProgress<T>(
   directory: string,
   now: () => Date,
-  // `events` is the latest run as it is now, oldest first.
-  write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) => { event: EventDraft | EventDraft[] | null; result: T },
+  // `events` is the latest run as it is now, oldest first. A command that has
+  // to read the file's earlier runs before it decides answers with a promise.
+  write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) =>
+    | { event: EventDraft | EventDraft[] | null; result: T }
+    | Promise<{ event: EventDraft | EventDraft[] | null; result: T }>,
   // Runs before the lock is released, with the whole file as it now is.
   after?: (text: string) => Promise<void>,
 ): Promise<T> {
@@ -147,7 +175,7 @@ export async function appendProgress<T>(
     const text = (await readText(directory)) ?? "";
     const parsed = parseProgress(text);
     const { dashboard, nextIds } = reduceProgress(parsed, now());
-    const { event, result } = write({ dashboard, nextIds, events: latestRun(parsed.events).map((line) => line.event) });
+    const { event, result } = await write({ dashboard, nextIds, events: latestRun(parsed.events).map((line) => line.event) });
     const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
     // Nothing changed, so the file and its saved copy stay as they are.
     if (!drafts.length) return result;

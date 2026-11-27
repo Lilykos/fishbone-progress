@@ -398,3 +398,58 @@ const textOf = (node: unknown): string => {
   if (typeof element.props?.children === "string") return element.props.children;
   return textOf(element.props?.children);
 };
+
+// The run browser reads an earlier run's deliverable, so the preview dialog has
+// to name that run: its D3 is not the live run's D3.
+test("a preview asked for an earlier run names that run in its request", async () => {
+  const calls: Array<{ name: string; input: Record<string, any> }> = [];
+  let messages: unknown;
+  const h = clientHarness(directory, {
+    react: {
+      ...React,
+      useState: (initial: unknown) => [initial, () => {}],
+      useRef: (current: unknown) => ({ current }),
+      useEffect: (effect: () => void) => effect(),
+      useMemo: (make: () => unknown) => make(),
+      useContext: () => ({ locale: "en", messages }),
+    },
+    "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
+    "@tanstack/react-query": {
+      useQueryClient: () => ({}),
+      useQuery: ({ queryKey, queryFn }: { queryKey: unknown[]; queryFn?: () => Promise<unknown> }) => {
+        if (queryKey[1] !== "can-open") void queryFn?.();
+        return { isPending: true, isPlaceholderData: false };
+      },
+    },
+    "@getpaseo/plugin/client": {
+      useRpc: (contract: { name: string }) => async (input: Record<string, any>) => {
+        calls.push({ name: contract.name, input });
+        return {};
+      },
+    },
+    "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null, useToast: () => ({}), copyText: async () => {} },
+  });
+  messages = h.load("client/i18n.ts").messages;
+  const { PreviewContent } = h.load("client/preview.tsx");
+  PreviewContent({
+    colors: { surface0: "#000000", surface1: "#000000" },
+    attachment: { ref: "D1", title: "Report", path: "reports/a.md" },
+    workspaceId: "w",
+    workspaceDirectory: "/w",
+    runId: 3,
+    fullScreen: false,
+    leftFullScreen: false,
+    onFullScreen() {},
+    onLong() {},
+    onOpenOnHost() {},
+    onOpenInOrca() {},
+    onCopyPath() {},
+    onOpenEntry() {},
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(
+    calls.map((call) => [call.name, call.input.ref, call.input.runId]),
+    [["progress.deliverable.preview", "D1", 3]],
+    "the archived run travels with the reference",
+  );
+});

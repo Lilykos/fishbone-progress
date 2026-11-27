@@ -78,18 +78,20 @@ function App() {
               <TicketRow colors={colors} ticket={ticket} liveness="running" now={now} onOpen={() => {}} deliverables={0} />
             </View>
           </View>
-          {/* The Settings screen's own composition (#103/#111): the chosen option
-              card paints surface2 and the SettingsCard under it paints surface1, so
-              a transparent option card shows the card, not the page. */}
+          {/* The Settings screen's own composition (#103/#111, T03): the working
+              indicator's compact chips, where the chosen chip paints surface2 and an
+              unchosen one surface0, over the SettingsCard that paints surface1 — so a
+              transparent surface shows the card, not the page. */}
           <View id="settings" style={{ backgroundColor: colors.surface0, width: "100%", padding: 12 }}>
             <SettingsCard>
               <View style={{ padding: 12, gap: 6 }}>
                 <RadioCards
+                  variant="chips"
                   label="Working indicator"
                   value="sparkle"
                   options={[
                     {
-                      // The chosen card paints surface2 (adapter/ui.tsx RadioCards).
+                      // The chosen chip paints surface2 (adapter/ui.tsx RadioCards).
                       value: "sparkle",
                       label: "Sparkle",
                       description: "A four-point sparkle, turning.",
@@ -100,7 +102,7 @@ function App() {
                       ),
                     },
                     {
-                      // An unchosen card paints surface0 — the page token — on the
+                      // An unchosen chip paints surface0 — the page token — on the
                       // same SettingsCard.
                       value: "braille",
                       label: "Braille",

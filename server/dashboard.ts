@@ -1,12 +1,13 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { createHash } from "node:crypto";
-import { readFile, realpath, stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { hasTicketsAndAllSettled, type Dashboard, type Deliverable } from "../shared/dashboard.ts";
 import { PROGRESS_FILE_NAME } from "../shared/events.ts";
 import type { AttentionResult, DashboardResult, RunFileState, RunResult, RunState, RunsResult } from "../shared/rpc.ts";
 import { RUN_ACTIVITY_LIMIT, RUN_REPLY_BYTES, markPanelOpened, readProgress, readRun, readRuns } from "./progress-file.ts";
-import { findRoot, outside } from "./paths.ts";
+import { findRoot } from "./paths.ts";
+import { resolveRecordedFile } from "./snapshot.ts";
 import { findStore, historyFolder, inGitRepo, lastSaveStatus, listFolders, saveRunCopy, setHistoryFolder } from "./store.ts";
 
 const versions = new WeakMap<Dashboard, { key: string; version: string }>();
@@ -65,7 +66,7 @@ export async function handleGetRun(
   const root = findRoot(input.workspaceDirectory);
   const found = await readRun((await findStore(root)).directory, input.runId);
   if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
-  const files = await runFileStates(root, found.dashboard.deliverables);
+  const files = await runFileStates(root, input.runId, found.dashboard.deliverables);
   const activityTotal = found.dashboard.activity.length;
   // Activity goes first; then, for a run whose tickets alone are too big, each
   // ticket's oldest changes. Every ticket keeps its latest change, and `trimmed`
@@ -105,27 +106,27 @@ function replyBytes(result: RunResult): number {
 }
 
 // Where each archived deliverable's file is now. A path that no longer resolves
-// is `missing` rather than an error: the panel explains it with the recorded path.
-async function runFileStates(root: string, deliverables: Deliverable[]): Promise<RunFileState[]> {
-  // A worktree that went away (a removed checkout) has no files left to check.
-  const realRoot = await realpath(root).catch(() => null);
+// is `missing` rather than an error: the panel explains it with the recorded
+// path. A report recorded from another worktree is read from the dashboard's
+// own copy of it.
+async function runFileStates(root: string, runId: number, deliverables: Deliverable[]): Promise<RunFileState[]> {
   const states: RunFileState[] = [];
   for (const deliverable of deliverables) {
     if (!deliverable.path) {
       states.push({ id: deliverable.id, state: "url" });
       continue;
     }
-    const realTarget = realRoot ? await realpath(resolve(realRoot, deliverable.path)).catch(() => null) : null;
-    if (!realRoot || !realTarget) {
+    const found = resolveRecordedFile(root, deliverable.path, { runId, deliverableId: deliverable.id });
+    if (found.state !== "present") {
+      states.push({ id: deliverable.id, state: found.state });
+      continue;
+    }
+    const info = await stat(found.real).catch(() => null);
+    if (!info) {
       states.push({ id: deliverable.id, state: "missing" });
       continue;
     }
-    if (outside(relative(realRoot, realTarget))) {
-      states.push({ id: deliverable.id, state: "outside" });
-      continue;
-    }
-    const info = await stat(realTarget).catch(() => null);
-    states.push({ id: deliverable.id, state: "present", ...(info?.isDirectory() ? { folder: true } : {}) });
+    states.push({ id: deliverable.id, state: "present", ...(info.isDirectory() ? { folder: true } : {}) });
   }
   return states;
 }

@@ -651,6 +651,18 @@ export function reduceProgress(
         deliverable.review = { state: event.state, ...(event.comment ? { comment: event.comment } : {}), at: event.ts, ...(event.by ? { by: event.by } : {}) };
         break;
       }
+      case "deliverable.update": {
+        const deliverable = deliverables.get(event.id);
+        if (!deliverable) {
+          issues.push({ line, reason: `unknown deliverable ${event.id}` });
+          break;
+        }
+        // Only where the file is: a copy made for the panel keeps the
+        // title, the ticket and the owner's review.
+        if (event.path !== undefined) deliverable.path = event.path;
+        if (event.title !== undefined) deliverable.title = event.title;
+        break;
+      }
       case "deliverable.remove":
         if (!deliverables.delete(event.id)) issues.push({ line, reason: `unknown deliverable ${event.id}` });
         break;

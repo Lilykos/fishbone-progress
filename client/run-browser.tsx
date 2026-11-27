@@ -5,11 +5,23 @@
 // `progress.runs` and `progress.run.get`, and the run being inspected is chosen
 // by the user, so the panel's polls never replace it.
 import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
-import { Icon, Modal } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal, openPage } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import React, { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import type { Activity, Deliverable } from "../shared/dashboard";
+import {
+  type Attachment,
+  deliverableAttachment,
+  isHostOpenable,
+  isHtmlPage,
+  isPreviewable,
+  isPage,
+  pageTarget,
+  useAttachmentOpener,
+} from "./attachments";
+import { StackedDialog } from "./dialog-stack";
+import { galleryFiles } from "./preview";
 import { ReviewState } from "./review";
 import { getRun, listRuns, type RunFileState, type RunResult, type RunSummary } from "../shared/rpc";
 import { errorText } from "./errors";
@@ -90,6 +102,9 @@ export function RunBrowser({
 }) {
   const { messages: m } = useProgressLanguage();
   const [chosen, setChosen] = useState<number | null>(null);
+  // A deliverable of the shown run a reader opened: the same preview dialog the
+  // live run uses, read from that run's own record.
+  const [preview, setPreview] = useState<{ attachment: Attachment; group: Attachment[] } | null>(null);
   const list = useRpc(listRuns);
   const listed = useQuery({
     queryKey: ["progress", "runs", workspaceId, directory],
@@ -106,43 +121,63 @@ export function RunBrowser({
     staleTime: RUN_STALE_MS,
   });
   return (
-    <Modal
-      title={m.runsTitle}
-      icon={<Icon name="History" size={16} color={colors.foregroundMuted} />}
-      open={open}
-      onOpenChange={(next) => {
-        if (next) return;
-        setChosen(null);
-        onClose();
-      }}
-    >
-      <Modal.Content>
-        <ProgressLanguageProvider>
-          {chosen === null ? (
-            <RunList
-              colors={colors}
-              runs={listed.data?.runs ?? []}
-              truncated={listed.data?.truncated ?? false}
-              isPending={listed.isPending}
-              error={listed.error}
-              currentStartedAt={currentStartedAt}
-              onChoose={setChosen}
-            />
-          ) : (
-            <RunDetail
-              colors={colors}
-              directory={directory}
-              // #52: the recap says "archived" only for a run that is not the live one.
-              historical={detail.data ? detail.data.run.startedAt !== currentStartedAt : true}
-              result={detail.data ?? null}
-              isPending={detail.isPending}
-              error={detail.error}
-              onBack={() => setChosen(null)}
-            />
-          )}
-        </ProgressLanguageProvider>
-      </Modal.Content>
-    </Modal>
+    <>
+      <Modal
+        title={m.runsTitle}
+        icon={<Icon name="History" size={16} color={colors.foregroundMuted} />}
+        open={open}
+        onOpenChange={(next) => {
+          if (next) return;
+          setChosen(null);
+          setPreview(null);
+          onClose();
+        }}
+      >
+        <Modal.Content>
+          <ProgressLanguageProvider>
+            {chosen === null ? (
+              <RunList
+                colors={colors}
+                runs={listed.data?.runs ?? []}
+                truncated={listed.data?.truncated ?? false}
+                isPending={listed.isPending}
+                error={listed.error}
+                currentStartedAt={currentStartedAt}
+                onChoose={setChosen}
+              />
+            ) : (
+              <RunDetail
+                colors={colors}
+                workspaceId={workspaceId}
+                runId={chosen ?? 1}
+                directory={directory}
+                // #52: the recap says "archived" only for a run that is not the live one.
+                historical={detail.data ? detail.data.run.startedAt !== currentStartedAt : true}
+                result={detail.data ?? null}
+                isPending={detail.isPending}
+                error={detail.error}
+                onOpenDeliverable={(attachment, group) => setPreview({ attachment, group })}
+                onBack={() => {
+                  setPreview(null);
+                  setChosen(null);
+                }}
+              />
+            )}
+          </ProgressLanguageProvider>
+        </Modal.Content>
+      </Modal>
+    {/* Over the browser, not inside it: its own layer, so closing it returns to
+        the run the reader was on. */}
+    {chosen === null ? null : (
+      <StackedDialog
+        colors={colors}
+        root={preview ? { kind: "preview", attachment: preview.attachment, group: preview.group, fullScreen: false } : null}
+        onClose={() => setPreview(null)}
+        now={Date.now()}
+        context={{ workspaceId, workspaceDirectory: directory, runId: chosen }}
+      />
+    )}
+    </>
   );
 }
 
@@ -211,21 +246,34 @@ export function RunList({
   );
 }
 
-// One earlier run, read-only: the only action is going back to the list. Its
-// tickets, decisions and deliverables are drawn from that run's own dashboard;
-// a deliverable whose file is gone says so instead of offering to open it.
+// One earlier run, read-only. Its tickets, decisions and deliverables are
+// drawn from that run's own dashboard, and a deliverable whose file is still
+// there can be looked at with the same preview the live run uses — read from
+// that run's record, so the recovered report is inspectable again. Nothing here
+// writes to any run: the preview, the host open and the copy only read.
 export function RunDetail({
   colors,
+  workspaceId,
+  runId,
   directory,
   historical,
   result,
   isPending,
   error,
+  onOpenDeliverable,
   onBack,
 }: {
   colors: Colors;
+  // The workspace the run was recorded in: its attachments are what a report
+  // recorded elsewhere was copied into.
+  workspaceId: string;
+  // The run being shown; its deliverable ids live in it, not in the live run.
+  runId: number;
   // The workspace the run was recorded in, named in the copied recap (#52).
   directory: string;
+  // Opens a deliverable of this run that is still there, with the files beside
+  // it so the preview can step through them.
+  onOpenDeliverable(attachment: Attachment, group: Attachment[]): void;
   // True when the run is not the live one, so its recap says it is archived.
   historical: boolean;
   result: RunResult | null;
@@ -238,6 +286,33 @@ export function RunDetail({
   const dashboard = result?.dashboard;
   const files = result?.files ?? [];
   const questions = dashboard ? [...dashboard.questions.open, ...dashboard.questions.answered] : [];
+  const opener = useAttachmentOpener({ workspaceId, workspaceDirectory: directory, runId });
+  const present = (dashboard?.deliverables ?? [])
+    .filter((deliverable) => files.find((entry) => entry.id === deliverable.id)?.state === "present")
+    .map((deliverable) => deliverableAttachment(deliverable));
+  // The live rows' behaviour, read from this run: a previewable file opens in
+  // the preview dialog, a page in the panel's static page preview, and a
+  // host-openable one goes to its app. A file that is gone offers nothing (#50).
+  const openArchived = (attachment: Attachment) => {
+    // One action per row (#112 review): an HTML page opens in the panel's static
+    // page preview, read by this run's reference so a repaired copy is what
+    // draws; a PDF opens in its own app from the same validated copy; anything
+    // else is the live row's behaviour. No row also follows a Markdown link, so
+    // no press ever takes two paths.
+    if (isHtmlPage(attachment)) {
+      openPage(pageTarget(attachment, directory, runId));
+      return;
+    }
+    if (isPage(attachment)) {
+      void opener.openOnHost(attachment);
+      return;
+    }
+    if (isPreviewable(attachment)) {
+      onOpenDeliverable(attachment, galleryFiles(present));
+      return;
+    }
+    if (isHostOpenable(attachment)) void opener.openOnHost(attachment);
+  };
   return (
     <View style={{ gap: 8 }}>
       <PressScale
@@ -344,7 +419,10 @@ export function RunDetail({
             {dashboard.deliverables.length === 0 ? (
               <EmptyRow colors={colors} text={m.noDeliverables} />
             ) : (
-              dashboard.deliverables.map((deliverable, index) => deliverableRow(colors, m, deliverable, files.find((entry) => entry.id === deliverable.id), index))
+              dashboard.deliverables.map((deliverable, index) => {
+                const file = files.find((entry) => entry.id === deliverable.id);
+                return deliverableRow({ colors, m, deliverable, file, index, directory, onOpen: file?.state === "present" ? openArchived : undefined });
+              })
             )}
           </Card>
 
@@ -361,11 +439,28 @@ export function RunDetail({
   );
 }
 
-// An archived deliverable shows where it was, and says what happened when its
-// file is gone or now leads outside the worktree.
-function deliverableRow(colors: Colors, m: ReturnType<typeof useProgressLanguage>["messages"], deliverable: Deliverable, file: RunFileState | undefined, index: number) {
-  return (
-    <View key={deliverable.id} style={rowStyle(colors, index)}>
+// An archived deliverable shows where it was, says what happened when its file
+// is gone or now leads outside the worktree, and opens what is still there.
+function deliverableRow({
+  colors,
+  m,
+  deliverable,
+  file,
+  index,
+  directory,
+  onOpen,
+}: {
+  colors: Colors;
+  m: ReturnType<typeof useProgressLanguage>["messages"];
+  deliverable: Deliverable;
+  file: RunFileState | undefined;
+  index: number;
+  directory: string;
+  onOpen?(attachment: Attachment): void;
+}) {
+  const attachment = deliverableAttachment(deliverable);
+  const row = (
+    <>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
         <View style={{ paddingTop: 2 }}>
           <Icon name={deliverable.url ? "Globe" : file?.folder ? "Folder" : "File"} size={13} color={colors.foregroundMuted} />
@@ -395,6 +490,21 @@ function deliverableRow(colors: Colors, m: ReturnType<typeof useProgressLanguage
       ) : null}
       {/* #53: an old run keeps the review it was given, read-only. */}
       {deliverable.review ? <ReviewState colors={colors} review={deliverable.review} compact /> : null}
+    </>
+  );
+  if (!onOpen) return <View key={deliverable.id} style={rowStyle(colors, index)}>{row}</View>;
+  return (
+    <View key={deliverable.id} style={rowStyle(colors, index)}>
+      <PressableRow
+        colors={colors}
+        onSurface1
+        accessibilityRole={deliverable.url ? "link" : "button"}
+        accessibilityLabel={m.openItem(deliverable.title)}
+        onPress={() => onOpen(attachment)}
+        style={{ gap: 1 }}
+      >
+        {row}
+      </PressableRow>
     </View>
   );
 }

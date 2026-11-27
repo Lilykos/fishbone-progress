@@ -48,12 +48,12 @@ export interface ProgressMessages {
   // #53: the owner's review of a deliverable: its three states, the two actions,
   // the short comment a changes request carries, and what the panel says after.
   reviewReady: string;
+  // How many deliverables are waiting for a first look, said on the Deliverables
+  // tab so the cue is available without its own list (#53 review).
+  pendingReviews: (count: number) => string;
   reviewReviewed: string;
   reviewChanges: string;
-  reviewHeading: string;
-  // The two quiet disclosures: the strip's Review, and Change on a reviewed row.
-  reviewAction: string;
-  reviewActionFor: (title: string) => string;
+  // The one quiet disclosure: Change on a reviewed row.
   reviewChange: string;
   reviewChangeFor: (title: string) => string;
   reviewMarkReviewed: string;
@@ -244,10 +244,13 @@ export interface ProgressMessages {
   skillLinkOutdated: string;
   installing: string;
   loadingSettings: string;
-  tryAgain: string;
   reload: string;
   reset: string;
   questionMode: string;
+  // Compact Settings: saves are immediate, so the screen says so once; and what the Questions
+  // group covers.
+  savesOnTheirOwn: string;
+  questionsHint: string;
   display: string;
   systemLanguage: string;
   readProgressError: (error: string) => string;
@@ -305,6 +308,7 @@ export interface ProgressMessages {
   stageLabel: (stage: string) => string;
   soFar: (duration: string) => string;
   opened: (title: string) => string;
+  openedCopy: (title: string) => string;
   copyItemPath: (title: string) => string;
   readError: (error: string) => string;
   showOlder: (count: number) => string;

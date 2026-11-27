@@ -19,7 +19,6 @@ import {
 import { formatClientAgo } from "./i18n";
 import { ReviewControls } from "./review";
 import { PressScale } from "./motion";
-import { raised } from "./surfaces";
 import { StackedDialog } from "./dialog-stack";
 import { galleryFiles } from "./preview";
 import { PressableRow } from "./row";
@@ -33,8 +32,6 @@ type Navigation = PluginWorkspacePanelProps["navigation"];
 
 const ROW_GAP = 8;
 const BUTTON_PAIR_GAP = 4;
-// The compact list draws at most three; its count says how many are waiting.
-const REVIEW_STRIP_MAX = 3;
 const TAP_AREA_FILL = Array(8).fill("████").join(" ");
 
 // The Deliverables tab: newest first, 10 at a time (see usePaged).
@@ -83,69 +80,10 @@ export function DeliverablesList({
   );
 }
 
-// The newest outputs still waiting for a first look (#53), near the top of the
-// panel: a deliverable the owner has not seen is not something to go looking for
-// in another tab. Kept out of the history card, so collapsing that card hides
-// none of it. A recorded changes request leaves the strip (it is with the agent)
-// and stays visible in the Deliverables tab.
-export function ReviewableOutputs({
-  colors,
-  deliverables,
-  now,
-  workspaceId,
-  workspaceDirectory,
-  navigation,
-}: {
-  colors: Colors;
-  now: number;
-  deliverables: Deliverable[];
-  workspaceId: string;
-  workspaceDirectory: string;
-  navigation: Navigation;
-}) {
-  const { messages: m } = useProgressLanguage();
-  const [previewing, setPreviewing] = useState<Attachment | null>(null);
-  const { open, copyPath } = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation, onPreview: setPreviewing });
-  const awaiting = deliverables.filter((deliverable) => deliverable.review === undefined);
-  const waiting = awaiting.slice(0, REVIEW_STRIP_MAX);
-  // Nothing waiting for a first look: the strip has nothing to say, so it draws nothing.
-  if (!waiting.length) return null;
-  return (
-    <View style={{ margin: 12, marginBottom: 0, borderRadius: 6, overflow: "hidden", ...raised(colors) }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6 }}>
-        <Icon name="Package" size={13} color={colors.foregroundMuted} />
-        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, fontWeight: "600" }}>{m.reviewHeading}</Text>
-        <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{awaiting.length}</Text>
-      </View>
-      {waiting.map((deliverable) => (
-        <DeliverableRow
-          key={deliverable.id}
-          colors={colors}
-          deliverable={deliverable}
-          now={now}
-          workspaceId={workspaceId}
-          workspaceDirectory={workspaceDirectory}
-          divider
-          compact
-          open={open}
-          copyPath={copyPath}
-        />
-      ))}
-      <StackedDialog
-        colors={colors}
-        now={now}
-        onClose={() => setPreviewing(null)}
-        context={{ workspaceId, workspaceDirectory, navigation }}
-        root={previewing ? { kind: "preview", attachment: previewing, group: galleryFiles(waiting.map(deliverableAttachment)), fullScreen: false } : null}
-      />
-    </View>
-  );
-}
-
-// One deliverable wherever it is drawn: what opens it and its file actions in the
-// row, and the owner's review underneath it, so a review press never opens the
-// file as well. `compact` is the To review strip's calm row: the title and one
-// Review press, with the file actions left to the tab (fix round 1, F3).
+// One deliverable, with the owner's review of it (#53): the row opens and copies
+// the file, and the review sits underneath it, so a review press never opens the
+// file as well. The Deliverables tab is the one place reviews are shown; there is
+// no separate list of what is waiting for a first look.
 function DeliverableRow({
   colors,
   deliverable,
@@ -153,7 +91,6 @@ function DeliverableRow({
   workspaceId,
   workspaceDirectory,
   divider,
-  compact = false,
   open,
   copyPath,
 }: {
@@ -163,7 +100,6 @@ function DeliverableRow({
   workspaceId: string;
   workspaceDirectory: string;
   divider: boolean;
-  compact?: boolean;
   open(attachment: Attachment): void | Promise<void>;
   copyPath(attachment: Attachment, prefix?: string): void | Promise<void>;
 }) {
@@ -198,20 +134,18 @@ function DeliverableRow({
             {deliverable.title}
           </Text>
           {/* Just the name, ticket and age. The full path is one press of Copy away. */}
-          {compact ? null : (
-            <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-              {[shortName(attachment), deliverable.ticketLabel ?? deliverable.ticketId, formatClientAgo(deliverable.addedAt, now)]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
-          )}
+          <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+            {[shortName(attachment), deliverable.ticketLabel ?? deliverable.ticketId, formatClientAgo(deliverable.addedAt, now)]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
         </View>
         {/* Under Copy, so Copy still takes its own presses. */}
         {link ? <PageLink link={link} path={absolutePath(deliverable.path!, workspaceDirectory)} /> : null}
-        {tab && !compact ? (
+        {tab ? (
           <TabButton colors={colors} label={m.openInTab(deliverable.title)} target={localLinkTarget(absolutePath(deliverable.path!, workspaceDirectory))} />
         ) : null}
-        {compact ? null : deliverable.path ? (
+        {deliverable.path ? (
           // Optical: the 22px button centers on the 18px title line.
           <PressScale
             accessibilityRole="button"
@@ -244,7 +178,6 @@ function DeliverableRow({
           title={deliverable.title}
           addedAt={deliverable.addedAt}
           review={deliverable.review}
-          variant={compact ? "collapsed" : "inline"}
         />
       </View>
     </View>

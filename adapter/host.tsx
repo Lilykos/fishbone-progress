@@ -10,7 +10,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, registerFileBytes, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { Modal, setPageOpener, ToastHost } from "./ui.tsx";
+import { copyText, modalIsOpen, Modal, PageFrame, setPageOpener, toastApi, ToastHost, useModalOpen, type PageTarget } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 const DIRECTORY_POLL_MS = 5_000;
@@ -108,7 +108,7 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   const popover = store<number | null>(null);
   // An HTML deliverable, shown in Paseo's way: a sandboxed frame that runs the
   // page's own scripts and gives it no storage, dialogs or network origin.
-  const page = store<{ name: string; html: string } | null>(null);
+  const page = store<{ name: string; html: string; path: string } | null>(null);
   // The reason a page can't be shown, with what the reader can do about it;
   // never a claim that it opened until the host confirms (#46).
   const pageNotice = store<PageNotice | null>(null);
@@ -128,6 +128,24 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     clearNoticeTimer();
     pageNotice.set(notice);
   };
+  const showSuccess = (path: string, target: PageTarget, message: string, verified?: string) => {
+    // A receipt has nothing to press, so while a dialog is open it would sit in
+    // the inert panel: hidden from the reader and marked aria-hidden for a
+    // screen reader. The toast system already draws above a dialog and announces
+    // through the live region the modal machinery leaves alone (#112 recheck).
+    // The recovery dialog's job is done by then, so it is cleared first: the run
+    // the reader came from is back, and no dead Copy control is left behind.
+    if (modalIsOpen()) {
+      pageNotice.set(null);
+      toastApi.show(message, { variant: "success" });
+      return;
+    }
+    showPageNotice({ path, target, verified, message, actions: [], tone: "success" });
+    noticeTimer = setTimeout(() => {
+      noticeTimer = undefined;
+      if (pageNotice.get()?.message === message) pageNotice.set(null);
+    }, 4_000);
+  };
   // Every open bumps this, so a read or fallback answer from an older workspace
   // has nothing to show and nothing to open (#11, #46).
   let pageRequest = 0;
@@ -138,30 +156,49 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   };
   // The workspace the panel shows rides along, so the worker confines the read
   // and the fallback open to it even if Orca's focus has already moved.
-  const readPage = (path: string) => {
+  const readPage = (target: PageTarget) => {
+    const named = typeof target === "string" ? { path: target } : target;
+    const path = named.path ?? "";
     const openedIn = focus.get();
     const token = ++pageRequest;
     clearPageNotice();
     pagePending.set(true);
-    void request("adapter.read-page", { path, ...(openedIn ? { workspaceId: openedIn } : {}) })
+    void request("adapter.read-page", {
+      ...(named.path ? { path: named.path } : {}),
+      ...(named.ref ? { ref: named.ref } : {}),
+      ...(named.runId === undefined ? {} : { runId: named.runId }),
+      ...(named.addedAt ? { addedAt: named.addedAt } : {}),
+      ...(openedIn ? { workspaceId: openedIn } : {}),
+    })
       .then((result) => {
         if (!stillCurrent(openedIn, token)) return;
-        const answer = result as { name: string; html: string } | { error?: string } | null;
+        const answer = result as { name: string; html: string; path?: string } | { error?: string; path?: string } | null;
         if (answer && "html" in answer) {
-          page.set({ name: answer.name, html: answer.html });
+          // The verified path, not the recorded one: the copy is what exists.
+          page.set({ name: answer.name, html: answer.html, path: answer.path ?? path });
           return;
         }
         page.set(null);
-        showPageNotice({ path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing) });
+        showPageNotice({ path, target: named, verified: answer?.path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing) });
       })
       .catch(() => {
         if (!stillCurrent(openedIn, token)) return;
         page.set(null);
-        showPageNotice({ path, ...PAGE_PROBLEM.unreadable });
+        showPageNotice({ path, target: named, ...PAGE_PROBLEM.unreadable });
       })
       .finally(() => settlePending(token));
   };
-  const openInOrca = (path: string) => {
+  // Copies a path the panel may not open itself, so the way out is a path the
+  // user can paste into their own app.
+  const copyPath = async (path: string, target: PageTarget, verified?: string) => {
+    try {
+      await copyText(verified ?? path);
+      showSuccess(path, target, "Copied this page's path.", verified);
+    } catch {
+      showPageNotice({ path, target, verified, ...PAGE_PROBLEM.copy_failed });
+    }
+  };
+  const openInOrca = (path: string, target: PageTarget) => {
     if (pagePending.get()) return;
     const openedIn = focus.get();
     const token = pageRequest;
@@ -170,19 +207,14 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
       .then((result) => {
         if (!stillCurrent(openedIn, token)) return;
         if ((result as { opened?: boolean } | null)?.opened === true) {
-          const message = `Opened ${path.split(/[\\/]/).pop() ?? path} in an Orca tab.`;
-          showPageNotice({ path, message, actions: [], tone: "success" });
-          noticeTimer = setTimeout(() => {
-            noticeTimer = undefined;
-            if (pageNotice.get()?.message === message) pageNotice.set(null);
-          }, 4_000);
+          showSuccess(path, target, `Opened ${path.split(/[\\/]/).pop() ?? path} in an Orca tab.`);
           return;
         }
-        showPageNotice({ path, ...PAGE_PROBLEM.open_failed });
+        showPageNotice({ path, target, ...PAGE_PROBLEM.open_failed });
       })
       .catch(() => {
         if (!stillCurrent(openedIn, token)) return;
-        showPageNotice({ path, ...PAGE_PROBLEM.open_failed });
+        showPageNotice({ path, target, ...PAGE_PROBLEM.open_failed });
       })
       .finally(() => settlePending(token));
   };
@@ -284,8 +316,11 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
         pagePending={pagePending}
         onPageAction={(notice, action) => {
           if (pagePending.get()) return;
-          if (action.kind === "retry") readPage(notice.path);
-          else openInOrca(notice.path);
+          // The same target, reference and run included: a repaired archived
+          // page is found again, while the recorded path alone may not be.
+          if (action.kind === "retry") readPage(notice.target);
+          else if (action.kind === "copy") void copyPath(notice.path, notice.target, notice.verified);
+          else openInOrca(notice.path, notice.target);
         }}
         request={request}
       />
@@ -300,18 +335,36 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   };
 }
 
-type PageAction = { label: string; kind: "retry" | "open" };
+// The page the panel is showing, and the path it came from (so a reader can take
+// the interactive version elsewhere).
+type ShownPage = { name: string; html: string; path: string };
+
+type PageAction = { label: string; kind: "retry" | "open" | "copy" };
 type PageProblem = { message: string; actions: PageAction[] };
-type PageNotice = PageProblem & { path: string; tone?: "warning" | "success" };
+// `target` is what the reader asked for — retry repeats exactly that, reference
+// and run included; `path` is the recorded path the notice names and Open uses;
+// `verified` is the file the worker actually read, which Copy names.
+type PageNotice = PageProblem & { path: string; target: PageTarget; verified?: string; tone?: "warning" | "success" };
 
 // Why a page can't be previewed, and the way out that makes sense for it.
 const PAGE_PROBLEM: Record<string, PageProblem> = {
   too_large: { message: "This page is too large to preview here.", actions: [{ label: "Open in Orca", kind: "open" }] },
+  // A copy outside the workspace has no Orca tab to open in (#50, #112), so its
+  // way out is the path itself rather than a button that cannot work.
+  too_large_copy: {
+    message: "This page is too large to preview here, and a copy outside the workspace has no Orca tab to open in.",
+    actions: [{ label: "Copy path", kind: "copy" }],
+  },
   missing: { message: "This page couldn't be read.", actions: [{ label: "Retry", kind: "retry" }] },
   outside: { message: "This page isn't in the focused workspace, so it can't be previewed.", actions: [{ label: "Retry", kind: "retry" }] },
   not_page: { message: "This file isn't a web page.", actions: [{ label: "Open in Orca", kind: "open" }] },
+  // Ids restart with every run: a row the panel drew before the run changed is
+  // refused rather than reading the new run's telling of the same id.
+  // Nothing to retry: the row itself is out of date, so the reader reopens it.
+  stale: { message: "This run has changed; reopen the deliverable.", actions: [] },
   unreadable: { message: "Couldn't read this page.", actions: [{ label: "Retry", kind: "retry" }] },
   open_failed: { message: "Orca couldn't open this page.", actions: [{ label: "Retry", kind: "open" }] },
+  copy_failed: { message: "Couldn't copy this page's path.", actions: [{ label: "Copy path", kind: "copy" }] },
 };
 
 type Store<T> = { get(): T; subscribe(listener: () => void): () => void };
@@ -343,8 +396,8 @@ function PanelHost({
   request,
 }: {
   focus: Store<string | null>;
-  page: Store<{ name: string; html: string } | null> & { set(next: { name: string; html: string } | null): void };
-  pageNotice: Store<PageNotice | null>;
+  page: Store<ShownPage | null> & { set(next: ShownPage | null): void };
+  pageNotice: Store<PageNotice | null> & { set(next: PageNotice | null): void };
   pagePending: Store<boolean>;
   onPageAction: (notice: PageNotice, action: PageAction) => void;
   contributions: Store<Contributions>;
@@ -386,7 +439,12 @@ function PanelHost({
     enabled: Boolean(workspaceId),
     refetchInterval: 3_000,
   }).data;
-  const notice = shownNotice ? (
+  // A page's failure with actions is a dialog of its own, not a banner in the
+  // panel: the run browser's modal marks everything behind it inert, so a Retry
+  // or Copy left in the panel background could be seen but never pressed — by a
+  // pointer or a screen reader (#112 recheck). Announcements with nothing to
+  // press stay in the panel, where they cost no layer.
+  const noticeBody = shownNotice ? (
     <View
       accessibilityRole={shownNotice.tone === "success" ? undefined : "alert"}
       aria-live={shownNotice.tone === "success" ? "polite" : "assertive"}
@@ -418,6 +476,14 @@ function PanelHost({
       ) : null}
     </View>
   ) : null;
+  // A dialog over the panel marks everything behind it inert, so an actionable
+  // notice moves into the live layer — a dialog of its own above whatever is
+  // open — while a notice over the bare panel stays a banner. A failure can be
+  // seen but never pressed otherwise (#112 recheck).
+  const actionable = Boolean(shownNotice && shownNotice.actions.length);
+  const overPanel = useModalOpen();
+  const noticeInDialog = actionable && overPanel;
+  const notice = noticeInDialog ? null : noticeBody;
   return (
     <View style={{ flex: 1, minHeight: "100%", backgroundColor: colors.surface0 }}>
       {notice}
@@ -454,9 +520,12 @@ function PanelHost({
         ) : null}
       </Modal>
       <Modal title={shownPage?.name ?? ""} open={Boolean(shownPage)} onOpenChange={(open) => !open && page.set(null)}>
-        {shownPage ? (
-          <iframe title={shownPage.name} sandbox="allow-scripts" srcDoc={shownPage.html} style={{ width: "100%", height: "70vh", border: 0, background: "#fff" }} />
-        ) : null}
+        {shownPage ? <PagePreview page={shownPage} /> : null}
+      </Modal>
+      {/* Above whatever is open: the dialog the reader is in (the run browser)
+          keeps its place, and this one's Retry and Copy are the live controls. */}
+      <Modal title="Page preview" open={noticeInDialog} onOpenChange={(open) => !open && pageNotice.set(null)}>
+        <Modal.Content>{noticeInDialog ? noticeBody : null}</Modal.Content>
       </Modal>
       <ToastHost />
     </View>
@@ -578,4 +647,40 @@ export function mountFile(contribute: (client: PluginClientContext) => void | ((
     react.unmount();
     closeQueryClient(queryClient);
   };
+}
+
+// The page itself, with the static contract in words: a reader who wants the
+// page's scripts and links can take its path and open it themselves.
+function PagePreview({ page }: { page: ShownPage }) {
+  const colors = orcaTheme.colors;
+  const [copied, setCopied] = useState(false);
+  return (
+    <View style={{ gap: 8 }}>
+      <PageFrame page={page} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}>
+        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>Static preview: scripts and links don't run here.</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Copy the page's path"
+          onPress={() => {
+            void copyText(page.path).then(
+              () => setCopied(true),
+              () => setCopied(false),
+            );
+          }}
+          style={({ pressed }: { pressed: boolean }) => ({
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface2,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{copied ? "Copied" : "Copy path"}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
 }

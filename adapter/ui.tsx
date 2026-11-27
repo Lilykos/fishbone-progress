@@ -136,6 +136,29 @@ type ModalLayer = {
 };
 
 const modalLayers: ModalLayer[] = [];
+// Whether a dialog is over the panel, so a caller can put its controls in the
+// live layer instead of behind an inert one (#112 recheck).
+const modalOpenListeners = new Set<() => void>();
+let modalOpenSnapshot = false;
+export function modalIsOpen(): boolean {
+  return modalLayers.length > 0;
+}
+export function useModalOpen(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      modalOpenListeners.add(listener);
+      return () => void modalOpenListeners.delete(listener);
+    },
+    modalIsOpen,
+    () => false,
+  );
+}
+function publishModalOpen() {
+  const open = modalLayers.length > 0;
+  if (open === modalOpenSnapshot) return;
+  modalOpenSnapshot = open;
+  for (const listener of [...modalOpenListeners]) listener();
+}
 const inertBeforeModal = new Map<HTMLElement, { inert: boolean; inertAttribute: boolean; ariaHidden: string | null }>();
 let modalBodyObserver: MutationObserver | null = null;
 
@@ -169,6 +192,7 @@ function liveRegionHost(): HTMLElement | null {
 }
 
 function syncModalBackground() {
+  publishModalOpen();
   const top = modalLayers.at(-1);
   const activeRoot = top?.root;
   if (!top) {
@@ -371,7 +395,11 @@ const publishToasts = (next: Toast[]) => {
 function showToast(message: string, options: ToastOptions = {}) {
   const toast = { id: nextToast++, message, variant: options.variant ?? "default" };
   publishToasts([...toasts, toast].slice(-3));
-  setTimeout(() => publishToasts(toasts.filter((each) => each.id !== toast.id)), options.durationMs ?? 3_500);
+  const timer = setTimeout(() => publishToasts(toasts.filter((each) => each.id !== toast.id)), options.durationMs ?? 3_500) as unknown as { unref?(): void };
+  // The adapter also runs inside a Node process (the worker, and the tests that
+  // drive the whole panel): a toast on its way out must not be the reason that
+  // process stays alive. A browser's setTimeout has no `unref`.
+  timer?.unref?.();
 }
 // For code outside a component; useToast below is the same thing for components.
 export const toastApi = { show: showToast, error: (message: string) => showToast(message, { variant: "error" }) };
@@ -468,13 +496,21 @@ const PAGE = /\.html?$/i;
 
 // Where an HTML page opens: the panel host's sandboxed preview. Without a
 // host (a test), a page opens like any other file.
-let pageOpener: ((path: string) => void) | null = null;
-export function setPageOpener(opener: ((path: string) => void) | null) {
+//
+// A page is named either by the path a link gives or by the deliverable it is:
+// `ref` and `runId` let the worker read it through the dashboard's own verified
+// lookup, so a report repaired into the dashboard's attachments (or one in a
+// finished run that keeps the path it was given) is read from its copy. `path`
+// is kept for the reader — what Copy copies, and what the notice names.
+export type PageTarget = string | { path?: string; ref?: string; runId?: number; addedAt?: string };
+let pageOpener: ((target: PageTarget) => void) | null = null;
+export function setPageOpener(opener: ((target: PageTarget) => void) | null) {
   pageOpener = opener;
 }
-export function openPage(path: string) {
-  if (pageOpener) pageOpener(path);
-  else void orcaFrame().plugin.request("adapter.open-file", { path }).catch(() => {});
+export function openPage(target: PageTarget) {
+  if (pageOpener) return pageOpener(target);
+  const path = typeof target === "string" ? target : target.path;
+  if (path) void orcaFrame().plugin.request("adapter.open-file", { path }).catch(() => {});
 }
 
 // A link press: the web opens through Orca, a local file in an Orca tab (the
@@ -605,16 +641,36 @@ export interface SettingsRowProps {
   error?: string | null;
   children?: ReactNode;
   testID?: string;
+  // Compact Settings: a card's rows are separated by a hairline above each row but the
+  // first, so a card's last row never doubles its own border.
+  first?: boolean;
 }
 
-export function SettingsCard({ children }: { children: ReactNode; testID?: string }) {
-  return <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.surface1, overflow: "hidden" }}>{children}</View>;
-}
-
-export function SettingsRow({ label, hint, error, children }: SettingsRowProps) {
+export function SettingsCard({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderBottomWidth: 1, borderColor: colors.border }}>
-      <View style={{ flex: 1, gap: 2 }}>
+    <View testID={testID} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.surface1, overflow: "hidden" }}>
+      {children}
+    </View>
+  );
+}
+
+// Compact Settings: a labelled row: what it is and one short line about it on the left, the
+// control beside it on the right. The padding is the reference plugin's, so a
+// card of rows stays short.
+export function SettingsRow({ label, hint, error, children, first = false }: SettingsRowProps) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        borderTopWidth: first ? 0 : 1,
+        borderColor: colors.border,
+      }}
+    >
+      <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
         <Text style={{ color: colors.foreground, fontSize: 13 }}>{label}</Text>
         {hint ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{hint}</Text> : null}
         {error ? <Text style={{ color: colors.statusDanger, fontSize: 12 }}>{error}</Text> : null}
@@ -737,15 +793,24 @@ export interface RadioCardOption<Value extends string> {
   preview?: React.ReactNode;
 }
 
+// Compact Settings: how a radio group is drawn. "cards" is one tall card per option, with its
+// description under the label; "chips" packs the same choices into a row of
+// small tiles that can carry a preview and keep their description for screen
+// readers; "rows" puts each label and its one-line hint on a row of a settings
+// card, with the control at the end. The group semantics — one radiogroup, one
+// tab stop, arrow keys, Space/Enter — are the same in all three.
+export type RadioCardsVariant = "cards" | "chips" | "rows";
+
 export interface RadioCardsProps<Value extends string> {
   value: Value;
   label: string;
   options: readonly RadioCardOption<Value>[];
   onValueChange(value: Value): void;
   disabled?: boolean;
+  variant?: RadioCardsVariant;
 }
 
-export function RadioCards<Value extends string>({ value, label, options, onValueChange, disabled = false }: RadioCardsProps<Value>) {
+export function RadioCards<Value extends string>({ value, label, options, onValueChange, disabled = false, variant = "cards" }: RadioCardsProps<Value>) {
   const [focused, setFocused] = useState<number | null>(null);
   const cards = useRef<Array<HTMLDivElement | null>>([]);
   const descriptionPrefix = useId();
@@ -783,28 +848,136 @@ export function RadioCards<Value extends string>({ value, label, options, onValu
       pick(index);
     }
   };
+  const dot = (selected: boolean) => (
+    <span
+      aria-hidden
+      data-orca-radio-dot=""
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 14,
+        height: 14,
+        boxSizing: "border-box",
+        borderRadius: 999,
+        border: `1px solid ${selected ? colors.accent : colors.border}`,
+        flexShrink: 0,
+      }}
+    >
+      {selected ? <span style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: colors.accent }} /> : null}
+    </span>
+  );
+  const preview = (option: RadioCardOption<Value>) =>
+    option.preview ? (
+      <span aria-hidden style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 }}>
+        {option.preview}
+      </span>
+    ) : null;
+  const groupStyle: React.CSSProperties =
+    variant === "chips"
+      ? { display: "flex", flexWrap: "wrap", alignItems: "stretch", gap: 6 }
+      : variant === "rows"
+        ? { display: "flex", flexDirection: "column" }
+        : { display: "grid", gap: 8 };
   return (
-    <div role="radiogroup" aria-label={label} style={{ display: "grid", gap: 8 }}>
+    <div role="radiogroup" aria-label={label} data-orca-radio-variant={variant} style={groupStyle}>
       {options.map((option, index) => {
         const selected = index === checkedIndex;
         const isTabStop = index === tabStop;
         const descriptionId = option.description ? `${descriptionPrefix}-${index}` : undefined;
+        // What every variant has in common: it is one radio, one tab stop, and it
+        // answers the pointer and the arrow keys through the group's handlers.
+        const common = {
+          ref: (element: HTMLDivElement | null) => {
+            cards.current[index] = element;
+          },
+          role: "radio" as const,
+          "aria-checked": selected,
+          "aria-label": option.label,
+          "aria-describedby": descriptionId,
+          "aria-disabled": disabled || undefined,
+          tabIndex: disabled ? -1 : isTabStop ? 0 : -1,
+          onClick: () => pick(index),
+          onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => onKeyDown(index, event),
+          onFocus: () => setFocused(index),
+          onBlur: () => setFocused(null),
+        };
+        const focus = { outline: focused === index ? `2px solid ${colors.accent}` : "none", outlineOffset: 2 };
+        const cursor = disabled ? "default" : "pointer";
+        const opacity = disabled ? 0.6 : 1;
+
+        if (variant === "chips") {
+          return (
+            <div
+              {...common}
+              key={option.value}
+              data-orca-radio-chip=""
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                flex: "1 1 92px",
+                minWidth: 92,
+                maxWidth: "100%",
+                padding: "6px 8px",
+                // The basis is the whole chip, not its content: without this a
+                // narrower pane fits one chip per row instead of two.
+                boxSizing: "border-box",
+                border: `1px solid ${selected ? colors.accent : colors.border}`,
+                borderRadius: 6,
+                backgroundColor: selected ? colors.surface2 : colors.surface0,
+                cursor,
+                opacity,
+                ...focus,
+              }}
+            >
+              {preview(option)}
+              <span style={{ color: colors.foreground, fontSize: 12, fontWeight: selected ? 600 : 400, minWidth: 0 }}>{option.label}</span>
+              {/* The hint keeps a chip one line tall; it is still the radio's description. */}
+              {option.description ? (
+                <span id={descriptionId} data-radio-hint="" style={SCREEN_READER_ONLY}>
+                  {option.description}
+                </span>
+              ) : null}
+            </div>
+          );
+        }
+
+        if (variant === "rows") {
+          return (
+            <div
+              {...common}
+              key={option.value}
+              data-orca-radio-row=""
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: "9px 12px",
+                // The card's first row never doubles its own border.
+                borderTop: index === 0 ? undefined : `1px solid ${colors.border}`,
+                cursor,
+                opacity,
+                ...focus,
+              }}
+            >
+              <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: 1, minWidth: 0 }}>
+                <span style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? 600 : 400 }}>{option.label}</span>
+                {option.description ? (
+                  <span id={descriptionId} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: "17px" }}>
+                    {option.description}
+                  </span>
+                ) : null}
+              </span>
+              {dot(selected)}
+            </div>
+          );
+        }
+
         return (
           <div
+            {...common}
             key={option.value}
-            ref={(element) => {
-              cards.current[index] = element;
-            }}
-            role="radio"
-            aria-checked={selected}
-            aria-label={option.label}
-            aria-describedby={descriptionId}
-            aria-disabled={disabled || undefined}
-            tabIndex={disabled ? -1 : isTabStop ? 0 : -1}
-            onClick={() => pick(index)}
-            onKeyDown={(event) => onKeyDown(index, event)}
-            onFocus={() => setFocused(index)}
-            onBlur={() => setFocused(null)}
             style={{
               display: "flex",
               alignItems: "flex-start",
@@ -813,39 +986,15 @@ export function RadioCards<Value extends string>({ value, label, options, onValu
               border: `1px solid ${selected ? colors.accent : colors.border}`,
               borderRadius: 8,
               backgroundColor: selected ? colors.surface2 : colors.surface0,
-              cursor: disabled ? "default" : "pointer",
-              opacity: disabled ? 0.6 : 1,
-              outline: focused === index ? `2px solid ${colors.accent}` : "none",
-              outlineOffset: 2,
+              cursor,
+              opacity,
+              ...focus,
             }}
           >
-            <span
-              aria-hidden
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: 14,
-                height: 14,
-                marginTop: 2,
-                boxSizing: "border-box",
-                borderRadius: 999,
-                border: `1px solid ${selected ? colors.accent : colors.border}`,
-                flexShrink: 0,
-              }}
-            >
-              {selected ? <span style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: colors.accent }} /> : null}
-            </span>
+            <span style={{ display: "flex", marginTop: 2 }}>{dot(selected)}</span>
             <span style={{ display: "grid", gap: 2 }}>
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                {option.preview ? (
-                  <span
-                    aria-hidden
-                    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 }}
-                  >
-                    {option.preview}
-                  </span>
-                ) : null}
+                {preview(option)}
                 <span style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? 600 : 400 }}>{option.label}</span>
               </span>
               {option.description ? (
@@ -893,10 +1042,117 @@ export function SettingsAction({ actionLabel, onPress, disabled, ...row }: Setti
         accessibilityRole="button"
         disabled={disabled}
         onPress={onPress}
-        style={({ pressed }: { pressed: boolean }) => ({ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 4, backgroundColor: colors.accent, opacity: pressed || disabled ? 0.7 : 1 })}
+        style={({ pressed }: { pressed: boolean }) => ({
+          paddingHorizontal: 9,
+          paddingVertical: 4,
+          borderRadius: 6,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: pressed || disabled ? colors.surface2 : colors.surface0,
+          opacity: disabled ? 0.6 : 1,
+        })}
       >
-        <Text style={{ color: colors.accentForeground, fontSize: 12, fontWeight: "600" }}>{actionLabel}</Text>
+        <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{actionLabel}</Text>
       </Pressable>
     </SettingsRow>
+  );
+}
+
+// The page a report opens in is drawn **static**, on purpose. A sandbox takes
+// away a frame's same-origin powers, but it cannot stop the frame from navigating
+// itself: an inline script or a `<meta http-equiv=refresh>` can send the report's
+// own text to any URL, and CSP has no navigation directive left to forbid it
+// (subresource rules do not cover a frame's own navigation). Since the panel
+// cannot enforce "no network" for a live frame, it removes the ways to navigate
+// instead of claiming them sandboxed: the document is sanitized down to a
+// report's parts — markup, inline CSS, `data:` media — and the frame carries a
+// policy that allows nothing from the web.
+export const PAGE_SANDBOX = "";
+export const PAGE_POLICY = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'";
+
+// What a report may keep. Anything that loads, navigates, submits or runs is
+// gone: scripts, frames, plugins, forms and their controls, and the elements
+// that redirect a document. `style` stays — its URLs are governed by the policy.
+const PAGE_FORBID_TAGS = [
+  "script",
+  "base",
+  "meta",
+  "link",
+  "iframe",
+  "frame",
+  "frameset",
+  "object",
+  "embed",
+  "applet",
+  "form",
+  "input",
+  "button",
+  "textarea",
+  "select",
+  "option",
+  "optgroup",
+  "datalist",
+  "output",
+  "template",
+  "portal",
+  "fencedframe",
+];
+
+// Anything that can point somewhere, by its local name. The name is compared
+// after the namespace prefix, so `xlink:href` is caught as `href`: an attribute
+// check on the full name missed it once, and a click followed it to a remote
+// host. Belt and braces with DOMPurify's URI rule, which only lets `data:` pass.
+const PAGE_FORBID_ATTR = new Set([
+  "href",
+  "srcset",
+  "action",
+  "formaction",
+  "ping",
+  "target",
+  "srcdoc",
+  "data",
+  "poster",
+  "background",
+  "longdesc",
+  "cite",
+  "codebase",
+  "manifest",
+  "download",
+  "rel",
+]);
+
+const localName = (name: string) => name.slice(name.lastIndexOf(":") + 1).toLowerCase();
+
+// The report as the panel will draw it: the browser's own parse of it, cut down
+// to things that cannot load, navigate or run, with the policy as the head's
+// first element. Comments, scripts' text and malformed markup cannot move it —
+// the document is parsed and sanitized rather than searched.
+export function pageDocument(html: string): string {
+  const window = globalThis.window as unknown as Parameters<typeof createDOMPurify>[0];
+  const purify = createDOMPurify(window);
+  purify.addHook("uponSanitizeAttribute", (_node, data) => {
+    if (PAGE_FORBID_ATTR.has(localName(data.attrName)) || /^on/i.test(data.attrName)) data.keepAttr = false;
+  });
+  const clean = purify.sanitize(html, {
+    WHOLE_DOCUMENT: true,
+    ALLOWED_URI_REGEXP: /^data:/i,
+    FORBID_TAGS: PAGE_FORBID_TAGS,
+  });
+  const doc = new DOMParser().parseFromString(clean, "text/html");
+  const meta = doc.createElement("meta");
+  meta.setAttribute("http-equiv", "Content-Security-Policy");
+  meta.setAttribute("content", PAGE_POLICY);
+  doc.head.prepend(meta);
+  return `<!doctype html>${doc.documentElement.outerHTML}`;
+}
+
+export function PageFrame({ page }: { page: { name: string; html: string } }) {
+  return (
+    <iframe
+      title={page.name}
+      sandbox={PAGE_SANDBOX}
+      srcDoc={pageDocument(page.html)}
+      style={{ width: "100%", height: "70vh", border: 0, background: "#fff" }}
+    />
   );
 }
