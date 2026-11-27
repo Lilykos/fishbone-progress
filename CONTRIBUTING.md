@@ -1,0 +1,19 @@
+# Contributing
+
+Progress supports macOS only. Linux and Windows are not supported.
+
+## Setup
+
+```sh
+npm ci
+npm run verify
+```
+
+`npm run verify` is the single local check (CI was dropped, see #20). It must exit 0 before you open a pull request. It runs typecheck, the build with a check that the committed `dist/` and `panel/app.js` are current, the tests, diff checks and the Orca manifest checks. If the build changes `dist/` or `panel/app.js`, commit the regenerated files with your source.
+
+## Workflow
+
+- One issue per branch, named after the issue. Close it from the commit or pull request with `Fixes #N`.
+- Write the failing test first, then the fix.
+- Upstream's code (`client/`, `server/`, `shared/`, `skills/`, `index.*.ts`) changes as little as possible. Every change to an upstream file goes in [UPSTREAM.md](UPSTREAM.md) in the same commit.
+- Read [CLAUDE.md](CLAUDE.md) for the layout and the rules that matter.

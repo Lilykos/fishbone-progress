@@ -8,11 +8,11 @@
 
 **Tech Stack:** TypeScript, React 19, react-native-web, @tanstack/react-query, zod 4, lucide-react (icon subset), esbuild, `node --test`, the Orca plugin toolchain (`orca plugin dev watch|check|test|validate`).
 
-**Spec:** this document. Upstream source of truth: `~/Repos/paseo-plugins/progress` at commit `5929e52b33d1db98ddf4cd88686696308320ee17` (2026-11-13, version 1.14.7), identical to the copy Paseo installed under `~/.paseo/plugins/progress/…`. Parity means: what upstream's OVERVIEW.md, README.md, `paseo-progress --help` and the skill describe also works in Orca, except for the items under "Cannot port" below.
+**Spec:** this document. Upstream source of truth: [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) at commit `5929e52b33d1db98ddf4cd88686696308320ee17` (2026-11-13, version 1.14.7), identical to the copy Paseo installed locally. Parity means: what upstream's OVERVIEW.md, README.md, `paseo-progress --help` and the skill describe also works in Orca, except for the items under "Cannot port" below.
 
 ## Status
 
-Planned 2026-11-25; all 15 tasks done and 1.0.0 merged to `main` on 2026-11-26. Remaining work: the **1.0 stable** GitHub milestone, in the order of the pinned roadmap (https://github.com/Lilykos/orca-progress/issues/25). How to continue: [CLAUDE.md](../CLAUDE.md).
+Planned 2026-11-25; all 15 tasks done and 1.0.0 merged to `main` on 2026-11-26. Remaining work: the **1.0 stable** GitHub milestone, in the order of the pinned roadmap (https://github.com/Lilykos/orca-progress/issues/25). How to continue: [CLAUDE.md](../../../CLAUDE.md).
 
 ## Spike findings (Task 02, Orca 1.4.274, Electron 43 / Chrome 150)
 
