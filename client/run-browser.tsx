@@ -5,7 +5,7 @@
 // `progress.runs` and `progress.run.get`, and the run being inspected is chosen
 // by the user, so the panel's polls never replace it.
 import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
-import { Icon, Modal } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal, openPage } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import React, { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
@@ -16,9 +16,12 @@ import {
   deliverableAttachment,
   followPageLink,
   isHostOpenable,
+  isHtmlPage,
   isPreviewable,
+  isPage,
   PageLink,
   pageLinkRef,
+  pageTarget,
   useAttachmentOpener,
 } from "./attachments";
 import { StackedDialog } from "./dialog-stack";
@@ -292,11 +295,24 @@ export function RunDetail({
     .filter((deliverable) => files.find((entry) => entry.id === deliverable.id)?.state === "present")
     .map((deliverable) => deliverableAttachment(deliverable));
   // The live rows' behaviour, read from this run: a previewable file opens in
-  // the preview dialog, a page follows its link, and a host-openable one goes to
-  // its app. A file that is gone offers nothing (#50).
+  // the preview dialog, a page in the panel's static page preview, and a
+  // host-openable one goes to its app. A file that is gone offers nothing (#50).
   const openArchived = (attachment: Attachment) => {
-    const link = pageLinkRef(attachment);
-    if (link && !followPageLink(link)) return;
+    // An HTML page is read by this run's reference, so a report repaired into
+    // the dashboard's attachments opens from its copy, not from the path the run
+    // recorded (#112 review). A PDF opens in its own app from the same validated
+    // copy, because the path it recorded may be outside the workspace. A phone
+    // keeps the row's own link for an HTML page.
+    if (isHtmlPage(attachment)) {
+      const link = pageLinkRef(attachment);
+      if (link && !followPageLink(link)) return;
+      openPage(pageTarget(attachment, directory, runId));
+      return;
+    }
+    if (isPage(attachment)) {
+      void opener.openOnHost(attachment);
+      return;
+    }
     if (isPreviewable(attachment)) {
       onOpenDeliverable(attachment, galleryFiles(present));
       return;

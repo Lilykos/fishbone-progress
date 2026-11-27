@@ -4,7 +4,7 @@ import test from "node:test";
 import { createElement as h } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { copyText, Icon, Loading, Markdown, Modal, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Loading, Markdown, Modal, type PageTarget, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
 
 async function render(element: ReturnType<typeof h>) {
   const container = document.createElement("div");
@@ -326,8 +326,8 @@ test("Markdown paths decode encoded hashes, spaces and Unicode after splitting f
 test("file URLs and HTML fragments identify their file without passing fragments", async () => {
   const calls = stubOrca();
   const { setPageOpener } = await import("@getpaseo/plugin/client/ui");
-  const pages: string[] = [];
-  setPageOpener((path) => pages.push(path));
+  const pages: PageTarget[] = [];
+  setPageOpener((target) => pages.push(target));
   const view = await render(h(Markdown, null, "[file](file:///repo/notes%20%C3%A9.md#L7) [page](file:///repo/out/report.html#section)"));
   const [file, page] = [...view.container.querySelectorAll("a")];
   await act(async () => void file.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
@@ -485,8 +485,8 @@ test("the host loading view is a named progressbar with and without reduced moti
 test("a Markdown link to an HTML page opens the panel's preview instead of a tab", async () => {
   const calls = stubOrca();
   const { setPageOpener } = await import("@getpaseo/plugin/client/ui");
-  const pages: string[] = [];
-  setPageOpener((path) => pages.push(path));
+  const pages: PageTarget[] = [];
+  setPageOpener((target) => pages.push(target));
   const view = await render(h(Markdown, null, "[report](/repo/out/report.html)"));
   await act(async () => void view.container.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   assert.deepEqual(pages, ["/repo/out/report.html"]);

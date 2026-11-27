@@ -468,13 +468,21 @@ const PAGE = /\.html?$/i;
 
 // Where an HTML page opens: the panel host's sandboxed preview. Without a
 // host (a test), a page opens like any other file.
-let pageOpener: ((path: string) => void) | null = null;
-export function setPageOpener(opener: ((path: string) => void) | null) {
+//
+// A page is named either by the path a link gives or by the deliverable it is:
+// `ref` and `runId` let the worker read it through the dashboard's own verified
+// lookup, so a report repaired into the dashboard's attachments (or one in a
+// finished run that keeps the path it was given) is read from its copy. `path`
+// is kept for the reader — what Copy copies, and what the notice names.
+export type PageTarget = string | { path?: string; ref?: string; runId?: number; addedAt?: string };
+let pageOpener: ((target: PageTarget) => void) | null = null;
+export function setPageOpener(opener: ((target: PageTarget) => void) | null) {
   pageOpener = opener;
 }
-export function openPage(path: string) {
-  if (pageOpener) pageOpener(path);
-  else void orcaFrame().plugin.request("adapter.open-file", { path }).catch(() => {});
+export function openPage(target: PageTarget) {
+  if (pageOpener) return pageOpener(target);
+  const path = typeof target === "string" ? target : target.path;
+  if (path) void orcaFrame().plugin.request("adapter.open-file", { path }).catch(() => {});
 }
 
 // A link press: the web opens through Orca, a local file in an Orca tab (the

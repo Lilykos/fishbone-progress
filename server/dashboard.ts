@@ -66,7 +66,7 @@ export async function handleGetRun(
   const root = findRoot(input.workspaceDirectory);
   const found = await readRun((await findStore(root)).directory, input.runId);
   if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
-  const files = await runFileStates(root, found.dashboard.deliverables);
+  const files = await runFileStates(root, input.runId, found.dashboard.deliverables);
   const activityTotal = found.dashboard.activity.length;
   // Activity goes first; then, for a run whose tickets alone are too big, each
   // ticket's oldest changes. Every ticket keeps its latest change, and `trimmed`
@@ -109,14 +109,14 @@ function replyBytes(result: RunResult): number {
 // is `missing` rather than an error: the panel explains it with the recorded
 // path. A report recorded from another worktree is read from the dashboard's
 // own copy of it.
-async function runFileStates(root: string, deliverables: Deliverable[]): Promise<RunFileState[]> {
+async function runFileStates(root: string, runId: number, deliverables: Deliverable[]): Promise<RunFileState[]> {
   const states: RunFileState[] = [];
   for (const deliverable of deliverables) {
     if (!deliverable.path) {
       states.push({ id: deliverable.id, state: "url" });
       continue;
     }
-    const found = resolveRecordedFile(root, deliverable.path);
+    const found = resolveRecordedFile(root, deliverable.path, { runId, deliverableId: deliverable.id });
     if (found.state !== "present") {
       states.push({ id: deliverable.id, state: found.state });
       continue;

@@ -102,8 +102,15 @@ test("the text on the question card can be selected: the options' labels and con
   }
 });
 
-test("an HTML file on a question links to its full path, so pressing it opens Paseo's preview in a tab on desktop and phones", () => {
-  for (const platform of ["web", "ios", "android"]) {
+test("an HTML file on a question opens the panel's page preview on desktop, and keeps its link on a phone", () => {
+  // A browser asks for the page by its reference — so a copy recorded outside
+  // the worktree is read from where it really is — and needs no hidden link.
+  const webTree = renderQuestion({ ...question, files: [{ path: "report/index.html" }, { path: "notes.md" }] }, "web");
+  const web = collect(webTree, "Markdown")
+    .map((element) => /^\[[^\]]*\]\((\/repo\/[^)]*)\)$/.exec(String(element.props.children))?.[1])
+    .filter(Boolean);
+  assert.deepEqual(web, [], "no hidden link on the web");
+  for (const platform of ["ios", "android"]) {
     const tree = renderQuestion({ ...question, files: [{ path: "report/index.html" }, { path: "notes.md" }] }, platform);
     const targets = collect(tree, "Markdown")
       .map((element) => /^\[[^\]]*\]\((\/repo\/[^)]*)\)$/.exec(String(element.props.children))?.[1])

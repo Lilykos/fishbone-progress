@@ -12,10 +12,13 @@ export interface Attachment {
   url?: string;
   // What the agent said a deliverable is. Other attachments don't have one.
   kind?: Deliverable["kind"];
+  // When the deliverable was added. Ids restart with every run, so a read can
+  // tell this telling of D1 from that one (#112 review).
+  addedAt?: string;
 }
 
 export function deliverableAttachment(deliverable: Deliverable): Attachment {
-  return { ref: deliverable.id, title: deliverable.title, path: deliverable.path, url: deliverable.url, kind: deliverable.kind };
+  return { ref: deliverable.id, title: deliverable.title, path: deliverable.path, url: deliverable.url, kind: deliverable.kind, addedAt: deliverable.addedAt };
 }
 
 function fileAttachment(ref: string, file: FileLink): Attachment {

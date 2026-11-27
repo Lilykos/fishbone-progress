@@ -1578,3 +1578,49 @@ test("a changes request made only of control characters is refused as empty", as
   assert.match(result.message, /needs a short comment/);
   assert.deepEqual(await reviewEvents(root), []);
 });
+
+// #112 review (P1): a finished run's HTML report is read by its reference and
+// run, not by the path it recorded, so a report repaired into the dashboard's
+// attachments opens there — including when the live run reuses its id.
+test("adapter.read-page reads an archived run's report by reference and run", async (t) => {
+  const { root } = await gitDir(t);
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-scratch-")));
+  t.after(() => import("node:fs/promises").then(({ rm }) => rm(scratch, { recursive: true, force: true })));
+  const report = join(scratch, "report.html");
+  await (await import("node:fs/promises")).writeFile(report, "<h1>Archived review</h1>");
+  // Run one records a page from a scratchpad, then finishes; run two reuses D1.
+  await runCli(["start", "Phase 1: review"], { cwd: root, out: () => {} });
+  await appendFile(
+    join(findStore(root).directory, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: new Date().toISOString(), type: "deliverable.add", id: "D1", title: "Review page", path: report, kind: "file" })}\n`,
+  );
+  await runCli(["finish", "Reviewed"], { cwd: root, out: () => {} });
+  await runCli(["start", "Phase 2: release"], { cwd: root, out: () => {} });
+  const { readRuns } = await import("../server/progress-file.ts");
+  const runs = (await readRuns(findStore(root).directory)).runs;
+  const earlier = runs.find((run) => run.title.startsWith("Phase 1"))!;
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+  });
+  // Before the repair the recorded path is outside the workspace, and the page
+  // reads only once the copy exists (the panel shows the row's own state).
+  await runCli(["deliverable", "import", "D1", "--source", report, "--run", "2"], { cwd: root, out: () => {} });
+  const archived = (await request("adapter.read-page", { ref: "D1", runId: earlier.id, workspaceId: "w" })) as { html?: string; name?: string };
+  assert.equal(archived.html, "<h1>Archived review</h1>", "the repaired copy is what the archived row draws");
+  // The name is the copy's own, which is the file the panel is reading.
+  assert.match(archived.name ?? "", /^report-.*\.html$/, "the reply names the copy it read");
+  // The live run's D1 is its own (there is none in run two): no borrowing.
+  assert.deepEqual(await request("adapter.read-page", { ref: "D1", workspaceId: "w" }), { error: "missing" });
+  // A stale pin is refused like every other read.
+  assert.deepEqual(await request("adapter.read-page", { ref: "D1", runId: earlier.id, workspaceId: "other" }), { error: "outside" });
+  // A reference the run doesn't have is missing, not an arbitrary path.
+  assert.deepEqual(await request("adapter.read-page", { ref: "D9", runId: earlier.id, workspaceId: "w" }), { error: "missing" });
+  // Ids restart with every run: a row drawn for another telling of D1 is refused
+  // instead of reading this one's page (#112 review).
+  assert.deepEqual(
+    await request("adapter.read-page", { ref: "D1", runId: earlier.id, addedAt: "2020-01-01T00:00:00.000Z", workspaceId: "w" }),
+    { error: "stale" },
+    "a deliverable added at another time is another run's D1",
+  );
+});

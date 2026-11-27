@@ -304,6 +304,9 @@ function DashboardView({
   const headline = clientHeadline(dashboard);
   const now = useNow(15_000);
   const hasHistory = dashboard.activity.length + dashboard.questions.answered.length + dashboard.deliverables.length > 0;
+  // Deliverables with no review yet: the quiet cue on the tab, never a list of
+  // its own, because a review belongs with the deliverable it is about.
+  const pending = dashboard.deliverables.filter((deliverable) => !deliverable.review).length;
   const itemLabel = dashboard.run?.itemLabel ?? "Ticket";
   // Run-level liveness follows the run's own owners, not any agent in the
   // workspace: a stale run whose ticket agent still runs is working, and one
@@ -527,6 +530,9 @@ function DashboardView({
                     label: m.deliverables,
                     icon: "Package",
                     count: dashboard.deliverables.length,
+                    // A quiet cue, not a list: the tab says how many deliverables
+                    // are still waiting for a first look, to a reader too (#53 review).
+                    pending: pending ? m.pendingReviews(pending) : undefined,
                     empty: m.noDeliverables,
                     content: (
                       <DeliverablesList
@@ -550,7 +556,16 @@ function DashboardView({
 }
 
 type HistoryTab = "activity" | "answered" | "deliverables";
-type HistoryTabEntry = { id: HistoryTab; label: string; icon: string; count: number; empty: string; content: React.ReactNode };
+type HistoryTabEntry = {
+  id: HistoryTab;
+  label: string;
+  icon: string;
+  count: number;
+  empty: string;
+  content: React.ReactNode;
+  // Something in this tab waits for the reader, said in the tab's description.
+  pending?: string;
+};
 // Below this width the tab icons drop, so all three labels fit in the Explorer pane.
 const TAB_ICONS_MIN = 370;
 

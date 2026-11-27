@@ -2,7 +2,7 @@
 // dashboard the panel would get.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
@@ -44,7 +44,7 @@ import {
   opensOnHost,
 } from "../shared/attachments.ts";
 import { findStore, outsideDirectory, runFileName } from "./store.ts";
-import { MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName } from "./snapshot.ts";
+import { MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName, snapshotNameFor } from "./snapshot.ts";
 import { mirrorQuestionMode, questionModePath, readQuestionMode, writeQuestionMode } from "./question-mode.ts";
 import type { QuestionMode } from "../shared/question-modes.ts";
 import { ticketStory } from "../shared/ticket-story.ts";
@@ -2140,7 +2140,11 @@ test("a report recorded from outside the worktree is copied into the dashboard's
   const { dashboard } = await readProgress(w.store);
   const recorded = dashboard.deliverables[0].path!;
   assert.equal(dirname(recorded), join(w.store, "attachments"), "the copy lives in the dashboard's own folder, outside the repo");
-  assert.match(basename(recorded), /^t03-review-[0-9a-f]{8}\.md$/, "the name keeps the file's, and the source path so two reports never collide");
+  assert.match(
+    basename(recorded),
+    /^t03-review-[0-9a-f]{8}-r\d+-D1\.md$/,
+    "the name keeps the file's and the source path, and names the run and deliverable so no other run can share it",
+  );
   assert.ok(!recorded.startsWith(scratch), "the recorded path is the copy, not the agent's scratchpad");
   const preview = await previewDeliverable(w.directory, "D1");
   assert.equal(preview.kind, "markdown");
@@ -2250,7 +2254,9 @@ test("a report recorded in a finished run is repaired too, and that run's record
   assert.equal(archived.kind, "markdown");
   assert.match((archived as { markdown: string }).markdown, /Ships as it is\./, "the archived run's report can be read from its own run");
   await assert.rejects(previewDeliverable(w.directory, "D1", 999), /That run isn't in this worktree's progress file any more/);
-  const copy = join(w.store, "attachments", snapshotName(report));
+  // The copy is named for that run and deliverable, so another run recording the
+  // same source can never be read as this one's report (#112 review).
+  const copy = join(w.store, "attachments", snapshotNameFor(report, { runId: finishedRun.id, deliverableId: "D1" }));
   assert.equal(await readFile(copy, "utf8"), "# Review\n\nShips as it is.\n", "the report is safe in the dashboard's own folder");
   // The copy answers for that one path only: another path outside is still
   // refused, so a copied report never becomes a way to read anything else.
@@ -2332,6 +2338,7 @@ test("deliverable import refuses a link, a file that is already readable, and on
   assert.equal(wrong.code, 1, wrong.text);
   assert.match(wrong.text, /D3 was recorded at .*gone\.md, not .*kept\.md\. Nothing was copied\./);
   assert.equal(existsSync(join(w.store, "attachments", snapshotName(join(away, "gone.md")))), false, "a refused source copies nothing");
+  assert.deepEqual(await readdir(join(w.store, "attachments")).catch(() => []), [], "nothing else was copied either");
   const gone = await w.run("deliverable", "import", "D3", "--source", join(away, "gone.md"));
   assert.equal(gone.code, 1, gone.text);
   assert.match(gone.text, /no longer exists, so there is nothing to copy/);
@@ -3427,4 +3434,121 @@ test("deliverable import confirms a link's target, not just the link's name", as
   const added = await w.run("deliverable", "add", "Linked review", link);
   assert.equal(added.code, 0, added.text);
   assert.match(added.text, /the file it names is .*secret\.md/);
+});
+
+// #112 review (P1): the command prints a suggested import for the operator to
+// run. Double quotes left `$…` and backticks live, so a path a log recorded
+// could have run a command in the shell that ran the suggestion.
+test("a suggested import command is read literally by a shell, and names the run it came from", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const nasty = join(scratch, `$(touch pwned)'quote`.concat(".md"));
+  await w.run("start", "Phase 1: review");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: `Report $(touch pwned) "x"`, path: nasty, kind: "file" })}\n`,
+  );
+  await w.run("finish", "Reviewed");
+  await w.run("start", "Phase 2: release");
+  await w.run("deliverable", "add", "Live", "https://example.com/pr/870");
+
+  // The id is reused, so the suggestion has to keep the run the operator named.
+  const suggested = await w.run("deliverable", "import", "D1", "--run", "2");
+  assert.equal(suggested.code, 1, suggested.text);
+  assert.match(suggested.text, /Copy it with: orca-progress deliverable import D1 --source /);
+  assert.match(suggested.text, /--run 'Phase 1: review'$|--run 'Phase 1: review'/, "the suggested command keeps the run");
+  // Every interpolated argument is single-quoted, so nothing in it expands.
+  assert.ok(suggested.text.includes(`--source '${nasty.replace(/'/g, `'\\''`)}' --run 'Phase 1: review'`), `the source is one literal word: ${suggested.text}`);
+  // And the shell agrees: running the suggested command runs nothing in it.
+  const said = suggested.text.match(/Copy it with: (orca-progress deliverable import .*)$/m);
+  assert.ok(said, "the suggestion is a whole command");
+  const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
+  t.after(() => rm(sandbox, { recursive: true, force: true }));
+  const ran = spawnSync("sh", ["-c", said![1]], { cwd: sandbox, encoding: "utf8" });
+  assert.equal(ran.status, 1, "the file isn't there, so the command fails");
+  assert.deepEqual(await readdir(sandbox), [], "nothing in the command was executed by the shell");
+});
+
+test("a suggestion's title and path are literal too when the file is gone", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  t.after(() => rm(away, { recursive: true, force: true }));
+  const gone = join(away, "`touch pwned` $(id).md");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Report $(id) `id`", path: gone, kind: "file" })}\n`,
+  );
+  const goneRun = await w.run("deliverable", "import", "D1", "--source", gone);
+  assert.equal(goneRun.code, 1, goneRun.text);
+  assert.ok(
+    goneRun.text.includes(`deliverable add 'Report $(id) \`id\`' '${gone.replace(/'/g, `'\\''`)}'`),
+    `both arguments are one literal word: ${goneRun.text}`,
+  );
+  // Running it executes nothing: the sandbox stays empty.
+  const said = goneRun.text.match(/deliverable add .*$/m);
+  assert.ok(said);
+  const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
+  t.after(() => rm(sandbox, { recursive: true, force: true }));
+  spawnSync("sh", ["-c", said![0]], { cwd: sandbox, encoding: "utf8" });
+  assert.deepEqual(await readdir(sandbox), [], "the backticks and $(…) stayed text");
+});
+
+// #112 review (P1): two runs recording the same source path each keep their own
+// copy, so a reviewed report in a finished run cannot be rewritten under it.
+test("two runs recording the same source path each keep their own copy", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "report.md");
+  await writeFile(report, "# Run one\n");
+  await w.run("start", "Phase 1: review");
+  const first = await w.run("deliverable", "add", "Report", report);
+  assert.equal(first.code, 0, first.text);
+  await w.run("finish", "Reviewed");
+  // The same path, with different bytes, recorded as the next run's D1.
+  await writeFile(report, "# Run two\n");
+  await w.run("start", "Phase 2: release");
+  const second = await w.run("deliverable", "add", "Report", report);
+  assert.equal(second.code, 0, second.text);
+  const runs = (await readRuns(w.store)).runs;
+  const phase1 = runs.find((run) => run.title.startsWith("Phase 1"))!;
+  const one = await previewDeliverable(w.directory, "D1", phase1.id);
+  assert.equal(one.kind, "markdown");
+  assert.match((one as { markdown: string }).markdown, /# Run one|Run one/, "the finished run reads its own bytes");
+  const two = await previewDeliverable(w.directory, "D1");
+  assert.match((two as { markdown: string }).markdown, /Run two/, "the live run reads its own");
+  const names = await readdir(join(w.store, "attachments"));
+  assert.equal(names.length, 2, `two copies, not one shared name: ${names.join(", ")}`);
+});
+
+// #112 review (P1): a report repaired into an earlier run keeps that run's
+// bytes even after a later run records the same outside source path.
+test("a repaired archived report is not rewritten by a later run's copy", async (t) => {
+  const w = await worktree(t);
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const report = join(scratch, "report.md");
+  await writeFile(report, "# Run one\n");
+  await w.run("start", "Phase 1: review");
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(2).toISOString(), type: "deliverable.add", id: "D1", title: "Report", path: report, kind: "file" })}\n`,
+  );
+  await w.run("finish", "Reviewed");
+  // A later run reuses the id; the operator names the finished one.
+  await w.run("start", "Phase 2: release");
+  const runs = (await readRuns(w.store)).runs;
+  const phase1 = runs.find((run) => run.title.startsWith("Phase 1"))!;
+  const repaired = await w.run("deliverable", "import", "D1", "--source", await realpath(report), "--run", "2");
+  assert.equal(repaired.code, 0, repaired.text);
+  // The later run records the same source path as its own D1, with new bytes.
+  await writeFile(report, "# Run two\n");
+  const second = await w.run("deliverable", "add", "Report", report);
+  assert.equal(second.code, 0, second.text);
+  const one = await previewDeliverable(w.directory, "D1", phase1.id);
+  assert.match((one as { markdown: string }).markdown, /Run one/, "the repaired archived report keeps the bytes it was repaired from");
+  const two = await previewDeliverable(w.directory, "D1");
+  assert.match((two as { markdown: string }).markdown, /Run two/, "the later run reads its own copy");
 });

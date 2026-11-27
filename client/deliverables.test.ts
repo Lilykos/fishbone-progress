@@ -50,8 +50,11 @@ test("a PDF deliverable's row links to its full path, with no separate tab butto
   }
 });
 
-test("an HTML deliverable's row links to its full path, so pressing it opens Paseo's preview in a tab on desktop and phones", () => {
-  for (const platform of ["web", "ios", "android"]) {
+test("an HTML deliverable's row opens the panel's page preview on desktop, and keeps its link on a phone", () => {
+  // A browser reads the page by its reference (so a repaired copy opens), which
+  // the row's own press asks for; a phone still needs the row's Markdown link.
+  assert.deepEqual(linkTargets("web", [deliverable("D1", "report/My report.html")]), [], "no hidden link on the web: the row opens the preview itself");
+  for (const platform of ["ios", "android"]) {
     assert.deepEqual(linkTargets(platform, [deliverable("D1", "report/My report.html")]), ["/repo/report/My%20report.html"], platform);
   }
 });

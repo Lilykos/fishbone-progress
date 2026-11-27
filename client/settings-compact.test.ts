@@ -21,6 +21,8 @@ const STORED = { "questions.mode": "stop", "notifications.questions": true, "dis
 
 function stubOrca(stored: Record<string, unknown>) {
   const writes: [string, unknown][] = [];
+  // A rejected write, for the one test that needs to see the screen say so.
+  const failures = { key: "" };
   const settings: Record<string, unknown> = { ...stored };
   const workspace = {
     id: WORKSPACE,
@@ -90,6 +92,7 @@ function stubOrca(stored: Record<string, unknown>) {
     settings: {
       get: async (key: string) => settings[key],
       set: async (key: string, value: unknown) => {
+        if (key === failures.key) throw new Error("Orca refused this change.");
         writes.push([key, value]);
         settings[key] = value;
       },
@@ -97,7 +100,7 @@ function stubOrca(stored: Record<string, unknown>) {
     },
     on: () => ({ dispose() {} }),
   };
-  return { writes };
+  return { writes, failures };
 }
 
 async function settle(predicate: () => boolean) {
@@ -113,7 +116,7 @@ const hidden = (node: HTMLElement) => node.style.position === "absolute" && node
 const hintOn = (row: HTMLElement) => document.getElementById(row.getAttribute("aria-describedby") ?? "");
 
 test("Settings is compact, grouped and still every choice, over Orca's own settings", async () => {
-  const { writes } = stubOrca(STORED);
+  const { writes, failures } = stubOrca(STORED);
   const element = document.createElement("div");
   document.body.append(element);
   let unmount!: () => void;
@@ -248,6 +251,18 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     await act(async () => void toggle.click());
     await settle(() => writes.some(([key]) => key === "notifications.questions"));
     assert.deepEqual(writes.find(([key]) => key === "notifications.questions"), ["notifications.questions", false], "and so does the switch");
+
+    // A rejected save is explained where the choice is: the row keeps the old
+    // mode, and the group says why instead of staying silent (#112 review P2).
+    failures.key = "questions.mode";
+    const before = writes.length;
+    await act(async () => void rows[0].click());
+    const explained = group("questions")?.querySelector<HTMLElement>('[data-testid="settings-mode-error"]');
+    await settle(() => Boolean(explained?.textContent));
+    assert.match(group("questions")?.querySelector<HTMLElement>('[data-testid="settings-mode-error"]')?.textContent ?? "", /Orca refused this change/, "the mode's own group explains the refusal");
+    assert.deepEqual(radiosIn(modeGroup).map((row) => row.getAttribute("aria-checked")), ["false", "false", "true"], "the selection stays where the stored mode is");
+    assert.equal(writes.length, before, "nothing was written");
+    failures.key = "";
   } finally {
     await act(async () => void unmount());
   }

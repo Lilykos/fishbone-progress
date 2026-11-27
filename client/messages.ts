@@ -48,6 +48,9 @@ export interface ProgressMessages {
   // #53: the owner's review of a deliverable: its three states, the two actions,
   // the short comment a changes request carries, and what the panel says after.
   reviewReady: string;
+  // How many deliverables are waiting for a first look, said on the Deliverables
+  // tab so the cue is available without its own list (#53 review).
+  pendingReviews: (count: number) => string;
   reviewReviewed: string;
   reviewChanges: string;
   // The one quiet disclosure: Change on a reviewed row.

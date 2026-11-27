@@ -23,10 +23,10 @@ import {
   videoMimeType,
 } from "../shared/attachments.ts";
 import { prepareMarkdown, previewText } from "../shared/markdown.ts";
-import { readProgress, readRun } from "./progress-file.ts";
+import { readProgress, readRun, readRuns } from "./progress-file.ts";
 import { findRoot, outside } from "./paths.ts";
 import { openVerified, readExactly } from "./safe-open.ts";
-import { ownedFolder, resolveRecordedFile, writeOwnedFile } from "./snapshot.ts";
+import { type CopyScope, ownedFolder, resolveRecordedFile, writeOwnedFile } from "./snapshot.ts";
 import { findStore } from "./store.ts";
 import { runProgram } from "./system.ts";
 
@@ -79,6 +79,16 @@ async function attachmentDashboard(store: string, runId: number | undefined) {
   return found.dashboard;
 }
 
+// The copy scope a reference belongs to: a deliverable in the run being read —
+// the one the panel asked for, or the newest one — so one run's repaired report
+// is never read as another run's.
+async function deliveryScope(store: string, runId: number | undefined, base: string): Promise<CopyScope | undefined> {
+  if (!/^D\d+$/.test(base)) return undefined;
+  if (runId !== undefined) return { runId, deliverableId: base };
+  const { runs } = await readRuns(store);
+  return runs[0] ? { runId: runs[0].id, deliverableId: base } : undefined;
+}
+
 // A deliverable or question attachment the agent recorded, found by reference,
 // so the panel can never reach an arbitrary path.
 async function resolveAttachment(
@@ -86,18 +96,21 @@ async function resolveAttachment(
   ref: string,
   verb: string,
   runId?: number,
-): Promise<{ path: string; realTarget: string; root: string; rootReal: string }> {
+): Promise<{ path: string; realTarget: string; root: string; rootReal: string; copy: boolean; scope?: CopyScope; addedAt?: string }> {
   const { base, inner } = splitRef(ref);
   const worktree = findRoot(directory);
-  const dashboard = await attachmentDashboard((await findStore(worktree)).directory, runId);
-  const folder = findAttachment(dashboard, base)?.path;
+  const store = (await findStore(worktree)).directory;
+  const dashboard = await attachmentDashboard(store, runId);
+  const attachment = findAttachment(dashboard, base);
+  const folder = attachment?.path;
   if (!folder) throw new Error(`No local ${base.startsWith("Q") ? "attachment" : "deliverable"} ${base} in this worktree.`);
   const path = inner ? join(folder, inner) : folder;
   if (outside(relative(resolve(worktree, folder), resolve(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
-  const found = resolveRecordedFile(worktree, path);
+  const scope = await deliveryScope(store, runId, base);
+  const found = resolveRecordedFile(worktree, path, scope);
   if (found.state === "missing") throw new Error(`${path} no longer exists.`);
   if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget: found.real, root: found.root, rootReal: found.rootReal };
+  return { path, realTarget: found.real, root: found.root, rootReal: found.rootReal, copy: found.copy, scope, addedAt: attachment?.addedAt };
 }
 
 // Opening on the host hands a *path* to another program, which reads it later —
@@ -123,11 +136,15 @@ export async function openDeliverable(directory: string, id: string, opener: Ope
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
-  if (opened.state === "directory" || !opensOnHost(opened.real))
-    throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not opened. Try again.`);
+  if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it was not opened.`);
+  if (opened.state === "directory") throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
   const { handle, real, info } = opened;
   let copy: string;
   try {
+    // Checked inside the cleanup scope: a refused extension must not leak the
+    // handle that opening it took.
+    if (!opensOnHost(real)) throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
     if (info.size > MAX_HOST_OPEN_BYTES)
       throw new Error(`${path} is ${formatBytes(info.size)}, too large to hand to its app from here (the limit is ${formatBytes(MAX_HOST_OPEN_BYTES)}). Open it from its folder instead.`);
     copy = await copyForHost(worktree, handle, info.size, real);
@@ -171,6 +188,10 @@ async function pruneHostOpens(folder: string): Promise<void> {
 // Large enough for full-page screenshots; the image travels over the socket.
 export const MAX_PREVIEW_BYTES = 720 * 1024;
 
+// The most an HTML page may add to a panel reply: a report draws its words and
+// data: images, not a media bundle.
+export const MAX_PAGE_BYTES = 900 * 1024;
+
 // Text past this is cut off in the preview; the full file is a click away.
 export const MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
 
@@ -197,6 +218,8 @@ export async function previewDeliverable(directory: string, id: string, runId?: 
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not previewed. Try again.`);
+  if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") return { kind: "folder", ...(await listFolder(opened.real)) };
   const { handle, real, info } = opened;
   try {
@@ -246,11 +269,54 @@ function formatBytes(size: number): string {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
 
+// How an HTML deliverable's page reads. `copy` says whether the bytes came from
+// a copy outside the workspace (this dashboard's attachments, or one a repair
+// made), which has no Orca tab to fall back on.
+export type PageRead =
+  | { state: "ok"; html: string; name: string; copy: boolean }
+  | { state: "missing" | "outside" | "changed" | "special" | "not_page" | "stale"; copy: boolean }
+  | { state: "too_large"; copy: boolean; bytes: number };
+
+// An HTML deliverable's page, found by the dashboard, run and reference the
+// panel is showing — the same verified lookup text, images and host opens use.
+// The recorded path is not asked about at all, so a report repaired into this
+// dashboard's attachments (or a finished run that keeps the path it was given)
+// opens from the copy instead of failing as a path outside the workspace.
+export async function readDeliverablePage(directory: string, id: string, runId?: number, expectedAddedAt?: string): Promise<PageRead> {
+  let resolved: Awaited<ReturnType<typeof resolveAttachment>>;
+  try {
+    resolved = await resolveAttachment(directory, id, "read", runId);
+  } catch {
+    return { state: "missing", copy: false };
+  }
+  // Ids restart with every run: a row the panel drew before the run changed
+  // must not read the new run's telling of the same id.
+  if (expectedAddedAt && resolved.addedAt !== expectedAddedAt) return { state: "stale", copy: resolved.copy };
+  const { realTarget, rootReal, copy } = resolved;
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
+  if (opened.state === "missing") return { state: "missing", copy };
+  if (opened.state === "outside") return { state: "outside", copy };
+  if (opened.state === "changed") return { state: "changed", copy };
+  if (opened.state === "special") return { state: "special", copy };
+  if (opened.state === "directory") return { state: "not_page", copy };
+  const { handle, real, info } = opened;
+  try {
+    // Web pages only, judged by the real file after links (#13).
+    if (!/\.html?$/i.test(real)) return { state: "not_page", copy };
+    if (info.size > MAX_PAGE_BYTES) return { state: "too_large", copy, bytes: info.size };
+    return { state: "ok", html: (await readExactly(handle, info.size)).toString("utf8"), name: basename(real), copy };
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
 export async function readDeliverablePiece(directory: string, id: string, offset: number, runId?: number): Promise<{ data: string; bytes: number }> {
   const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not previewed. Try again.`);
+  if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);
   const kind = previewKind(opened.real);
   if (!isPieced(kind)) {

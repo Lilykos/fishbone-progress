@@ -14,7 +14,7 @@ __export(server_exports, {
 });
 import { realpathSync as realpathSync5 } from "node:fs";
 import { realpath as realpath4 } from "node:fs/promises";
-import { basename as basename5, relative as relative5, resolve as resolve5 } from "node:path";
+import { basename as basename6, relative as relative6, resolve as resolve6 } from "node:path";
 
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
@@ -20760,6 +20760,414 @@ function withoutUndefined(value) {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== void 0));
 }
 
+// server/open.ts
+import { existsSync as existsSync2, mkdirSync as mkdirSync2 } from "node:fs";
+import { readdir as readdir2, rm as rm3, stat as statFile } from "node:fs/promises";
+import { randomUUID as randomUUID3 } from "node:crypto";
+import { homedir as homedir3, hostname as hostname3 } from "node:os";
+import nodePath, { basename as basename4, delimiter, dirname as dirname4, join as join7, relative as relative4, resolve as resolve4 } from "node:path";
+
+// shared/attachments.ts
+function deliverableAttachment(deliverable) {
+  return { ref: deliverable.id, title: deliverable.title, path: deliverable.path, url: deliverable.url, kind: deliverable.kind, addedAt: deliverable.addedAt };
+}
+function fileAttachment(ref, file2) {
+  return {
+    ref,
+    title: file2.label ?? (file2.path ?? file2.url ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "",
+    path: file2.path,
+    url: file2.url
+  };
+}
+function questionAttachments(question) {
+  return question.files.map((file2, index) => fileAttachment(`${question.id}.${index + 1}`, file2));
+}
+function ticketSourceAttachment(ticket) {
+  return ticket.source ? fileAttachment(`${ticket.id}.source`, ticket.source) : null;
+}
+function findAttachment(dashboard, ref) {
+  const question = ref.match(/^(Q\d+)\./);
+  if (question) {
+    const found = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === question[1]);
+    return (found && questionAttachments(found).find((attachment) => attachment.ref === ref)) ?? null;
+  }
+  const ticket = ref.match(/^(.+)\.source$/);
+  if (ticket) {
+    const found = dashboard.tickets.find((candidate) => candidate.id === ticket[1]);
+    return found ? ticketSourceAttachment(found) : null;
+  }
+  const deliverable = dashboard.deliverables.find((candidate) => candidate.id === ref);
+  return deliverable ? deliverableAttachment(deliverable) : null;
+}
+var IMAGE_TYPES = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml"
+};
+var VIDEO_TYPES = {
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm"
+};
+var TEXT_FORMATS = {
+  ".md": "markdown",
+  ".markdown": "markdown",
+  ".mdx": "plain",
+  ".txt": "plain",
+  ".log": "plain",
+  ".json": "plain",
+  ".jsonl": "plain",
+  ".yaml": "plain",
+  ".yml": "plain",
+  ".csv": "plain"
+};
+function extension(path) {
+  return path.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? null;
+}
+function imageMimeType(path) {
+  return IMAGE_TYPES[extension(path) ?? ""] ?? null;
+}
+function videoMimeType(path) {
+  return VIDEO_TYPES[extension(path) ?? ""] ?? null;
+}
+function textFormat(path) {
+  return TEXT_FORMATS[extension(path) ?? ""] ?? null;
+}
+function isPieced(kind) {
+  return kind === "video" || kind === "pdf";
+}
+var DOCUMENT_KINDS = {
+  ".pdf": "pdf",
+  ".html": "html",
+  ".htm": "html"
+};
+function previewKind(path) {
+  if (imageMimeType(path)) return "image";
+  if (videoMimeType(path)) return "video";
+  return DOCUMENT_KINDS[extension(path) ?? ""] ?? (textFormat(path) ? "text" : null);
+}
+var AUDIO_EXTENSIONS = /* @__PURE__ */ new Set([".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus"]);
+function opensOnHost(path) {
+  const kind = previewKind(path);
+  if (kind === "html" || extension(path) === ".svg") return false;
+  return kind !== null || AUDIO_EXTENSIONS.has(extension(path) ?? "");
+}
+function splitRef(ref) {
+  const [base2, ...rest] = ref.split("/");
+  return { base: base2, inner: rest.join("/") };
+}
+
+// shared/markdown.ts
+var LINE_SEARCH_BYTES = 8 * 1024;
+function previewText(bytes, truncated) {
+  return new TextDecoder().decode(truncated ? cleanCut(bytes) : bytes);
+}
+function cleanCut(bytes) {
+  let end = wholeCharacters(bytes);
+  const newline = end ? bytes.lastIndexOf(10, end - 1) : -1;
+  if (newline >= 0 && end - (newline + 1) <= LINE_SEARCH_BYTES) end = newline + 1;
+  return bytes.subarray(0, end);
+}
+function wholeCharacters(bytes) {
+  const end = bytes.length;
+  for (let back = 1; back <= Math.min(4, end); back++) {
+    const byte = bytes[end - back];
+    if (isContinuationByte(byte)) continue;
+    return sequenceLength(byte) > back ? end - back : end;
+  }
+  return end;
+}
+function isContinuationByte(byte) {
+  return (byte & 192) === 128;
+}
+function sequenceLength(leadByte) {
+  return leadByte >= 240 ? 4 : leadByte >= 224 ? 3 : leadByte >= 192 ? 2 : 1;
+}
+function prepareMarkdown(bytes, truncated, where) {
+  const text2 = previewText(bytes, truncated).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  return rewriteTargets(fenceFrontMatter(text2), where);
+}
+function fenceFrontMatter(text2) {
+  const close = /^(?:---|\.\.\.)[ \t]*$/m;
+  const open5 = /^---[ \t]*\n/.exec(text2);
+  if (!open5) return text2;
+  const end = close.exec(text2.slice(open5[0].length));
+  if (!end) return text2;
+  const body = text2.slice(open5[0].length, open5[0].length + end.index);
+  const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/^[ \t]*(`+)/gm), (match) => match[1].length + 1)));
+  return `${fence}yaml
+${body}${fence}${text2.slice(open5[0].length + end.index + end[0].length)}`;
+}
+var QUOTES = /^(?:[ ]{0,3}>[ ]?)*/;
+var FENCE = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/;
+var ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+var DEFINITION = /^ {0,3}\[(?!\^)(?:[^\\\]]|\\.)+\]:/;
+function scanLines(source) {
+  const lines = [];
+  let fence = null;
+  let comment = false;
+  let list = false;
+  let previous;
+  for (let start = 0; start <= source.length; ) {
+    const newline = source.indexOf("\n", start);
+    const end = newline < 0 ? source.length : newline;
+    const raw = source.slice(start, end);
+    const quotePrefix = QUOTES.exec(raw)[0];
+    const quotes = quotePrefix.split(">").length - 1;
+    const rest = raw.slice(quotePrefix.length);
+    const blank = !rest.trim();
+    const indent = indentOf(rest);
+    const line = { start, end, kind: "text", topLevelItem: false, definition: false, headingLevel: 0 };
+    if (fence && (quotes < fence.quotes || !blank && indent < fence.indent)) fence = null;
+    if (fence) {
+      const close = FENCE.exec(rest);
+      const closes = close !== null && rest.trim() === close[1] && close[1][0] === fence.run[0] && close[1].length >= fence.run.length;
+      line.kind = closes ? "fence-close" : "fence-body";
+      if (closes) fence = null;
+    } else if (comment) {
+      line.kind = "comment";
+      comment = !raw.includes("-->") || codeAndCommentMask(raw.slice(raw.lastIndexOf("-->") + 3)).comment;
+    } else if (blank) {
+      line.kind = "blank";
+    } else {
+      const item = ITEM.test(rest);
+      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(rest)?.[1].length ?? 0;
+      if (list && indent === 0 && !item && (previous?.kind === "blank" || heading)) list = false;
+      const paragraphAbove = previous?.kind === "text" && !previous.headingLevel && !previous.definition;
+      if (indent >= 4 && !list && !paragraphAbove) line.kind = "indented-code";
+      else if (FENCE.test(rest) && (indent < 4 || list)) {
+        line.kind = "fence-open";
+        fence = { run: FENCE.exec(rest)[1], quotes, indent: list ? indent : 0 };
+      } else {
+        if (item) list = true;
+        line.topLevelItem = item && quotes === 0 && indent < 2;
+        line.headingLevel = heading;
+        line.definition = DEFINITION.test(rest) && !paragraphAbove;
+        comment = codeAndCommentMask(raw).comment;
+      }
+    }
+    lines.push(line);
+    previous = line;
+    start = end + 1;
+  }
+  return lines;
+}
+function indentOf(text2) {
+  let columns = 0;
+  for (const character of text2) {
+    if (character === " ") columns++;
+    else if (character === "	") columns += 4 - columns % 4;
+    else break;
+  }
+  return columns;
+}
+function codeAndCommentMask(text2) {
+  const mask = new Uint8Array(text2.length);
+  for (let index = 0; index < text2.length; ) {
+    if (text2[index] === "\\") {
+      index += 2;
+    } else if (text2[index] === "`") {
+      const run2 = runLength(text2, index);
+      let close = text2.indexOf("`", index + run2);
+      while (close >= 0 && runLength(text2, close) !== run2) close = text2.indexOf("`", close + runLength(text2, close));
+      if (close < 0) {
+        index += run2;
+        continue;
+      }
+      mask.fill(1, index, close + run2);
+      index = close + run2;
+    } else if (text2.startsWith("<!--", index)) {
+      const close = text2.indexOf("-->", index + 4);
+      if (close < 0) {
+        mask.fill(1, index);
+        return { mask, comment: true };
+      }
+      mask.fill(1, index, close + 3);
+      index = close + 3;
+    } else {
+      index++;
+    }
+  }
+  return { mask, comment: false };
+}
+function runLength(text2, index) {
+  let end = index;
+  while (text2[end] === "`") end++;
+  return end - index;
+}
+function rewriteTargets(source, where) {
+  const lines = scanLines(source);
+  const edits = [];
+  for (let first = 0; first < lines.length; first++) {
+    if (lines[first].kind !== "text") continue;
+    let last2 = first;
+    while (last2 + 1 < lines.length && lines[last2 + 1].kind === "text") last2++;
+    const offset = lines[first].start;
+    const text2 = source.slice(offset, lines[last2].end);
+    const { mask } = codeAndCommentMask(text2);
+    const add = (start, end, target, image) => {
+      const replacement = localTarget(target, where, image);
+      if (replacement !== null) edits.push({ start: offset + start, end: offset + end, text: replacement });
+    };
+    inlineTargets(text2, mask, add);
+    for (let index = first; index <= last2; index++) {
+      if (!lines[index].definition) continue;
+      const lineText = source.slice(lines[index].start, lines[index].end);
+      const target = definitionTarget(lineText);
+      if (target && !mask[lines[index].start - offset + target.start])
+        add(lines[index].start - offset + target.start, lines[index].start - offset + target.end, target.target, false);
+    }
+    for (const tag of text2.matchAll(/<(img|a)\b[^>]*>/gi)) {
+      if (mask[tag.index]) continue;
+      const name = tag[1].toLowerCase() === "img" ? "src" : "href";
+      const attribute = new RegExp(`(?<=\\s)${name}[ \\t\\n]*=[ \\t\\n]*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i").exec(tag[0]);
+      if (!attribute) continue;
+      const value = attribute[1] ?? attribute[2] ?? attribute[3];
+      const start = tag.index + attribute.index + attribute[0].length - value.length - (attribute[3] === void 0 ? 1 : 0);
+      add(start, start + value.length, value, name === "src");
+    }
+    first = last2;
+  }
+  let result = "";
+  let last = 0;
+  for (const edit of edits.sort((a, b) => a.start - b.start)) {
+    if (edit.start < last) continue;
+    result += source.slice(last, edit.start) + edit.text;
+    last = edit.end;
+  }
+  return result + source.slice(last);
+}
+function inlineTargets(text2, mask, add) {
+  for (let close = text2.indexOf("]("); close >= 0; close = text2.indexOf("](", close + 1)) {
+    if (mask[close] || escaped(text2, close)) continue;
+    const open5 = linkOpen(text2, mask, close);
+    if (open5 < 0) continue;
+    const destination = inlineDestination(text2, close + 2);
+    if (destination) add(destination.start, destination.end, destination.target, open5 > 0 && text2[open5 - 1] === "!" && !escaped(text2, open5 - 1));
+  }
+}
+function linkOpen(text2, mask, close) {
+  let depth = 0;
+  for (let index = close - 1; index >= 0; index--) {
+    if (mask[index] || escaped(text2, index)) continue;
+    if (text2[index] === "]") depth++;
+    else if (text2[index] === "[" && depth-- === 0) return index;
+  }
+  return -1;
+}
+function escaped(text2, index) {
+  let slashes = 0;
+  while (index - slashes - 1 >= 0 && text2[index - slashes - 1] === "\\") slashes++;
+  return slashes % 2 === 1;
+}
+function inlineDestination(text2, from) {
+  let index = skipSpace(text2, from);
+  const start = index;
+  if (text2[index] === "<") {
+    const close = angleEnd(text2, index);
+    if (close < 0) return null;
+    index = close + 1;
+  } else {
+    let depth = 0;
+    for (; index < text2.length; index++) {
+      const character = text2[index];
+      if (character === "\\" && isPunctuation(text2[index + 1])) index++;
+      else if (character === "(") depth++;
+      else if (character === ")" && depth-- === 0) break;
+      else if (/[\s\x00-\x1f]/.test(character)) break;
+    }
+    if (depth > 0) return null;
+  }
+  const end = index;
+  index = skipSpace(text2, index);
+  if (index > end && /["'(]/.test(text2[index] ?? "")) {
+    index = titleEnd(text2, index);
+    if (index < 0) return null;
+    index = skipSpace(text2, index);
+  }
+  if (text2[index] !== ")") return null;
+  return { start, end, target: unescape(text2[start] === "<" ? text2.slice(start + 1, end - 1) : text2.slice(start, end)) };
+}
+function definitionTarget(line) {
+  const label = DEFINITION.exec(line.slice(QUOTES.exec(line)[0].length));
+  if (!label) return null;
+  const start = skipSpace(line, QUOTES.exec(line)[0].length + label[0].length);
+  let end = start;
+  if (line[start] === "<") end = angleEnd(line, start) + 1;
+  else while (end < line.length && !/\s/.test(line[end])) end++;
+  if (end <= start) return null;
+  const after = line.slice(end);
+  if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
+  return { start, end, target: unescape(line[start] === "<" ? line.slice(start + 1, end - 1) : line.slice(start, end)) };
+}
+function angleEnd(text2, open5) {
+  for (let index = open5 + 1; index < text2.length; index++) {
+    if (text2[index] === "\\") index++;
+    else if (text2[index] === ">") return index;
+    else if (text2[index] === "<" || text2[index] === "\n") return -1;
+  }
+  return -1;
+}
+function titleEnd(text2, open5) {
+  const close = text2[open5] === "(" ? ")" : text2[open5];
+  for (let index = open5 + 1; index < text2.length; index++) {
+    if (text2[index] === "\\") index++;
+    else if (text2[index] === close) return index + 1;
+  }
+  return -1;
+}
+function skipSpace(text2, index) {
+  let newlines = 0;
+  while (index < text2.length && /[ \t\n]/.test(text2[index]) && (text2[index] !== "\n" || newlines++ === 0)) index++;
+  return index;
+}
+function isPunctuation(character) {
+  return character !== void 0 && /[!-/:-@[-`{-~]/.test(character);
+}
+function unescape(text2) {
+  return text2.replace(/\\([!-/:-@[-`{-~])/g, "$1");
+}
+function localTarget(written, where, image) {
+  if (/^(?:[a-z][a-z0-9+.-]*:|[#/\\~])/i.test(written)) return null;
+  const split = written.search(/[?#]/);
+  const path = split < 0 ? written : written.slice(0, split);
+  if (!path) return null;
+  const hash2 = written.indexOf("#");
+  const fragment = image || hash2 < 0 ? "" : written.slice(hash2 + 1);
+  const { resolve: resolve8, relative: relative7, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
+  const decoded = decode3(path);
+  const absolute = resolve8(where.folder, decoded);
+  const inside = relative7(where.root, absolute);
+  if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute3(inside)) return null;
+  const folder = decoded.endsWith("/") || decoded.endsWith(sep3);
+  const slashed = absolute.split(sep3).join("/") + (folder && !absolute.endsWith(sep3) ? "/" : "");
+  if (slashed.startsWith("//")) return null;
+  return encodeTarget(slashed) + (fragment ? `#${encodeTarget(decode3(fragment))}` : "");
+}
+function decode3(text2) {
+  try {
+    return decodeURIComponent(text2);
+  } catch {
+    return text2;
+  }
+}
+function encodeTarget(path) {
+  const drive = /^[A-Za-z]:\//.exec(path)?.[0] ?? "";
+  let encoded = drive;
+  for (const character of path.slice(drive.length)) {
+    if (/[A-Za-z0-9\-._~!$*+,;@/]/.test(character)) encoded += character;
+    else {
+      const escape = encodeURIComponent(character);
+      encoded += escape === character ? `%${character.charCodeAt(0).toString(16).toUpperCase()}` : escape;
+    }
+  }
+  return encoded;
+}
+
 // server/safe-open.ts
 import { constants } from "node:fs";
 import { open as open3, realpath, stat as stat3 } from "node:fs/promises";
@@ -20770,10 +21178,11 @@ async function openVerified(path, options = {}) {
   const real = await realpath(path).catch(() => null);
   if (!real) return { state: "missing" };
   if (root && outside(relative2(root, real))) return { state: "outside" };
+  if (options.expect && options.expect.real !== real) return { state: "changed" };
   options.trace?.beforeOpen?.(real);
   let handle;
   try {
-    handle = await open3(real, constants.O_RDONLY | constants.O_NOFOLLOW);
+    handle = await open3(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error62) {
     const code = error62.code;
     if (code === "ELOOP" || code === "EMLINK") return { state: "outside" };
@@ -20799,9 +21208,17 @@ async function openVerified(path, options = {}) {
       await close();
       return { state: "outside" };
     }
+    if (options.expect && (info.dev !== options.expect.dev || info.ino !== options.expect.ino)) {
+      await close();
+      return { state: "changed" };
+    }
     if (info.isDirectory()) {
       await close();
       return { state: "directory", real: again, info };
+    }
+    if (!info.isFile()) {
+      await close();
+      return { state: "special" };
     }
     return { state: "opened", handle, real: again, info };
   } catch (error62) {
@@ -20832,7 +21249,7 @@ async function readExactly(handle, size) {
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
-import { open as open4, realpath as realpath3, rename as rename2, rm as rm2, stat as stat5 } from "node:fs/promises";
+import { link, open as open4, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
 import { basename as basename3, dirname as dirname3, extname, join as join6, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/store.ts
@@ -21032,11 +21449,23 @@ function snapshotName(recorded) {
   const stem = basename3(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
   return `${stem}-${hash2}${extension2}`;
 }
-async function copyIntoAttachments(worktree, source, name = snapshotName(source), trace) {
-  const opened = await openVerified(source, { trace });
+function snapshotNameFor(recorded, scope) {
+  const base2 = snapshotName(recorded);
+  const run2 = Number.isFinite(scope.runId) && scope.runId > 0 ? String(Math.trunc(scope.runId)) : "0";
+  const id = scope.deliverableId.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 24) || "D";
+  const dot = base2.lastIndexOf(".");
+  return dot > 0 ? `${base2.slice(0, dot)}-r${run2}-${id}${base2.slice(dot)}` : `${base2}-r${run2}-${id}`;
+}
+function copyNames(recorded, scope) {
+  return scope ? [snapshotNameFor(recorded, scope), snapshotName(recorded)] : [snapshotName(recorded)];
+}
+async function copyIntoAttachments(worktree, source, options = {}) {
+  const { name = snapshotName(source), expect, trace } = options;
+  const opened = await openVerified(source, { expect, trace });
   if (opened.state === "missing") return { state: "missing" };
-  if (opened.state === "outside") return { state: "changed" };
+  if (opened.state === "outside" || opened.state === "changed") return { state: "changed" };
   if (opened.state === "directory") return { state: "folder" };
+  if (opened.state === "special") return { state: "special" };
   const { handle, real, info } = opened;
   try {
     if (!info.isFile()) return { state: "missing" };
@@ -21062,7 +21491,7 @@ async function copyIntoAttachments(worktree, source, name = snapshotName(source)
     });
   }
 }
-function resolveRecordedFile(worktree, recorded) {
+function resolveRecordedFile(worktree, recorded, scope) {
   let realWorktree;
   try {
     realWorktree = realpathSync3(worktree);
@@ -21080,16 +21509,18 @@ function resolveRecordedFile(worktree, recorded) {
   const folder = attachmentsFolder(worktree)?.real ?? null;
   if (realTarget && folder && !outside(relative3(folder, realTarget)))
     return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
-  let repaired = null;
   if (folder) {
-    try {
-      repaired = realpathSync3(join6(folder, snapshotName(recorded)));
-    } catch {
-      repaired = null;
+    for (const name of copyNames(recorded, scope)) {
+      let repaired = null;
+      try {
+        repaired = realpathSync3(join6(folder, name));
+      } catch {
+        repaired = null;
+      }
+      if (repaired && !outside(relative3(folder, repaired)))
+        return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
     }
   }
-  if (folder && repaired && !outside(relative3(folder, repaired)))
-    return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
   return realTarget ? { state: "outside" } : { state: "missing" };
 }
 async function writeOwnedFile(folder, name, content, trace) {
@@ -21115,38 +21546,282 @@ async function writeOwnedFile(folder, name, content, trace) {
     const still = await realpath3(temporary).catch(() => null);
     if (!still || outside(relative3(folder.real, still))) return null;
     const target = join6(folder.lexical, name);
-    await rename2(temporary, target);
+    const took = await link(temporary, target).then(
+      () => true,
+      (error62) => {
+        if (error62.code !== "EEXIST") throw error62;
+        return false;
+      }
+    );
+    await unlink2(temporary).catch(() => {
+    });
     placed = true;
     const final = await realpath3(target).catch(() => null);
     if (!final || outside(relative3(folder.real, final))) return null;
+    if (!took) {
+      const existing = await stat5(final).catch(() => null);
+      if (!existing?.isFile()) return null;
+    }
     return target;
   } finally {
     await file2?.close().catch(() => {
     });
     if (!placed) await rm2(temporary, { force: true }).catch(() => {
     });
+    await directory.close().catch(() => {
+    });
   }
+}
+
+// server/open.ts
+function openCommand(path, platform, browser) {
+  if (platform === "win32") return ["explorer", [path]];
+  if (platform !== "darwin") return ["xdg-open", [path]];
+  const toBrowser = previewKind(path) === "text";
+  return toBrowser ? ["open", ["-b", browser ?? "com.apple.Safari", path]] : ["open", [path]];
+}
+async function defaultBrowser() {
+  try {
+    const plist = join7(homedir3(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
+    const { stdout } = await runProgram("plutil", ["-convert", "json", "-o", "-", plist]);
+    const handlers = JSON.parse(stdout).LSHandlers ?? [];
+    return handlers.find((handler) => handler.LSHandlerURLScheme === "https")?.LSHandlerRoleAll ?? null;
+  } catch {
+    return null;
+  }
+}
+function canOpenFiles(platform, env) {
+  if (platform === "darwin" || platform === "win32") return true;
+  if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
+  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync2(join7(directory, "xdg-open")));
+}
+function hostOpener(platform, env) {
+  return async (path) => {
+    if (!canOpenFiles(platform, env)) throw new Error(`Can't open files on ${hostname3()}`);
+    const browser = platform === "darwin" ? await defaultBrowser() : null;
+    const [command, args] = openCommand(path, platform, browser);
+    await runProgram(command, args);
+  };
+}
+async function attachmentDashboard(store, runId) {
+  if (runId === void 0) return (await readProgress(store)).dashboard;
+  const found = await readRun(store, runId);
+  if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
+  return found.dashboard;
+}
+async function deliveryScope(store, runId, base2) {
+  if (!/^D\d+$/.test(base2)) return void 0;
+  if (runId !== void 0) return { runId, deliverableId: base2 };
+  const { runs } = await readRuns(store);
+  return runs[0] ? { runId: runs[0].id, deliverableId: base2 } : void 0;
+}
+async function resolveAttachment(directory, ref, verb, runId) {
+  const { base: base2, inner } = splitRef(ref);
+  const worktree = findRoot(directory);
+  const store = (await findStore(worktree)).directory;
+  const dashboard = await attachmentDashboard(store, runId);
+  const attachment = findAttachment(dashboard, base2);
+  const folder = attachment?.path;
+  if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
+  const path = inner ? join7(folder, inner) : folder;
+  if (outside(relative4(resolve4(worktree, folder), resolve4(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  const scope = await deliveryScope(store, runId, base2);
+  const found = resolveRecordedFile(worktree, path, scope);
+  if (found.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
+  return { path, realTarget: found.real, root: found.root, rootReal: found.rootReal, copy: found.copy, scope, addedAt: attachment?.addedAt };
+}
+var HOST_OPEN_FOLDER = "opens";
+var MAX_HOST_OPEN_BYTES = 64 * 1024 * 1024;
+var HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1e3;
+async function openDeliverable(directory, id, opener, runId) {
+  const { path, realTarget, rootReal } = await resolveAttachment(directory, id, "opened", runId);
+  const worktree = findRoot(directory);
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
+  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not opened. Try again.`);
+  if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it was not opened.`);
+  if (opened.state === "directory") throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
+  const { handle, real, info } = opened;
+  let copy;
+  try {
+    if (!opensOnHost(real)) throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
+    if (info.size > MAX_HOST_OPEN_BYTES)
+      throw new Error(`${path} is ${formatBytes(info.size)}, too large to hand to its app from here (the limit is ${formatBytes(MAX_HOST_OPEN_BYTES)}). Open it from its folder instead.`);
+    copy = await copyForHost(worktree, handle, info.size, real);
+  } finally {
+    await handle.close().catch(() => {
+    });
+  }
+  await opener(copy);
+  return { opened: copy };
+}
+async function copyForHost(worktree, handle, size, source) {
+  const folder = ownedFolder(worktree, HOST_OPEN_FOLDER);
+  if (!folder) throw new Error("Progress can't open files from this dashboard: its own folder isn't where it should be.");
+  mkdirSync2(folder.lexical, { recursive: true, mode: 448 });
+  await pruneHostOpens(folder.lexical);
+  const content = await readExactly(handle, size);
+  if (content.length !== size) throw new Error(`${source} changed while Progress read it, so it was not opened. Try again.`);
+  const name = basename4(source) || "file";
+  const folderName = randomUUID3();
+  mkdirSync2(join7(folder.lexical, folderName), { recursive: true, mode: 448 });
+  const target = await writeOwnedFile({ lexical: join7(folder.lexical, folderName), real: join7(folder.real, folderName) }, name, content);
+  if (!target) throw new Error("Progress couldn't make a copy to open: its own folder isn't where it should be.");
+  return target;
+}
+async function pruneHostOpens(folder) {
+  const cutoff = Date.now() - HOST_OPEN_KEEP_MS;
+  for (const entry of await readdir2(folder, { withFileTypes: true }).catch(() => [])) {
+    const path = join7(folder, entry.name);
+    const info = await statFile(path).catch(() => null);
+    if (info && info.mtimeMs < cutoff) await rm3(path, { recursive: true, force: true }).catch(() => {
+    });
+  }
+}
+var MAX_PREVIEW_BYTES = 720 * 1024;
+var MAX_PAGE_BYTES = 900 * 1024;
+var MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
+var PIECED_LIMIT_BYTES = {
+  video: 200 * 1024 * 1024,
+  pdf: 100 * 1024 * 1024
+};
+var PIECE_BYTES = 512 * 1024;
+var MAX_FOLDER_ENTRIES = 500;
+async function previewDeliverable(directory, id, runId) {
+  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
+  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not previewed. Try again.`);
+  if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
+  if (opened.state === "directory") return { kind: "folder", ...await listFolder(opened.real) };
+  const { handle, real, info } = opened;
+  try {
+    const kind = previewKind(real);
+    if (!kind || kind === "html") throw new Error(`${path} isn't an image, video, PDF or text file, so it can't be previewed.`);
+    const { size } = info;
+    if (isPieced(kind)) {
+      if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
+      return kind === "video" ? { kind, mimeType: videoMimeType(real), bytes: size } : { kind, bytes: size };
+    }
+    if (kind === "text") {
+      const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(Math.min(size, MAX_PREVIEW_TEXT_BYTES)), position: 0 });
+      const bytes = buffer.subarray(0, bytesRead);
+      const truncated = size > MAX_PREVIEW_TEXT_BYTES;
+      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
+      const where = { root, folder: dirname4(resolve4(root, path)), path: nodePath };
+      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
+    }
+    if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
+    const data = await readExactly(handle, size);
+    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size };
+  } finally {
+    await handle.close().catch(() => {
+    });
+  }
+}
+async function listFolder(target) {
+  const entries = [];
+  for (const entry of await readdir2(target, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
+    const linkedFolder = entry.isSymbolicLink() && (await statFile(join7(target, entry.name)).catch(() => null))?.isDirectory();
+    entries.push({ name: entry.name, folder: entry.isDirectory() || Boolean(linkedFolder) });
+  }
+  entries.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
+  return { entries: entries.slice(0, MAX_FOLDER_ENTRIES), truncated: entries.length > MAX_FOLDER_ENTRIES };
+}
+function tooLarge(path, size) {
+  return `${path} is ${formatBytes(size)}, too large to preview.`;
+}
+function formatBytes(size) {
+  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
+}
+async function readDeliverablePage(directory, id, runId, expectedAddedAt) {
+  let resolved;
+  try {
+    resolved = await resolveAttachment(directory, id, "read", runId);
+  } catch {
+    return { state: "missing", copy: false };
+  }
+  if (expectedAddedAt && resolved.addedAt !== expectedAddedAt) return { state: "stale", copy: resolved.copy };
+  const { realTarget, rootReal, copy } = resolved;
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
+  if (opened.state === "missing") return { state: "missing", copy };
+  if (opened.state === "outside") return { state: "outside", copy };
+  if (opened.state === "changed") return { state: "changed", copy };
+  if (opened.state === "special") return { state: "special", copy };
+  if (opened.state === "directory") return { state: "not_page", copy };
+  const { handle, real, info } = opened;
+  try {
+    if (!/\.html?$/i.test(real)) return { state: "not_page", copy };
+    if (info.size > MAX_PAGE_BYTES) return { state: "too_large", copy, bytes: info.size };
+    return { state: "ok", html: (await readExactly(handle, info.size)).toString("utf8"), name: basename4(real), copy };
+  } finally {
+    await handle.close().catch(() => {
+    });
+  }
+}
+async function readDeliverablePiece(directory, id, offset, runId) {
+  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
+  const opened = await openVerified(realTarget, { realRoot: rootReal });
+  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
+  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Progress read it, so it was not previewed. Try again.`);
+  if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
+  if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);
+  const kind = previewKind(opened.real);
+  if (!isPieced(kind)) {
+    await opened.handle.close().catch(() => {
+    });
+    throw new Error(`${path} isn't a video or PDF.`);
+  }
+  const { handle, info } = opened;
+  try {
+    const { size } = info;
+    if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
+    const length = Math.max(0, Math.min(PIECE_BYTES, size - offset));
+    if (!length) return { data: "", bytes: size };
+    const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(length), position: offset });
+    return { data: buffer.subarray(0, bytesRead).toString("base64"), bytes: size };
+  } finally {
+    await handle.close().catch(() => {
+    });
+  }
+}
+async function handlePreviewDeliverable(input2, _context) {
+  return previewDeliverable(input2.workspaceDirectory, input2.ref, input2.runId);
+}
+async function handleReadDeliverablePiece(input2, _context) {
+  return readDeliverablePiece(input2.workspaceDirectory, input2.ref, input2.offset, input2.runId);
+}
+async function handleOpenDeliverable(input2, _context) {
+  return openDeliverable(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env), input2.runId);
+}
+async function handleCanOpenOnHost(_input, _context) {
+  return { canOpen: canOpenFiles(process.platform, process.env) };
 }
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
-import { relative as relative4, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync4, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
+import { relative as relative5, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
 // server/launcher.ts
-import { existsSync as existsSync2 } from "node:fs";
+import { existsSync as existsSync3 } from "node:fs";
 import { readFile as readFile3 } from "node:fs/promises";
-import { homedir as homedir3 } from "node:os";
-import { basename as basename4, dirname as dirname4, join as join7, posix, win32 } from "node:path";
+import { homedir as homedir4 } from "node:os";
+import { basename as basename5, dirname as dirname5, join as join8, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "progress";
-function pluginRoot(from = dirname4(fileURLToPath(import.meta.url))) {
+function pluginRoot(from = dirname5(fileURLToPath(import.meta.url))) {
   let directory = from;
-  while (!existsSync2(join7(directory, "orca-plugin.json"))) {
-    const parent = dirname4(directory);
-    if (parent === directory) return dirname4(from);
+  while (!existsSync3(join8(directory, "orca-plugin.json"))) {
+    const parent = dirname5(directory);
+    if (parent === directory) return dirname5(from);
     directory = parent;
   }
   return directory;
@@ -21180,8 +21855,8 @@ process.exit(run.status === null ? 1 : run.status);
 `;
 }
 var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
-function defaultLauncherPath(home = homedir3()) {
-  return join7(home, ".local", "bin", "orca-progress");
+function defaultLauncherPath(home = homedir4()) {
+  return join8(home, ".local", "bin", "orca-progress");
 }
 function launcherFiles(path, platform) {
   const files = [{ path, content: launcherScript() }];
@@ -21192,9 +21867,9 @@ function launcherFiles(path, platform) {
     files.push({
       path: `${path}.cmd`,
       content: `@echo off\r
-rem ${MARKER}. Lets PowerShell and cmd run ${basename4(path)}.\r
+rem ${MARKER}. Lets PowerShell and cmd run ${basename5(path)}.\r
 setlocal\r
-${asNode}"${node2}" "%~dp0${basename4(path)}" %*\r
+${asNode}"${node2}" "%~dp0${basename5(path)}" %*\r
 exit /b %errorlevel%\r
 `
     });
@@ -21219,7 +21894,7 @@ async function installLauncher(path, platform = process.platform) {
   let wrote = false;
   for (const file2 of files) {
     if (file2.state === "current") continue;
-    await writeFileIn(dirname4(file2.path), basename4(file2.path), file2.content, { executable: true });
+    await writeFileIn(dirname5(file2.path), basename5(file2.path), file2.content, { executable: true });
     wrote = true;
   }
   return wrote;
@@ -21248,25 +21923,25 @@ async function handleInstallLauncher() {
 
 // server/question-mode.ts
 import { readFile as readFile4 } from "node:fs/promises";
-import { homedir as homedir4 } from "node:os";
-import { join as join8 } from "node:path";
+import { homedir as homedir5 } from "node:os";
+import { join as join9 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
 var SETTINGS_NAME = "settings.json";
-function questionModePath(home = homedir4()) {
-  return join8(stateRoot(home), SETTINGS_NAME);
+function questionModePath(home = homedir5()) {
+  return join9(stateRoot(home), SETTINGS_NAME);
 }
-async function readQuestionMode(home = homedir4()) {
+async function readQuestionMode(home = homedir5()) {
   try {
     return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }
 }
-async function writeQuestionMode(mode, home = homedir4()) {
+async function writeQuestionMode(mode, home = homedir5()) {
   await writeFileIn(stateRoot(home), SETTINGS_NAME, `${JSON.stringify({ questionMode: mode })}
 `, { atomic: true });
 }
-function mirrorQuestionMode(settings, home = homedir4()) {
+function mirrorQuestionMode(settings, home = homedir5()) {
   let writes = Promise.resolve();
   let changed = false;
   const write = (state) => {
@@ -21650,102 +22325,8 @@ function dashboardText(dashboard, nowMs) {
   return lines.join("\n");
 }
 
-// shared/attachments.ts
-function deliverableAttachment(deliverable) {
-  return { ref: deliverable.id, title: deliverable.title, path: deliverable.path, url: deliverable.url, kind: deliverable.kind };
-}
-function fileAttachment(ref, file2) {
-  return {
-    ref,
-    title: file2.label ?? (file2.path ?? file2.url ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "",
-    path: file2.path,
-    url: file2.url
-  };
-}
-function questionAttachments(question) {
-  return question.files.map((file2, index) => fileAttachment(`${question.id}.${index + 1}`, file2));
-}
-function ticketSourceAttachment(ticket) {
-  return ticket.source ? fileAttachment(`${ticket.id}.source`, ticket.source) : null;
-}
-function findAttachment(dashboard, ref) {
-  const question = ref.match(/^(Q\d+)\./);
-  if (question) {
-    const found = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === question[1]);
-    return (found && questionAttachments(found).find((attachment) => attachment.ref === ref)) ?? null;
-  }
-  const ticket = ref.match(/^(.+)\.source$/);
-  if (ticket) {
-    const found = dashboard.tickets.find((candidate) => candidate.id === ticket[1]);
-    return found ? ticketSourceAttachment(found) : null;
-  }
-  const deliverable = dashboard.deliverables.find((candidate) => candidate.id === ref);
-  return deliverable ? deliverableAttachment(deliverable) : null;
-}
-var IMAGE_TYPES = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".svg": "image/svg+xml"
-};
-var VIDEO_TYPES = {
-  ".mp4": "video/mp4",
-  ".m4v": "video/mp4",
-  ".mov": "video/quicktime",
-  ".webm": "video/webm"
-};
-var TEXT_FORMATS = {
-  ".md": "markdown",
-  ".markdown": "markdown",
-  ".mdx": "plain",
-  ".txt": "plain",
-  ".log": "plain",
-  ".json": "plain",
-  ".jsonl": "plain",
-  ".yaml": "plain",
-  ".yml": "plain",
-  ".csv": "plain"
-};
-function extension(path) {
-  return path.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? null;
-}
-function imageMimeType(path) {
-  return IMAGE_TYPES[extension(path) ?? ""] ?? null;
-}
-function videoMimeType(path) {
-  return VIDEO_TYPES[extension(path) ?? ""] ?? null;
-}
-function textFormat(path) {
-  return TEXT_FORMATS[extension(path) ?? ""] ?? null;
-}
-function isPieced(kind) {
-  return kind === "video" || kind === "pdf";
-}
-var DOCUMENT_KINDS = {
-  ".pdf": "pdf",
-  ".html": "html",
-  ".htm": "html"
-};
-function previewKind(path) {
-  if (imageMimeType(path)) return "image";
-  if (videoMimeType(path)) return "video";
-  return DOCUMENT_KINDS[extension(path) ?? ""] ?? (textFormat(path) ? "text" : null);
-}
-var AUDIO_EXTENSIONS = /* @__PURE__ */ new Set([".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus"]);
-function opensOnHost(path) {
-  const kind = previewKind(path);
-  if (kind === "html" || extension(path) === ".svg") return false;
-  return kind !== null || AUDIO_EXTENSIONS.has(extension(path) ?? "");
-}
-function splitRef(ref) {
-  const [base2, ...rest] = ref.split("/");
-  return { base: base2, inner: rest.join("/") };
-}
-
 // server/cli.ts
-import { homedir as homedir5 } from "node:os";
+import { homedir as homedir6 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 2e3;
 var NATIVE_SESSION_ENV = {
@@ -21834,7 +22415,7 @@ function dashboardTarget(options, dashboard, fromEnv) {
     throw new UsageError(`${error62.message}${hint}`);
   }
   const store = findStore(root);
-  if (!hasGitEntry(root) && !existsSync3(store.directory)) {
+  if (!hasGitEntry(root) && !existsSync4(store.directory)) {
     throw new UsageError(
       `Refusing ${source} "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`
     );
@@ -21879,7 +22460,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative4(workspace, resolve4(cwd))) ? void 0 : workspace;
+  return outside(relative5(workspace, resolve5(cwd))) ? void 0 : workspace;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -22273,7 +22854,9 @@ ${modeLine(mode)}`
       const isUrl = URL_PATTERN.test(target);
       if (isUrl && !/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
       const id = state.nextIds.deliverable;
-      const recorded = isUrl ? { path: void 0, note: "" } : await recordPath(target, cwd, root, id);
+      const { runs: liveRuns } = isUrl ? { runs: [] } : await readRuns(findStore(root).directory);
+      const scope = liveRuns[0] ? { runId: liveRuns[0].id, deliverableId: id } : void 0;
+      const recorded = isUrl ? { path: void 0, note: "" } : await recordPath(target, cwd, root, id, scope);
       return {
         event: {
           type: "deliverable.add",
@@ -22295,7 +22878,7 @@ ${modeLine(mode)}`
   // untouched.
   "deliverable import": {
     usage: `deliverable import <id> --source <the path it recorded> [--run <title, number or latest>]`,
-    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy by name.",
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run with --run when an earlier one was chosen.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -22332,33 +22915,38 @@ ${modeLine(mode)}`
       }
       const earlier = from && from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
-      const found = resolveRecordedFile(root, deliverable.path);
+      const scope = from ? { runId: from.id, deliverableId: deliverable.id } : void 0;
+      const runOption = earlier ? ` --run ${quoteArg(earlier)}` : "";
+      const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
           found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
         );
       }
-      const absolute = resolve4(root, deliverable.path);
+      const absolute = resolve5(root, deliverable.path);
       const target = sourceOfOrNull(absolute);
       const expected = target && target !== absolute ? target : deliverable.path;
       const source = stringOption(values.source);
       if (source === void 0)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(expected)}`
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${quoteArg(deliverable.id)} --source ${quoteArg(expected)}${runOption}`
         );
       if (source.trim() !== expected)
         throw new UsageError(
           expected === deliverable.path ? `${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.` : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`
         );
-      const copied = await copyOrExplain(root, expected, snapshotName(deliverable.path));
+      const confirmed = statSync2(expected, { throwIfNoEntry: false });
+      const expect = confirmed?.isFile() ? { real: expected, dev: confirmed.dev, ino: confirmed.ino } : void 0;
+      const copied = await copyOrExplain(root, expected, { name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }), expect });
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
         throw new UsageError(
-          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add "${deliverable.title}" <path>`
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`
         );
       }
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
+      if (copied.state === "special") throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
       if (copied.state === "changed")
         throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
       if (copied.state === "unavailable")
@@ -22458,16 +23046,16 @@ ${modeLine(mode)}`
   }
 };
 function rootRelative(target, cwd, root) {
-  const absolute = resolve4(cwd, target);
-  const inside = relative4(root, absolute);
+  const absolute = resolve5(cwd, target);
+  const inside = relative5(root, absolute);
   const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
-async function recordPath(target, cwd, root, id) {
-  const absolute = resolve4(cwd, target);
-  if (!outside(relative4(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
-  const copied = await copyOrExplain(root, absolute);
+async function recordPath(target, cwd, root, id, scope) {
+  const absolute = resolve5(cwd, target);
+  if (!outside(relative5(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
+  const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
     return {
       path: copied.path,
@@ -22486,12 +23074,12 @@ async function recordPath(target, cwd, root, id) {
     );
   return {
     path: rootRelative(target, cwd, root),
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${id} --source ${quoteArg(absolute)})`
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(absolute)})`
   };
 }
-async function copyOrExplain(worktree, source, name) {
+async function copyOrExplain(worktree, source, options = {}) {
   try {
-    return await copyIntoAttachments(worktree, source, name);
+    return await copyIntoAttachments(worktree, source, options);
   } catch (error62) {
     throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${error62.message}. Record it from inside this worktree instead.`);
   }
@@ -22505,10 +23093,11 @@ function pickRun(runs, wanted) {
   return exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : void 0;
 }
 function quoteArg(value) {
-  return /^[A-Za-z0-9._/:-]+$/.test(value) ? value : `"${value.replace(/[\\"]/g, (character) => `\\${character}`)}"`;
+  if (/^[A-Za-z0-9._/:=@%+-]+$/.test(value)) return value;
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 function sourceOf(root, recorded) {
-  return sourceOfOrNull(resolve4(root, recorded)) ?? recorded;
+  return sourceOfOrNull(resolve5(root, recorded)) ?? recorded;
 }
 function sourceOfOrNull(absolute) {
   try {
@@ -22522,7 +23111,7 @@ function mib(bytes) {
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync2(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync2(resolve5(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -22670,7 +23259,7 @@ ${modeLine(await readQuestionMode())}
 ${dashboardText(dashboard, now().getTime())}${added}`);
       return 0;
     }
-    const target = resolve4(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir5()));
+    const target = resolve5(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir6()));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
@@ -22929,7 +23518,7 @@ var getRun = defineRpc({
   }),
   output: external_exports.custom()
 });
-var openDeliverable = defineRpc({
+var openDeliverable2 = defineRpc({
   name: "progress.deliverable.open",
   input: external_exports.object({
     workspaceId: external_exports.string().min(1),
@@ -22949,7 +23538,7 @@ var canOpenOnHost = defineRpc({
   }),
   output: external_exports.object({ canOpen: external_exports.boolean() })
 });
-var previewDeliverable = defineRpc({
+var previewDeliverable2 = defineRpc({
   name: "progress.deliverable.preview",
   input: external_exports.object({
     workspaceId: external_exports.string().min(1),
@@ -22968,7 +23557,7 @@ var previewDeliverable = defineRpc({
     external_exports.object({ kind: external_exports.literal("folder"), entries: external_exports.array(external_exports.object({ name: external_exports.string(), folder: external_exports.boolean() })), truncated: external_exports.boolean() })
   ])
 });
-var readDeliverablePiece = defineRpc({
+var readDeliverablePiece2 = defineRpc({
   name: "progress.deliverable.piece",
   input: external_exports.object({
     workspaceId: external_exports.string().min(1),
@@ -23087,7 +23676,7 @@ function createServerContext(orca) {
     }
   };
 }
-var MAX_PAGE_BYTES = 900 * 1024;
+var MAX_PAGE_BYTES2 = 900 * 1024;
 var hostOffers = (orca, method) => typeof orca.host.has === "function" ? orca.host.has(method) : true;
 function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.workspace", async (input2) => {
@@ -23286,9 +23875,9 @@ function registerOrcaRequests(orca) {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    const [root, file2] = await Promise.all([realpath4(focused.directory), realpath4(resolve5(focused.directory, path)).catch(() => null)]);
+    const [root, file2] = await Promise.all([realpath4(focused.directory), realpath4(resolve6(focused.directory, path)).catch(() => null)]);
     if (!file2) return null;
-    const inside = relative5(root, file2);
+    const inside = relative6(root, file2);
     if (!inside || outside(inside)) return null;
     return { workspaceId: focused.workspaceId, file: file2, inside };
   };
@@ -23303,7 +23892,7 @@ function registerOrcaRequests(orca) {
       [focused.directory, workspaceReal, false],
       ...copies ? [[copies, copies, true]] : []
     ]) {
-      const opened = await openVerified(resolve5(root, path), { realRoot: rootReal });
+      const opened = await openVerified(resolve6(root, path), { realRoot: rootReal });
       if (opened.state === "opened") return { ...opened, copy };
       if (opened.state === "directory") return { state: "directory" };
       if (opened.state === "outside") continue;
@@ -23319,17 +23908,30 @@ function registerOrcaRequests(orca) {
     return { opened: true };
   });
   orca.panels.handle("adapter.read-page", async (input2) => {
-    const { path, workspaceId } = input2 ?? {};
+    const { path, ref, runId, addedAt, workspaceId } = input2 ?? {};
+    if (typeof ref === "string" && ref) {
+      const focused = await focusedWorkspace(workspaceId);
+      if (!focused) return { error: "outside" };
+      const run2 = typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : void 0;
+      const page2 = await readDeliverablePage(focused.directory, ref, run2, typeof addedAt === "string" && addedAt ? addedAt : void 0);
+      if (page2.state !== "ok") {
+        if (page2.state === "too_large") return { error: page2.copy ? "too_large_copy" : "too_large" };
+        return { error: page2.state };
+      }
+      const reply = { html: page2.html, name: page2.name };
+      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES2) return { error: page2.copy ? "too_large_copy" : "too_large" };
+      return reply;
+    }
     const page = await insideFocusedPage(path, workspaceId);
     if (!page) return { error: "outside" };
     if (page.state === "directory") return { error: "missing" };
     const { handle, real, info, copy } = page;
     try {
       if (!/\.html?$/i.test(real)) return { error: "not_page" };
-      if (info.size > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large" };
+      if (info.size > MAX_PAGE_BYTES2) return { error: copy ? "too_large_copy" : "too_large" };
       const html = (await readExactly(handle, info.size)).toString("utf8");
-      const reply = { html, name: basename5(real) };
-      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: copy ? "too_large_copy" : "too_large" };
+      const reply = { html, name: basename6(real) };
+      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES2) return { error: copy ? "too_large_copy" : "too_large" };
       return reply;
     } finally {
       await handle.close().catch(() => {
@@ -23508,7 +24110,7 @@ function registerOrcaRequests(orca) {
 // server/dashboard.ts
 import { createHash as createHash3 } from "node:crypto";
 import { readFile as readFile5, stat as stat6 } from "node:fs/promises";
-import { join as join9 } from "node:path";
+import { join as join10 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input2, _context) {
   await markPanelOpened((await findStore(findRoot(input2.workspaceDirectory))).directory);
@@ -23518,7 +24120,7 @@ async function handleGetDashboard(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const store = await findStore(root);
   const result = await readProgress(store.directory);
-  const file2 = join9(store.shown, PROGRESS_FILE_NAME);
+  const file2 = join10(store.shown, PROGRESS_FILE_NAME);
   const savedTo = await historyFolder(root);
   const inRepo = await inGitRepo(root);
   const lastSave = savedTo ? await lastSaveStatus(root) : null;
@@ -23541,7 +24143,7 @@ async function handleGetRun(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const found = await readRun((await findStore(root)).directory, input2.runId);
   if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
-  const files = await runFileStates(root, found.dashboard.deliverables);
+  const files = await runFileStates(root, input2.runId, found.dashboard.deliverables);
   const activityTotal = found.dashboard.activity.length;
   const historyTotal = found.dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
   const longestHistory = found.dashboard.tickets.reduce((longest, ticket) => Math.max(longest, ticket.history.length), 0);
@@ -23570,14 +24172,14 @@ function trimHistories(tickets, limit) {
 function replyBytes(result) {
   return Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
 }
-async function runFileStates(root, deliverables) {
+async function runFileStates(root, runId, deliverables) {
   const states = [];
   for (const deliverable of deliverables) {
     if (!deliverable.path) {
       states.push({ id: deliverable.id, state: "url" });
       continue;
     }
-    const found = resolveRecordedFile(root, deliverable.path);
+    const found = resolveRecordedFile(root, deliverable.path, { runId, deliverableId: deliverable.id });
     if (found.state !== "present") {
       states.push({ id: deliverable.id, state: found.state });
       continue;
@@ -23612,513 +24214,10 @@ async function handleSetHistoryFolder(input2, _context) {
   const root = findRoot(input2.workspaceDirectory);
   const savedTo = await setHistoryFolder(root, input2.folder);
   if (savedTo) {
-    const text2 = await readFile5(join9(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    const text2 = await readFile5(join10(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
     if (text2) await saveRunCopy(root, text2);
   }
   return { savedTo };
-}
-
-// server/open.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync2 } from "node:fs";
-import { readdir as readdir2, rm as rm3, stat as statFile } from "node:fs/promises";
-import { randomUUID as randomUUID3 } from "node:crypto";
-import { homedir as homedir6, hostname as hostname3 } from "node:os";
-import nodePath, { basename as basename6, delimiter, dirname as dirname5, join as join10, relative as relative6, resolve as resolve6 } from "node:path";
-
-// shared/markdown.ts
-var LINE_SEARCH_BYTES = 8 * 1024;
-function previewText(bytes, truncated) {
-  return new TextDecoder().decode(truncated ? cleanCut(bytes) : bytes);
-}
-function cleanCut(bytes) {
-  let end = wholeCharacters(bytes);
-  const newline = end ? bytes.lastIndexOf(10, end - 1) : -1;
-  if (newline >= 0 && end - (newline + 1) <= LINE_SEARCH_BYTES) end = newline + 1;
-  return bytes.subarray(0, end);
-}
-function wholeCharacters(bytes) {
-  const end = bytes.length;
-  for (let back = 1; back <= Math.min(4, end); back++) {
-    const byte = bytes[end - back];
-    if (isContinuationByte(byte)) continue;
-    return sequenceLength(byte) > back ? end - back : end;
-  }
-  return end;
-}
-function isContinuationByte(byte) {
-  return (byte & 192) === 128;
-}
-function sequenceLength(leadByte) {
-  return leadByte >= 240 ? 4 : leadByte >= 224 ? 3 : leadByte >= 192 ? 2 : 1;
-}
-function prepareMarkdown(bytes, truncated, where) {
-  const text2 = previewText(bytes, truncated).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  return rewriteTargets(fenceFrontMatter(text2), where);
-}
-function fenceFrontMatter(text2) {
-  const close = /^(?:---|\.\.\.)[ \t]*$/m;
-  const open5 = /^---[ \t]*\n/.exec(text2);
-  if (!open5) return text2;
-  const end = close.exec(text2.slice(open5[0].length));
-  if (!end) return text2;
-  const body = text2.slice(open5[0].length, open5[0].length + end.index);
-  const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/^[ \t]*(`+)/gm), (match) => match[1].length + 1)));
-  return `${fence}yaml
-${body}${fence}${text2.slice(open5[0].length + end.index + end[0].length)}`;
-}
-var QUOTES = /^(?:[ ]{0,3}>[ ]?)*/;
-var FENCE = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/;
-var ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
-var DEFINITION = /^ {0,3}\[(?!\^)(?:[^\\\]]|\\.)+\]:/;
-function scanLines(source) {
-  const lines = [];
-  let fence = null;
-  let comment = false;
-  let list = false;
-  let previous;
-  for (let start = 0; start <= source.length; ) {
-    const newline = source.indexOf("\n", start);
-    const end = newline < 0 ? source.length : newline;
-    const raw = source.slice(start, end);
-    const quotePrefix = QUOTES.exec(raw)[0];
-    const quotes = quotePrefix.split(">").length - 1;
-    const rest = raw.slice(quotePrefix.length);
-    const blank = !rest.trim();
-    const indent = indentOf(rest);
-    const line = { start, end, kind: "text", topLevelItem: false, definition: false, headingLevel: 0 };
-    if (fence && (quotes < fence.quotes || !blank && indent < fence.indent)) fence = null;
-    if (fence) {
-      const close = FENCE.exec(rest);
-      const closes = close !== null && rest.trim() === close[1] && close[1][0] === fence.run[0] && close[1].length >= fence.run.length;
-      line.kind = closes ? "fence-close" : "fence-body";
-      if (closes) fence = null;
-    } else if (comment) {
-      line.kind = "comment";
-      comment = !raw.includes("-->") || codeAndCommentMask(raw.slice(raw.lastIndexOf("-->") + 3)).comment;
-    } else if (blank) {
-      line.kind = "blank";
-    } else {
-      const item = ITEM.test(rest);
-      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(rest)?.[1].length ?? 0;
-      if (list && indent === 0 && !item && (previous?.kind === "blank" || heading)) list = false;
-      const paragraphAbove = previous?.kind === "text" && !previous.headingLevel && !previous.definition;
-      if (indent >= 4 && !list && !paragraphAbove) line.kind = "indented-code";
-      else if (FENCE.test(rest) && (indent < 4 || list)) {
-        line.kind = "fence-open";
-        fence = { run: FENCE.exec(rest)[1], quotes, indent: list ? indent : 0 };
-      } else {
-        if (item) list = true;
-        line.topLevelItem = item && quotes === 0 && indent < 2;
-        line.headingLevel = heading;
-        line.definition = DEFINITION.test(rest) && !paragraphAbove;
-        comment = codeAndCommentMask(raw).comment;
-      }
-    }
-    lines.push(line);
-    previous = line;
-    start = end + 1;
-  }
-  return lines;
-}
-function indentOf(text2) {
-  let columns = 0;
-  for (const character of text2) {
-    if (character === " ") columns++;
-    else if (character === "	") columns += 4 - columns % 4;
-    else break;
-  }
-  return columns;
-}
-function codeAndCommentMask(text2) {
-  const mask = new Uint8Array(text2.length);
-  for (let index = 0; index < text2.length; ) {
-    if (text2[index] === "\\") {
-      index += 2;
-    } else if (text2[index] === "`") {
-      const run2 = runLength(text2, index);
-      let close = text2.indexOf("`", index + run2);
-      while (close >= 0 && runLength(text2, close) !== run2) close = text2.indexOf("`", close + runLength(text2, close));
-      if (close < 0) {
-        index += run2;
-        continue;
-      }
-      mask.fill(1, index, close + run2);
-      index = close + run2;
-    } else if (text2.startsWith("<!--", index)) {
-      const close = text2.indexOf("-->", index + 4);
-      if (close < 0) {
-        mask.fill(1, index);
-        return { mask, comment: true };
-      }
-      mask.fill(1, index, close + 3);
-      index = close + 3;
-    } else {
-      index++;
-    }
-  }
-  return { mask, comment: false };
-}
-function runLength(text2, index) {
-  let end = index;
-  while (text2[end] === "`") end++;
-  return end - index;
-}
-function rewriteTargets(source, where) {
-  const lines = scanLines(source);
-  const edits = [];
-  for (let first = 0; first < lines.length; first++) {
-    if (lines[first].kind !== "text") continue;
-    let last2 = first;
-    while (last2 + 1 < lines.length && lines[last2 + 1].kind === "text") last2++;
-    const offset = lines[first].start;
-    const text2 = source.slice(offset, lines[last2].end);
-    const { mask } = codeAndCommentMask(text2);
-    const add = (start, end, target, image) => {
-      const replacement = localTarget(target, where, image);
-      if (replacement !== null) edits.push({ start: offset + start, end: offset + end, text: replacement });
-    };
-    inlineTargets(text2, mask, add);
-    for (let index = first; index <= last2; index++) {
-      if (!lines[index].definition) continue;
-      const lineText = source.slice(lines[index].start, lines[index].end);
-      const target = definitionTarget(lineText);
-      if (target && !mask[lines[index].start - offset + target.start])
-        add(lines[index].start - offset + target.start, lines[index].start - offset + target.end, target.target, false);
-    }
-    for (const tag of text2.matchAll(/<(img|a)\b[^>]*>/gi)) {
-      if (mask[tag.index]) continue;
-      const name = tag[1].toLowerCase() === "img" ? "src" : "href";
-      const attribute = new RegExp(`(?<=\\s)${name}[ \\t\\n]*=[ \\t\\n]*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i").exec(tag[0]);
-      if (!attribute) continue;
-      const value = attribute[1] ?? attribute[2] ?? attribute[3];
-      const start = tag.index + attribute.index + attribute[0].length - value.length - (attribute[3] === void 0 ? 1 : 0);
-      add(start, start + value.length, value, name === "src");
-    }
-    first = last2;
-  }
-  let result = "";
-  let last = 0;
-  for (const edit of edits.sort((a, b) => a.start - b.start)) {
-    if (edit.start < last) continue;
-    result += source.slice(last, edit.start) + edit.text;
-    last = edit.end;
-  }
-  return result + source.slice(last);
-}
-function inlineTargets(text2, mask, add) {
-  for (let close = text2.indexOf("]("); close >= 0; close = text2.indexOf("](", close + 1)) {
-    if (mask[close] || escaped(text2, close)) continue;
-    const open5 = linkOpen(text2, mask, close);
-    if (open5 < 0) continue;
-    const destination = inlineDestination(text2, close + 2);
-    if (destination) add(destination.start, destination.end, destination.target, open5 > 0 && text2[open5 - 1] === "!" && !escaped(text2, open5 - 1));
-  }
-}
-function linkOpen(text2, mask, close) {
-  let depth = 0;
-  for (let index = close - 1; index >= 0; index--) {
-    if (mask[index] || escaped(text2, index)) continue;
-    if (text2[index] === "]") depth++;
-    else if (text2[index] === "[" && depth-- === 0) return index;
-  }
-  return -1;
-}
-function escaped(text2, index) {
-  let slashes = 0;
-  while (index - slashes - 1 >= 0 && text2[index - slashes - 1] === "\\") slashes++;
-  return slashes % 2 === 1;
-}
-function inlineDestination(text2, from) {
-  let index = skipSpace(text2, from);
-  const start = index;
-  if (text2[index] === "<") {
-    const close = angleEnd(text2, index);
-    if (close < 0) return null;
-    index = close + 1;
-  } else {
-    let depth = 0;
-    for (; index < text2.length; index++) {
-      const character = text2[index];
-      if (character === "\\" && isPunctuation(text2[index + 1])) index++;
-      else if (character === "(") depth++;
-      else if (character === ")" && depth-- === 0) break;
-      else if (/[\s\x00-\x1f]/.test(character)) break;
-    }
-    if (depth > 0) return null;
-  }
-  const end = index;
-  index = skipSpace(text2, index);
-  if (index > end && /["'(]/.test(text2[index] ?? "")) {
-    index = titleEnd(text2, index);
-    if (index < 0) return null;
-    index = skipSpace(text2, index);
-  }
-  if (text2[index] !== ")") return null;
-  return { start, end, target: unescape(text2[start] === "<" ? text2.slice(start + 1, end - 1) : text2.slice(start, end)) };
-}
-function definitionTarget(line) {
-  const label = DEFINITION.exec(line.slice(QUOTES.exec(line)[0].length));
-  if (!label) return null;
-  const start = skipSpace(line, QUOTES.exec(line)[0].length + label[0].length);
-  let end = start;
-  if (line[start] === "<") end = angleEnd(line, start) + 1;
-  else while (end < line.length && !/\s/.test(line[end])) end++;
-  if (end <= start) return null;
-  const after = line.slice(end);
-  if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
-  return { start, end, target: unescape(line[start] === "<" ? line.slice(start + 1, end - 1) : line.slice(start, end)) };
-}
-function angleEnd(text2, open5) {
-  for (let index = open5 + 1; index < text2.length; index++) {
-    if (text2[index] === "\\") index++;
-    else if (text2[index] === ">") return index;
-    else if (text2[index] === "<" || text2[index] === "\n") return -1;
-  }
-  return -1;
-}
-function titleEnd(text2, open5) {
-  const close = text2[open5] === "(" ? ")" : text2[open5];
-  for (let index = open5 + 1; index < text2.length; index++) {
-    if (text2[index] === "\\") index++;
-    else if (text2[index] === close) return index + 1;
-  }
-  return -1;
-}
-function skipSpace(text2, index) {
-  let newlines = 0;
-  while (index < text2.length && /[ \t\n]/.test(text2[index]) && (text2[index] !== "\n" || newlines++ === 0)) index++;
-  return index;
-}
-function isPunctuation(character) {
-  return character !== void 0 && /[!-/:-@[-`{-~]/.test(character);
-}
-function unescape(text2) {
-  return text2.replace(/\\([!-/:-@[-`{-~])/g, "$1");
-}
-function localTarget(written, where, image) {
-  if (/^(?:[a-z][a-z0-9+.-]*:|[#/\\~])/i.test(written)) return null;
-  const split = written.search(/[?#]/);
-  const path = split < 0 ? written : written.slice(0, split);
-  if (!path) return null;
-  const hash2 = written.indexOf("#");
-  const fragment = image || hash2 < 0 ? "" : written.slice(hash2 + 1);
-  const { resolve: resolve8, relative: relative7, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
-  const decoded = decode3(path);
-  const absolute = resolve8(where.folder, decoded);
-  const inside = relative7(where.root, absolute);
-  if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute3(inside)) return null;
-  const folder = decoded.endsWith("/") || decoded.endsWith(sep3);
-  const slashed = absolute.split(sep3).join("/") + (folder && !absolute.endsWith(sep3) ? "/" : "");
-  if (slashed.startsWith("//")) return null;
-  return encodeTarget(slashed) + (fragment ? `#${encodeTarget(decode3(fragment))}` : "");
-}
-function decode3(text2) {
-  try {
-    return decodeURIComponent(text2);
-  } catch {
-    return text2;
-  }
-}
-function encodeTarget(path) {
-  const drive = /^[A-Za-z]:\//.exec(path)?.[0] ?? "";
-  let encoded = drive;
-  for (const character of path.slice(drive.length)) {
-    if (/[A-Za-z0-9\-._~!$*+,;@/]/.test(character)) encoded += character;
-    else {
-      const escape = encodeURIComponent(character);
-      encoded += escape === character ? `%${character.charCodeAt(0).toString(16).toUpperCase()}` : escape;
-    }
-  }
-  return encoded;
-}
-
-// server/open.ts
-function openCommand(path, platform, browser) {
-  if (platform === "win32") return ["explorer", [path]];
-  if (platform !== "darwin") return ["xdg-open", [path]];
-  const toBrowser = previewKind(path) === "text";
-  return toBrowser ? ["open", ["-b", browser ?? "com.apple.Safari", path]] : ["open", [path]];
-}
-async function defaultBrowser() {
-  try {
-    const plist = join10(homedir6(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
-    const { stdout } = await runProgram("plutil", ["-convert", "json", "-o", "-", plist]);
-    const handlers = JSON.parse(stdout).LSHandlers ?? [];
-    return handlers.find((handler) => handler.LSHandlerURLScheme === "https")?.LSHandlerRoleAll ?? null;
-  } catch {
-    return null;
-  }
-}
-function canOpenFiles(platform, env) {
-  if (platform === "darwin" || platform === "win32") return true;
-  if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
-  return (env.PATH ?? "").split(delimiter).some((directory) => directory && existsSync4(join10(directory, "xdg-open")));
-}
-function hostOpener(platform, env) {
-  return async (path) => {
-    if (!canOpenFiles(platform, env)) throw new Error(`Can't open files on ${hostname3()}`);
-    const browser = platform === "darwin" ? await defaultBrowser() : null;
-    const [command, args] = openCommand(path, platform, browser);
-    await runProgram(command, args);
-  };
-}
-async function attachmentDashboard(store, runId) {
-  if (runId === void 0) return (await readProgress(store)).dashboard;
-  const found = await readRun(store, runId);
-  if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
-  return found.dashboard;
-}
-async function resolveAttachment(directory, ref, verb, runId) {
-  const { base: base2, inner } = splitRef(ref);
-  const worktree = findRoot(directory);
-  const dashboard = await attachmentDashboard((await findStore(worktree)).directory, runId);
-  const folder = findAttachment(dashboard, base2)?.path;
-  if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
-  const path = inner ? join10(folder, inner) : folder;
-  if (outside(relative6(resolve6(worktree, folder), resolve6(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
-  const found = resolveRecordedFile(worktree, path);
-  if (found.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (found.state === "outside") throw new Error(`${path} is outside this worktree, so it was not ${verb}.`);
-  return { path, realTarget: found.real, root: found.root, rootReal: found.rootReal };
-}
-var HOST_OPEN_FOLDER = "opens";
-var MAX_HOST_OPEN_BYTES = 64 * 1024 * 1024;
-var HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1e3;
-async function openDeliverable2(directory, id, opener, runId) {
-  const { path, realTarget, rootReal } = await resolveAttachment(directory, id, "opened", runId);
-  const worktree = findRoot(directory);
-  const opened = await openVerified(realTarget, { realRoot: rootReal });
-  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not opened.`);
-  if (opened.state === "directory" || !opensOnHost(opened.real))
-    throw new Error(`Progress opens only images, video, audio, PDFs and text files, not ${path}`);
-  const { handle, real, info } = opened;
-  let copy;
-  try {
-    if (info.size > MAX_HOST_OPEN_BYTES)
-      throw new Error(`${path} is ${formatBytes(info.size)}, too large to hand to its app from here (the limit is ${formatBytes(MAX_HOST_OPEN_BYTES)}). Open it from its folder instead.`);
-    copy = await copyForHost(worktree, handle, info.size, real);
-  } finally {
-    await handle.close().catch(() => {
-    });
-  }
-  await opener(copy);
-  return { opened: copy };
-}
-async function copyForHost(worktree, handle, size, source) {
-  const folder = ownedFolder(worktree, HOST_OPEN_FOLDER);
-  if (!folder) throw new Error("Progress can't open files from this dashboard: its own folder isn't where it should be.");
-  mkdirSync2(folder.lexical, { recursive: true, mode: 448 });
-  await pruneHostOpens(folder.lexical);
-  const content = await readExactly(handle, size);
-  if (content.length !== size) throw new Error(`${source} changed while Progress read it, so it was not opened. Try again.`);
-  const name = basename6(source) || "file";
-  const folderName = randomUUID3();
-  mkdirSync2(join10(folder.lexical, folderName), { recursive: true, mode: 448 });
-  const target = await writeOwnedFile({ lexical: join10(folder.lexical, folderName), real: join10(folder.real, folderName) }, name, content);
-  if (!target) throw new Error("Progress couldn't make a copy to open: its own folder isn't where it should be.");
-  return target;
-}
-async function pruneHostOpens(folder) {
-  const cutoff = Date.now() - HOST_OPEN_KEEP_MS;
-  for (const entry of await readdir2(folder, { withFileTypes: true }).catch(() => [])) {
-    const path = join10(folder, entry.name);
-    const info = await statFile(path).catch(() => null);
-    if (info && info.mtimeMs < cutoff) await rm3(path, { recursive: true, force: true }).catch(() => {
-    });
-  }
-}
-var MAX_PREVIEW_BYTES = 720 * 1024;
-var MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
-var PIECED_LIMIT_BYTES = {
-  video: 200 * 1024 * 1024,
-  pdf: 100 * 1024 * 1024
-};
-var PIECE_BYTES = 512 * 1024;
-var MAX_FOLDER_ENTRIES = 500;
-async function previewDeliverable2(directory, id, runId) {
-  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
-  const opened = await openVerified(realTarget, { realRoot: rootReal });
-  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
-  if (opened.state === "directory") return { kind: "folder", ...await listFolder(opened.real) };
-  const { handle, real, info } = opened;
-  try {
-    const kind = previewKind(real);
-    if (!kind || kind === "html") throw new Error(`${path} isn't an image, video, PDF or text file, so it can't be previewed.`);
-    const { size } = info;
-    if (isPieced(kind)) {
-      if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
-      return kind === "video" ? { kind, mimeType: videoMimeType(real), bytes: size } : { kind, bytes: size };
-    }
-    if (kind === "text") {
-      const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(Math.min(size, MAX_PREVIEW_TEXT_BYTES)), position: 0 });
-      const bytes = buffer.subarray(0, bytesRead);
-      const truncated = size > MAX_PREVIEW_TEXT_BYTES;
-      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
-      const where = { root, folder: dirname5(resolve6(root, path)), path: nodePath };
-      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
-    }
-    if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
-    const data = await readExactly(handle, size);
-    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size };
-  } finally {
-    await handle.close().catch(() => {
-    });
-  }
-}
-async function listFolder(target) {
-  const entries = [];
-  for (const entry of await readdir2(target, { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) continue;
-    const linkedFolder = entry.isSymbolicLink() && (await statFile(join10(target, entry.name)).catch(() => null))?.isDirectory();
-    entries.push({ name: entry.name, folder: entry.isDirectory() || Boolean(linkedFolder) });
-  }
-  entries.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
-  return { entries: entries.slice(0, MAX_FOLDER_ENTRIES), truncated: entries.length > MAX_FOLDER_ENTRIES };
-}
-function tooLarge(path, size) {
-  return `${path} is ${formatBytes(size)}, too large to preview.`;
-}
-function formatBytes(size) {
-  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
-}
-async function readDeliverablePiece2(directory, id, offset, runId) {
-  const { path, realTarget, root, rootReal } = await resolveAttachment(directory, id, "previewed", runId);
-  const opened = await openVerified(realTarget, { realRoot: rootReal });
-  if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
-  if (opened.state === "outside") throw new Error(`${path} is outside this worktree, so it was not previewed.`);
-  if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);
-  const kind = previewKind(opened.real);
-  if (!isPieced(kind)) {
-    await opened.handle.close().catch(() => {
-    });
-    throw new Error(`${path} isn't a video or PDF.`);
-  }
-  const { handle, info } = opened;
-  try {
-    const { size } = info;
-    if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
-    const length = Math.max(0, Math.min(PIECE_BYTES, size - offset));
-    if (!length) return { data: "", bytes: size };
-    const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(length), position: offset });
-    return { data: buffer.subarray(0, bytesRead).toString("base64"), bytes: size };
-  } finally {
-    await handle.close().catch(() => {
-    });
-  }
-}
-async function handlePreviewDeliverable(input2, _context) {
-  return previewDeliverable2(input2.workspaceDirectory, input2.ref, input2.runId);
-}
-async function handleReadDeliverablePiece(input2, _context) {
-  return readDeliverablePiece2(input2.workspaceDirectory, input2.ref, input2.offset, input2.runId);
-}
-async function handleOpenDeliverable(input2, _context) {
-  return openDeliverable2(input2.workspaceDirectory, input2.ref, hostOpener(process.platform, process.env), input2.runId);
-}
-async function handleCanOpenOnHost(_input, _context) {
-  return { canOpen: canOpenFiles(process.platform, process.env) };
 }
 
 // server/skill.ts
@@ -24274,7 +24373,7 @@ async function relinkSkill(paths, pluginDirectory) {
   for (const path of paths) {
     if (await skillState2(path, pluginDirectory) !== "outdated") continue;
     await removeLinkIn(dirname7(path), basename7(path));
-    await link(path, pluginDirectory);
+    await link2(path, pluginDirectory);
     wrote = true;
   }
   return wrote;
@@ -24285,12 +24384,12 @@ async function installSkill2(paths, pluginDirectory) {
   let wrote = await relinkSkill(paths, pluginDirectory);
   for (const [index, path] of paths.entries()) {
     if (states[index] !== "missing") continue;
-    await link(path, pluginDirectory);
+    await link2(path, pluginDirectory);
     wrote = true;
   }
   return wrote;
 }
-async function link(path, pluginDirectory) {
+async function link2(path, pluginDirectory) {
   await linkFolderIn(dirname7(path), basename7(path), skillSource(pluginDirectory));
 }
 async function skillStatus2(paths, pluginDirectory) {
@@ -24694,10 +24793,10 @@ function contribute(server) {
   server.handle(markPanelOpened2, handleMarkPanelOpened);
   server.handle(getLauncherStatus, handleLauncherStatus);
   server.handle(installLauncher2, handleInstallLauncher);
-  server.handle(openDeliverable, handleOpenDeliverable);
+  server.handle(openDeliverable2, handleOpenDeliverable);
   server.handle(canOpenOnHost, handleCanOpenOnHost);
-  server.handle(previewDeliverable, handlePreviewDeliverable);
-  server.handle(readDeliverablePiece, handleReadDeliverablePiece);
+  server.handle(previewDeliverable2, handlePreviewDeliverable);
+  server.handle(readDeliverablePiece2, handleReadDeliverablePiece);
   server.handle(getSkillStatus, handleSkillStatus);
   server.handle(installSkill, handleInstallSkill);
   server.handle(readSkill, handleReadSkill);
@@ -24819,6 +24918,7 @@ var messages = {
   noDeliverables: "No deliverables yet.",
   // #53: the owner's review of what the agent produced.
   reviewReady: "Ready to review",
+  pendingReviews: (count) => count === 1 ? "1 ready to review" : `${count} ready to review`,
   reviewReviewed: "Reviewed",
   reviewChanges: "Changes requested",
   reviewChange: "Change",

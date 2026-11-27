@@ -78,6 +78,7 @@ export const messages: ProgressMessages = {
   noDeliverables: "No deliverables yet.",
   // #53: the owner's review of what the agent produced.
   reviewReady: "Ready to review",
+  pendingReviews: (count: number) => (count === 1 ? "1 ready to review" : `${count} ready to review`),
   reviewReviewed: "Reviewed",
   reviewChanges: "Changes requested",
   reviewChange: "Change",

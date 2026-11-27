@@ -4,14 +4,15 @@
 // is refused instead of following it. `openVerified`'s trace hooks run inside
 // that window; they are synchronous because the test cannot await there.
 import assert from "node:assert/strict";
-import { renameSync, rmSync, symlinkSync, truncateSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { renameSync, rmSync, statSync, symlinkSync, truncateSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { findStore } from "./store.ts";
 import { openVerified } from "./safe-open.ts";
-import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile, writeOwnedFile } from "./snapshot.ts";
+import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile, snapshotName, snapshotNameFor, writeOwnedFile } from "./snapshot.ts";
 
 // Working files live under the home folder, so each test run gets its own and
 // the real ~/.local/state/orca-progress is never touched.
@@ -143,9 +144,12 @@ test("a copy that comes up short is refused instead of published", async (t) => 
   await writeFile(report, "# Review\n\nNo blockers.\n");
   const before = await readFile(report);
   // The file shrinks after its size was checked: a concurrent truncation.
-  const result = await copyIntoAttachments(worktree, report, "review-copy.md", {
-    afterCheck() {
-      truncateSync(report, 4);
+  const result = await copyIntoAttachments(worktree, report, {
+    name: "review-copy.md",
+    trace: {
+      afterCheck() {
+        truncateSync(report, 4);
+      },
     },
   });
   assert.deepEqual(result, { state: "changed" }, "a short read is a changed source, not a smaller report");
@@ -154,7 +158,7 @@ test("a copy that comes up short is refused instead of published", async (t) => 
   assert.deepEqual(written, [], "nothing half-written is left behind");
   // Put back for the ordinary case below.
   await writeFile(report, before);
-  const copied = await copyIntoAttachments(worktree, report, "review-copy.md");
+  const copied = await copyIntoAttachments(worktree, report, { name: "review-copy.md" });
   assert.equal(copied.state, "copied");
   if (copied.state !== "copied") return;
   assert.equal(await readFile(copied.path, "utf8"), before.toString(), "a complete copy holds every byte");
@@ -210,12 +214,114 @@ test("a copy into a folder swapped while it is written leaves nothing outside", 
   await writeFile(report, "# Review\n\nNo blockers.\n");
   // The swap happens after the destination folder's identity was anchored and
   // before the new file is created.
-  const result = await copyIntoAttachments(worktree, report, "review-copy.md", {
-    afterAnchor() {
-      renameSync(join(store, "attachments"), join(store, "attachments-real"));
-      symlinkSync(outside, join(store, "attachments"));
+  const result = await copyIntoAttachments(worktree, report, {
+    name: "review-copy.md",
+    trace: {
+      afterAnchor() {
+        renameSync(join(store, "attachments"), join(store, "attachments-real"));
+        symlinkSync(outside, join(store, "attachments"));
+      },
     },
   });
   assert.deepEqual(result, { state: "unavailable" }, "a destination swapped for a link is refused");
   assert.deepEqual(await readdir(outside).then((names) => names.sort()), ["review.md"], "nothing was written outside the store");
+});
+
+// #112 review (P2): a pipe is not content. Opening one used to block the worker
+// at the open, before anything looked at what kind of object it was.
+test("a pipe is never opened for reading, and nothing is copied from it", { skip: process.platform === "win32" }, async (t) => {
+  const { directory } = await roots(t);
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  t.after(() => rm(worktree, { recursive: true, force: true }));
+  await mkdir(join(worktree, ".git"));
+  const pipe = join(directory, "report.md");
+  execFileSync("mkfifo", [pipe]);
+  const opened = await openVerified(pipe, { root: directory });
+  assert.deepEqual(opened, { state: "special" }, "a pipe is named as one, not opened");
+  assert.deepEqual(await copyIntoAttachments(worktree, pipe), { state: "special" }, "nothing is copied from a pipe");
+  const attachments = join(findStore(worktree).directory, "attachments");
+  assert.deepEqual(await readdir(attachments).catch(() => []), [], "no copy was written");
+});
+
+// #112 review (P1): an import promises to copy the source the operator
+// confirmed. A name redirected between the confirmation and the open must not
+// be read as that source.
+test("a confirmed source whose name is redirected before the copy is refused", async (t) => {
+  const { directory, outside } = await roots(t);
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  t.after(() => rm(worktree, { recursive: true, force: true }));
+  await mkdir(join(worktree, ".git"));
+  const source = join(outside, "review.md");
+  const secret = join(outside, "secret.md");
+  await writeFile(source, "# Review\n");
+  await writeFile(secret, "# Secret\n");
+  const confirmed = statSync(source);
+  // Same path, another file: the name still resolves, the identity does not.
+  renameSync(source, join(outside, "review-old.md"));
+  await writeFile(source, "# Secret\n");
+  const refused = await copyIntoAttachments(worktree, source, {
+    name: "review-copy.md",
+    expect: { real: source, dev: confirmed.dev, ino: confirmed.ino },
+  });
+  assert.deepEqual(refused, { state: "changed" }, "the file confirmed is the file copied, or nothing is");
+  assert.deepEqual(await readdir(join(findStore(worktree).directory, "attachments")).catch(() => []), [], "nothing was published");
+  // The same identity opens: the check refuses a different file, not every file.
+  const still = await openVerified(source, { expect: { real: source, dev: statSync(source).dev, ino: statSync(source).ino } });
+  assert.equal(still.state, "opened");
+  if (still.state === "opened") await still.handle.close();
+});
+
+// #112 review (P1): a copy belongs to one run and deliverable. Two runs
+// recording the same source path must not share (or overwrite) one copy.
+test("copies are named for their run and deliverable, and a name already taken is not rewritten", async (t) => {
+  const { outside } = await roots(t);
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  t.after(() => rm(worktree, { recursive: true, force: true }));
+  await mkdir(join(worktree, ".git"));
+  const source = join(outside, "report.md");
+  await writeFile(source, "# Run one\n");
+  const one = { runId: 1, deliverableId: "D1" };
+  const two = { runId: 3, deliverableId: "D1" };
+  assert.notEqual(snapshotNameFor(source, one), snapshotNameFor(source, two), "two runs, two names");
+  const first = await copyIntoAttachments(worktree, source, { name: snapshotNameFor(source, one) });
+  assert.equal(first.state, "copied");
+  // The file changes, and the second run records it as its own D1.
+  await writeFile(source, "# Run two\n");
+  const second = await copyIntoAttachments(worktree, source, { name: snapshotNameFor(source, two) });
+  assert.equal(second.state, "copied");
+  if (first.state !== "copied" || second.state !== "copied") return;
+  assert.equal(await readFile(first.path, "utf8"), "# Run one\n", "run one's copy keeps its bytes");
+  assert.equal(await readFile(second.path, "utf8"), "# Run two\n", "run two gets a copy of its own");
+  // Writing the same scope's name again does not replace the copy that exists.
+  await writeFile(source, "# Run one, edited later\n");
+  const again = await copyIntoAttachments(worktree, source, { name: snapshotNameFor(source, one) });
+  assert.equal(again.state, "copied");
+  if (again.state !== "copied") return;
+  assert.equal(again.path, first.path);
+  assert.equal(await readFile(first.path, "utf8"), "# Run one\n", "an existing copy is never rewritten");
+});
+
+test("a repaired copy is found for its own run, and a copy made before that scoping still reads", async (t) => {
+  const { outside } = await roots(t);
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  t.after(() => rm(worktree, { recursive: true, force: true }));
+  await mkdir(join(worktree, ".git"));
+  const recorded = join(outside, "report.md");
+  await writeFile(recorded, "# Review\n");
+  const one = { runId: 1, deliverableId: "D1" };
+  const two = { runId: 3, deliverableId: "D1" };
+  const copied = await copyIntoAttachments(worktree, recorded, { name: snapshotNameFor(recorded, one) });
+  assert.equal(copied.state, "copied");
+  if (copied.state !== "copied") return;
+  // Run one finds its copy by its own scope; run two is told the source is
+  // outside and has no copy of its own, rather than being handed run one's bytes.
+  assert.equal(resolveRecordedFile(worktree, recorded, one).state, "present");
+  assert.equal(resolveRecordedFile(worktree, recorded, two).state, "outside");
+  // A copy made before the scoping carries the path-only name, and still reads.
+  const folder = join(findStore(worktree).directory, "attachments");
+  await writeFile(join(folder, snapshotName(recorded)), "# Old copy\n");
+  const legacy = resolveRecordedFile(worktree, recorded, two);
+  assert.equal(legacy.state, "present");
+  if (legacy.state !== "present") return;
+  assert.equal(await readFile(legacy.real, "utf8"), "# Old copy\n", "a pre-scoping copy is still readable");
 });

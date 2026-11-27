@@ -2,7 +2,7 @@
 // worker serves it, and upstream's index.client.tsx draws it through the host.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -283,6 +283,18 @@ test("a deliverable's review lives in the Deliverables tab, and marking it revie
   const top = await panel.textWhen((text) => /Review run/.test(text), "the dashboard to draw the run");
   assert.doesNotMatch(top, /To review/, "no second list of what is waiting for a first look above the tabs");
   assert.doesNotMatch(top, /Report draft/, "the deliverable is drawn in its own tab, not at the top");
+  // A quiet cue instead of a list (#112 review P3): the Deliverables tab carries
+  // one small dot and, for a screen reader, the words "1 ready to review" — the
+  // tab's own label and count are unchanged.
+  const deliverablesTab = () => [...document.querySelectorAll<HTMLElement>("[role=tab]")].find((node) => /Deliverables/.test(node.textContent ?? ""));
+  const cue = () => {
+    const node = deliverablesTab();
+    const described = node?.getAttribute("aria-describedby");
+    return { label: node?.textContent ?? "", words: described ? (document.getElementById(described)?.textContent ?? null) : null };
+  };
+  const before = cue();
+  assert.match(before.label, /^Package?Deliverables1$|Deliverables1$/, `the tab keeps its label and count: ${JSON.stringify(before)}`);
+  assert.equal(before.words, "1 ready to review", "the tab says what is waiting, without a second list");
   // From here on the panel's reads of the log wait, so only the review press's
   // own reread can change the row.
   holdDashboard = true;
@@ -311,6 +323,7 @@ test("a deliverable's review lives in the Deliverables tab, and marking it revie
   const reviewed = await panel.textWhen((text) => /Reviewed/.test(text), "the reviewed state once the log is read again");
   assert.doesNotMatch(reviewed, /Ready to review/);
   assert.doesNotMatch(reviewed, /To review/, "nothing draws a second list of the outputs");
+  assert.equal(cue().words, null, "with nothing waiting, the cue is gone");
   const dashboard = (await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as {
     dashboard: { deliverables: { review?: { state: string; at: string } }[] };
   };
@@ -377,7 +390,9 @@ test("an HTML report recorded from another worktree previews in the panel's sand
   const frame = await waitFor(
     async () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
-      return [...document.querySelectorAll("iframe")].find((node) => /^review-[0-9a-f]{8}\.html$/.test(node.getAttribute("title") ?? "")) ?? null;
+      // The copy is named for its run and deliverable: one run's report is
+      // never another run's file.
+      return [...document.querySelectorAll("iframe")].find((node) => /^review-[0-9a-f]{8}-r\d+-D1\.html$/.test(node.getAttribute("title") ?? "")) ?? null;
     },
     (node) => Boolean(node),
     "the copied page's preview",
@@ -389,4 +404,98 @@ test("an HTML report recorded from another worktree previews in the panel's sand
   const srcdoc = frame!.getAttribute("srcdoc") ?? "";
   assert.match(srcdoc, /Content-Security-Policy" content="default-src 'none'/, "the frame's policy travels with the page");
   assert.match(srcdoc, /<h1>Review of PR 870<\/h1>/, "the copy's own content is what the panel draws");
+});
+
+// #112 review (P1): a finished run's HTML report is opened from the panel's
+// static preview through its own run and reference. The recorded path stays the
+// scratchpad it came from (an earlier run's record is never rewritten), so the
+// read has to find the copy the repair made — with the live run reusing D1.
+test("an archived run's repaired HTML report opens in the panel's page preview", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-")));
+  execFileSync("git", ["init", "-q", root]);
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-scratch-")));
+  await mkdir(join(scratch, "reports"));
+  const report = join(scratch, "reports", "review.html");
+  await writeFile(report, "<h1>Archived review</h1><script>window.__ran = true</script>");
+  const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
+  await cli(root, "start", "Phase 1: review");
+  // A report recorded before recording copied files in: the record keeps the
+  // scratchpad path, so the panel can only read it once it is repaired.
+  await appendFile(
+    join(findStore(root).directory, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: new Date().toISOString(), type: "deliverable.add", id: "D1", title: "Review page", path: report, kind: "file" })}\n`,
+  );
+  await cli(root, "finish", "Reviewed");
+  await cli(root, "start", "Phase 2: release");
+  // The operator repairs the finished run's report; that run's log stays as written.
+  const imported = await runCli(["deliverable", "import", "D1", "--source", report, "--run", "2"], { cwd: root, out: () => {} });
+  assert.equal(imported, 0, "the repair succeeds");
+
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
+  const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: (method: string, params?: unknown) => fake.host.call(method, params) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+  const pageRequests: unknown[] = [];
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: {
+      request: async (name: string, input: unknown) => {
+        if (name === "adapter.read-page") pageRequests.push(JSON.parse(JSON.stringify(input ?? {})));
+        return orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" }));
+      },
+    },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+  const panel = panelWait(element);
+
+  await panel.textWhen((text) => /Phase 2: release/.test(text), "the live run");
+  // The run browser is a dialog drawn beside the panel, so its words are read
+  // from the document rather than from the panel's own element.
+  const sheet = () => document.body.textContent ?? "";
+  const sheetWhen = (done: (text: string) => boolean, label: string) =>
+    waitFor(
+      async () => {
+        await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+        return sheet();
+      },
+      done,
+      label,
+      { step: 0 },
+    );
+  await panel.press(/^Browse runs$/);
+  await sheetWhen((text) => /Phase 1: review/.test(text), "the run list");
+  await panel.press(/^Open Phase 1: review$/);
+  await sheetWhen((text) => /Review page/.test(text), "the archived run's deliverable");
+  await panel.press(/^Open Review page$/);
+  const frame = await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      return [...document.querySelectorAll("iframe")].find((node) => (node.getAttribute("srcdoc") ?? "").includes("Archived review")) ?? null;
+    },
+    (node) => Boolean(node),
+    "the archived page's static preview",
+    { step: 0 },
+  );
+  assert.equal(frame!.getAttribute("sandbox"), "", "the archived page is drawn static too");
+  assert.doesNotMatch(frame!.getAttribute("srcdoc") ?? "", /<script/i, "its script is dropped like any other page's");
+  assert.doesNotMatch(sheet(), /isn't in the focused workspace/, "the copy is read, not refused as outside");
+  // The read named the run and the reference, not the recorded path.
+  const last = pageRequests[pageRequests.length - 1] as { ref?: string; runId?: number; path?: string };
+  assert.equal(last.ref, "D1", `the page request names the deliverable: ${JSON.stringify(last)}`);
+  assert.equal(typeof last.runId, "number", "and the run it belongs to");
 });

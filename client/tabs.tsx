@@ -18,6 +18,11 @@ export interface TabEntry<Id extends string> {
   // The selected underline's color, when the tab has a state color of its own
   // (the ticket filters, #82). Unselected tabs stay neutral.
   accent?: string;
+  // Something inside this tab is waiting for the reader, said in words for a
+  // screen reader and marked with one small dot. The label and count stay as
+  // they are: a cue, not a second list of what is inside (a review belongs with
+  // its deliverable, not above the tabs).
+  pending?: string;
 }
 
 // The color under a tab: its own state color while chosen, the theme accent when
@@ -243,6 +248,23 @@ function EdgeFade({ colors, side, onPress }: { colors: Colors; side: "left" | "r
   );
 }
 
+// The words a pending cue is read by, kept out of the tab's visible row.
+function pendingId(tabId: string): string {
+  return `${tabId}-pending`;
+}
+
+const srOnly = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+  borderWidth: 0,
+} as const;
+
 // Instant feedback: tabs switch often, so hover and press change color only.
 function Tab<Id extends string>({
   colors,
@@ -271,10 +293,12 @@ function Tab<Id extends string>({
 }) {
   const [hovered, setHovered] = useState(false);
   return (
+    <>
     <Pressable
       ref={tabRef}
       accessibilityRole="tab"
       accessibilityLabel={entry.accessibilityLabel}
+      {...(entry.pending ? { "aria-describedby": pendingId(tabId) } : {})}
       aria-selected={selected}
       aria-controls={panelId}
       id={tabId}
@@ -301,6 +325,10 @@ function Tab<Id extends string>({
       <Text style={{ color: selected || hovered ? colors.foreground : colors.foregroundMuted, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>
         {entry.label}
       </Text>
+      {/* One 5px dot: the tab itself is unchanged, so nothing shouts. */}
+      {entry.pending ? (
+        <View aria-hidden style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.accent, alignSelf: "flex-start", marginTop: 6 }} />
+      ) : null}
       {/* Count badge: muted on both tabs; the chosen tab's number reads darker. */}
       {entry.count !== undefined ? (
         <View style={{ minWidth: 16, paddingHorizontal: 4, borderRadius: 4, alignItems: "center", backgroundColor: colors.surface2 }}>
@@ -318,5 +346,13 @@ function Tab<Id extends string>({
         </View>
       ) : null}
     </Pressable>
+    {/* The words behind the dot, beside the tab rather than inside it: they are
+        its description (aria-describedby), not part of its name. */}
+    {entry.pending ? (
+      <Text nativeID={pendingId(tabId)} style={srOnly}>
+        {entry.pending}
+      </Text>
+    ) : null}
+    </>
   );
 }

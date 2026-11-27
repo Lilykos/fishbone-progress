@@ -189,14 +189,23 @@ function QuestionsSettings({ colors }: { colors: Colors }) {
       ) : modes.status !== "ready" ? (
         <SettingsRecovery settings={modes} first resetLabel={m.resetTo(m.questionModes[DEFAULT_QUESTION_MODE].label)} />
       ) : (
-        <RadioCards
-          variant="rows"
-          label={m.questionMode}
-          value={modes.values.mode}
-          options={QUESTION_MODES.map((mode) => ({ value: mode, label: m.questionModes[mode].label, description: m.questionModes[mode].hint }))}
-          disabled={modes.saving}
-          onValueChange={(mode) => void modes.save({ ...modes.values, mode }, modes.revision)}
-        />
+        <>
+          <RadioCards
+            variant="rows"
+            label={m.questionMode}
+            value={modes.values.mode}
+            options={QUESTION_MODES.map((mode) => ({ value: mode, label: m.questionModes[mode].label, description: m.questionModes[mode].hint }))}
+            disabled={modes.saving}
+            onValueChange={(mode) => void modes.save({ ...modes.values, mode }, modes.revision)}
+          />
+          {/* A rejected save keeps the old selection, so it has to say why, as
+              the working indicator and the notifications switch do. */}
+          {modes.saveError ? (
+            <Text testID="settings-mode-error" style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 12, paddingBottom: 8 }}>
+              {modes.saveError}
+            </Text>
+          ) : null}
+        </>
       )}
       {notifications.status === "loading" ? (
         <SettingsRow label={m.loadingSettings} />

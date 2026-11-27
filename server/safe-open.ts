@@ -16,8 +16,21 @@ export type OpenedFile =
   // A folder: opening it proves it is inside the root, but Node reads names
   // through a path, so a listing stays path-based (names only, never content).
   | { state: "directory"; real: string; info: Stats }
+  // Something that isn't a regular file or a folder (a pipe, a socket, a
+  // device): reading it can block for ever or never end, so no handle is
+  // returned for it.
+  | { state: "special" }
+  // The file the identity check expected is no longer the file at this path.
+  | { state: "changed" }
   | { state: "missing" }
   | { state: "outside" };
+
+// A file the caller already confirmed: the canonical path it read, and the
+// identity (`dev`/`ino`) of the file that was there. An import promises to read
+// only the source the operator confirmed, so the open has to land on that same
+// file — a name redirected between the confirmation and the open is refused
+// instead of read.
+export type ExpectedFile = { real: string; dev: number; ino: number };
 
 // A seam for the races that can't be reproduced otherwise: `beforeOpen` runs
 // after the path is validated and before it is opened, `afterOpen` right after,
@@ -35,17 +48,24 @@ export type OpenTrace = { beforeOpen?(real: string): void; afterOpen?(real: stri
 // must still be the one validated before it. Links are resolved to find the file
 // and refused at the last step, so a file or a folder swapped for a link is not
 // read through it.
-export async function openVerified(path: string, options: { root?: string; realRoot?: string; trace?: OpenTrace } = {}): Promise<OpenedFile> {
+export async function openVerified(
+  path: string,
+  options: { root?: string; realRoot?: string; expect?: ExpectedFile; trace?: OpenTrace } = {},
+): Promise<OpenedFile> {
   const root =
     options.realRoot !== undefined ? options.realRoot : options.root === undefined ? null : await realpath(options.root).catch(() => null);
   if ((options.realRoot !== undefined || options.root !== undefined) && !root) return { state: "missing" };
   const real = await realpath(path).catch(() => null);
   if (!real) return { state: "missing" };
   if (root && outside(relative(root, real))) return { state: "outside" };
+  // Confirmed before this open: the path may not have moved to another file.
+  if (options.expect && options.expect.real !== real) return { state: "changed" };
   options.trace?.beforeOpen?.(real);
   let handle: FileHandle;
   try {
-    handle = await open(real, constants.O_RDONLY | constants.O_NOFOLLOW);
+    // O_NONBLOCK: a FIFO or a device must not hold the worker's event loop at
+    // the open. A regular file reads exactly as before.
+    handle = await open(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     // ELOOP: the name that was a file is a link now, so nothing is read through it.
@@ -77,9 +97,21 @@ export async function openVerified(path: string, options: { root?: string; realR
       await close();
       return { state: "outside" };
     }
+    // The identity the caller confirmed before this open: the same file, not
+    // just a path that still resolves to something.
+    if (options.expect && (info.dev !== options.expect.dev || info.ino !== options.expect.ino)) {
+      await close();
+      return { state: "changed" };
+    }
     if (info.isDirectory()) {
       await close();
       return { state: "directory", real: again, info };
+    }
+    // A pipe, socket or device has no bounded content: nothing is read from it,
+    // and no handle is handed back to leak.
+    if (!info.isFile()) {
+      await close();
+      return { state: "special" };
     }
     return { state: "opened", handle, real: again, info };
   } catch (error) {

@@ -20937,7 +20937,7 @@ async function recordSave(root, status) {
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
-import { open as open4, realpath as realpath3, rename as rename2, rm as rm2, stat as stat5 } from "node:fs/promises";
+import { link, open as open4, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
 import { basename as basename4, dirname as dirname4, extname, join as join7, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/safe-open.ts
@@ -20950,10 +20950,11 @@ async function openVerified(path, options = {}) {
   const real = await realpath2(path).catch(() => null);
   if (!real) return { state: "missing" };
   if (root && outside(relative2(root, real))) return { state: "outside" };
+  if (options.expect && options.expect.real !== real) return { state: "changed" };
   options.trace?.beforeOpen?.(real);
   let handle;
   try {
-    handle = await open3(real, constants.O_RDONLY | constants.O_NOFOLLOW);
+    handle = await open3(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error62) {
     const code = error62.code;
     if (code === "ELOOP" || code === "EMLINK") return { state: "outside" };
@@ -20979,9 +20980,17 @@ async function openVerified(path, options = {}) {
       await close();
       return { state: "outside" };
     }
+    if (options.expect && (info.dev !== options.expect.dev || info.ino !== options.expect.ino)) {
+      await close();
+      return { state: "changed" };
+    }
     if (info.isDirectory()) {
       await close();
       return { state: "directory", real: again, info };
+    }
+    if (!info.isFile()) {
+      await close();
+      return { state: "special" };
     }
     return { state: "opened", handle, real: again, info };
   } catch (error62) {
@@ -21045,11 +21054,23 @@ function snapshotName(recorded) {
   const stem = basename4(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
   return `${stem}-${hash2}${extension2}`;
 }
-async function copyIntoAttachments(worktree, source, name = snapshotName(source), trace) {
-  const opened = await openVerified(source, { trace });
+function snapshotNameFor(recorded, scope) {
+  const base2 = snapshotName(recorded);
+  const run = Number.isFinite(scope.runId) && scope.runId > 0 ? String(Math.trunc(scope.runId)) : "0";
+  const id = scope.deliverableId.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 24) || "D";
+  const dot = base2.lastIndexOf(".");
+  return dot > 0 ? `${base2.slice(0, dot)}-r${run}-${id}${base2.slice(dot)}` : `${base2}-r${run}-${id}`;
+}
+function copyNames(recorded, scope) {
+  return scope ? [snapshotNameFor(recorded, scope), snapshotName(recorded)] : [snapshotName(recorded)];
+}
+async function copyIntoAttachments(worktree, source, options = {}) {
+  const { name = snapshotName(source), expect, trace } = options;
+  const opened = await openVerified(source, { expect, trace });
   if (opened.state === "missing") return { state: "missing" };
-  if (opened.state === "outside") return { state: "changed" };
+  if (opened.state === "outside" || opened.state === "changed") return { state: "changed" };
   if (opened.state === "directory") return { state: "folder" };
+  if (opened.state === "special") return { state: "special" };
   const { handle, real, info } = opened;
   try {
     if (!info.isFile()) return { state: "missing" };
@@ -21075,7 +21096,7 @@ async function copyIntoAttachments(worktree, source, name = snapshotName(source)
     });
   }
 }
-function resolveRecordedFile(worktree, recorded) {
+function resolveRecordedFile(worktree, recorded, scope) {
   let realWorktree;
   try {
     realWorktree = realpathSync3(worktree);
@@ -21093,16 +21114,18 @@ function resolveRecordedFile(worktree, recorded) {
   const folder = attachmentsFolder(worktree)?.real ?? null;
   if (realTarget && folder && !outside(relative3(folder, realTarget)))
     return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
-  let repaired = null;
   if (folder) {
-    try {
-      repaired = realpathSync3(join7(folder, snapshotName(recorded)));
-    } catch {
-      repaired = null;
+    for (const name of copyNames(recorded, scope)) {
+      let repaired = null;
+      try {
+        repaired = realpathSync3(join7(folder, name));
+      } catch {
+        repaired = null;
+      }
+      if (repaired && !outside(relative3(folder, repaired)))
+        return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
     }
   }
-  if (folder && repaired && !outside(relative3(folder, repaired)))
-    return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
   return realTarget ? { state: "outside" } : { state: "missing" };
 }
 async function writeOwnedFile(folder, name, content, trace) {
@@ -21128,15 +21151,29 @@ async function writeOwnedFile(folder, name, content, trace) {
     const still = await realpath3(temporary).catch(() => null);
     if (!still || outside(relative3(folder.real, still))) return null;
     const target = join7(folder.lexical, name);
-    await rename2(temporary, target);
+    const took = await link(temporary, target).then(
+      () => true,
+      (error62) => {
+        if (error62.code !== "EEXIST") throw error62;
+        return false;
+      }
+    );
+    await unlink2(temporary).catch(() => {
+    });
     placed = true;
     const final = await realpath3(target).catch(() => null);
     if (!final || outside(relative3(folder.real, final))) return null;
+    if (!took) {
+      const existing = await stat5(final).catch(() => null);
+      if (!existing?.isFile()) return null;
+    }
     return target;
   } finally {
     await file2?.close().catch(() => {
     });
     if (!placed) await rm2(temporary, { force: true }).catch(() => {
+    });
+    await directory.close().catch(() => {
     });
   }
 }
@@ -22062,7 +22099,9 @@ ${modeLine(mode)}`
       const isUrl = URL_PATTERN.test(target);
       if (isUrl && !/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
       const id = state.nextIds.deliverable;
-      const recorded = isUrl ? { path: void 0, note: "" } : await recordPath(target, cwd, root, id);
+      const { runs: liveRuns } = isUrl ? { runs: [] } : await readRuns(findStore(root).directory);
+      const scope = liveRuns[0] ? { runId: liveRuns[0].id, deliverableId: id } : void 0;
+      const recorded = isUrl ? { path: void 0, note: "" } : await recordPath(target, cwd, root, id, scope);
       return {
         event: {
           type: "deliverable.add",
@@ -22084,7 +22123,7 @@ ${modeLine(mode)}`
   // untouched.
   "deliverable import": {
     usage: `deliverable import <id> --source <the path it recorded> [--run <title, number or latest>]`,
-    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy by name.",
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run with --run when an earlier one was chosen.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -22121,7 +22160,9 @@ ${modeLine(mode)}`
       }
       const earlier = from && from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
-      const found = resolveRecordedFile(root, deliverable.path);
+      const scope = from ? { runId: from.id, deliverableId: deliverable.id } : void 0;
+      const runOption = earlier ? ` --run ${quoteArg(earlier)}` : "";
+      const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
           found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
@@ -22133,21 +22174,24 @@ ${modeLine(mode)}`
       const source = stringOption(values.source);
       if (source === void 0)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(expected)}`
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${quoteArg(deliverable.id)} --source ${quoteArg(expected)}${runOption}`
         );
       if (source.trim() !== expected)
         throw new UsageError(
           expected === deliverable.path ? `${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.` : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`
         );
-      const copied = await copyOrExplain(root, expected, snapshotName(deliverable.path));
+      const confirmed = statSync2(expected, { throwIfNoEntry: false });
+      const expect = confirmed?.isFile() ? { real: expected, dev: confirmed.dev, ino: confirmed.ino } : void 0;
+      const copied = await copyOrExplain(root, expected, { name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }), expect });
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
         throw new UsageError(
-          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add "${deliverable.title}" <path>`
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`
         );
       }
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
+      if (copied.state === "special") throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
       if (copied.state === "changed")
         throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
       if (copied.state === "unavailable")
@@ -22253,10 +22297,10 @@ function rootRelative(target, cwd, root) {
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
-async function recordPath(target, cwd, root, id) {
+async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve4(cwd, target);
   if (!outside(relative4(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
-  const copied = await copyOrExplain(root, absolute);
+  const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
     return {
       path: copied.path,
@@ -22275,12 +22319,12 @@ async function recordPath(target, cwd, root, id) {
     );
   return {
     path: rootRelative(target, cwd, root),
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${id} --source ${quoteArg(absolute)})`
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(absolute)})`
   };
 }
-async function copyOrExplain(worktree, source, name) {
+async function copyOrExplain(worktree, source, options = {}) {
   try {
-    return await copyIntoAttachments(worktree, source, name);
+    return await copyIntoAttachments(worktree, source, options);
   } catch (error62) {
     throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${error62.message}. Record it from inside this worktree instead.`);
   }
@@ -22294,7 +22338,8 @@ function pickRun(runs, wanted) {
   return exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : void 0;
 }
 function quoteArg(value) {
-  return /^[A-Za-z0-9._/:-]+$/.test(value) ? value : `"${value.replace(/[\\"]/g, (character) => `\\${character}`)}"`;
+  if (/^[A-Za-z0-9._/:=@%+-]+$/.test(value)) return value;
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 function sourceOf(root, recorded) {
   return sourceOfOrNull(resolve4(root, recorded)) ?? recorded;

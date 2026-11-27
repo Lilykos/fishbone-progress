@@ -10,7 +10,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, registerFileBytes, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { copyText, Modal, PageFrame, setPageOpener, ToastHost } from "./ui.tsx";
+import { copyText, Modal, PageFrame, setPageOpener, ToastHost, type PageTarget } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 const DIRECTORY_POLL_MS = 5_000;
@@ -145,12 +145,20 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
   };
   // The workspace the panel shows rides along, so the worker confines the read
   // and the fallback open to it even if Orca's focus has already moved.
-  const readPage = (path: string) => {
+  const readPage = (target: PageTarget) => {
+    const named = typeof target === "string" ? { path: target } : target;
+    const path = named.path ?? "";
     const openedIn = focus.get();
     const token = ++pageRequest;
     clearPageNotice();
     pagePending.set(true);
-    void request("adapter.read-page", { path, ...(openedIn ? { workspaceId: openedIn } : {}) })
+    void request("adapter.read-page", {
+      ...(named.path ? { path: named.path } : {}),
+      ...(named.ref ? { ref: named.ref } : {}),
+      ...(named.runId === undefined ? {} : { runId: named.runId }),
+      ...(named.addedAt ? { addedAt: named.addedAt } : {}),
+      ...(openedIn ? { workspaceId: openedIn } : {}),
+    })
       .then((result) => {
         if (!stillCurrent(openedIn, token)) return;
         const answer = result as { name: string; html: string } | { error?: string } | null;
@@ -333,6 +341,9 @@ const PAGE_PROBLEM: Record<string, PageProblem> = {
   missing: { message: "This page couldn't be read.", actions: [{ label: "Retry", kind: "retry" }] },
   outside: { message: "This page isn't in the focused workspace, so it can't be previewed.", actions: [{ label: "Retry", kind: "retry" }] },
   not_page: { message: "This file isn't a web page.", actions: [{ label: "Open in Orca", kind: "open" }] },
+  // Ids restart with every run: a row the panel drew before the run changed is
+  // refused rather than reading the new run's telling of the same id.
+  stale: { message: "This run has changed; reopen the deliverable.", actions: [{ label: "Retry", kind: "retry" }] },
   unreadable: { message: "Couldn't read this page.", actions: [{ label: "Retry", kind: "retry" }] },
   open_failed: { message: "Orca couldn't open this page.", actions: [{ label: "Retry", kind: "open" }] },
   copy_failed: { message: "Couldn't copy this page's path.", actions: [{ label: "Copy path", kind: "copy" }] },

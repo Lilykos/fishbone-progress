@@ -7,10 +7,10 @@
 import { createHash } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
-import { type FileHandle, open, realpath, rename, rm, stat } from "node:fs/promises";
+import { type FileHandle, link, open, realpath, rm, stat, unlink } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { outside } from "./paths.ts";
-import { openVerified, type OpenTrace } from "./safe-open.ts";
+import { type ExpectedFile, openVerified, type OpenTrace } from "./safe-open.ts";
 import { findStore, stateRoot } from "./store.ts";
 
 export const SNAPSHOT_FOLDER = "attachments";
@@ -74,17 +74,40 @@ export function attachmentsFolder(worktree: string): AttachmentsFolder | null {
   return ownedFolder(worktree, SNAPSHOT_FOLDER);
 }
 
-// The copy's name: the file's own, with a fingerprint of the recorded path,
-// so two reports called `review.md` never overwrite each other and recording
-// the same one again replaces its copy instead of making a second. The panel
-// looks this name up for a path it may not read, so a copy made for a
-// report recorded before that still works, in the run it was recorded in and
-// in every earlier one.
+// The copy's name: the file's own, with a fingerprint of the recorded path, so
+// two reports called `review.md` never overwrite each other. A copy is named
+// for the run and deliverable it was made for as well (see `snapshotNameFor`),
+// and a name derived from the path alone is only the compatibility name of a
+// copy made before that scoping existed.
 export function snapshotName(recorded: string): string {
   const hash = createHash("sha1").update(recorded).digest("hex").slice(0, 8);
   const extension = extname(recorded).replace(/[^A-Za-z0-9.]/g, "").slice(0, 12);
   const stem = basename(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
   return `${stem}-${hash}${extension}`;
+}
+
+// What a copy belongs to: the run's id in the progress file (the line its
+// `run.start` sits on, which never moves) and the deliverable's id, unique
+// within that run. Both are what every reader has — the live dashboard's newest
+// run, a run browser row, or the command writing the record.
+export type CopyScope = { runId: number; deliverableId: string };
+
+// A copy's name for one run and deliverable: the file's own name, a fingerprint
+// of the recorded path, then the run and the deliverable. Two runs recording the
+// same source get two copies, so neither can overwrite the other's reviewed
+// report, and a copy is found again from the record that names it.
+export function snapshotNameFor(recorded: string, scope: CopyScope): string {
+  const base = snapshotName(recorded);
+  const run = Number.isFinite(scope.runId) && scope.runId > 0 ? String(Math.trunc(scope.runId)) : "0";
+  const id = scope.deliverableId.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 24) || "D";
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? `${base.slice(0, dot)}-r${run}-${id}${base.slice(dot)}` : `${base}-r${run}-${id}`;
+}
+
+// The names a copy may have for this recorded path: the run-scoped one first,
+// then the path-only name older copies carry.
+function copyNames(recorded: string, scope?: CopyScope): string[] {
+  return scope ? [snapshotNameFor(recorded, scope), snapshotName(recorded)] : [snapshotName(recorded)];
 }
 
 // A seam for the destination side of a write: it runs after the destination
@@ -98,6 +121,8 @@ export type CopyResult =
   // Already in the dashboard's attachment folder: record it where it is.
   | { state: "inside"; path: string }
   | { state: "missing" }
+  // A pipe, socket or device: not a file to copy.
+  | { state: "special" }
   | { state: "folder" }
   | { state: "tooLarge"; bytes: number }
   // The source changed into a link or another file while it was being read.
@@ -110,14 +135,21 @@ export type CopyResult =
 // once and the copy is made from that handle, of exactly the size the handle
 // reported, so a file or folder swapped for a link mid-copy can neither widen
 // the copy nor slip past the limit. The copy is written under a temporary name
-// and renamed, so a half-written report never looks finished and a link left at
-// the name is replaced instead of written through. `name` is the name to give
+// and linked into place only if its name is free, so a half-written report never
+// looks finished, a link left at the name is never written through, and an
+// existing copy is not rewritten. `name` is the name to give
 // the copy, which a repair sets to what `resolveRecordedFile` looks up.
-export async function copyIntoAttachments(worktree: string, source: string, name = snapshotName(source), trace?: OpenTrace & WriteTrace): Promise<CopyResult> {
-  const opened = await openVerified(source, { trace });
+export async function copyIntoAttachments(
+  worktree: string,
+  source: string,
+  options: { name?: string; expect?: ExpectedFile; trace?: OpenTrace & WriteTrace } = {},
+): Promise<CopyResult> {
+  const { name = snapshotName(source), expect, trace } = options;
+  const opened = await openVerified(source, { expect, trace });
   if (opened.state === "missing") return { state: "missing" };
-  if (opened.state === "outside") return { state: "changed" };
+  if (opened.state === "outside" || opened.state === "changed") return { state: "changed" };
   if (opened.state === "directory") return { state: "folder" };
+  if (opened.state === "special") return { state: "special" };
   const { handle, real, info } = opened;
   try {
     // Anything that isn't a regular file (a socket, a pipe, a device) has no
@@ -163,7 +195,7 @@ export type RecordedFile =
 // Where a recorded path may be read from: the worktree the dashboard belongs
 // to, or the dashboard's own attachment folder. Nothing else, whatever the log
 // says, and links are resolved first so neither can be stepped out of.
-export function resolveRecordedFile(worktree: string, recorded: string): RecordedFile {
+export function resolveRecordedFile(worktree: string, recorded: string, scope?: CopyScope): RecordedFile {
   let realWorktree: string;
   try {
     realWorktree = realpathSync(worktree);
@@ -182,17 +214,22 @@ export function resolveRecordedFile(worktree: string, recorded: string): Recorde
   if (realTarget && folder && !outside(relative(folder, realTarget)))
     return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
   // The copy a repair made for a path outside the worktree: the run's record is
-  // left as written, so the panel finds the file by its recorded name.
-  let repaired: string | null = null;
+  // left as written, so the panel finds the file by the name the repair gave it.
+  // That name carries the run and deliverable it was made for, so one run's
+  // repaired report is never the bytes another run reads; a copy made before
+  // that scoping is found under the path-only name, for compatibility.
   if (folder) {
-    try {
-      repaired = realpathSync(join(folder, snapshotName(recorded)));
-    } catch {
-      repaired = null;
+    for (const name of copyNames(recorded, scope)) {
+      let repaired: string | null = null;
+      try {
+        repaired = realpathSync(join(folder, name));
+      } catch {
+        repaired = null;
+      }
+      if (repaired && !outside(relative(folder, repaired)))
+        return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
     }
   }
-  if (folder && repaired && !outside(relative(folder, repaired)))
-    return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
   return realTarget ? { state: "outside" } : { state: "missing" };
 }
 
@@ -230,13 +267,30 @@ export async function writeOwnedFile(folder: AttachmentsFolder, name: string, co
     const still = await realpath(temporary).catch(() => null);
     if (!still || outside(relative(folder.real, still))) return null;
     const target = join(folder.lexical, name);
-    await rename(temporary, target);
+    // Immutable: a name already taken is not rewritten. The first copy made for
+    // that run and deliverable stays the copy — publishing again links the new
+    // file into place, and a name that exists keeps its bytes.
+    const took = await link(temporary, target).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "EEXIST") throw error;
+        return false;
+      },
+    );
+    await unlink(temporary).catch(() => {});
     placed = true;
     const final = await realpath(target).catch(() => null);
     if (!final || outside(relative(folder.real, final))) return null;
+    if (!took) {
+      const existing = await stat(final).catch(() => null);
+      if (!existing?.isFile()) return null;
+    }
     return target;
   } finally {
     await file?.close().catch(() => {});
     if (!placed) await rm(temporary, { force: true }).catch(() => {});
+    // The folder handle was only there to anchor the write; leaving it open
+    // leaks a descriptor on every refused copy.
+    await directory.close().catch(() => {});
   }
 }

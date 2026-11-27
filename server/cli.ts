@@ -14,7 +14,7 @@ import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot } from "./p
 export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
-import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName } from "./snapshot.ts";
+import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName, snapshotNameFor } from "./snapshot.ts";
 import { readQuestionMode } from "./question-mode.ts";
 import { dashboardText, recapText } from "../shared/show.ts";
 import { formatClock, formatMinutes } from "../shared/format.ts";
@@ -767,7 +767,11 @@ const commands: Record<string, RecordCommand> = {
       const isUrl = URL_PATTERN.test(target);
       if (isUrl && !/^https?:\/\//i.test(target)) throw new UsageError("Only http(s) URLs are supported; give local files as a path.");
       const id = state.nextIds.deliverable;
-      const recorded = isUrl ? { path: undefined, note: "" } : await recordPath(target, cwd, root, id);
+      // The copy belongs to this run and deliverable, so another run recording
+      // the same source gets a copy of its own.
+      const { runs: liveRuns } = isUrl ? { runs: [] } : await readRuns(findStore(root).directory);
+      const scope = liveRuns[0] ? { runId: liveRuns[0].id, deliverableId: id } : undefined;
+      const recorded = isUrl ? { path: undefined, note: "" } : await recordPath(target, cwd, root, id, scope);
       return {
         event: {
           type: "deliverable.add",
@@ -790,7 +794,7 @@ const commands: Record<string, RecordCommand> = {
   "deliverable import": {
     usage: `deliverable import <id> --source <the path it recorded> [--run <title, number or latest>]`,
     summary:
-      "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy by name.",
+      "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run with --run when an earlier one was chosen.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -833,7 +837,14 @@ const commands: Record<string, RecordCommand> = {
       }
       const earlier = from && from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
-      const found = resolveRecordedFile(root, deliverable.path);
+      // The copy belongs to this run and deliverable, so a second run recording
+      // the same source never reads this one's repaired report.
+      const scope = from ? { runId: from.id, deliverableId: deliverable.id } : undefined;
+      // A named earlier run is named again in every command this suggests: the
+      // live run reuses the same ids, so a suggestion without --run would repair
+      // the wrong deliverable.
+      const runOption = earlier ? ` --run ${quoteArg(earlier)}` : "";
+      const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
           found.copy
@@ -855,7 +866,7 @@ const commands: Record<string, RecordCommand> = {
       const source = stringOption(values.source);
       if (source === undefined)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${deliverable.id} --source ${quoteArg(expected)}`,
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${USAGE_NAME} deliverable import ${quoteArg(deliverable.id)} --source ${quoteArg(expected)}${runOption}`,
         );
       if (source.trim() !== expected)
         throw new UsageError(
@@ -863,17 +874,23 @@ const commands: Record<string, RecordCommand> = {
             ? `${deliverable.id} was recorded at ${deliverable.path}, not ${source.trim()}. Nothing was copied.`
             : `${deliverable.id} is recorded at ${deliverable.path}, which is ${expected}, not ${source.trim()}. Nothing was copied.`,
         );
-      // The copy is named after the path the run recorded, which is how the
-      // panel finds it when the record itself can't change.
-      const copied = await copyOrExplain(root, expected, snapshotName(deliverable.path));
+      // The file the operator confirmed is the file the copy reads: its canonical
+      // path and its identity (`dev`/`ino`) travel into the open, so a name
+      // redirected between the confirmation and the read is refused instead of
+      // copied. An explicit `deliverable add` promises nothing more than the path
+      // the agent gave, which is why only an import carries this.
+      const confirmed = statSync(expected, { throwIfNoEntry: false });
+      const expect = confirmed?.isFile() ? { real: expected, dev: confirmed.dev, ino: confirmed.ino } : undefined;
+      const copied = await copyOrExplain(root, expected, { name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }), expect });
       if (copied.state === "missing") {
         if (found.state === "present")
           throw new UsageError(`${deliverable.path} no longer exists, so it was not copied again; the dashboard already has the copy made of it.`);
         throw new UsageError(
-          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add "${deliverable.title}" <path>`,
+          `${deliverable.path} no longer exists, so there is nothing to copy. Record it again with: ${USAGE_NAME} deliverable add ${quoteArg(deliverable.title)} ${quoteArg(deliverable.path)}`,
         );
       }
       if (copied.state === "folder") throw new UsageError(`${deliverable.path} is a folder; only a file can be copied into this dashboard's attachments.`);
+      if (copied.state === "special") throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
       if (copied.state === "changed")
         throw new UsageError(`${deliverable.path} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
       if (copied.state === "unavailable")
@@ -988,10 +1005,18 @@ function rootRelative(target: string, cwd: string, root: string): string {
 // the dashboard's own attachments: the panel reads only there, and the copy
 // outlives the worktree that wrote the report. A file that isn't there yet is
 // recorded as given, with what to run once it is.
-async function recordPath(target: string, cwd: string, root: string, id: string): Promise<{ path: string; note: string }> {
+async function recordPath(
+  target: string,
+  cwd: string,
+  root: string,
+  id: string,
+  scope?: { runId: number; deliverableId: string },
+): Promise<{ path: string; note: string }> {
   const absolute = resolve(cwd, target);
   if (!outside(relative(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
-  const copied = await copyOrExplain(root, absolute);
+  // The copy is named for this run and deliverable, so another run recording the
+  // same source gets a copy of its own instead of overwriting this one.
+  const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
     return {
       path: copied.path,
@@ -1010,16 +1035,20 @@ async function recordPath(target: string, cwd: string, root: string, id: string)
     );
   return {
     path: rootRelative(target, cwd, root),
-    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${id} --source ${quoteArg(absolute)})`,
+    note: ` (${absolute} doesn't exist yet, so nothing was copied: this dashboard can't preview it until you run: ${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(absolute)})`,
   };
 }
 
 // A copy that can't be made (a full disk, a folder this user can't write) is
 // the command's own refusal, not a crash: the agent gets a sentence it can act
 // on, like every other refused argument.
-async function copyOrExplain(worktree: string, source: string, name?: string): Promise<CopyResult> {
+async function copyOrExplain(
+  worktree: string,
+  source: string,
+  options: { name?: string; expect?: { real: string; dev: number; ino: number } } = {},
+): Promise<CopyResult> {
   try {
-    return await copyIntoAttachments(worktree, source, name);
+    return await copyIntoAttachments(worktree, source, options);
   } catch (error) {
     throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${(error as Error).message}. Record it from inside this worktree instead.`);
   }
@@ -1036,9 +1065,14 @@ function pickRun<T extends { title: string }>(runs: readonly T[], wanted: string
   return exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : undefined;
 }
 
-// An argument a shell reads back as one word, for a command the output suggests.
+// An argument a shell reads back as exactly this word, for a command the output
+// suggests. Double quotes were not enough: a shell still expands `$…`, backticks
+// and history inside them, so a path a log recorded could have run a command.
+// Single quotes leave the shell nothing to expand; a quote inside the value
+// closes the string, escapes itself and opens a new one.
 function quoteArg(value: string): string {
-  return /^[A-Za-z0-9._/:-]+$/.test(value) ? value : `"${value.replace(/[\\"]/g, (character) => `\\${character}`)}"`;
+  if (/^[A-Za-z0-9._/:=@%+-]+$/.test(value)) return value;
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 // The file the copy actually reads: the recorded path, links resolved, so the

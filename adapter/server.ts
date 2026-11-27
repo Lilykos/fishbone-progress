@@ -10,6 +10,7 @@ import { realpath } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
+import { readDeliverablePage } from "../server/open.ts";
 import { readExactly, openVerified } from "../server/safe-open.ts";
 import { attachmentsFolder } from "../server/snapshot.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
@@ -525,8 +526,34 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   });
   // An HTML deliverable, for the panel's sandboxed preview, or why it can't
   // be shown there (the panel then opens it in an Orca tab).
+  //
+  // A deliverable is named by its reference and run, not by its recorded path:
+  // the panel reads it through the same verified lookup text and images use, so
+  // a report repaired into this dashboard's attachments — or one in a finished
+  // run, whose record keeps the path it was given — opens from its copy instead
+  // of being refused as a path outside the workspace (#112 review). A page a
+  // Markdown link names is still read by path, from the workspace or its copies.
   orca.panels.handle("adapter.read-page", async (input) => {
-    const { path, workspaceId } = (input ?? {}) as { path?: unknown; workspaceId?: unknown };
+    const { path, ref, runId, addedAt, workspaceId } = (input ?? {}) as {
+      path?: unknown;
+      ref?: unknown;
+      runId?: unknown;
+      addedAt?: unknown;
+      workspaceId?: unknown;
+    };
+    if (typeof ref === "string" && ref) {
+      const focused = await focusedWorkspace(workspaceId);
+      if (!focused) return { error: "outside" };
+      const run = typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : undefined;
+      const page = await readDeliverablePage(focused.directory, ref, run, typeof addedAt === "string" && addedAt ? addedAt : undefined);
+      if (page.state !== "ok") {
+        if (page.state === "too_large") return { error: page.copy ? "too_large_copy" : "too_large" };
+        return { error: page.state };
+      }
+      const reply = { html: page.html, name: page.name };
+      if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large" };
+      return reply;
+    }
     const page = await insideFocusedPage(path, workspaceId);
     if (!page) return { error: "outside" };
     // A folder named .html is no page, exactly like a missing one (#13).
