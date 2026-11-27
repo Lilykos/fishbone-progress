@@ -1,3 +1,4 @@
+import type { PageReply, PageRequest } from "../shared/page.ts";
 // The Orca panel host for upstream's index.client.tsx: an implementation of
 // Paseo's PluginClientContext that draws the Progress panel for the workspace
 // focused in Orca, its composer pills as a strip above it, and its settings
@@ -163,16 +164,17 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     const token = ++pageRequest;
     clearPageNotice();
     pagePending.set(true);
-    void request("adapter.read-page", {
+    const input: PageRequest = {
       ...(named.path ? { path: named.path } : {}),
       ...(named.ref ? { ref: named.ref } : {}),
       ...(named.runId === undefined ? {} : { runId: named.runId }),
       ...(named.addedAt ? { addedAt: named.addedAt } : {}),
       ...(openedIn ? { workspaceId: openedIn } : {}),
-    })
+    };
+    void request("adapter.read-page", input)
       .then((result) => {
         if (!stillCurrent(openedIn, token)) return;
-        const answer = result as { name: string; html: string; path?: string } | { error?: string; path?: string } | null;
+        const answer = result as PageReply | null;
         if (answer && "html" in answer) {
           // The verified path, not the recorded one: the copy is what exists.
           page.set({ name: answer.name, html: answer.html, path: answer.path ?? path });
