@@ -252,33 +252,6 @@ test("switching workspace closes the page preview, and a page that loads after t
   await view.unmount();
 });
 
-test("a PDF opened in Orca draws in upstream's file panel, from the bytes Orca hands the editor", async () => {
-  stubOrca(null);
-  const created: Blob[] = [];
-  (URL as unknown as { createObjectURL(blob: Blob): string }).createObjectURL = (blob: Blob) => (created.push(blob), "blob:pdf-1");
-  (URL as unknown as { revokeObjectURL(url: string): void }).revokeObjectURL = () => {};
-  const { mountFile } = await import("./host.tsx");
-  const { useFileUrl } = await import("@getpaseo/plugin/client");
-  const root = document.createElement("div");
-  document.body.append(root);
-  let unmount!: () => void;
-  function Viewer({ file }: { file: { path: string; size: number } }) {
-    const url = useFileUrl(file as never);
-    return h("p", null, `${file.path} ${file.size} ${url.status === "ready" ? url.url : url.status}`);
-  }
-  await act(async () => {
-    unmount = mountFile(
-      (client) => client.addFilePanel({ id: "pdf", title: "PDF", files: { extensions: ["pdf"] }, Component: Viewer as never }),
-      root,
-      { name: "report.pdf", bytes: new Uint8Array([37, 80, 68, 70]).buffer },
-    );
-  });
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-  assert.match(root.textContent ?? "", /report\.pdf 4 blob:pdf-1/);
-  assert.equal(created[0]?.type, "application/pdf");
-  await act(async () => unmount());
-});
-
 const button = (root: HTMLElement, label: RegExp) => [...root.querySelectorAll("[role=button]")].find((element) => label.test(element.textContent ?? "")) as HTMLElement | undefined;
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 const pageRequests = (requests: [string, unknown][], name: string) => requests.filter(([called]) => called === name);

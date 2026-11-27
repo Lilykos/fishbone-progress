@@ -2,7 +2,7 @@
 // client imports, over an Orca HTML panel's global `orca`. The React-free
 // parts live in client-core.ts.
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useSyncExternalStore, type ComponentType } from "react";
+import { useCallback, useSyncExternalStore, type ComponentType } from "react";
 import type { ZodType } from "zod";
 import { callPluginRpc, type PluginRpcContract, type SettingsDefinition } from "./plugin.ts";
 import {
@@ -253,19 +253,4 @@ export function useAgentQueries(owners: Array<string | AgentOwnerLookup>): Agent
 
 export async function openExternalUrl(url: string): Promise<void> {
   await orcaFrame().host.call("shell.openExternal", { url });
-}
-
-// The bytes of files Orca opened in this plugin's custom editor, by path; the
-// editor host registers them (adapter/host.tsx, mountFile).
-const fileBytes = new Map<string, { bytes: ArrayBuffer; type: string }>();
-export function registerFileBytes(path: string, bytes: ArrayBuffer, type: string) {
-  fileBytes.set(path, { bytes, type });
-}
-
-export function useFileUrl(file: PluginFile): { status: "loading" } | { status: "error"; error: Error } | { status: "ready"; url: string } {
-  const entry = fileBytes.get(file.path);
-  const url = useMemo(() => (entry ? URL.createObjectURL(new Blob([entry.bytes], { type: entry.type })) : null), [entry]);
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
-  if (!url) return { status: "error", error: new Error("This file isn't open in Orca.") };
-  return { status: "ready", url };
 }

@@ -71,6 +71,7 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
     log: () => {},
   });
   t.after(() => deactivate());
+  assert.deepEqual(await handlers.get("progress.tools.status")!({}, {}), { state: "unsupported" });
 
   // The panel's `orca`, wired to that worker the way plugin.request is.
   const panelRequests: string[] = [];

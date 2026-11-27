@@ -23,6 +23,8 @@ import {
   videoMimeType,
 } from "../shared/attachments.ts";
 import type { Dashboard } from "../shared/dashboard.ts";
+import { MAX_PAGE_BYTES, type PageRead } from "../shared/page.ts";
+import type { OpenedFile } from "./safe-open.ts";
 import { prepareMarkdown, previewText } from "../shared/markdown.ts";
 import { readLive, readRun } from "./progress-file.ts";
 import { findRoot, outside } from "./paths.ts";
@@ -188,10 +190,6 @@ async function pruneHostOpens(folder: string): Promise<void> {
 // Large enough for full-page screenshots; the image travels over the socket.
 export const MAX_PREVIEW_BYTES = 720 * 1024;
 
-// The most an HTML page may add to a panel reply: a report draws its words and
-// data: images, not a media bundle.
-export const MAX_PAGE_BYTES = 900 * 1024;
-
 // Text past this is cut off in the preview; the full file is a click away.
 export const MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
 
@@ -269,15 +267,17 @@ function formatBytes(size: number): string {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
 
-// How an HTML deliverable's page reads. `copy` says whether the bytes came from
-// a copy outside the workspace (this dashboard's attachments, or one a repair
-// made), which has no Orca tab to fall back on.
-export type PageRead =
-  // `path` is the file the bytes came from (links resolved): the verified copy,
-  // which is what a Copy action has to name even when the recorded path is gone.
-  | { state: "ok"; html: string; name: string; copy: boolean; path: string }
-  | { state: "missing" | "outside" | "changed" | "special" | "not_page" | "stale"; copy: boolean }
-  | { state: "too_large"; copy: boolean; bytes: number; path: string };
+// Both target forms arrive here only after their own authorization and verified open.
+export async function readVerifiedPage(opened: Extract<OpenedFile, { state: "opened" }>, copy: boolean): Promise<PageRead> {
+  const { handle, real, info } = opened;
+  try {
+    if (!/\.html?$/i.test(real)) return { state: "not_page", copy };
+    if (info.size > MAX_PAGE_BYTES) return { state: "too_large", copy, bytes: info.size, path: real };
+    return { state: "ok", html: (await readExactly(handle, info.size)).toString("utf8"), name: basename(real), copy, path: real };
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
 
 // An HTML deliverable's page, found by the dashboard, run and reference the
 // panel is showing — the same verified lookup text, images and host opens use.
@@ -301,15 +301,7 @@ export async function readDeliverablePage(directory: string, id: string, runId?:
   if (opened.state === "changed") return { state: "changed", copy };
   if (opened.state === "special") return { state: "special", copy };
   if (opened.state === "directory") return { state: "not_page", copy };
-  const { handle, real, info } = opened;
-  try {
-    // Web pages only, judged by the real file after links (#13).
-    if (!/\.html?$/i.test(real)) return { state: "not_page", copy };
-    if (info.size > MAX_PAGE_BYTES) return { state: "too_large", copy, bytes: info.size, path: real };
-    return { state: "ok", html: (await readExactly(handle, info.size)).toString("utf8"), name: basename(real), copy, path: real };
-  } finally {
-    await handle.close().catch(() => {});
-  }
+  return readVerifiedPage(opened, copy);
 }
 
 export async function readDeliverablePiece(directory: string, id: string, offset: number, runId?: number): Promise<{ data: string; bytes: number }> {
