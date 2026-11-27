@@ -30,6 +30,7 @@ export interface ProgressRead {
   configured: boolean;
   dashboard: Dashboard;
   panelOpened: boolean;
+  runId: number | null;
 }
 
 // The parsed file per folder, kept until its size or change time moves. The
@@ -45,8 +46,9 @@ const dashboards = new WeakMap<ReturnType<typeof parseProgress>, { dashboard: Da
 export async function readProgress(directory: string, now = new Date()): Promise<ProgressRead> {
   const parsed = await readParsed(directory);
   const panelOpened = await exists(join(directory, PANEL_OPENED_NAME));
-  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened };
-  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened };
+  if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened, runId: null };
+  const slices = runSlices(parsed);
+  return { configured: true, dashboard: dashboardAt(parsed, now), panelOpened, runId: slices.at(-1)?.id ?? null };
 }
 
 // What the panel is showing, with the id of the run it belongs to, both derived

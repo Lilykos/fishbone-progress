@@ -42,6 +42,7 @@ export function DeliverablesList({
   workspaceId,
   workspaceDirectory,
   navigation,
+  runId,
 }: {
   colors: Colors;
   now: number;
@@ -49,9 +50,10 @@ export function DeliverablesList({
   workspaceId: string;
   workspaceDirectory: string;
   navigation: Navigation;
+  runId?: number;
 }) {
   const [previewing, setPreviewing] = useState<Attachment | null>(null);
-  const { open, copyPath } = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation, onPreview: setPreviewing });
+  const { open, copyPath } = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation, runId, onPreview: setPreviewing });
   const paged = usePaged(deliverables);
   return (
     <View>
@@ -73,7 +75,7 @@ export function DeliverablesList({
         colors={colors}
         now={now}
         onClose={() => setPreviewing(null)}
-        context={{ workspaceId, workspaceDirectory, navigation }}
+        context={{ workspaceId, workspaceDirectory, navigation, runId }}
         root={previewing ? { kind: "preview", attachment: previewing, group: galleryFiles(deliverables.map(deliverableAttachment)), fullScreen: false } : null}
       />
     </View>
