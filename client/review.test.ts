@@ -5,11 +5,10 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h } from "react";
+import { act, Fragment, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
-import { ProgressLanguageProvider } from "./language.tsx";
 import { ReviewControls, ReviewState } from "./review.tsx";
 import { MAX_REVIEW_COMMENT_CHARS } from "../shared/events.ts";
 import type { DeliverableReview } from "../shared/dashboard.ts";
@@ -47,7 +46,7 @@ async function mount(element: unknown) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () => void root.render(h(QueryClientProvider, { client }, h(ProgressLanguageProvider, null, element as never))));
+  await act(async () => void root.render(h(QueryClientProvider, { client }, h(Fragment, null, element as never))));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
   return {
     container,

@@ -4,8 +4,7 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
 import { Platform, Text, View } from "react-native";
-import { formatClientClock } from "./i18n";
-import { useProgressLanguage } from "./language";
+import { formatClientClock, messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -19,7 +18,6 @@ const mono = () => (Platform.OS === "ios" ? "Menlo" : "monospace");
 // 6:08 PM". The name and branch are single tokens that truncate rather than
 // widening a narrow panel; the line wraps between them and the start marker.
 export function RunIdentity({ colors, workspace, startedAt }: { colors: Colors; workspace: RunWorkspace | null; startedAt: string | null }) {
-  const { messages: m } = useProgressLanguage();
   const name = workspace?.name?.trim() || null;
   const branch = workspace?.branch?.trim() || null;
   const started = startedAt ? m.runStarted(formatClientClock(startedAt)) : null;

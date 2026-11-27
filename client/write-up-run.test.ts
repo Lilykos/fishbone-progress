@@ -1,12 +1,11 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h } from "react";
+import { act, Fragment, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { EMPTY_DASHBOARD } from "../shared/dashboard.ts";
-import { ProgressLanguageProvider } from "./language.tsx";
 import { TicketStoryView } from "./ticket-dialog.tsx";
 
 const delay = () => new Promise((resolve) => setTimeout(resolve, 30));
@@ -28,7 +27,7 @@ test("ticket story pins a pending source excerpt and cache to its run", async ()
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const render = async (runId: number) => {
-    await act(async () => { root.render(h(QueryClientProvider, { client }, h(ProgressLanguageProvider, null, h(TicketStoryView, { colors: orcaTheme.colors, dashboard, ticket, now: Date.now(), liveness: "paused", compact: false, context: { workspaceId: "w", workspaceDirectory: "/w", runId }, onOpenAttachment() {}, onOpenQuestion() {} })))); await delay(); });
+    await act(async () => { root.render(h(QueryClientProvider, { client }, h(Fragment, null, h(TicketStoryView, { colors: orcaTheme.colors, dashboard, ticket, now: Date.now(), liveness: "paused", compact: false, context: { workspaceId: "w", workspaceDirectory: "/w", runId }, onOpenAttachment() {}, onOpenQuestion() {} })))); await delay(); });
     await act(delay);
   };
   try {

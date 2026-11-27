@@ -7,8 +7,7 @@ import { LoadingMark, PressScale } from "./motion";
 import { PressableRow } from "./row";
 import { listFolders, setHistoryFolder, type SaveStatus } from "../shared/rpc";
 import { errorText } from "./errors";
-import { formatClientAgo } from "./i18n";
-import { ProgressLanguageProvider, useProgressLanguage } from "./language";
+import { formatClientAgo, messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -31,7 +30,6 @@ export function HistoryRow({
   savedTo: string | null;
   lastSave: SaveStatus | null;
 }) {
-  const { messages: m } = useProgressLanguage();
   const [picking, setPicking] = useState(false);
   const set = useRpc(setHistoryFolder);
   const queryClient = useQueryClient();
@@ -162,7 +160,6 @@ export function HistoryFolderPicker({
   onClose(): void;
   onPick(folder: string): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const [at, setAt] = useState(() => parentOf(start));
   const [naming, setNaming] = useState<string | null>(null);
   const list = useRpc(listFolders);
@@ -192,7 +189,6 @@ export function HistoryFolderPicker({
       {/* Paseo sizes a non-scrolling dialog to 85% of the window, so let it size to
           its content; the list's own height cap keeps the buttons in view. */}
       <Modal.Content>
-        <ProgressLanguageProvider>
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.historyFolderHint}</Text>
           {at === SUGGESTED_FOLDER ? null : (
             <PressScale
@@ -376,7 +372,6 @@ export function HistoryFolderPicker({
               </Text>
             </PressScale>
           </View>
-        </ProgressLanguageProvider>
       </Modal.Content>
     </Modal>
   );

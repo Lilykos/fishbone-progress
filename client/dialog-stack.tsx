@@ -9,7 +9,6 @@ import { BackButton, galleryFiles, PreviewContent } from "./preview";
 import { previewKind } from "../shared/attachments";
 import { QuestionView, useCopy } from "./questions";
 import { TicketStoryView } from "./ticket-dialog";
-import { ProgressLanguageProvider } from "./language";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // `runId` reads an earlier run's deliverable (the run browser): the same
@@ -117,7 +116,6 @@ export function StackedDialog({
           Full screen turns its scrolling off. The image's fixed position reaches the window only
           when no ancestor has a transform, and a scroll view has one. */}
       <Modal.Content scrollable={!(preview && (previewLong || preview.fullScreen))}>
-        <ProgressLanguageProvider>
           {/* A dialog has room for clock times, however narrow the panel that opened it. */}
           <NarrowProvider value={false}>
             {preview ? (
@@ -188,7 +186,6 @@ export function StackedDialog({
               </>
             )}
           </NarrowProvider>
-        </ProgressLanguageProvider>
       </Modal.Content>
     </Modal>
   );

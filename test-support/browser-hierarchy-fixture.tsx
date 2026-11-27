@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Text, View } from "react-native";
 import { ToastHost } from "@getpaseo/plugin/client/ui";
-import { ProgressLanguageProvider } from "../client/language.tsx";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { QuestionDetail } from "../client/questions.tsx";
@@ -63,7 +62,6 @@ function App() {
   }, []);
   return (
     <QueryClientProvider client={client}>
-      <ProgressLanguageProvider>
         <NarrowProvider value={narrow}>
           <WorkspaceIdContext.Provider value="workspace-check">
             <View id="panel" style={{ padding: 12, gap: 10, backgroundColor: colors.surface0 }}>
@@ -92,7 +90,6 @@ function App() {
             <ToastHost />
           </WorkspaceIdContext.Provider>
         </NarrowProvider>
-      </ProgressLanguageProvider>
     </QueryClientProvider>
   );
 }

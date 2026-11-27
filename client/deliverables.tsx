@@ -14,14 +14,13 @@ import {
   shortName,
   useAttachmentOpener,
 } from "./attachments";
-import { formatClientAgo } from "./i18n";
+import { formatClientAgo, messages as m } from "./i18n";
 import { ReviewControls } from "./review";
 import { PressScale } from "./motion";
 import { StackedDialog } from "./dialog-stack";
 import { galleryFiles } from "./preview";
 import { PressableRow } from "./row";
 import { ShowMoreRow, usePaged } from "./show-more";
-import { useProgressLanguage } from "./language";
 
 export { absolutePath } from "./attachments";
 
@@ -101,7 +100,6 @@ function DeliverableRow({
   open(attachment: Attachment): void | Promise<void>;
   copyPath(attachment: Attachment, prefix?: string): void | Promise<void>;
 }) {
-  const { messages: m } = useProgressLanguage();
   const attachment = deliverableAttachment(deliverable);
   const link = pageLinkRef(attachment);
   return (

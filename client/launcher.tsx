@@ -15,9 +15,8 @@ import {
   type SkillStatus,
   type ToolsState,
 } from "../shared/rpc";
-import { messages, type ProgressMessages } from "./i18n";
+import { messages, messages as m, type ProgressMessages } from "./i18n";
 import { errorText } from "./errors";
-import { useProgressLanguage } from "./language";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -145,7 +144,6 @@ function skillRows(status: SkillStatus, m: ProgressMessages): SetupRow[] {
 
 // The command's status and its click-only install.
 export function useLauncher(hostId: string) {
-  const { messages: m } = useProgressLanguage();
   const fetchStatus = useRpc(getLauncherStatus);
   const install = useRpc(installLauncher);
   const queryClient = useQueryClient();
@@ -164,7 +162,6 @@ export function useLauncher(hostId: string) {
 
 // The skill's status and its click-only install or sync.
 export function useSkill(hostId: string) {
-  const { messages: m } = useProgressLanguage();
   const fetchStatus = useRpc(getSkillStatus);
   const install = useRpc(installSkill);
   const queryClient = useQueryClient();
@@ -191,7 +188,6 @@ export function useSkill(hostId: string) {
 // The panel's one setup card: every row that needs work, with its repair.
 // Healthy setup draws nothing, as the separate banners did before it.
 export function SetupChecklist({ colors, hostId }: { colors: Colors; hostId: string }) {
-  const { messages: m } = useProgressLanguage();
   const launcher = useLauncher(hostId);
   const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
@@ -223,7 +219,6 @@ export function SetupChecklist({ colors, hostId }: { colors: Colors; hostId: str
 }
 
 function SetupRowView({ colors, row, pending, onPress }: { colors: Colors; row: SetupRow; pending: boolean; onPress(): void }) {
-  const { messages: m } = useProgressLanguage();
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
       {/* Held on the first line: the text wraps to several lines in the Explorer pane. */}

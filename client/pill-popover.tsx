@@ -11,7 +11,7 @@ import { galleryFiles } from "./preview";
 import { QuestionDetail, QuestionState, useCopy } from "./questions";
 import { errorText } from "./errors";
 import { raised, withAlpha } from "./surfaces";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 type Colors = PluginButtonContentProps["theme"]["colors"];
 type Question = Dashboard["questions"]["open"][number];
@@ -28,7 +28,6 @@ const shownQuestions = new Map<string, string>();
 // What the pill opens: the open questions with their Copy buttons, and anything
 // stuck, so the user can answer without leaving the chat.
 export function AttentionPopover({ theme, host, layout, workspaceId, close, openPanel }: PluginButtonContentProps & { openPanel(): void }) {
-  const { messages: m } = useProgressLanguage();
   const colors = theme.colors;
   // Paseo draws the desktop popover on surface1 and the phone sheet on surface0.
   const onSurface1 = !layout.compact;
@@ -177,7 +176,6 @@ export function AttentionList({
   onCopy(question: Question, letter: string): void;
   onOpenAttachment(attachment: Attachment, group: Attachment[]): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const [shownId, setShownId] = useState(() => shownQuestions.get(workspaceId));
   const now = Date.now();
   const open = dashboard.questions.open;

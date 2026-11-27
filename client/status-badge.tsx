@@ -2,13 +2,12 @@ import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
 import { Text, View } from "react-native";
 import type { TicketStatus } from "../shared/events";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // `waiting`: held for another ticket. Shown as calm as "Not started", whatever the status.
 export function StatusBadge({ colors, status, waiting = false }: { colors: Colors; status: TicketStatus; waiting?: boolean }) {
-  const { messages: m } = useProgressLanguage();
   const tone = waiting
     ? { fg: colors.foregroundMuted, bg: "transparent", border: colors.border }
     : {

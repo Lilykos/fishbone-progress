@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { Text } from "react-native";
 import { IconSwap } from "./motion";
 import { PressableRow } from "./row";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -24,7 +24,6 @@ export function usePaged<T>(items: T[]): { shown: T[]; older: number; showOlder(
 
 // The row under a paged list: "Show 10 older", or "Show fewer" once all are shown.
 export function ShowMoreRow({ colors, total, paged }: { colors: Colors; total: number; paged: ReturnType<typeof usePaged> }) {
-  const { messages: m } = useProgressLanguage();
   const more =
     paged.older > 0
       ? { label: m.showOlder(Math.min(paged.older, PAGE)), icon: "ChevronDown", onPress: paged.showOlder }

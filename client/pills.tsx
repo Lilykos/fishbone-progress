@@ -9,7 +9,6 @@ import { onPanelOpened } from "./panel-opened";
 import { IconSwap } from "./motion";
 import { Spinner } from "./spinner";
 import { messages } from "./i18n";
-import { ProgressLanguageProvider } from "./language";
 import { AttentionPopover } from "./pill-popover";
 
 export function progressPanel(): { id: "progress"; location: "explorer" } {
@@ -43,7 +42,7 @@ export function useFocusedPill(workspaceId: string | null, workspace: { director
   if (!pill) return null;
   const icon = pill.icon;
   function PillIcon(props: PluginButtonIconProps) {
-    return <ProgressLanguageProvider><IconSwap swapKey={icon} size={props.size}>{icon === "stuck" ? <Icon name="OctagonAlert" size={props.size} color={props.theme.colors.statusDanger} /> : icon === "questions" ? <Icon name="MessageCircleQuestion" size={props.size} color={props.color} /> : icon === "working" ? <Spinner color={props.color} size={props.size} /> : <Icon name="ListChecks" size={props.size} color={props.color} />}</IconSwap></ProgressLanguageProvider>;
+    return <IconSwap swapKey={icon} size={props.size}>{icon === "stuck" ? <Icon name="OctagonAlert" size={props.size} color={props.theme.colors.statusDanger} /> : icon === "questions" ? <Icon name="MessageCircleQuestion" size={props.size} color={props.color} /> : icon === "working" ? <Spinner color={props.color} size={props.size} /> : <Icon name="ListChecks" size={props.size} color={props.color} />}</IconSwap>;
   }
   return {
     title: pill.mode === "attention" ? messages.needsYou : messages.openProgress,
@@ -54,5 +53,5 @@ export function useFocusedPill(workspaceId: string | null, workspace: { director
 }
 
 function PillContent(props: PluginButtonContentProps) {
-  return <ProgressLanguageProvider><AttentionPopover {...props} openPanel={() => props.openPanel("progress", { workspaceId: props.workspaceId, location: "explorer" })} /></ProgressLanguageProvider>;
+  return <AttentionPopover {...props} openPanel={() => props.openPanel("progress", { workspaceId: props.workspaceId, location: "explorer" })} />;
 }

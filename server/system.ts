@@ -1,6 +1,5 @@
-// The only module in Progress that starts programs or changes files. The lint
-// config allows node:child_process and the fs functions that change files here
-// and in tests, nowhere else, so each new call gets these defaults.
+// Shared helpers for starting programs and changing files. CLI, snapshot, and
+// open entry points also perform I/O and enforce their own boundaries.
 //
 // A program starts in LAUNCH_FOLDER unless the caller names a folder it has a
 // reason for. Windows looks for a program in the folder it starts in before

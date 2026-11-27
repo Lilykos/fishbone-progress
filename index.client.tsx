@@ -2,7 +2,6 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { ProgressPanel } from "./client/panel";
 import { progressPanel } from "./client/pills";
 import { QuestionSettings } from "./client/settings";
-import { ProgressLanguageProvider } from "./client/language";
 
 const SETTINGS_ID = "settings";
 
@@ -14,9 +13,7 @@ export default function contribute(client: PluginClientContext) {
     icon: "ListChecks",
     locations: [panel.location],
     Component: (props) => (
-      <ProgressLanguageProvider>
         <ProgressPanel {...props} openSettings={() => client.openSettings(SETTINGS_ID)} />
-      </ProgressLanguageProvider>
     ),
   });
   const stopCommand = client.addCommandCenterItem({
@@ -35,9 +32,7 @@ export default function contribute(client: PluginClientContext) {
     title: "Settings",
     icon: "Settings",
     Component: (props) => (
-      <ProgressLanguageProvider>
         <QuestionSettings {...props} />
-      </ProgressLanguageProvider>
     ),
   });
 

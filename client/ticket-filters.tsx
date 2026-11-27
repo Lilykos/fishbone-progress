@@ -2,7 +2,7 @@ import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { useNarrow } from "./narrow";
 import { PressableRow } from "./row";
 import { TabStrip } from "./tabs";
@@ -11,7 +11,7 @@ import { TICKET_FILTERS, type TicketFilter, type TicketViewState } from "./ticke
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type Counts = Record<TicketFilter, number>;
-type Messages = ReturnType<typeof useProgressLanguage>["messages"];
+type Messages = typeof m;
 
 // What a filter is called: All, Working, Waiting, Blocked or Done.
 export function ticketFilterName(m: Messages, filter: TicketFilter): string {
@@ -24,7 +24,6 @@ export function ticketFilterName(m: Messages, filter: TicketFilter): string {
 // Orca's panel is a web view, so typing works as it does anywhere else. It
 // narrows whatever filter tab is chosen.
 export function TicketSearch({ colors, label, view }: { colors: Colors; label: string; view: TicketViewState }) {
-  const { messages: m } = useProgressLanguage();
   const [focused, setFocused] = useState(false);
   const clearing = view.query.trim() !== "";
   return (
@@ -105,7 +104,6 @@ export function TicketFilters({
   view: TicketViewState;
   idBase?: string;
 }) {
-  const { messages: m } = useProgressLanguage();
   const narrow = useNarrow();
   return (
     <TabStrip
@@ -145,7 +143,6 @@ export function FilterEmpty({
   filter: TicketFilter;
   onClear: () => void;
 }) {
-  const { messages: m } = useProgressLanguage();
   return (
     <View
       style={{

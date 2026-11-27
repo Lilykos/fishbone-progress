@@ -20,7 +20,7 @@ import { Text, View } from "react-native";
 import type { Question } from "../shared/dashboard";
 import { answerReply, type AnswerUnavailable } from "../adapter/client-core";
 import { MAX_ANSWER_CHARS } from "../shared/events";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { PressScale } from "./motion";
 import { useOrcaWorkspaceId } from "./orca-workspace";
 import { When } from "./when";
@@ -67,7 +67,6 @@ export function AnswerFlow(props: AnswerFlowProps) {
 }
 
 function AnswerFlowIn({ question, colors, selected, text, onText, changing, onChanging, button = { rest: colors.surface1, pressed: colors.surface2 }, workspaceId }: AnswerFlowProps & { workspaceId: string }) {
-  const { messages: m } = useProgressLanguage();
   const toast = useToast();
   const queryClient = useQueryClient();
   // Which half of the request is running, so the panel never says "recording"

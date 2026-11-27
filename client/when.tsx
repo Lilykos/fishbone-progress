@@ -1,9 +1,8 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
 import { Text } from "react-native";
-import { formatClientAgo, formatClientClock } from "./i18n";
+import { formatClientAgo, formatClientClock, messages as m } from "./i18n";
 import { useNarrow } from "./narrow";
-import { useProgressLanguage } from "./language";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -16,7 +15,6 @@ export function unbroken(text: string): string {
 // "Sep 27, 8:14 PM (10h 2m ago)", inline inside other text. A narrow
 // panel shows only "10h 2m ago"; the ticket dialog keeps the clock time.
 export function When({ colors, iso, now }: { colors: Colors; iso: string; now: number }) {
-  const { messages: m } = useProgressLanguage();
   const ago = unbroken(formatClientAgo(iso, now));
   if (useNarrow()) return <Text>{ago}</Text>;
   return (

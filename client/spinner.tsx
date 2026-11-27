@@ -2,7 +2,7 @@ import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, View } from "react-native";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 import { nativeDriver, useReducedMotion } from "./motion";
 import type { ProgressMessages } from "./messages";
 import { type PanelSurface } from "./ticket-colors";
@@ -15,7 +15,6 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // The system spinner, sized to sit beside a line of text. iOS draws it only
 // at 20pt, so it's scaled into the slot there.
 export function Spinner({ color, size = 12 }: { color: string; size?: number }) {
-  const { messages: m } = useProgressLanguage();
   // A spinner is motion. Reduced motion gets a filled dot instead, which still
   // says "working" without revolving (#59, #48).
   const reduced = useReducedMotion();
@@ -34,7 +33,6 @@ export function Spinner({ color, size = 12 }: { color: string; size?: number }) 
 }
 
 export function StalledPulse({ color, size = 12 }: { color: string; size?: number }) {
-  const { messages: m } = useProgressLanguage();
   const opacity = useRef(new Animated.Value(1)).current;
   // The warning is the mark and its label; the pulse is decoration, so reduced
   // motion holds it steady.
@@ -86,7 +84,6 @@ export function HollowDot({ color, label, size = 12 }: { color: string; label: s
 // is the theme surface behind the mark — the run header sits on the panel body,
 // a ticket row on its card — and the ink is chosen against it.
 export function WorkingIcon({ liveness, colors, surface = "surface0", size = 12 }: { liveness: Liveness; colors: Colors; surface?: PanelSurface; size?: number }) {
-  const { messages: m } = useProgressLanguage();
   // Read before the switch, so every branch that draws the mark reads the same
   // value and the hook runs on every render (#111).
   const ink = useWorkingInk(colors, surface);
@@ -117,7 +114,6 @@ export function agentActivityLabel(m: ProgressMessages, activity: AgentActivity)
 }
 
 export function AgentActivityIcon({ activity, colors, surface = "surface0", size = 12 }: { activity: AgentActivity; colors: Colors; surface?: PanelSurface; size?: number }) {
-  const { messages: m } = useProgressLanguage();
   const label = agentActivityLabel(m, activity);
   const ink = useWorkingInk(colors, surface);
   switch (activity) {

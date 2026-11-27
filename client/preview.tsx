@@ -11,7 +11,7 @@ import { LoadingMark, PressScale } from "./motion";
 import { imageOutline, raised } from "./surfaces";
 import { FileChangedError, loadPieces } from "./pieces";
 import { videoRatio, VideoPlayer } from "./video";
-import { useProgressLanguage } from "./language";
+import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -67,7 +67,6 @@ export function PreviewContent({
   leftFullScreen: boolean;
   onFullScreen(on: boolean): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const fetchPreview = useRpc(previewDeliverable);
   const readPiece = useRpc(readDeliverablePiece);
   const checkHost = useRpc(canOpenOnHost);
@@ -393,7 +392,6 @@ function FullScreenImage({
   dimmed: boolean;
   onExit(): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const closeButton = useRef<View>(null);
   const fitButton = useRef<View>(null);
@@ -550,7 +548,6 @@ function FolderList({
   root: string;
   onOpen(attachment: Attachment, group: Attachment[]): void;
 }) {
-  const { messages: m } = useProgressLanguage();
   const caption = { color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 } as const;
   if (!entries.length) return <Text style={caption}>{m.emptyFolder(folder.title)}</Text>;
   return (
@@ -628,7 +625,6 @@ export function DialogButton({
 
 // Returns to the dialog this one was opened from. For surface1 dialogs.
 export function BackButton({ colors, onPress }: { colors: Colors; onPress(): void }) {
-  const { messages: m } = useProgressLanguage();
   return <DialogButton colors={colors} icon="ChevronLeft" label={m.back} onPress={onPress} outerStyle={{ alignSelf: "flex-start" }} />;
 }
 
@@ -646,7 +642,6 @@ function Stepper({
   onStep(offset: number): void;
   nextRef: React.Ref<View>;
 }) {
-  const { messages: m } = useProgressLanguage();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <DialogButton colors={colors} icon="ChevronLeft" accessibilityLabel={m.previousFile} onPress={() => onStep(-1)} />
