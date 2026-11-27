@@ -557,8 +557,10 @@ export function Markdown({ children }: { children: string }) {
   const container = useRef<HTMLDivElement>(null);
   const html = useMemo(() => {
     const purify = createDOMPurify(window as unknown as Parameters<typeof createDOMPurify>[0]);
+    // A button and the command/popover attributes (allowed by DOMPurify 3.5) could show or close a dialog by id.
     return purify.sanitize(marked.parse(children ?? "", { async: false, gfm: true }) as string, {
-      FORBID_TAGS: ["style", "form", "input"],
+      FORBID_TAGS: ["style", "form", "input", "button"],
+      FORBID_ATTR: ["command", "commandfor", "popovertarget", "popovertargetaction"],
       ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|file):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
     });
   }, [children]);

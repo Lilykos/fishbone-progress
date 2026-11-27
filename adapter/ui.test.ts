@@ -406,6 +406,45 @@ test("Markdown links and images never carry javascript:, vbscript: or data: URLs
   }
 });
 
+// DOMPurify 3.5 allows `command`, `commandfor` and the popover attributes, so a
+// Markdown button could show or close a dialog or popover by id. Markdown has no
+// use for a button or those attributes, on any element.
+const INVOKER_ATTRS = ["command", "commandfor", "popovertarget", "popovertargetaction"];
+const MARKDOWN_INVOKERS = [
+  '<button command="show-modal" commandfor="x">Open</button>',
+  "<button popovertarget=x>Toggle</button>",
+  '<button popovertarget="x" popovertargetaction="show">Show</button>',
+  '<div popovertarget="x">Div</div>',
+  '<a href="https://example.com/" command="close" commandfor="x">Link</a>',
+];
+
+test("Markdown drops buttons and the attributes that drive a dialog or popover", async () => {
+  for (const payload of MARKDOWN_INVOKERS) {
+    const view = await render(h(Markdown, null, payload));
+    try {
+      assert.equal(view.container.querySelector("button"), null, payload);
+      const kept = [...view.container.querySelectorAll("*")].flatMap((node) =>
+        INVOKER_ATTRS.filter((attr) => node.hasAttribute(attr)).map((attr) => `${node.localName} ${attr}`),
+      );
+      assert.deepEqual(kept, [], payload);
+    } finally {
+      await view.unmount();
+    }
+  }
+  // The control: ordinary report Markdown still renders.
+  const control = await render(h(Markdown, null, "# Report\n\n- one\n- two\n\n*soft* **bold** `code` [link](https://example.com/)"));
+  try {
+    assert.ok(control.container.querySelector("h1"));
+    assert.equal(control.container.querySelectorAll("li").length, 2);
+    assert.ok(control.container.querySelector("em"));
+    assert.ok(control.container.querySelector("strong"));
+    assert.equal(control.container.querySelector("code")?.textContent, "code");
+    assert.equal(control.container.querySelector("a")?.getAttribute("href"), "https://example.com/");
+  } finally {
+    await control.unmount();
+  }
+});
+
 test("a report's page keeps nothing that can navigate, submit, run or fetch", () => {
   const report = [
     '<!doctype html><html><head><base href="https://example.com/"><meta http-equiv="refresh" content="0;url=https://example.com/">',
