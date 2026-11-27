@@ -10,6 +10,7 @@ import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { runCli } from "./cli.ts";
+import { previewDeliverable } from "./open.ts";
 import { handleGetRun, handleListRuns } from "./dashboard.ts";
 import { MAX_RUNS, RUN_ACTIVITY_LIMIT, RUN_REPLY_BYTES, readRun, readRuns } from "./progress-file.ts";
 import { outsideDirectory } from "./store.ts";
@@ -231,6 +232,15 @@ test("local sibling and pending paths under a symlinked worktree stay local", as
   assert.deepEqual(paths.slice(1), ["local-link/a.md", "reports/future/", "reports/a.md", "reports/pending.md", "reports/a.md"]);
   await unlink(join(w.directory, "reports", "a.md"));
   assert.deepEqual((await handleGetRun(input, context)).files.map((f) => f.state), ["present", "missing", "missing", "missing", "missing", "missing"]);
+  await mkdir(join(w.directory, "reports", "future"));
+  await writeFile(join(w.directory, "reports", "future", "report.md"), "# Ready");
+  assert.equal((await handleGetRun(input, context)).files.find((f) => f.id === "D4")?.state, "present");
+  assert.deepEqual(await previewDeliverable(w.directory, "D4", runId), {
+    kind: "folder", entries: [{ name: "report.md", folder: false }], truncated: false,
+  });
+  const preview = await previewDeliverable(w.directory, "D4/report.md", runId);
+  assert.equal(preview.kind, "markdown");
+  if (preview.kind === "markdown") assert.equal(preview.markdown, "# Ready");
 });
 
 test("a malformed line is an issue of the run it sits in, and hides no run", async (t) => {
