@@ -2159,6 +2159,20 @@ test("a report recorded from outside the worktree is copied into the dashboard's
   assert.deepEqual(files, [{ id: "D1", state: "present" }], "the run browser sees the copy as a file the panel can open");
 });
 
+test("a worktree path symlink to an external report is copied and previews", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const source = join(scratch, "linked.md");
+  await writeFile(source, "# external report\n");
+  await symlink(source, join(w.directory, "linked.md"));
+  const added = await w.run("deliverable", "add", "Linked report", "linked.md");
+  assert.equal(added.code, 0, added.text);
+  assert.match(added.text, /copied into this dashboard's attachments/);
+  assert.match((await previewDeliverable(w.directory, "D1") as { markdown: string }).markdown, /external report/);
+});
+
 test("recording outside the worktree refuses a folder and an oversized file, and warns about one that isn't there yet", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");

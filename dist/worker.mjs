@@ -23086,7 +23086,23 @@ function rootRelative(target, cwd, root) {
 }
 async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve5(cwd, target);
-  if (!outside(relative5(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
+  const canonicalRoot = realpathSync4(root);
+  const canonicalCwd = realpathSync4(cwd);
+  let lexicalRoot = resolve5(cwd);
+  while (realpathSync4(lexicalRoot) !== canonicalRoot) {
+    const parent = dirname6(lexicalRoot);
+    if (parent === lexicalRoot) break;
+    lexicalRoot = parent;
+  }
+  const fromRoot = relative5(lexicalRoot, absolute);
+  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve5(canonicalRoot, fromRoot) : resolve5(canonicalCwd, target);
+  let canonical = rooted;
+  try {
+    canonical = realpathSync4(absolute);
+  } catch {
+  }
+  if (!outside(relative5(canonicalRoot, rooted)) && !outside(relative5(canonicalRoot, canonical)))
+    return { path: rootRelative(target.endsWith("/") ? `${rooted}/` : rooted, canonicalCwd, canonicalRoot), note: "" };
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
     return {

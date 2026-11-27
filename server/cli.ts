@@ -1052,7 +1052,29 @@ async function recordPath(
   scope?: { runId: number; deliverableId: string },
 ): Promise<{ path: string; note: string }> {
   const absolute = resolve(cwd, target);
-  if (!outside(relative(root, absolute))) return { path: rootRelative(target, cwd, root), note: "" };
+  const canonicalRoot = realpathSync(root);
+  const canonicalCwd = realpathSync(cwd);
+  // Find the spelling of the worktree that contains cwd, even when an
+  // ancestor of that spelling is a symlink (for example /tmp on macOS).
+  let lexicalRoot = resolve(cwd);
+  while (realpathSync(lexicalRoot) !== canonicalRoot) {
+    const parent = dirname(lexicalRoot);
+    if (parent === lexicalRoot) break;
+    lexicalRoot = parent;
+  }
+  const fromRoot = relative(lexicalRoot, absolute);
+  const rooted = !outside(fromRoot) && realpathSync(lexicalRoot) === canonicalRoot
+    ? resolve(canonicalRoot, fromRoot)
+    : resolve(canonicalCwd, target);
+  let canonical = rooted;
+  try {
+    canonical = realpathSync(absolute);
+  } catch {
+    // Pending in-worktree reports (and missing path components) have no
+    // canonical location yet; retain their historical recordable behavior.
+  }
+  if (!outside(relative(canonicalRoot, rooted)) && !outside(relative(canonicalRoot, canonical)))
+    return { path: rootRelative(target.endsWith("/") ? `${rooted}/` : rooted, canonicalCwd, canonicalRoot), note: "" };
   // The copy is named for this run and deliverable, so another run recording the
   // same source gets a copy of its own instead of overwriting this one.
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });

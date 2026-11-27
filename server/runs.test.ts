@@ -10,6 +10,7 @@ import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { runCli } from "./cli.ts";
+import { previewDeliverable } from "./open.ts";
 import { handleGetDashboard, handleGetRun, handleListRuns } from "./dashboard.ts";
 import { MAX_RUNS, RUN_ACTIVITY_LIMIT, RUN_REPLY_BYTES, readRun, readRuns } from "./progress-file.ts";
 import { outsideDirectory } from "./store.ts";
@@ -171,9 +172,10 @@ test("an earlier run opens with its own tickets, questions and deliverables, nev
 test("a deliverable whose file was removed or moved says so instead of failing", async (t) => {
   const w = await worktree(t);
   await mkdir(join(w.directory, "reports"));
-  await writeFile(join(w.directory, "reports", "a.md"), "# A\n");
+  const reportPath = "reports/a.md";
+  await writeFile(join(w.directory, reportPath), "# A\n");
   await w.run("start", "Run");
-  await w.run("deliverable", "add", "Report", "reports/a.md");
+  await w.run("deliverable", "add", "Report", reportPath);
   await w.run("deliverable", "add", "Docs", "https://example.com/progress");
   const input = { workspaceId: "ws-1", workspaceDirectory: w.directory };
   const runId = (await readRuns(w.store)).runs[0].id;
@@ -182,21 +184,63 @@ test("a deliverable whose file was removed or moved says so instead of failing",
     { id: "D1", state: "present" },
   ]);
 
-  await unlink(join(w.directory, "reports", "a.md"));
+  await unlink(join(w.directory, reportPath));
   const missing = await handleGetRun({ ...input, runId }, context);
   assert.deepEqual(missing.files, [
     { id: "D2", state: "url" },
     { id: "D1", state: "missing" },
   ]);
-  assert.equal(missing.dashboard.deliverables.find((deliverable) => deliverable.id === "D1")?.path, "reports/a.md", "the recorded path is kept for the explanation");
+  assert.equal(missing.dashboard.deliverables.find((deliverable) => deliverable.id === "D1")?.path, reportPath, "the recorded path is kept for the explanation");
 
   // Moved out of the worktree: the link still exists, but it leads outside.
   const elsewhere = await mkdtemp(join(tmpdir(), "progress-outside-"));
   t.after(() => rm(elsewhere, { recursive: true, force: true }));
   await writeFile(join(elsewhere, "a.md"), "# A\n");
-  await symlink(join(elsewhere, "a.md"), join(w.directory, "reports", "a.md"));
+  await symlink(join(elsewhere, "a.md"), join(w.directory, reportPath));
   const outside = await handleGetRun({ ...input, runId }, context);
   assert.deepEqual(outside.files.find((file) => file.id === "D1"), { id: "D1", state: "outside" });
+});
+
+test("local sibling and pending paths under a symlinked worktree stay local", async (t) => {
+  const w = await worktree(t);
+  const parent = await mkdtemp(join(tmpdir(), "progress-alias-"));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const alias = join(parent, "linked-parent");
+  await symlink(w.directory, alias);
+  await mkdir(join(w.directory, "sub"));
+  await mkdir(join(w.directory, "reports"));
+  await writeFile(join(w.directory, "reports", "a.md"), "original");
+  await symlink(join(w.directory, "reports"), join(w.directory, "local-link"));
+  const external = join(parent, "external");
+  await mkdir(external);
+  await writeFile(join(external, "outside.md"), "external content");
+  await symlink(external, join(w.directory, "external-link"));
+  const cwd = join(alias, "sub");
+  const run = (...argv: string[]) => runCli(argv, { cwd, now: () => minutes(0), out: () => {} });
+  assert.equal(await run("start", "Run"), 0);
+  assert.equal(await run("deliverable", "add", "Sibling", join(alias, "reports", "a.md")), 0);
+  assert.equal(await run("deliverable", "add", "Pending", join(alias, "reports", "pending.md")), 0);
+  assert.equal(await run("deliverable", "add", "Relative", "../reports/a.md"), 0);
+  assert.equal(await run("deliverable", "add", "Pending folder", `${join(alias, "reports", "future")}/`), 0);
+  assert.equal(await run("deliverable", "add", "Local parent link", join(alias, "local-link", "a.md")), 0);
+  assert.equal(await run("deliverable", "add", "External parent link", join(alias, "external-link", "outside.md")), 0);
+  const runId = (await readRuns(w.store)).runs[0].id;
+  const input = { workspaceId: "ws-1", workspaceDirectory: w.directory, runId };
+  const dashboard = (await handleGetRun(input, context)).dashboard;
+  const paths = dashboard.deliverables.map((d) => d.path!);
+  assert.equal(await readFile(paths[0], "utf8"), "external content");
+  assert.deepEqual(paths.slice(1), ["local-link/a.md", "reports/future/", "reports/a.md", "reports/pending.md", "reports/a.md"]);
+  await unlink(join(w.directory, "reports", "a.md"));
+  assert.deepEqual((await handleGetRun(input, context)).files.map((f) => f.state), ["present", "missing", "missing", "missing", "missing", "missing"]);
+  await mkdir(join(w.directory, "reports", "future"));
+  await writeFile(join(w.directory, "reports", "future", "report.md"), "# Ready");
+  assert.equal((await handleGetRun(input, context)).files.find((f) => f.id === "D4")?.state, "present");
+  assert.deepEqual(await previewDeliverable(w.directory, "D4", runId), {
+    kind: "folder", entries: [{ name: "report.md", folder: false }], truncated: false,
+  });
+  const preview = await previewDeliverable(w.directory, "D4/report.md", runId);
+  assert.equal(preview.kind, "markdown");
+  if (preview.kind === "markdown") assert.equal(preview.markdown, "# Ready");
 });
 
 test("a malformed line is an issue of the run it sits in, and hides no run", async (t) => {
