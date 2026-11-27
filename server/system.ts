@@ -11,9 +11,9 @@
 // folder in the user's home, a worktree's real path) and a relative name
 // inside it. The name can't climb out with `..`, and no folder between the two
 // may be a link, which a cloned repo could commit to lead the change elsewhere.
-import { exec, execFile } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFile, chmod, type FileHandle, lstat, mkdir, open, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { appendFile, chmod, lstat, mkdir, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { promisify } from "node:util";
 
@@ -23,15 +23,6 @@ export type RunOptions = { cwd?: string; timeout?: number };
 
 export function runProgram(program: string, args: readonly string[], { cwd = LAUNCH_FOLDER, ...options }: RunOptions = {}) {
   return promisify(execFile)(program, args, { ...options, cwd, encoding: "utf8" });
-}
-
-// Through cmd.exe, for Windows .cmd programs, which Node can start only that way.
-export function runCommandLine(line: string, { cwd = LAUNCH_FOLDER, ...options }: RunOptions = {}) {
-  return promisify(exec)(line, { ...options, cwd, encoding: "utf8" });
-}
-
-export function openToRead(path: string): Promise<FileHandle> {
-  return open(path, "r");
 }
 
 function stepsOf(folder: string, name: string): string[] {

@@ -104,20 +104,16 @@ export function clientHarness(pluginDirectory, modules = {}) {
   const timers = new Map();
   const registrations = [];
   const requests = [];
-  const watches = new Map();
   const opened = [];
   const panels = [];
   const filePanels = [];
   const commandItems = [];
   const openedPanels = [];
-  const slashCommands = [];
   const timelineRenderers = [];
   const timelineTransformers = [];
-  const attachmentSources = [];
   const settingsScreens = [];
   const screens = [];
-  const openedScreens = [];
-  const responses = { "time-since.last-reply.list": { lastReplyAt: {} } };
+  const responses = {};
   let nextTimer = 0;
   function timer(callback, delay, repeat = false) {
     const id = ++nextTimer;
@@ -181,19 +177,10 @@ export function clientHarness(pluginDirectory, modules = {}) {
     paseo: {
       agents: {
         list: agents.list,
-        ref: (id) => ({
-          timeline: {
-            subscribe(callback) {
-              watches.set(id, callback);
-              return () => watches.delete(id);
-            },
-          },
-        }),
       },
       workspaces: { list: workspaces.list },
     },
     addComposerPill: (target) => add({ ...target, placement: "composer" }),
-    addHeaderButton: (target) => add({ ...target, placement: "header" }),
     addWorkspacePanel(panel) {
       const entry = { ...panel, removed: false };
       panels.push(entry);
@@ -217,13 +204,6 @@ export function clientHarness(pluginDirectory, modules = {}) {
     },
     openPanel(id, options) {
       openedPanels.push({ id, ...options });
-    },
-    addSlashCommand(command) {
-      const entry = { ...command, removed: false };
-      slashCommands.push(entry);
-      return () => {
-        entry.removed = true;
-      };
     },
     addTimelineTransformer(transformer) {
       const entry = { ...transformer, removed: false };
@@ -249,26 +229,11 @@ export function clientHarness(pluginDirectory, modules = {}) {
     addScreen(screen) {
       const entry = { ...screen, removed: false };
       screens.push(entry);
-      return () => {
-        entry.removed = true;
-      };
-    },
-    openScreen(input) {
-      openedScreens.push(input);
-    },
-    addAttachmentSource(source) {
-      const entry = { ...source, removed: false };
-      attachmentSources.push(entry);
-      return () => {
-        entry.removed = true;
-      };
+      return () => { entry.removed = true; };
     },
     async rpc(contract, input) {
       requests.push({ name: contract.name, input });
-      if (contract.name === "time-since.settings.get") return { showIcon: true, showAgo: false };
       if (Object.hasOwn(responses, contract.name)) return responses[contract.name];
-      if (contract.name === "workspace-links.shortcut.get") return { placement: "composer", headerShowsLabel: false };
-      if (contract.name === "setup-monitor.status.get") return { snapshot: null };
       throw new Error(`Unexpected RPC ${contract.name}`);
     },
   };
@@ -279,19 +244,15 @@ export function clientHarness(pluginDirectory, modules = {}) {
     workspaces,
     registrations,
     requests,
-    watches,
     opened,
     panels,
     filePanels,
     commandItems,
     openedPanels,
-    slashCommands,
     timelineTransformers,
     timelineRenderers,
-    attachmentSources,
     settingsScreens,
     screens,
-    openedScreens,
     timers,
     responses,
     async flush() {
