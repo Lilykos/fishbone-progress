@@ -20076,21 +20076,21 @@ function markAwake(ticket, ts) {
 }
 function workingSpans(ticket, nowMs) {
   const spans2 = [];
-  let open5 = null;
+  let open4 = null;
   let status = "not_started";
   for (const change of ticket.history) {
     const at = Date.parse(change.at);
     if (change.status !== void 0) status = change.status;
     if (status === "working") {
-      if (open5 === null) open5 = at;
-    } else if (open5 !== null) {
-      spans2.push({ from: open5, to: Math.max(open5, at), open: false });
-      open5 = null;
+      if (open4 === null) open4 = at;
+    } else if (open4 !== null) {
+      spans2.push({ from: open4, to: Math.max(open4, at), open: false });
+      open4 = null;
     }
   }
-  if (open5 !== null) {
+  if (open4 !== null) {
     const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
-    spans2.push({ from: open5, to: Math.max(open5, end), open: ticket.status === "working" });
+    spans2.push({ from: open4, to: Math.max(open4, end), open: ticket.status === "working" });
   }
   if (!spans2.length && ticket.workingSince) {
     const from = Date.parse(ticket.workingSince);
@@ -20386,16 +20386,16 @@ function reduceProgress(parsed, now) {
   const stuck = stuckItems(list, [...manualStuck.values()]);
   const reporting = finished ? [] : reportingGaps(list, time3.reached);
   const allQuestions = [...questions.values()];
-  const open5 = allQuestions.filter((question) => !question.answer);
+  const open4 = allQuestions.filter((question) => !question.answer);
   const answered = allQuestions.filter((question) => question.answer).sort((a, b) => Date.parse(b.answer.at) - Date.parse(a.answer.at));
   const dashboard = {
     run: run2,
     updatedAt,
     stale: !finished && updatedAt !== null && time3.reached(Date.parse(updatedAt) + STALE_AFTER_MIN * 6e4),
-    headline: headline(list, itemLabel, open5.length, stuck.length),
+    headline: headline(list, itemLabel, open4.length, stuck.length),
     reporting,
     stuck,
-    questions: { open: open5, answered },
+    questions: { open: open4, answered },
     activity: [...activity.values()].reverse(),
     ticker,
     deliverables: [...deliverables.values()].reverse().map((deliverable) => {
@@ -20520,9 +20520,9 @@ import { stat } from "node:fs/promises";
 import { join as join3 } from "node:path";
 
 // server/system.ts
-import { exec, execFile } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFile, chmod, lstat, mkdir, open as open2, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { appendFile, chmod, lstat, mkdir, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { dirname as dirname2, isAbsolute as isAbsolute2, join as join2, sep as sep2 } from "node:path";
 import { promisify } from "node:util";
 var LAUNCH_FOLDER = dirname2(process.execPath);
@@ -20903,14 +20903,14 @@ function prepareMarkdown(bytes, truncated, where) {
 }
 function fenceFrontMatter(text2) {
   const close = /^(?:---|\.\.\.)[ \t]*$/m;
-  const open5 = /^---[ \t]*\n/.exec(text2);
-  if (!open5) return text2;
-  const end = close.exec(text2.slice(open5[0].length));
+  const open4 = /^---[ \t]*\n/.exec(text2);
+  if (!open4) return text2;
+  const end = close.exec(text2.slice(open4[0].length));
   if (!end) return text2;
-  const body = text2.slice(open5[0].length, open5[0].length + end.index);
+  const body = text2.slice(open4[0].length, open4[0].length + end.index);
   const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/^[ \t]*(`+)/gm), (match) => match[1].length + 1)));
   return `${fence}yaml
-${body}${fence}${text2.slice(open5[0].length + end.index + end[0].length)}`;
+${body}${fence}${text2.slice(open4[0].length + end.index + end[0].length)}`;
 }
 var QUOTES = /^(?:[ ]{0,3}>[ ]?)*/;
 var FENCE = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/;
@@ -21054,10 +21054,10 @@ function rewriteTargets(source, where) {
 function inlineTargets(text2, mask, add) {
   for (let close = text2.indexOf("]("); close >= 0; close = text2.indexOf("](", close + 1)) {
     if (mask[close] || escaped(text2, close)) continue;
-    const open5 = linkOpen(text2, mask, close);
-    if (open5 < 0) continue;
+    const open4 = linkOpen(text2, mask, close);
+    if (open4 < 0) continue;
     const destination = inlineDestination(text2, close + 2);
-    if (destination) add(destination.start, destination.end, destination.target, open5 > 0 && text2[open5 - 1] === "!" && !escaped(text2, open5 - 1));
+    if (destination) add(destination.start, destination.end, destination.target, open4 > 0 && text2[open4 - 1] === "!" && !escaped(text2, open4 - 1));
   }
 }
 function linkOpen(text2, mask, close) {
@@ -21114,17 +21114,17 @@ function definitionTarget(line) {
   if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
   return { start, end, target: unescape(line[start] === "<" ? line.slice(start + 1, end - 1) : line.slice(start, end)) };
 }
-function angleEnd(text2, open5) {
-  for (let index = open5 + 1; index < text2.length; index++) {
+function angleEnd(text2, open4) {
+  for (let index = open4 + 1; index < text2.length; index++) {
     if (text2[index] === "\\") index++;
     else if (text2[index] === ">") return index;
     else if (text2[index] === "<" || text2[index] === "\n") return -1;
   }
   return -1;
 }
-function titleEnd(text2, open5) {
-  const close = text2[open5] === "(" ? ")" : text2[open5];
-  for (let index = open5 + 1; index < text2.length; index++) {
+function titleEnd(text2, open4) {
+  const close = text2[open4] === "(" ? ")" : text2[open4];
+  for (let index = open4 + 1; index < text2.length; index++) {
     if (text2[index] === "\\") index++;
     else if (text2[index] === close) return index + 1;
   }
@@ -21180,7 +21180,7 @@ function encodeTarget(path) {
 
 // server/safe-open.ts
 import { constants } from "node:fs";
-import { open as open3, realpath, stat as stat3 } from "node:fs/promises";
+import { open as open2, realpath, stat as stat3 } from "node:fs/promises";
 import { relative as relative2 } from "node:path";
 async function openVerified(path, options = {}) {
   const root = options.realRoot !== void 0 ? options.realRoot : options.root === void 0 ? null : await realpath(options.root).catch(() => null);
@@ -21192,7 +21192,7 @@ async function openVerified(path, options = {}) {
   options.trace?.beforeOpen?.(real);
   let handle;
   try {
-    handle = await open3(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    handle = await open2(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error62) {
     const code = error62.code;
     if (code === "ELOOP" || code === "EMLINK") return { state: "outside" };
@@ -21259,7 +21259,7 @@ async function readExactly(handle, size) {
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
-import { link, open as open4, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
+import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
 import { basename as basename3, dirname as dirname3, extname, join as join6, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/store.ts
@@ -21534,7 +21534,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
   return realTarget ? { state: "outside" } : { state: "missing" };
 }
 async function writeOwnedFile(folder, name, content, trace) {
-  const directory = await open4(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
+  const directory = await open3(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
   if (!directory) return null;
   const temporary = join6(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
   let file2 = null;
@@ -21544,7 +21544,7 @@ async function writeOwnedFile(folder, name, content, trace) {
     const anchor2 = current === folder.real ? await stat5(folder.real).catch(() => null) : null;
     if (!info.isDirectory() || !anchor2 || anchor2.dev !== info.dev || anchor2.ino !== info.ino) return null;
     trace?.afterAnchor?.();
-    file2 = await open4(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384).catch(() => null);
+    file2 = await open3(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384).catch(() => null);
     if (!file2) return null;
     const created = await file2.stat().catch(() => null);
     const where = await realpath3(temporary).catch(() => null);
@@ -21711,19 +21711,19 @@ async function previewDeliverable(directory, id, runId) {
     const { size } = info;
     if (isPieced(kind)) {
       if (size > PIECED_LIMIT_BYTES[kind]) throw new Error(tooLarge(path, size));
-      return kind === "video" ? { kind, mimeType: videoMimeType(real), bytes: size } : { kind, bytes: size };
+      return kind === "video" ? { kind, mimeType: videoMimeType(real), bytes: size, path: real } : { kind, bytes: size, path: real };
     }
     if (kind === "text") {
       const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(Math.min(size, MAX_PREVIEW_TEXT_BYTES)), position: 0 });
       const bytes = buffer.subarray(0, bytesRead);
       const truncated = size > MAX_PREVIEW_TEXT_BYTES;
-      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated };
+      if (textFormat(real) === "plain") return { kind, text: previewText(bytes, truncated), bytes: size, truncated, path: real };
       const where = { root, folder: dirname4(resolve4(root, path)), path: nodePath };
-      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated };
+      return { kind: "markdown", markdown: prepareMarkdown(bytes, truncated, where), bytes: size, truncated, path: real };
     }
     if (size > MAX_PREVIEW_BYTES) throw new Error(`${path} is ${formatBytes(size)}, too large to preview here (720 KiB inline image limit).`);
     const data = await readExactly(handle, size);
-    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size };
+    return { kind, dataUri: `data:${imageMimeType(real)};base64,${data.toString("base64")}`, bytes: size, path: real };
   } finally {
     await handle.close().catch(() => {
     });
@@ -22491,10 +22491,10 @@ function existingActivity(state, id) {
 }
 function existingQuestion(state, id) {
   const wanted = required2(id, "question id").toUpperCase();
-  const { open: open5, answered } = state.dashboard.questions;
-  const question = [...open5, ...answered].find((candidate) => candidate.id === wanted);
+  const { open: open4, answered } = state.dashboard.questions;
+  const question = [...open4, ...answered].find((candidate) => candidate.id === wanted);
   if (!question) {
-    const known = [...open5, ...answered].map((candidate) => candidate.id).join(", ") || "none";
+    const known = [...open4, ...answered].map((candidate) => candidate.id).join(", ") || "none";
     throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
   }
   return question;
@@ -23617,11 +23617,11 @@ var previewDeliverable2 = defineRpc({
     runId: external_exports.number().int().min(1).optional()
   }),
   output: external_exports.discriminatedUnion("kind", [
-    external_exports.object({ kind: external_exports.literal("image"), dataUri: external_exports.string(), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("video"), mimeType: external_exports.string(), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("pdf"), bytes: external_exports.number() }),
-    external_exports.object({ kind: external_exports.literal("text"), text: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
-    external_exports.object({ kind: external_exports.literal("markdown"), markdown: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
+    external_exports.object({ kind: external_exports.literal("image"), path: external_exports.string(), dataUri: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("video"), path: external_exports.string(), mimeType: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("pdf"), path: external_exports.string(), bytes: external_exports.number() }),
+    external_exports.object({ kind: external_exports.literal("text"), path: external_exports.string(), text: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
+    external_exports.object({ kind: external_exports.literal("markdown"), path: external_exports.string(), markdown: external_exports.string(), bytes: external_exports.number(), truncated: external_exports.boolean() }),
     external_exports.object({ kind: external_exports.literal("folder"), entries: external_exports.array(external_exports.object({ name: external_exports.string(), folder: external_exports.boolean() })), truncated: external_exports.boolean() })
   ])
 });
