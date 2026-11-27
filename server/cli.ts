@@ -835,11 +835,20 @@ const commands: Record<string, RecordCommand> = {
         const known = state.dashboard.deliverables.map((candidate) => candidate.id).join(", ") || "none";
         throw new UsageError(`No deliverable ${wanted} in this run or an earlier one. This run's deliverables: ${known}.`);
       }
-      const earlier = from && from.id !== runs[0]?.id ? from.title : "";
+      // A record written before any run belongs to no run: there is no run's copy
+      // to make, and its id is reused by the first run, so any command suggested
+      // here could repair that run's D1 instead (#112 recheck). Say so plainly,
+      // with nothing runnable: `add` before a run would just make another record
+      // that belongs to no run.
+      if (!from)
+        throw new UsageError(
+          `${deliverable.id} (${deliverable.title}) was recorded before any run was started, so there is no run to copy it for. Start a run first: ${USAGE_NAME} start "<title>", then add it again once the file exists.`,
+        );
+      const earlier = from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
       // The copy belongs to this run and deliverable, so a second run recording
       // the same source never reads this one's repaired report.
-      const scope = from ? { runId: from.id, deliverableId: deliverable.id } : undefined;
+      const scope = { runId: from.id, deliverableId: deliverable.id };
       const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
@@ -867,7 +876,7 @@ const commands: Record<string, RecordCommand> = {
       const source = stringOption(values.source);
       if (source === undefined)
         throw new UsageError(
-          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from!.id)}`,
+          `${deliverable.id} was recorded at ${deliverable.path}${expected === deliverable.path ? "" : `, which is ${expected}`}. Copy it with: ${importHint(deliverable.id, expected, from.id)}`,
         );
       if (source.trim() !== expected)
         throw new UsageError(
@@ -900,7 +909,7 @@ const commands: Record<string, RecordCommand> = {
       if (!confirmed.isFile())
         throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
       const copied = await copyOrExplain(root, canonical, {
-        name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }),
+        name: snapshotNameFor(deliverable.path, scope),
         expect: { real: canonical, dev: confirmed.dev, ino: confirmed.ino },
       });
       if (copied.state === "missing") {

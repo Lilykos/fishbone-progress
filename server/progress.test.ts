@@ -2197,10 +2197,28 @@ test("a pending add before any run prints no command, and says how to record it 
   assert.match(before.text, /start "<title>"/, "the note says to start a run");
   assert.match(before.text, /add it again once the file exists/, "and to record it again when the file is there");
 
+  // A direct import of that pre-run record is refused cleanly, with and without
+  // --source: it used to crash (no run to name), and no runnable command may be
+  // offered from a state where the id belongs to no run (#112 recheck).
+  for (const extra of [[], ["--source", pending]]) {
+    const direct = await w.run("deliverable", "import", "D1", ...extra);
+    assert.equal(direct.code, 1, direct.text);
+    assert.doesNotMatch(direct.text, /TypeError|at .*\.ts:\d+/, "a usage error, not a crash");
+    assert.doesNotMatch(direct.text, /--source '/, "and nothing runnable is suggested");
+    assert.match(direct.text, /D1 \(Report\) was recorded before any run was started/);
+    assert.match(direct.text, /start "<title>"/, "it says how to get a run");
+    assert.match(direct.text, /Usage: orca-progress deliverable import/, "and ends with the command's usage");
+  }
+  assert.deepEqual(await readdir(join(w.store, "attachments")).catch(() => []), [], "nothing was copied");
+
   // The first run starts, reusing D1; the pre-run record is not part of it.
   await w.run("start", "First");
   const { dashboard } = await readProgress(w.store);
   assert.deepEqual(dashboard.deliverables, [], "a record made before any run is not in the run");
+  // Which is why the pre-run id now names nothing: the run's D1 is its own.
+  const none = await w.run("deliverable", "import", "D1");
+  assert.equal(none.code, 1, none.text);
+  assert.match(none.text, /No deliverable D1 in this run or an earlier one/);
   const inRun = await w.run("deliverable", "add", "Report", pending);
   assert.equal(inRun.code, 0, inRun.text);
   const said = inRun.text.match(/orca-progress deliverable import .*?--run '#\d+'/m);

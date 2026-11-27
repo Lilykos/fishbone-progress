@@ -22161,9 +22161,13 @@ ${modeLine(mode)}`
         const known = state.dashboard.deliverables.map((candidate) => candidate.id).join(", ") || "none";
         throw new UsageError(`No deliverable ${wanted} in this run or an earlier one. This run's deliverables: ${known}.`);
       }
-      const earlier = from && from.id !== runs[0]?.id ? from.title : "";
+      if (!from)
+        throw new UsageError(
+          `${deliverable.id} (${deliverable.title}) was recorded before any run was started, so there is no run to copy it for. Start a run first: ${USAGE_NAME} start "<title>", then add it again once the file exists.`
+        );
+      const earlier = from.id !== runs[0]?.id ? from.title : "";
       if (!deliverable.path) throw new UsageError(`${deliverable.id} is a link, so it has no file to copy.`);
-      const scope = from ? { runId: from.id, deliverableId: deliverable.id } : void 0;
+      const scope = { runId: from.id, deliverableId: deliverable.id };
       const found = resolveRecordedFile(root, deliverable.path, scope);
       if (found.state === "present" && !found.repaired) {
         throw new UsageError(
@@ -22200,7 +22204,7 @@ ${modeLine(mode)}`
       if (!confirmed.isFile())
         throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
       const copied = await copyOrExplain(root, canonical, {
-        name: snapshotNameFor(deliverable.path, scope ?? { runId: 0, deliverableId: deliverable.id }),
+        name: snapshotNameFor(deliverable.path, scope),
         expect: { real: canonical, dev: confirmed.dev, ino: confirmed.ino }
       });
       if (copied.state === "missing") {
