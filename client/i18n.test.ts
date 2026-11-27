@@ -174,4 +174,3 @@ test("timeline descriptors keep English labels and distinguish Added from later 
   );
   assert.deepEqual(plain(steps.map((step) => timelineLabel(messages, step.label))), ["Added", "Authored stage stage", "Back to not started", "Done"]);
 });
-

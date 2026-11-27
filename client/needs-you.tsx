@@ -8,8 +8,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { getNeedsYou, type NeedsYouItem, type NeedsYouReport, type NeedsYouWorkspace } from "../shared/rpc";
-import { formatClientAgo } from "./i18n";
-import { messages as m } from "./i18n";
+import { formatClientAgo, messages as m } from "./i18n";
 import { rowTint } from "./row";
 import { SectionTitle } from "./section-title";
 

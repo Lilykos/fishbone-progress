@@ -4,8 +4,7 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
 import { Platform, Text, View } from "react-native";
-import { formatClientClock } from "./i18n";
-import { messages as m } from "./i18n";
+import { formatClientClock, messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 

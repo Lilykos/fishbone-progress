@@ -69,7 +69,6 @@ function App() {
   }, []);
   return (
     <QueryClientProvider client={client}>
-
         <NarrowProvider value={narrow}>
           {/* The panel body: surface0. The working row is painted surface1 (#1026/#10). */}
           <View id="panel" style={{ backgroundColor: colors.surface0, width: "100%", padding: 0 }}>
@@ -130,7 +129,6 @@ function App() {
             Theme
           </button>
         </NarrowProvider>
-
     </QueryClientProvider>
   );
 }

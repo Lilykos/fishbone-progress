@@ -39,7 +39,7 @@ import {
 import type { AgentPresence } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, formatClientWorkDone } from "./i18n";
+import { clientHeadline, formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, formatClientWorkDone, messages as m } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { DEFAULT_WORKING_INDICATOR, workingIndicatorSettings } from "../shared/settings";
@@ -53,7 +53,6 @@ import { ShowMoreRow, usePaged } from "./show-more";
 import { notePanelOpened } from "./panel-opened";
 import { NARROW_MAX, NarrowProvider, useNarrow } from "./narrow";
 import { errorText } from "./errors";
-import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 

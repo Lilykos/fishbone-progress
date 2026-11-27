@@ -3,7 +3,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
 import { ticketTime, type Dashboard, type Liveness, type Ticket } from "../shared/dashboard";
-import { formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, timelineLabel } from "./i18n";
+import { formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, timelineLabel, messages as m } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
 import { AgentMark, ownerLiveness, useOwnerPresence } from "./agent-mark";
@@ -17,7 +17,6 @@ import { StatusBadge } from "./status-badge";
 import { type TabEntry, TabPanel, TabStrip } from "./tabs";
 import { TimeBar } from "./time-bar";
 import { WriteUp } from "./write-up";
-import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type AttachmentContext = { workspaceId: string; workspaceDirectory: string; runId?: number; navigation?: PluginWorkspacePanelProps["navigation"] };

@@ -14,14 +14,13 @@ import {
   shortName,
   useAttachmentOpener,
 } from "./attachments";
-import { formatClientAgo } from "./i18n";
+import { formatClientAgo, messages as m } from "./i18n";
 import { ReviewControls } from "./review";
 import { PressScale } from "./motion";
 import { StackedDialog } from "./dialog-stack";
 import { galleryFiles } from "./preview";
 import { PressableRow } from "./row";
 import { ShowMoreRow, usePaged } from "./show-more";
-import { messages as m } from "./i18n";
 
 export { absolutePath } from "./attachments";
 

@@ -97,7 +97,6 @@ export function WhatsNewBanner({ colors, host }: { colors: Colors; host: PluginW
         }}
       >
         <Modal.Content>
-
             {shown ? <Releases colors={colors} releases={shown.releases} /> : null}
             <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 8 }}>
               <PressScale
@@ -114,7 +113,6 @@ export function WhatsNewBanner({ colors, host }: { colors: Colors; host: PluginW
                 <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.gotIt}</Text>
               </PressScale>
             </View>
-
         </Modal.Content>
       </Modal>
     </>

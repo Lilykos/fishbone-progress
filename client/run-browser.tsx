@@ -25,8 +25,8 @@ import { galleryFiles } from "./preview";
 import { ReviewState } from "./review";
 import { getRun, listRuns, type RunFileState, type RunResult, type RunSummary } from "../shared/rpc";
 import { errorText } from "./errors";
-import { formatClientClock, formatClientMinutes } from "./i18n";
-import { messages as m } from "./i18n";
+import { formatClientClock, formatClientMinutes, messages as m } from "./i18n";
+import type { ProgressMessages } from "./messages";
 import { PressScale } from "./motion";
 import { CopyRecapButton } from "./recap";
 import { PressableRow } from "./row";
@@ -132,7 +132,6 @@ export function RunBrowser({
         }}
       >
         <Modal.Content>
-
             {chosen === null ? (
               <RunList
                 colors={colors}
@@ -161,7 +160,6 @@ export function RunBrowser({
                 }}
               />
             )}
-
         </Modal.Content>
       </Modal>
     {/* Over the browser, not inside it: its own layer, so closing it returns to
@@ -447,7 +445,7 @@ function deliverableRow({
   onOpen,
 }: {
   colors: Colors;
-  m: import("./messages").ProgressMessages;
+  m: ProgressMessages;
   deliverable: Deliverable;
   file: RunFileState | undefined;
   index: number;

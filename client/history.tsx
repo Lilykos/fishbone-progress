@@ -7,8 +7,7 @@ import { LoadingMark, PressScale } from "./motion";
 import { PressableRow } from "./row";
 import { listFolders, setHistoryFolder, type SaveStatus } from "../shared/rpc";
 import { errorText } from "./errors";
-import { formatClientAgo } from "./i18n";
-import { messages as m } from "./i18n";
+import { formatClientAgo, messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -190,7 +189,6 @@ export function HistoryFolderPicker({
       {/* Paseo sizes a non-scrolling dialog to 85% of the window, so let it size to
           its content; the list's own height cap keeps the buttons in view. */}
       <Modal.Content>
-
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.historyFolderHint}</Text>
           {at === SUGGESTED_FOLDER ? null : (
             <PressScale
@@ -374,7 +372,6 @@ export function HistoryFolderPicker({
               </Text>
             </PressScale>
           </View>
-
       </Modal.Content>
     </Modal>
   );

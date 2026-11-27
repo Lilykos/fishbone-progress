@@ -62,7 +62,6 @@ function App() {
   }, []);
   return (
     <QueryClientProvider client={client}>
-
         <NarrowProvider value={narrow}>
           <WorkspaceIdContext.Provider value="workspace-check">
             <View id="panel" style={{ padding: 12, gap: 10, backgroundColor: colors.surface0 }}>
@@ -91,7 +90,6 @@ function App() {
             <ToastHost />
           </WorkspaceIdContext.Provider>
         </NarrowProvider>
-
     </QueryClientProvider>
   );
 }

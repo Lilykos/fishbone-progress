@@ -15,9 +15,8 @@ import {
   type SkillStatus,
   type ToolsState,
 } from "../shared/rpc";
-import { messages, type ProgressMessages } from "./i18n";
+import { messages, messages as m, type ProgressMessages } from "./i18n";
 import { errorText } from "./errors";
-import { messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
