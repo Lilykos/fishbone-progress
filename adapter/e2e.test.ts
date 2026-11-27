@@ -2,7 +2,7 @@
 // worker serves it, and upstream's index.client.tsx draws it through the host.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
-import { appendFile, mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -412,7 +412,7 @@ test("an HTML report recorded from another worktree previews in the panel's sand
 // never rewritten), so the read has to find the copy the repair made — with the
 // live run reusing D1 — and its recovery actions have to be pressable while the
 // run browser is still open.
-async function archivedPagePanel(t: test.TestContext, html: string) {
+async function archivedPagePanel(t: test.TestContext, html: string, extension = "html") {
   const previous = process.env.HOME;
   process.env.HOME = await mkdtemp(join(tmpdir(), "orca-progress-e2e-home-"));
   t.after(() => (process.env.HOME = previous));
@@ -420,7 +420,7 @@ async function archivedPagePanel(t: test.TestContext, html: string) {
   execFileSync("git", ["init", "-q", root]);
   const scratch = await realpath(await mkdtemp(join(tmpdir(), "orca-progress-e2e-scratch-")));
   await mkdir(join(scratch, "reports"));
-  const report = join(scratch, "reports", "review.html");
+  const report = join(scratch, "reports", `review.${extension}`);
   await writeFile(report, html);
   const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
   await cli(root, "start", "Phase 1: review");
@@ -525,6 +525,29 @@ test("an archived run's repaired HTML report opens in the panel's page preview",
   const last = pageRequests[pageRequests.length - 1] as { ref?: string; runId?: number; path?: string };
   assert.equal(last.ref, "D1", `the page request names the deliverable: ${JSON.stringify(last)}`);
   assert.equal(typeof last.runId, "number", "and the run it belongs to");
+});
+
+test("a repaired archived Markdown report copies the existing snapshot path", async (t) => {
+  const spot = await archivedPagePanel(t, "# Archived review\n", "md");
+  await unlink(spot.report);
+  await openArchivedPage(spot);
+  await spot.panel.press(/^Open Review page$/);
+  await spot.sheetWhen((text) => /Archived review/.test(text), "the recovered Markdown preview");
+  const copied: string[] = [];
+  const original = document.execCommand;
+  document.execCommand = ((command: string) => {
+    copied.push(document.querySelector("textarea")?.value ?? "");
+    return command === "copy";
+  }) as typeof document.execCommand;
+  try {
+    await spot.panel.press(/^Copy.*path/i);
+    assert.equal(copied.length, 1);
+    assert.notEqual(copied[0], spot.report);
+    assert.ok(copied[0].startsWith(await realpath(join(findStore(spot.root).directory, "attachments"))));
+    assert.equal(await readFile(copied[0], "utf8"), "# Archived review\n");
+  } finally {
+    document.execCommand = original;
+  }
 });
 
 // #112 recheck (P2): a ref-based page whose JSON reply is over the budget still

@@ -20014,21 +20014,21 @@ function markAwake(ticket, ts) {
 }
 function workingSpans(ticket, nowMs) {
   const spans = [];
-  let open5 = null;
+  let open4 = null;
   let status = "not_started";
   for (const change of ticket.history) {
     const at = Date.parse(change.at);
     if (change.status !== void 0) status = change.status;
     if (status === "working") {
-      if (open5 === null) open5 = at;
-    } else if (open5 !== null) {
-      spans.push({ from: open5, to: Math.max(open5, at), open: false });
-      open5 = null;
+      if (open4 === null) open4 = at;
+    } else if (open4 !== null) {
+      spans.push({ from: open4, to: Math.max(open4, at), open: false });
+      open4 = null;
     }
   }
-  if (open5 !== null) {
+  if (open4 !== null) {
     const end = ticket.status === "working" ? nowMs : Date.parse(ticket.statusSince);
-    spans.push({ from: open5, to: Math.max(open5, end), open: ticket.status === "working" });
+    spans.push({ from: open4, to: Math.max(open4, end), open: ticket.status === "working" });
   }
   if (!spans.length && ticket.workingSince) {
     const from = Date.parse(ticket.workingSince);
@@ -20324,16 +20324,16 @@ function reduceProgress(parsed, now) {
   const stuck = stuckItems(list, [...manualStuck.values()]);
   const reporting = finished ? [] : reportingGaps(list, time3.reached);
   const allQuestions = [...questions.values()];
-  const open5 = allQuestions.filter((question) => !question.answer);
+  const open4 = allQuestions.filter((question) => !question.answer);
   const answered = allQuestions.filter((question) => question.answer).sort((a, b) => Date.parse(b.answer.at) - Date.parse(a.answer.at));
   const dashboard = {
     run,
     updatedAt,
     stale: !finished && updatedAt !== null && time3.reached(Date.parse(updatedAt) + STALE_AFTER_MIN * 6e4),
-    headline: headline(list, itemLabel, open5.length, stuck.length),
+    headline: headline(list, itemLabel, open4.length, stuck.length),
     reporting,
     stuck,
-    questions: { open: open5, answered },
+    questions: { open: open4, answered },
     activity: [...activity.values()].reverse(),
     ticker,
     deliverables: [...deliverables.values()].reverse().map((deliverable) => {
@@ -20462,9 +20462,9 @@ import { stat } from "node:fs/promises";
 import { join as join2 } from "node:path";
 
 // server/system.ts
-import { exec, execFile } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFile, chmod, lstat, mkdir, open as open2, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { appendFile, chmod, lstat, mkdir, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { promisify } from "node:util";
 var LAUNCH_FOLDER = dirname(process.execPath);
@@ -20941,12 +20941,12 @@ async function recordSave(root, status) {
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
-import { link, open as open4, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
+import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
 import { basename as basename4, dirname as dirname4, extname, join as join7, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/safe-open.ts
 import { constants } from "node:fs";
-import { open as open3, realpath as realpath2, stat as stat4 } from "node:fs/promises";
+import { open as open2, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { relative as relative2 } from "node:path";
 async function openVerified(path, options = {}) {
   const root = options.realRoot !== void 0 ? options.realRoot : options.root === void 0 ? null : await realpath2(options.root).catch(() => null);
@@ -20958,7 +20958,7 @@ async function openVerified(path, options = {}) {
   options.trace?.beforeOpen?.(real);
   let handle;
   try {
-    handle = await open3(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    handle = await open2(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error62) {
     const code = error62.code;
     if (code === "ELOOP" || code === "EMLINK") return { state: "outside" };
@@ -21133,7 +21133,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
   return realTarget ? { state: "outside" } : { state: "missing" };
 }
 async function writeOwnedFile(folder, name, content, trace) {
-  const directory = await open4(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
+  const directory = await open3(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
   if (!directory) return null;
   const temporary = join7(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
   let file2 = null;
@@ -21143,7 +21143,7 @@ async function writeOwnedFile(folder, name, content, trace) {
     const anchor2 = current === folder.real ? await stat5(folder.real).catch(() => null) : null;
     if (!info.isDirectory() || !anchor2 || anchor2.dev !== info.dev || anchor2.ino !== info.ino) return null;
     trace?.afterAnchor?.();
-    file2 = await open4(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384).catch(() => null);
+    file2 = await open3(temporary, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY | constants2.O_NOFOLLOW, 384).catch(() => null);
     if (!file2) return null;
     const created = await file2.stat().catch(() => null);
     const where = await realpath3(temporary).catch(() => null);
@@ -21733,10 +21733,10 @@ function existingActivity(state, id) {
 }
 function existingQuestion(state, id) {
   const wanted = required2(id, "question id").toUpperCase();
-  const { open: open5, answered } = state.dashboard.questions;
-  const question = [...open5, ...answered].find((candidate) => candidate.id === wanted);
+  const { open: open4, answered } = state.dashboard.questions;
+  const question = [...open4, ...answered].find((candidate) => candidate.id === wanted);
   if (!question) {
-    const known = [...open5, ...answered].map((candidate) => candidate.id).join(", ") || "none";
+    const known = [...open4, ...answered].map((candidate) => candidate.id).join(", ") || "none";
     throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
   }
   return question;

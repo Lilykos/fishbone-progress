@@ -344,11 +344,11 @@ export const previewDeliverable = defineRpc({
     runId: z.number().int().min(1).optional(),
   }),
   output: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("image"), dataUri: z.string(), bytes: z.number() }),
-    z.object({ kind: z.literal("video"), mimeType: z.string(), bytes: z.number() }),
-    z.object({ kind: z.literal("pdf"), bytes: z.number() }),
-    z.object({ kind: z.literal("text"), text: z.string(), bytes: z.number(), truncated: z.boolean() }),
-    z.object({ kind: z.literal("markdown"), markdown: z.string(), bytes: z.number(), truncated: z.boolean() }),
+    z.object({ kind: z.literal("image"), path: z.string(), dataUri: z.string(), bytes: z.number() }),
+    z.object({ kind: z.literal("video"), path: z.string(), mimeType: z.string(), bytes: z.number() }),
+    z.object({ kind: z.literal("pdf"), path: z.string(), bytes: z.number() }),
+    z.object({ kind: z.literal("text"), path: z.string(), text: z.string(), bytes: z.number(), truncated: z.boolean() }),
+    z.object({ kind: z.literal("markdown"), path: z.string(), markdown: z.string(), bytes: z.number(), truncated: z.boolean() }),
     z.object({ kind: z.literal("folder"), entries: z.array(z.object({ name: z.string(), folder: z.boolean() })), truncated: z.boolean() }),
   ]),
 });
