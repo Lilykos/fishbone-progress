@@ -412,6 +412,72 @@ test("an HTML report recorded from another worktree previews in the panel's sand
   assert.match(srcdoc, /<h1>Review of PR 870<\/h1>/, "the copy's own content is what the panel draws");
 });
 
+// #5: the click path, not just the mechanism. A Markdown deliverable's preview
+// draws its links as links; pressing one asks the bundled worker to open the
+// file, and the worker hands Orca the path relative to the workspace.
+test("a local link in a Markdown deliverable's preview opens that file in an Orca tab", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  execFileSync("git", ["init", "-q", root]);
+  await mkdir(join(root, "docs"));
+  await writeFile(join(root, "docs", "spec.md"), "# Spec");
+  await writeFile(join(root, "docs", "report.md"), "# Report\n\nSee [the spec](spec.md).");
+  const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
+  await cli(root, "start", "Link run");
+  await cli(root, "deliverable", "add", "Report", "docs/report.md");
+
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const opened: unknown[] = [];
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
+  const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: { call: async (method: string, params?: unknown) => (method === "editor.open" ? (opened.push(params), { opened: true }) : fake.host.call(method, params)) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: {
+      request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" })),
+    },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+  const panel = panelWait(element);
+
+  await panel.press(/Deliverables/);
+  await panel.press(/Report/);
+  const link = await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      return [...document.querySelectorAll("a")].find((node) => node.textContent === "the spec") ?? null;
+    },
+    (node) => Boolean(node),
+    "the preview's link",
+    { step: 0 },
+  );
+  await act(async () => void link!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await waitFor(
+    async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      return opened;
+    },
+    (calls) => calls.length > 0,
+    "the editor.open call",
+    { step: 0 },
+  );
+  assert.deepEqual(opened, [{ workspaceId: WORKSPACE, path: join("docs", "spec.md") }]);
+});
+
 // #112 review (P1) and recheck (P2): a finished run's HTML report is opened
 // from the panel's static preview through its own run and reference. The
 // recorded path stays the scratchpad it came from (an earlier run's record is
