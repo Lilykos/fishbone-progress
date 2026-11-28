@@ -4,7 +4,7 @@ import test from "node:test";
 import { createElement as h } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { copyText, Icon, Loading, Markdown, Modal, pageDocument, type PageTarget, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Markdown, Modal, pageDocument, type PageTarget, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
 
 async function render(element: ReturnType<typeof h>) {
   const container = document.createElement("div");
@@ -639,39 +639,6 @@ test("a toast raised with a dialog open announces from outside the hidden backgr
     // on the normal path even when an assertion above failed.
     await view.rerender(h("div", null, h(ToastHost)));
     await view.unmount();
-  }
-});
-
-// The four raw loading spinners are gated too, and each keeps the same named
-// progressbar whether it spins or holds still (#59 fix round 2).
-test("the host loading view is a named progressbar with and without reduced motion", async () => {
-  const spinning = await render(h(Loading));
-  const spinningBar = spinning.container.querySelector('[role="progressbar"]');
-  assert.ok(spinningBar, "the spinning indicator is a progressbar");
-  assert.equal(spinningBar.getAttribute("aria-label"), "Loading");
-  await spinning.unmount();
-
-  const original = window.matchMedia;
-  (window as unknown as { matchMedia: typeof window.matchMedia }).matchMedia = (query: string) => ({
-    matches: /prefers-reduced-motion/.test(query),
-    media: query,
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent: () => false,
-  });
-  let view: Awaited<ReturnType<typeof render>> | undefined;
-  try {
-    view = await render(h(Loading));
-    const still = view.container.querySelector('[role="progressbar"]');
-    assert.ok(still, "the still dot is still a progressbar");
-    assert.equal(still.getAttribute("aria-label"), "Loading");
-    assert.equal(still.querySelector("svg"), null, "but it does not spin");
-  } finally {
-    (window as unknown as { matchMedia: typeof window.matchMedia }).matchMedia = original;
-    await view?.unmount();
   }
 });
 

@@ -20526,7 +20526,7 @@ async function removeIn(folder, name, { recursive: recursive2 = false } = {}) {
 // server/lock.ts
 var RETRY_MS = 25;
 var WAIT_MS = 1e4;
-var STALE_MS = 3e4;
+var STALE_MS = 2 * 6e4;
 async function withLock(folder, name, work) {
   const lockPath = join2(folder, name);
   const started = Date.now();
@@ -20645,6 +20645,7 @@ async function appendProgress(directory, now, write, after) {
     if (!drafts.length) return result;
     const at = now().toISOString();
     const lines = drafts.map((draft) => {
+      assertBoundedText(draft);
       const checked = eventSchema.safeParse({ v: EVENT_VERSION, ts: at, ...withoutUndefined(draft) });
       if (!checked.success) {
         throw new InvalidEvent(checked.error.issues.map((issue2) => `${issue2.path.join(".") || "value"}: ${issue2.message}`).join("; "));
@@ -20658,6 +20659,18 @@ async function appendProgress(directory, now, write, after) {
     await after?.(text2 + line);
     return result;
   });
+}
+var MAX_EVENT_TEXT_CHARS = 64e3;
+function assertBoundedText(value, path = "event") {
+  if (typeof value === "string") {
+    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Progress field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => assertBoundedText(item, `${path}[${index}]`));
+    return;
+  }
+  if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) assertBoundedText(item, `${path}.${key}`);
 }
 async function readText(directory) {
   try {
@@ -21602,7 +21615,7 @@ function ownerOf(input2) {
   const sameWorkspace = Boolean(input2.agentPlace?.workspaceId) && input2.agentPlace?.workspaceId === workspaceId;
   const path = input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? // #90: with --dashboard, `root` is the coordinator's log, not where this
   // agent is, so the fallback path is the command's own worktree.
-  (workspaceId ? void 0 : findRoot(input2.cwd) ?? input2.root);
+  (workspaceId ? void 0 : findRoot(input2.cwd));
   const agentKind = input2.agentPlace?.agentKind;
   return { workspaceId, path, agentKind, nativeAgentId: nativeAgentIdOf(agentKind) };
 }
@@ -22423,12 +22436,6 @@ var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 var INSTALL_SUMMARY = "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
 var DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
-function commandSummary(name) {
-  if (name === "show") return SHOW_SUMMARY;
-  const command = commands[name];
-  if (!command) throw new Error(`No command named ${name}.`);
-  return command.summary;
-}
 function help() {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
@@ -22536,13 +22543,11 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       }
       if (!match) {
         const folded = title.toLowerCase();
-        const matches = match ? [match] : runs.filter((run2) => run2.title.toLowerCase().includes(folded));
-        if (!match) {
-          const why = matches.length > 1 ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.` : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
-          out(`${why}
+        const matches = runs.filter((run2) => run2.title.toLowerCase().includes(folded));
+        const why = matches.length > 1 ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.` : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
+        out(`${why}
 Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
-          return 1;
-        }
+        return 1;
       }
       const run = await readRun(store.directory, match.id, recapAt);
       if (!run) {
@@ -22679,7 +22684,6 @@ if (isMain()) {
   );
 }
 export {
-  commandSummary,
   dashboardFromEnv,
   dashboardRoot,
   placementOf,

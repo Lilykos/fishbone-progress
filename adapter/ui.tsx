@@ -4,7 +4,7 @@ import createDOMPurify from "dompurify";
 import { marked } from "marked";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { orcaTheme } from "./client.tsx";
 import { orcaFrame } from "./client-core.ts";
 import { ICONS } from "./icons.ts";
@@ -136,29 +136,6 @@ type ModalLayer = {
 };
 
 const modalLayers: ModalLayer[] = [];
-// Whether a dialog is over the panel, so a caller can put its controls in the
-// live layer instead of behind an inert one (#112 recheck).
-const modalOpenListeners = new Set<() => void>();
-let modalOpenSnapshot = false;
-export function modalIsOpen(): boolean {
-  return modalLayers.length > 0;
-}
-export function useModalOpen(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      modalOpenListeners.add(listener);
-      return () => void modalOpenListeners.delete(listener);
-    },
-    modalIsOpen,
-    () => false,
-  );
-}
-function publishModalOpen() {
-  const open = modalLayers.length > 0;
-  if (open === modalOpenSnapshot) return;
-  modalOpenSnapshot = open;
-  for (const listener of [...modalOpenListeners]) listener();
-}
 const inertBeforeModal = new Map<HTMLElement, { inert: boolean; inertAttribute: boolean; ariaHidden: string | null }>();
 let modalBodyObserver: MutationObserver | null = null;
 
@@ -192,7 +169,6 @@ function liveRegionHost(): HTMLElement | null {
 }
 
 function syncModalBackground() {
-  publishModalOpen();
   const top = modalLayers.at(-1);
   const activeRoot = top?.root;
   if (!top) {
@@ -604,39 +580,6 @@ export function Markdown({ children }: { children: string }) {
   );
 }
 
-// The client has one reduced-motion hook (client/motion.tsx); the adapter
-// cannot import the client module, so the host's own loading view reads the
-// same media query here.
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(media.matches);
-    update();
-    media.addEventListener?.("change", update);
-    return () => media.removeEventListener?.("change", update);
-  }, []);
-  return reduced;
-}
-
-export function Loading() {
-  const reduced = usePrefersReducedMotion();
-  return (
-    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
-      {reduced ? (
-        <View accessibilityRole="progressbar" accessibilityLabel="Loading" style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.foregroundMuted, opacity: 0.6 }} />
-      ) : (
-        <ActivityIndicator accessibilityLabel="Loading" color={colors.foregroundMuted} />
-      )}
-    </View>
-  );
-}
-
-export function DocumentFrame({ url }: { url: string }) {
-  return <iframe src={url} title="Document" style={{ flex: 1, width: "100%", height: "100%", border: 0 }} />;
-}
-
 export interface SettingsRowProps {
   label: string;
   hint?: string;
@@ -1009,31 +952,6 @@ export function RadioCards<Value extends string>({ value, label, options, onValu
         );
       })}
     </div>
-  );
-}
-
-export function SettingsSelect<Value extends string>({
-  value,
-  options,
-  onValueChange,
-  disabled,
-  ...row
-}: SettingsRowProps & { value: Value; options: readonly { label: string; value: Value }[]; onValueChange(value: Value): void; disabled?: boolean }) {
-  return (
-    <SettingsRow {...row}>
-      <select
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onValueChange(event.target.value as Value)}
-        style={{ color: colors.foreground, background: colors.surface0, border: `1px solid ${colors.border}`, borderRadius: 6, padding: "4px 6px", font: "inherit", fontSize: 12 }}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </SettingsRow>
   );
 }
 

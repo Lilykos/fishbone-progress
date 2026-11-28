@@ -19,7 +19,7 @@ import { MAX_PAGE_BYTES, type PageRead, type PageReply } from "../shared/page.ts
 import { planReview, reviewRequest, type ReviewReply } from "../shared/rpc.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
-import { agentSnapshot, answerReply, workspaceSnapshot, type OrcaWorkspaceRow } from "./client-core.ts";
+import { agentSnapshot, answerReply, workspaceSnapshot, type AnswerUnavailable, type OrcaWorkspaceRow } from "./client-core.ts";
 
 type Disposable = { dispose(): void };
 
@@ -169,7 +169,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // #54 F4: a press must not act on a row the panel's polls read minutes ago,
     // and must not pay for a scan they read a moment ago: a click reuses a scan
     // only while it is younger than OPEN_AGENT_SCAN_MS.
-    const found = liveAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
+    const found = freshAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
       if (!hostOffers(orca, "terminal.focus")) return { opened: false };
@@ -191,17 +191,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // (#96 N1). It is not "gone", and never a reason to pick one of them.
   // "unconfirmed" is #54 fix 3: the agent was found only by that workspace and
   // kind, which is good enough for a dot but not for typing keystrokes at it.
-  type AnswerReason =
-    | "unknown"
-    | "not_open"
-    | "no_session"
-    | "asker_gone"
-    | "not_answered"
-    | "not_panel"
-    | "chat_unsupported"
-    | "no_host_route"
-    | "ambiguous"
-    | "unconfirmed";
+  // One definition, shared with the panel, so the two can never drift.
+  type AnswerReason = AnswerUnavailable;
   type AnswerRecordResult =
     | { state: "recorded"; answer: { choice: string; source: "panel" } }
     | { state: "unchanged" }
@@ -268,17 +259,34 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // asker may have ended with another agent of its kind now the only one there.
     let certain = false;
     if (asked.byNativeAgentId) {
-      const row = liveAgent(snapshot, asked.byNativeAgentId);
+      const row = freshAgent(snapshot, asked.byNativeAgentId);
       placed = row ? { row } : null;
       certain = Boolean(row);
     } else if (asked.byWorkspaceId && asked.byAgentKind) {
       placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
     } else {
-      const row = liveAgent(snapshot, by);
+      const row = freshAgent(snapshot, by);
       placed = row ? { row } : null;
     }
     if (placed && "ambiguous" in placed) return { available: false, reason: "ambiguous" };
-    if (!placed) return { available: false, reason: named ? "asker_gone" : "no_session" };
+    if (!placed) {
+      // "Gone" is a claim that Orca looked and found nothing. A scan whose list
+      // was truncated, or whose workspace refused to answer, looked at nothing of
+      // the sort, so the panel is told it can't tell (#150 review).
+      const workspace = asked.byWorkspaceId ? claimedWorkspace(snapshot, asked.byWorkspaceId) : null;
+      // A complete list that no longer holds the workspace is itself proof of gone;
+      // a workspace that is listed but did not answer is proof of nothing.
+      const gone = snapshot.known !== null && asked.byWorkspaceId !== undefined && workspace === null;
+      // With no workspace recorded, "gone" needs every listed workspace to have
+      // answered: a truncated list, a failed call or the scan's own limit leaves
+      // somewhere unread, which is not the same as looked and absent.
+      // An empty list proves nothing either: a machine with no workspaces read
+      // nothing, so it cannot say an agent is gone.
+      const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
+      const read = asked.byWorkspaceId === undefined ? everywhereRead : workspace !== null && snapshot.listed.has(workspace);
+      const scanned = gone || (snapshot.known !== null && read);
+      return { available: false, reason: named && scanned ? "asker_gone" : "no_session" };
+    }
     const agent = placed.row.agent;
     // No terminal on a live row, so there is nothing a plugin could type into
     // (#54). Orca's plugin host API has no method that puts text in a chat, and
@@ -680,7 +688,9 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // Past sessions, for a recorded session with no live agent any more.
     const history = answered(await answerInTime(orca.host.call("agent.listSessions", { limit: 200 }) as Promise<{ sessions?: { sessionId: string; title: string }[] } | null>));
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
-    return { at, live, listed, known: list ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
+    // Only a complete list proves a workspace gone: with Orca's list truncated, a
+    // workspace missing from it is one that was cut off, not a closed one (#150 review).
+    return { at, live, listed, known: list && !list.truncated ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
   };
 
   // The scan to answer from: the last one while it is fresh, else the one in
@@ -699,6 +709,11 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     }
     return scanInFlight;
   };
+
+  // A row from this scan only: what an *action* may use. The remembered row below
+  // is good enough to draw a dot, never to move a window or type at a terminal,
+  // because Orca may have reused that terminal id since (#150 review).
+  const freshAgent = (snapshot: AgentScan, agentId: string): LiveAgentRow | null => snapshot.live.get(agentId) ?? null;
 
   // Where a session is live now: this scan's row, else the last row it had while
   // its workspace can't answer. Null means Orca lists it nowhere: the client

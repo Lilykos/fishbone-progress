@@ -68,8 +68,6 @@ export interface ProgressMessages {
   waiting: string;
   possiblyStalled: string;
   paused: string;
-  workingSince: string;
-  startedWorking: string;
   flagged: string;
   questions: string;
   copyFailure: string;
@@ -102,6 +100,8 @@ export interface ProgressMessages {
   answerAcknowledged: string;
   answerDeliverFailed: (reason: string) => string;
   answerFailure: string;
+  answerDeliveryUnknown: string;
+  answerTargetUnknown: string;
   answerRetry: string;
   answerDeliver: string;
   answerChange: string;
@@ -136,7 +136,6 @@ export interface ProgressMessages {
   // A working ticket's one meta line and the same facts with clock times (#74).
   metaSeparator: string;
   stageFor: (stage: string, duration: string) => string;
-  workingFor: (duration: string) => string;
   updatedAgo: (duration: string) => string;
   noUpdateFor: (duration: string) => string;
   stageClock: (stage: string, clock: string, duration: string) => string;
@@ -162,8 +161,6 @@ export interface ProgressMessages {
   openIssueOnGitHub: (number: string) => string;
   openPullOnGitHub: (number: string) => string;
   openSourceLink: string;
-  lastProgressUpdate: string;
-  noRecentUpdate: (duration: string) => string;
   writeUp: string;
   timeline: string;
   untitledAgent: string;
@@ -202,7 +199,6 @@ export interface ProgressMessages {
   // #53: read the file again after a failure, without opening anything.
   refresh: string;
   refreshPreview: string;
-  openInTab: (title: string) => string;
   localHistory: string;
   historyStopped: string;
   historyFailure: string;
@@ -234,8 +230,6 @@ export interface ProgressMessages {
   agentSkill: string;
   skillName: string;
   viewSkill: string;
-  skillNotInstalled: string;
-  skillLinkOutdated: string;
   installing: string;
   loadingSettings: string;
   reload: string;
@@ -246,7 +240,6 @@ export interface ProgressMessages {
   savesOnTheirOwn: string;
   questionsHint: string;
   display: string;
-  systemLanguage: string;
   readProgressError: (error: string) => string;
   savedOutside: Around;
   staleWarning: (duration: string) => string;
@@ -260,7 +253,6 @@ export interface ProgressMessages {
   skippedCount: (count: number) => string;
   toggleFinished: (shown: boolean, label: string) => string;
   details: (id: string) => string;
-  stageStarted: (stage: string) => string;
   waitsFor: (title: string) => string;
   hasDeliverables: (count: number) => string;
   questionCount: (count: number) => string;
@@ -310,7 +302,6 @@ export interface ProgressMessages {
   updatedTo: (version: string) => string;
   whatsNewTitle: (version: string) => string;
   loadingPieces: (kind: PiecedKind, percent: number) => string;
-  pdfTooLarge: (megabytes: number) => string;
   previewError: (error: string) => string;
   emptyFolder: (title: string) => string;
   firstEntries: (count: number) => string;
@@ -350,11 +341,9 @@ export interface ProgressMessages {
   starterPrompt: (workspace: string | null) => string;
   setupDetails: string;
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
-  notifications: string;
   notifyQuestions: string;
   notifyQuestionsHint: string;
   switchOn: string;
-  switchOff: string;
   resetTo: (label: string) => string;
   ago: (duration: string) => string;
   workDone: (done: string, total: string) => string;
@@ -371,7 +360,6 @@ export interface ProgressMessages {
   clear: string;
   clearFilters: string;
   noFilteredItems: (query: string, filter: string, label: string) => string;
-  filterItems: (label: string) => string;
   // Orca (#58): what the last save into the repo's chosen folder actually did.
   historySaveOk: (when: string) => string;
   historySaveFailed: (folder: string) => string;
@@ -403,6 +391,7 @@ export interface ProgressMessages {
   allRuns: string;
   runFailure: string;
   runActivityShown: (shown: number, total: number) => string;
+  runTextTrimmed: string;
   runFileMissing: (path: string) => string;
   runFileOutside: (path: string) => string;
   // A question the run left open: a record here, not something to answer.

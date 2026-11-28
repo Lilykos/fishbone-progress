@@ -25,6 +25,17 @@ export type DashboardResult = {
   lastSave: SaveStatus | null;
   root: string;
   version: string;
+  // A long run's activity (and, in the extreme, its ticket histories) is trimmed
+  // to fit Orca's reply budget rather than being refused whole, and this says what
+  // the panel is not seeing. Absent when the reply is complete (#150 review).
+  trimmed?: {
+    activity?: { shown: number; total: number };
+    history?: { shown: number; total: number };
+    // One free-text field was longer than a reply may carry and was cut short.
+    text?: true;
+    // The reply held more items than it could carry and the list was cut.
+    items?: true;
+  };
 };
 
 // Whether the last save of the run into the repo's chosen folder wrote its
@@ -284,7 +295,7 @@ export type RunResult = {
   dashboard: Dashboard;
   files: RunFileState[];
   activityTotal: number;
-  trimmed?: { history: { shown: number; total: number } };
+  trimmed?: { history?: { shown: number; total: number }; text?: true; items?: true };
 };
 
 // Lists the runs in the worktree's progress file, newest first.

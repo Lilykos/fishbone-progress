@@ -91,7 +91,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
       if (result.state === "accepted" || result.state === "already") setAccepted(true);
       refresh();
     },
-    onError: () => setProblem(m.answerFailure),
+    onError: () => setProblem(m.answerDeliveryUnknown),
   });
   const record = useMutation({
     mutationFn: async (replace: boolean) => {
@@ -107,7 +107,14 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
       // Saved first, then typed: a crash in between leaves the answer recorded.
       if (recorded.state !== "recorded" || !target.data?.available) return { recorded, delivery: null };
       setStage("delivering");
-      const delivery = (await orcaFrame().plugin.request("adapter.deliver-answer", { workspaceId, questionId: question.id })) as DeliveryResult;
+      // The record is already durable: a reject here is a delivery failure, never
+      // "nothing was saved" (the #150 review).
+      let delivery: DeliveryResult;
+      try {
+        delivery = (await orcaFrame().plugin.request("adapter.deliver-answer", { workspaceId, questionId: question.id })) as DeliveryResult;
+      } catch {
+        delivery = { state: "failed", reason: m.answerDeliveryUnknown };
+      }
       return { recorded, delivery };
     },
     onSuccess: ({ recorded, delivery }) => {
@@ -137,9 +144,13 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
   // the answer is saved here and copied by the user, so the chat wording is kept
   // apart from the neutral one.
   const chatOnly = target.data?.available === false && target.data.reason === "chat_unsupported";
+  // A lookup that itself failed says nothing about where the agent runs, so the
+  // saved answer is offered to copy rather than stranded with a dead button.
+  const targetUnknown = target.isError;
   const copyOnly =
-    target.data?.available === false &&
-    (target.data.reason === "chat_unsupported" || target.data.reason === "no_host_route" || target.data.reason === "unconfirmed");
+    targetUnknown ||
+    (target.data?.available === false &&
+      (target.data.reason === "chat_unsupported" || target.data.reason === "no_host_route" || target.data.reason === "unconfirmed"));
   const copyAnswer = async () => {
     if (!answer) return;
     try {
@@ -155,11 +166,13 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
     if (answer.source !== "panel" && !delivery) return null;
     const failed = delivery?.state === "failed" ? delivery.reason : problem;
     // Why the saved answer can't be typed anywhere, in the words for that reason.
-    const unavailable = !delivery && target.data && !target.data.available
-      ? chatOnly
-        ? `${m.answerNoTarget.chat_unsupported} ${m.answerChatNoSend}`
-        : `${m.answerNoTarget[target.data.reason]} ${m.answerCopyInstead}`
-      : null;
+    const unavailable = targetUnknown
+      ? m.answerTargetUnknown
+      : !delivery && target.data && !target.data.available
+        ? chatOnly
+          ? `${m.answerNoTarget.chat_unsupported} ${m.answerChatNoSend}`
+          : `${m.answerNoTarget[target.data.reason]} ${m.answerCopyInstead}`
+        : null;
     return (
       <View style={{ gap: 4 }}>
         <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>

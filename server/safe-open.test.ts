@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { renameSync, rmSync, statSync, symlinkSync, truncateSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -132,6 +132,27 @@ test("a source whose folder is swapped for an outside link is refused, root or n
   assert.equal(rootless.state, "outside", "without a root, a redirect to another canonical path is refused");
   const scoped = await openVerified(join(directory, "reports", "review.md"), { root: directory, trace: swap });
   assert.equal(scoped.state, "outside", "a root scoped read refuses it too");
+});
+
+// #150 review: a recorded folder is the boundary a child of it is verified
+// against, so a swap inside the worktree (a file replaced by a link to a sibling)
+// is refused by the verified open itself, not only by the pre-check.
+test("a folder child verified against its folder refuses a sibling swapped in", async (t) => {
+  const { directory } = await roots(t);
+  const shots = join(directory, "shots");
+  const sibling = join(directory, "private");
+  await mkdir(shots, { recursive: true });
+  await mkdir(sibling, { recursive: true });
+  await writeFile(join(shots, "figure.md"), "# Figure");
+  await writeFile(join(sibling, "secret.md"), "# Secret");
+  const inside = await openVerified(join(shots, "figure.md"), { realRoot: await realpath(shots) });
+  assert.equal(inside.state, "opened", "a child inside its folder opens");
+  if (inside.state === "opened") await inside.handle.close();
+  // The same file, now a link out of the folder, with the folder as the root.
+  await rm(join(shots, "figure.md"));
+  await symlink(join(sibling, "secret.md"), join(shots, "figure.md"));
+  const swapped = await openVerified(join(shots, "figure.md"), { realRoot: await realpath(shots) });
+  assert.equal(swapped.state, "outside", "a sibling reached through a link is outside the folder");
 });
 
 test("a copy that comes up short is refused instead of published", async (t) => {

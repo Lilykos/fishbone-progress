@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { WorkspaceIdContext } from "./orca-workspace.ts";
+import { ToastHost } from "@getpaseo/plugin/client/ui";
 import { AnswerFlow } from "./send-answer.tsx";
 import { QuestionView } from "./questions.tsx";
 import type { Question } from "../shared/dashboard.ts";
@@ -291,6 +292,71 @@ test("a delivery that failed keeps the reason and offers a retry that only types
   await act(async () => void byText(view.container, /Try again/)!.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   assert.deepEqual(requests.filter(([name]) => name === "adapter.deliver-answer"), [["adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }]], "a retry types it again, it does not record the answer again");
+  await view.unmount();
+});
+
+// #150 review: the record and the typing are two requests, and the panel reported
+// both with the recording message — so a delivery that failed said "Nothing was
+// saved" about an answer that was already durable.
+test("a delivery request that rejects never says nothing was saved", async () => {
+  const requests = await panel((name) => {
+    if (name === "adapter.answer-target") return liveTarget;
+    if (name === "adapter.record-answer") return { state: "recorded", answer: { choice: "A", source: "panel" } };
+    if (name === "adapter.deliver-answer") throw new Error("the rpc dropped");
+    return null;
+  });
+  const view = await mount(h(Fragment, null, h(ToastHost), h(QuestionView, { colors, question, now, root: "/repo", onCopy() {}, onOpenAttachment() {} })));
+  await act(async () => void (view.container.querySelectorAll("[role=radio]")[0] as HTMLElement).click());
+  await act(async () => void byText(view.container, /Record answer/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+  const shown = text(view.container);
+  assert.doesNotMatch(shown, /Nothing was saved/, "the answer was recorded; saying nothing was saved is false");
+  assert.match(shown, /Couldn't type it into the agent's terminal/, "the failure that did happen is named");
+  assert.equal(requests.filter(([name]) => name === "adapter.record-answer").length, 1, "recording happened once");
+  await view.unmount();
+});
+
+// #150 review, second half: the standalone "try again" delivery had its own
+// onError, still using the recording message. A rejected retry must name the
+// delivery, not deny the answer that is already recorded.
+test("a retried delivery that rejects also avoids the recording message", async () => {
+  let attempt = 0;
+  const requests = await panel((name) => {
+    if (name === "adapter.answer-target") return liveTarget;
+    if (name === "adapter.deliver-answer") {
+      attempt += 1;
+      throw new Error("the rpc dropped");
+    }
+    return null;
+  });
+  const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(Fragment, null, h(ToastHost), h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} })));
+  await act(async () => void byText(view.container, /Type it into the terminal/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+  const shown = text(view.container);
+  assert.equal(attempt, 1, "the retry asked the worker once");
+  assert.doesNotMatch(shown, /Nothing was saved/, "the answer is recorded; that message is false here too");
+  assert.match(shown, /Couldn't type it into the agent's terminal/);
+  assert.equal(requests.filter(([name]) => name === "adapter.record-answer").length, 0, "a retry never records again");
+  await view.unmount();
+});
+
+// #150 review: when the target lookup itself failed, the saved answer had neither
+// a Copy action nor a working retry, so the owner had no way to finish the job.
+test("a target lookup that failed still offers the saved answer to copy", async () => {
+  let lookup = 0;
+  await panel((name) => {
+    if (name === "adapter.answer-target") {
+      lookup += 1;
+      throw new Error("the worker didn't answer");
+    }
+    return null;
+  });
+  const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  assert.ok(lookup > 0, "the lookup was tried");
+  assert.ok(byText(view.container, /Copy answer/), "the answer can still be copied");
+  assert.match(text(view.container), /Couldn't check where the agent runs/);
   await view.unmount();
 });
 

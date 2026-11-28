@@ -37,11 +37,6 @@ export function trimPath(path: string): string {
   return path.replace(/[\\/]+$/, "");
 }
 
-// Whether a ticket says anything about where it is worked.
-export function hasPlace(ticket: Ticket): boolean {
-  return Boolean(ticket.owner?.workspaceId || ticket.owner?.path);
-}
-
 // The workspace ids this panel can ask Orca about: the ones its own workspace API
 // answers for. A #96 claim records Orca's CLI form (`<setup>::<path>`) as data,
 // which that API does not know, so it is never turned into a request — the worker

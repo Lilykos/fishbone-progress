@@ -40,7 +40,7 @@ import type { AgentPresence } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, formatClientWorkDone, messages as m } from "./i18n";
-import { markPanelOpened } from "../shared/rpc";
+import { markPanelOpened, type DashboardResult } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { DEFAULT_WORKING_INDICATOR, workingIndicatorSettings } from "../shared/settings";
 import { TicketDialogs } from "./ticket-dialog";
@@ -103,6 +103,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
             colors={colors}
             openSettings={openSettings}
             dashboard={result.dashboard}
+            trimmed={result.trimmed}
             runId={result.runId ?? undefined}
             compact={layout.compact}
             workspaceId={workspaceId}
@@ -281,6 +282,7 @@ export function RunHeadline({ colors, parts, separator }: { colors: Colors; part
 function DashboardView({
   colors,
   dashboard,
+  trimmed,
   runId,
   compact,
   workspaceId,
@@ -292,6 +294,7 @@ function DashboardView({
   openSettings(): void;
   colors: Colors;
   dashboard: Dashboard;
+  trimmed?: DashboardResult["trimmed"];
   runId?: number;
   compact: boolean;
   workspaceId: string;
@@ -302,6 +305,9 @@ function DashboardView({
   const headline = clientHeadline(dashboard);
   const now = useNow(15_000);
   const hasHistory = dashboard.activity.length + dashboard.questions.answered.length + dashboard.deliverables.length > 0;
+  // With everything trimmed away the card must still appear: "showing 0 of 40" is
+  // the honest answer, not "nothing has happened yet" (#150 review).
+  const trimmedAway = Boolean(trimmed?.activity) || Boolean(trimmed?.history);
   // Deliverables with no review yet: the quiet cue on the tab, never a list of
   // its own, because a review belongs with the deliverable it is about.
   const pending = dashboard.deliverables.filter((deliverable) => !deliverable.review).length;
@@ -500,8 +506,8 @@ function DashboardView({
           </Presence>
         </View>
         <View style={{ flex: wide ? 2 : undefined, alignSelf: "stretch", minWidth: 0 }}>
-          <Presence show={hasHistory} order={5}>
-            {hasHistory ? (
+          <Presence show={hasHistory || trimmedAway} order={5}>
+            {hasHistory || trimmedAway ? (
               <HistoryCard
                 colors={colors}
                 workspaceId={workspaceId}
@@ -512,8 +518,17 @@ function DashboardView({
                     label: m.activity,
                     icon: "Activity",
                     count: dashboard.activity.length,
-                    empty: m.noActivity,
-                    content: <ActivityList colors={colors} activity={dashboard.activity} now={now} />,
+                    empty: trimmed?.activity ? m.runActivityShown(0, trimmed.activity.total) : m.noActivity,
+                    content: (
+                      <ActivityList
+                        colors={colors}
+                        activity={dashboard.activity}
+                        trimmed={trimmed?.activity}
+                        history={trimmed?.history}
+                        textCut={Boolean(trimmed?.text)}
+                        now={now}
+                      />
+                    ),
                   },
                   {
                     id: "answered",
@@ -683,10 +698,33 @@ export function HistoryCard({ colors, workspaceId, run = null, tabs }: { colors:
 }
 
 // Newest first, 10 at a time (see usePaged).
-function ActivityList({ colors, activity, now }: { colors: Colors; activity: Activity[]; now: number }) {
+function ActivityList({
+  colors,
+  activity,
+  trimmed,
+  history,
+  textCut,
+  now,
+}: {
+  colors: Colors;
+  activity: Activity[];
+  trimmed?: { shown: number; total: number };
+  history?: { shown: number; total: number };
+  textCut?: boolean;
+  now: number;
+}) {
   const paged = usePaged(activity);
   return (
     <View>
+      {/* A long run's live reply is trimmed to fit Orca's budget (#150 review);
+          say so rather than let the list look complete. */}
+      {trimmed ? (
+        <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, opacity: 0.8, paddingHorizontal: 10, paddingTop: 8 }}>
+          {m.runActivityShown(trimmed.shown, trimmed.total)}
+          {history ? ` ${m.runHistoryTrimmed(history.shown, history.total)}` : ""}
+          {textCut ? ` ${m.runTextTrimmed}` : ""}
+        </Text>
+      ) : null}
       {paged.shown.map((entry, index) => (
         <View key={entry.id} style={{ paddingHorizontal: 10, paddingVertical: 8, gap: 1, borderTopWidth: index ? 1 : 0, borderTopColor: colors.border }}>
           {/* Muted: a log to glance at, not something to act on. */}

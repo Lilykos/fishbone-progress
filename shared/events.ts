@@ -233,4 +233,3 @@ export const eventSchema = z.discriminatedUnion("type", [
 ]);
 
 export type ProgressEvent = z.infer<typeof eventSchema>;
-export type ProgressEventType = ProgressEvent["type"];

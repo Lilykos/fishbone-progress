@@ -43,7 +43,25 @@ export async function handleGetDashboard(
     versions.set(result.dashboard, cached);
   }
   const { version } = cached;
-  return input.since === version ? { unchanged: true, version } : { ...result, file, savedTo, inRepo, lastSave, root, version };
+  if (input.since === version) return { unchanged: true, version };
+  // A long job's live dashboard has the same 1 MiB ceiling as an archived run's
+  // (#150 review): trim it rather than let Orca refuse the whole reply.
+  const { dashboard, trimmed } = fitDashboard(
+    result.dashboard,
+    (candidate, marks) => replyBytes({ ...result, dashboard: candidate, file, savedTo, inRepo, lastSave, root, version, ...(hasTrim(marks) ? { trimmed: marks } : {}) } as DashboardResult) <= RUN_REPLY_BYTES,
+    result.dashboard.activity.length,
+  );
+  return boundReply({
+    ...result,
+    dashboard,
+    file,
+    savedTo,
+    inRepo,
+    lastSave,
+    root,
+    version,
+    ...(hasTrim(trimmed) ? { trimmed } : {}),
+  });
 }
 
 // Orca (#50): every run in the worktree's file, as summaries. Only asked for
@@ -68,31 +86,140 @@ export async function handleGetRun(
   if (!found) throw new Error("That run isn't in this worktree's progress file any more.");
   const files = await runFileStates(root, input.runId, found.dashboard.deliverables);
   const activityTotal = found.dashboard.activity.length;
-  // Activity goes first; then, for a run whose tickets alone are too big, each
-  // ticket's oldest changes. Every ticket keeps its latest change, and `trimmed`
-  // tells the panel what it isn't seeing.
-  const historyTotal = found.dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
-  const longestHistory = found.dashboard.tickets.reduce((longest, ticket) => Math.max(longest, ticket.history.length), 0);
-  let activityLimit = Math.min(RUN_ACTIVITY_LIMIT, activityTotal);
+  const { dashboard, trimmed } = fitDashboard(
+    found.dashboard,
+    (candidate, marks) => replyBytes({ run: found.summary, dashboard: candidate, files, activityTotal, ...(marks.history ? { trimmed: { history: marks.history } } : {}) }) <= RUN_REPLY_BYTES,
+    RUN_ACTIVITY_LIMIT,
+  );
+  return boundReply({
+    run: found.summary,
+    dashboard,
+    files,
+    activityTotal,
+    ...(trimmed.history ? { trimmed: { history: trimmed.history } } : {}),
+  });
+}
+
+// Trims a dashboard to fit Orca's reply budget: activity first, newest kept, and
+// then — for a run whose tickets alone are too big — each ticket's oldest changes.
+// Every ticket keeps its latest change, nothing important is dropped silently, and
+// `trimmed` says what the panel is not seeing. With nothing left to trim the reply
+// is returned as it is: the transport refuses it rather than the worker pretending
+// a partial run is the whole record.
+type Trimmed = NonNullable<DashboardResult["trimmed"]>;
+export const hasTrim = (marks: Trimmed): boolean => Boolean(marks.activity || marks.history || marks.text || marks.items);
+
+function fitDashboard(
+  dashboard: Dashboard,
+  fits: (candidate: Dashboard, marks: Trimmed) => boolean,
+  activityLimitStart: number,
+): { dashboard: Dashboard; trimmed: Trimmed } {
+  const activityTotal = dashboard.activity.length;
+  const historyTotal = dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+  const longestHistory = dashboard.tickets.reduce((longest, ticket) => Math.max(longest, ticket.history.length), 0);
+  let activityLimit = Math.min(activityLimitStart, activityTotal);
   let historyLimit = longestHistory;
-  for (;;) {
-    let dashboard = activityLimit >= activityTotal ? found.dashboard : { ...found.dashboard, activity: found.dashboard.activity.slice(0, activityLimit) };
-    if (historyLimit < longestHistory) dashboard = { ...dashboard, tickets: trimHistories(dashboard.tickets, historyLimit) };
-    const shownHistory = dashboard.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
-    const result: RunResult = {
-      run: found.summary,
-      dashboard,
-      files,
-      activityTotal,
-      ...(shownHistory < historyTotal ? { trimmed: { history: { shown: shownHistory, total: historyTotal } } } : {}),
+  const marksFor = (candidate: Dashboard): Trimmed => {
+    const shownHistory = candidate.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+    return {
+      ...(activityLimit < activityTotal ? { activity: { shown: candidate.activity.length, total: activityTotal } } : {}),
+      ...(shownHistory < historyTotal ? { history: { shown: shownHistory, total: historyTotal } } : {}),
     };
-    if (replyBytes(result) <= RUN_REPLY_BYTES) return result;
+  };
+  for (;;) {
+    let candidate = activityLimit >= activityTotal ? dashboard : { ...dashboard, activity: dashboard.activity.slice(0, activityLimit) };
+    if (historyLimit < longestHistory) candidate = { ...candidate, tickets: trimHistories(candidate.tickets, historyLimit) };
+    const trimmed = marksFor(candidate);
+    if (fits(candidate, trimmed)) return { dashboard: candidate, trimmed };
     if (activityLimit > 0) activityLimit = Math.floor(activityLimit / 2);
     else if (historyLimit > 1) historyLimit = Math.max(1, Math.floor(historyLimit / 2));
-    // Nothing left to trim: the transport refuses the reply rather than the
-    // worker pretending a partial run is the whole record.
-    else return result;
+    // Nothing left to trim here; boundReply takes over on the whole reply.
+    else return { dashboard: candidate, trimmed: marksFor(candidate) };
   }
+}
+
+// The last resort, over the whole reply rather than a list of fields: every string
+// is clamped and, if that is not enough, every list is capped, until the reply fits
+// Orca's budget. A field nobody thought of can therefore not make the panel
+// unreachable, and `trimmed.text`/`trimmed.items` say that something was cut.
+const REPLY_TEXT_CHARS = 2_000;
+const NARROW_TEXT_CHARS = 200;
+export function boundReply<T extends { trimmed?: Trimmed }>(reply: T): T {
+  // `capEverything` rebuilds plain objects, so the type is the caller's to keep.
+  for (const [textChars, itemCap] of [
+    [REPLY_TEXT_CHARS, Infinity],
+    [REPLY_TEXT_CHARS, 50],
+    [NARROW_TEXT_CHARS, 20],
+    [NARROW_TEXT_CHARS, 5],
+  ] as const) {
+    const capped = capEverything(reply, textChars, itemCap);
+    if (!capped.text && !capped.items) {
+      // Nothing in this stage changed anything. A reply that already fits keeps its
+      // identity (the version hash and the panel's poll both rely on that); one that
+      // does not must fall through to the stage that caps lists, not be returned
+      // unmeasured (#150 review, third pass).
+      if (replyBytes(reply) <= RUN_REPLY_BYTES) return reply;
+      continue;
+    }
+    const base = capped.value as { trimmed?: Trimmed; dashboard?: Dashboard };
+    const marks: Trimmed = {
+      ...(base.trimmed ?? {}),
+      ...(capped.text ? { text: true as const } : {}),
+      ...(capped.items ? { items: true as const } : {}),
+    };
+    // A capped list makes the counts in a marker stale: say how many changes and
+    // updates the capped reply actually carries, not how many the uncapped one did.
+    if (capped.items) {
+      const shown = base.dashboard;
+      if (marks.history && shown) {
+        const history = shown.tickets.reduce((sum, ticket) => sum + ticket.history.length, 0);
+        marks.history = { shown: history, total: marks.history.total };
+      }
+      if (marks.activity && shown) marks.activity = { shown: shown.activity.length, total: marks.activity.total };
+    }
+    const bounded = { ...(base as T), trimmed: marks };
+    if (replyBytes(bounded) <= RUN_REPLY_BYTES) return bounded;
+  }
+  const capped = capEverything(reply, NARROW_TEXT_CHARS, 5);
+  const base = capped.value as { trimmed?: Trimmed };
+  return { ...(base as T), trimmed: { ...(base.trimmed ?? {}), ...(capped.text ? { text: true as const } : {}), ...(capped.items ? { items: true as const } : {}) } };
+}
+
+// Every string shortened to `textChars`, every list cut to `itemCap`, with the
+// reply's own markers recording that. Copy-on-write: an untouched reply is
+// returned as the same object, so a poll that changed nothing keeps the identity
+// the panel (and the version hash above) relies on. Numbers, booleans and ids stay
+// as they are.
+function capEverything(value: unknown, textChars: number, itemCap: number): { value: unknown; text: boolean; items: boolean } {
+  const cut = { text: false, items: false };
+  const walk = (item: unknown): unknown => {
+    if (typeof item === "string") {
+      if (item.length <= textChars) return item;
+      cut.text = true;
+      return `${item.slice(0, textChars)}…`;
+    }
+    if (Array.isArray(item)) {
+      const shown = itemCap === Infinity || item.length <= itemCap ? item : item.slice(0, itemCap);
+      const mapped = shown.map(walk);
+      const changedLength = shown.length !== item.length;
+      if (changedLength) cut.items = true;
+      return mapped.some((entry, index) => entry !== shown[index]) || changedLength ? mapped : item;
+    }
+    if (item && typeof item === "object") {
+      const entries = Object.entries(item as Record<string, unknown>);
+      let changed = false;
+      const next: Record<string, unknown> = {};
+      for (const [key, entry] of entries) {
+        const walked = walk(entry);
+        if (walked !== entry) changed = true;
+        next[key] = walked;
+      }
+      return changed ? next : item;
+    }
+    return item;
+  };
+  const walked = walk(value);
+  return { value: walked, text: cut.text, items: cut.items };
 }
 
 // The newest `limit` changes of each ticket, oldest first out.
@@ -101,7 +228,7 @@ function trimHistories(tickets: Dashboard["tickets"], limit: number): Dashboard[
 }
 
 // The whole reply as Orca's transport would encode it.
-function replyBytes(result: RunResult): number {
+function replyBytes(result: unknown): number {
   return Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
 }
 
