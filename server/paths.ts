@@ -71,15 +71,20 @@ export function dashboardRoot(cwd: string, dashboard: string | undefined): strin
   return findRoot(real);
 }
 
-// The worktree a command records progress for when it names no dashboard.
-// Claude Code gives an isolated subagent its own checkout at
-// .claude/worktrees/<name>, in the repo's main checkout unless a WorktreeCreate
-// hook moves it. The user watches the dashboard of the Orca agent's workspace,
-// which the plugin names in ORCA_PROGRESS_AGENT_CWD, so progress from a
-// subagent's checkout goes there.
-export function progressRoot(cwd: string, agentCwd: string | undefined): string {
+// The checkout a Claude Code subagent works in, `<repo>/.claude/worktrees/<name>`,
+// or undefined for any other checkout. Claude Code gives an isolated subagent
+// its own checkout there, in the repo's main checkout unless a WorktreeCreate
+// hook moves it.
+export function subagentCheckoutOf(cwd: string): string | undefined {
   const root = findRoot(cwd);
   const folder = dirname(root);
-  const subagentCheckout = basename(folder) === "worktrees" && basename(dirname(folder)) === ".claude";
-  return agentCwd && subagentCheckout ? findRoot(agentCwd) : root;
+  return basename(folder) === "worktrees" && basename(dirname(folder)) === ".claude" ? root : undefined;
+}
+
+// The worktree a command records progress for when it names no dashboard.
+// The user watches the dashboard of the Orca agent's workspace, which the
+// launch hook names in PROGRESS_AGENT_CWD (#162), so progress from a
+// subagent's checkout goes there.
+export function progressRoot(cwd: string, agentCwd: string | undefined): string {
+  return agentCwd && subagentCheckoutOf(cwd) ? findRoot(agentCwd) : findRoot(cwd);
 }

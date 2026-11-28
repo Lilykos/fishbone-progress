@@ -897,6 +897,36 @@ test("the command records a subagent's checkout on the workspace ORCA_PROGRESS_A
   assert.equal((await w.dashboard()).dashboard.run?.title, "From a subagent");
 });
 
+test("the command reads the subagent's workspace from PROGRESS_AGENT_CWD, the name Orca accepts (#162)", async (t) => {
+  const w = await worktree(t);
+  const inWorkspace = await checkout(w.directory, ".claude", "worktrees", "agent-10");
+  const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
+  const { ORCA_PROGRESS_AGENT_CWD: _, PROGRESS_AGENT_CWD: __, ...env } = process.env;
+  await promisify(execFile)(process.execPath, [cli, "start", "From a plain-named subagent"], { cwd: inWorkspace, env: { ...env, PROGRESS_AGENT_CWD: w.directory } });
+  assert.equal((await w.dashboard()).dashboard.run?.title, "From a plain-named subagent");
+});
+
+test("a subagent's claim records its own checkout, not the coordinator's workspace path (#163)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const subagent = await checkout(w.directory, ".claude", "worktrees", "agent-9");
+  // The subagent inherits the coordinator's Orca environment: its workspace id
+  // and path, and the session the coordinator's CLI reports. Its own checkout
+  // is where it works, so that is the path the claim records.
+  await runCli(["ticket", "claim", "T01"], {
+    cwd: subagent,
+    out: () => {},
+    agentId: "coord",
+    agentCwd: w.directory,
+    workspace: { id: "identity:wt2:local:main", path: w.directory },
+    agentShow: async () => ({ workspaceId: "identity:wt2:local:main", path: w.directory, agentKind: "claude" }),
+  });
+  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  assert.equal(owner?.path, subagent, "the ticket row can name the subagent's own checkout");
+  assert.equal(owner?.workspaceId, "identity:wt2:local:main", "its agent's Orca workspace is still the coordinator's");
+});
+
 test("an agent hears about tickets another session added, once, on its next command", async (t) => {
   const w = await worktree(t);
   await w.runAs("a", "start", "Run");

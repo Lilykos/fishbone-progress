@@ -7,6 +7,7 @@ import { tempFolder } from "../test-support/cleanup.ts";
 import { z } from "zod";
 import { defineRpc } from "@getpaseo/plugin";
 import { createServerContext, type OrcaServerApi } from "@getpaseo/plugin/server";
+import { resolveWorkspace } from "./server.ts";
 import { getDashboard } from "../shared/rpc.ts";
 import { MAX_REVIEW_COMMENT_CHARS } from "../shared/events.ts";
 import { handleGetDashboard } from "../server/dashboard.ts";
@@ -85,6 +86,19 @@ test("a workspace on another host is refused with a message saying so", async (t
   const { orca, request } = fakeOrca([{ id: "identity:wt2:ssh:b", kind: "worktree", path: "/srv/repo", hostId: "ssh:box" }]);
   createServerContext(orca).handle(getDashboard, handleGetDashboard);
   await assert.rejects(async () => request("progress.get", { workspaceId: "identity:wt2:ssh:b", workspaceDirectory: "/srv/repo" }), /remote workspaces/);
+});
+
+// #162: an Orca launch event names a worktree `<repoId>::<path>`; workspace.list
+// calls it `identity:…`. Only the event form resolves by its listed path, so a
+// panel can't name a workspace by a form its own list never gave it.
+test("a launch event's <repoId>::<path> resolves to the listed row, and a panel's request does not", async () => {
+  const orca = {
+    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: [{ id: "identity:wt2:local:1", path: "/repo/main", hostId: "local" }] } : undefined) },
+  } as unknown as OrcaServerApi;
+  assert.deepEqual(await resolveWorkspace(orca, "identity:wt2:local:1"), { directory: "/repo/main" });
+  assert.deepEqual(await resolveWorkspace(orca, "repo-1::/repo/main", { fromOrcaEvent: true }), { directory: "/repo/main" });
+  assert.deepEqual(await resolveWorkspace(orca, "repo-1::/repo/main"), { unavailable: "unknown" }, "the panel's ids are the ones workspace.list names");
+  assert.deepEqual(await resolveWorkspace(orca, "repo-1::/repo/other", { fromOrcaEvent: true }), { unavailable: "unknown" }, "an unlisted path stays unknown");
 });
 
 test("input that breaks the contract is refused with the schema's message", async () => {
