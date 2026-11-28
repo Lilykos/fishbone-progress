@@ -222,11 +222,20 @@ export type AgentActivity = "working" | "permission" | "idle" | "unavailable";
 // API reports a live agent by the agent's own session id, never by the Orca one,
 // so a claim with no workspace and kind is unknown to the panel.
 export type AgentOwnerLookup = {
-  agentId: string;
+  // Absent for a terminal claim with no session id (#168), which names its terminal.
+  agentId?: string;
+  terminalId?: string;
   workspaceId?: string;
   agentKind?: string;
   nativeAgentId?: string;
 };
+
+// The one key an owner is remembered by: its session id, else its terminal
+// (#168). Empty when the owner names neither, which asks nothing.
+export function ownerKey(owner: AgentOwnerLookup | string): string {
+  if (typeof owner === "string") return owner;
+  return owner.agentId || (owner.terminalId ? `terminal:${owner.terminalId}` : "");
+}
 
 // What a panel can honestly say about a recorded session (#74). Orca answers
 // null for a session it never knew, such as a structured chat with no agent

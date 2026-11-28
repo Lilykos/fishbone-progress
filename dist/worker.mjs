@@ -19897,7 +19897,11 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     // Which agent works it: Orca's kind (`claude`, `codex`, `pi`, ...).
     agentKind: text.optional(),
     // The agent's own resumable session id, when its environment has one.
-    nativeAgentId: text.optional()
+    nativeAgentId: text.optional(),
+    // #168: Orca's terminal handle, for a claim made with no session id: a terminal
+    // agent is started with its handle, but its session id only once it reports.
+    // Additive and optional, so an older reader keeps the claim's other fields.
+    terminalId: text.optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
@@ -20225,12 +20229,13 @@ function reduceProgress(parsed, now) {
           issues.push({ line, reason: `unknown ticket ${event.id}` });
           break;
         }
-        if (!event.by) {
-          issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
+        if (!event.by && !event.terminalId) {
+          issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session or terminal` });
           break;
         }
         claims.set(ticket.id, {
-          agentId: event.by,
+          ...event.by ? { agentId: event.by } : {},
+          ...event.terminalId ? { terminalId: event.terminalId } : {},
           workspaceId: event.workspaceId,
           path: event.path,
           // Only a claim that recorded them carries these, so an older log's
@@ -22750,12 +22755,14 @@ ${modeLine(mode)}`
   "ticket claim": {
     usage: `ticket claim <id>`,
     summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
+    run({ positionals, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
-      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
+      if (!session && !terminalHandle)
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
-      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
+      const terminalId = session ? void 0 : terminalHandle;
+      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId, terminalId };
       const started = ticket.status === "not_started";
       return {
         event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,
@@ -23795,9 +23802,11 @@ function registerOrcaRequests(orca) {
     return { opened: true };
   });
   orca.panels.handle("adapter.open-agent", async (input2) => {
-    const { agentId } = input2 ?? {};
-    if (!agentId) return { opened: false };
-    const found = freshAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
+    const { agentId, terminalId } = input2 ?? {};
+    if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
+    const snapshot = await currentScan(OPEN_AGENT_SCAN_MS);
+    const byTerminal = typeof terminalId === "string" ? snapshot.every.filter((row) => row.agent.terminalId === terminalId) : [];
+    const found = typeof agentId === "string" ? freshAgent(snapshot, agentId) : byTerminal.length === 1 ? byTerminal[0] : null;
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
       if (!hostOffers(orca, "terminal.focus")) return { opened: false };
@@ -24206,17 +24215,24 @@ function registerOrcaRequests(orca) {
     return null;
   };
   orca.panels.handle("adapter.agent", async (input2) => {
-    const { agentId, workspaceId, agentKind, nativeAgentId } = input2 ?? {};
-    if (!agentId) return null;
+    const { agentId, workspaceId, agentKind, nativeAgentId, terminalId } = input2 ?? {};
+    if (!agentId && !terminalId) return null;
     const snapshot = await currentScan();
     const archived = () => {
-      const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : void 0) ?? snapshot.past.get(agentId);
+      const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : void 0) ?? (agentId ? snapshot.past.get(agentId) : void 0);
       return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
     };
     if (nativeAgentId) {
       const found2 = liveAgent(snapshot, nativeAgentId);
       return found2 ? { ...agentSnapshot(found2.agent), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
     }
+    if (terminalId) {
+      const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId);
+      if (rows.length === 1) return { ...agentSnapshot(rows[0].agent), terminalId, workspace: rows[0].place };
+      const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
+      return rows.length === 0 && everywhereRead ? null : AMBIGUOUS;
+    }
+    if (!agentId) return null;
     if (workspaceId && agentKind) {
       const placed = placedAgent(snapshot, agentId, workspaceId, agentKind);
       if (placed && "row" in placed) return { ...agentSnapshot(placed.row.agent), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };

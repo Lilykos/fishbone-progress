@@ -2,7 +2,7 @@ import { useAgentQuery, type PluginWorkspacePanelProps } from "@getpaseo/plugin/
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
-import { presenceOf, type AgentLookupQuery, type AgentOwnerLookup, type AgentPresence, type AgentSnapshot } from "../adapter/client-core";
+import { ownerKey, presenceOf, type AgentLookupQuery, type AgentOwnerLookup, type AgentPresence, type AgentSnapshot } from "../adapter/client-core";
 import type { Liveness } from "../shared/dashboard";
 import { DEFAULT_WORKING_INDICATOR, type WorkingIndicatorStyle } from "../shared/settings";
 import { agentIconOf, type AgentIcon } from "./agent-icons";
@@ -435,7 +435,7 @@ export function useOwnerPresence(owner: AgentOwnerLookup | string | null | undef
   if (!owner) return { presence: null, snapshot: null };
   // An uncertain answer offers no snapshot, so no mark and no agent line (#96 N1).
   return {
-    presence: ownerPresence(typeof owner === "string" ? owner : owner.agentId, query),
+    presence: ownerPresence(ownerKey(owner), query),
     snapshot: query.pending || query.ambiguous ? null : query.snapshot,
   };
 }

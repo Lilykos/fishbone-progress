@@ -203,12 +203,16 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // id in the shared scan (#89, #96), never by title or agent kind, and nothing
   // moves unless a person pressed.
   orca.panels.handle("adapter.open-agent", async (input) => {
-    const { agentId } = (input ?? {}) as { agentId?: string };
-    if (!agentId) return { opened: false };
+    const { agentId, terminalId } = (input ?? {}) as { agentId?: unknown; terminalId?: unknown };
+    if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
     // #54 F4: a press must not act on a row the panel's polls read minutes ago,
     // and must not pay for a scan they read a moment ago: a click reuses a scan
     // only while it is younger than OPEN_AGENT_SCAN_MS.
-    const found = freshAgent(await currentScan(OPEN_AGENT_SCAN_MS), agentId);
+    const snapshot = await currentScan(OPEN_AGENT_SCAN_MS);
+    // #168: a terminal claim has no session id, so the one fresh row carrying its
+    // terminal is the agent (#155); nothing moves for a terminal several rows share.
+    const byTerminal = typeof terminalId === "string" ? snapshot.every.filter((row) => row.agent.terminalId === terminalId) : [];
+    const found = typeof agentId === "string" ? freshAgent(snapshot, agentId) : byTerminal.length === 1 ? byTerminal[0] : null;
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
       if (!hostOffers(orca, "terminal.focus")) return { opened: false };
@@ -852,7 +856,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // workspace and kind the claim recorded, and the agent's own session id when
   // its environment published one. Every field but the first is optional, so a
   // panel that knows only the id still asks.
-  type OwnerLookup = { agentId?: string; workspaceId?: string; agentKind?: string; nativeAgentId?: string };
+  // `terminalId` is the claim's terminal handle, for a terminal claim with no session id (#168).
+  type OwnerLookup = { agentId?: string; terminalId?: string; workspaceId?: string; agentKind?: string; nativeAgentId?: string };
   const sameKind = (kind: string | null | undefined, wanted: string) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
   // The workspace a claim points at, by the id the panel knows it by (#96).
   // Orca's CLI names a worktree `<id>::<path>` while `workspace.list` calls the
@@ -909,13 +914,13 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   };
 
   orca.panels.handle("adapter.agent", async (input) => {
-    const { agentId, workspaceId, agentKind, nativeAgentId } = (input ?? {}) as OwnerLookup;
-    if (!agentId) return null;
+    const { agentId, workspaceId, agentKind, nativeAgentId, terminalId } = (input ?? {}) as OwnerLookup;
+    if (!agentId && !terminalId) return null;
     const snapshot = await currentScan();
     // An archived session, for an id Orca remembers but no longer runs. Orca's
     // history may key it either way, so the claim's two ids are both tried (#96 F6).
     const archived = () => {
-      const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : undefined) ?? snapshot.past.get(agentId);
+      const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : undefined) ?? (agentId ? snapshot.past.get(agentId) : undefined);
       return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
     };
     // Orca's plugin API names an agent by its own session id, so that is the one
@@ -926,6 +931,17 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       const found = liveAgent(snapshot, nativeAgentId);
       return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
     }
+    // #168: a terminal claim has no session id, so its terminal names the row, as
+    // a question's asker is named (#155): exactly one live row must carry it.
+    if (terminalId) {
+      const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId);
+      if (rows.length === 1) return { ...agentSnapshot(rows[0].agent), terminalId, workspace: rows[0].place };
+      // No row carries it. That is gone only when every workspace answered: a
+      // workspace that didn't is where the terminal may still be.
+      const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
+      return rows.length === 0 && everywhereRead ? null : AMBIGUOUS;
+    }
+    if (!agentId) return null;
     // No native id: the workspace and kind the claim recorded, in that workspace
     // only. A claim from before #96 has neither, so its owner stays unknown
     // rather than guessing another agent's row. "Can't tell" is its own answer:

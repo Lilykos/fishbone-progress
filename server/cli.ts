@@ -612,14 +612,21 @@ const commands: Record<string, RecordCommand> = {
     usage: `ticket claim <id>`,
     summary:
       "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
+    run({ positionals, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
-      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
+      // #168: a terminal agent has no session id until it reports, but Orca gives
+      // its terminal a handle from the start, which names the agent just as #155's
+      // questions do. Only a claim with neither is refused.
+      if (!session && !terminalHandle)
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       // Which agent and which of its own session ids work this ticket: the panel
       // asks Orca's plugin API by those, never by the Orca session id (#96).
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
-      const claim = { type: "ticket.claim" as const, id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
+      // A session's claim is recorded by its session, as before; only a claim with
+      // no session records the terminal it was made from.
+      const terminalId = session ? undefined : terminalHandle;
+      const claim = { type: "ticket.claim" as const, id: ticket.id, workspaceId, path, agentKind, nativeAgentId, terminalId };
       // Claiming says this session is working the ticket now, so a ticket that
       // hasn't started is started here (#89): the panel's working count follows
       // the workers that claimed one, without a second command to forget. A

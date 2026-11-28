@@ -493,8 +493,10 @@ test("every copy says Review is conditional and how a claim names its agent", as
     assert.match(text, review, `${name} says Review is only while a review is open`);
     assert.doesNotMatch(text, /stages Build, Verify, Review/i, `${name} does not list Review as a normal stage`);
   }
+  // #168: a terminal agent's claim records its terminal, so the env var is only a fallback.
   for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch]] as const) {
-    assert.match(text, /ORCA_PROGRESS_AGENT_ID/, `${name} says how a claim names its agent`);
+    assert.match(text, /records the terminal it runs in/, `${name} says a terminal agent's claim works as is`);
+    assert.match(text, /ORCA_PROGRESS_AGENT_ID/, `${name} keeps the variable as a fallback`);
     assert.match(text, /orca agent list/, `${name} says where the session id comes from`);
   }
 });

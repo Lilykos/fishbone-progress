@@ -9,6 +9,7 @@ import {
   createFocusStore,
   createSettingsStore,
   orcaFrame,
+  ownerKey,
   type AgentOwnerLookup,
   type AgentSnapshot,
   type SettingsState,
@@ -60,7 +61,8 @@ export interface PluginHostProps {
 }
 export interface PluginNavigation {
   readonly openBrowser?: (input: { readonly url: string; readonly workspaceId: string; readonly serverId?: string }) => void;
-  readonly openAgent: (input: { readonly agentId: string; readonly serverId?: string }) => void;
+  // A terminal claim names its terminal instead of a session (#168).
+  readonly openAgent: (input: { readonly agentId?: string; readonly terminalId?: string; readonly serverId?: string }) => void;
   readonly openWorkspace: (input: { readonly workspaceId: string; readonly serverId?: string }) => void;
 }
 export interface PluginSurfaceProps extends PluginHostProps {
@@ -207,7 +209,8 @@ function lookupOf(owner: string | AgentOwnerLookup): AgentOwnerLookup {
 // native session id only when they exist, so a pre-#96 claim asks as it did.
 function agentInput(owner: AgentOwnerLookup) {
   return {
-    agentId: owner.agentId,
+    ...(owner.agentId ? { agentId: owner.agentId } : {}),
+    ...(owner.terminalId ? { terminalId: owner.terminalId } : {}),
     ...(owner.workspaceId ? { workspaceId: owner.workspaceId } : {}),
     ...(owner.agentKind ? { agentKind: owner.agentKind } : {}),
     ...(owner.nativeAgentId ? { nativeAgentId: owner.nativeAgentId } : {}),
@@ -219,11 +222,11 @@ function agentQuery(owner: string | AgentOwnerLookup) {
   return {
     // One cache entry per distinct owner record: two tickets belonging to the
     // same session share a poll, and a re-claimed ticket asks again.
-    queryKey: ["adapter", "agent", lookup.agentId, lookup.workspaceId ?? "", lookup.agentKind ?? "", lookup.nativeAgentId ?? ""],
+    queryKey: ["adapter", "agent", lookup.agentId ?? "", lookup.terminalId ?? "", lookup.workspaceId ?? "", lookup.agentKind ?? "", lookup.nativeAgentId ?? ""],
     queryFn: async () => (await request("adapter.agent", agentInput(lookup))) as AgentSnapshot | { ambiguous: true } | null,
     refetchInterval: SNAPSHOT_POLL_MS * 2,
-    // A ticket without a recorded agent has nothing to ask about.
-    enabled: Boolean(lookup.agentId),
+    // A ticket without a recorded agent or terminal has nothing to ask about.
+    enabled: Boolean(lookup.agentId || lookup.terminalId),
   };
 }
 
@@ -242,13 +245,13 @@ function answered(agentId: string, query: { isPending: boolean; data: unknown })
 }
 
 export function useAgentQuery(owner: string | AgentOwnerLookup): AgentQuery {
-  return answered(lookupOf(owner).agentId, useQuery(agentQuery(owner)));
+  return answered(ownerKey(lookupOf(owner)), useQuery(agentQuery(owner)));
 }
 
 // The run's working tickets can change between polls, which `useQueries` allows.
 export function useAgentQueries(owners: Array<string | AgentOwnerLookup>): AgentQuery[] {
   const queries = useQueries({ queries: owners.map(agentQuery) });
-  return queries.map((query, index) => answered(lookupOf(owners[index]).agentId, query));
+  return queries.map((query, index) => answered(ownerKey(lookupOf(owners[index])), query));
 }
 
 export async function openExternalUrl(url: string): Promise<void> {

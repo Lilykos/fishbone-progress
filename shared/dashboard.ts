@@ -11,7 +11,11 @@ export interface TicketChange {
 
 export interface TicketOwner {
   // The Orca agent session, which the panel asks Orca for its state and kind.
-  agentId: string;
+  // Absent for a terminal claim (#168), which names its terminal instead.
+  agentId?: string;
+  // Orca's terminal handle, for a claim made from a terminal with no session id
+  // (#168). The worker finds the live row by it, as it does for a question's asker (#155).
+  terminalId?: string;
   // Where it works: Orca's workspace id when the claim knew it, and the
   // worktree path, for a session outside Orca.
   workspaceId?: string;
@@ -543,12 +547,14 @@ export function reduceProgress(
           issues.push({ line, reason: `unknown ticket ${event.id}` });
           break;
         }
-        if (!event.by) {
-          issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
+        // A claim names its owner by session, or by terminal when it has no session (#168).
+        if (!event.by && !event.terminalId) {
+          issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session or terminal` });
           break;
         }
         claims.set(ticket.id, {
-          agentId: event.by,
+          ...(event.by ? { agentId: event.by } : {}),
+          ...(event.terminalId ? { terminalId: event.terminalId } : {}),
           workspaceId: event.workspaceId,
           path: event.path,
           // Only a claim that recorded them carries these, so an older log's
