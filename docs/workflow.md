@@ -44,6 +44,6 @@ never create a dashboard nobody sees. Paseo's own state
 
 ## Report compatibility
 
-HTML reports render as sanitized static pages in a sandbox: inline CSS and data images are supported; scripts, links, refreshes and network access are disabled. A file outside the dashboard worktree is copied into its attachments when recorded; external folders are refused. PDFs need a path inside the focused workspace to open in an Orca tab.
+HTML reports render as sanitized static pages in a sandbox: inline CSS and data images are supported; scripts, links, refreshes and network access are disabled. A file outside the dashboard worktree is copied into its attachments when recorded; external folders are refused. PDFs and other files open in an Orca tab by the deliverable's reference, so one copied into the attachments opens from its own copy.
 
 For an older deliverable, `deliverable import <id> --source <the path it recorded>` copies the file you identified. Use `--run <title, number, latest or #id>` for an earlier run; `#id` identifies the run even when titles repeat. Finished runs retain their recorded paths and read their own copies. A file recorded before any run has no run: start one and add it again.

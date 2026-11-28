@@ -76,7 +76,14 @@ export function useAttachmentOpener({
   }
   async function openInOrca(attachment: Attachment, verifiedPath?: string) {
     try {
-      const result = (await orcaFrame().plugin.request("adapter.open-file", { path: absolutePath(verifiedPath ?? attachment.path!, workspaceDirectory) })) as { opened?: boolean } | null;
+      // The reference, so the worker resolves the copy this dashboard owns: a
+      // deliverable recorded from another worktree lives in the attachments, and
+      // its recorded path is outside the workspace (#153). `path` stays as the
+      // fallback for an attachment the log names no reference for.
+      const result = (await orcaFrame().plugin.request("adapter.open-file", {
+        ...(attachment.ref ? { ref: attachment.ref, ...(runId === undefined ? {} : { runId }), ...(attachment.addedAt ? { addedAt: attachment.addedAt } : {}) } : {}),
+        path: absolutePath(verifiedPath ?? attachment.path!, workspaceDirectory),
+      })) as { opened?: boolean } | null;
       if (result?.opened !== true) throw new Error(m.openFailure);
       toast.show(m.opened(attachment.title), { variant: "success" });
     } catch {
@@ -97,13 +104,20 @@ export function useAttachmentOpener({
     // dashboard, run and reference rather than by the recorded path: a report
     // repaired into the dashboard's attachments — or one in a finished run,
     // whose record keeps the path it was given — is read from its copy (#112
-    // review). A phone opens the row's own Markdown link instead. A PDF keeps
-    // its link: its own viewer opens it.
+    // review). A phone opens the row's own Markdown link instead. A PDF opens by
+    // reference on the web and keeps its link on a phone.
     if (isHtmlPage(attachment)) {
       if (Platform.OS === "web") openPage(pageTarget(attachment, workspaceDirectory, runId));
       return;
     }
-    if (isPage(attachment)) return;
+    // A PDF has no in-panel preview, so the row opens it in an Orca tab, by
+    // reference, so the worker resolves a copy this dashboard owns — the row used
+    // to do nothing here (#153). On a phone the row's own link does it, exactly
+    // once: firing this too would open the file twice.
+    if (isPage(attachment)) {
+      if (Platform.OS === "web") await openInOrca(attachment);
+      return;
+    }
     if (onPreview && isPreviewable(attachment)) {
       onPreview(attachment);
       return;
@@ -170,9 +184,11 @@ export function followPageLink(link: RefObject<View | null>): boolean {
 
 export function pageLinkRef(attachment: Attachment): RefObject<View | null> | null {
   // A browser opens an HTML page through `openPage`, which carries the reference
-  // the worker reads; only a phone needs the row's own link. A PDF keeps its
-  // link everywhere: that link is how its viewer opens it.
-  const needed = isPage(attachment) && (!isHtmlPage(attachment) || Platform.OS !== "web");
+  // the worker reads; only a phone needs the row's own link. A PDF on a browser
+  // asks the worker by reference too now (#153): its row used to click a link to
+  // the recorded path, which for a deliverable copied into this dashboard's
+  // attachments is outside the workspace and was refused, so the row did nothing.
+  const needed = isPage(attachment) && Platform.OS !== "web";
   return needed ? createRef<View>() : null;
 }
 

@@ -42,10 +42,36 @@ function linkTargets(platform: string, deliverables = [deliverable("D1", "docs/M
 }
 
 // Orca: a PDF's row links to it, so pressing it opens Orca's own viewer in a tab.
-test("a PDF deliverable's row links to its full path, with no separate tab button", () => {
-  for (const platform of ["web", "ios", "android"]) {
+// #153: the row asks the worker by reference on the web, so the worker can resolve
+// a copy in this dashboard's attachments. A phone keeps the link its viewer opens.
+test("a PDF deliverable's row has no hidden link on the web, and one on a phone", () => {
+  assert.deepEqual(linkTargets("web"), [], "the browser asks the worker by reference");
+  for (const platform of ["ios", "android"]) {
     assert.deepEqual(linkTargets(platform), ["/repo/docs/My%20spec%20%28v2%29.pdf"], platform);
   }
+});
+
+// #153, the headline: pressing a PDF's row on the web asks the worker by
+// reference (so a copy in this dashboard's attachments opens), exactly once, and
+// the request carries the run and add time the panel knows.
+test("pressing a PDF's row on the web opens it by reference, once", async () => {
+  const requests: Array<[string, any]> = [];
+  const h = clientHarness(directory, {
+    react: { ...React, useState: (initial: unknown) => [initial, () => {}] },
+    "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text" },
+    "@getpaseo/plugin/client": { useRpc: () => async () => ({ opened: true }) },
+    "@getpaseo/plugin/client/ui": { Icon: () => null, Markdown, useToast: () => ({ show() {}, error() {} }), copyText: async () => {} },
+  });
+  // The opener reads the frame from the client-core module, as the panel does.
+  const clientCore = h.load("adapter/client-core");
+  clientCore.orcaFrame = () => ({ plugin: { request: async (name: string, input: any) => (requests.push([name, input]), { opened: true }) } });
+  const { useAttachmentOpener } = h.load("client/attachments.tsx");
+  const opener = useAttachmentOpener({ workspaceId: "w", workspaceDirectory: "/repo", runId: 3 });
+  await opener.open({ ref: "D1", title: "Report", path: "docs/report.pdf", addedAt: "2026-10-30T00:00:00Z" } as never);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [
+    ["adapter.open-file", { ref: "D1", runId: 3, addedAt: "2026-10-30T00:00:00Z", path: "/repo/docs/report.pdf" }],
+  ], "one request, naming the reference the worker resolves");
+  assert.equal(requests.length, 1, "a press is one action, not two");
 });
 
 test("an HTML deliverable's row opens the panel's page preview on desktop, and keeps its link on a phone", () => {

@@ -8,7 +8,7 @@ import { realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { findRoot, outside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
-import { readDeliverablePage, readVerifiedPage } from "../server/open.ts";
+import { deliverableFilePath, readDeliverablePage, readVerifiedPage } from "../server/open.ts";
 import { openVerified } from "../server/safe-open.ts";
 import { attachmentsFolder } from "../server/snapshot.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
@@ -510,12 +510,55 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     return null;
   };
   // Paseo opens a local Markdown link in a tab; Orca opens it in an editor tab.
+  // A deliverable copied into this dashboard's own attachments (#153): the panel
+  // draws it, and opening it in a tab has to work too. The copy is outside the
+  // workspace, so it is resolved against that folder, and Orca is given its real
+  // path — the same verified file the panel previewed, in a folder the plugin owns.
+  const attachmentCopy = async (path: unknown, pinned: unknown): Promise<string | null> => {
+    if (typeof path !== "string" || !path) return null;
+    const focused = await focusedWorkspace(pinned);
+    if (!focused) return null;
+    const copies = attachmentsFolder(focused.directory)?.real;
+    if (!copies) return null;
+    const file = await realpath(resolve(copies, path)).catch(() => null);
+    if (!file || outside(relative(copies, file))) return null;
+    return file;
+  };
   orca.panels.handle("adapter.open-file", async (input) => {
-    const { path, workspaceId } = (input ?? {}) as { path?: unknown; workspaceId?: unknown };
+    const { path, workspaceId, ref, runId, addedAt } = (input ?? {}) as {
+      path?: unknown;
+      workspaceId?: unknown;
+      ref?: unknown;
+      runId?: unknown;
+      addedAt?: unknown;
+    };
+    // A deliverable named by its reference (#153): the worker resolves it the way
+    // the preview does, so a copy in this dashboard's attachments opens even
+    // though it is outside the workspace. The panel never names the path.
+    if (typeof ref === "string" && ref) {
+      const focused = await focusedWorkspace(workspaceId);
+      if (!focused) return { opened: false };
+      const found = await deliverableFilePath(
+        findRoot(focused.directory),
+        ref,
+        typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : undefined,
+        typeof addedAt === "string" && addedAt ? addedAt : undefined,
+      );
+      if (!found) return { opened: false };
+      await orca.host.call("editor.open", { path: found.path });
+      return { opened: true };
+    }
     const target = await insideFocused(path, workspaceId);
-    if (!target) return { opened: false };
-    // Orca takes the path relative to the workspace (checked in Orca, #5).
-    await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+    if (target) {
+      // Orca takes the path relative to the workspace (checked in Orca, #5).
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+      return { opened: true };
+    }
+    const copy = await attachmentCopy(path, workspaceId);
+    if (!copy) return { opened: false };
+    // An absolute path in our own attachments folder: Orca opens it (and the
+    // folder it lives in) rather than a path relative to the workspace.
+    await orca.host.call("editor.open", { path: copy });
     return { opened: true };
   });
   // An HTML deliverable, for the panel's sandboxed preview, or why it can't
