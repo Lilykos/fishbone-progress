@@ -216,6 +216,12 @@ export type AttentionDeps = {
 
 const SEEN_KEY = "attention.seenQuestions";
 
+// A question is one telling: its workspace, its id and when it was asked. Ids
+// restart with each run, the timestamp does not (#150 review).
+function questionKey(workspaceId: string, question: { id: string; askedAt?: string }): string {
+  return `${workspaceId} ${question.id} ${question.askedAt ?? ""}`;
+}
+
 // #97: a host call the worker made outside a panel request was refused. The
 // watcher already logged it; the poll catches this so it does not log the
 // same message again.
@@ -227,7 +233,9 @@ export class RefusedHostCall extends Error {
 }
 
 export function createAttentionWatcher(deps: AttentionDeps) {
-  // "<workspace id> <question id>" for every question already seen open.
+  // "<workspace id> <question id> <asked at>" for every question already seen
+  // open. Question ids restart with each run, so the id alone would make a new
+  // run's Q1 pass for the Q1 that was answered a minute ago and never notify.
   let seen: Set<string> | null = null;
   // The last look's report, for the badge and for tests; the panel's view
   // builds its own report from a request (#49 fix round 1).
@@ -275,9 +283,12 @@ export function createAttentionWatcher(deps: AttentionDeps) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
         }
         for (const question of attention?.questions ?? []) {
-          const key = `${workspace.id} ${question.id}`;
+          const key = questionKey(workspace.id, question);
           next.add(key);
-          if (!baseline && !seen!.has(key) && notifyOn) {
+          // A key stored before the asked-at was part of it still means "seen":
+          // the upgrade neither re-notifies an old question nor hides a new one.
+          const legacy = `${workspace.id} ${question.id}`;
+          if (!baseline && !seen!.has(key) && !seen!.has(legacy) && notifyOn) {
             await host("notifications.show", () => deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` })).catch(() => {});
           }
         }

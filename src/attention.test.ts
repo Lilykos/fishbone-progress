@@ -23,10 +23,10 @@ test("the status item counts the focused workspace's questions and stuck work in
   assert.equal(statusItem(null).visible, false, "no workspace, or no progress file");
 });
 
-function harness(reports: Map<string, WorkspaceAttention>, settings: Record<string, unknown> = {}) {
+function harness(reports: Map<string, WorkspaceAttention>, settings: Record<string, unknown> = {}, storage: Record<string, unknown> = {}) {
   const notified: unknown[] = [];
   const status: unknown[] = [];
-  const stored = new Map<string, unknown>();
+  const stored = new Map<string, unknown>(Object.entries(storage));
   const watcher = createAttentionWatcher({
     focused: async () => "w1",
     workspaces: async () => [...reports.keys()].map((id) => ({ id, name: `ws ${id}`, directory: `/${id}` })),
@@ -100,6 +100,28 @@ test("a new question anywhere raises one notification; ones open before the firs
   await watcher.tick();
   await watcher.tick();
   assert.deepEqual(notified, [{ title: "Question for you in ws w2", body: "Q1: Ship it?" }]);
+});
+
+// #150 review: a question is one telling. Ids restart with each run, so the
+// second run's Q1 must notify even though the first run's Q1 was seen.
+test("a new run's Q1 notifies even though the old run's Q1 was seen", async () => {
+  const reports = new Map([["w1", report({ questions: [{ id: "Q1", question: "Old one?", askedAt: "2026-11-27T10:00:00Z" }] })]]);
+  const { watcher, notified } = harness(reports);
+  await watcher.tick();
+  assert.deepEqual(notified, [], "the first look only takes stock");
+  // Answered, then a new run asks its own Q1 between two looks.
+  reports.set("w1", report({ questions: [{ id: "Q1", question: "New one?", askedAt: "2026-11-27T11:00:00Z" }] }));
+  await watcher.tick();
+  assert.deepEqual(notified, [{ title: "Question for you in ws w1", body: "Q1: New one?" }]);
+});
+
+// A log written before the key carried the timestamp still means "seen", so the
+// upgrade does not re-notify every question that was already read.
+test("a question stored under the old key is still seen", async () => {
+  const reports = new Map([["w1", report({ questions: [{ id: "Q1", question: "Ship it?", askedAt: "2026-11-27T10:00:00Z" }] })]]);
+  const { watcher, notified } = harness(reports, {}, { "attention.seenQuestions": ["w1 Q1"] });
+  await watcher.tick();
+  assert.deepEqual(notified, []);
 });
 
 test("the notifications setting turns them off", async () => {
