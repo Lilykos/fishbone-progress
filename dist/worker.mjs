@@ -55,11 +55,13 @@ function dashboardRoot(cwd, dashboard) {
   }
   return findRoot(real);
 }
-function progressRoot(cwd, agentCwd) {
+function subagentCheckoutOf(cwd) {
   const root = findRoot(cwd);
   const folder = dirname(root);
-  const subagentCheckout = basename(folder) === "worktrees" && basename(dirname(folder)) === ".claude";
-  return agentCwd && subagentCheckout ? findRoot(agentCwd) : root;
+  return basename(folder) === "worktrees" && basename(dirname(folder)) === ".claude" ? root : void 0;
+}
+function progressRoot(cwd, agentCwd) {
+  return agentCwd && subagentCheckoutOf(cwd) ? findRoot(agentCwd) : findRoot(cwd);
 }
 
 // server/progress-file.ts
@@ -22381,7 +22383,7 @@ function nativeAgentIdOf(agentKind, env = process.env) {
 function ownerOf(input2) {
   const workspaceId = input2.workspace?.id ?? input2.agentPlace?.workspaceId;
   const sameWorkspace = Boolean(input2.agentPlace?.workspaceId) && input2.agentPlace?.workspaceId === workspaceId;
-  const path = input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? // #90: with --dashboard, `root` is the coordinator's log, not where this
+  const path = subagentCheckoutOf(input2.cwd) ?? input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? // #90: with --dashboard, `root` is the coordinator's log, not where this
   // agent is, so the fallback path is the command's own worktree.
   (workspaceId ? void 0 : findRoot(input2.cwd));
   const agentKind = input2.agentPlace?.agentKind;
@@ -23434,7 +23436,9 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
     terminalHandle: process.env.ORCA_TERMINAL_HANDLE || void 0,
-    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
+    // PROGRESS_AGENT_CWD is what the launch hook sets (#162). The ORCA_ name is
+    // still read: the first version of the hook sent it, and Orca refused it.
+    agentCwd: process.env.PROGRESS_AGENT_CWD || process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
     // The dashboard the coordinator named (#90), when it did.
     dashboard: dashboardFromEnv(),
     // Where Orca's own CLI says this session is, which is what a ticket claim
@@ -23704,9 +23708,26 @@ var RequestError = class extends Error {
     this.code = code;
   }
 };
-async function resolveWorkspace(orca, workspaceId) {
+var canonicalPaths = /* @__PURE__ */ new Map();
+var canonicalPath = (path) => {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const cached2 = canonicalPaths.get(trimmed);
+  if (cached2 !== void 0) return cached2;
+  let resolved = trimmed;
+  try {
+    resolved = realpathSync6(trimmed).replace(/[\\/]+$/, "");
+  } catch {
+  }
+  if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
+  if (canonicalPaths.size >= 512) canonicalPaths.clear();
+  canonicalPaths.set(trimmed, resolved);
+  return resolved;
+};
+async function resolveWorkspace(orca, workspaceId, { fromOrcaEvent = false } = {}) {
   const list = await orca.host.call("workspace.list", {});
-  const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+  const rows = list?.workspaces ?? [];
+  const at = fromOrcaEvent ? workspaceId.indexOf("::") : -1;
+  const row = rows.find((workspace) => workspace.id === workspaceId) ?? (at >= 0 ? rows.find((workspace) => (workspace.hostId === null || workspace.hostId === "local") && canonicalPath(workspace.path) === canonicalPath(workspaceId.slice(at + 2))) : void 0);
   if (!row) return { unavailable: "unknown" };
   if (row.hostId !== null && row.hostId !== "local") return { unavailable: "remote" };
   return { directory: row.path };
@@ -24156,21 +24177,6 @@ function registerOrcaRequests(orca) {
     return previous;
   };
   const sameKind = (kind, wanted) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
-  const canonicalPaths = /* @__PURE__ */ new Map();
-  const canonicalPath = (path) => {
-    const trimmed = path.replace(/[\\/]+$/, "");
-    const cached2 = canonicalPaths.get(trimmed);
-    if (cached2 !== void 0) return cached2;
-    let resolved = trimmed;
-    try {
-      resolved = realpathSync6(trimmed).replace(/[\\/]+$/, "");
-    } catch {
-    }
-    if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
-    if (canonicalPaths.size >= 512) canonicalPaths.clear();
-    canonicalPaths.set(trimmed, resolved);
-    return resolved;
-  };
   const claimedWorkspace = (snapshot, workspaceId) => {
     if (snapshot.paths.has(workspaceId)) return workspaceId;
     const at = workspaceId.indexOf("::");
@@ -25601,9 +25607,9 @@ function activate(orca) {
   }
   keep(orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
-    const workspace = await resolveWorkspace(orca, event.workspaceId).catch(() => null);
+    const workspace = await resolveWorkspace(orca, event.workspaceId, { fromOrcaEvent: true }).catch(() => null);
     if (!workspace || "unavailable" in workspace) return next();
-    return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
+    return next({ ...event, env: { ...event.env, PROGRESS_AGENT_CWD: workspace.directory } });
   }));
 }
 async function deactivate() {

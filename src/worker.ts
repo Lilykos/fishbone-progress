@@ -205,18 +205,19 @@ export default function activate(
   }
   // Paseo names an agent's workspace in PASEO_AGENT_CWD; this does the same for
   // agents Orca starts, so a subagent in its own checkout still records on its
-  // agent's dashboard (server/paths.ts, progressRoot). It deliberately does not
-  // choose a dashboard (#90 fix round 1): ORCA_PROGRESS_DASHBOARD is the
-  // coordinator's own choice and is passed in the worker's brief with
-  // `--dashboard`, so inheriting a value here could silently send a worker to
-  // the coordinator's log. Whatever env Orca already gives the launch is left
-  // exactly as it is.
+  // agent's dashboard (server/paths.ts, progressRoot). It is named
+  // PROGRESS_AGENT_CWD, not ORCA_-prefixed: the ORCA_ name was the only key in
+  // the change Orca ignored (`Invalid key in record`, #162). It deliberately does not choose a
+  // dashboard (#90 fix round 1): ORCA_PROGRESS_DASHBOARD is the coordinator's
+  // own choice and is passed in the worker's brief with `--dashboard`, so
+  // inheriting a value here could silently send a worker to the coordinator's
+  // log. Whatever env Orca already gives the launch is left exactly as it is.
   keep(orca.hooks?.on("agent.launch.before", async (event, next) => {
     if (!event.workspaceId) return next();
     // Never in an agent's way: any failure here starts it unchanged.
-    const workspace = await resolveWorkspace(orca, event.workspaceId).catch(() => null);
+    const workspace = await resolveWorkspace(orca, event.workspaceId, { fromOrcaEvent: true }).catch(() => null);
     if (!workspace || "unavailable" in workspace) return next();
-    return next({ ...event, env: { ...event.env, ORCA_PROGRESS_AGENT_CWD: workspace.directory } });
+    return next({ ...event, env: { ...event.env, PROGRESS_AGENT_CWD: workspace.directory } });
   }));
 }
 

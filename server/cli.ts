@@ -9,7 +9,7 @@ import { isSettled, type Dashboard, type Deliverable, type NextIds, type Questio
 import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
-import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot } from "./paths.ts";
+import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot, subagentCheckoutOf } from "./paths.ts";
 
 export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
@@ -80,7 +80,11 @@ function ownerOf(input: {
   // than naming none.
   const workspaceId = input.workspace?.id ?? input.agentPlace?.workspaceId;
   const sameWorkspace = Boolean(input.agentPlace?.workspaceId) && input.agentPlace?.workspaceId === workspaceId;
+  // #163: a Claude Code subagent inherits its coordinator's Orca environment, so
+  // the workspace path and session below are the coordinator's. The checkout it
+  // runs in is where the work is, so that is the path a claim records.
   const path =
+    subagentCheckoutOf(input.cwd) ??
     input.workspace?.path ??
     sessionWorkspace(input.cwd, input.agentCwd) ??
     (sameWorkspace ? input.agentPlace?.path : undefined) ??
@@ -1421,7 +1425,9 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
     terminalHandle: process.env.ORCA_TERMINAL_HANDLE || undefined,
-    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
+    // PROGRESS_AGENT_CWD is what the launch hook sets (#162). The ORCA_ name is
+    // still read: the first version of the hook sent it, and Orca refused it.
+    agentCwd: process.env.PROGRESS_AGENT_CWD || process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
     // The dashboard the coordinator named (#90), when it did.
     dashboard: dashboardFromEnv(),
     // Where Orca's own CLI says this session is, which is what a ticket claim

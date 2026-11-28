@@ -55,15 +55,22 @@ test("the worker starts upstream's server and answers every upstream RPC", async
   ]);
 });
 
+// Orca names one worktree two ways (#162): `workspace.list` calls it
+// `identity:wt2:…`, and a launch event names it `<repoId>::<path>`, as Orca's
+// CLI does. The fake uses the form each one has, so an event id that only
+// matches itself (as the old fake's single id did) fails here.
+const listedId = (path: string) => `identity:wt2:local:${path}`;
+const eventId = (path: string) => `repo-1::${path}`;
+
 // The hook Orca runs before it starts an agent CLI, as the worker registers it.
-async function launchHook(workspaces: { id: string; path: string; hostId: string | null }[] | Error) {
+async function launchHook(workspaces: { path: string; hostId: string | null }[] | Error) {
   let hook: ((event: unknown, next: (event?: unknown) => unknown) => unknown) | undefined;
   const host =
     workspaces instanceof Error
       ? { call: async () => Promise.reject(workspaces) }
       : // Orca refuses the worker's own host calls; a hook is not a panel request.
         fakeOrcaHost({
-          workspaces: workspaces.map((row) => ({ id: row.id, kind: "worktree" as const, name: row.id, path: row.path, hostId: row.hostId })),
+          workspaces: workspaces.map((row) => ({ id: listedId(row.path), kind: "worktree" as const, name: row.path, path: row.path, hostId: row.hostId })),
           allowWorkerCalls: true,
         }).host;
   activate({
@@ -80,35 +87,46 @@ async function launchHook(workspaces: { id: string; path: string; hostId: string
 
 const launch = { agent: "claude", workspaceKind: "worktree", command: "claude", env: { KEEP: "1" } };
 
-test("an agent Orca starts in a workspace learns that workspace, so a subagent's checkout records there", async () => {
-  const fire = await launchHook([{ id: "w1", path: "/repo/main", hostId: "local" }]);
-  assert.deepEqual(await fire({ ...launch, workspaceId: "w1" }), {
+test("an agent Orca starts in a workspace learns that workspace, so a subagent's checkout records there (#162)", async () => {
+  const fire = await launchHook([{ path: "/repo/main", hostId: "local" }]);
+  assert.deepEqual(await fire({ ...launch, workspaceId: eventId("/repo/main") }), {
     kind: "continue",
-    event: { ...launch, workspaceId: "w1", env: { KEEP: "1", ORCA_PROGRESS_AGENT_CWD: "/repo/main" } },
+    event: { ...launch, workspaceId: eventId("/repo/main"), env: { KEEP: "1", PROGRESS_AGENT_CWD: "/repo/main" } },
   });
 });
 
+test("the launch hook sends no ORCA_ name (#162)", async () => {
+  // Orca logged `change ignored: Invalid key in record` for the one key the hook
+  // added, ORCA_PROGRESS_AGENT_CWD. The ORCA_ prefix is the likely cause, not a
+  // proven one: Orca's types state no rule, and the new name is unchecked in Orca.
+  const fire = await launchHook([{ path: "/repo/main", hostId: "local" }]);
+  const started = (await fire({ ...launch, workspaceId: eventId("/repo/main") })) as { event: { env: Record<string, string> } };
+  const added = Object.keys(started.event.env).filter((key) => !(key in launch.env));
+  assert.deepEqual(added, ["PROGRESS_AGENT_CWD"]);
+  assert.ok(!added.some((key) => key.startsWith("ORCA_")), "the hook avoids the ORCA_ prefix Orca appears to refuse");
+});
+
 test("the launch hook does not choose a dashboard for the worker (#90 fix round 1)", async () => {
-  const fire = await launchHook([{ id: "w1", path: "/repo/child", hostId: "local" }]);
-  const started = (await fire({ ...launch, workspaceId: "w1" })) as { event: { env: Record<string, string> } };
+  const fire = await launchHook([{ path: "/repo/child", hostId: "local" }]);
+  const started = (await fire({ ...launch, workspaceId: eventId("/repo/child") })) as { event: { env: Record<string, string> } };
   assert.equal(started.event.env.ORCA_PROGRESS_DASHBOARD, undefined, "the flag in the worker's brief chooses the dashboard, not the hook");
-  assert.equal(started.event.env.ORCA_PROGRESS_AGENT_CWD, "/repo/child");
+  assert.equal(started.event.env.PROGRESS_AGENT_CWD, "/repo/child");
 });
 
 test("a dashboard already in the launch env is left as Orca gave it, not overwritten", async () => {
-  const fire = await launchHook([{ id: "w1", path: "/repo/child", hostId: "local" }]);
+  const fire = await launchHook([{ path: "/repo/child", hostId: "local" }]);
   const started = (await fire({
     ...launch,
-    workspaceId: "w1",
+    workspaceId: eventId("/repo/child"),
     env: { ...launch.env, ORCA_PROGRESS_DASHBOARD: "/repo/planner" },
   })) as { event: { env: Record<string, string> } };
   assert.equal(started.event.env.ORCA_PROGRESS_DASHBOARD, "/repo/planner", "an inherited value is reported, not replaced or chosen by us");
-  assert.equal(started.event.env.ORCA_PROGRESS_AGENT_CWD, "/repo/child");
+  assert.equal(started.event.env.PROGRESS_AGENT_CWD, "/repo/child");
 });
 
 test("an agent outside a known local workspace starts unchanged", async () => {
-  const fire = await launchHook([{ id: "r1", path: "/srv/repo", hostId: "ssh:box" }]);
-  for (const workspaceId of [null, "r1", "missing"]) {
+  const fire = await launchHook([{ path: "/srv/repo", hostId: "ssh:box" }]);
+  for (const workspaceId of [null, eventId("/srv/repo"), eventId("/not/listed"), "missing"]) {
     const result = (await fire({ ...launch, workspaceId })) as { event?: { env: unknown } } | undefined;
     assert.ok(result === undefined || JSON.stringify(result.event?.env) === JSON.stringify(launch.env), `workspace ${workspaceId}`);
   }

@@ -64,7 +64,15 @@ export function useOwnerPlace(ticket: Ticket): Place | null {
   const claim = useWorkspace(workspaceId ?? "", (workspace) => ({ name: workspace.name, path: workspace.directory }), {
     enabled: Boolean(workspaceId),
   });
-  if (session) return { id: session.id, name: session.name, path: session.path };
+  if (session) {
+    // #163: a Claude Code subagent shares its parent's session, so Orca reports the
+    // parent's workspace. Its claim recorded its own checkout inside that workspace;
+    // name that, and keep the workspace Orca knows as the one to open.
+    if (recorded && trimPath(recorded).startsWith(`${trimPath(session.path)}/.claude/worktrees/`)) {
+      return { id: session.id, name: worktreeName(recorded), path: recorded };
+    }
+    return { id: session.id, name: session.name, path: session.path };
+  }
   if (workspaceId) return claim ? { id: workspaceId, name: claim.name, path: claim.path } : recorded ? { name: worktreeName(recorded), path: recorded } : null;
   return recorded ? { name: worktreeName(recorded), path: recorded } : null;
 }

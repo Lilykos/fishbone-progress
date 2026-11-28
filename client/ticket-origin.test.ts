@@ -223,6 +223,31 @@ test("the worktree Orca found the owner in wins over the claim's recorded path a
   delete liveAgents["pi-1@undefined"];
 });
 
+// #163: a Claude Code subagent inherits its parent's session, so Orca finds the
+// coordinator's live agent for it. Its claim recorded the subagent's own checkout,
+// nested in that workspace under .claude/worktrees/, and the row names that, not the
+// coordinator's workspace; opening still shows the workspace Orca knows.
+test("a subagent's own checkout inside the live session's workspace is what the row names", async (t) => {
+  liveAgents["claude-1@undefined"] = {
+    title: "Coordinator",
+    agent: "claude",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-here", name: "main-checkout", path: "/repo/main" },
+  };
+  t.after(() => delete liveAgents["claude-1@undefined"]);
+  const Place = ({ value }: { value: Ticket }) => h("span", null, JSON.stringify(useOwnerPlace(value)));
+  const nested = "/repo/main/.claude/worktrees/agent-a1";
+  const view = await mount(h(Place, { value: ticket({ owner: { agentId: "claude-1", path: nested, claimed: true } }) }));
+  t.after(() => view.unmount());
+  assert.deepEqual(JSON.parse(view.text()), { id: "w-here", name: "agent-a1", path: nested });
+  assert.ok(elsewhere(JSON.parse(view.text()), "/repo/main"), "the row names it although the session is the panel's own workspace");
+  // A recorded path that is merely the session's own, or outside it, still yields to the session (#89).
+  await view.rerender(h(Place, { value: ticket({ owner: { agentId: "claude-1", path: "/repo/other/.claude/worktrees/x", claimed: true } }) }));
+  assert.deepEqual(JSON.parse(view.text()), { id: "w-here", name: "main-checkout", path: "/repo/main" });
+});
+
 // A session Orca has no live agent for leaves the claim as the best answer, as
 // before (#74, #89).
 test("without a live workspace the claim's recorded workspace is still the answer", async (t) => {

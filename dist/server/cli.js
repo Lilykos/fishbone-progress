@@ -20764,11 +20764,13 @@ function dashboardRoot(cwd, dashboard) {
   }
   return findRoot(real);
 }
-function progressRoot(cwd, agentCwd) {
+function subagentCheckoutOf(cwd) {
   const root = findRoot(cwd);
   const folder = dirname2(root);
-  const subagentCheckout = basename(folder) === "worktrees" && basename(dirname2(folder)) === ".claude";
-  return agentCwd && subagentCheckout ? findRoot(agentCwd) : root;
+  return basename(folder) === "worktrees" && basename(dirname2(folder)) === ".claude" ? root : void 0;
+}
+function progressRoot(cwd, agentCwd) {
+  return agentCwd && subagentCheckoutOf(cwd) ? findRoot(agentCwd) : findRoot(cwd);
 }
 
 // server/launcher.ts
@@ -21619,7 +21621,7 @@ function nativeAgentIdOf(agentKind, env = process.env) {
 function ownerOf(input2) {
   const workspaceId = input2.workspace?.id ?? input2.agentPlace?.workspaceId;
   const sameWorkspace = Boolean(input2.agentPlace?.workspaceId) && input2.agentPlace?.workspaceId === workspaceId;
-  const path = input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? // #90: with --dashboard, `root` is the coordinator's log, not where this
+  const path = subagentCheckoutOf(input2.cwd) ?? input2.workspace?.path ?? sessionWorkspace(input2.cwd, input2.agentCwd) ?? (sameWorkspace ? input2.agentPlace?.path : void 0) ?? // #90: with --dashboard, `root` is the coordinator's log, not where this
   // agent is, so the fallback path is the command's own worktree.
   (workspaceId ? void 0 : findRoot(input2.cwd));
   const agentKind = input2.agentPlace?.agentKind;
@@ -22672,7 +22674,9 @@ if (isMain()) {
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
     terminalHandle: process.env.ORCA_TERMINAL_HANDLE || void 0,
-    agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
+    // PROGRESS_AGENT_CWD is what the launch hook sets (#162). The ORCA_ name is
+    // still read: the first version of the hook sent it, and Orca refused it.
+    agentCwd: process.env.PROGRESS_AGENT_CWD || process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
     // The dashboard the coordinator named (#90), when it did.
     dashboard: dashboardFromEnv(),
     // Where Orca's own CLI says this session is, which is what a ticket claim

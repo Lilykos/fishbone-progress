@@ -68,11 +68,50 @@ export class RequestError extends Error {
 
 type WorkspaceRow = { id: string; name: string; path: string; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive" } };
 
+// A path as the filesystem means it: symlinks resolved when the path is there,
+// trailing separators gone, and the same case on a volume that ignores case.
+// Compared by string, so this is what lets a claim's pane path meet the path
+// `workspace.list` names (#96 F3). The cache is small and cleared rather than
+// grown: a claim names one workspace, and a scan lists a few.
+const canonicalPaths = new Map<string, string>();
+const canonicalPath = (path: string): string => {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const cached = canonicalPaths.get(trimmed);
+  if (cached !== undefined) return cached;
+  let resolved = trimmed;
+  try {
+    resolved = realpathSync(trimmed).replace(/[\\/]+$/, "");
+  } catch {
+    // A worktree that is gone, or a path this worker can't read: compare what
+    // was recorded, which only ever matches an identical record.
+  }
+  if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
+  if (canonicalPaths.size >= 512) canonicalPaths.clear();
+  canonicalPaths.set(trimmed, resolved);
+  return resolved;
+};
+
 // The directory of a workspace Orca lists on this computer. A panel names a
 // workspace by id, and the worker never reads a path the panel sends.
-export async function resolveWorkspace(orca: OrcaServerApi, workspaceId: string): Promise<{ directory: string } | { unavailable: "remote" | "unknown" }> {
+//
+// An Orca launch event names a worktree `<repoId>::<path>`, as Orca's CLI does,
+// while workspace.list calls the same worktree `identity:…` (#162). With
+// `fromOrcaEvent`, that form resolves to the listed local row with that path,
+// so the directory is still one Orca lists. A panel never gets that form: its
+// ids are the ones workspace.list names.
+export async function resolveWorkspace(
+  orca: OrcaServerApi,
+  workspaceId: string,
+  { fromOrcaEvent = false }: { fromOrcaEvent?: boolean } = {},
+): Promise<{ directory: string } | { unavailable: "remote" | "unknown" }> {
   const list = (await orca.host.call("workspace.list", {})) as { workspaces?: WorkspaceRow[] } | undefined;
-  const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+  const rows = list?.workspaces ?? [];
+  const at = fromOrcaEvent ? workspaceId.indexOf("::") : -1;
+  const row =
+    rows.find((workspace) => workspace.id === workspaceId) ??
+    (at >= 0
+      ? rows.find((workspace) => (workspace.hostId === null || workspace.hostId === "local") && canonicalPath(workspace.path) === canonicalPath(workspaceId.slice(at + 2)))
+      : undefined);
   if (!row) return { unavailable: "unknown" };
   if (row.hostId !== null && row.hostId !== "local") return { unavailable: "remote" };
   return { directory: row.path };
@@ -815,28 +854,6 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // panel that knows only the id still asks.
   type OwnerLookup = { agentId?: string; workspaceId?: string; agentKind?: string; nativeAgentId?: string };
   const sameKind = (kind: string | null | undefined, wanted: string) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
-  // A path as the filesystem means it: symlinks resolved when the path is there,
-  // trailing separators gone, and the same case on a volume that ignores case.
-  // Compared by string, so this is what lets a claim's pane path meet the path
-  // `workspace.list` names (#96 F3). The cache is small and cleared rather than
-  // grown: a claim names one workspace, and a scan lists a few.
-  const canonicalPaths = new Map<string, string>();
-  const canonicalPath = (path: string): string => {
-    const trimmed = path.replace(/[\\/]+$/, "");
-    const cached = canonicalPaths.get(trimmed);
-    if (cached !== undefined) return cached;
-    let resolved = trimmed;
-    try {
-      resolved = realpathSync(trimmed).replace(/[\\/]+$/, "");
-    } catch {
-      // A worktree that is gone, or a path this worker can't read: compare what
-      // was recorded, which only ever matches an identical record.
-    }
-    if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
-    if (canonicalPaths.size >= 512) canonicalPaths.clear();
-    canonicalPaths.set(trimmed, resolved);
-    return resolved;
-  };
   // The workspace a claim points at, by the id the panel knows it by (#96).
   // Orca's CLI names a worktree `<id>::<path>` while `workspace.list` calls the
   // same one `identity:…`, so the recorded id, and the path it encodes, are both
