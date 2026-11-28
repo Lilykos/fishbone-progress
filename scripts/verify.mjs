@@ -4,7 +4,7 @@
 // the test suite, a whitespace check, and the Orca manifest when the CLI is present.
 // Nothing here touches a live Orca window or installs anything.
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
@@ -76,6 +76,17 @@ function isGitCheckout() {
 // the bundles were fresh (committed or not); a change means they were stale and the
 // build rewrote them, so they must be reviewed and committed with the source.
 async function checkBuild() {
+  // Without its own node_modules this checkout builds the main checkout's packages and
+  // adapter, so its bundles are not its own and the comparison below would blame the
+  // bundles. Say what is missing instead (#165).
+  if (!existsSync(join(ROOT, "node_modules"))) {
+    return {
+      name: "build",
+      ok: false,
+      output:
+        "This checkout has no node_modules of its own, so its build would embed another checkout's packages and adapter, not its own. Run npm install in this worktree, then npm run verify again.",
+    };
+  }
   const before = await digestBundles(ROOT);
   const result = execute("build", npmCommand(), ["run", "build"]);
   if (!result.ok) return result;

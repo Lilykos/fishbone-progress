@@ -1,30 +1,56 @@
 // Builds what Orca runs, from source: the worker and the orca-progress command.
 // Orca installs plugins from Git with no build step, so dist/ is committed.
+import { existsSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
-const common = { bundle: true, logLevel: "warning", legalComments: "inline" };
+export const ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+/**
+ * Refuses a checkout without node_modules of its own (#165). Its packages would then
+ * resolve to another checkout's, and `@getpaseo/plugin` is a symlink to that checkout's
+ * adapter, so the bundles would embed code this checkout does not have. esbuild also
+ * numbers and orders modules by where the packages sit, so the bytes differ too.
+ */
+export function requireOwnPackages(root = ROOT) {
+  if (!existsSync(join(root, "node_modules"))) {
+    throw new Error(
+      `${root} has no node_modules of its own, so a build here would embed another checkout's packages and adapter. Run npm install in this worktree first.`,
+    );
+  }
+}
+
+// The entry points and outfiles are relative to this checkout, whatever folder the build starts from.
+const common = { bundle: true, logLevel: "warning", legalComments: "inline", absWorkingDir: ROOT };
 // React Native code reads Node's `global` (Animated's global.cancelAnimationFrame),
 // which Orca's browser frames don't have.
 const browserDefine = { "process.env.NODE_ENV": '"production"', __DEV__: "false", global: "globalThis" };
 
-await build({ ...common, entryPoints: ["src/worker.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/worker.mjs" });
-// Upstream's own command build (its build:cli script), at the path its launcher runs.
-await build({ ...common, entryPoints: ["server/cli.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/server/cli.js" });
+async function buildAll() {
+  requireOwnPackages();
+  await build({ ...common, entryPoints: ["src/worker.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/worker.mjs" });
+  // Upstream's own command build (its build:cli script), at the path its launcher runs.
+  await build({ ...common, entryPoints: ["server/cli.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/server/cli.js" });
 
-// The panel: upstream's React Native client on react-native-web, in one module
-// beside panel/index.html. Orca loads prebuilt files as they are; only files it
-// transpiles itself have a 1 MiB limit.
-await build({
-  ...common,
-  entryPoints: ["panel/main.tsx"],
-  platform: "browser",
-  format: "esm",
-  target: "es2022",
-  minify: true,
-  jsx: "automatic",
-  jsxImportSource: "react",
-  alias: { "react-native": "react-native-web" },
-  define: browserDefine,
-  outfile: "panel/app.js",
-});
+  // The panel: upstream's React Native client on react-native-web, in one module
+  // beside panel/index.html. Orca loads prebuilt files as they are; only files it
+  // transpiles itself have a 1 MiB limit.
+  await build({
+    ...common,
+    entryPoints: ["panel/main.tsx"],
+    platform: "browser",
+    format: "esm",
+    target: "es2022",
+    minify: true,
+    jsx: "automatic",
+    jsxImportSource: "react",
+    alias: { "react-native": "react-native-web" },
+    define: browserDefine,
+    outfile: "panel/app.js",
+  });
+}
 
+// Imported by the build test; run as a script it builds.
+const invoked = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : "";
+if (import.meta.url === invoked) await buildAll();

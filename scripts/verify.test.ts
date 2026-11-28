@@ -35,11 +35,16 @@ async function runVerify(root: string, args: string[]) {
   return spawnSync(process.execPath, [join(root, "scripts", "verify.mjs"), ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
 }
 
-/** A throwaway checkout containing the real verify script, for Git-bound steps. */
+/**
+ * A throwaway checkout containing the real verify script, for Git-bound steps. It has its
+ * own node_modules, as a real checkout does after npm install: the build step refuses one
+ * without (#165), and these tests are about what comes after that.
+ */
 async function project(t: test.TestContext): Promise<string> {
   const root = await temp(t, "orca-progress-verify-");
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(script, join(root, "scripts", "verify.mjs"));
+  await mkdir(join(root, "node_modules"));
   return root;
 }
 
@@ -150,4 +155,21 @@ test("verify rejects a build that changes bundle bytes", async (t) => {
   const result = await runVerify(root, ["--only=build"]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /dist\/worker.mjs/);
+});
+
+// #165: a worktree has no node_modules of its own until npm install, so its packages
+// are the main checkout's. Its bundles would not be its own, and the step must say so
+// rather than report the bundles as stale (or build them).
+test("a checkout without its own node_modules is told to npm install, not reported as stale bundles", async (t) => {
+  const root = await temp(t, "orca-progress-no-packages-");
+  await mkdir(join(root, "scripts"), { recursive: true });
+  await copyFile(script, join(root, "scripts", "verify.mjs"));
+  await mkdir(join(root, "dist"));
+  await writeFile(join(root, "dist", "worker.mjs"), "committed");
+  await writeFile(join(root, "package.json"), JSON.stringify({ scripts: { build: "node scripts/build.mjs" } }));
+  const result = await runVerify(root, ["--only=build"]);
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stderr, /Run npm install in this worktree/);
+  assert.doesNotMatch(result.stderr, /changed committed bundles|stale/);
+  assert.equal(await readFile(join(root, "dist", "worker.mjs"), "utf8"), "committed", "nothing was rebuilt");
 });
