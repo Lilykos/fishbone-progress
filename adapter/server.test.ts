@@ -667,6 +667,63 @@ test("adapter.open-agent re-reads the agents when its scan is older than a press
   assert.deepEqual(focused, []);
 });
 
+// #168: a terminal agent's claim records its terminal handle and no session id,
+// so the panel finds its live row by that handle, in the workspace Orca lists it
+// in, exactly as a question's asker is found (#155). A handle no row carries is
+// gone, and a scan that couldn't read the agents' workspace says nothing.
+test("adapter.agent finds a terminal owner's live row by its terminal handle (#168)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-main": [], "w-ticket": [liveOwner] },
+  });
+  const shown = (await request("adapter.agent", { terminalId: "t9" })) as { title: string; terminalId: string; workspace: { id: string } };
+  assert.equal(shown.title, "Pi owner");
+  assert.equal(shown.terminalId, "t9");
+  assert.equal(shown.workspace.id, "w-ticket", "the row names the workspace Orca lists its terminal in");
+  assert.equal(await request("adapter.agent", { terminalId: "t-gone" }), null, "no row carries that terminal: it has gone");
+});
+
+test("adapter.agent says it can't tell about a terminal owner whose workspace could not be read (#168)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-main": [], "w-ticket": null },
+  });
+  assert.deepEqual(await request("adapter.agent", { terminalId: "t9" }), { ambiguous: true }, "a workspace that didn't answer proves nothing about the terminal");
+});
+
+// #169 review: Orca reuses a terminal id after its agent exits (#150). A claim
+// records its kind, so a different kind now holding that terminal is not the
+// owner: the row says gone, and a press moves nothing.
+test("a terminal claim's handle now held by another kind of agent is not its owner (#168)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-main": [], "w-ticket": [liveOwner] },
+  });
+  assert.equal(await request("adapter.agent", { terminalId: "t9", agentKind: "claude" }), null, "a pi agent in the claude claimant's terminal");
+  const shown = (await request("adapter.agent", { terminalId: "t9", agentKind: "Pi" })) as { title: string };
+  assert.equal(shown.title, "Pi owner", "the same kind is still found");
+  const focused: unknown[] = [];
+  const press = fakeHost({ ...openScan([{ ...terminalAgent, agent: "pi" }]), "terminal.focus": (params) => (focused.push(params), { focused: true }) });
+  assert.deepEqual(await press("adapter.open-agent", { terminalId: "t7", agentKind: "claude" }), { opened: false });
+  assert.deepEqual(focused, [], "nothing is focused for another kind's terminal");
+  assert.deepEqual(await press("adapter.open-agent", { terminalId: "t7", agentKind: "pi" }), { opened: true });
+});
+
+test("adapter.open-agent focuses a terminal owner's pane by its terminal handle (#168)", async () => {
+  const focused: unknown[] = [];
+  const opened: unknown[] = [];
+  const request = fakeHost({
+    ...openScan([terminalAgent, chatAgent]),
+    "terminal.focus": (params) => (focused.push(params), { focused: true }),
+    "workspace.open": (params) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.open-agent", { terminalId: "t7" }), { opened: true });
+  assert.deepEqual(focused, [{ terminalId: "t7" }]);
+  assert.deepEqual(opened, []);
+  assert.deepEqual(await request("adapter.open-agent", { terminalId: "t-gone" }), { opened: false }, "a handle no live row carries moves nothing");
+  assert.deepEqual(focused, [{ terminalId: "t7" }]);
+});
+
 // #150 review: `liveAgent` deliberately answers from the last row it saw while a
 // workspace can't be read, which is right for a dot and wrong for a press — a
 // remembered terminal id can be a terminal Orca has since reused. Display keeps

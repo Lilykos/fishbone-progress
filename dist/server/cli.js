@@ -19840,7 +19840,11 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     // Which agent works it: Orca's kind (`claude`, `codex`, `pi`, ...).
     agentKind: text.optional(),
     // The agent's own resumable session id, when its environment has one.
-    nativeAgentId: text.optional()
+    nativeAgentId: text.optional(),
+    // #168: Orca's terminal handle, for a claim made with no session id: a terminal
+    // agent is started with its handle, but its session id only once it reports.
+    // Additive and optional, so an older reader keeps the claim's other fields.
+    terminalId: text.optional()
   }),
   external_exports.object({ ...base, type: external_exports.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
@@ -20168,12 +20172,13 @@ function reduceProgress(parsed, now) {
           issues.push({ line, reason: `unknown ticket ${event.id}` });
           break;
         }
-        if (!event.by) {
-          issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session` });
+        if (!event.by && !event.terminalId) {
+          issues.push({ line, reason: `ticket ${event.id} was claimed without an agent session or terminal` });
           break;
         }
         claims.set(ticket.id, {
-          agentId: event.by,
+          ...event.by ? { agentId: event.by } : {},
+          ...event.terminalId ? { terminalId: event.terminalId } : {},
           workspaceId: event.workspaceId,
           path: event.path,
           // Only a claim that recorded them carries these, so an older log's
@@ -21988,12 +21993,14 @@ ${modeLine(mode)}`
   "ticket claim": {
     usage: `ticket claim <id>`,
     summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, workspace, agentCwd, cwd, agentPlace }) {
+    run({ positionals, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
-      if (!session) throw new UsageError("ticket claim needs an Orca agent session: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
+      if (!session && !terminalHandle)
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
       if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
-      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId };
+      const terminalId = session ? void 0 : terminalHandle;
+      const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId, terminalId };
       const started = ticket.status === "not_started";
       return {
         event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,

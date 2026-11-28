@@ -1,6 +1,7 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useRef, useState } from "react";
+import type { AgentOwnerLookup } from "../adapter/client-core";
 import { isPage } from "../shared/attachments";
 import type { Dashboard, Liveness, Question } from "../shared/dashboard";
 import { type Attachment, attachmentIcon, useAttachmentOpener } from "./attachments";
@@ -71,10 +72,11 @@ export function StackedDialog({
     void opener.open(attachment);
   };
   // Opens the agent's chat in its workspace, with the dialog out of the way.
+  // A terminal claim has no session id, so its terminal is what names the agent (#168).
   const openAgent = context.navigation
-    ? (agentId: string) => {
+    ? (owner: AgentOwnerLookup) => {
         onClose();
-        context.navigation!.openAgent({ agentId });
+        context.navigation!.openAgent({ agentId: owner.agentId, terminalId: owner.terminalId, agentKind: owner.agentKind });
       }
     : undefined;
   const copy = useCopy();

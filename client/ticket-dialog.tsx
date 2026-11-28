@@ -6,6 +6,7 @@ import { ticketTime, type Dashboard, type Liveness, type Ticket } from "../share
 import { formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, timelineLabel, messages as m } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
+import type { AgentOwnerLookup } from "../adapter/client-core";
 import { AgentMark, ownerLiveness, useOwnerPresence } from "./agent-mark";
 import { StackedDialog } from "./dialog-stack";
 import { TicketWhere, useOwnerPlace } from "./ticket-origin";
@@ -79,8 +80,8 @@ export function TicketStoryView({
   context: AttachmentContext;
   onOpenAttachment(attachment: Attachment, group: Attachment[]): void;
   onOpenQuestion(id: string): void;
-  // Undefined where Paseo can't navigate to an agent.
-  onOpenAgent?(agentId: string): void;
+  // Undefined where Paseo can't navigate to an agent. The owner names its session, or its terminal for a terminal claim (#168).
+  onOpenAgent?(owner: AgentOwnerLookup): void;
 }) {
   const story = ticketStory(
     ticket,
@@ -109,13 +110,13 @@ export function TicketStoryView({
   const actual = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
   // Who is on the ticket: its claimed owner where there is one, else whoever
   // last wrote it (#74, #48).
-  const who = ticket.owner?.agentId ?? ticket.agentId;
+  const who = ticket.owner ?? (ticket.agentId ? { agentId: ticket.agentId } : undefined);
   // The ticker is run-wide: it's about this ticket when this ticket's agent set
   // it, or, without agents to go by, when this is the only ticket working.
   const ticker =
     dashboard.ticker &&
     ticket.status === "working" &&
-    (dashboard.ticker.by ? dashboard.ticker.by === who : dashboard.tickets.filter((candidate) => candidate.status === "working").length === 1)
+    (dashboard.ticker.by ? dashboard.ticker.by === who?.agentId : dashboard.tickets.filter((candidate) => candidate.status === "working").length === 1)
       ? dashboard.ticker.text
       : null;
   // What the badge doesn't say: the stage it's in, or what it waits for.
@@ -283,7 +284,7 @@ export function TicketStoryView({
           </Text>
         ) : null}
         {ticket.note ? <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 19 }}>{ticket.note}</Text> : null}
-        {who ? <AgentRow colors={colors} agentId={who} onOpen={onOpenAgent} /> : null}
+        {who ? <AgentRow colors={colors} owner={who} onOpen={onOpenAgent} /> : null}
         {/* Where it is worked, with the full path, and a way to show that
             workspace only when a person presses it (#74). */}
         <TicketWhere colors={colors} ticket={ticket} place={place} />
@@ -334,8 +335,8 @@ function agentTitle(raw: string | null, fallback: string): string {
 // draws (#74). Pressing it opens that chat. Shown only while Orca knows the
 // agent; an archived one leaves nothing to open. Its state shows only when it
 // needs the user.
-function AgentRow({ colors, agentId, onOpen }: { colors: Colors; agentId: string; onOpen?(agentId: string): void }) {
-  const { presence, snapshot } = useOwnerPresence(agentId);
+function AgentRow({ colors, owner, onOpen }: { colors: Colors; owner: AgentOwnerLookup; onOpen?(owner: AgentOwnerLookup): void }) {
+  const { presence, snapshot } = useOwnerPresence(owner);
   if (!snapshot) return null;
   const agent = {
     title: snapshot.title,
@@ -344,7 +345,7 @@ function AgentRow({ colors, agentId, onOpen }: { colors: Colors; agentId: string
   };
   const title = agentTitle(agent.title, m.untitledAgent);
   const alert = agent.needsPermission ? { text: m.permissionNeeded, danger: false } : agent.hasError ? { text: m.agentError, danger: true } : null;
-  const open = onOpen ? () => onOpen(agentId) : undefined;
+  const open = onOpen ? () => onOpen(owner) : undefined;
   // A quiet line in the summary: who's on it, and the way to their chat.
   return (
     <PressableRow

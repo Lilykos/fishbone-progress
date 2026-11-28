@@ -96,6 +96,7 @@ async function worktree(t: TestContext) {
     async runWith(
       options: {
         agentId?: string;
+        terminalHandle?: string;
         agentCwd?: string;
         workspace?: { id?: string; path?: string };
         agentShow?: (sessionId: string) => Promise<{ workspaceId?: string; path?: string; agentKind?: string } | null>;
@@ -1156,6 +1157,45 @@ test("the owner goes when the ticket is done or skipped, and a claim needs a ses
   const finished = await w.runAs("pi-1", "ticket", "claim", "T01");
   assert.equal(finished.code, 1);
   assert.match(finished.text, /T01 is done/);
+});
+
+// #168: a terminal agent is started with its terminal handle but no session id,
+// so a claim it makes must record the handle, and keep the claim against other
+// sessions' notes the way a session's claim is kept (the same as #155 for asks).
+test("a terminal agent with no session id claims its ticket by the terminal handle (#168)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  await w.runAs("coord", "ticket", "add", "Two", "--estimate", "10");
+  const claimed = await w.runWith({ terminalHandle: "term_abc123" }, "ticket", "claim", "T01");
+  assert.equal(claimed.code, 0, claimed.text);
+  assert.match(claimed.text, /^Claimed T01: this session is working on it, and it is now working/);
+  const { dashboard } = await w.dashboard();
+  const [one, two] = dashboard.tickets;
+  assert.equal(one.status, "working", "a claim starts a ticket that hasn't started, as a session's does");
+  assert.equal(one.owner?.terminalId, "term_abc123", "the owner records the terminal handle");
+  assert.equal(one.owner?.agentId, undefined, "there is no session id, and none is invented");
+  assert.equal(one.owner?.claimed, true);
+  assert.equal(two.owner, undefined, "only the ticket claimed is owned");
+
+  // Another session's notes, stages and status changes never move a terminal claim.
+  await w.runAs("pi-2", "ticket", "update", "T01", "--status", "working", "--stage", "Verify");
+  await w.runAs("pi-2", "ticket", "update", "T01", "--note", "Dispatched again");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.terminalId, "term_abc123", "the claim stands");
+
+  // A terminal agent that claims again stays the owner, and the same terminal's claim is what a reader sees.
+  await w.runWith({ terminalHandle: "term_abc123" }, "ticket", "claim", "T01");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.terminalId, "term_abc123");
+});
+
+test("a claim with a session id keeps recording that session, not the terminal (#168)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  await w.runWith({ agentId: "pi-1", terminalHandle: "term_abc123" }, "ticket", "claim", "T01");
+  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  assert.equal(owner?.agentId, "pi-1");
+  assert.equal(owner?.terminalId, undefined, "a session's claim is unchanged by the terminal it ran in");
 });
 
 test("a claim outside Orca records the worktree it was run in, and an old log without claims still loads", async (t) => {

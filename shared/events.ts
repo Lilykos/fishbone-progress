@@ -117,6 +117,10 @@ export const eventSchema = z.discriminatedUnion("type", [
     agentKind: text.optional(),
     // The agent's own resumable session id, when its environment has one.
     nativeAgentId: text.optional(),
+    // #168: Orca's terminal handle, for a claim made with no session id: a terminal
+    // agent is started with its handle, but its session id only once it reports.
+    // Additive and optional, so an older reader keeps the claim's other fields.
+    terminalId: text.optional(),
   }),
   z.object({ ...base, type: z.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.

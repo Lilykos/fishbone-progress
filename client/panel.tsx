@@ -36,7 +36,7 @@ import {
   type Ticket,
   ticketTime,
 } from "../shared/dashboard";
-import type { AgentPresence } from "../adapter/client-core";
+import { ownerKey, type AgentOwnerLookup, type AgentPresence } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, formatClientWorkDone, messages as m } from "./i18n";
@@ -320,11 +320,12 @@ function DashboardView({
   // Each working ticket's owner record, not only its session id: Orca's plugin
   // API reports an agent by its own id, and the claim's workspace and kind are
   // what place it (#96). Deduplicated by session so one agent polls once.
-  const ownerLookups = [
+  // Keyed by the session, or by the terminal of a terminal claim (#168).
+  const ownerLookups: AgentOwnerLookup[] = [
     ...new Map(
       dashboard.tickets.flatMap((ticket) => {
         const owner = ticket.owner ?? (ticket.agentId ? { agentId: ticket.agentId, claimed: false } : undefined);
-        return ticket.status === "working" && owner ? [[owner.agentId, owner] as const] : [];
+        return ticket.status === "working" && owner ? [[ownerKey(owner), owner] as const] : [];
       }),
     ).values(),
   ];
@@ -333,7 +334,7 @@ function DashboardView({
   // pending first poll, so the run holds still instead of claiming a stall (#74,
   // M1). Only owners Orca answers for decide: running keeps it alive, and a stale
   // run whose owners are all answered and stopped is possibly stalled.
-  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerLookups[index].agentId, owner)));
+  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerKey(ownerLookups[index]), owner)));
   const liveness = livenessOf(
     dashboard,
     states.includes("running"),

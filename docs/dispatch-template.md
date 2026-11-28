@@ -39,10 +39,10 @@ claim the ticket first (it also starts it):
 orca-progress ticket claim {TICKET} --dashboard "{DASHBOARD}"
 ```
 
-A terminal doesn't always export `ORCA_AGENT_SESSION_ID`, and the claim then
-refuses because it cannot name you. Take your own `orcaSessionId` from
-`orca agent list --json` and put it in `ORCA_PROGRESS_AGENT_ID` on the claim
-itself: an export in one shell does not survive the next command.
+A terminal agent's claim works as is: with no `ORCA_AGENT_SESSION_ID` it records the terminal it runs in.
+Only a claim refused for lacking both needs a fallback: take your own `orcaSessionId` from
+`orca agent list --json` and put it in `ORCA_PROGRESS_AGENT_ID` on the claim itself, since an export in
+one shell does not survive the next command.
 
 `{DASHBOARD}` is the coordinator's existing worktree path: it must be a git
 worktree or already have a Progress log, or the command refuses it.
