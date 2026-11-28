@@ -202,8 +202,9 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // shown: that is where its tab lives. The session is found by its Orca session
   // id in the shared scan (#89, #96), never by title or agent kind, and nothing
   // moves unless a person pressed.
+  const claimKind = (kind: string | null | undefined, wanted: string) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
   orca.panels.handle("adapter.open-agent", async (input) => {
-    const { agentId, terminalId } = (input ?? {}) as { agentId?: unknown; terminalId?: unknown };
+    const { agentId, terminalId, agentKind } = (input ?? {}) as { agentId?: unknown; terminalId?: unknown; agentKind?: unknown };
     if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
     // #54 F4: a press must not act on a row the panel's polls read minutes ago,
     // and must not pay for a scan they read a moment ago: a click reuses a scan
@@ -211,7 +212,11 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const snapshot = await currentScan(OPEN_AGENT_SCAN_MS);
     // #168: a terminal claim has no session id, so the one fresh row carrying its
     // terminal is the agent (#155); nothing moves for a terminal several rows share.
-    const byTerminal = typeof terminalId === "string" ? snapshot.every.filter((row) => row.agent.terminalId === terminalId) : [];
+    // A reused terminal now held by another kind of agent is not the claimant's (#169 review).
+    const byTerminal =
+      typeof terminalId === "string"
+        ? snapshot.every.filter((row) => row.agent.terminalId === terminalId && (typeof agentKind !== "string" || !agentKind.trim() || claimKind(row.agent.agent, agentKind)))
+        : [];
     const found = typeof agentId === "string" ? freshAgent(snapshot, agentId) : byTerminal.length === 1 ? byTerminal[0] : null;
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
@@ -934,7 +939,9 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // #168: a terminal claim has no session id, so its terminal names the row, as
     // a question's asker is named (#155): exactly one live row must carry it.
     if (terminalId) {
-      const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId);
+      // Orca reuses a terminal id after its agent exits (#150): a row of another
+      // kind than the claim recorded is not the claimant (#169 review).
+      const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId && (!agentKind || sameKind(row.agent.agent, agentKind)));
       if (rows.length === 1) return { ...agentSnapshot(rows[0].agent), terminalId, workspace: rows[0].place };
       // No row carries it. That is gone only when every workspace answered: a
       // workspace that didn't is where the terminal may still be.

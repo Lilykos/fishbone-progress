@@ -691,6 +691,24 @@ test("adapter.agent says it can't tell about a terminal owner whose workspace co
   assert.deepEqual(await request("adapter.agent", { terminalId: "t9" }), { ambiguous: true }, "a workspace that didn't answer proves nothing about the terminal");
 });
 
+// #169 review: Orca reuses a terminal id after its agent exits (#150). A claim
+// records its kind, so a different kind now holding that terminal is not the
+// owner: the row says gone, and a press moves nothing.
+test("a terminal claim's handle now held by another kind of agent is not its owner (#168)", async () => {
+  const { request } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-main": [], "w-ticket": [liveOwner] },
+  });
+  assert.equal(await request("adapter.agent", { terminalId: "t9", agentKind: "claude" }), null, "a pi agent in the claude claimant's terminal");
+  const shown = (await request("adapter.agent", { terminalId: "t9", agentKind: "Pi" })) as { title: string };
+  assert.equal(shown.title, "Pi owner", "the same kind is still found");
+  const focused: unknown[] = [];
+  const press = fakeHost({ ...openScan([{ ...terminalAgent, agent: "pi" }]), "terminal.focus": (params) => (focused.push(params), { focused: true }) });
+  assert.deepEqual(await press("adapter.open-agent", { terminalId: "t7", agentKind: "claude" }), { opened: false });
+  assert.deepEqual(focused, [], "nothing is focused for another kind's terminal");
+  assert.deepEqual(await press("adapter.open-agent", { terminalId: "t7", agentKind: "pi" }), { opened: true });
+});
+
 test("adapter.open-agent focuses a terminal owner's pane by its terminal handle (#168)", async () => {
   const focused: unknown[] = [];
   const opened: unknown[] = [];

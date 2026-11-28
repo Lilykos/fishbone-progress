@@ -76,7 +76,7 @@ export function StackedDialog({
   const openAgent = context.navigation
     ? (owner: AgentOwnerLookup) => {
         onClose();
-        context.navigation!.openAgent({ agentId: owner.agentId, terminalId: owner.terminalId });
+        context.navigation!.openAgent({ agentId: owner.agentId, terminalId: owner.terminalId, agentKind: owner.agentKind });
       }
     : undefined;
   const copy = useCopy();

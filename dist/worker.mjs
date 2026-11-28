@@ -23801,11 +23801,12 @@ function registerOrcaRequests(orca) {
     await orca.host.call("workspace.open", { workspaceId });
     return { opened: true };
   });
+  const claimKind = (kind, wanted) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
   orca.panels.handle("adapter.open-agent", async (input2) => {
-    const { agentId, terminalId } = input2 ?? {};
+    const { agentId, terminalId, agentKind } = input2 ?? {};
     if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
     const snapshot = await currentScan(OPEN_AGENT_SCAN_MS);
-    const byTerminal = typeof terminalId === "string" ? snapshot.every.filter((row) => row.agent.terminalId === terminalId) : [];
+    const byTerminal = typeof terminalId === "string" ? snapshot.every.filter((row) => row.agent.terminalId === terminalId && (typeof agentKind !== "string" || !agentKind.trim() || claimKind(row.agent.agent, agentKind))) : [];
     const found = typeof agentId === "string" ? freshAgent(snapshot, agentId) : byTerminal.length === 1 ? byTerminal[0] : null;
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
@@ -24227,7 +24228,7 @@ function registerOrcaRequests(orca) {
       return found2 ? { ...agentSnapshot(found2.agent), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
     }
     if (terminalId) {
-      const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId);
+      const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId && (!agentKind || sameKind(row.agent.agent, agentKind)));
       if (rows.length === 1) return { ...agentSnapshot(rows[0].agent), terminalId, workspace: rows[0].place };
       const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
       return rows.length === 0 && everywhereRead ? null : AMBIGUOUS;

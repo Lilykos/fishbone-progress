@@ -62,7 +62,7 @@ export interface PluginHostProps {
 export interface PluginNavigation {
   readonly openBrowser?: (input: { readonly url: string; readonly workspaceId: string; readonly serverId?: string }) => void;
   // A terminal claim names its terminal instead of a session (#168).
-  readonly openAgent: (input: { readonly agentId?: string; readonly terminalId?: string; readonly serverId?: string }) => void;
+  readonly openAgent: (input: { readonly agentId?: string; readonly terminalId?: string; readonly agentKind?: string; readonly serverId?: string }) => void;
   readonly openWorkspace: (input: { readonly workspaceId: string; readonly serverId?: string }) => void;
 }
 export interface PluginSurfaceProps extends PluginHostProps {
