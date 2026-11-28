@@ -4,7 +4,8 @@
 // the test suite, a whitespace check, and the Orca manifest when the CLI is present.
 // Nothing here touches a live Orca window or installs anything.
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { ownsPackages } from "./own-packages.mjs";
+import { realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
@@ -79,7 +80,7 @@ async function checkBuild() {
   // Without its own node_modules this checkout builds the main checkout's packages and
   // adapter, so its bundles are not its own and the comparison below would blame the
   // bundles. Say what is missing instead (#165).
-  if (!existsSync(join(ROOT, "node_modules"))) {
+  if (!ownsPackages(ROOT)) {
     return {
       name: "build",
       ok: false,

@@ -1,6 +1,7 @@
 // Builds what Orca runs, from source: the worker and the orca-progress command.
 // Orca installs plugins from Git with no build step, so dist/ is committed.
-import { existsSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
+import { ownsPackages } from "./own-packages.mjs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
@@ -14,9 +15,9 @@ export const ROOT = fileURLToPath(new URL("..", import.meta.url));
  * numbers and orders modules by where the packages sit, so the bytes differ too.
  */
 export function requireOwnPackages(root = ROOT) {
-  if (!existsSync(join(root, "node_modules"))) {
+  if (!ownsPackages(root)) {
     throw new Error(
-      `${root} has no node_modules of its own, so a build here would embed another checkout's packages and adapter. Run npm install in this worktree first.`,
+      `${root} has no node_modules of its own (its @getpaseo/plugin is not its own adapter), so a build here would embed another checkout's packages and adapter. Run npm install in this worktree first.`,
     );
   }
 }

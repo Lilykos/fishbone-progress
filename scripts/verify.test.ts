@@ -3,7 +3,7 @@
 // running outside a Git checkout. The full pipeline is `npm run verify` itself.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { removeFolder, tempFolder } from "../test-support/cleanup.ts";
 import test from "node:test";
@@ -44,7 +44,10 @@ async function project(t: test.TestContext): Promise<string> {
   const root = await temp(t, "orca-progress-verify-");
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(script, join(root, "scripts", "verify.mjs"));
-  await mkdir(join(root, "node_modules"));
+  await copyFile(join(dirname(script), "own-packages.mjs"), join(root, "scripts", "own-packages.mjs"));
+  await mkdir(join(root, "adapter"));
+  await mkdir(join(root, "node_modules", "@getpaseo"), { recursive: true });
+  await symlink("../../adapter", join(root, "node_modules", "@getpaseo", "plugin"));
   return root;
 }
 
@@ -164,6 +167,7 @@ test("a checkout without its own node_modules is told to npm install, not report
   const root = await temp(t, "orca-progress-no-packages-");
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(script, join(root, "scripts", "verify.mjs"));
+  await copyFile(join(dirname(script), "own-packages.mjs"), join(root, "scripts", "own-packages.mjs"));
   await mkdir(join(root, "dist"));
   await writeFile(join(root, "dist", "worker.mjs"), "committed");
   await writeFile(join(root, "package.json"), JSON.stringify({ scripts: { build: "node scripts/build.mjs" } }));
