@@ -1217,6 +1217,45 @@ test("a transport failure is recorded as a failed delivery, and a retry can stil
   assert.equal(sent.length, 2, "the retry typed it once, the failure typed nothing");
 });
 
+// #164: Orca refuses to type into a terminal outside the focused workspace, and
+// its message is the only signal (the issue quotes it). That refusal is its own
+// reason, not a delivery failure: nothing was typed, the answer stays saved, and
+// the worker never moves focus to the terminal itself.
+test("a terminal outside the focused workspace is refused as its own reason, and the worker never moves focus", async (t) => {
+  const root = await askedRun(t);
+  const sent: unknown[] = [];
+  const made: string[] = [];
+  let focused = false;
+  const calls: Record<string, (params: any) => unknown> = {
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+    "agents.list": () => ({ agents: [asker] }),
+    // The host refuses like Orca does: the call rejects with its message.
+    "terminal.sendText": (params) => {
+      sent.push(params);
+      if (!focused) throw new Error("terminal is outside the active worktree");
+      return { accepted: true };
+    },
+    "workspace.open": () => ({ opened: true }),
+    "terminal.focus": () => ({ focused: true }),
+  };
+  const request = fakeHost(
+    Object.fromEntries(Object.entries(calls).map(([name, handler]) => [name, (params: unknown) => (made.push(name), handler(params))])),
+  );
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
+  made.length = 0;
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "unavailable", reason: "outside_focus" });
+  assert.equal(sent.length, 1, "Orca was asked once, and refused");
+  assert.ok(!made.includes("workspace.open") && !made.includes("terminal.focus"), "the worker never moves focus to the terminal itself");
+  assert.equal((await answerEvents(root)).length, 1, "the refusal records no delivery: nothing was typed");
+  const { dashboard } = await readProgress(findStore(root).directory);
+  assert.equal(dashboard.questions.answered[0].answer?.choice, "A", "the answer stays saved");
+  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "no failed delivery is logged for a refusal");
+  // The user opens that agent's workspace in Orca, then presses again.
+  focused = true;
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
+  assert.equal(sent.length, 2);
+});
+
 test("adapter.deliver-answer has nothing to type before an answer is recorded", async (t) => {
   const root = await askedRun(t);
   const sent: unknown[] = [];

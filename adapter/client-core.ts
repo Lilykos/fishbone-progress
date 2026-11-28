@@ -276,7 +276,10 @@ export type AnswerUnavailable =
   | "ambiguous"
   // #54 fix 3: the agent was found only by that workspace and kind, which is not
   // proof it is the one that asked, so nothing is typed into it.
-  | "unconfirmed";
+  | "unconfirmed"
+  // #164: Orca refused to type into a terminal outside the focused workspace. The
+  // answer stays saved; the user opens that agent's workspace and presses again.
+  | "outside_focus";
 
 // An answer as one line for an agent: `Q1 (Visibility): A`, with control
 // characters dropped so nothing in it is a key press. The worker types this into

@@ -111,6 +111,8 @@ export interface ProgressMessages {
   // #54: a native chat answer is saved here and copied, not typed anywhere.
   answerChatNoSend: string;
   answerCopy: string;
+  // #164: Orca refused to type into a terminal outside the focused workspace.
+  answerOpenWorkspace: string;
   // Why there is no terminal to type the answer into.
   answerNoTarget: Record<AnswerUnavailable, string>;
   chooseAnswer: (id: string, letter: string) => string;
