@@ -1052,6 +1052,71 @@ test("an asker missing from a scan that couldn't read its workspace is not calle
   assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q1" }), { available: false, reason: "no_session" }, "unread is not gone");
 });
 
+// #155: a terminal agent's question names its terminal, and the answer goes to
+// that terminal — the flow the panel offers as Send.
+test("a question placed by its terminal handle is typed into that terminal", async (t) => {
+  const root = await askedRun(t, "Ship it", null, undefined);
+  // Re-ask the way a terminal agent does: no session, the handle instead.
+  await runCli(["question", "ask", "Ship it", "Now?", "--option", "A=Yes", "--option", "B=No", "--recommend", "A"], {
+    cwd: root,
+    terminalHandle: "term_asker",
+    out: () => {},
+  });
+  const sent: unknown[] = [];
+  const row = { terminalId: "term_asker", title: "Pi", agent: "pi", state: "waiting", stateStartedAt: 0, sessionId: "pi-native" };
+  const request = answerHost(root, () => [row], sent);
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q2" }), { available: true, terminalId: "term_asker", title: "Pi" });
+  await request("adapter.record-answer", { workspaceId: "w", questionId: "Q2", option: "A" });
+  assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q2" }), { state: "accepted" });
+  assert.deepEqual(sent, [{ terminalId: "term_asker", text: "Q2 (Ship it): A", enter: true }]);
+});
+
+// #155 review: a terminal id names a terminal, which Orca hands to the next agent
+// when the asker ends. An exact session id must win, and a handle-only question
+// whose terminal is now someone else's is refused.
+test("a reused terminal never receives the answer its old asker expected", async (t) => {
+  const root = await askedRun(t, "Ship it", { workspaceId: "w-asker", agentKind: "claude" }, "claude-native-asker");
+  const sent: unknown[] = [];
+  // A question that recorded both: the agent's own session id, and the terminal.
+  const previous = process.env.CLAUDE_CODE_SESSION_ID;
+  process.env.CLAUDE_CODE_SESSION_ID = "claude-native-asker";
+  t.after(() => {
+    if (previous === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+    else process.env.CLAUDE_CODE_SESSION_ID = previous;
+  });
+  await runCli(["question", "ask", "Ship it", "Now?", "--option", "A=Yes", "--option", "B=No", "--recommend", "A"], {
+    cwd: root,
+    agentId: "orca-session-1",
+    terminalHandle: "term_reused",
+    agentShow: async () => ({ workspaceId: "w-asker", agentKind: "claude" }),
+    out: () => {},
+  });
+  // The asker is gone; the terminal now runs a different agent, with its own id.
+  const newcomer = { terminalId: "term_reused", title: "Newcomer", agent: "claude", state: "working", stateStartedAt: 0, sessionId: "claude-native-OTHER" };
+  const request = answerHost(root, () => [newcomer], sent);
+  assert.deepEqual(
+    await request("adapter.answer-target", { workspaceId: "w", questionId: "Q2" }),
+    { available: false, reason: "asker_gone" },
+    "the recorded session id is exact: a reused terminal is another agent",
+  );
+  assert.deepEqual(sent, []);
+});
+
+// #155 review: a live row Orca lists before it reports a session id is still the
+// terminal that asked, so the answer can go there.
+test("a terminal row with no session id yet can still receive its answer", async (t) => {
+  const root = await askedRun(t, "Ship it", null, undefined);
+  await runCli(["question", "ask", "Ship it", "Now?", "--option", "A=Yes", "--option", "B=No", "--recommend", "A"], {
+    cwd: root,
+    terminalHandle: "term_young",
+    out: () => {},
+  });
+  const sent: unknown[] = [];
+  const young = { terminalId: "term_young", title: null, agent: null, state: "waiting", stateStartedAt: 0, sessionId: null };
+  const request = answerHost(root, () => [young], sent);
+  assert.deepEqual(await request("adapter.answer-target", { workspaceId: "w", questionId: "Q2" }), { available: true, terminalId: "term_young", title: null });
+});
+
 // A complete list that no longer names the asker's workspace is the strongest
 // proof of gone there is, and keeps its own copy (#150 review, second pass).
 test("an asker whose workspace a complete list no longer names is gone, not unknown", async (t) => {

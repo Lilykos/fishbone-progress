@@ -2105,6 +2105,24 @@ test("a lock left behind by a crashed command is taken over", { timeout: 30_000 
   assert.equal((await w.run("start", "After crash")).code, 0);
 });
 
+// #155: a terminal agent is given its session id only after it reports, so its
+// environment has no session id when it asks. The terminal handle is there from
+// the start, and it is what the panel needs to type the answer back.
+test("a question asked from a terminal with no session records that terminal", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const asked = await runCli(["question", "ask", "Ship it", "Now?", "--option", "A=Yes", "--option", "B=No", "--recommend", "A"], {
+    cwd: w.directory,
+    terminalHandle: "term_abc123",
+    out: () => {},
+  });
+  assert.equal(asked, 0);
+  const events = (await readFile(join(w.store, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  const question = events.find((event) => event.type === "question.ask");
+  assert.equal(question.byTerminalId, "term_abc123", "the terminal is recorded as the asker");
+  assert.equal(question.by, undefined, "there is no session to record, and none is invented");
+});
+
 test("show prints the dashboard as text for the agent", async (t) => {
   const w = await screenshotRun(t);
   await w.run("ticket", "update", "T03", "--stage", "Fixes");

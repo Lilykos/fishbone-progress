@@ -1,7 +1,7 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { copyText, Icon, Markdown, useToast } from "@getpaseo/plugin/client/ui";
 import { AnswerFlow } from "./send-answer";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Text, View } from "react-native";
 import type { Question } from "../shared/dashboard";
 import { AttachmentList, type Attachment, questionAttachments } from "./attachments";
@@ -328,9 +328,47 @@ export function QuestionDetail({
   // Changing an answer the user recorded: the options are choices again.
   const [changing, setChanging] = useState(false);
   const settling = Boolean(question.answer) && !changing;
+  // One radio group, one tab stop, arrows to choose (#150 review): the options were
+  // separate radios with no group, so a keyboard user tabbed through every one of
+  // them and a screen reader was told they were unrelated. Settings' RadioCards
+  // already worked this way.
+  const rows = useRef<Array<{ focus?: () => void } | null>>([]);
+  const checkedIndex = question.options.findIndex((option) => option.letter === (settling ? question.answer?.choice : selected));
+  const recommendedIndex = question.options.findIndex((option) => option.letter === question.recommended);
+  const tabStop = checkedIndex >= 0 ? checkedIndex : recommendedIndex >= 0 ? recommendedIndex : 0;
+  const choose = (index: number) => {
+    const option = question.options[index];
+    if (!option || settling) return;
+    setSelected(option.letter);
+    setWords("");
+    rows.current[index]?.focus?.();
+  };
+  const onOptionKey = (index: number, event: { key?: string; preventDefault?(): void }) => {
+    if (settling) return;
+    const last = question.options.length - 1;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      event.preventDefault?.();
+      choose(index === last ? 0 : index + 1);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      event.preventDefault?.();
+      choose(index === 0 ? last : index - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault?.();
+      choose(0);
+    } else if (event.key === "End") {
+      event.preventDefault?.();
+      choose(last);
+    } else if (event.key === " " || event.key === "Spacebar" || event.key === "Enter") {
+      event.preventDefault?.();
+      choose(index);
+    }
+  };
   return (
     <View style={{ gap: 8, paddingTop: 2 }}>
-      {question.options.map((option) => {
+      {/* Only the options are the group: the free-text field, the primary action
+          and the attachments below it are not radios (#150 review). */}
+      <View accessibilityRole={settling ? undefined : "radiogroup"} style={{ gap: 8 }}>
+      {question.options.map((option, index) => {
         const recommended = option.letter === question.recommended;
         // Once answered, the border marks the choice made; before that, the user's pick or the agent's recommendation.
         const chosen = question.answer?.choice === option.letter && !changing;
@@ -344,10 +382,15 @@ export function QuestionDetail({
           >
             {/* Before an answer, the row is the choice itself: one of the options, or the user's own words below. */}
             <PressableRow
+              ref={(node: unknown) => void (rows.current[index] = node as { focus?: () => void } | null)}
               colors={colors}
               accessibilityRole={settled ? undefined : "radio"}
               aria-checked={settled ? undefined : picked}
               accessibilityLabel={settled ? undefined : m.chooseAnswer(question.id, option.letter)}
+              // A roving tab stop: the chosen option (or the recommendation) is the
+              // one Tab lands on, and the arrows move between them.
+              tabIndex={settled ? undefined : index === tabStop ? 0 : -1}
+              onKeyDown={(event: { key?: string; preventDefault?(): void }) => onOptionKey(index, event)}
               disabled={settled}
               onPress={
                 settled
@@ -398,6 +441,7 @@ export function QuestionDetail({
           </View>
         );
       })}
+      </View>
       {/* Orca: one primary action records the answer, then the worker types it in (#47). */}
       <AnswerFlow
         question={question}

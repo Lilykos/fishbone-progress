@@ -43,6 +43,7 @@ export function PressableRow({
   onPressIn,
   onPressOut,
   children,
+  ref,
   ...props
 }: Omit<PressableProps, "style" | "children"> & {
   colors: Colors;
@@ -51,6 +52,12 @@ export function PressableRow({
   transparentAtRest?: boolean;
   style?: ViewStyle;
   children: React.ReactNode;
+  // Forwarded so a group of rows can move focus between themselves, as the
+  // question options do with their arrows (#150 review).
+  ref?: React.Ref<unknown>;
+  // react-native's types have no key handler; on the web build, Pressable passes
+  // DOM props through, which is how the question options take their arrows.
+  onKeyDown?: (event: { key?: string; preventDefault?(): void }) => void;
 }) {
   const [hovered, setHovered] = useState(false);
   // Read here rather than from `style`'s render prop, so the tint that is painted
@@ -60,6 +67,7 @@ export function PressableRow({
   return (
     <Pressable
       {...props}
+      ref={ref as never}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onPressIn={(event) => {

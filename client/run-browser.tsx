@@ -8,7 +8,7 @@ import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client"
 import { Icon, Modal, openPage } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import React, { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { Activity, Deliverable } from "../shared/dashboard";
 import {
   type Attachment,
@@ -27,7 +27,7 @@ import { getRun, listRuns, type RunFileState, type RunResult, type RunSummary } 
 import { errorText } from "./errors";
 import { formatClientClock, formatClientMinutes, messages as m } from "./i18n";
 import type { ProgressMessages } from "./messages";
-import { PressScale } from "./motion";
+import { LoadingMark, PressScale } from "./motion";
 import { CopyRecapButton } from "./recap";
 import { PressableRow } from "./row";
 import { SectionTitle } from "./section-title";
@@ -200,7 +200,7 @@ export function RunList({
     <View style={{ gap: 2 }}>
       <Text style={muted(colors)}>{m.runsIntro}</Text>
       {isPending ? (
-        <ActivityIndicator color={colors.foregroundMuted} accessibilityLabel={m.loading} style={{ alignSelf: "flex-start", padding: 8 }} />
+        <LoadingMark color={colors.foregroundMuted} label={m.loading} style={{ alignSelf: "flex-start", padding: 8 }} />
       ) : null}
       {error ? (
         <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>
@@ -326,7 +326,7 @@ export function RunDetail({
         <Icon name="ArrowLeft" size={14} color={colors.foreground} />
         <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.allRuns}</Text>
       </PressScale>
-      {isPending ? <ActivityIndicator color={colors.foregroundMuted} accessibilityLabel={m.loading} style={{ alignSelf: "flex-start", padding: 8 }} /> : null}
+      {isPending ? <LoadingMark color={colors.foregroundMuted} label={m.loading} style={{ alignSelf: "flex-start", padding: 8 }} /> : null}
       {error ? (
         <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>
           {errorText(error, m.runFailure)}

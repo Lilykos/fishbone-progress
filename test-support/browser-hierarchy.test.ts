@@ -124,19 +124,36 @@ test("the run identity and a question's options stay readable, themed and reacha
     await page.waitFor(() => layout(page), (drawn) => drawn.options[0].checked === "true", "the first option to be chosen");
     await page.evaluate('document.getElementById("before").focus(); true');
     const stops: Stop[] = [];
-    for (let index = 0; index < 8; index++) {
+    // Six stops inside the card: the chosen answer, three Copy fallbacks, the
+    // free-text field and the primary action.
+    for (let index = 0; index < 6; index++) {
       await page.press("Tab");
       stops.push(await stop(page));
     }
+    // One radio group, one tab stop (#150 review): the chosen option is where Tab
+    // lands, the arrows move between the options, and the Copy fallbacks stay
+    // their own stops.
     assert.deepEqual(
       stops.map((next) => next.label ?? next.text),
-      ["Choose A for Q7", "Copy Q7 A for your agent", "Choose B for Q7", "Copy Q7 B for your agent", "Choose C for Q7", "Copy Q7 C for your agent", "Your own answer", "Record answer"],
-      "Tab walks the answers, their Copy fallbacks and one primary action, in order",
+      ["Choose A for Q7", "Copy Q7 A for your agent", "Copy Q7 B for your agent", "Copy Q7 C for your agent", "Your own answer", "Record answer"],
+      "Tab walks the one chosen answer, the Copy fallbacks and one primary action, in order",
     );
     assert.equal(stops.at(-1)?.role, "button", "the primary action is a real button");
     assert.equal(stops.some((next) => next.text.includes("a-very-long-worktree")), false, "the identity line is never a tab stop");
-    await page.press("Tab");
-    assert.equal((await stop(page)).id, "theme", "and the panel's own controls come after it");
+    // After the card, the panel's own controls: the next few stops reach the theme
+    // switch (the free-text field and the actions sit between them).
+    const after: string[] = [];
+    for (let index = 0; index < 4; index++) {
+      await page.press("Tab");
+      after.push((await stop(page)).id);
+    }
+    assert.ok(after.includes("theme"), `the panel's own controls come after the card (${after.join(", ")})`);
+    // The arrows choose within the group, and the moved-to option keeps the tab stop.
+    await page.evaluate('document.querySelector(\'[role="radio"]\').focus(); true');
+    await page.press("ArrowDown");
+    await page.waitFor(() => layout(page), (drawn) => drawn.options[1]?.checked === "true", "the arrow to choose the next option");
+    assert.equal(await page.evaluate('document.querySelectorAll(\'[role="radio"][tabindex="0"]\').length'), 1, "still exactly one tab stop in the group");
+
   });
   if (!ran) t.skip("Chrome/Chromium is not installed; the narrow/wide, theme and keyboard hierarchy checks were skipped.");
 });
