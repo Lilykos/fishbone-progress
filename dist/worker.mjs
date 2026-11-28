@@ -21648,6 +21648,20 @@ async function resolveAttachment(directory, ref, verb, runId) {
   const where = folderReal && inner ? folder : "this worktree";
   return { path, realTarget: found.real, root: found.root, rootReal, copy: found.copy, scope, addedAt: attachment?.addedAt, where };
 }
+async function deliverableFilePath(directory, ref, runId, expectedAddedAt) {
+  let resolved;
+  try {
+    resolved = await resolveAttachment(directory, ref, "opened", runId);
+  } catch {
+    return null;
+  }
+  if (expectedAddedAt && resolved.addedAt !== expectedAddedAt) return null;
+  const opened = await openVerified(resolved.realTarget, { realRoot: resolved.rootReal });
+  if (opened.state !== "opened") return null;
+  await opened.handle.close().catch(() => {
+  });
+  return { path: opened.real, copy: resolved.copy };
+}
 var HOST_OPEN_FOLDER = "opens";
 var MAX_HOST_OPEN_BYTES = 64 * 1024 * 1024;
 var HOST_OPEN_KEEP_MS = 24 * 60 * 60 * 1e3;
@@ -23958,11 +23972,39 @@ function registerOrcaRequests(orca) {
     }
     return null;
   };
+  const attachmentCopy = async (path, pinned) => {
+    if (typeof path !== "string" || !path) return null;
+    const focused = await focusedWorkspace(pinned);
+    if (!focused) return null;
+    const copies = attachmentsFolder(focused.directory)?.real;
+    if (!copies) return null;
+    const file2 = await realpath4(resolve6(copies, path)).catch(() => null);
+    if (!file2 || outside(relative6(copies, file2))) return null;
+    return file2;
+  };
   orca.panels.handle("adapter.open-file", async (input2) => {
-    const { path, workspaceId } = input2 ?? {};
+    const { path, workspaceId, ref, runId, addedAt } = input2 ?? {};
+    if (typeof ref === "string" && ref) {
+      const focused = await focusedWorkspace(workspaceId);
+      if (!focused) return { opened: false };
+      const found = await deliverableFilePath(
+        findRoot(focused.directory),
+        ref,
+        typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : void 0,
+        typeof addedAt === "string" && addedAt ? addedAt : void 0
+      );
+      if (!found) return { opened: false };
+      await orca.host.call("editor.open", { path: found.path });
+      return { opened: true };
+    }
     const target = await insideFocused(path, workspaceId);
-    if (!target) return { opened: false };
-    await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+    if (target) {
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+      return { opened: true };
+    }
+    const copy = await attachmentCopy(path, workspaceId);
+    if (!copy) return { opened: false };
+    await orca.host.call("editor.open", { path: copy });
     return { opened: true };
   });
   orca.panels.handle("adapter.read-page", async (input2) => {

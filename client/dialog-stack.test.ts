@@ -117,7 +117,9 @@ test("stepping through the gallery keeps full screen for images and drops to the
   assert.equal(render(props).preview!.props.fullScreen, false);
 });
 
-test("Open in Orca requests the attachment's workspace path only after the button is clicked", () => {
+// #153: the request names the reference too, so the worker can resolve a copy
+// this dashboard owns rather than only the workspace path.
+test("Open in Orca requests the attachment by reference and path only after the button is clicked", () => {
   const requests: Array<[string, unknown]> = [];
   const render = dialogHarness(async (name, input) => (requests.push([name, input]), { opened: true }));
   const shot = { ref: "d1", title: "Large image", path: "shots/large.png" };
@@ -135,7 +137,7 @@ test("Open in Orca requests the attachment's workspace path only after the butto
   assert.ok(action, "the preview exposes the fallback button");
   assert.deepEqual(requests, [], "rendering the action does not call the worker");
   action!.props.onPress();
-  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [["adapter.open-file", { path: "/repo/shots/large.png" }]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [["adapter.open-file", { ref: "d1", path: "/repo/shots/large.png" }]]);
 });
 
 function find(node: unknown, accessibilityLabel: string): Element | undefined {

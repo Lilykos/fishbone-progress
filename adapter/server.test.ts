@@ -1176,6 +1176,42 @@ test("adapter.open-file opens a file of the focused workspace in an Orca tab, an
   assert.deepEqual(opened, [{ workspaceId: "w", path: "report.pdf" }]);
 });
 
+// #153: a deliverable recorded from another worktree is copied into this
+// dashboard's attachments, which is outside the workspace — the panel previews it
+// there, and opening it in a tab has to work from its own copy.
+test("adapter.open-file opens a deliverable's own copy in this dashboard", async (t) => {
+  const { root } = await gitDir(t);
+  const store = findStore(root);
+  const attachments = join(store.directory, "attachments");
+  await mkdir(attachments, { recursive: true });
+  const copy = join(await realpath(attachments), "report-1234-r1-D1.pdf");
+  const { writeFile: writeCopy } = await import("node:fs/promises");
+  await writeCopy(copy, "%PDF-1.4\n");
+  const opened: unknown[] = [];
+  const request = fakeHost({
+    "workspace.readContext": () => ({ workspaceId: "w" }),
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
+    "editor.open": (params) => (opened.push(params), { opened: true }),
+  });
+  assert.deepEqual(await request("adapter.open-file", { path: copy }), { opened: true });
+  assert.deepEqual(opened, [{ path: copy }], "the copy opens by its real path, not as a workspace-relative one");
+  // And by its reference, the way the panel asks: the log says where the copy is.
+  const outside = await tempFolder("orca-progress-outside-");
+  const original = join(outside, "report.pdf");
+  const { writeFile: writeOutside } = await import("node:fs/promises");
+  await writeOutside(original, "%PDF-1.4\n");
+  assert.equal((await runCli(["start", "Run"], { cwd: root, out: () => {} })), 0);
+  assert.equal((await runCli(["deliverable", "add", "Report", original], { cwd: root, out: () => {} })), 0);
+  opened.length = 0;
+  assert.deepEqual(await request("adapter.open-file", { ref: "D1" }), { opened: true });
+  const asked = opened[0] as { path?: string };
+  assert.ok(asked.path?.includes("attachments"), `the worker resolved the copy, not the recorded path (${asked.path})`);
+  assert.deepEqual(await request("adapter.open-file", { ref: "D9" }), { opened: false }, "an unknown reference opens nothing");
+  // Anywhere else outside the workspace is still refused, and the workspace itself is unchanged.
+  assert.deepEqual(await request("adapter.open-file", { path: "/etc/hosts" }), { opened: false });
+  assert.deepEqual(await request("adapter.open-file", { path: join(store.directory, "progress.jsonl") }), { opened: false });
+});
+
 test("adapter.read-page reads an HTML deliverable of the focused workspace for the preview, and nothing outside it", async (t) => {
   const { root } = await gitDir(t);
   const { writeFile: write } = await import("node:fs/promises");

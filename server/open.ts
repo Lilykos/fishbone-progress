@@ -132,6 +132,25 @@ async function resolveAttachment(
   return { path, realTarget: found.real, root: found.root, rootReal, copy: found.copy, scope, addedAt: attachment?.addedAt, where };
 }
 
+// The verified file behind a deliverable reference, for handing to Orca's own
+// editor instead of a host app: its copy when the recorded path is outside the
+// worktree (a deliverable recorded from another checkout), the file itself when it
+// is inside. The handle is closed here; what the caller gets is a path the worker
+// has just proven, and the report it came from is the log's, never the panel's.
+export async function deliverableFilePath(directory: string, ref: string, runId?: number, expectedAddedAt?: string): Promise<{ path: string; copy: boolean } | null> {
+  let resolved: Awaited<ReturnType<typeof resolveAttachment>>;
+  try {
+    resolved = await resolveAttachment(directory, ref, "opened", runId);
+  } catch {
+    return null;
+  }
+  if (expectedAddedAt && resolved.addedAt !== expectedAddedAt) return null;
+  const opened = await openVerified(resolved.realTarget, { realRoot: resolved.rootReal });
+  if (opened.state !== "opened") return null;
+  await opened.handle.close().catch(() => {});
+  return { path: opened.real, copy: resolved.copy };
+}
+
 // Opening on the host hands a *path* to another program, which reads it later —
 // and that path can be swapped between our check and its read. So the app is
 // never handed the recorded path: the file the handle proved is copied into a
