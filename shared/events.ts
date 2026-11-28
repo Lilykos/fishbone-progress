@@ -156,6 +156,12 @@ export const eventSchema = z.discriminatedUnion("type", [
     byPath: text.optional(),
     byAgentKind: text.optional(),
     byNativeAgentId: text.optional(),
+    // Orca's terminal handle, for an asker that has no session id of its own: a
+    // terminal agent is given its session id only once it reports, which is after
+    // the process started, so ORCA_AGENT_SESSION_ID is not in its environment
+    // (#155). The handle is set there from the start, and `agents.list` reports it
+    // as the row's terminal, which is the id an answer is typed into.
+    byTerminalId: text.optional(),
   }),
   z.object({
     ...base,

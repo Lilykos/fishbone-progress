@@ -19879,7 +19879,13 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     byWorkspaceId: text.optional(),
     byPath: text.optional(),
     byAgentKind: text.optional(),
-    byNativeAgentId: text.optional()
+    byNativeAgentId: text.optional(),
+    // Orca's terminal handle, for an asker that has no session id of its own: a
+    // terminal agent is given its session id only once it reports, which is after
+    // the process started, so ORCA_AGENT_SESSION_ID is not in its environment
+    // (#155). The handle is set there from the start, and `agents.list` reports it
+    // as the row's terminal, which is the id an answer is typed into.
+    byTerminalId: text.optional()
   }),
   external_exports.object({
     ...base,
@@ -22013,7 +22019,7 @@ ${modeLine(mode)}`
       "raised-by": { type: "string" },
       ticket: { type: "string" }
     },
-    run({ positionals, values, state, cwd, root, mode, session, workspace, agentCwd, agentPlace }) {
+    run({ positionals, values, state, cwd, root, mode, session, terminalHandle, workspace, agentCwd, agentPlace }) {
       const title = required2(positionals[0], "short title");
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
       const question = required2(positionals[1], "question");
@@ -22034,6 +22040,9 @@ ${modeLine(mode)}`
           byPath: asked?.path,
           byAgentKind: asked?.agentKind,
           byNativeAgentId: asked?.nativeAgentId,
+          // A terminal agent may have no session id at all; the handle still names
+          // a live row through `agents.list`, so the answer can be sent (#155).
+          byTerminalId: terminalHandle,
           id,
           title,
           question,
@@ -22625,6 +22634,7 @@ ${command.summary}`);
           mode,
           from,
           session: options.agentId,
+          terminalHandle: options.terminalHandle,
           agentCwd: options.agentCwd,
           workspace: options.workspace,
           agentPlace
@@ -22661,6 +22671,7 @@ if (isMain()) {
     // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
+    terminalHandle: process.env.ORCA_TERMINAL_HANDLE || void 0,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
     // The dashboard the coordinator named (#90), when it did.
     dashboard: dashboardFromEnv(),

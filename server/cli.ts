@@ -139,6 +139,10 @@ export interface CliOptions {
   out?: (line: string) => void;
   // The Orca agent running the command, recorded on each event it writes.
   agentId?: string;
+  // The terminal it runs in, when Orca names one: the only identity a terminal
+  // agent has before it reports, and what `question ask` records as its asker
+  // (#155).
+  terminalHandle?: string;
   agentCwd?: string;
   // The dashboard to record on (#90), from --dashboard or
   // ORCA_PROGRESS_DASHBOARD: a worker can record on the coordinator's
@@ -177,6 +181,8 @@ interface Command {
     from: AnswerFrom;
     // The Orca session running the command, when one is (#74).
     session?: string;
+    // The terminal it runs in, when Orca names one (#155).
+    terminalHandle?: string;
     // The workspace directory Orca started that session in, when it is known.
     agentCwd?: string;
     // The workspace that session works in, when Orca names it (#74).
@@ -647,7 +653,7 @@ const commands: Record<string, RecordCommand> = {
       "raised-by": { type: "string" },
       ticket: { type: "string" },
     },
-    run({ positionals, values, state, cwd, root, mode, session, workspace, agentCwd, agentPlace }) {
+    run({ positionals, values, state, cwd, root, mode, session, terminalHandle, workspace, agentCwd, agentPlace }) {
       const title = required(positionals[0], "short title");
       const ticket = values.ticket === undefined ? undefined : existingTicket(state, stringOption(values.ticket));
       const question = required(positionals[1], "question");
@@ -673,6 +679,9 @@ const commands: Record<string, RecordCommand> = {
           byPath: asked?.path,
           byAgentKind: asked?.agentKind,
           byNativeAgentId: asked?.nativeAgentId,
+          // A terminal agent may have no session id at all; the handle still names
+          // a live row through `agents.list`, so the answer can be sent (#155).
+          byTerminalId: terminalHandle,
           id,
           title,
           question,
@@ -1373,6 +1382,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
           mode,
           from,
           session: options.agentId,
+          terminalHandle: options.terminalHandle,
           agentCwd: options.agentCwd,
           workspace: options.workspace,
           agentPlace,
@@ -1410,6 +1420,7 @@ if (isMain()) {
     // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
     // agent-launch hook sets the workspace for subagents in their own checkouts.
     agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
+    terminalHandle: process.env.ORCA_TERMINAL_HANDLE || undefined,
     agentCwd: process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
     // The dashboard the coordinator named (#90), when it did.
     dashboard: dashboardFromEnv(),

@@ -235,8 +235,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (!found.question) return { available: false, reason: "not_open" };
     // Asked outside Orca, or by an agent whose session the log never learned.
     const asked = found.asked;
-    if (!asked || !asked.by) return { available: false, reason: "no_session" };
-    const by = asked.by;
+    if (!asked || (!asked.by && !asked.byTerminalId)) return { available: false, reason: "no_session" };
+    const by = asked.by ?? asked.byTerminalId ?? "";
     // #54 fix 2: `by` is Orca's session id, and `agents.list` reports each
     // agent's own resumable session id instead (Claude's CLAUDE_CODE_SESSION_ID,
     // Pi's session file), so a lookup by `by` alone never finds a real asker
@@ -251,7 +251,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     //   - a question from before this recorded neither, so only an exact Orca id
     //     can find it, and a miss means it can't be placed, not that it's gone.
     const snapshot = await currentScan();
-    const named = Boolean(asked.byNativeAgentId || (asked.byWorkspaceId && asked.byAgentKind));
+    const named = Boolean(asked.byNativeAgentId || asked.byTerminalId || (asked.byWorkspaceId && asked.byAgentKind));
     let placed: Placed;
     // #54 fix 3: typing into a terminal needs certainty about who it is, so only
     // an exact native id may be sent to. The workspace + kind fallback is #96's
@@ -259,9 +259,20 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // asker may have ended with another agent of its kind now the only one there.
     let certain = false;
     if (asked.byNativeAgentId) {
+      // The agent's own session id is exact, and it wins over the terminal it was
+      // asked from: a terminal id names a terminal, which Orca hands to the next
+      // agent when this one ends (#150 review).
       const row = freshAgent(snapshot, asked.byNativeAgentId);
       placed = row ? { row } : null;
       certain = Boolean(row);
+    } else if (asked.byTerminalId) {
+      // No session id: a terminal agent has none before it reports, so the question
+      // names the terminal instead. `agents.list` reports that terminal, and a row
+      // carrying it is the agent that asked (#155) — no other row can, since a
+      // terminal runs one agent.
+      const rows = snapshot.every.filter((candidate) => candidate.agent.terminalId === asked.byTerminalId);
+      placed = rows.length === 1 ? { row: rows[0] } : null;
+      certain = rows.length === 1;
     } else if (asked.byWorkspaceId && asked.byAgentKind) {
       placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
     } else {
@@ -563,6 +574,9 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     at: number;
     // Every live agent the scan found, by its session.
     live: Map<string, LiveAgentRow>;
+    // Every live agent, session id or not, for a question that names its terminal
+    // instead (#155).
+    every: LiveAgentRow[];
     // The workspaces whose agents answered. A session last seen in one of them
     // and missing from it now has gone.
     listed: Set<string>;
@@ -678,19 +692,27 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     };
     await Promise.all(Array.from({ length: Math.min(AGENT_SCAN_CONCURRENCY, scanned.length) }, readNext));
     const live = new Map<string, LiveAgentRow>();
+    // Every live row, keyed or not: a terminal agent may be listed before it
+    // reports a session id, and its question is placed by the terminal instead
+    // (#155, #150 review).
+    const every: LiveAgentRow[] = [];
     const listed = new Set<string>();
     for (const answer of answers) {
       if (!answer.agents) continue;
       listed.add(answer.row.id);
       const place = { id: answer.row.id, name: answer.row.name, path: answer.row.path };
-      for (const agent of answer.agents) if (agent.sessionId) live.set(agent.sessionId, { agent, place });
+      for (const agent of answer.agents) {
+        const row = { agent, place };
+        every.push(row);
+        if (agent.sessionId) live.set(agent.sessionId, row);
+      }
     }
     // Past sessions, for a recorded session with no live agent any more.
     const history = answered(await answerInTime(orca.host.call("agent.listSessions", { limit: 200 }) as Promise<{ sessions?: { sessionId: string; title: string }[] } | null>));
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
     // Only a complete list proves a workspace gone: with Orca's list truncated, a
     // workspace missing from it is one that was cut off, not a closed one (#150 review).
-    return { at, live, listed, known: list && !list.truncated ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
+    return { at, live, every, listed, known: list && !list.truncated ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
   };
 
   // The scan to answer from: the last one while it is fresh, else the one in
