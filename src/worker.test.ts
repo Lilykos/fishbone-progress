@@ -95,14 +95,15 @@ test("an agent Orca starts in a workspace learns that workspace, so a subagent's
   });
 });
 
-test("the launch hook names only a variable Orca accepts: no ORCA_ name (#162)", async () => {
-  // The owner's log said `change ignored: Invalid key in record` for the one
-  // key the hook added, ORCA_PROGRESS_AGENT_CWD, so the hook must not send it.
+test("the launch hook sends no ORCA_ name (#162)", async () => {
+  // Orca logged `change ignored: Invalid key in record` for the one key the hook
+  // added, ORCA_PROGRESS_AGENT_CWD. The ORCA_ prefix is the likely cause, not a
+  // proven one: Orca's types state no rule, and the new name is unchecked in Orca.
   const fire = await launchHook([{ path: "/repo/main", hostId: "local" }]);
   const started = (await fire({ ...launch, workspaceId: eventId("/repo/main") })) as { event: { env: Record<string, string> } };
   const added = Object.keys(started.event.env).filter((key) => !(key in launch.env));
   assert.deepEqual(added, ["PROGRESS_AGENT_CWD"]);
-  assert.ok(!added.some((key) => key.startsWith("ORCA_")), "the ORCA_ name was the key Orca ignored");
+  assert.ok(!added.some((key) => key.startsWith("ORCA_")), "the hook avoids the ORCA_ prefix Orca appears to refuse");
 });
 
 test("the launch hook does not choose a dashboard for the worker (#90 fix round 1)", async () => {
