@@ -25349,6 +25349,9 @@ function statusFor(result, m = messages) {
   });
 }
 var SEEN_KEY = "attention.seenQuestions";
+function questionKey(workspaceId, question) {
+  return `${workspaceId} ${question.id} ${question.askedAt ?? ""}`;
+}
 var RefusedHostCall = class extends Error {
   constructor(message) {
     super(message);
@@ -25393,9 +25396,10 @@ function createAttentionWatcher(deps) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
         }
         for (const question of attention?.questions ?? []) {
-          const key = `${workspace.id} ${question.id}`;
+          const key = questionKey(workspace.id, question);
           next.add(key);
-          if (!baseline && !seen.has(key) && notifyOn) {
+          const legacy = `${workspace.id} ${question.id}`;
+          if (!baseline && !seen.has(key) && !seen.has(legacy) && notifyOn) {
             await host("notifications.show", () => deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` })).catch(() => {
             });
           }

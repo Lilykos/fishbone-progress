@@ -15,6 +15,9 @@ import { SectionTitle } from "./section-title";
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 export const NEEDS_YOU_POLL_MS = 5_000;
+// Nothing waiting: all-workspace scans are cheap but not free, so a quiet panel
+// looks every half minute (#150 review).
+export const NEEDS_YOU_IDLE_MS = 30_000;
 
 const ICON: Record<NeedsYouItem["kind"], string> = {
   question: "MessageCircleQuestion",
@@ -177,25 +180,45 @@ export function NeedsYouSection({
   const rpc = useRpc(getNeedsYou);
   useEffect(() => {
     let live = true;
+    // One look at a time, and only the newest may write (#150 review): a slow look
+    // that started earlier must not put an old report back after a newer one drew,
+    // nor a stale failure after a newer success cleared it.
+    let inFlight = false;
+    let generation = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let latest: NeedsYouReport | null = null;
+    const schedule = () => {
+      // A quiet panel looks every half minute; anything waiting keeps the panel
+      // current at the fast cadence. The worker scans every local workspace for
+      // this, so the quiet case should not do it twelve times a minute.
+      timer = setTimeout(() => void look(), latest?.count ? NEEDS_YOU_POLL_MS : NEEDS_YOU_IDLE_MS);
+    };
     const look = async () => {
+      if (!live || inFlight) return;
+      inFlight = true;
+      const mine = ++generation;
+      setNow(Date.now());
       try {
         const next = await rpc({});
-        if (live) {
+        if (live && mine === generation) {
+          latest = next;
           setReport(next);
           setFailed(false);
         }
       } catch {
-        if (live) setFailed(true);
+        if (live && mine === generation) setFailed(true);
+      } finally {
+        inFlight = false;
+        if (live) {
+          clearTimeout(timer);
+          schedule();
+        }
       }
     };
     void look();
-    const id = setInterval(() => {
-      setNow(Date.now());
-      void look();
-    }, NEEDS_YOU_POLL_MS);
     return () => {
       live = false;
-      clearInterval(id);
+      clearTimeout(timer);
     };
   }, [rpc]);
   return (
