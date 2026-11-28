@@ -63,7 +63,7 @@ The user can also answer in the panel: `show` marks it as recorded in the panel 
 
 ## 4. Finish
 
-The job is over when every ticket is done or skipped and every question is answered. While questions wait on the user, leave the run open and tell the user in chat which ones. Then `finish` with a one-line outcome (with `--dashboard "<this worktree>"` when the log is another worktree's), and settle whatever it lists if it refuses.
+The job is over when every ticket is done or skipped, every question is answered and no blocker is still flagged (`stuck clear`). While questions wait on the user, leave the run open and tell the user in chat which ones. Then `finish` with a one-line outcome (with `--dashboard "<this worktree>"` when the log is another worktree's), and settle whatever it lists if it refuses.
 
 Done when `show` says Finished with the right outcome.
 

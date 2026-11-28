@@ -1,6 +1,6 @@
-// The question mode lives in Paseo's settings, which only the plugin's server
-// process can read. It mirrors the mode into a file the paseo-progress command
-// can read on its own.
+// The question mode lives in Orca's plugin settings, which only the worker can
+// read. It mirrors the mode into a file the orca-progress command can read on its
+// own.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
