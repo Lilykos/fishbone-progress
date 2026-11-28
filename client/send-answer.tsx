@@ -46,6 +46,10 @@ type DeliveryResult =
   | { state: "failed"; reason: string }
   | { state: "unavailable"; reason: AnswerUnavailable };
 
+// #164: Orca refused to type into a terminal outside the focused workspace. The
+// answer is still saved, so this is shown as its own line, not as a failure.
+const refusedOutsideFocus = (delivery: DeliveryResult | null | undefined) => delivery?.state === "unavailable" && delivery.reason === "outside_focus";
+
 type AnswerFlowProps = {
   question: Question;
   colors: Colors;
@@ -74,6 +78,8 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
   const [stage, setStage] = useState<"idle" | "recording" | "delivering">("idle");
   const [accepted, setAccepted] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // The last send was refused because its terminal is in another workspace (#164).
+  const [refused, setRefused] = useState(false);
   const [conflict, setConflict] = useState<{ wanted: string; recorded: string } | null>(null);
   const target = useQuery({
     queryKey: ["adapter", "answer-target", workspaceId, question.id],
@@ -88,6 +94,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
     mutationFn: async () => (await orcaFrame().plugin.request("adapter.deliver-answer", { workspaceId, questionId: question.id })) as DeliveryResult,
     onSuccess: (result) => {
       setProblem(result.state === "failed" ? result.reason : null);
+      setRefused(refusedOutsideFocus(result));
       if (result.state === "accepted" || result.state === "already") setAccepted(true);
       refresh();
     },
@@ -119,6 +126,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
     },
     onSuccess: ({ recorded, delivery }) => {
       setStage("idle");
+      setRefused(refusedOutsideFocus(delivery));
       if (recorded.state === "invalid") toast.error(recorded.message);
       if (recorded.state === "conflict") setConflict({ wanted: selected ?? text.trim(), recorded: recorded.recorded.choice });
       if (recorded.state === "recorded") {
@@ -189,9 +197,13 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
         ) : delivery?.state === "accepted" ? (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.answerWaitingForAgent}</Text>
         ) : null}
-        {unavailable ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{unavailable}</Text> : null}
+        {refused ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{`${m.answerNoTarget.outside_focus} ${m.answerOpenWorkspace}`}</Text>
+        ) : unavailable ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{unavailable}</Text>
+        ) : null}
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          {copyOnly ? (
+          {copyOnly || refused ? (
             <PressScale
               accessibilityRole="button"
               onPress={() => void copyAnswer()}
@@ -210,7 +222,8 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
               <Icon name="Copy" size={12} color={colors.foreground} />
               <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16 }}>{m.answerCopy}</Text>
             </PressScale>
-          ) : delivery?.state === "accepted" ? null : (
+          ) : null}
+          {copyOnly || delivery?.state === "accepted" ? null : (
             <PressScale
               accessibilityRole="button"
               disabled={deliver.isPending || !target.data?.available}

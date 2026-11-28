@@ -436,7 +436,13 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
         const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
         if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
       } catch (error) {
-        reason = (error instanceof Error ? error.message : String(error)).slice(0, 200);
+        const message = error instanceof Error ? error.message : String(error);
+        // #164: Orca refuses to type into a terminal outside the focused workspace.
+        // That is a precondition, not a failed delivery: nothing was typed, so
+        // nothing is logged, and the panel asks the user to open that workspace.
+        // The worker never switches focus itself.
+        if (/outside the active worktree/i.test(message)) return { state: "unavailable", reason: "outside_focus" };
+        reason = message.slice(0, 200);
       }
       const delivery = reason ? { state: "failed" as const, reason } : { state: "accepted" as const };
       await appendProgress(

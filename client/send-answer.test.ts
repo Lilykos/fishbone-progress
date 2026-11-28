@@ -295,6 +295,23 @@ test("a delivery that failed keeps the reason and offers a retry that only types
   await view.unmount();
 });
 
+// #164: Orca won't type into a terminal outside the focused workspace. That is
+// not a failure of the answer or the agent: the panel says to open that agent's
+// workspace and press again, and the saved answer stays offered to copy.
+test("a terminal outside the focused workspace says to open its workspace and press again, and keeps the copy", async () => {
+  await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.deliver-answer" ? { state: "unavailable", reason: "outside_focus" } : null));
+  const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
+  const view = await mount(h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  await act(async () => void byText(view.container, /Type it into the terminal/)!.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  const shown = text(view.container);
+  assert.match(shown, /Open that agent's workspace in Orca, then press Type it into the terminal again\./);
+  assert.doesNotMatch(shown, /Couldn't type it into the agent's terminal/, "a refusal is not a generic delivery failure");
+  assert.ok(byText(view.container, /Type it into the terminal/), "pressing it again is offered");
+  assert.ok(byText(view.container, /Copy answer/), "the saved answer stays offered to copy");
+  await view.unmount();
+});
+
 // #150 review: the record and the typing are two requests, and the panel reported
 // both with the recording message — so a delivery that failed said "Nothing was
 // saved" about an answer that was already durable.

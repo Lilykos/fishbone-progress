@@ -23931,7 +23931,9 @@ function registerOrcaRequests(orca) {
         const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
         if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
       } catch (error62) {
-        reason = (error62 instanceof Error ? error62.message : String(error62)).slice(0, 200);
+        const message = error62 instanceof Error ? error62.message : String(error62);
+        if (/outside the active worktree/i.test(message)) return { state: "unavailable", reason: "outside_focus" };
+        reason = message.slice(0, 200);
       }
       const delivery = reason ? { state: "failed", reason } : { state: "accepted" };
       await appendProgress(
@@ -24982,6 +24984,8 @@ var messages = {
   // here and copied into the chat by the user.
   answerChatNoSend: "Orca's plugin API can't send text to a chat yet, so copy the answer and send it in the chat.",
   answerCopy: "Copy answer",
+  // #164: Orca types only into the workspace that is open, so the panel says what to do.
+  answerOpenWorkspace: "Open that agent's workspace in Orca, then press Type it into the terminal again. Copy the answer if you'd rather send it yourself.",
   answerNoTarget: {
     unknown: "This workspace isn't available on this computer.",
     not_open: "This question isn't open in this run.",
@@ -24994,7 +24998,9 @@ var messages = {
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
     ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
-    unconfirmed: "Can't confirm this is the agent that asked."
+    unconfirmed: "Can't confirm this is the agent that asked.",
+    // #164: Orca refused the text because that terminal is in another workspace.
+    outside_focus: "Orca only types into the workspace that's open."
   },
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
