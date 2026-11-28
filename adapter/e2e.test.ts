@@ -431,6 +431,8 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
   const opened: unknown[] = [];
   const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
+  // The panel's requests reach the worker's handler directly, as Orca does
+  // inside a panel request, so the fake allows the worker's host calls.
   const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
