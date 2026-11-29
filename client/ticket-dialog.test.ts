@@ -389,6 +389,12 @@ test("an Activity note over about 30 words folds behind More, and Less folds it 
       assert.ok(less, "and Less folds it back");
       await act(async () => void less!.click());
       assert.doesNotMatch(note(), /word31\b/);
+      // From the keyboard too: Enter unfolds it, Space folds it back.
+      const press = () => [...container.querySelectorAll('[role="button"]')].find((node) => node.textContent === "More" || node.textContent === "Less") as HTMLElement;
+      await act(async () => void press().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      assert.match(note(), /word45/, "Enter unfolds the note");
+      await act(async () => void press().dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })));
+      assert.doesNotMatch(note(), /word31\b/, "Space folds it back");
     },
     { activity: [{ id: "A1", text: long, ticketId: "T01", at: at(10, 30) }] },
   );

@@ -150,7 +150,7 @@ export function TicketStoryView({
   }
   const lastIndex = steps.length - 1;
   const chat = owner.snapshot?.title || null;
-  // The facts under the quote: when the task first started working, its estimate, and once done
+  // The facts under the header: when the task first started working, its estimate, and once done
   // what it took (the row's own active time). A cell with nothing to say is left out.
   const started = ticket.history.find((change) => change.status === "working")?.at ?? ticket.workingSince;
   const tookMin = ticket.status === "done" ? ticketTime(ticket, now).activeMin : null;
@@ -311,7 +311,6 @@ export function TicketStoryView({
         </View>
       </View>
 
-
       {cells.length || github ? (
         <View testID="ticket-dialog-facts" style={{ flexDirection: "row", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
           {cells.map((cell) => (
@@ -412,7 +411,20 @@ function ActivityNote({ colors, note, now }: { colors: Colors; note: { at: strin
         <LinkNote colors={colors} link={note.link} />
         {long ? " " : null}
         {long ? (
-          <Text accessibilityRole="button" onPress={() => setOpen(!open)} style={{ color: colors.foreground, fontWeight: "600" }}>
+          <Text
+            accessibilityRole="button"
+            onPress={() => setOpen(!open)}
+            // A nested press has no key handler of its own on the web: Enter and Space toggle it (#186 review).
+            {...({
+              onKeyDown: (event: { key: string; preventDefault(): void }) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setOpen(!open);
+                }
+              },
+            } as object)}
+            style={{ color: colors.foreground, fontWeight: "600" }}
+          >
             {open ? m.noteLess : m.noteMore}
           </Text>
         ) : null}
