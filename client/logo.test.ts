@@ -29,3 +29,19 @@ test("the panel's mark is the plugin's icon.svg, byte for byte", async () => {
   const { LOGO_SVG } = await import("./logo-svg.ts");
   assert.equal(LOGO_SVG, (await readFile(new URL("../icon.svg", import.meta.url), "utf8")).trim());
 });
+
+test("the tick sits well inside the orca, clear of its outline, so it does not read as part of the whale (owner request)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const svg = await readFile(new URL("../icon.svg", import.meta.url), "utf8");
+  const tick = svg.match(/<path fill="none" stroke="#ffffff" stroke-width="(\d+)"[^>]*d="([^"]+)"/);
+  assert.ok(tick, "the tick is the one white open stroke");
+  const width = Number(tick[1]);
+  const points = [...tick[2].matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((match) => [Number(match[1]), Number(match[2])]);
+  assert.equal(points.length, 3, "a tick has three points");
+  assert.ok(width <= 36, `a slimmer stroke than the first 50 (was ${width})`);
+  const right = Math.max(...points.map(([x]) => x)) + width / 2;
+  // The body ends at x = 242, and its white outline is 17 further in on each side: the tick stops at 200.
+  assert.ok(right <= 200, `the tick ends well short of the body's edge and outline (reaches ${right})`);
+  const top = Math.min(...points.map(([, y]) => y)) - width / 2;
+  assert.ok(top >= -52, `and clear of the body's top edge and the eye patch (reaches ${top})`);
+});
