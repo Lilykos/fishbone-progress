@@ -24960,7 +24960,7 @@ var messages = {
   toolsStateOn: "On",
   toolsStateOff: "Off",
   finished: "Finished",
-  lastUpdated: "Last updated ",
+  lastUpdated: "Updated ",
   activity: "Activity",
   answered: "Answered",
   deliverables: "Deliverables",

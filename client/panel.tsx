@@ -16,6 +16,7 @@ import { IconSwap, LoadingMark, PressScale, Presence, StaggerRoot } from "./moti
 import { ProgressBar } from "./progress-bar-view";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
+import { Logo } from "./logo";
 import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
@@ -362,14 +363,20 @@ function DashboardView({
       <Presence show order={0} raised>
         <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
           {/* The gear's menu hangs from this row, so the row is raised above the header's own content below it. */}
-          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, zIndex: 3 }}>
-            <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
-              {dashboard.run?.title ?? "Progress"}
-            </Text>
-            {gear}
+          {/* The mark at the left, with the title and the workspace's name beside it (owner request). */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, zIndex: 3 }}>
+            <Logo size={40} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+                <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
+                  {dashboard.run?.title ?? "Progress"}
+                </Text>
+                {gear}
+              </View>
+              {/* #55: where this run is worked, once. */}
+              <RunIdentity colors={colors} workspace={place} />
+            </View>
           </View>
-          {/* #55: where this run is worked, once. */}
-          <RunIdentity colors={colors} workspace={place} />
           {headline.length ? <RunHeadline colors={colors} parts={headline} separator={m.listSeparator} /> : null}
           {/* When it started, directly above the finished, now or last-updated line (owner request). */}
           {dashboard.run?.startedAt ? (
