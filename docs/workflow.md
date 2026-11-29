@@ -9,7 +9,7 @@ change it here first.
 
 Each task row shows its title, its stage, the agent and worktree that claimed it, its time against its estimate, and its `--source` (a GitHub issue or PR gets an Issue button). Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the live panel, and a note without one only under whichever tasks were working then: always pass `--ticket`.
 
-Record on your ticket (`ticket update` or `activity add --ticket`) at least every 10 minutes. After 15 minutes with nothing recorded the panel can show the run as possibly stale; a ticket's clock stops 30 minutes after its last ticket update; and a working ticket with no update for longer than its estimate shows as Quiet (`show` says "No Progress update for …"). Deliverables and `ticker set` don't keep a ticket's clock running.
+Record on your ticket (`ticket update` or `activity add --ticket`) at least every 10 minutes. After 15 minutes with nothing recorded the panel can show the run as possibly stale, and a working ticket with no update for longer than its estimate shows as Quiet (`show` says "No Progress update for …"). A ticket's time is every minute it is working, whether or not it recorded anything. Deliverables and `ticker set` don't count as updates.
 
 ## Coordinator
 

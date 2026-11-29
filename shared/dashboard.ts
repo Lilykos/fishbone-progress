@@ -59,15 +59,6 @@ export interface Ticket {
   // mentioning it (even one that sets the same values), or activity tagged to
   // it. The sign-of-life clock; `history` keeps only the changes.
   lastUpdateAt?: string;
-  // The stretches during which Progress heard from the ticket (its add, any
-  // update, a claim, activity tagged to it), as [from, to] pairs of the first
-  // and last sign of life no more than ACTIVE_GAP_MIN apart. The active clock
-  // counts from these (#85). Derived in the reducer and never written to the
-  // file, and absent only on a ticket built by hand rather than read from a
-  // log. Intervals, not one point per event: the panel reply is capped at 1 MiB
-  // and a heartbeat-per-minute run has far more events than silences (#85 fix
-  // round 1, finding 1).
-  awake?: [string, string][];
   // Every status, stage and note change, starting with when it was added.
   history: TicketChange[];
 }
@@ -261,69 +252,22 @@ function describeInvalid(json: unknown): string {
 
 export const STALE_AFTER_MIN = 15;
 
-// A working ticket's clock runs only while Progress hears from it: at most
-// this many minutes after the last sign of life, and no further, so an
-// overnight pause never reads as hours of effort (#85).
-export const ACTIVE_GAP_MIN = 30;
-
 export interface TicketTime {
-  // Working minutes with a sign of life within ACTIVE_GAP_MIN of the last one:
-  // the real time the panel shows.
+  // Every minute the ticket was in the working status. The same figure as
+  // elapsedMin: a quiet worker is still working (owner request).
   activeMin: number;
-  // Every working minute, from the first `working` to the last, pauses and all.
   elapsedMin: number;
 }
 
-// How a ticket spent its time (#85). Working periods come from the recorded
-// status changes, so a reopened ticket counts each one. Inside a period the
-// clock runs through each awake interval (whose internal gaps are all shorter
-// than the limit) and across each silence between them for at most the limit,
-// as it does from the last sign of life to now.
-// `live` says the ticket's owner agent is running now: that is one more sign of
-// life at `now`, so it can only explain the open tail, never the silence before
-// it (#85 fix round 1, finding 2).
-export function ticketTime(ticket: Ticket, nowMs: number, options: { live?: boolean } = {}): TicketTime {
-  const limit = ACTIVE_GAP_MIN * 60_000;
-  const awake = (ticket.awake ?? []).map(([from, to]) => [Date.parse(from), Date.parse(to)] as const);
-  let active = 0;
+// How a ticket spent its time (#85). Working periods come from the recorded status
+// changes, so a reopened ticket counts each period and a block counts for nothing.
+// A period counts from its start to its end, or to now while it is still open: a
+// worker that goes quiet while it works still counts (Verbatim's Task 01 ran an hour
+// and read 35m under the old 30-minute silence cap).
+export function ticketTime(ticket: Ticket, nowMs: number): TicketTime {
   let elapsed = 0;
-  for (const span of workingSpans(ticket, nowMs)) {
-    elapsed += span.to - span.from;
-    const marks = span.open && options.live ? [...awake, [nowMs, nowMs] as const] : awake;
-    // Only the stretches inside this working period count: a silence between a
-    // blocked hour and a resumed one is not work, however awake the log was.
-    const pieces = marks.map(([from, to]) => [Math.max(from, span.from), Math.min(to, span.to)] as const).filter(([from, to]) => to >= from);
-    if (!pieces.length) {
-      active += Math.min(span.to - span.from, limit);
-      continue;
-    }
-    // The gap before the first sign of life, the awake stretches themselves,
-    // and each capped silence between them, then the tail to the period's end.
-    active += Math.min(pieces[0][0] - span.from, limit);
-    pieces.forEach(([from, to], index) => {
-      active += to - from;
-      if (index) active += Math.min(from - pieces[index - 1][1], limit);
-    });
-    active += Math.min(span.to - pieces[pieces.length - 1][1], limit);
-  }
-  return { activeMin: active / 60_000, elapsedMin: elapsed / 60_000 };
-}
-
-// Records one sign of life on a ticket, extending the last awake interval when
-// it is less than the limit away, so the payload grows with the silences, not
-// with every event (#85 fix round 1). The log is append-only and its timestamps
-// are not, so an older stamp can't move an interval backwards: it is already
-// covered by the one it falls in, or it would need a re-sort the dashboard
-// never has to do.
-function markAwake(ticket: Ticket, ts: string) {
-  const awake = (ticket.awake ??= []);
-  const last = awake[awake.length - 1];
-  const at = Date.parse(ts);
-  if (!last) awake.push([ts, ts]);
-  else if (at > Date.parse(last[1])) {
-    if (at - Date.parse(last[1]) <= ACTIVE_GAP_MIN * 60_000) last[1] = ts;
-    else awake.push([ts, ts]);
-  }
+  for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
+  return { activeMin: elapsed / 60_000, elapsedMin: elapsed / 60_000 };
 }
 
 interface WorkingSpan {
@@ -496,7 +440,6 @@ export function reduceProgress(
           stage: event.stage,
           stageSince: event.stage ? event.ts : undefined,
           lastUpdateAt: event.ts,
-          awake: [[event.ts, event.ts]],
           history: [{ at: event.ts, status: event.status ?? "not_started", ...(event.stage ? { stage: event.stage } : {}) }],
           waitsFor: event.waitsFor,
           source: event.source,
@@ -511,10 +454,9 @@ export function reduceProgress(
           break;
         }
         movedOn(event.ts);
-        // Any update mentioning the ticket is a sign of life, even one that sets
+        // Any update mentioning the ticket counts as an update, even one that sets
         // the same status and stage again: agents resume with a heartbeat (#48).
         ticket.lastUpdateAt = event.ts;
-        markAwake(ticket, event.ts);
         if (event.title !== undefined) ticket.title = event.title;
         if (event.estimateMin !== undefined) ticket.estimateMin = event.estimateMin;
         const change: TicketChange = { at: event.ts };
@@ -564,7 +506,6 @@ export function reduceProgress(
           ...(event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}),
         });
         ticket.lastUpdateAt = event.ts;
-        markAwake(ticket, event.ts);
         break;
       }
       case "ticket.remove":
@@ -682,7 +623,6 @@ export function reduceProgress(
           const ticket = tickets.get(event.ticket);
           if (ticket) {
             ticket.lastUpdateAt = event.ts;
-            markAwake(ticket, event.ts);
           }
         }
         break;

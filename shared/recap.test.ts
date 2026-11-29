@@ -75,7 +75,7 @@ test("the recap names its workspace and run, and marks what is fact against what
   assert.match(text, /started .*Nov 26.*\(2h ago\)/i, "the run's start, absolutely and relatively");
   assert.match(text, /1 of 5 tasks done or skipped/, "where it stands counts what is settled");
   assert.match(text, /40% of estimated work/, "the share of estimated minutes done");
-  assert.match(text, /An estimate is the agent's own guess; active time is what Progress saw/i, "the recap separates an estimate from measured active time (#85)");
+  assert.match(text, /An estimate is the agent's own guess; a ticket's time is every minute it was working/i, "the recap separates an estimate from measured time (#85)");
   assert.match(text, /no file contents, no environment/i, "it says what it does not read");
   assert.match(text, /^Now: Writing the formatter$/m);
   assert.match(text, /No recent Progress update: T02/, "a quiet ticket is uncertainty, not a blocker");
@@ -86,7 +86,7 @@ test("the recap names its workspace and run, and marks what is fact against what
 test("each ticket carries its status or stage, its source and its last note", () => {
   const text = recap(run());
   assert.match(text, /^Tasks \(5\)$/m);
-  assert.match(text, /^- T01 done \(took 30m, estimated 1h\) .*Schema.*source: docs\/spec\.md \(Spec\).*last note: Schema landed$/m);
+  assert.match(text, /^- T01 done \(took 40m, estimated 1h\) .*Schema.*source: docs\/spec\.md \(Spec\).*last note: Schema landed$/m);
   assert.match(text, /^- T02 working, Build stage \(estimate 30m\) .*last note: Half done$/m);
   assert.match(text, /^- T03 blocked \(estimate 30m\) .*last note: Needs the owner's approval$/m);
   assert.match(text, /^- T04 waiting for T03 \(estimate 15m\)/m, "waiting is the order of work, not a blocker");

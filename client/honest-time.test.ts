@@ -128,7 +128,6 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
     stage: "Build",
     stageSince: at(30),
     lastUpdateAt: at(30),
-    awake: [[at(0), at(30)]],
     history: [{ at: at(0), status: "working" }, { at: at(30), stage: "Build" }],
     ...overrides,
   };
@@ -151,20 +150,20 @@ test("a working row shows actual time against the estimate, labelled", () => {
   );
 });
 
-// Review fix round 1, finding 2: presence now says nothing about the hour since
-// the last update, so a running owner may explain the open tail and no more.
-test("a live owner cannot credit the silence since the last update", () => {
+// A worker that goes quiet while it works still counts: the hour since its last update
+// is an hour of work (owner request; Verbatim's Task 01 read 35m for an hour).
+test("a quiet worker's running ticket counts the whole hour", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
-  const row = TicketRow({ colors, ticket: ticket({ owner: { agentId: "agent-a", claimed: false }, lastUpdateAt: at(0), awake: [[at(0), at(0)]], history: [{ at: at(0), status: "working" }], stage: undefined, stageSince: undefined }), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
+  const row = TicketRow({ colors, ticket: ticket({ owner: { agentId: "agent-a", claimed: false }, lastUpdateAt: at(0), history: [{ at: at(0), status: "working" }], stage: undefined, stageSince: undefined }), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   const spoken = findAll(row, (props) => typeof props.accessibilityLabel === "string").map((element) => String(element.props.accessibilityLabel));
-  assert.ok(spoken.some((label) => /Active 30m of a 2h estimate/.test(label)), "the running owner adds at most the capped tail");
-  assert.ok(spoken.some((label) => /1h elapsed/.test(label)), "and elapsed keeps the hour");
+  assert.ok(spoken.some((label) => /Active 1h of a 2h estimate/.test(label)), "the whole hour it has been working");
+  assert.ok(!spoken.some((label) => /elapsed/.test(label)), "with no elapsed aside: nothing differs");
 });
 
-test("a done row says how long it took against the estimate, and how much was elapsed", () => {
+test("a done row says how long it took, the whole time it was working", () => {
   const h = harness();
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
@@ -174,12 +173,11 @@ test("a done row says how long it took against the estimate, and how much was el
     stage: undefined,
     stageSince: undefined,
     lastUpdateAt: at(60),
-    awake: [[at(0), at(20)], [at(60), at(60)]],
     history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }],
   });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  assert.match(text(expand(row)), /Took 50m.*Done /, "line 3 says what it took and when it was marked done");
-  assert.ok(findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /1h elapsed/.test(element.props.accessibilityLabel)), "the label keeps the elapsed hour");
+  assert.match(text(expand(row)), /Took 1h.*Done /, "line 3 says what it took and when it was marked done");
+  assert.ok(!findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /elapsed/.test(element.props.accessibilityLabel)), "the label has no elapsed aside: took is the whole time");
 });
 
 function dashboardFor(value: Ticket): Dashboard {
@@ -235,11 +233,10 @@ test("the dialog's header says what a done task took, as the row does", () => {
     stage: undefined,
     stageSince: undefined,
     lastUpdateAt: at(60),
-    awake: [[at(0), at(20)], [at(60), at(60)]],
     history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }],
   });
   const view = text(story(h, done, 200));
-  assert.match(view, /Took 50m.*Done /, "the header's time line, the row's own");
+  assert.match(view, /Took 1h.*Done /, "the header's time line, the row's own");
   assert.doesNotMatch(view, /estimated 2h/, "the estimate is not repeated in the body");
 });
 
@@ -260,8 +257,8 @@ test("a done ticket with no usable estimate shows its time without inventing one
   const h = harness();
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
-  const done = ticket({ estimateMin: 0, status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, lastUpdateAt: at(60), awake: [[at(0), at(20)], [at(60), at(60)]], history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
+  const done = ticket({ estimateMin: 0, status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, lastUpdateAt: at(60), history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  assert.match(text(expand(row)), /Took 50m/);
+  assert.match(text(expand(row)), /Took 1h/);
   assert.doesNotMatch(text(expand(row)), /est 0m|estimated 0m/);
 });

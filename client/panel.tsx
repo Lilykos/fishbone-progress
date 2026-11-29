@@ -778,14 +778,12 @@ export function TicketRow({
   // Open workspace does (#89, #96 F2).
   const place = useOwnerPlace(ticket);
   const worktree = elsewhere(place, ownRoot ?? "");
-  // #85: the real time is measured from signs of life; a live owner is one.
-  const live = presence === "working";
   const chat = snapshot?.title || null;
   const named = Boolean(worktree || ticket.source);
   const rowLabel = [
     m.details(ticket.id),
     statusLabel,
-    ...ticketSpokenParts({ m, ticket, now, reporting, live }),
+    ...ticketSpokenParts({ m, ticket, now, reporting }),
     ...(chat ? [m.chatNamed(chat)] : []),
     ...(worktree ? [m.workingIn(worktree.name)] : []),
     ...(ticket.source ? [sourceOpens(ticket.source, ownRoot ?? "") ? m.openSource(sourceName(ticket.source)) : sourceName(ticket.source)] : []),
