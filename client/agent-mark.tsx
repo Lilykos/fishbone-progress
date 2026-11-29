@@ -124,49 +124,6 @@ export function AgentMark({ kind, color, size = 12 }: { kind: string | null | un
   );
 }
 
-// The familiar three thinking dots, one after another, replacing the spinner
-// while Orca reports this ticket's own agent as working (#74). Under reduced
-// motion they hold still rather than disappearing: the words carry the state.
-export function ThinkingDots({ color, size = 16, reduced: known }: { color: string; size?: number; reduced?: boolean }) {
-  // The shared reduced-motion check, unless the caller already read it.
-  const motionReduced = useReducedMotion();
-  const reduced = known ?? motionReduced;
-  const dot = Math.max(2, Math.round(size / 5));
-  const values = useRef([0, 1, 2].map(() => new Animated.Value(1))).current;
-  useEffect(() => {
-    if (reduced) {
-      for (const value of values) value.setValue(1);
-      return;
-    }
-    const loops = values.map((value, index) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(index * 160),
-          Animated.timing(value, { toValue: 0.25, duration: 300, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver() }),
-          Animated.timing(value, { toValue: 1, duration: 300, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver() }),
-          Animated.delay((values.length - 1 - index) * 160),
-        ]),
-      ),
-    );
-    for (const loop of loops) loop.start();
-    return () => {
-      for (const loop of loops) loop.stop();
-    };
-  }, [reduced, values]);
-  return (
-    <View
-      aria-hidden
-      // Which reading it is, so the reduced-motion test can see the difference.
-      testID={reduced ? "thinking-dots-still" : "thinking-dots"}
-      style={{ width: size, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: Math.max(1, dot - 1) }}
-    >
-      {values.map((value, index) => (
-        <Animated.View key={index} style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: value }} />
-      ))}
-    </View>
-  );
-}
-
 // ---- #103: the working indicator ----
 // The owner's own choice of mark for an agent at work. Every style draws the same
 // fact; the words beside it carry the state, so none of them is the only signal.

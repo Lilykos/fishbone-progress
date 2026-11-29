@@ -231,7 +231,7 @@ test("a mounted panel's working ink follows Orca switching the theme's variables
     await act(async () => void (unmount = mountClient(contribute, element)));
     // Whatever style the panel's own store last saved (the test above leaves one
     // behind) draws the same ink; the three dots paint it three times.
-    const rowMark = () => element.querySelector('[data-testid^="working-indicator-"]') ?? element.querySelector('[data-testid="thinking-dots"]');
+    const rowMark = () => element.querySelector('[data-testid^="working-indicator-"]');
     const painted = () => [...new Set(ink(rowMark()))];
     await settle(() => Boolean(rowMark()));
     assert.ok(rowMark(), "the row draws its working mark");

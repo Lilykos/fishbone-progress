@@ -11,8 +11,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { View } from "react-native";
-import { RadioCards, SettingsCard } from "@getpaseo/plugin/client/ui";
-import { WorkingIndicator } from "../client/agent-mark.tsx";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { TicketRow } from "../client/panel.tsx";
 import type { Ticket } from "../shared/dashboard.ts";
@@ -75,47 +73,6 @@ function App() {
             <View id="host">
               <TicketRow colors={colors} ticket={ticket} liveness="running" now={now} onOpen={() => {}} deliverables={0} />
             </View>
-          </View>
-          {/* The Settings screen's own composition (#103/#111, T03): the working
-              indicator's compact chips, where the chosen chip paints surface2 and an
-              unchosen one surface0, over the SettingsCard that paints surface1 — so a
-              transparent surface shows the card, not the page. */}
-          <View id="settings" style={{ backgroundColor: colors.surface0, width: "100%", padding: 12 }}>
-            <SettingsCard>
-              <View style={{ padding: 12, gap: 6 }}>
-                <RadioCards
-                  variant="chips"
-                  label="Working indicator"
-                  value="sparkle"
-                  options={[
-                    {
-                      // The chosen chip paints surface2 (adapter/ui.tsx RadioCards).
-                      value: "sparkle",
-                      label: "Sparkle",
-                      description: "A four-point sparkle, turning.",
-                      preview: (
-                        <View id="settings-chosen">
-                          <WorkingIndicator style="sparkle" colors={colors} surface="surface2" restsOn="surface1" reduced />
-                        </View>
-                      ),
-                    },
-                    {
-                      // An unchosen chip paints surface0 — the page token — on the
-                      // same SettingsCard.
-                      value: "braille",
-                      label: "Braille",
-                      description: "A braille spinner.",
-                      preview: (
-                        <View id="settings-unchosen">
-                          <WorkingIndicator style="braille" colors={colors} surface="surface0" restsOn="surface1" reduced />
-                        </View>
-                      ),
-                    },
-                  ]}
-                  onValueChange={() => {}}
-                />
-              </View>
-            </SettingsCard>
           </View>
           <button
             id="theme"

@@ -55,7 +55,6 @@ const DRAWN = new Set([
   "StatusIcon",
   "OwnerState",
   "WorkingIcon",
-  "ThinkingDots",
   "WorkingIndicator",
   "AgentMark",
   "NamedMark",
@@ -201,12 +200,10 @@ function render(
     tree,
     text: text(tree),
     spinners: typeNames(tree).filter((name) => name === "ActivityIndicator").length,
-    // #103: the owner's chosen working mark (default spinner); #74's three dots
-    // are one of the styles now, so they keep their own count as well.
+    // #103: the owner's chosen working badge (default spinner).
     working: findAll(tree, (props) => typeof props.testID === "string" && String(props.testID).startsWith("working-indicator-")).map(
       (element) => String(element.props.testID),
     ),
-    dots: findAll(tree, (props) => props.testID === "thinking-dots").length,
     // A hollow ring: a border with no fill, unlike the working dot's fill.
     rings: findAll(tree, (props) => Number(props.style?.borderWidth) > 0 && props.style?.backgroundColor === "transparent").length,
     labels: findAll(tree, (props) => typeof props.accessibilityLabel === "string").map((element) => element.props.accessibilityLabel),
