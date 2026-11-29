@@ -7,9 +7,9 @@ change it here first.
 
 ## What the panel shows from you
 
-Each task row shows its title, its stage, the agent and worktree that claimed it, its time against its estimate, and its `--source` (a GitHub issue or PR gets an Issue button). Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the panel, and a note without one only under whichever task was working then: always pass `--ticket`.
+Each task row shows its title, its stage, the agent and worktree that claimed it, its time against its estimate, and its `--source` (a GitHub issue or PR gets an Issue button). Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the live panel, and a note without one only under whichever tasks were working then: always pass `--ticket`.
 
-Record on your ticket (`ticket update` or `activity add --ticket`) at least every 15 minutes. A ticket's clock stops 30 minutes after its last update, and a working ticket with no update for longer than its estimate shows "No Progress update for …". Deliverables and `ticker set` don't count as updates.
+Record on your ticket (`ticket update` or `activity add --ticket`) at least every 10 minutes. After 15 minutes with nothing recorded the panel can show the run as possibly stale; a ticket's clock stops 30 minutes after its last ticket update; and a working ticket with no update for longer than its estimate shows as Quiet (`show` says "No Progress update for …"). Deliverables and `ticker set` don't keep a ticket's clock running.
 
 ## Coordinator
 
@@ -17,15 +17,17 @@ Record on your ticket (`ticket update` or `activity add --ticket`) at least ever
 - One ticket per unit of work: `orca-progress ticket add "<title>" --estimate <minutes> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Estimates are honest guesses; the dashboard measures active time against them.
 - Dispatch each worker with the ticket id and the dashboard to record on (your own worktree path), and tell it to claim first.
 - Never claim a ticket yourself, and leave workers' status and stage alone: their claims and updates set them.
+- When a review sends work back, dispatch the worker again with the findings: it claims with `--stage Fixes`, which reopens its ticket. A reviewer's note alone never reaches a worker that has finished.
 - `finish "<outcome>"` once every ticket is done or skipped, every question is answered and no blocker is still flagged (`stuck clear`). Fix a stale run line with `run update --subtitle "<text>"`.
 
 ## Worker
 
 - `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first. It records your agent and worktree and starts the ticket; work recorded before it shows as 0m. A claim names your Orca session, or in a terminal it records the terminal it runs in; only a claim refused for lacking both needs `ORCA_PROGRESS_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
 - Record from your own worktree, always with the same `--dashboard` (or `ORCA_PROGRESS_DASHBOARD`). Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
-- `ticket update <id> --stage Build`, then `--stage Verify`, then `--status done`. Review is the reviewer's stage: its claim sets it while a review is open.
+- `ticket update <id> --stage Build`, then `--stage Verify`, then `--status done`. Don't set Review yourself: a reviewer's claim sets it while a review is open.
 - `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable; `ticket update <id> --estimate <minutes>` when you learn more (nothing rewrites an estimate for you).
 - When a review sends work back, `ticket claim <id> --stage Fixes`: it reopens a done ticket. Finish with `--status done` again.
+- Ask the user instead of guessing with `question ask` (read `question ask --help` first). `--status blocked` and `stuck set` are only for things outside the run, like a service that's down or missing access.
 
 ## Reviewer
 

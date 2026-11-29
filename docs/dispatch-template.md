@@ -46,7 +46,7 @@ for lacking a session and a terminal needs `ORCA_PROGRESS_AGENT_ID` set to your
 `{DASHBOARD}` is the coordinator's existing worktree path: it must be a git
 worktree or already have a Progress log, or the command refuses it.
 
-Then record as you work, always with the same `--dashboard`, at least every 15
+Then record as you work, always with the same `--dashboard`, at least every 10
 minutes:
 
 ```sh
@@ -54,8 +54,8 @@ orca-progress ticket update {TICKET} --stage Build --dashboard "{DASHBOARD}"
 orca-progress activity add "<what changed>" --ticket {TICKET} --dashboard "{DASHBOARD}"
 ```
 
-Stages: Build, then Verify while testing, then `--status done`. Review is the
-reviewer's stage: its claim sets it while a review is open. Re-estimate with
+Stages: Build, then Verify while testing, then `--status done`. Don't set Review
+yourself: a reviewer's claim sets it while a review is open. Re-estimate with
 `--estimate <minutes>` when you learn more. When a review sends work back, run
 `ticket claim {TICKET} --stage Fixes --dashboard "{DASHBOARD}"`: that reopens
 the ticket; finish with `--status done` again.

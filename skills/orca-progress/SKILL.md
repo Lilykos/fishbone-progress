@@ -11,10 +11,10 @@ The user watches a live dashboard in Orca for this worktree. Keep it live: recor
 
 ## Working with Progress
 
-- **Coordinator:** one ticket per unit of work, with an honest `--estimate` and `--source <issue URL>`; dispatch workers with the ticket id and the dashboard path; never claim, and leave workers' status and stage to them.
-- **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it starts the ticket); then `--stage Build`, `--stage Verify`, `--status done`. Review is the reviewer's stage: its claim sets it while a review is open. When a review sends work back, `orca-progress ticket claim <id> --stage Fixes --dashboard "<the dashboard's path>"` reopens the ticket. Record from your own worktree with `--dashboard`, never `cd`.
+- **Coordinator:** one ticket per unit of work, with an honest `--estimate` and `--source <issue URL>`; dispatch workers with the ticket id and the dashboard path; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.
+- **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it starts the ticket); then `--stage Build`, `--stage Verify`, `--status done`. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, `orca-progress ticket claim <id> --stage Fixes --dashboard "<the dashboard's path>"` reopens the ticket. Record from your own worktree with `--dashboard`, never `cd`.
 - **Reviewer:** `ticket claim <id> --stage Review` when review starts, then record findings as activity or a deliverable on the ticket; mark it done if the review passes.
-- **Everyone:** always pass `--ticket` on activity and deliverables (the panel shows them only in their task's dialog), and record on your ticket at least every 15 minutes. A claim names your Orca session or records the terminal it runs in; only one refused for lacking both needs `ORCA_PROGRESS_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
+- **Everyone:** always pass `--ticket` on activity and deliverables (the panel shows them only in their task's dialog), and record on your ticket at least every 10 minutes: its clock stops 30 minutes after its last update. A claim names your Orca session or records the terminal it runs in; only one refused for lacking both needs `ORCA_PROGRESS_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
 
 ## 1. Set up
 
@@ -29,9 +29,9 @@ Done when `show` lists every ticket with an estimate.
 
 Claim the ticket you work before anything else (above). Active time counts from the claim, so work recorded before it shows as 0m. If you only coordinate, don't claim.
 
-Move each ticket through `--stage Build`, then `--stage Verify`, then `--status done`. A ticket another session adds is part of the plan: work it in order. Along the way record what the user would want to see, always with `--ticket`: `deliverable add` for anything reviewable, `activity add` for milestones, and optionally `ticker set` for what you are doing right now (it shows until your next update).
+Move each ticket through `--stage Build`, then `--stage Verify`, then `--status done`. A ticket another session adds is part of the plan: work it in order. Along the way record what the user would want to see, always with `--ticket`: `deliverable add` for anything reviewable, `activity add` for milestones, and optionally `ticker set` for what you are doing right now (it shows until the next ticket update or activity).
 
-- Keep estimates honest: the dashboard measures active time against them. When you learn more, re-estimate with `orca-progress ticket update <id> --estimate <minutes> --dashboard "<the dashboard's path>"`; `show` offers the median active time of this worktree's finished tickets as a suggestion, and nothing applies one for you. A ticket past its estimate with no update shows "No Progress update for …": uncertainty, not a blocker, so keep recording.
+- Keep estimates honest: the dashboard measures active time against them. When you learn more, re-estimate with `orca-progress ticket update <id> --estimate <minutes> --dashboard "<the dashboard's path>"`; `show` offers the median active time of this worktree's finished tickets as a suggestion, and nothing applies one for you. A ticket past its estimate with no update shows as Quiet: uncertainty, not a blocker, so keep recording.
 - `--status blocked` and `stuck set` are for things outside the run, like a service that's down or missing access.
 - In a subagent's or dispatched worker's prompt, with the ticket id and the dashboard path filled in:
 

@@ -574,9 +574,16 @@ test("every copy asks only for what the panel uses, and agrees on who closes a t
   for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["--help", help.join("\n")]] as const) {
     assert.doesNotMatch(text, /--status working --stage/, `${name} does not ask for --status working after a claim`);
     assert.doesNotMatch(text, /coordinator closes it|Do not mark the ticket done/i, `${name} lets the worker close its ticket`);
-    assert.match(text, /every 15\s+minutes/, `${name} says how often to record`);
+    assert.match(text, /every 10\s+minutes/, `${name} says how often to record`);
     assert.match(text, /--status done|then done/, `${name} says the worker marks the ticket done`);
   }
   for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the starter prompt", prompt]] as const)
     assert.match(text, /always pass `?--ticket/i, `${name} says to always pass --ticket`);
+  // Who closes a ticket, said positively: the reviewer after a pass, never the
+  // coordinator, who sends returned work back to the worker (review of this change).
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["--help", help.join("\n")]] as const) {
+    assert.match(text, /done if the review passes|review that passes: `ticket update <id> --status done`/i, `${name} says the reviewer closes a passing review`);
+    assert.match(text, /leave workers' status and stage/i, `${name} says the coordinator leaves status and stage alone`);
+    assert.match(text, /dispatch the worker again/i, `${name} says the coordinator relays work a review sends back`);
+  }
 });

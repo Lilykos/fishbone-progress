@@ -22332,7 +22332,7 @@ ${modeLine(mode)}`
   },
   "ticker set": {
     usage: `ticker set "<text>"`,
-    summary: 'Show one line at the top saying what you are doing right now, until your next update. Pass "" to hide it.',
+    summary: 'Show one line at the top saying what you are doing right now, until the next ticket update or activity. Pass "" to hide it.',
     run({ positionals }) {
       if (positionals[0]?.trim() === "") return clearTicker();
       const text2 = required2(positionals[0], "ticker text");
@@ -22490,8 +22490,8 @@ function help() {
     `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Progress (docs/workflow.md):`,
-    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them.`,
-    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; Review is the reviewer's, set by its claim while a review is open. --ticket on every activity and deliverable, at least every 15 minutes; re-estimate when you learn more. When a review sends work back, ticket claim <id> --stage Fixes.`,
+    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
+    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-estimate when you learn more. When a review sends work back, ticket claim <id> --stage Fixes.`,
     `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),

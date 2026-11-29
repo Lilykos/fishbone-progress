@@ -23094,7 +23094,7 @@ ${modeLine(mode)}`
   },
   "ticker set": {
     usage: `ticker set "<text>"`,
-    summary: 'Show one line at the top saying what you are doing right now, until your next update. Pass "" to hide it.',
+    summary: 'Show one line at the top saying what you are doing right now, until the next ticket update or activity. Pass "" to hide it.',
     run({ positionals }) {
       if (positionals[0]?.trim() === "") return clearTicker();
       const text2 = required2(positionals[0], "ticker text");
@@ -23252,8 +23252,8 @@ function help() {
     `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Progress (docs/workflow.md):`,
-    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them.`,
-    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; Review is the reviewer's, set by its claim while a review is open. --ticket on every activity and deliverable, at least every 15 minutes; re-estimate when you learn more. When a review sends work back, ticket claim <id> --stage Fixes.`,
+    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
+    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-estimate when you learn more. When a review sends work back, ticket claim <id> --stage Fixes.`,
     `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
@@ -25267,8 +25267,8 @@ var messages = {
   starterPrompt: () => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
 - Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Estimates are honest guesses: the dashboard measures active time against them. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
-- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done; Review is a reviewer's stage, set by its claim while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more.
-- Always pass --ticket, and record on the step at least every 15 minutes: orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
+- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done; Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more.
+- Always pass --ticket, and record on the step at least every 10 minutes: orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
 - Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
 - Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",
