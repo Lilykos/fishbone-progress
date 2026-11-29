@@ -24,9 +24,6 @@ function expand(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(expand);
   if (!node || typeof node !== "object") return node;
   const element = node as Element;
-  if (typeof element.type === "function" && (element.type as { name?: string }).name === "TicketMeta") {
-    return expand((element.type as (props: unknown) => unknown)(element.props));
-  }
   return { ...element, props: { ...element.props, children: expand(element.props?.children) } };
 }
 

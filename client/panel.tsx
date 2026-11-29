@@ -13,7 +13,7 @@ import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { agentNameOf, ClockBadge, ownerHasMark, ownerMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, useOwnerPresence, WorkingIndicator } from "./agent-mark";
 import type { ProgressMessages } from "./messages";
-import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-origin";
+import { elsewhere, githubSource, pluginWorkspaceId, RowLink, showWorkspace, sourceShort, useOwnerPlace } from "./ticket-origin";
 import { Drawer, IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
@@ -39,7 +39,7 @@ import {
 import { ownerKey, type AgentOwnerLookup, type AgentPresence } from "../adapter/client-core";
 import type { TicketStatus } from "../shared/events";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, formatClientWorkDone, messages as m } from "./i18n";
+import { clientHeadline, formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone, messages as m } from "./i18n";
 import { markPanelOpened, type DashboardResult } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { DEFAULT_WORKING_INDICATOR, workingIndicatorSettings } from "../shared/settings";
@@ -1015,6 +1015,11 @@ function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ti
 // Press for the ticket's story. Hover and press only tint the row: it's a list, pressed often.
 // Exported for the focused rendering tests: the row is where agent activity and
 // Progress reporting are kept apart (#48).
+//
+// The row (owner request): the name; line 2 the state, the owner's chat (a press
+// opens its workspace), a permission wait and the issue (a press opens the source);
+// line 3 the time. The estimate, worktree and note are no longer drawn here; the
+// dialog keeps them and the spoken label keeps every fact.
 export function TicketRow({
   colors,
   ticket,
@@ -1052,22 +1057,21 @@ export function TicketRow({
     : working && presence
       ? (ownerWords(m, presence, agent, taskTitle(ticket)) ?? m.status[ticket.status])
       : m.status[ticket.status];
-  // Where the ticket is worked, and the row's three lines (extra 3): the title,
-  // one meta line of durations, and the owner's mark with its worktree and
-  // write-up. Everything the lines say is in the row's spoken label, in order.
+  // Where the ticket is worked. The owner's chat opens there, as the dialog's
+  // Open workspace does (#89, #96 F2).
   const place = useOwnerPlace(ticket);
   const worktree = elsewhere(place, ownRoot ?? "");
   // #85: the real time is measured from signs of life; a live owner is one.
   const live = presence === "working";
-  const meta = ticketMetaParts({ m, ticket, now, reporting, live });
-  const mark = ownerHasMark(presence) ? snapshot?.agent : null;
-  // The note moves to the dialog once the row names where the ticket is worked
-  // or where it is written up; the owner's mark alone is not a place (extra 3).
+  const chat = snapshot?.title || null;
+  const chatWorkspace = place?.id ?? pluginWorkspaceId(ticket.owner?.workspaceId);
   const named = Boolean(worktree || ticket.source);
+  const github = githubSource(ticket.source);
   const rowLabel = [
     m.details(ticket.id),
     statusLabel,
-    ...meta.spoken,
+    ...ticketSpokenParts({ m, ticket, now, reporting, live }),
+    ...(chat ? [m.chatNamed(chat)] : []),
     ...(worktree ? [m.workingIn(worktree.name)] : []),
     ...(ticket.source ? [m.openSource(sourceShort(ticket.source) ?? m.sourceLink)] : []),
     ...(ticket.waitingFor ? [m.waitsFor(taskLabel(ticket.waitingFor.id))] : []),
@@ -1075,6 +1079,70 @@ export function TicketRow({
   ]
     .filter(Boolean)
     .join(", ");
+  // Line 2: the state, the owner's chat, a permission wait and the issue, joined.
+  // Only the chat may shrink, so the issue stays in view on a narrow panel.
+  const state = ticket.waitingFor
+    ? { text: m.waitsFor(taskLabel(ticket.waitingFor.id)), color: colors.foregroundMuted }
+    : ticket.status === "blocked"
+      ? { text: ticket.note ? m.blockedReason(ticket.note) : m.status.blocked, color: ticketStateColor(colors, "blocked") }
+      : ticket.status === "skipped"
+        ? { text: ticket.note ? m.skippedReason(ticket.note) : m.status.skipped, color: colors.foregroundMuted }
+        : working && ticket.stage
+          ? { text: ticket.stage, color: colors.foregroundMuted }
+          : null;
+  const line2: React.ReactNode[] = [];
+  // The state gives way too (a long blocked reason), after the chat title, so the issue
+  // number at the end of the line always fits (#181 review).
+  if (state) line2.push(<Text key="state" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, color: state.color }}>{state.text}</Text>);
+  if (presence === "unavailable") {
+    line2.push(
+      <Text key="chat" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, fontStyle: "italic", color: colors.foregroundMuted }}>
+        {m.rowAgentUnavailable}
+      </Text>,
+    );
+  } else if (chat) {
+    line2.push(
+      chatWorkspace ? (
+        <RowLink
+          key="chat"
+          colors={colors}
+          text={chat}
+          icon="ArrowUpRight"
+          iconSide="after"
+          shrink
+          accessibilityLabel={m.openWorkspace}
+          onPress={() => void showWorkspace(chatWorkspace)}
+        />
+      ) : (
+        <Text key="chat" numberOfLines={1} style={{ ...lineStyle, flexShrink: 3, minWidth: 0, color: colors.foregroundMuted }}>
+          {chat}
+        </Text>
+      ),
+    );
+  }
+  if (presence === "permission") {
+    line2.push(
+      <Text key="permission" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, color: colors.statusWarning }}>
+        {m.rowWaitingForPermission}
+      </Text>,
+    );
+  }
+  if (ticket.source) {
+    line2.push(
+      <RowLink
+        key="source"
+        colors={colors}
+        text={github ? `#${github.number}` : m.sourceLink}
+        icon="CircleDot"
+        iconSide="before"
+        // The row opens the ticket; this press opens the source and must not also reach the row.
+        accessibilityLabel={github ? (github.kind === "pull" ? m.openPullOnGitHub(github.number) : m.openIssueOnGitHub(github.number)) : m.openSourceLink}
+        onPress={() => onOpenSource?.()}
+      />,
+    );
+  }
+  // Line 3: the time, which only a working, blocked or done task has.
+  const facts = ticketFacts({ m, ticket, now, reporting });
   // Narrow: tighter gaps and no chevron (the whole row still presses), so the title keeps its width.
   const narrow = useNarrow();
   return (
@@ -1122,7 +1190,7 @@ export function TicketRow({
             liveness={liveness}
             waiting={Boolean(ticket.waitingFor)}
             presence={presence}
-            agentKind={mark}
+            agentKind={ownerHasMark(presence) ? snapshot?.agent : null}
           />
         </IconSwap>
       </View>
@@ -1137,28 +1205,24 @@ export function TicketRow({
         >
           {taskTitle(ticket)}
         </Text>
-        <TicketMeta colors={colors} parts={meta.visible} pinned={meta.pinned} />
-        {/* Where it is worked and where it's written up, when either says something (#74, extra 3). */}
-        <TicketOrigin colors={colors} ticket={ticket} place={place} ownRoot={ownRoot ?? ""} onOpenSource={onOpenSource} />
-        {/* The note lives in the dialog once the row has a place or a write-up to name. */}
-        {!named && ticket.note ? (
-          <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {ticket.note}
-          </Text>
-        ) : null}
-        {ticket.waitingFor ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.waitsFor(taskLabel(ticket.waitingFor.id))}</Text>
+        {line2.length ? <View style={rowLineStyle}>{withSeparators(line2, colors)}</View> : null}
+        {facts.length ? (
+          <View style={rowLineStyle}>
+            {withSeparators(
+              facts.map((fact, index) => (
+                <Text key={`fact-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, color: fact.warn ? colors.statusWarning : colors.foregroundMuted }}>
+                  {fact.text}
+                </Text>
+              )),
+              colors,
+            )}
+          </View>
         ) : null}
       </View>
-      {/* Fixed slots so the Package icon and estimates line up down the list, whether or not a row has deliverables; they're listed in its dialog. The estimate slot fits "45m" up to "9h 45m"; longer ones grow rather than clip. #55: a working or done row's one meta line already carries the estimate ("30m of est 1h", "took 1h, estimated 1h"), so only a row without one draws it here; the width stays. */}
+      {/* A fixed slot so the Package icon lines up down the list, whether or not a row has deliverables; they're listed in its dialog. */}
       <View accessibilityLabel={deliverables ? m.hasDeliverables(deliverables) : undefined} style={{ width: 12, height: 18, justifyContent: "center" }}>
         {deliverables ? <Icon name="Package" size={12} color={colors.foregroundMuted} /> : null}
       </View>
-      <Text
-        style={{ minWidth: 44, flexShrink: 0, textAlign: "right", color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}
-      >
-        {!working && ticket.status !== "done" && ticket.estimateMin > 0 ? formatClientMinutes(ticket.estimateMin) : ""}
-      </Text>
       {narrow ? null : (
         <View style={{ paddingTop: 2 }}>
           <Icon name="ChevronRight" size={14} color={colors.foregroundMuted} />
@@ -1168,12 +1232,18 @@ export function TicketRow({
   );
 }
 
-// Line 2 of a ticket row: a working ticket's stage and how long it has been in
-// it, its real time beside its estimate, and when Progress last heard about it —
-// or, past its estimate, how long the silence is (#48); a done ticket says what
-// it took against the estimate (#85). The same facts with exact clock times go
-// to screen readers, and the dialog keeps the full timeline.
-export function ticketMetaParts({
+const lineStyle = { fontSize: 12, lineHeight: 17 } as const;
+const rowLineStyle = { flexDirection: "row", alignItems: "center", minWidth: 0, overflow: "hidden" } as const;
+
+// The parts of a row's line, joined by the muted separator. Each part keeps its own
+// key; the separators take the first part's place in order.
+function withSeparators(parts: React.ReactNode[], colors: Colors): React.ReactNode[] {
+  return parts.flatMap((part, index) => (index ? [<Text key={`sep-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, color: colors.foregroundMuted }}>{m.metaSeparator}</Text>, part] : [part]));
+}
+
+// The row's spoken facts (its label): the same times as its third line, with exact
+// clock times, and the estimate (#85, #74). Only a working or done task says them.
+export function ticketSpokenParts({
   m,
   ticket,
   now,
@@ -1186,72 +1256,56 @@ export function ticketMetaParts({
   reporting?: ReportingGap;
   // The ticket's owner agent is running now, which keeps its active clock going.
   live?: boolean;
-}): { visible: string[]; spoken: string[]; pinned: number } {
+}): string[] {
   const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
   const clock = (iso: string) => formatClientTimeOfDay(iso, now);
-  const visible: string[] = [];
   const spoken: string[] = [];
   const working = ticket.status === "working";
-  if (!working && ticket.status !== "done") return { visible, spoken, pinned: 0 };
+  if (!working && ticket.status !== "done") return spoken;
   const time = ticketTime(ticket, now, { live });
-  const took = formatClientTicketTime(time, ticket.estimateMin, ticket.status === "done");
-  if (working && ticket.stage && ticket.stageSince) {
-    visible.push(m.stageFor(ticket.stage, duration(ticket.stageSince)));
-    spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
-  }
-  // Active time and the estimate together, where the clock used to be: one
-  // number that can't be read as the estimate or as wall-clock hours. A done
-  // ticket says what it took against the estimate instead (#85).
-  //
-  // These parts and everything after them are pinned: a long stage name may be
-  // shortened, the estimate and the last update never are (#55 review).
-  const pinned = visible.length;
-  visible.push(took);
+  if (working && ticket.stage && ticket.stageSince) spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
+  // Active time and the estimate together, one number that can't be read as the
+  // estimate or as wall-clock hours. A done ticket says what it took against it (#85).
   const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
   spoken.push(ticket.estimateMin > 0 ? m.workedEstimate(active, formatClientMinutes(ticket.estimateMin)) : m.actualOnly(active));
   if (time.elapsedMin - time.activeMin >= 1) spoken.push(m.elapsedAside(formatClientMinutes(time.elapsedMin)));
   if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
-  if (!working) return { visible, spoken, pinned };
-  if (reporting) {
-    visible.push(m.noUpdateFor(duration(reporting.since)));
-    spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));
-  } else if (ticket.lastUpdateAt) {
-    visible.push(m.updatedAgo(duration(ticket.lastUpdateAt)));
-    spoken.push(m.updateClock(clock(ticket.lastUpdateAt), duration(ticket.lastUpdateAt)));
-  }
-  return { visible, spoken, pinned };
+  if (!working) return spoken;
+  if (reporting) spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));
+  else if (ticket.lastUpdateAt) spoken.push(m.updateClock(clock(ticket.lastUpdateAt), duration(ticket.lastUpdateAt)));
+  return spoken;
 }
 
-// One muted line, of at most two lines on a narrow panel. The parts a row may
-// shorten (its stage, `pinned` marks the end of them) are drawn in their own
-// text, which shrinks and truncates; the estimate and the last update after them
-// are drawn in a second one that does not, and wraps under the first when there
-// is no room beside it. A single clamped line pushed "7m of est 1h" past the
-// visible rows at 320px and past the row's edge at 430px whenever the stage name
-// ran long, while #55 had left the estimate slot empty (#55 review).
-function TicketMeta({ colors, parts, pinned }: { colors: Colors; parts: string[]; pinned: number }) {
-  if (!parts.length) return null;
-  const style = { color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 };
-  const head = parts.slice(0, pinned);
-  const tail = parts.slice(pinned);
-  if (!head.length) {
-    return (
-      <Text numberOfLines={2} style={style}>
-        {tail.join(m.metaSeparator)}
-      </Text>
-    );
+// Line 3 of a row: a working or blocked task's time since it started and when
+// Progress last heard from it, in the warning colour once that has gone quiet
+// (#48); a done task's active time and when it was marked done (#85). A waiting or
+// skipped task has none.
+export function ticketFacts({
+  m,
+  ticket,
+  now,
+  reporting,
+}: {
+  m: ProgressMessages;
+  ticket: Ticket;
+  now: number;
+  reporting?: ReportingGap;
+}): { text: string; warn: boolean }[] {
+  const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+  if (ticket.status === "done") {
+    const time = ticketTime(ticket, now);
+    const took = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
+    return [
+      { text: m.tookOnly(took), warn: false },
+      { text: m.doneAt(formatClientTimeOfDay(ticket.statusSince, now)), warn: false },
+    ];
   }
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline" }}>
-      <Text testID="ticket-meta-head" numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0 }}>
-        {head.join(m.metaSeparator)}
-      </Text>
-      <Text testID="ticket-meta-pinned" numberOfLines={2} style={{ ...style, flexShrink: 0 }}>
-        {m.metaSeparator}
-        {tail.join(m.metaSeparator)}
-      </Text>
-    </View>
-  );
+  if (ticket.status !== "working" && ticket.status !== "blocked") return [];
+  const facts: { text: string; warn: boolean }[] = [];
+  if (ticket.workingSince) facts.push({ text: m.elapsedAside(duration(ticket.workingSince)), warn: false });
+  if (reporting) facts.push({ text: m.noUpdateFor(duration(reporting.since)), warn: true });
+  else if (ticket.lastUpdateAt) facts.push({ text: m.updatedAgo(duration(ticket.lastUpdateAt)), warn: false });
+  return facts;
 }
 
 // What the owner is doing, on the row's left (#74). The owner's mark is the slot's

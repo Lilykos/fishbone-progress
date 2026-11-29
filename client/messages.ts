@@ -127,6 +127,13 @@ export interface ProgressMessages {
   agentIdle: string;
   agentUnavailable: string;
   waitingForPermission: string;
+  // The task row's second and third lines (owner request): the chat and the state in words.
+  rowAgentUnavailable: string;
+  rowWaitingForPermission: string;
+  chatNamed: (title: string) => string;
+  blockedReason: (reason: string) => string;
+  skippedReason: (reason: string) => string;
+  doneAt: (clock: string) => string;
   // The names of Orca's agent kinds, for the mark and its spoken label (#74).
   agentNames: { claude: string; codex: string; pi: string; opencode: string; other: string };
   // What the owner is doing, in words, with the ticket it is doing it on.
@@ -135,7 +142,6 @@ export interface ProgressMessages {
   ownerIdleOn: (agent: string, title: string) => string;
   // A working ticket's one meta line and the same facts with clock times (#74).
   metaSeparator: string;
-  stageFor: (stage: string, duration: string) => string;
   updatedAgo: (duration: string) => string;
   noUpdateFor: (duration: string) => string;
   stageClock: (stage: string, clock: string, duration: string) => string;

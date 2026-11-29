@@ -56,9 +56,8 @@ const DRAWN = new Set([
   "WorkingIndicator",
   "AgentMark",
   "NamedMark",
-  "TicketOrigin",
+  "RowLink",
   "SourceLink",
-  "TicketMeta",
   "When",
 ]);
 function expand(node: unknown): unknown {
@@ -95,8 +94,11 @@ function harness() {
   // What the panel asked the worker about, so a row that forgets where its owner
   // claimed to work is visible (#96).
   const asked: unknown[] = [];
+  // What the row asked Orca to do: only a press opens a workspace.
+  const requests: unknown[][] = [];
   const pluginClient: Record<string, unknown> = {
     useAgentQuery: (owner: unknown) => (asked.push(owner), answer),
+    orcaFrame: () => ({ plugin: { request: async (name: string, input: unknown) => (requests.push([name, input]), { opened: true }) } }),
     useAgentQueries: () => [],
     useAgent: () => null,
     useSettings: () => ({ status: "ready", values: { workingIndicator: indicator }, revision: "r1", saving: false, saveError: null }),
@@ -145,6 +147,7 @@ function harness() {
     h,
     core: h.load("adapter/client-core.ts"),
     asked,
+    requests,
     setAgent(next: AgentSnapshot | null) {
       answer = { pending: false, snapshot: next, ambiguous: false };
     },
@@ -187,7 +190,7 @@ function render(
   h: ReturnType<typeof harness>,
   value: Ticket,
   reporting?: { ticketId: string; title: string; since: string; estimateMin: number },
-  extra: { onOpen?(): void; onOpenSource?(): void; ownRoot?: string } = {},
+  extra: { onOpen?(): void; onOpenSource?(): void; ownRoot?: string; deliverables?: number } = {},
 ) {
   const { TicketRow } = h.h.load("client/panel.tsx");
   h.remount();
@@ -256,8 +259,8 @@ test("a Pi owner in another worktree gets its mark, indicator and workspace name
   assert.deepEqual(h.asked.at(-1), { agentId: "51c9abe0-orca", workspaceId: "w-ticket", agentKind: "pi", claimed: true }, "the row asks about its owner with where it claimed to work");
   assert.deepEqual(row.working, ["working-indicator-spinner"], "the default spinner for a live working owner");
   assert.deepEqual(row.marks, ["Pi"], "the owner's own brand mark");
-  assert.match(row.text, /ticket-tabs/, "line 3 names the worktree Orca found it in");
-  assert.doesNotMatch(row.text, /ticket-search-filters/, "not the workspace the panel or its claim names");
+  assert.ok(row.labels.some((label) => /Working in ticket-tabs/.test(String(label))), "the spoken label names the worktree Orca found it in");
+  assert.doesNotMatch(row.text, /ticket-tabs|ticket-search-filters/, "the row no longer draws a worktree, and not the one the panel or its claim names");
 });
 
 test("an owner Orca cannot place holds the run neutral, and only answered owners decide", () => {
@@ -296,7 +299,8 @@ test("a working ticket's meta line carries its stage, working time and last upda
   assert.equal(row.spinners, 0, "the working indicator replaces the run-level spinner");
   // #85 fix round 1: a live owner cannot credit the silence since the last
   // update, so the active time stops at the limit and elapsed keeps the 3h.
-  assert.match(row.text, /Build 2h · 30m of est 1h \(3h elapsed\) · updated 3h ago/, "one meta line, joined (extra 3), with the real active time beside its estimate");
+  assert.match(row.text, /Build · Pi/, "line 2: the stage, then the owner's chat");
+  assert.match(row.text, /3h elapsed · updated 3h ago/, "line 3: the elapsed time, then the last update; no estimate on the row");
   // The agent's state is in words on the row's label, with the exact times.
   assert.ok(
     row.labels.some((label) => /^T01 details, Pi is working on Task 01: Signed URLs, Build stage since .*2h so far/.test(String(label))),
@@ -402,7 +406,8 @@ test("an unplaceable owner draws a plain dot, never the run-level spinner", () =
   assert.deepEqual(row.working, [], "no working indicator");
   assert.equal(row.spinners, 0, "and no spinner borrowed from the run");
   assert.equal(row.plainDots, 1);
-  assert.match(row.text, /Build 2h/, "the ticket's own facts still show");
+  assert.match(row.text, /Build/, "the ticket's own stage still shows");
+  assert.match(row.text, /3h elapsed/, "and its time");
 });
 
 test("a session this panel saw live and which has since gone reads as unavailable", () => {
@@ -473,28 +478,30 @@ test("a ticket worked elsewhere names its worktree and its source, and the sourc
     undefined,
     { onOpenSource: () => void opened++ },
   );
-  assert.match(row.text, /ticket-search-filters/, "the worktree it is worked in");
+  assert.ok(row.labels.some((label) => /Working in ticket-search-filters/.test(String(label))), "the worktree it is worked in, spoken");
+  assert.doesNotMatch(row.text, /ticket-search-filters/, "not drawn on the row");
   assert.match(row.text, /#47/, "its GitHub issue");
-  assert.equal(row.links.length, 1);
-  assert.equal(row.links[0].props.accessibilityLabel, "Open issue #47 on GitHub");
-  row.links[0].props.onPress({ stopPropagation() {} });
+  const source = row.links.find((link) => link.props.accessibilityLabel === "Open issue #47 on GitHub");
+  assert.ok(source, "the issue is the row's own press");
+  source.props.onPress({ stopPropagation() {} });
   assert.equal(opened, 1, "the row's source opens the write-up");
 });
 
-test("a note stays on the row only while line 3 has no worktree or write-up to name", () => {
+test("a note is spoken while nothing else names the row, and drawn only as a blocked or skipped reason", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
-  // Line 3 names the worktree: the note moves to the dialog.
+  const label = (row: { labels: unknown[] }) => row.labels.map(String).join(" | ");
+  // Named by a worktree or a write-up: the note is in the dialog, not drawn, not spoken.
   const named = render(h, ticket({ owner: { agentId: "agent-a", workspaceId: "w-2", claimed: true }, note: "Long note" }));
-  assert.match(named.text, /ticket-search-filters/);
   assert.doesNotMatch(named.text, /Long note/);
-  // No workspace and no source: the note is the only thing left to say.
+  assert.doesNotMatch(label(named), /Long note/);
+  // No workspace and no source: the note is the only thing left to say, so it is spoken.
   const bare = render(h, ticket({ owner: { agentId: "agent-a", claimed: true }, note: "Long note" }));
-  assert.match(bare.text, /Long note/);
-  // A source counts: the note still moves.
-  const sourced = render(h, ticket({ owner: { agentId: "agent-a", claimed: true }, note: "Long note", source: { url: "https://github.com/o/r/issues/9" } }));
-  assert.match(sourced.text, /#9/);
-  assert.doesNotMatch(sourced.text, /Long note/);
+  assert.match(label(bare), /Long note/);
+  assert.doesNotMatch(bare.text, /Long note/, "a working row draws no note");
+  // A blocked row says its reason on line 2, where the note used to be.
+  const blocked = render(h, ticket({ status: "blocked", note: "Long note" }));
+  assert.match(blocked.text, /Blocked: Long note/);
 });
 
 // #103: the working style only ever changes the mark a live working owner draws.
@@ -539,7 +546,7 @@ test("the owner's chosen working style draws only while its owner works", () => 
 
 // Owner extra: the state column is centered both ways against the whole row, so
 // it sits at the row's middle whether the row is one, two or three lines tall;
-// the title, meta and owner lines stay left-aligned and the estimate stays right.
+// the title and the lines under it stay left-aligned.
 test("the status column is centered against one-, two- and three-line rows", () => {
   const h = harness();
   // Not started: a working ticket always carries #85's meta line, so the one-line row is one that hasn't started.
@@ -549,10 +556,10 @@ test("the status column is centered against one-, two- and three-line rows", () 
     assert.ok(column, "the row has its fixed-width state column");
     return column;
   };
-  // Line counts differ: only the title; title plus the meta line; plus the write-up line.
+  // Line counts differ: only the title; the title and the state; the title, the state and the time.
   const one = rows;
-  const two = render(h, ticket({ owner: undefined, stage: "Build", stageSince: "2026-11-26T10:00:00.000Z" }));
-  const three = render(h, ticket({ owner: undefined, stage: "Build", stageSince: "2026-11-26T10:00:00.000Z", source: { url: "https://github.com/Lilykos/orca-progress/issues/103" } }));
+  const two = render(h, ticket({ owner: undefined, status: "working", stage: "Build", workingSince: undefined, lastUpdateAt: undefined }));
+  const three = render(h, ticket({ owner: undefined, stage: "Build", source: { url: "https://github.com/Lilykos/orca-progress/issues/103" } }));
   const content = (tree: unknown) => findAll(tree, (props) => props.style?.flex === 1 && props.style?.minWidth === 0)[0];
   const lines = (tree: unknown) => ((content(tree)?.props.children ?? []) as unknown[]).filter(Boolean).length;
   assert.equal(lines(one.tree), 1, "a one-line row");
@@ -568,25 +575,162 @@ test("the status column is centered against one-, two- and three-line rows", () 
     assert.equal(column.props.style.paddingTop, undefined, "no top padding to sit beside the title");
     assert.equal(column.props.style.width, 16, "the fixed slot the other rows line up with");
   }
-  for (const row of [one, two, three]) {
-    const estimate = findAll(row.tree, (props) => props.style?.minWidth === 44)[0];
-    assert.equal(estimate?.props.style.textAlign, "right", "the estimate stays right-aligned");
-  }
 });
 
-// #55: a working or done row's meta line already carries the estimate ("30m of
-// est 1h", "took 1h, estimated 1h"), so the right-hand slot draws it only when
-// no meta line does. The slot keeps its width, so the column still lines up.
-test("the estimate slot is drawn only when the row's one meta line has no estimate to carry (#55)", () => {
+// The estimate column is gone (owner request): the row draws no estimate, and the
+// spoken label keeps it.
+test("the row draws no estimate column, and the label still states the estimate", () => {
   const h = harness();
-  const slot = (tree: unknown) => findAll(tree, (props) => props.style?.minWidth === 44)[0];
-  const working = render(h, ticket({ owner: undefined }));
-  assert.match(working.text, /30m of est 1h/, "the working row's meta line carries the estimate");
-  assert.equal(text(slot(working.tree)?.props.children), "", "and the slot does not repeat it");
-  const done = render(h, ticket({ status: "done", workingSince: undefined, lastUpdateAt: undefined }));
-  assert.match(done.text, /took 0m, estimated 1h/, "the done row says what it took against the estimate");
-  assert.equal(text(slot(done.tree)?.props.children), "", "and the slot does not repeat it either");
-  const waiting = render(h, ticket({ status: "not_started", workingSince: undefined, lastUpdateAt: undefined }));
-  assert.equal(text(slot(waiting.tree)?.props.children), "1h", "a row with no meta line still shows its estimate");
-  assert.equal(slot(waiting.tree)?.props.style.minWidth, 44, "the slot keeps its width, so the list still lines up");
+  const row = render(h, ticket({ owner: undefined }));
+  assert.equal(findAll(row.tree, (props) => props.style?.minWidth === 44).length, 0, "no estimate slot");
+  assert.doesNotMatch(row.text, /of est|of a 1h|est /);
+  assert.match(row.labels.map(String).join(" | "), /of a 1h estimate/, "the spoken label keeps it");
+});
+
+// The approved task row (owner request): line 2 reads the state, the owner's chat
+// (which opens its workspace), a permission wait and the issue; line 3 reads the
+// time. The estimate column is gone; the spoken label keeps every fact.
+const at = (hhmm: string) => `2026-11-26T${hhmm}:00.000Z`;
+const chat = (title: string | null, extra: Record<string, unknown> = {}) =>
+  ({
+    title,
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-chat", name: "mac-e1", path: "/repo/worktrees/mac-e1" },
+    ...extra,
+  }) as AgentSnapshot;
+const owned = { agentId: "agent-a", workspaceId: "w-chat", claimed: true };
+const issue = { url: "https://github.com/Lilykos/orca-progress/issues/829" };
+const colorOf = (row: { tree: unknown }, startsWith: string) =>
+  findAll(row.tree, (props) => typeof props.children === "string" && props.children.startsWith(startsWith)).map((element) => element.props.style?.color);
+
+test("line 2 of a working row reads stage · chat · issue, and only the chat and the issue are presses", () => {
+  const h = harness();
+  h.setAgent(chat("Mac E1 paging"));
+  let rowOpened = 0;
+  let sourceOpened = 0;
+  const row = render(h, ticket({ stage: "Build", stageSince: at("11:00"), owner: owned, source: issue }), undefined, {
+    onOpen: () => void rowOpened++,
+    onOpenSource: () => void sourceOpened++,
+  });
+  assert.match(row.text, /Build · Mac E1 paging · #829/, "stage, chat title, issue, in that order, joined");
+  const chatLink = row.links.find((link) => link.props.accessibilityLabel === "Open workspace");
+  const issueLink = row.links.find((link) => link.props.accessibilityLabel === "Open issue #829 on GitHub");
+  assert.ok(chatLink, "the chat title is a press of its own");
+  assert.ok(issueLink, "and so is the issue");
+  // The chat press opens the owner's workspace, the way the dialog's button does, and never the ticket.
+  let stopped = 0;
+  chatLink.props.onPress({ stopPropagation: () => void stopped++ });
+  assert.equal(JSON.stringify(h.requests.at(-1)), JSON.stringify(["adapter.open-workspace", { workspaceId: "w-chat" }]));
+  assert.equal(stopped, 1, "the press is stopped where it lands");
+  assert.equal(rowOpened, 0, "the ticket does not open");
+  // The issue press opens the source, and not the ticket either.
+  issueLink.props.onPress({ stopPropagation() {} });
+  assert.equal(sourceOpened, 1);
+  assert.equal(rowOpened, 0);
+});
+
+test("a waiting task says what it waits for, and has no third line", () => {
+  const h = harness();
+  const row = render(h, ticket({ status: "not_started", waitingFor: { id: "T04", title: "Gear menu" }, owner: undefined, statusSince: at("09:00") }));
+  assert.match(row.text, /Waits for Task 04/);
+  assert.doesNotMatch(row.text, /elapsed|updated|took/, "a waiting task has no time line");
+});
+
+test("a blocked task says why in the blocked colour, and keeps its time", () => {
+  const h = harness();
+  h.setAgent(chat("Release prep"));
+  const row = render(
+    h,
+    ticket({ status: "blocked", note: "needs the Apple ID password", workingSince: at("10:00"), lastUpdateAt: at("11:20"), owner: owned }),
+  );
+  assert.match(row.text, /Blocked: needs the Apple ID password · Release prep/);
+  assert.deepEqual(colorOf(row, "Blocked:"), [colors.statusDanger], "the reason takes the blocked colour");
+  assert.match(row.text, /2h elapsed · updated 40m ago/);
+  const plain = render(h, ticket({ status: "blocked", workingSince: at("10:00"), lastUpdateAt: at("11:20") }));
+  assert.match(plain.text, /Blocked/, "plain Blocked when there is no reason");
+  assert.doesNotMatch(plain.text, /Blocked:/);
+});
+
+test("a skipped task says why it was skipped, muted, with no time line", () => {
+  const row = render(harness(), ticket({ status: "skipped", note: "dropped in #143", lastUpdateAt: at("11:00") }));
+  assert.match(row.text, /Skipped: dropped in #143/);
+  assert.doesNotMatch(row.text, /elapsed|updated/);
+  assert.match(render(harness(), ticket({ status: "skipped" })).text, /Skipped/);
+});
+
+test("a permission wait reads in the warning colour on line 2", () => {
+  const h = harness();
+  h.setAgent(chat("Cache cleanup", { requiresAttention: true, attentionReason: "permission" }));
+  const row = render(h, ticket({ stage: "Build", owner: owned }));
+  assert.match(row.text, /Build · Cache cleanup · waiting for your permission/);
+  assert.deepEqual(colorOf(row, "waiting for your permission"), [colors.statusWarning]);
+});
+
+test("an owner Orca has lost reads agent unavailable in words, with no chat and no press", () => {
+  const h = harness();
+  h.setAgent(chat("Theatre polish"));
+  render(h, ticket({ stage: "Build", owner: owned }));
+  h.setAgent(null);
+  const row = render(h, ticket({ stage: "Build", owner: owned, source: issue }));
+  assert.match(row.text, /Build · agent unavailable · #829/);
+  assert.equal(row.links.filter((link) => link.props.accessibilityLabel === "Open workspace").length, 0, "nothing to open");
+});
+
+test("no owner means no chat and no agent words, only the task's own line 2", () => {
+  const h = harness();
+  h.setAgent(chat("Mac E1 paging"));
+  const row = render(h, ticket({ stage: "Verify", owner: undefined }));
+  assert.match(row.text, /Verify/);
+  assert.doesNotMatch(row.text, /Mac E1 paging|unavailable/);
+});
+
+test("a working task's third line is its elapsed time and when it was last heard from", () => {
+  const h = harness();
+  h.setAgent(chat("Mac E1 paging"));
+  const row = render(h, ticket({ stage: "Build", workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
+  assert.match(row.text, /Build · Mac E1 paging/);
+  assert.match(row.text, /18m elapsed · updated 2m ago/);
+});
+
+test("a quiet working task says so in the warning colour, in place of its update", () => {
+  const h = harness();
+  h.setAgent(chat("Mac E1 paging"));
+  const reporting = { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20"), estimateMin: 60 };
+  const row = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), reporting);
+  assert.match(row.text, /3h elapsed/);
+  assert.match(row.text, /no update for 1h\s40m/, "the gap is named, with the no-break space unbroken durations use");
+  assert.doesNotMatch(row.text, /updated/);
+  assert.deepEqual(colorOf(row, "no update for"), [colors.statusWarning]);
+});
+
+test("a done task says what it took and when it was marked done", () => {
+  const row = render(
+    harness(),
+    ticket({ status: "done", workingSince: at("11:00"), statusSince: at("11:14"), awake: [[at("11:00"), at("11:14")]], owner: undefined }),
+  );
+  assert.match(row.text, /took 14m · done \S/);
+  assert.doesNotMatch(row.text, /of est|est /, "no estimate on the row");
+});
+
+test("the estimate is gone from the row but still spoken, with the chat and the note", () => {
+  const h = harness();
+  h.setAgent(chat("Mac E1 paging"));
+  const row = render(h, ticket({ stage: "Build", stageSince: at("11:00"), workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
+  assert.doesNotMatch(row.text, /of est|1h/, "the row draws no estimate");
+  const label = row.labels.find((value) => /^T01 details/.test(String(value)));
+  assert.match(String(label), /Active 18m of a 1h estimate/, "the spoken label still states the estimate and the real time");
+  assert.match(String(label), /chat Mac E1 paging/, "and the chat title");
+  const bare = render(harness(), ticket({ owner: { agentId: "agent-a", claimed: true }, note: "Long note" }));
+  assert.match(String(bare.labels.find((value) => /^T01 details/.test(String(value)))), /Long note/, "and the note, while nothing else names the row");
+});
+
+test("the package icon draws only for a task with deliverables", () => {
+  const h = harness();
+  const none = render(h, ticket({ stage: "Build" }), undefined, { deliverables: 0 });
+  assert.equal(none.labels.filter((value) => /deliverable/.test(String(value))).length, 0);
+  const some = render(h, ticket({ stage: "Build" }), undefined, { deliverables: 2 });
+  assert.deepEqual(some.labels.filter((value) => /deliverable/.test(String(value))), ["Has 2 deliverables"]);
 });

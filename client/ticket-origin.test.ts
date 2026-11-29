@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { PressableRow } from "./row.tsx";
-import { elsewhere, githubSource, sourceShort, TicketOrigin, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
+import { elsewhere, githubSource, RowLink, sourceShort, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
 import { TicketStoryView } from "./ticket-dialog.tsx";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 
@@ -267,61 +267,30 @@ test("without a live workspace the claim's recorded workspace is still the answe
   assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "w-there" }]);
 });
 
-test("line 3 names its worktree and the write-up, joined and each only when real (the owner's mark moved left)", async () => {
-  const place = { name: "ticket-search-filters", path: "/repo/worktrees/ticket-search-filters" };
-  const view = await mount(
-    h(TicketOrigin, {
-      colors,
-      ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/49" } }),
-      place,
-      ownRoot: "/repo/main",
-      onOpenSource() {},
-    }),
-  );
-  assert.equal(view.container.querySelector("[title=\"Pi\"]"), null, "no agent mark on line 3 any more");
-  assert.equal(view.text(), "ticket-search-filters · #49", "worktree and write-up, in that order");
-  // The same ticket is not "elsewhere" once the panel reads that worktree.
-  await view.rerender(h(TicketOrigin, { colors, ticket: ticket(), place, ownRoot: "/repo/worktrees/ticket-search-filters/" }));
-  assert.equal(view.text(), "", "nothing to say on line 3 when the worktree is the panel's own");
-  // A non-working row with a write-up keeps just the link.
-  await view.rerender(
-    h(TicketOrigin, {
-      colors,
-      ticket: ticket({ status: "not_started", owner: undefined, source: { url: "https://linear.app/acme/issue/ENG-12" } }),
-      place: null,
-      ownRoot: "/repo/main",
-    }),
-  );
-  assert.equal(view.text(), "", "a link glyph carries no text, only its name");
-  assert.equal((view.container.querySelector("[role=link]") as HTMLElement).getAttribute("aria-label"), "Open source");
-  // Nothing to say: no mark, no place, no write-up.
-  await view.rerender(h(TicketOrigin, { colors, ticket: ticket({ owner: undefined }), place: null, ownRoot: "/repo/main" }));
-  assert.equal(view.container.childElementCount, 0);
-  await view.unmount();
-});
-
-test("pressing the source on the row opens the source, not the ticket it sits on", async () => {
+test("a row's link is its own press: the source or the chat opens, never the ticket it sits on (#74)", async () => {
   let rowPresses = 0;
-  let opened = 0;
+  let linked = 0;
   const view = await mount(
     h(PressableRow, {
       colors,
       onPress: () => void rowPresses++,
-      children: h(TicketOrigin, {
+      children: h(RowLink, {
         colors,
-        ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/47" } }),
-        place: { name: "ticket-search-filters", path: "/repo/worktrees/ticket-search-filters" },
-        ownRoot: "/repo/main",
-        onOpenSource: () => void opened++,
+        text: "#47",
+        icon: "CircleDot",
+        iconSide: "before",
+        accessibilityLabel: "Open issue #47 on GitHub",
+        onPress: () => void linked++,
       }),
     }),
   );
   const link = view.container.querySelector("[role=link]") as HTMLElement;
-  assert.ok(link, "the source is its own pressable link");
+  assert.ok(link, "the link is its own pressable");
   assert.equal(link.getAttribute("aria-label"), "Open issue #47 on GitHub");
+  assert.equal(link.textContent, "#47");
   await act(async () => void link.click());
-  assert.equal(opened, 1, "the source opens");
-  assert.equal(rowPresses, 0, "the ticket's own row press did not also fire");
+  assert.equal(linked, 1, "the link's own press fires");
+  assert.equal(rowPresses, 0, "and the ticket's row press does not");
   await view.unmount();
 });
 
@@ -360,29 +329,22 @@ function ring(node: HTMLElement): string {
   return `${node.style.outline} ${node.style.outlineWidth} ${node.style.outlineStyle} ${node.style.outlineColor}`;
 }
 
-test("the row's source looks like a link, with the accent, glyph, pointer, hover and focus ring (#110)", async (t) => {
-  const view = await mount(
-    h(TicketOrigin, {
-      colors,
-      ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/49" } }),
-      place: null,
-      ownRoot: "/repo/main",
-      onOpenSource() {},
-    }),
-  );
+// #110, as the approved row draws it (owner request): a row's link is muted text
+// with a small icon, a pointer, a hover underline and #59's accent focus ring.
+test("a row's link is muted, with its icon, a pointer, a hover underline and a focus ring (#110)", async (t) => {
+  const view = await mount(h(RowLink, { colors, text: "#49", icon: "CircleDot", iconSide: "before", accessibilityLabel: "Open issue #49 on GitHub", onPress() {} }));
   t.after(() => view.unmount());
   const link = view.container.querySelector("[role=link]") as HTMLElement;
   assert.ok(link, "the source is its own link");
   assert.equal(link.getAttribute("aria-label"), "Open issue #49 on GitHub");
   const number = [...link.querySelectorAll("*")].find((node) => node.textContent === "#49" && node.children.length === 0) as HTMLElement;
   assert.ok(number, "the issue number is the link's text");
-  assert.equal(number.style.color, colors.accent, "the number takes the theme accent, a concrete style value");
-  assert.equal(number.style.fontSize, "12px", "and stays compact for line 3");
+  assert.equal(number.style.color, colors.foregroundMuted, "muted at rest, like the row's other text");
+  assert.equal(number.style.fontSize, "12px", "and stays compact for line 2");
   assert.equal(decoration(number), "none", "no underline at rest");
   const glyph = link.querySelector("svg") as SVGElement | null;
-  assert.ok(glyph, "an external-link glyph follows the number");
-  assert.equal(glyph.getAttribute("width"), "10", "the glyph is small");
-  assert.equal(glyph.getAttribute("stroke"), colors.foregroundMuted, "and stays muted");
+  assert.ok(glyph, "the issue icon comes before the number");
+  assert.equal(glyph.getAttribute("width"), "11", "the icon is small");
   assert.equal(link.style.cursor, "pointer", "the pointer says it can be pressed");
   await act(async () => void link.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false })));
   assert.equal(decoration(number), "underline", "hover underlines the number");
@@ -397,33 +359,14 @@ test("the row's source looks like a link, with the accent, glyph, pointer, hover
   assert.doesNotMatch(ring(link), /2px/, "the ring leaves with focus");
 });
 
-test("a pull request says so, and any other source keeps the glyph alone with a plain name (#110)", async (t) => {
-  const view = await mount(
-    h(TicketOrigin, {
-      colors,
-      ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/pull/74/files" } }),
-      place: null,
-      ownRoot: "/repo/main",
-      onOpenSource() {},
-    }),
-  );
+test("a pull request says so, and any other source reads as its plain name (#110)", async (t) => {
+  const view = await mount(h(RowLink, { colors, text: "#74", icon: "CircleDot", iconSide: "before", accessibilityLabel: "Open pull request #74 on GitHub", onPress() {} }));
   t.after(() => view.unmount());
   assert.equal((view.container.querySelector("[role=link]") as HTMLElement).getAttribute("aria-label"), "Open pull request #74 on GitHub");
-  // A non-GitHub link has no short number to draw: the glyph carries the name.
-  await view.rerender(
-    h(TicketOrigin, {
-      colors,
-      ticket: ticket({ source: { url: "https://linear.app/acme/issue/ENG-12" } }),
-      place: null,
-      ownRoot: "/repo/main",
-      onOpenSource() {},
-    }),
-  );
+  await view.rerender(h(RowLink, { colors, text: "source", icon: "CircleDot", iconSide: "before", accessibilityLabel: "Open source", onPress() {} }));
   const link = view.container.querySelector("[role=link]") as HTMLElement;
   assert.equal(link.getAttribute("aria-label"), "Open source");
-  assert.equal(link.textContent, "", "the glyph carries no text");
-  const glyph = link.querySelector("svg") as SVGElement;
-  assert.equal(glyph.getAttribute("stroke"), colors.accent, "with no text, the glyph itself takes the accent so it reads as a link");
+  assert.equal(link.textContent, "source", "a non-GitHub source keeps today's short text");
   assert.deepEqual(githubSource({ url: "https://github.com/o/r/issues/3#issuecomment-1" }), { kind: "issue", number: "3" });
   assert.equal(githubSource({ url: "https://github.com/o/r/discussions/9" }), null);
 });
