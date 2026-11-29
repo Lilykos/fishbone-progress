@@ -315,7 +315,7 @@ export const messages: ProgressMessages = {
   copyChoice: (id: string, letter: string) => `Copy ${id} ${letter}`,
   copyChoiceForAgent: (id: string, letter: string) => `Copy ${id} ${letter} for your agent`,
   blockedAside: (note: string | undefined) => ` (blocked${note ? `: ${note}` : ""})`,
-  waitingDetail: (id: string, title: string) => `for ${id}: ${title}`,
+  waitingDetail: (label: string) => `Waits for ${label}`,
   waitingForTicket: (id: string) => `Waiting for ${id}`,
   openItem: (title: string) => `Open ${title}`,
   workedEstimate: (worked: string, estimate: string) => `Active ${worked} of a ${estimate} estimate`,
@@ -373,7 +373,7 @@ export const messages: ProgressMessages = {
   starterPrompt: (workspace) =>
     `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.\n` +
     `- orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
-    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue, then claim the one you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it).\n` +
+    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". Then claim the one you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it).\n` +
     `- Move it with orca-progress ticket update <id> --status working --stage <name> --dashboard "<my worktree>", then the stages Build and Verify (Review only while a review is open); re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more. Estimates are honest guesses: the dashboard measures active time against them.\n` +
     `- Record milestones with orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>".\n` +
     `- If I dispatched you to another worktree, record on my dashboard with --dashboard "<my worktree>" and still claim from your own worktree; a claim records your real workspace.\n` +

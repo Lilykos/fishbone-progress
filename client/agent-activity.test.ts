@@ -301,7 +301,7 @@ test("a working ticket's meta line carries its stage, working time and last upda
   assert.match(row.text, /Build 2h · 30m of est 1h \(3h elapsed\) · updated 3h ago/, "one meta line, joined (extra 3), with the real active time beside its estimate");
   // The agent's state is in words on the row's label, with the exact times.
   assert.ok(
-    row.labels.some((label) => /^T01 details, Pi is working on T01: Signed URLs, Build stage since .*2h so far/.test(String(label))),
+    row.labels.some((label) => /^T01 details, Pi is working on Task 01: Signed URLs, Build stage since .*2h so far/.test(String(label))),
     "the spoken label keeps what the one line compresses",
   );
 });
@@ -442,7 +442,7 @@ test("a live working owner shows its mark and working indicator in the row's sta
   assert.equal(row.working.length, 1);
   assert.deepEqual(row.marks, ["Pi"], "the Pi brand mark is on the row's left, with the badge");
   assert.ok(
-    row.labels.some((label) => /^Pi is working on T01: Signed URLs$/.test(String(label))),
+    row.labels.some((label) => /^Pi is working on Task 01: Signed URLs$/.test(String(label))),
     "the state is in words, with the ticket, so the animation is never the only signal",
   );
   // Another kind says its own name.

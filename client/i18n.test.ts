@@ -188,7 +188,7 @@ test("headlines derive from structured counts while preserving server copy and c
   // #55: the open-question count lives on the questions section, not here, so
   // the same number is not stated twice inside the panel.
   assert.deepEqual(plain(clientHeadline(dashboard)), [
-    { text: "1 of 2 api tasks done", tone: "normal" },
+    { text: "1 of 2 tasks done", tone: "normal" },
     { text: "1 stuck", tone: "danger" },
   ]);
   assert.equal(dashboard.headline[0].text, "Server copy");

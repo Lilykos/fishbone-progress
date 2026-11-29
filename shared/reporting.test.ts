@@ -30,7 +30,7 @@ test("a same-value ticket update is a sign of life", () => {
   const after = reduce(events, 111).dashboard;
   assert.deepEqual(
     after.reporting,
-    [{ ticketId: "T01", title: "T01: Work", since: at(50), estimateMin: 60 }],
+    [{ ticketId: "T01", title: "Task 01: Work", since: at(50), estimateMin: 60 }],
     "one minute past the estimate since the last update is a gap, not a blocker",
   );
   assert.deepEqual(after.stuck, [], "reporting gaps are never stuck");
@@ -105,13 +105,13 @@ test("blocked tickets and flagged blockers stay stuck, and keep the headline's a
     ["T01"],
     "the quiet ticket is uncertainty, not one of the blockers",
   );
-  assert.equal(headlineText(dashboard), "0 of 2 tickets done, 2 stuck");
+  assert.equal(headlineText(dashboard), "0 of 2 tasks done, 2 stuck");
   assert.deepEqual(dashboard.headline.at(-1), { text: "2 stuck", tone: "danger" });
 });
 
 test("a quiet working ticket alone does not put stuck in the headline", () => {
   const dashboard = reduce([start, working()], 500).dashboard;
-  assert.equal(headlineText(dashboard), "0 of 1 ticket done");
+  assert.equal(headlineText(dashboard), "0 of 1 task done");
   assert.deepEqual(dashboard.headline.map((part) => part.tone), ["normal"]);
 });
 

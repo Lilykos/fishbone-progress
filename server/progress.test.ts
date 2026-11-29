@@ -165,7 +165,7 @@ test("finish closes the run only once everything is settled, and keeps it on the
   await w.run("stuck", "set", "Staging is down");
   const refused = await w.run("finish", "Shipped");
   assert.equal(refused.code, 1);
-  assert.match(refused.text, /Can't finish yet\. Still open: open questions Q1 .*; tickets not done or skipped: T01; flagged blockers S1/);
+  assert.match(refused.text, /Can't finish yet\. Still open: open questions Q1 .*; tasks not done or skipped: T01; flagged blockers S1/);
 
   await w.run("question", "answer", "Q1", "CSV");
   await w.run("ticket", "update", "T01", "--status", "done");
@@ -198,7 +198,7 @@ test("an ordinary start refuses to replace an unfinished run, and says how to in
   assert.equal(refused.code, 1);
   assert.match(refused.text, /^Can't start "Next job": the run "Export" is unfinished/);
   assert.match(refused.text, /open questions Q1/);
-  assert.match(refused.text, /tickets not done or skipped: T01/);
+  assert.match(refused.text, /tasks not done or skipped: T01/);
   assert.match(refused.text, /orca-progress show/, "how to inspect it");
   assert.match(refused.text, /orca-progress finish/, "how to continue and close it");
   assert.match(
@@ -257,7 +257,7 @@ test("--replace starts over unfinished work, keeps the earlier events, and close
     ["Export", "Next job"],
     "both starts stay in the file, in order",
   );
-  assert.ok(history.some((event) => event.type === "ticket.add" && event.title === "Ticket 01: CSV"), "the replaced run's events stay");
+  assert.ok(history.some((event) => event.type === "ticket.add" && event.title === "CSV"), "the replaced run's events stay");
   assert.ok(history.some((event) => event.type === "question.ask" && event.title === "Format"), "its question stays too");
 });
 
@@ -398,14 +398,14 @@ test("a ticket waiting for another is not stuck, even if marked blocked, until t
   await w.run("ticket", "update", "T03", "--status", "blocked", "--note", "Staging is down");
 
   let { dashboard } = await w.dashboard();
-  assert.deepEqual(dashboard.tickets.find((ticket) => ticket.id === "T02")?.waitingFor, { id: "T01", title: "Ticket 01: Build" });
+  assert.deepEqual(dashboard.tickets.find((ticket) => ticket.id === "T02")?.waitingFor, { id: "T01", title: "Build" });
   assert.deepEqual(
     dashboard.stuck.map((item) => item.key),
     ["blocked:T03"],
     "only the outside blocker is stuck",
   );
   assert.equal(dashboard.progress.segments.find((segment) => segment.id === "T02")?.waiting, true);
-  assert.match((await w.run("show")).text, /T02 {2}Waiting for T01/);
+  assert.match((await w.run("show")).text, /T02 {2}Waiting for Task 01/);
 
   await w.run("ticket", "update", "T01", "--status", "done");
   ({ dashboard } = await w.dashboard());
@@ -439,7 +439,7 @@ test("a worktree without a progress file reads as not configured", async (t) => 
 test("tickets added and updated by the agent show up with ids, statuses, and the headline", async (t) => {
   const w = await worktree(t);
   assert.deepEqual(await w.run("start", "Loan Options", "--subtitle", "Frozen links"), { code: 0, text: `Started run: Loan Options\n${WORK_AROUND_LINE}` });
-  assert.equal((await w.run("ticket", "add", "Ticket 01: Saved table", "--estimate", "120")).text, "Added T01: Ticket 01: Saved table (2h)");
+  assert.equal((await w.run("ticket", "add", "Ticket 01: Saved table", "--estimate", "120")).text, "Added T01: Saved table (2h)");
   await w.run("ticket", "add", "Ticket 02: Copy Link", "--estimate", "150");
   await w.run("ticket", "add", "Ticket 03: Frozen links", "--estimate", "120");
   await w.run("ticket", "add", "Ticket 04: Time zones", "--estimate", "75");
@@ -450,8 +450,8 @@ test("tickets added and updated by the agent show up with ids, statuses, and the
 
   const { configured, dashboard } = await w.dashboard();
   assert.equal(configured, true);
-  assert.deepEqual(dashboard.run, { title: "Loan Options", subtitle: "Frozen links", itemLabel: "Ticket", startedAt: minutes(0).toISOString() });
-  assert.equal(headlineText(dashboard), "2 of 4 tickets done");
+  assert.deepEqual(dashboard.run, { title: "Loan Options", subtitle: "Frozen links", itemLabel: "Task", startedAt: minutes(0).toISOString() });
+  assert.equal(headlineText(dashboard), "2 of 4 tasks done");
   assert.equal(dashboard.updatedAt, minutes(30).toISOString());
   assert.deepEqual(
     dashboard.tickets.map(({ id, status, estimateMin }) => [id, status, estimateMin]),
@@ -518,7 +518,7 @@ test("removed tickets leave the dashboard and their ids are never reused", async
     dashboard.tickets.map((ticket) => ticket.id),
     ["T01", "T03"],
   );
-  assert.equal(headlineText(dashboard), "0 of 1 ticket done", "skipped tickets are not counted");
+  assert.equal(headlineText(dashboard), "0 of 1 task done", "skipped tickets are not counted");
 });
 
 test("bad input fails with a clear message and writes nothing", async (t) => {
@@ -943,19 +943,19 @@ test("an agent hears about tickets another session added, once, on its next comm
   const shown = await w.runAs("a", "show");
   assert.match(
     shown.text,
-    /Another session added 2 tickets since your last update:\n  T02  Ticket 02: Theirs\n  T03  Ticket 03: From a terminal\nThey are part of this run: work them in order after your current ticket\.$/,
+    /Another session added 2 tasks since your last update:\n  T02  Theirs\n  T03  From a terminal\nThey are part of this run: work them in order after your current task\.$/,
   );
   const told = await w.runAs("a", "ticker", "set", "Building");
   assert.equal(
     told.text,
-    "Ticker: Building\n\nAnother session added 2 tickets since your last update:\n  T02  Ticket 02: Theirs\n  T03  Ticket 03: From a terminal\nThey are part of this run: work them in order after your current ticket.",
+    "Ticker: Building\n\nAnother session added 2 tasks since your last update:\n  T02  Theirs\n  T03  From a terminal\nThey are part of this run: work them in order after your current task.",
   );
   assert.equal((await w.runAs("a", "ticker", "set", "Still building")).text, "Ticker: Still building", "each alert shows once");
 
   await w.runAs("b", "ticket", "add", "Ticket 06: One more", "--estimate", "20");
   assert.match(
     (await w.runAs("a", "ticket", "update", "T01", "--stage", "Review")).text,
-    /added a ticket since your last update:\n  T06  Ticket 06: One more\nIt is part of this run: work it in order after your current ticket\.$/,
+    /added a task since your last update:\n  T06  One more\nIt is part of this run: work it in order after your current task\.$/,
   );
 });
 
@@ -971,7 +971,7 @@ test("an agent new to the run, a command outside Paseo, and a new run hear nothi
   await w.runAs("b", "ticket", "add", "Third", "--estimate", "30");
   assert.match(
     (await w.runAs("a", "ticker", "set", "Back")).text,
-    /Another session added a step since your last update:\n  T01  Third\nIt is part of this run: work it in order after your current step\.$/,
+    /Another session added a task since your last update:\n  T01  Third\nIt is part of this run: work it in order after your current task\.$/,
   );
 });
 
@@ -982,7 +982,7 @@ test("a ticket links to where it's written up: a file in the worktree or a link,
   await w.run("start", "Run");
   assert.equal(
     (await w.run("ticket", "add", "Ticket 01: Login", "--estimate", "30", "--source", "specs/01-login.md")).text,
-    "Added T01: Ticket 01: Login (30m), source specs/01-login.md",
+    "Added T01: Login (30m), source specs/01-login.md",
   );
   await w.run("ticket", "add", "Ticket 02: Reset", "--estimate", "20", "--source", "https://linear.app/acme/issue/ENG-12=ENG-12");
   await w.run("ticket", "add", "Ticket 03: No write-up", "--estimate", "20");
@@ -995,7 +995,7 @@ test("a ticket links to where it's written up: a file in the worktree or a link,
   assert.equal(findAttachment(dashboard, "T03.source"), null);
   assert.match(
     (await w.run("show")).text,
-    /T01 .*Ticket 01: Login\n      Source: specs\/01-login.md\n.*T02 .*\n      Source: https:\/\/linear.app\/acme\/issue\/ENG-12 \(ENG-12\)\n.*T03 .*No write-up(\n|$)/,
+    /T01 .*Login\n      Source: specs\/01-login.md\n.*T02 .*\n      Source: https:\/\/linear.app\/acme\/issue\/ENG-12 \(ENG-12\)\n.*T03 .*No write-up(\n|$)/,
   );
 
   assert.deepEqual(await previewDeliverable(w.directory, "T01.source"), { kind: "markdown", markdown: "# Login\n", bytes: 8, truncated: false, path: await realpath(join(w.directory, "specs/01-login.md")) });
@@ -1588,13 +1588,13 @@ test("a working ticket reports no recent Progress update once it goes longer tha
   assert.deepEqual(dashboard.reporting, [
     {
       ticketId: "T03",
-      title: "Ticket 03",
+      title: "Task 03: Ticket 03",
       since: minutes(0).toISOString(),
       estimateMin: 120,
     },
   ]);
   assert.deepEqual(dashboard.stuck, [], "inactivity is uncertainty, not a confirmed blocker");
-  assert.equal(headlineText(dashboard), "2 of 4 tickets done", "and it never reads as stuck in the headline");
+  assert.equal(headlineText(dashboard), "2 of 4 tasks done", "and it never reads as stuck in the headline");
 });
 
 test("a stage change, note, heartbeat or tagged activity restarts a working ticket's reporting clock", async (t) => {
@@ -1629,7 +1629,7 @@ test("blocked tickets and flagged blockers are stuck until cleared", async (t) =
     ["blocked:T04", "manual:S1"],
   );
   assert.equal(dashboard.stuck[0].since, minutes(3).toISOString());
-  assert.equal(dashboard.stuck[1].title, "Ticket 03");
+  assert.equal(dashboard.stuck[1].title, "Task 03: Ticket 03");
   assert.equal((await w.run("stuck", "clear", "s1")).text, "Cleared S1: Staging is down");
   assert.match((await w.run("stuck", "clear", "S1")).text, /No flagged blocker S1\. Flagged: none/);
   await w.run("ticket", "update", "T04", "--status", "working");
@@ -1660,7 +1660,7 @@ test("questions carry the agent's recommendation and wait for the answer, then a
   assert.deepEqual(ask, { code: 0, text: `Asked Q1 (Row spacing). You recommend A. Mode: Work around. ${HOLD_RULE}` });
   await w.run("question", "ask", "PDF check", "Do the PDFs match the page?", "--recommend", "Looks right");
   let { dashboard } = await w.dashboard();
-  assert.equal(headlineText(dashboard), "2 of 4 tickets done, 2 questions waiting for you");
+  assert.equal(headlineText(dashboard), "2 of 4 tasks done, 2 questions waiting for you");
   assert.deepEqual(
     dashboard.questions.open.map((question) => [question.id, question.recommended]),
     [
@@ -1704,7 +1704,7 @@ test("questions carry the agent's recommendation and wait for the answer, then a
     // The agent's own answer, as every answer was before the panel recorded one (#47).
     source: "agent",
   });
-  assert.equal(headlineText(dashboard), "2 of 4 tickets done");
+  assert.equal(headlineText(dashboard), "2 of 4 tasks done");
 });
 
 function eventLine(event: object) {
@@ -2050,7 +2050,7 @@ test("deliverables are listed newest first with root-relative paths, their ticke
       { id: "D4", path: "/tmp/elsewhere.png", url: undefined, kind: "screenshot", ticketLabel: undefined },
       { id: "D3", path: undefined, url: "https://example.com/preview", kind: "link", ticketLabel: undefined },
       { id: "D2", path: "packages/app/report.html", url: undefined, kind: "report", ticketLabel: undefined },
-      { id: "D1", path: ".scratch/shots/", url: undefined, kind: "folder", ticketLabel: "Ticket 03" },
+      { id: "D1", path: ".scratch/shots/", url: undefined, kind: "folder", ticketLabel: "Task 03" },
     ],
   );
   assert.equal((await w.run("deliverable", "remove", "d2")).text, "Removed D2: Review report");
@@ -2204,15 +2204,15 @@ test("show prints the dashboard as text for the agent", async (t) => {
   assert.ok(text.startsWith(`Worktree: ${w.directory}\n`), "show names the worktree it read");
   for (const expected of [
     "Loan Options",
-    "2 of 4 tickets done, 1 question waiting for you",
+    "2 of 4 tasks done, 1 question waiting for you",
     "58% of estimated work done, 4h 30m of 7h 45m",
     "POSSIBLY STALE: no update for 10h 17m.",
     "No recent Progress update",
-    "Ticket 03: no Progress update for 10h 17m (its estimate is 2h), since",
-    "T03  Working, Fixes stage  30m of est 2h (10h 17m elapsed)  Ticket 03",
+    "Task 03: Ticket 03: no Progress update for 10h 17m (its estimate is 2h), since",
+    "T03  Working, Fixes stage  30m of est 2h (10h 17m elapsed)  Task 03: Ticket 03",
     "Q1 (Row spacing): Even out the spacing? You recommended B",
     "      B) No",
-    "D1  Screenshots: .scratch/shots/, Ticket 03",
+    "D1  Screenshots: .scratch/shots/, Task 03",
     "A1  Ticket 03 moved to Fixes.",
   ])
     assert.ok(text.includes(expected), `missing: ${expected}\n\n${text}`);
@@ -3867,7 +3867,7 @@ test("a suggested estimate is offered by show and never applied for the agent", 
   await w.run("ticket", "update", "T03", "--status", "done");
   const shown = (await w.run("show")).text;
   assert.match(shown, /100% of estimated work done/, "the percent line names the estimates it is based on");
-  assert.match(shown, /T01 {2}Done {2}took 10m, estimated 1h {2}One/, "each ticket shows its active time beside its estimate");
+  assert.match(shown, /T01 {2}Done {2}took 10m, estimated 1h {2}Task 01: One/, "each ticket shows its active time beside its estimate");
   assert.match(shown, /Suggested estimate: 30m \(median active time of 3 finished tickets here\)/, "the median active time of the finished tickets");
   assert.match(shown, /nothing is applied for you/);
   await w.run("ticket", "add", "Four", "--estimate", "45");

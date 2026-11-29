@@ -22,6 +22,7 @@ import { formatClock, formatMinutes } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
+import { ITEM_LABEL, stripSelfNumber } from "../shared/task.ts";
 
 // Where Orca's CLI says a session is (#96): the workspace id `agents.list`
 // takes, the worktree path it encodes when it names one, and the agent kind.
@@ -425,6 +426,12 @@ function recommendOption(recommend: string, letters: string[]): string {
   return recommend.toUpperCase();
 }
 
+// #172: a title is stored without a leading self-number ("Ticket 03:", "T03 -"), as ticket add stores it.
+function titleOption(value: unknown): string | undefined {
+  const title = stringOption(value);
+  return title === undefined ? undefined : stripSelfNumber(title);
+}
+
 function existingTicket(state: State, id: string | undefined) {
   const wanted = required(id, "ticket id").toUpperCase();
   const ticket = state.dashboard.tickets.find((candidate) => candidate.id.toUpperCase() === wanted);
@@ -437,7 +444,7 @@ function existingTicket(state: State, id: string | undefined) {
 
 // What still has to be settled before a run can finish.
 function unfinishedWork(dashboard: Dashboard): string[] {
-  const label = (dashboard.run?.itemLabel ?? "Ticket").toLowerCase();
+  const label = ITEM_LABEL.toLowerCase();
   const tickets = dashboard.tickets.filter((ticket) => !isSettled(ticket));
   const flagged = dashboard.stuck.filter((item) => item.kind === "manual");
   return [
@@ -480,7 +487,7 @@ function addedByOthers(events: ProgressEvent[], dashboard: Dashboard, agentId: s
 
 function addedByOthersText(tickets: Ticket[], dashboard: Dashboard): string {
   if (!tickets.length) return "";
-  const label = (dashboard.run?.itemLabel ?? "Ticket").toLowerCase();
+  const label = ITEM_LABEL.toLowerCase();
   const one = tickets.length === 1;
   // Starts with a blank line, to follow the command's own output.
   return [
@@ -504,7 +511,7 @@ const commands: Record<string, RecordCommand> = {
   start: {
     usage: `start "<title>" [--subtitle <text>] [--item-label <word>] [--replace]`,
     summary:
-      "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over.",
+      "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over. --item-label is still accepted so old commands keep working, but it no longer changes the word: the panel and show always say Task.",
     options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
     run({ positionals, values, state, mode }) {
       const title = required(positionals[0], "run title");
@@ -544,7 +551,7 @@ const commands: Record<string, RecordCommand> = {
   "ticket add": {
     usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
     summary:
-      "Add a ticket. Prints its id (T01, T02, ...). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree's finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
+      "Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so \"Login screen\", not \"Ticket 03: Login screen\" (a leading self-number is dropped). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree's finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
     options: {
       estimate: { type: "string" },
       status: { type: "string" },
@@ -554,7 +561,7 @@ const commands: Record<string, RecordCommand> = {
     },
     run({ positionals, values, state, cwd, root }) {
       const waitsFor = values["waits-for"] === undefined ? undefined : existingTicket(state, stringOption(values["waits-for"])).id;
-      const title = required(positionals[0], "ticket title");
+      const title = stripSelfNumber(required(positionals[0], "ticket title"));
       const estimateMin = minutesOption(values.estimate, "estimate");
       if (estimateMin === undefined) throw new UsageError("Missing --estimate <minutes>.");
       const source = values.source === undefined ? undefined : parseFile(String(values.source), cwd, root);
@@ -568,7 +575,7 @@ const commands: Record<string, RecordCommand> = {
   },
   "ticket update": {
     usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },
@@ -592,7 +599,7 @@ const commands: Record<string, RecordCommand> = {
       const event = {
         type: "ticket.update" as const,
         id: ticket.id,
-        title: stringOption(values.title),
+        title: titleOption(values.title),
         estimateMin: minutesOption(values.estimate, "estimate"),
         status: statusOption(values.status),
         stage: stringOption(values.stage),

@@ -71,9 +71,9 @@ test("the recap names its workspace and run, and marks what is fact against what
   const text = recap(run());
   assert.match(text, /^# Handoff recap: Recap handoff$/m);
   assert.match(text, /^Workspace: \/repo\/worktree-a$/m);
-  assert.match(text, /^Run: Recap handoff \(Tickets\) .*Issue #52/m);
+  assert.match(text, /^Run: Recap handoff \(Tasks\) .*Issue #52/m);
   assert.match(text, /started .*Nov 26.*\(2h ago\)/i, "the run's start, absolutely and relatively");
-  assert.match(text, /1 of 5 tickets done or skipped/, "where it stands counts what is settled");
+  assert.match(text, /1 of 5 tasks done or skipped/, "where it stands counts what is settled");
   assert.match(text, /40% of estimated work/, "the share of estimated minutes done");
   assert.match(text, /An estimate is the agent's own guess; active time is what Progress saw/i, "the recap separates an estimate from measured active time (#85)");
   assert.match(text, /no file contents, no environment/i, "it says what it does not read");
@@ -85,8 +85,8 @@ test("the recap names its workspace and run, and marks what is fact against what
 
 test("each ticket carries its status or stage, its source and its last note", () => {
   const text = recap(run());
-  assert.match(text, /^Tickets \(5\)$/m);
-  assert.match(text, /^- T01 done \(took 30m, estimated 1h\) .*Ticket 01: Schema.*source: docs\/spec\.md \(Spec\).*last note: Schema landed$/m);
+  assert.match(text, /^Tasks \(5\)$/m);
+  assert.match(text, /^- T01 done \(took 30m, estimated 1h\) .*Schema.*source: docs\/spec\.md \(Spec\).*last note: Schema landed$/m);
   assert.match(text, /^- T02 working, Build stage \(estimate 30m\) .*last note: Half done$/m);
   assert.match(text, /^- T03 blocked \(estimate 30m\) .*last note: Needs the owner's approval$/m);
   assert.match(text, /^- T04 waiting for T03 \(estimate 15m\)/m, "waiting is the order of work, not a blocker");
@@ -107,7 +107,7 @@ test("open questions carry their options, the recommendation and any recorded an
 test("blockers, deliverables and sources are listed with what was recorded", () => {
   const text = recap(run());
   assert.match(text, /^Blockers \(2\)$/m);
-  assert.match(text, /^- T03 Ticket 03: Panel action .*blocked: Needs the owner's approval/m);
+  assert.match(text, /^- Task 03: Panel action .*blocked: Needs the owner's approval/m);
   assert.match(text, /^- S1 Missing write access \(T03\)/m);
   assert.match(text, /^Deliverables \(2\)$/m);
   // Newest first, as the dashboard and this recap's own deliverable list order them.
@@ -132,7 +132,7 @@ test("a settled run says how to close it; a finished run says how to start new w
     event("question.ask", at(6), { id: "Q1", title: "Ask", question: "Yes?", options: [{ letter: "A", label: "Yes" }], recommend: "A" }),
     event("question.answer", at(7), { id: "Q1", choice: "A" }),
   ]);
-  assert.match(settled, /Every ticket is done or skipped: close the run with orca-progress finish/);
+  assert.match(settled, /Every task is done or skipped: close the run with orca-progress finish/);
 
   const finished = recap([
     event("run.start", at(0), { title: "Closed run" }),
@@ -183,7 +183,7 @@ test("a long run is summarized and the recap stays small enough to paste", () =>
   for (let index = 1; index <= 12; index++) lines.push(event("deliverable.add", at(index), { id: `D${index}`, title: `Deliverable ${index}`, path: `out/output-file-${index}.html` }));
 
   const text = recap(lines);
-  assert.match(text, /^Tickets \(20\)$/m);
+  assert.match(text, /^Tasks \(20\)$/m);
   assert.match(text, /^Remaining \(20\)$/m, "a long run leads with the work still ahead");
   assert.match(text, /^- T08 working \(estimate 30m\)/m, "the first remaining tickets are described");
   assert.match(text, /\(\+\d+ more/, "the sections say what they left out");
@@ -203,7 +203,7 @@ test("a long run summarizes the tickets already finished instead of listing them
   assert.match(text, /^- T12 working, Verify stage /m);
   assert.match(
     text,
-    /^Done or skipped \(9\): T01 Ticket 01: Work; T02 Ticket 02: Work; T03 Ticket 03: Work; T04 Ticket 04: Work; T05 Ticket 05: Work; T06 Ticket 06: Work; T07 Ticket 07: Work; T08 Ticket 08: Work; T09\.$/m,
+    /^Done or skipped \(9\): T01 Task 01: Work; T02 Task 02: Work; T03 Task 03: Work; T04 Task 04: Work; T05 Task 05: Work; T06 Task 06: Work; T07 Task 07: Work; T08 Task 08: Work; T09\.$/m,
     "completed work keeps its titles, and only the tail is ids",
   );
   assert.doesNotMatch(text, /^- T01 done /m, "a finished ticket is one line of ids, not a row");

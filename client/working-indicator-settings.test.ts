@@ -149,7 +149,7 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   // never the only signal.
   assert.ok(element.querySelector('[data-testid="working-indicator-spinner"]'), "the default working indicator is the spinner");
   assert.ok(
-    [...element.querySelectorAll<HTMLElement>("[aria-label]")].some((node) => /is working on T01: Signed URLs/.test(node.getAttribute("aria-label") ?? "")),
+    [...element.querySelectorAll<HTMLElement>("[aria-label]")].some((node) => /is working on Task 01: Signed URLs/.test(node.getAttribute("aria-label") ?? "")),
     "the row still says the agent is working in words",
   );
 
@@ -174,7 +174,7 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   assert.ok(element.querySelector('[data-testid="working-indicator-braille"]'), "the row follows the saved style live");
   assert.equal(element.querySelector('[data-testid="working-indicator-spinner"]'), null, "and stops drawing the old one");
   assert.ok(
-    [...element.querySelectorAll<HTMLElement>("[aria-label]")].some((node) => /is working on T01: Signed URLs/.test(node.getAttribute("aria-label") ?? "")),
+    [...element.querySelectorAll<HTMLElement>("[aria-label]")].some((node) => /is working on Task 01: Signed URLs/.test(node.getAttribute("aria-label") ?? "")),
     "the words stay the same whatever the style",
   );
 

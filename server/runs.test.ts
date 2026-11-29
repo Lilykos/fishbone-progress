@@ -97,7 +97,7 @@ test("every run is listed newest first with its title, date, outcome and unfinis
     },
     {
       title: "First job",
-      itemLabel: "Ticket",
+      itemLabel: "Task",
       startedAt: minutes(0).toISOString(),
       finishedAt: minutes(0).toISOString(),
       outcome: "Shipped A",
@@ -140,7 +140,7 @@ test("an earlier run opens with its own tickets, questions and deliverables, nev
   assert.equal(found?.dashboard.run?.finished?.outcome, "Shipped A");
   assert.deepEqual(
     found?.dashboard.tickets.map((ticket) => [ticket.id, ticket.title, ticket.stage]),
-    [["T01", "Ticket 01: A", "Build"]],
+    [["T01", "A", "Build"]],
     "the archived run's own tickets",
   );
   assert.deepEqual(

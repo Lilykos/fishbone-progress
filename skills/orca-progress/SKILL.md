@@ -21,9 +21,9 @@ The workflow is stated once here and in `docs/workflow.md`; the starter prompt, 
 
 Run `show` and continue an open run for this job. A Finished run is closed, so `start` a new one. A plain `start` refuses while a run is unfinished: continue that run, or pass `--replace` only when the user asks to abandon that run. Then add every ticket in order:
 
-- Title each `"Ticket 01: <title>"`. The dashboard shortens titles to that prefix.
+- Title each task without a number, like `"Login screen"`. The panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
 - Give each an `--estimate`, plus `--waits-for` when it can't start before another and `--source` when a spec file or issue describes it.
-- For a job without tickets, add its steps and pass `--item-label Step` to `start`.
+- For a job without tickets, add its steps the same way: the word is always Task, so `--item-label` no longer changes it.
 
 Done when `show` lists every ticket with an estimate.
 

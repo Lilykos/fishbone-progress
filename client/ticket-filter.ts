@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { finishedToFold, isFinished, type Ticket } from "../shared/dashboard";
+import { taskTitle } from "../shared/task.ts";
 
 // The ticket list's filters: All, Working, Waiting, Blocked and Done. They only
 // read the statuses shared/dashboard.ts already derives; waiting is the order of
@@ -30,6 +31,8 @@ export function matchesQuery(ticket: Ticket, query: string): boolean {
   const words = query.trim().toLowerCase();
   if (!words) return true;
   if (ticket.title.toLowerCase().includes(words)) return true;
+  // The panel's name for the task, so "Task 03" finds it as shown.
+  if (taskTitle(ticket).toLowerCase().includes(words)) return true;
   const wanted = compact(words);
   if (!wanted) return false;
   if (compact(ticket.id).includes(wanted)) return true;

@@ -23,7 +23,6 @@ import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import {
-  shortTitle,
   livenessOf,
   statusLineState,
   type Activity,
@@ -54,6 +53,7 @@ import { ShowMoreRow, usePaged } from "./show-more";
 import { notePanelOpened } from "./panel-opened";
 import { NARROW_MAX, NarrowProvider, useNarrow } from "./narrow";
 import { errorText } from "./errors";
+import { ITEM_LABEL, taskLabel, taskTitle } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -229,7 +229,7 @@ function EmptyState({ colors, hostId, workspaceId, file, gear }: { colors: Color
         <View style={{ gap: 10 }}>
           <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
-              {`orca-progress start "Build the export feature"\norca-progress ticket add "Ticket 01: Export button" --estimate 60`}
+              {`orca-progress start "Build the export feature"\norca-progress ticket add "Export button" --estimate 60`}
             </Text>
           </View>
           {/* The other way to start, next to the command it replaces. */}
@@ -333,7 +333,7 @@ function DashboardView({
   // Deliverables with no review yet: the quiet cue on the tab, never a list of
   // its own, because a review belongs with the deliverable it is about.
   const pending = dashboard.deliverables.filter((deliverable) => !deliverable.review).length;
-  const itemLabel = dashboard.run?.itemLabel ?? "Ticket";
+  const itemLabel = ITEM_LABEL;
   // Run-level liveness follows the run's own owners, not any agent in the
   // workspace: a stale run whose ticket agent still runs is working, and one
   // whose owners all stopped (or none is recorded) is possibly stalled (#48).
@@ -908,7 +908,7 @@ export function TicketList({
   navigation: PluginWorkspacePanelProps["navigation"];
   view: TicketViewState;
 }) {
-  const label = dashboard.run?.itemLabel ?? "Ticket";
+  const label = ITEM_LABEL;
   // A ticket's write-up opens from its row the same way it opens in the dialog (#74).
   const opener = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation });
   const openSource = (ticket: Ticket) => {
@@ -1050,7 +1050,7 @@ export function TicketRow({
   const statusLabel = ticket.waitingFor
     ? m.waiting
     : working && presence
-      ? (ownerWords(m, presence, agent, ticket.title) ?? m.status[ticket.status])
+      ? (ownerWords(m, presence, agent, taskTitle(ticket)) ?? m.status[ticket.status])
       : m.status[ticket.status];
   // Where the ticket is worked, and the row's three lines (extra 3): the title,
   // one meta line of durations, and the owner's mark with its worktree and
@@ -1070,7 +1070,7 @@ export function TicketRow({
     ...meta.spoken,
     ...(worktree ? [m.workingIn(worktree.name)] : []),
     ...(ticket.source ? [m.openSource(sourceShort(ticket.source) ?? m.sourceLink)] : []),
-    ...(ticket.waitingFor ? [m.waitsFor(shortTitle(ticket.waitingFor.title))] : []),
+    ...(ticket.waitingFor ? [m.waitsFor(taskLabel(ticket.waitingFor.id))] : []),
     ...(!named && ticket.note ? [ticket.note] : []),
   ]
     .filter(Boolean)
@@ -1135,7 +1135,7 @@ export function TicketRow({
             textDecorationLine: muted ? "line-through" : "none",
           }}
         >
-          {ticket.title}
+          {taskTitle(ticket)}
         </Text>
         <TicketMeta colors={colors} parts={meta.visible} pinned={meta.pinned} />
         {/* Where it is worked and where it's written up, when either says something (#74, extra 3). */}
@@ -1147,7 +1147,7 @@ export function TicketRow({
           </Text>
         ) : null}
         {ticket.waitingFor ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.waitsFor(shortTitle(ticket.waitingFor.title))}</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.waitsFor(taskLabel(ticket.waitingFor.id))}</Text>
         ) : null}
       </View>
       {/* Fixed slots so the Package icon and estimates line up down the list, whether or not a row has deliverables; they're listed in its dialog. The estimate slot fits "45m" up to "9h 45m"; longer ones grow rather than clip. #55: a working or done row's one meta line already carries the estimate ("30m of est 1h", "took 1h, estimated 1h"), so only a row without one draws it here; the width stays. */}

@@ -1,5 +1,6 @@
 import { EVENT_VERSION, eventSchema, type DELIVERABLE_KINDS, type FileLink, type ProgressEvent, type QuestionOption, type ReviewState, type TicketStatus } from "./events.ts";
 import { QUESTION_MODE_RULES, type QuestionState } from "./question-modes.ts";
+import { ITEM_LABEL, taskLabel, taskTitle } from "./task.ts";
 
 // One recorded change to a ticket, oldest first. `stage: ""` clears the stage.
 export interface TicketChange {
@@ -139,7 +140,7 @@ export interface Deliverable {
   path?: string;
   url?: string;
   ticketId?: string;
-  // Short name of the ticket, like "Ticket 03", when the ticket still exists.
+  // The task's name, like "Task 03", when the ticket still exists.
   ticketLabel?: string;
   kind?: (typeof DELIVERABLE_KINDS)[number];
   addedAt: string;
@@ -469,7 +470,7 @@ export function reduceProgress(
     updatedAt = event.ts;
     switch (event.type) {
       case "run.start":
-        run = { title: event.title, subtitle: event.subtitle, itemLabel: event.itemLabel ?? "Ticket", startedAt: event.ts };
+        run = { title: event.title, subtitle: event.subtitle, itemLabel: ITEM_LABEL, startedAt: event.ts };
         break;
       case "run.update":
         // #90: a coordinator can fix a stale subtitle or title without
@@ -722,7 +723,7 @@ export function reduceProgress(
     if (claim) ticket.owner = { ...claim, claimed: true };
     else if (setWorking) ticket.owner = { agentId: setWorking, claimed: false };
   }
-  const itemLabel = run?.itemLabel ?? "Ticket";
+  const itemLabel = ITEM_LABEL;
   // A finished run has nothing left to stall or report on, so it never goes
   // stale and never lists a reporting gap.
   const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
@@ -743,7 +744,7 @@ export function reduceProgress(
     ticker,
     deliverables: [...deliverables.values()].reverse().map((deliverable) => {
       const ticket = deliverable.ticketId ? tickets.get(deliverable.ticketId) : undefined;
-      return ticket ? { ...deliverable, ticketLabel: shortTitle(ticket.title) } : deliverable;
+      return ticket ? { ...deliverable, ticketLabel: taskLabel(ticket.id) } : deliverable;
     }),
     progress: progress(list, run?.startedAt),
     tickets: list,
@@ -794,7 +795,7 @@ function stuckItems(tickets: Ticket[], manual: Array<{ id: string; reason: strin
   for (const ticket of tickets) {
     // Blocked only on another ticket in the run is waiting, not stuck.
     if (ticket.status === "blocked" && !ticket.waitingFor) {
-      items.push({ kind: "blocked", key: `blocked:${ticket.id}`, ticketId: ticket.id, title: ticket.title, since: ticket.statusSince, note: ticket.note });
+      items.push({ kind: "blocked", key: `blocked:${ticket.id}`, ticketId: ticket.id, title: taskTitle(ticket), since: ticket.statusSince, note: ticket.note });
     }
   }
   for (const item of manual) {
@@ -804,7 +805,7 @@ function stuckItems(tickets: Ticket[], manual: Array<{ id: string; reason: strin
       key: `manual:${item.id}`,
       id: item.id,
       ticketId: item.ticket,
-      title: ticket?.title ?? item.reason,
+      title: ticket ? taskTitle(ticket) : item.reason,
       reason: item.reason,
       since: item.since,
     });
@@ -821,16 +822,10 @@ function reportingGaps(tickets: Ticket[], reached: (at: number) => boolean): Rep
     if (ticket.status !== "working") continue;
     const lastUpdate = Date.parse(ticket.lastUpdateAt ?? ticket.statusSince);
     if (reached(lastUpdate + ticket.estimateMin * 60_000 + 1)) {
-      gaps.push({ ticketId: ticket.id, title: ticket.title, since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
+      gaps.push({ ticketId: ticket.id, title: taskTitle(ticket), since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
     }
   }
   return gaps;
-}
-
-// "Ticket 03: Frozen links survive deletes" → "Ticket 03".
-export function shortTitle(title: string): string {
-  const index = title.indexOf(":");
-  return index > 0 && index <= 24 ? title.slice(0, index) : title;
 }
 
 // The finished tickets (done or skipped) the panel folds into one row at the

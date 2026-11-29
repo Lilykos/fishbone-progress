@@ -1,7 +1,8 @@
 import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from "./dashboard.ts";
 import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { oneLine } from "./format.ts";
-import { headlineText, isSettled, shortTitle, suggestedEstimate, ticketTime } from "./dashboard.ts";
+import { headlineText, isSettled, suggestedEstimate, ticketTime } from "./dashboard.ts";
+import { ITEM_LABEL, taskLabel, taskTitle } from "./task.ts";
 import { formatActual, formatAgo, formatClock, formatMinutes, formatTicketTime, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
 
@@ -87,7 +88,7 @@ function ticketStatusLine(ticket: Ticket): string {
 function ticketRecapLine(ticket: Ticket, nowMs: number): string {
   const time = ticketTime(ticket, nowMs);
   const took = ticket.status === "done" ? formatActual(time.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
-  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(taskTitle(ticket), RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
   return parts.join(" — ");
@@ -172,7 +173,7 @@ export function recapText(options: RecapOptions): string {
     lines.push("# Handoff recap", `Workspace: ${workspace}`, "", `No run recorded in this workspace yet. Start one with: ${command} start "<title>"`);
     return lines.join("\n");
   }
-  const label = run.itemLabel;
+  const label = ITEM_LABEL;
   const settled = dashboard.tickets.filter((ticket) => ticket.status === "done" || ticket.status === "skipped").length;
   lines.push(
     `# Handoff recap: ${run.title}`,
@@ -219,7 +220,7 @@ export function recapText(options: RecapOptions): string {
       if (finished.length) {
         // Completed work keeps its titles, so a handoff can tell whether
         // something was already done; only the tail is ids.
-        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(ticket.title, RECAP_SETTLED_TITLE_CHARS)}`);
+        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(taskTitle(ticket), RECAP_SETTLED_TITLE_CHARS)}`);
         const rest = finished.slice(RECAP_SETTLED_NAMES).map((ticket) => ticket.id);
         lines.push(`Done or skipped (${finished.length}): ${[...named, rest.join(", ")].filter(Boolean).join("; ")}.`);
       }
@@ -259,7 +260,7 @@ export function recapText(options: RecapOptions): string {
   if (dashboard.stuck.length) {
     lines.push("", `Blockers (${dashboard.stuck.length})`);
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
-      if (item.kind === "blocked") lines.push(`- ${item.ticketId} ${clipped(item.title, RECAP_TITLE_CHARS)} — blocked${item.note ? `: ${clipped(item.note, RECAP_NOTE_CHARS)}` : ""} (since ${formatClock(item.since)})`);
+      if (item.kind === "blocked") lines.push(`- ${clipped(item.title, RECAP_TITLE_CHARS)} — blocked${item.note ? `: ${clipped(item.note, RECAP_NOTE_CHARS)}` : ""} (since ${formatClock(item.since)})`);
       else lines.push(`- ${item.id} ${clipped(item.reason, RECAP_NOTE_CHARS)}${item.ticketId ? ` (${item.ticketId})` : ""} (since ${formatClock(item.since)})`);
     }
     const more = moreLine(RECAP_MAX_BLOCKERS, dashboard.stuck.length, "blockers");
@@ -349,16 +350,16 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
       lines.push(`  ${item.title} (${detail}), since ${when(item.since)}`);
     }
   }
-  lines.push("", `${dashboard.run?.itemLabel ?? "Ticket"}s`);
+  lines.push("", `${ITEM_LABEL}s`);
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
-    const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
+    const status = ticket.waitingFor ? `Waiting for ${taskLabel(ticket.waitingFor.id)}` : STATUS[ticket.status];
     // The measured time beside the estimate, and elapsed whenever a pause makes
     // it different, so the estimate is never the only number shown (#85).
     const time = ticketTime(ticket, nowMs);
     const took = formatTicketTime(time, ticket.estimateMin, ticket.status === "done");
     const line = ticket.status === "done" || time.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${ticket.title}`);
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${taskTitle(ticket)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   }
   // An offer, never a rewrite: the estimate an agent types stays its own call.
@@ -391,7 +392,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.deliverables.length) {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
-      const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
+      const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? taskLabel(deliverable.ticketId)}` : "";
       const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
       lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
     }

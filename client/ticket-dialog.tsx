@@ -18,6 +18,7 @@ import { StatusBadge } from "./status-badge";
 import { type TabEntry, TabPanel, TabStrip } from "./tabs";
 import { TimeBar } from "./time-bar";
 import { WriteUp } from "./write-up";
+import { ITEM_LABEL, taskLabel } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type AttachmentContext = { workspaceId: string; workspaceDirectory: string; runId?: number; navigation?: PluginWorkspacePanelProps["navigation"] };
@@ -120,7 +121,7 @@ export function TicketStoryView({
       ? dashboard.ticker.text
       : null;
   // What the badge doesn't say: the stage it's in, or what it waits for.
-  const detail = ticket.waitingFor ? m.waitingDetail(ticket.waitingFor.id, ticket.waitingFor.title) : ticket.status === "working" ? ticket.stage : undefined;
+  const detail = ticket.waitingFor ? m.waitingDetail(taskLabel(ticket.waitingFor.id)) : ticket.status === "working" ? ticket.stage : undefined;
   const timeline = story.timeline.map((step, index) => {
     const last = index === story.timeline.length - 1;
     // A current "Blocked" that's only waiting on another ticket reads as waiting, in the calm color.
@@ -311,7 +312,7 @@ export function TicketStoryView({
       </View>
 
       {byTime ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.byTimeHint(ticket.id, dashboard.run?.itemLabel ?? "Ticket")}</Text>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.byTimeHint(ticket.id, ITEM_LABEL)}</Text>
       ) : null}
     </View>
   );

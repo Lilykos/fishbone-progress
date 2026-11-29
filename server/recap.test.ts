@@ -61,7 +61,7 @@ test("recap prints the handoff text for the current run and writes nothing", asy
     "# Handoff recap: Recap run",
     "Issue #52",
     "An estimate is the agent's own guess; active time is what Progress saw",
-    "Tickets (2)",
+    "Tasks (2)",
     "T01 working, Build stage (estimate 30m)",
     "source: docs/spec.md (Spec)",
     "Open questions (1)",
