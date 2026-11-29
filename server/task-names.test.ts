@@ -37,8 +37,8 @@ test("show names a waiting task by its number, and lists each task by its panel 
   );
   const text = dashboardText(dashboard, Date.parse(at(5)));
   assert.match(text, /T02 {2}Waiting for Task 01/);
-  assert.match(text, /T01 {2}.*Task 01: Login$/m);
-  assert.match(text, /T02 {2}.*Task 02: Export$/m);
+  assert.match(text, /T01 {2}.*Login$/m);
+  assert.match(text, /T02 {2}.*Export$/m);
 });
 
 test("the recap names a blocker once, by its panel name", () => {

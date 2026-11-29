@@ -2,7 +2,7 @@ import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from
 import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { oneLine } from "./format.ts";
 import { headlineText, isSettled, suggestedEstimate, ticketTime } from "./dashboard.ts";
-import { ITEM_LABEL, taskLabel, taskTitle } from "./task.ts";
+import { ITEM_LABEL, stripSelfNumber, taskLabel, taskTitle } from "./task.ts";
 import { formatActual, formatAgo, formatClock, formatMinutes, formatTicketTime, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
 
@@ -88,7 +88,7 @@ function ticketStatusLine(ticket: Ticket): string {
 function ticketRecapLine(ticket: Ticket, nowMs: number): string {
   const time = ticketTime(ticket, nowMs);
   const took = ticket.status === "done" ? formatActual(time.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
-  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(taskTitle(ticket), RECAP_TITLE_CHARS)];
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(stripSelfNumber(ticket.title), RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
   return parts.join(" — ");
@@ -220,7 +220,7 @@ export function recapText(options: RecapOptions): string {
       if (finished.length) {
         // Completed work keeps its titles, so a handoff can tell whether
         // something was already done; only the tail is ids.
-        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(taskTitle(ticket), RECAP_SETTLED_TITLE_CHARS)}`);
+        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(stripSelfNumber(ticket.title), RECAP_SETTLED_TITLE_CHARS)}`);
         const rest = finished.slice(RECAP_SETTLED_NAMES).map((ticket) => ticket.id);
         lines.push(`Done or skipped (${finished.length}): ${[...named, rest.join(", ")].filter(Boolean).join("; ")}.`);
       }
@@ -359,7 +359,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
     const time = ticketTime(ticket, nowMs);
     const took = formatTicketTime(time, ticket.estimateMin, ticket.status === "done");
     const line = ticket.status === "done" || time.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${taskTitle(ticket)}`);
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${stripSelfNumber(ticket.title)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   }
   // An offer, never a rewrite: the estimate an agent types stays its own call.
