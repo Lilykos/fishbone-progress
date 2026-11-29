@@ -1,7 +1,8 @@
 import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from "./dashboard.ts";
 import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { oneLine } from "./format.ts";
-import { headlineText, isSettled, shortTitle, suggestedEstimate, ticketTime } from "./dashboard.ts";
+import { headlineText, isSettled, suggestedEstimate, ticketTime } from "./dashboard.ts";
+import { ITEM_LABEL, taskLabel, taskTitle } from "./task.ts";
 import { formatActual, formatAgo, formatClock, formatMinutes, formatTicketTime, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
 
@@ -172,7 +173,7 @@ export function recapText(options: RecapOptions): string {
     lines.push("# Handoff recap", `Workspace: ${workspace}`, "", `No run recorded in this workspace yet. Start one with: ${command} start "<title>"`);
     return lines.join("\n");
   }
-  const label = run.itemLabel;
+  const label = ITEM_LABEL;
   const settled = dashboard.tickets.filter((ticket) => ticket.status === "done" || ticket.status === "skipped").length;
   lines.push(
     `# Handoff recap: ${run.title}`,
@@ -339,7 +340,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
     // heard about the ticket instead of claiming the work is stuck (#48).
     lines.push("", "No recent Progress update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
+      lines.push(`  ${taskTitle({ id: gap.ticketId, title: gap.title })}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {
@@ -349,7 +350,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
       lines.push(`  ${item.title} (${detail}), since ${when(item.since)}`);
     }
   }
-  lines.push("", `${dashboard.run?.itemLabel ?? "Ticket"}s`);
+  lines.push("", `${ITEM_LABEL}s`);
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
@@ -391,7 +392,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.deliverables.length) {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
-      const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
+      const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? taskLabel(deliverable.ticketId)}` : "";
       const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
       lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
     }

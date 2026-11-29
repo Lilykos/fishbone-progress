@@ -19962,6 +19962,22 @@ var eventSchema = external_exports.discriminatedUnion("type", [
   external_exports.object({ ...base, type: external_exports.literal("ticker.clear") })
 ]);
 
+// shared/task.ts
+var ITEM_LABEL = "Task";
+function taskLabel(id) {
+  const match = /^T(\d+)$/i.exec(id);
+  return match ? `${ITEM_LABEL} ${match[1].padStart(2, "0")}` : id;
+}
+var SELF_NUMBER = /^\s*(?:(?:task|ticket)\s*#?\s*|t\s*|#\s*)\d+\s*[:\-–—.]\s+|^\s*\d+\.\s+/i;
+function stripSelfNumber(title) {
+  const rest = title.replace(SELF_NUMBER, "");
+  if (rest === title) return title;
+  return rest.trim() || title;
+}
+function taskTitle(ticket) {
+  return `${taskLabel(ticket.id)}: ${stripSelfNumber(ticket.title)}`;
+}
+
 // shared/dashboard.ts
 function parseProgress(text2) {
   const events = [];
@@ -20098,7 +20114,7 @@ function reduceProgress(parsed, now) {
     updatedAt = event.ts;
     switch (event.type) {
       case "run.start":
-        run = { title: event.title, subtitle: event.subtitle, itemLabel: event.itemLabel ?? "Ticket", startedAt: event.ts };
+        run = { title: event.title, subtitle: event.subtitle, itemLabel: ITEM_LABEL, startedAt: event.ts };
         break;
       case "run.update":
         if (run) {
@@ -20330,7 +20346,7 @@ function reduceProgress(parsed, now) {
     if (claim2) ticket.owner = { ...claim2, claimed: true };
     else if (setWorking) ticket.owner = { agentId: setWorking, claimed: false };
   }
-  const itemLabel = run?.itemLabel ?? "Ticket";
+  const itemLabel = ITEM_LABEL;
   const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
   const stuck = stuckItems(list, [...manualStuck.values()]);
   const reporting = finished ? [] : reportingGaps(list, time3.reached);
@@ -20349,7 +20365,7 @@ function reduceProgress(parsed, now) {
     ticker,
     deliverables: [...deliverables.values()].reverse().map((deliverable) => {
       const ticket = deliverable.ticketId ? tickets.get(deliverable.ticketId) : void 0;
-      return ticket ? { ...deliverable, ticketLabel: shortTitle(ticket.title) } : deliverable;
+      return ticket ? { ...deliverable, ticketLabel: taskLabel(ticket.id) } : deliverable;
     }),
     progress: progress(list, run?.startedAt),
     tickets: list,
@@ -20421,10 +20437,6 @@ function reportingGaps(tickets, reached) {
     }
   }
   return gaps;
-}
-function shortTitle(title) {
-  const index = title.indexOf(":");
-  return index > 0 && index <= 24 ? title.slice(0, index) : title;
 }
 function plural2(count, noun) {
   return `${count} ${count === 1 ? noun : `${noun}s`}`;
@@ -21377,7 +21389,7 @@ function recapText(options) {
     lines.push("# Handoff recap", `Workspace: ${workspace}`, "", `No run recorded in this workspace yet. Start one with: ${command} start "<title>"`);
     return lines.join("\n");
   }
-  const label = run.itemLabel;
+  const label = ITEM_LABEL;
   const settled = dashboard.tickets.filter((ticket) => ticket.status === "done" || ticket.status === "skipped").length;
   lines.push(
     `# Handoff recap: ${run.title}`,
@@ -21528,7 +21540,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.reporting.length) {
     lines.push("", "No recent Progress update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
+      lines.push(`  ${taskTitle({ id: gap.ticketId, title: gap.title })}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {
@@ -21538,7 +21550,7 @@ function dashboardText(dashboard, nowMs) {
       lines.push(`  ${item.title} (${detail}), since ${when(item.since)}`);
     }
   }
-  lines.push("", `${dashboard.run?.itemLabel ?? "Ticket"}s`);
+  lines.push("", `${ITEM_LABEL}s`);
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
@@ -21575,7 +21587,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.deliverables.length) {
     lines.push("", "Latest deliverables");
     for (const deliverable of dashboard.deliverables.slice(0, 5)) {
-      const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? shortTitle(deliverable.ticketId)}` : "";
+      const ticket = deliverable.ticketId ? `, ${deliverable.ticketLabel ?? taskLabel(deliverable.ticketId)}` : "";
       const review = deliverable.review ? ` (${reviewSummary(deliverable.review)})` : "";
       lines.push(`  ${deliverable.id}  ${deliverable.title}: ${deliverable.url ?? deliverable.path}${ticket}${review}`);
     }
@@ -21830,6 +21842,10 @@ function recommendOption(recommend, letters) {
   }
   return recommend.toUpperCase();
 }
+function titleOption(value) {
+  const title = stringOption(value);
+  return title === void 0 ? void 0 : stripSelfNumber(title);
+}
 function existingTicket(state, id) {
   const wanted = required2(id, "ticket id").toUpperCase();
   const ticket = state.dashboard.tickets.find((candidate) => candidate.id.toUpperCase() === wanted);
@@ -21840,7 +21856,7 @@ function existingTicket(state, id) {
   return ticket;
 }
 function unfinishedWork(dashboard) {
-  const label = (dashboard.run?.itemLabel ?? "Ticket").toLowerCase();
+  const label = ITEM_LABEL.toLowerCase();
   const tickets = dashboard.tickets.filter((ticket) => !isSettled(ticket));
   const flagged = dashboard.stuck.filter((item) => item.kind === "manual");
   return [
@@ -21870,7 +21886,7 @@ function addedByOthers(events, dashboard, agentId) {
 }
 function addedByOthersText(tickets, dashboard) {
   if (!tickets.length) return "";
-  const label = (dashboard.run?.itemLabel ?? "Ticket").toLowerCase();
+  const label = ITEM_LABEL.toLowerCase();
   const one = tickets.length === 1;
   return [
     "",
@@ -21889,7 +21905,7 @@ function clearTicker() {
 var commands = {
   start: {
     usage: `start "<title>" [--subtitle <text>] [--item-label <word>] [--replace]`,
-    summary: "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over.",
+    summary: "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over. --item-label is still accepted so old commands keep working, but it no longer changes the word: the panel and show always say Task.",
     options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
     run({ positionals, values, state, mode }) {
       const title = required2(positionals[0], "run title");
@@ -21927,7 +21943,7 @@ ${modeLine(mode)}`
   },
   "ticket add": {
     usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: "Add a ticket. Prints its id (T01, T02, ...). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree's finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
+    summary: 'Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree\'s finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can\'t start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.',
     options: {
       estimate: { type: "string" },
       status: { type: "string" },
@@ -21937,7 +21953,7 @@ ${modeLine(mode)}`
     },
     run({ positionals, values, state, cwd, root }) {
       const waitsFor = values["waits-for"] === void 0 ? void 0 : existingTicket(state, stringOption(values["waits-for"])).id;
-      const title = required2(positionals[0], "ticket title");
+      const title = stripSelfNumber(required2(positionals[0], "ticket title"));
       const estimateMin = minutesOption(values.estimate, "estimate");
       if (estimateMin === void 0) throw new UsageError("Missing --estimate <minutes>.");
       const source = values.source === void 0 ? void 0 : parseFile(String(values.source), cwd, root);
@@ -21974,7 +21990,7 @@ ${modeLine(mode)}`
       const event = {
         type: "ticket.update",
         id: ticket.id,
-        title: stringOption(values.title),
+        title: titleOption(values.title),
         estimateMin: minutesOption(values.estimate, "estimate"),
         status: statusOption(values.status),
         stage: stringOption(values.stage),

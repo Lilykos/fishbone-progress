@@ -7,7 +7,7 @@ change it here first.
 
 ## Coordinator
 
-- One ticket per unit of work: `orca-progress ticket add "<title>" --estimate <minutes> --source <issue URL>`.
+- One ticket per unit of work: `orca-progress ticket add "<title>" --estimate <minutes> --source <issue URL>`. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
 - Estimates are honest guesses; the dashboard measures active time against them.
 - Dispatch each worker with the ticket id and the dashboard to record on (the coordinator's own worktree path), and tell it to claim first.
 - Never claim a ticket yourself: claims belong to the agent doing the work.

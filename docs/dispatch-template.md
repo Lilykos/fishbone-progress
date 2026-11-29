@@ -8,7 +8,7 @@ Read FIRST, in your checkout:
   criteria. These are your requirements; meet every checkbox.
 - The approved design and plan the issue names, plus `CLAUDE.md` and
   `UPSTREAM.md` for the repo rules.
-- `docs/workflow.md`: the one statement of the Progress workflow.
+- `docs/workflow.md`: the one statement of the Progress workflow. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
 
 Work only in the Orca-managed worktree supplied to you. BASE is `main`.
 

@@ -32,6 +32,7 @@ import { CopyRecapButton } from "./recap";
 import { PressableRow } from "./row";
 import { SectionTitle } from "./section-title";
 import { ShowMoreRow, usePaged } from "./show-more";
+import { taskTitle } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -369,7 +370,7 @@ export function RunDetail({
             ) : (
               dashboard.tickets.map((ticket, index) => (
                 <View key={ticket.id} style={rowStyle(colors, index)}>
-                  <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>{ticket.title}</Text>
+                  <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>{taskTitle(ticket)}</Text>
                   <Text style={muted(colors)}>
                     {m.status[ticket.status]}
                     {ticket.stage ? `${m.listSeparator}${m.stageLabel(ticket.stage)}` : ""}

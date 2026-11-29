@@ -10,6 +10,7 @@ import { BackButton, galleryFiles, PreviewContent } from "./preview";
 import { previewKind } from "../shared/attachments";
 import { QuestionView, useCopy } from "./questions";
 import { TicketStoryView } from "./ticket-dialog";
+import { taskTitle } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // `runId` reads an earlier run's deliverable (the run browser): the same
@@ -99,7 +100,7 @@ export function StackedDialog({
     if (rootMissing) onClose();
   }, [rootMissing]);
   const [previewLong, setPreviewLong] = useState(false);
-  const title = ticket ? `${ticket.id} · ${ticket.title}` : question ? `${question.id} · ${question.title}` : preview ? preview.attachment.title : "";
+  const title = ticket ? taskTitle(ticket) : question ? `${question.id} · ${question.title}` : preview ? preview.attachment.title : "";
   const icon = ticket ? "ListChecks" : question ? "MessageCircleQuestion" : preview ? attachmentIcon(preview.attachment) : "ListChecks";
 
   return (

@@ -18,6 +18,7 @@ import { StatusBadge } from "./status-badge";
 import { type TabEntry, TabPanel, TabStrip } from "./tabs";
 import { TimeBar } from "./time-bar";
 import { WriteUp } from "./write-up";
+import { ITEM_LABEL } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type AttachmentContext = { workspaceId: string; workspaceDirectory: string; runId?: number; navigation?: PluginWorkspacePanelProps["navigation"] };
@@ -311,7 +312,7 @@ export function TicketStoryView({
       </View>
 
       {byTime ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.byTimeHint(ticket.id, dashboard.run?.itemLabel ?? "Ticket")}</Text>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.byTimeHint(ticket.id, ITEM_LABEL)}</Text>
       ) : null}
     </View>
   );

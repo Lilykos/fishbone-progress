@@ -139,7 +139,7 @@ test("a folder that already has a Progress dashboard is accepted from another wo
   const worker = await temp(t);
   const added = await run(worker, ["ticket", "add", "Ticket 01: Added from the worker", "--estimate", "30", "--dashboard", coordinator]);
   assert.equal(added.code, 0, added.text);
-  assert.equal((await dashboardOf(coordinator)).tickets[0].title, "Ticket 01: Added from the worker");
+  assert.equal((await dashboardOf(coordinator)).tickets[0].title, "Added from the worker", "the stored title has no self-number (#172)");
   assert.equal(existsSync(findStore(worker).directory), false, "nothing is written to the worker's own dashboard");
 });
 
@@ -498,5 +498,20 @@ test("every copy says Review is conditional and how a claim names its agent", as
     assert.match(text, /records the terminal it runs in/, `${name} says a terminal agent's claim works as is`);
     assert.match(text, /ORCA_PROGRESS_AGENT_ID/, `${name} keeps the variable as a fallback`);
     assert.match(text, /orca agent list/, `${name} says where the session id comes from`);
+  }
+});
+
+// #172: titles carry no numbering, because the panel numbers every task from its
+// id. Each copy says so, and no copy shows a numbered title as its example.
+test("every copy says titles carry no numbering and the panel numbers tasks", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const prompt = messages.starterPrompt("workflow");
+  const help: string[] = [];
+  assert.equal(await runCli(["ticket", "add", "--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+  const numbering = /the panel shows each task as Task NN from its id/i;
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["ticket add --help", help.join("\n")]] as const) {
+    assert.match(text, numbering, `${name} says the panel numbers tasks`);
   }
 });

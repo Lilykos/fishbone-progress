@@ -52,7 +52,7 @@ const at = (minutes: number) => new Date(Date.parse("2026-11-26T10:00:00.000Z") 
 // are still there, moved out, and a URL.
 const archived = [
   line(at(0), "run.start", { title: "First job" }),
-  line(at(1), "ticket.add", { id: "T01", title: "Ticket 01: Archived auth", estimateMin: 30, status: "working", stage: "Build" }),
+  line(at(1), "ticket.add", { id: "T01", title: "Task 01: Archived auth", estimateMin: 30, status: "working", stage: "Build" }),
   line(at(2), "question.ask", { id: "Q1", title: "Format", question: "CSV or JSON?", options: [{ letter: "A", label: "CSV" }, { letter: "B", label: "JSON" }], recommend: "A" }),
   line(at(3), "question.answer", { id: "Q1", choice: "A" }),
   line(at(4), "deliverable.add", { id: "D1", title: "Archived report", path: "reports/a.md", kind: "report" }),
@@ -299,7 +299,7 @@ test("a run opens read-only with its own tickets, questions and deliverables, an
   const body = texts(detailTree).join("");
   for (const expected of [
     "First job",
-    "Ticket 01: Archived auth",
+    "Task 01: Archived auth",
     "Shipped the archived run",
     "CSV or JSON?",
     `${m.answerRecorded}A`,
@@ -338,12 +338,12 @@ test("a poll of the current run never changes the run being inspected", async ()
   choose("First job");
   open();
   await settle();
-  assert.ok(texts(detailOf(open())).join("").includes("Ticket 01: Archived auth"));
+  assert.ok(texts(detailOf(open())).join("").includes("Task 01: Archived auth"));
 
   // The current run carries on: a new run started, and the panel re-rendered.
   harness.setCurrent(at(120));
   const after = texts(detailOf(open())).join("");
-  assert.ok(after.includes("Ticket 01: Archived auth"), "the inspected run stays open");
+  assert.ok(after.includes("Task 01: Archived auth"), "the inspected run stays open");
   assert.ok(!after.includes("Ticket 01: Current work"), "the new current run isn't swapped in");
   assert.deepEqual(
     harness.requests.filter((request) => request.name === "progress.run.get").map((request) => request.input.runId),

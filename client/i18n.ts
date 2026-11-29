@@ -2,6 +2,7 @@ import type { Dashboard, HeadlinePart, TicketTime } from "../shared/dashboard";
 import type { TimelineLabel } from "../shared/ticket-story";
 import type { ProgressMessages } from "./messages";
 import { messages } from "./locales/en";
+import { ITEM_LABEL } from "../shared/task.ts";
 
 export type { ProgressMessages } from "./messages";
 export { messages };
@@ -56,7 +57,7 @@ export function formatClientAgo(iso: string, nowMs: number): string {
 export function clientHeadline(dashboard: Dashboard): HeadlinePart[] {
   const counted = dashboard.tickets.filter((ticket) => ticket.status !== "skipped");
   const done = counted.filter((ticket) => ticket.status === "done").length;
-  const parts: HeadlinePart[] = [{ text: messages.headlineDone(done, counted.length, dashboard.run?.itemLabel ?? "Ticket"), tone: "normal" }];
+  const parts: HeadlinePart[] = [{ text: messages.headlineDone(done, counted.length, ITEM_LABEL), tone: "normal" }];
   // #55: the open-question count is the questions section's badge, not a second
   // number in the run head. Stuck items have no section count, so they stay.
   if (dashboard.stuck.length) parts.push({ text: messages.stuckCount(dashboard.stuck.length), tone: "danger" });
