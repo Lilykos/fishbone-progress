@@ -99,6 +99,7 @@ test("a GitHub issue or pull request reads as its number, and any other source b
   assert.equal(sourceOpens({ path: "/repo/mainline/a.md" }, "/repo/main"), false, "a sibling folder with the same prefix is not inside");
   assert.equal(sourceOpens({ path: "/Users/me/scratch/mock.html" }, "/repo/main"), false, "outside the workspace");
   assert.equal(sourceOpens({ url: "https://example.com" }, "/repo/main"), true, "a link always opens");
+  assert.equal(sourceOpens({ path: "../elsewhere/a.md" }, "/repo/main"), false, "a relative path that climbs out is refused, as the worker refuses it");
   assert.equal(worktreeName("/repo/worktrees/ticket-search-filters/"), "ticket-search-filters");
   assert.equal(worktreeName("C:\\repo\\local-verify"), "local-verify");
   assert.deepEqual(elsewhere({ name: "there", path: "/repo/worktrees/there/" }, "/repo/main"), { name: "there", path: "/repo/worktrees/there/" });

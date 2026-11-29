@@ -1073,7 +1073,7 @@ export function TicketRow({
     ...ticketSpokenParts({ m, ticket, now, reporting, live }),
     ...(chat ? [m.chatNamed(chat)] : []),
     ...(worktree ? [m.workingIn(worktree.name)] : []),
-    ...(ticket.source ? [m.openSource(sourceName(ticket.source))] : []),
+    ...(ticket.source ? [sourceOpens(ticket.source, ownRoot ?? "") ? m.openSource(sourceName(ticket.source)) : sourceName(ticket.source)] : []),
     ...(ticket.waitingFor ? [m.waitsFor(taskLabel(ticket.waitingFor.id))] : []),
     ...(!named && ticket.note ? [ticket.note] : []),
   ]

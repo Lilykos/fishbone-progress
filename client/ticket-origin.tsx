@@ -40,7 +40,8 @@ export function sourceName(source: FileLink): string {
 // workspace this dashboard is read from, since the worker opens nothing outside it.
 export function sourceOpens(source: FileLink, ownRoot: string): boolean {
   if (source.url || !source.path) return true;
-  if (!/^([\\/]|[A-Za-z]:)/.test(source.path)) return true;
+  // A relative path stays in the workspace unless it climbs out of it, which the worker refuses.
+  if (!/^([\\/]|[A-Za-z]:)/.test(source.path)) return !source.path.split(/[\\/]/).includes("..");
   const root = trimPath(ownRoot);
   return Boolean(root) && (source.path === root || source.path.startsWith(`${root}/`) || source.path.startsWith(`${root}\\`));
 }

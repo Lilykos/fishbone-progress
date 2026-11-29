@@ -645,6 +645,7 @@ test("a source names itself, and one outside the workspace is plain text, not a 
   const outside = render(h, ticket({ status: "not_started", owner: undefined, source: { path: "/Users/me/Library/scratch/mock.html" } }), undefined, { ownRoot: "/repo/main" });
   assert.match(outside.text, /mock\.html/, "a source outside the workspace is still named");
   assert.equal(outside.links.length, 0, "but it is not a press: the worker will not open a file outside the workspace");
+  assert.ok(outside.labels.some((label) => /mock\.html/.test(String(label)) && !/Open mock/.test(String(label))), "and its spoken label names it without offering to open it");
 });
 
 test("a waiting task says what it waits for, and has no third line", () => {
