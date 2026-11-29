@@ -231,21 +231,18 @@ export function ticketSpokenParts({
   ticket,
   now,
   reporting,
-  live,
 }: {
   m: ProgressMessages;
   ticket: Ticket;
   now: number;
   reporting?: ReportingGap;
-  // The ticket's owner agent is running now, which keeps its active clock going.
-  live?: boolean;
 }): string[] {
   const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
   const clock = (iso: string) => formatClientTimeOfDay(iso, now);
   const spoken: string[] = [];
   const working = ticket.status === "working";
   if (!working && ticket.status !== "done") return spoken;
-  const time = ticketTime(ticket, now, { live });
+  const time = ticketTime(ticket, now);
   if (working && ticket.stage && ticket.stageSince) spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
   // Active time and the estimate together, one number that can't be read as the
   // estimate or as wall-clock hours. A done ticket says what it took against it (#85).

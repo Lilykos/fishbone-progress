@@ -20005,38 +20005,10 @@ function describeInvalid(json2) {
   return type ? `invalid ${type} event` : "not a progress event";
 }
 var STALE_AFTER_MIN = 15;
-var ACTIVE_GAP_MIN = 30;
-function ticketTime(ticket, nowMs, options = {}) {
-  const limit = ACTIVE_GAP_MIN * 6e4;
-  const awake = (ticket.awake ?? []).map(([from, to]) => [Date.parse(from), Date.parse(to)]);
-  let active = 0;
+function ticketTime(ticket, nowMs) {
   let elapsed = 0;
-  for (const span of workingSpans(ticket, nowMs)) {
-    elapsed += span.to - span.from;
-    const marks = span.open && options.live ? [...awake, [nowMs, nowMs]] : awake;
-    const pieces = marks.map(([from, to]) => [Math.max(from, span.from), Math.min(to, span.to)]).filter(([from, to]) => to >= from);
-    if (!pieces.length) {
-      active += Math.min(span.to - span.from, limit);
-      continue;
-    }
-    active += Math.min(pieces[0][0] - span.from, limit);
-    pieces.forEach(([from, to], index) => {
-      active += to - from;
-      if (index) active += Math.min(from - pieces[index - 1][1], limit);
-    });
-    active += Math.min(span.to - pieces[pieces.length - 1][1], limit);
-  }
-  return { activeMin: active / 6e4, elapsedMin: elapsed / 6e4 };
-}
-function markAwake(ticket, ts) {
-  const awake = ticket.awake ??= [];
-  const last = awake[awake.length - 1];
-  const at = Date.parse(ts);
-  if (!last) awake.push([ts, ts]);
-  else if (at > Date.parse(last[1])) {
-    if (at - Date.parse(last[1]) <= ACTIVE_GAP_MIN * 6e4) last[1] = ts;
-    else awake.push([ts, ts]);
-  }
+  for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
+  return { activeMin: elapsed / 6e4, elapsedMin: elapsed / 6e4 };
 }
 function workingSpans(ticket, nowMs) {
   const spans = [];
@@ -20138,7 +20110,6 @@ function reduceProgress(parsed, now) {
           stage: event.stage,
           stageSince: event.stage ? event.ts : void 0,
           lastUpdateAt: event.ts,
-          awake: [[event.ts, event.ts]],
           history: [{ at: event.ts, status: event.status ?? "not_started", ...event.stage ? { stage: event.stage } : {} }],
           waitsFor: event.waitsFor,
           source: event.source,
@@ -20154,7 +20125,6 @@ function reduceProgress(parsed, now) {
         }
         movedOn(event.ts);
         ticket.lastUpdateAt = event.ts;
-        markAwake(ticket, event.ts);
         if (event.title !== void 0) ticket.title = event.title;
         if (event.estimateMin !== void 0) ticket.estimateMin = event.estimateMin;
         const change = { at: event.ts };
@@ -20203,7 +20173,6 @@ function reduceProgress(parsed, now) {
           ...event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}
         });
         ticket.lastUpdateAt = event.ts;
-        markAwake(ticket, event.ts);
         break;
       }
       case "ticket.remove":
@@ -20307,7 +20276,6 @@ function reduceProgress(parsed, now) {
           const ticket = tickets.get(event.ticket);
           if (ticket) {
             ticket.lastUpdateAt = event.ts;
-            markAwake(ticket, event.ts);
           }
         }
         break;
@@ -21407,7 +21375,7 @@ function recapText(options) {
   if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
   lines.push(
     "",
-    `Everything below comes from the progress log only: no file contents, no environment, no AI. An estimate is the agent's own guess; active time is what Progress saw, so it leaves out long silences.`,
+    `Everything below comes from the progress log only: no file contents, no environment, no AI. An estimate is the agent's own guess; a ticket's time is every minute it was working.`,
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");

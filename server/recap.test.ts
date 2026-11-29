@@ -59,7 +59,7 @@ test("recap prints the handoff text for the current run and writes nothing", asy
   for (const expected of [
     `Workspace: ${w.directory}`,
     "# Handoff recap: Recap run",
-    "An estimate is the agent's own guess; active time is what Progress saw",
+    "An estimate is the agent's own guess; a ticket's time is every minute it was working",
     "Tasks (2)",
     "T01 working, Build stage (estimate 30m)",
     "source: docs/spec.md (Spec)",

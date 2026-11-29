@@ -113,7 +113,6 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
     status: "not_started",
     statusSince: at(0),
     lastUpdateAt: at(0),
-    awake: [],
     history: [],
     ...overrides,
   } as Ticket;

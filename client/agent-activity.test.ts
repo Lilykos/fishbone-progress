@@ -811,7 +811,7 @@ test("line 3 pairs a small muted label with a semibold value, and a quiet pair t
 });
 
 test("a done task's line 3 is TOOK and DONE, the same pairs", () => {
-  const done = render(harness(), ticket({ status: "done", workingSince: at("11:00"), statusSince: at("11:14"), awake: [[at("11:00"), at("11:14")]], owner: undefined }));
+  const done = render(harness(), ticket({ status: "done", workingSince: at("11:00"), statusSince: at("11:14"), owner: undefined }));
   assert.deepEqual(factLabels(done).map((label) => text(label)), ["Took ", "Done "]);
   const values = factValues(done).map((value) => text(value));
   assert.equal(values[0], "14m", "what it took");
@@ -821,7 +821,7 @@ test("a done task's line 3 is TOOK and DONE, the same pairs", () => {
 test("a done task says what it took and when it was marked done", () => {
   const row = render(
     harness(),
-    ticket({ status: "done", workingSince: at("11:00"), statusSince: at("11:14"), awake: [[at("11:00"), at("11:14")]], owner: undefined }),
+    ticket({ status: "done", workingSince: at("11:00"), statusSince: at("11:14"), owner: undefined }),
   );
   assert.match(row.text, /Took 14m.*Done \S/);
   assert.doesNotMatch(row.text, /of est|est /, "no estimate on the row");

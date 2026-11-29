@@ -566,8 +566,8 @@ test("every copy that adds tickets says titles carry no numbering and the panel 
 // agrees on who closes a ticket. A claim starts the ticket, so no copy asks for
 // --status working; the worker closes after Verify (no copy says the coordinator does);
 // activity and deliverables always carry --ticket, since the panel shows them only in
-// their task's dialog; and a ticket's clock stops 30 minutes after its last update,
-// so every copy asks for a record at least every 15 minutes.
+// their task's dialog; and every copy asks for a record at least every 10 minutes, so the
+// panel can tell a quiet worker from a stopped one (its time counts either way).
 test("every copy asks only for what the panel uses, and agrees on who closes a ticket", async () => {
   const skill = await readFile(SKILL, "utf8");
   const workflow = await readFile(WORKFLOW, "utf8");
