@@ -1,4 +1,4 @@
-import type { Dashboard, HeadlinePart, TicketTime } from "../shared/dashboard";
+import type { Dashboard, HeadlinePart } from "../shared/dashboard";
 import type { TimelineLabel } from "../shared/ticket-story";
 import type { ProgressMessages } from "./messages";
 import { messages } from "./locales/en";
@@ -26,16 +26,6 @@ export function formatClientMinutes(totalMin: number): string {
 export function formatClientWorkDone(doneMin: number, totalMin: number, tookMin?: number): string {
   if (tookMin !== undefined) return messages.tookEstimate(formatClientMinutes(tookMin), formatClientMinutes(totalMin));
   return messages.workDone(doneMin < 1 ? messages.zeroMinutes : formatClientMinutes(doneMin), formatClientMinutes(totalMin));
-}
-
-// A ticket's real time beside its estimate (#85): "35m of est 2h" while it is
-// worked, "took 35m, estimated 2h" once done; a pause adds its elapsed time.
-// Without a usable estimate the real time stands alone, never "est 0m".
-export function formatClientTicketTime(time: TicketTime, estimateMin: number, done: boolean): string {
-  const actual = time.activeMin < 1 ? messages.zeroMinutes : formatClientMinutes(time.activeMin);
-  const estimate = estimateMin > 0 ? formatClientMinutes(estimateMin) : "";
-  const line = !estimate ? (done ? messages.tookOnly(actual) : messages.actualOnly(actual)) : done ? messages.tookEstimate(actual, estimate) : messages.actualOfEstimate(actual, estimate);
-  return time.elapsedMin - time.activeMin >= 1 ? `${line} (${messages.elapsedAside(formatClientMinutes(time.elapsedMin))})` : line;
 }
 
 export function formatClientClock(iso: string): string {

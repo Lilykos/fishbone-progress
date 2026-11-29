@@ -10,7 +10,7 @@ import { PressableRow } from "./row";
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // Where a ticket is worked. `id` is the workspace Orca names it by now, when
 // Orca still lists it.
-type Place = { name: string; path: string; id?: string };
+export type Place = { name: string; path: string; id?: string };
 
 // The GitHub issue or pull request a source URL names, if it is one.
 export function githubSource(source: FileLink | undefined): { kind: "issue" | "pull"; number: string } | null {
@@ -125,6 +125,7 @@ export function RowLink({
   accessibilityLabel,
   onPress,
   shrink,
+  strong,
 }: {
   colors: Colors;
   text: string;
@@ -134,10 +135,12 @@ export function RowLink({
   onPress(): void;
   // The chat title shrinks to make room; the issue number never does.
   shrink?: boolean;
+  // The dialog's header line: larger, and in the foreground colour.
+  strong?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const tint = hovered ? colors.foreground : colors.foregroundMuted;
+  const tint = strong || hovered ? colors.foreground : colors.foregroundMuted;
   const glyph = (
     <View style={{ flexShrink: 0 }}>
       <Icon name={icon} size={11} color={tint} />
@@ -175,7 +178,14 @@ export function RowLink({
       {iconSide === "before" ? glyph : null}
       <Text
         numberOfLines={1}
-        style={{ flexShrink: shrink ? 1 : 0, minWidth: 0, color: tint, fontSize: 12, lineHeight: 17, textDecorationLine: hovered ? "underline" : "none" }}
+        style={{
+          flexShrink: shrink ? 1 : 0,
+          minWidth: 0,
+          color: tint,
+          fontSize: strong ? 13 : 12,
+          lineHeight: strong ? 18 : 17,
+          textDecorationLine: hovered ? "underline" : "none",
+        }}
       >
         {text}
       </Text>
@@ -260,9 +270,9 @@ export function SourceLink({
   );
 }
 
-// What the dialog says about where a ticket is worked: the short name, the full
-// selectable path and, when Orca still lists that workspace, an explicit way to
-// show it. Nothing here switches the owner's window by itself (#74).
+// A ticket's worktree in the dialog's details: its short name, an explicit way to
+// show it when Orca still lists that workspace, and the full selectable path. The
+// dialog labels it "Worktree". Nothing here switches the owner's window by itself (#74).
 export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket: Ticket; place: Place | null }) {
   if (!place) return null;
   // Only an id the worker or the plugin's own workspace API resolved: the raw id
@@ -271,14 +281,12 @@ export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket:
   return (
     <View style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Icon name="Folder" size={11} color={colors.foregroundMuted} />
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.whereHeading}</Text>
         <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontSize: 12, lineHeight: 17 }}>
           {place.name}
         </Text>
         {openId ? <OpenWorkspace colors={colors} workspaceId={openId} /> : null}
       </View>
-      <Text selectable style={{ paddingStart: 17, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+      <Text selectable style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
         {place.path}
       </Text>
     </View>

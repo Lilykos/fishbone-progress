@@ -50,7 +50,7 @@ const DRAWN = new Set([
   "Spinner",
   "StillDot",
   "StalledPulse",
-  "StatusIcon",
+  "TicketStatusIcon",
   "OwnerState",
   "WorkingIcon",
   "WorkingIndicator",

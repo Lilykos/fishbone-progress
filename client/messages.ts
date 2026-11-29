@@ -149,16 +149,12 @@ export interface ProgressMessages {
   updateClock: (clock: string, duration: string) => string;
   // A ticket's real time beside its estimate (#85), always labelled: active
   // time measures the work, elapsed is every working minute.
-  actualOfEstimate: (actual: string, estimate: string) => string;
   tookEstimate: (took: string, estimate: string) => string;
   tookOnly: (took: string) => string;
   actualOnly: (actual: string) => string;
   elapsedAside: (duration: string) => string;
-  activeElapsed: (active: string, elapsed: string) => string;
-  activeTimeRule: string;
   // Where a ticket is worked (#74).
   workingIn: (workspace: string) => string;
-  whereHeading: string;
   openWorkspace: string;
   workspaceGone: string;
   openSource: (label: string) => string;
@@ -167,11 +163,13 @@ export interface ProgressMessages {
   openPullOnGitHub: (number: string) => string;
   openSourceLink: string;
   writeUp: string;
-  timeline: string;
-  untitledAgent: string;
-  permissionNeeded: string;
-  agentError: string;
   openChat: string;
+  // The task dialog's folded details, and the chat that holds the current step.
+  detailsToggle: string;
+  detailsWorktree: string;
+  detailsStarted: string;
+  detailsEstimate: string;
+  claimedBy: (chat: string) => string;
   byTime: string;
   added: string;
   resetStatus: string;
@@ -289,14 +287,11 @@ export interface ProgressMessages {
   copyChoice: (id: string, letter: string) => string;
   copyChoiceForAgent: (id: string, letter: string) => string;
   blockedAside: (note: string | undefined) => string;
-  waitingDetail: (label: string) => string;
   waitingForTicket: (id: string) => string;
   openItem: (title: string) => string;
   workedEstimate: (worked: string, estimate: string) => string;
   byTimeHint: (id: string, label: string) => string;
-  openAgentChat: (title: string) => string;
   stageLabel: (stage: string) => string;
-  soFar: (duration: string) => string;
   opened: (title: string) => string;
   openedCopy: (title: string) => string;
   copyItemPath: (title: string) => string;
