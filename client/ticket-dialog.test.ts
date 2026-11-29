@@ -1,8 +1,9 @@
 // The task dialog's body (owner-approved redesign): a header that repeats the
-// row's own two lines, the latest note as a quote, Details folded away, tabs that
-// only appear with something in them (Activity first), and an Activity list that
-// groups each stage's notes under its heading. Mounted in the DOM, so presses and
-// the tabs' state are real.
+// row's own two lines without the source, the newest activity note as a quote, a
+// facts row (Started, Estimate, and Took once done) with an Issue button for a
+// GitHub source, tabs that only appear with something in them (Activity first), and
+// an Activity list that groups each stage's notes under its heading. Mounted in the
+// DOM, so presses and the tabs' state are real.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -12,7 +13,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { TicketRow } from "./panel.tsx";
 import { TicketStoryView } from "./ticket-dialog.tsx";
-import type { Activity, Dashboard, Deliverable, Ticket } from "../shared/dashboard.ts";
+import { formatClientMinutes, formatClientTimeOfDay } from "./i18n.ts";
+import { type Activity, type Dashboard, type Deliverable, type Ticket, ticketTime } from "../shared/dashboard.ts";
 import { taskTitle } from "../shared/task.ts";
 
 const colors = orcaTheme.colors;
@@ -240,10 +242,20 @@ test("the latest note is a quote under the header, and absent without a note", a
   }
 });
 
-const DETAILS = { worktree: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters", started: "11:00", estimate: "1h" };
-
-async function withDialog(value: Ticket, run: (container: HTMLElement) => Promise<void>) {
-  const mounted = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(value), ticket: value, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
+async function withDialog(value: Ticket, run: (container: HTMLElement) => Promise<void>, options: { activity?: Activity[]; onOpenAttachment?(attachment: unknown, group: unknown[]): void } = {}) {
+  const mounted = await mount(
+    h(TicketStoryView, {
+      colors,
+      dashboard: dashboardFor(value, options.activity),
+      ticket: value,
+      now: NOW,
+      liveness: "running",
+      compact: false,
+      context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" },
+      onOpenAttachment: options.onOpenAttachment ?? (() => {}),
+      onOpenQuestion() {},
+    }),
+  );
   try {
     await run(mounted.container);
   } finally {
@@ -251,28 +263,158 @@ async function withDialog(value: Ticket, run: (container: HTMLElement) => Promis
   }
 }
 
-test("Details is folded by default, and opens to the worktree, the start and the estimate", async () => {
-  await withDialog(ticket(), async (container) => {
-    const toggle = [...container.querySelectorAll("[role=button]")].find((node) => /^Details/.test(node.textContent ?? "")) as HTMLElement | undefined;
-    assert.ok(toggle, "a Details disclosure");
-    assert.equal(toggle!.getAttribute("aria-expanded"), "false", "collapsed by default");
-    assert.doesNotMatch(container.textContent ?? "", /Worktree/, "nothing of it is shown while folded");
-    assert.equal(container.querySelector('[data-testid="ticket-dialog-details"]'), null);
+const facts = (container: HTMLElement) => container.querySelector('[data-testid="ticket-dialog-facts"]') as HTMLElement | null;
 
-    await act(async () => toggle!.click());
-    const details = container.querySelector('[data-testid="ticket-dialog-details"]') as HTMLElement | null;
-    assert.ok(details, "opened, the details appear");
-    assert.equal(toggle!.getAttribute("aria-expanded"), "true");
-    const text = details!.textContent ?? "";
-    assert.match(text, /Worktree/);
-    assert.match(text, new RegExp(DETAILS.worktree), "the worktree's name");
-    assert.match(text, new RegExp(DETAILS.path.replace(/\//g, "\\/")), "and its full path");
-    assert.match(text, /Started/);
-    assert.match(text, /Estimate/);
-    assert.match(text, /1h/);
-    const open = [...details!.querySelectorAll("[role=button]")].find((node) => node.getAttribute("aria-label") === "Open workspace");
-    assert.ok(open, "the existing Open workspace action is in Details");
+test("there is no Details disclosure: the worktree, its path and Open workspace are not in the dialog", async () => {
+  await withDialog(ticket(), async (container) => {
+    const toggle = [...container.querySelectorAll("[role=button]")].find((node) => /^Details/.test(node.textContent ?? ""));
+    // Boolean checks: a failing assert.equal on a DOM node tries to inspect it, which hangs.
+    assert.ok(!toggle, "no Details button");
+    assert.ok(!container.querySelector('[data-testid="ticket-dialog-details"]'), "no details block");
+    assert.doesNotMatch(container.textContent ?? "", /Worktree/, "no Worktree label");
+    const open = [...container.querySelectorAll("[role=button]")].find((node) => node.getAttribute("aria-label") === "Open workspace");
+    assert.ok(!open, "no Open workspace action (the chat link still opens the workspace)");
   });
+});
+
+test("a working task's facts row shows Started and Estimate, and no Took", async () => {
+  await withDialog(ticket(), async (container) => {
+    const row = facts(container);
+    assert.ok(row, "the facts row is drawn");
+    const text = row!.textContent ?? "";
+    assert.ok(text.includes("Started") && text.includes(formatClientTimeOfDay(at(10), NOW)), "Started is the time the task began working");
+    assert.ok(text.includes("Estimate") && text.includes(formatClientMinutes(60)), "Estimate is the formatted estimate");
+    assert.doesNotMatch(text, /Took/, "Took waits for a done task");
+  });
+});
+
+test("a done task's facts add Took, the same active time the row says", async () => {
+  const value = ticket({
+    status: "done",
+    statusSince: at(11, 50),
+    stage: undefined,
+    stageSince: undefined,
+    owner: undefined,
+    lastUpdateAt: at(11, 50),
+    history: [{ at: at(10), status: "working" }, { at: at(11, 50), status: "done" }],
+  });
+  const took = formatClientMinutes(ticketTime(value, NOW).activeMin);
+  await withDialog(value, async (container) => {
+    const row = facts(container);
+    assert.ok(row, "the facts row is drawn");
+    const text = row!.textContent ?? "";
+    assert.ok(text.includes("Started") && text.includes("Estimate"), "Started and Estimate stay");
+    assert.ok(text.includes("Took") && text.includes(took), "Took is the active time");
+  });
+  const mounted = await mount(both(value, dashboardFor(value)));
+  try {
+    assert.ok((mounted.container.querySelector("#row") as HTMLElement).textContent?.includes(`took ${took}`), "the row says the same figure");
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test("a task that never started has no Started, and one with no estimate has no Estimate", async () => {
+  const waiting = ticket({ status: "not_started", stage: undefined, stageSince: undefined, owner: undefined, workingSince: undefined, lastUpdateAt: undefined, estimateMin: 0, history: [{ at: at(9), status: "not_started" }] });
+  await withDialog(waiting, async (container) => {
+    assert.doesNotMatch(container.textContent ?? "", /Started|Estimate/, "neither label");
+    assert.ok(!facts(container), "with neither, no facts row at all");
+  });
+  await withDialog(ticket({ estimateMin: 0 }), async (container) => {
+    assert.doesNotMatch(container.textContent ?? "", /Estimate/, "a started task with no estimate has no Estimate");
+    assert.ok(facts(container)?.textContent?.includes("Started"), "but it still has Started");
+  });
+});
+
+test("Started is the first time the task started working, not its latest resume", async () => {
+  const value = ticket({
+    workingSince: at(11),
+    history: [
+      { at: at(9), status: "not_started" },
+      { at: at(9, 30), status: "working" },
+      { at: at(10), status: "blocked" },
+      { at: at(11), status: "working" },
+    ],
+  });
+  await withDialog(value, async (container) => {
+    const text = facts(container)?.textContent ?? "";
+    assert.ok(text.includes(formatClientTimeOfDay(at(9, 30), NOW)), "the first start");
+    assert.ok(!text.includes(formatClientTimeOfDay(at(11), NOW)), "not the resume");
+  });
+});
+
+test("a GitHub source gets an Issue button that opens the source, and a file source gets none", async () => {
+  const source = { url: "https://github.com/acme/app/issues/172" };
+  const opened: Array<{ url?: string }> = [];
+  await withDialog(
+    ticket({ source }),
+    async (container) => {
+      const button = [...container.querySelectorAll("[role=button]")].find((node) => node.getAttribute("aria-label") === "Open issue #172 on GitHub") as HTMLElement | undefined;
+      assert.ok(button, "an Issue button named for the issue");
+      assert.ok(button!.textContent?.includes("Issue #172"), "it reads Issue #172");
+      await act(async () => button!.click());
+      assert.equal(opened.length, 1, "pressing it opens the source once");
+      assert.equal(opened[0].url, source.url, "the source itself");
+    },
+    { onOpenAttachment: (attachment) => opened.push(attachment as { url?: string }) },
+  );
+  await withDialog(ticket({ source: { path: "specs/login.md" } }), async (container) => {
+    const issue = [...container.querySelectorAll("[role=button]")].find((node) => /Issue/.test(node.textContent ?? ""));
+    assert.ok(!issue, "a file source has no Issue button");
+  });
+});
+
+test("the dialog's header line drops the source, which the Issue button carries, while the row keeps it", async () => {
+  const value = ticket({ source: { url: "https://github.com/acme/app/issues/172" } });
+  const mounted = await mount(both(value, dashboardFor(value)));
+  try {
+    assert.match((mounted.container.querySelector("#row") as HTMLElement).textContent ?? "", /#172/, "the row still names the issue");
+    const head = header(mounted.container)?.textContent ?? "";
+    assert.doesNotMatch(head, /#172/, "the header does not");
+    assert.match(head, /Gear menu and indicator dropdown/, "but keeps the chat");
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test("the quote is the newest activity note, not the ticket's own note", async () => {
+  const value = ticket({ note: "Stale note from the ticket" });
+  const activity: Activity[] = [
+    { id: "A1", text: "Read the spec", ticketId: "T01", at: at(10, 30) },
+    { id: "A2", text: "Menu renders under the gear", ticketId: "T01", at: at(11, 10) },
+  ];
+  await withDialog(
+    value,
+    async (container) => {
+      assert.equal(container.querySelector('[data-testid="ticket-dialog-note"]')?.textContent, "Menu renders under the gear");
+    },
+    { activity: activity },
+  );
+});
+
+test("a newer note in the ticket's history is the quote, when it is newer than every activity note", async () => {
+  const value = ticket({ note: "Stale note", history: [{ at: at(10), status: "working" }, { at: at(11, 30), note: "Wired Save" }] });
+  const activity: Activity[] = [{ id: "A2", text: "Menu renders under the gear", ticketId: "T01", at: at(11, 10) }];
+  await withDialog(
+    value,
+    async (container) => {
+      assert.equal(container.querySelector('[data-testid="ticket-dialog-note"]')?.textContent, "Wired Save");
+    },
+    { activity: activity },
+  );
+});
+
+test("a note that is only the worktree's name is not quoted, though an activity note still is", async () => {
+  await withDialog(ticket({ note: "main" }), async (container) => {
+    assert.ok(!container.querySelector('[data-testid="ticket-dialog-note"]'), "the worktree's name is not a quote");
+  });
+  await withDialog(
+    ticket({ note: "main" }),
+    async (container) => {
+      assert.equal(container.querySelector('[data-testid="ticket-dialog-note"]')?.textContent, "Read the spec");
+    },
+    { activity: [{ id: "A1", text: "Read the spec", ticketId: "T01", at: at(10, 30) }] },
+  );
 });
 
 test("the body has no status pill, time-vs-estimate figure, time bar or active-time sentence", async () => {
@@ -288,7 +430,7 @@ test("the body has no status pill, time-vs-estimate figure, time bar or active-t
   });
 });
 
-test("the tabs are Activity, Deliverables and Write-up in that order, with Activity selected", async () => {
+test("the tabs are Activity and Deliverables in that order, with no Write-up tab even with a source, and Activity selected", async () => {
   const value = ticket({
     source: { path: "spec.txt" },
     history: [{ at: at(9), status: "not_started" }, { at: at(10), status: "working" }],
@@ -298,7 +440,8 @@ test("the tabs are Activity, Deliverables and Write-up in that order, with Activ
   const mounted = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(value, activity, deliverables), ticket: value, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
   try {
     const tabs = [...mounted.container.querySelectorAll('[role="tab"]')] as HTMLElement[];
-    assert.deepEqual(tabs.map((tab) => tab.getAttribute("aria-label") ?? tab.textContent?.replace(/\d+$/, "")), ["Activity", "Deliverables", "Write-up"]);
+    assert.deepEqual(tabs.map((tab) => tab.getAttribute("aria-label") ?? tab.textContent?.replace(/\d+$/, "")), ["Activity", "Deliverables"]);
+    assert.doesNotMatch(mounted.container.textContent ?? "", /Write-up/, "no write-up in the dialog");
     assert.equal(tabs[0].getAttribute("aria-selected"), "true", "Activity is selected by default");
     assert.equal(tabs.filter((tab) => tab.getAttribute("aria-selected") === "true").length, 1);
   } finally {

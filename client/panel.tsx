@@ -180,12 +180,11 @@ function GearMenu({ colors, items, onSelect }: { colors: Colors; items: Dropdown
 // and the progress file's path stay behind one expandable details press.
 function EmptyState({ colors, hostId, workspaceId, file, gear }: { colors: Colors; hostId: string; workspaceId: string; file: string; gear: React.ReactNode }) {
   const tools = useToolsState(hostId);
-  const workspace = useWorkspace(workspaceId, (snapshot) => snapshot.name);
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const copyStarter = async () => {
     try {
-      await copyText(m.starterPrompt(workspace));
+      await copyText(m.starterPrompt());
       toast.show(m.starterCopied, { variant: "success" });
     } catch {
       toast.error(m.starterCopyFailed);

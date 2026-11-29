@@ -161,14 +161,13 @@ export interface ProgressMessages {
   // The source link's own name (#110).
   openIssueOnGitHub: (number: string) => string;
   openPullOnGitHub: (number: string) => string;
-  openSourceLink: string;
-  writeUp: string;
   openChat: string;
   // The task dialog's folded details, and the chat that holds the current step.
-  detailsToggle: string;
-  detailsWorktree: string;
-  detailsStarted: string;
-  detailsEstimate: string;
+  // The dialog's facts row under its quote, and the Issue button that opens the source.
+  factStarted: string;
+  factEstimate: string;
+  factTook: string;
+  issueButton: (number: string) => string;
   claimedBy: (chat: string) => string;
   byTime: string;
   added: string;
@@ -178,8 +177,6 @@ export interface ProgressMessages {
   openFailure: string;
   openRefused: string;
   linkFailure: string;
-  showLess: string;
-  readMore: string;
   showFewer: string;
   seeWhatsNew: string;
   dismissWhatsNew: string;
@@ -337,7 +334,7 @@ export interface ProgressMessages {
   starterCopy: string;
   starterCopied: string;
   starterCopyFailed: string;
-  starterPrompt: (workspace: string | null) => string;
+  starterPrompt: () => string;
   setupDetails: string;
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifyQuestions: string;

@@ -57,7 +57,6 @@ const DRAWN = new Set([
   "AgentMark",
   "NamedMark",
   "RowLink",
-  "SourceLink",
   "When",
 ]);
 function expand(node: unknown): unknown {

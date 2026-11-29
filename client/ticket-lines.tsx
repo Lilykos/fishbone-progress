@@ -48,6 +48,7 @@ export function ticketLines({
   snapshot,
   place,
   large = false,
+  omitSource = false,
   onOpenSource,
   onOpenChat,
 }: {
@@ -63,6 +64,8 @@ export function ticketLines({
   place: Place | null;
   // The dialog's header: line 2 is larger, and its links read in the foreground colour.
   large?: boolean;
+  // The dialog leaves the source out of its header: its Issue button carries it.
+  omitSource?: boolean;
   onOpenSource?(): void;
   // Presses the owner's chat. Without it the chat opens its workspace, as in a row.
   onOpenChat?(): void;
@@ -129,14 +132,14 @@ export function ticketLines({
       </Text>,
     );
   }
-  if (ticket.source && !sourceOpens(ticket.source, ownRoot)) {
+  if (ticket.source && !omitSource && !sourceOpens(ticket.source, ownRoot)) {
     // A file outside the workspace: named, but not a press, since nothing would open.
     line2.push(
       <Text key="source" numberOfLines={1} style={{ ...style, flexShrink: 2, minWidth: 0, color: colors.foregroundMuted }}>
         {sourceName(ticket.source)}
       </Text>,
     );
-  } else if (ticket.source) {
+  } else if (ticket.source && !omitSource) {
     line2.push(
       <RowLink
         key="source"

@@ -1,6 +1,6 @@
 // A real browser page for the task dialog's header and body at phone width: the
-// header repeats the row's two lines, so a long chat title must cut short with an
-// ellipsis and the issue after it must stay in view, and nothing may scroll the
+// header repeats the row's two lines without the source, so a long chat title must
+// cut short with an ellipsis and the Issue button must stay in view, and nothing may scroll the
 // page sideways at 360px. Orca's CSS variables and fakes, as the panel gets them.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";

@@ -377,8 +377,7 @@ test("a pull request says so, and any other source reads as its plain name (#110
   assert.equal(githubSource({ url: "https://github.com/o/r/discussions/9" }), null);
 });
 
-// The dialog's source is drawn by its write-up tab's footer (#74). It gets the
-// same link treatment, and pressing it still opens the source itself.
+// The dialog's source is its Issue button (#74, #110), and pressing it still opens the source itself.
 function dashboardFor(value: Ticket): Dashboard {
   return {
     run: { title: "Run", itemLabel: "Ticket", startedAt: "2026-11-26T09:00:00.000Z" },
@@ -414,13 +413,11 @@ test("the ticket dialog's source is the same link, and pressing it opens the sou
     }),
   );
   t.after(() => view.unmount());
-  const link = view.container.querySelector("[role=link][aria-label=\"Open issue #49 on GitHub\"]") as HTMLElement | null;
-  assert.ok(link, "the dialog's source is a link with the same name");
-  const number = [...link.querySelectorAll("*")].find((node) => node.textContent === "#49" && node.children.length === 0) as HTMLElement;
-  // The dialog's header draws its issue in the foreground colour, larger, as the
-  // approved task dialog does (its header repeats the row's line 2; owner request).
-  assert.equal(number.style.color, colors.foreground);
-  assert.equal((link.querySelector("svg") as SVGElement).getAttribute("stroke"), colors.foreground);
-  await act(async () => void link.click());
+  // The dialog's source is its Issue button, outside the header (the header repeats the row's line 2 without it).
+  const button = view.container.querySelector('[role=button][aria-label="Open issue #49 on GitHub"]') as HTMLElement | null;
+  assert.ok(button, "the dialog's source is an Issue button named for the issue");
+  assert.ok(button.textContent?.includes("Issue #49"), "it reads Issue #49");
+  assert.ok(!view.container.querySelector('[data-testid="ticket-dialog-header"]')?.textContent?.includes("#49"), "the header does not repeat the issue");
+  await act(async () => void button.click());
   assert.deepEqual(opened, [["T01.source", "49"]], "the press opens the source itself");
 });

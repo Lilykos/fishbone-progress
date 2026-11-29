@@ -2,28 +2,27 @@ import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import type { Dashboard, Liveness, Ticket } from "../shared/dashboard";
+import { type Dashboard, type Liveness, type Ticket, ticketTime } from "../shared/dashboard";
 import { formatClientMinutes, formatClientTimeOfDay, timelineLabel, messages as m } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
 import type { AgentOwnerLookup } from "../adapter/client-core";
 import { ownerHasMark, useOwnerPresence } from "./agent-mark";
 import { StackedDialog } from "./dialog-stack";
-import { showWorkspace, TicketWhere, useOwnerPlace } from "./ticket-origin";
+import { githubSource, showWorkspace, useOwnerPlace, worktreeName } from "./ticket-origin";
 import { IconSwap } from "./motion";
 import { QuestionState } from "./questions";
 import { PressableRow } from "./row";
 import { type TabEntry, TabPanel, TabStrip } from "./tabs";
 import { ticketLines, ticketMarkKey, TicketStatusIcon } from "./ticket-lines";
-import { WriteUp } from "./write-up";
 import { ITEM_LABEL } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type AttachmentContext = { workspaceId: string; workspaceDirectory: string; runId?: number; navigation?: PluginWorkspacePanelProps["navigation"] };
 
-// A ticket's story, opened from its row: its header repeats the row's own two lines,
-// then its latest note, its details, and its activity. Its questions and previews
-// open in the same dialog (see StackedDialog).
+// A ticket's story, opened from its row: its header repeats the row's own two lines
+// (without the source, which the Issue button carries), then its latest note, its
+// facts, and its activity. Its questions and previews open in the same dialog (see StackedDialog).
 export function TicketDialogs({
   colors,
   dashboard,
@@ -115,7 +114,7 @@ export function TicketStoryView({
     snapshot: owner.snapshot,
     place,
     large: true,
-    onOpenSource: source ? () => onOpenAttachment(source, [source]) : undefined,
+    omitSource: true,
     onOpenChat:
       onOpenAgent && who
         ? () => onOpenAgent(who)
@@ -127,8 +126,6 @@ export function TicketStoryView({
             }
           : undefined,
   });
-  const [detailsOpen, setDetailsOpen] = useState(false);
-
   // Activity: the story's steps (each status or stage change), with the notes
   // logged while each one was current (the activity feed and the ticket's own
   // notes), grouped under it, newest first.
@@ -144,6 +141,22 @@ export function TicketStoryView({
   }
   const lastIndex = steps.length - 1;
   const chat = owner.snapshot?.title || null;
+  // The quote is the newest note in the Activity list. Only with none does the ticket's
+  // own note show, and not when it is just the worktree's name (a "main" a worker wrote).
+  const latest = [...notes].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+  const workspaceNames = [place?.name, place ? worktreeName(place.path) : undefined, worktreeName(context.workspaceDirectory)].map((name) => name?.trim().toLowerCase());
+  const ownNote = ticket.note && !workspaceNames.includes(ticket.note.trim().toLowerCase()) ? ticket.note : undefined;
+  const quote = latest ? latest.text : ownNote;
+  // The facts under the quote: when the task first started working, its estimate, and once done
+  // what it took (the row's own active time). A cell with nothing to say is left out.
+  const started = ticket.history.find((change) => change.status === "working")?.at ?? ticket.workingSince;
+  const tookMin = ticket.status === "done" ? ticketTime(ticket, now).activeMin : null;
+  const cells: Array<{ label: string; value: string }> = [
+    ...(started ? [{ label: m.factStarted, value: formatClientTimeOfDay(started, now) }] : []),
+    ...(ticket.estimateMin > 0 ? [{ label: m.factEstimate, value: formatClientMinutes(ticket.estimateMin) }] : []),
+    ...(tookMin !== null ? [{ label: m.factTook, value: tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin) }] : []),
+  ];
+  const github = source ? githubSource(source) : null;
   const activityNotes = (index: number) => [...(under.get(index) ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const activityContent = (
     <View testID="activity-list" style={{ gap: 2 }}>
@@ -190,7 +203,7 @@ export function TicketStoryView({
             .map((note, noteIndex) => <ActivityNote key={`${note.at}-${noteIndex}`} colors={colors} note={note} now={now} />)}
     </View>
   );
-  // Only tabs with something in them. Activity leads, then Deliverables, Questions and the write-up.
+  // Only tabs with something in them. Activity leads, then Deliverables and Questions.
   const tabs: Array<TabEntry<StoryTab> & { content: React.ReactNode }> = [
     ...(steps.length || notes.length
       ? [{ id: "activity" as const, label: m.activity, icon: "Activity", count: notes.length || undefined, content: activityContent }]
@@ -264,25 +277,6 @@ export function TicketStoryView({
           },
         ]
       : []),
-    ...(source
-      ? [
-          {
-            id: "write-up" as const,
-            label: m.writeUp,
-            icon: "FileText",
-            content: (
-              <WriteUp
-                colors={colors}
-                source={source}
-                workspaceId={context.workspaceId}
-                workspaceDirectory={context.workspaceDirectory}
-                runId={context.runId}
-                onOpen={onOpenAttachment}
-              />
-            ),
-          },
-        ]
-      : []),
   ];
   const tabKey = `${context.workspaceId}:${ticket.id}`;
   const [chosen, setChosen] = useState<StoryTab | undefined>(() => storyTabs.get(tabKey));
@@ -314,47 +308,38 @@ export function TicketStoryView({
         </View>
       </View>
 
-      {ticket.note ? (
+      {quote ? (
         <Text
           testID="ticket-dialog-note"
           style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: colors.border }}
         >
-          {ticket.note}
+          {quote}
         </Text>
       ) : null}
 
-      {/* The rest of the facts, folded away until asked for. */}
-      <View style={{ gap: 8 }}>
-        <Pressable
-          accessibilityRole="button"
-          {...({ "aria-expanded": detailsOpen } as object)}
-          hitSlop={4}
-          onPress={() => setDetailsOpen((open) => !open)}
-          style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" }}
-        >
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "500" }}>{m.detailsToggle}</Text>
-          <Icon name={detailsOpen ? "ChevronUp" : "ChevronDown"} size={13} color={colors.foregroundMuted} />
-        </Pressable>
-        {detailsOpen ? (
-          <View testID="ticket-dialog-details" style={{ gap: 6 }}>
-            {place ? (
-              <DetailRow colors={colors} label={m.detailsWorktree}>
-                <TicketWhere colors={colors} ticket={ticket} place={place} />
-              </DetailRow>
-            ) : null}
-            {ticket.workingSince ? (
-              <DetailRow colors={colors} label={m.detailsStarted}>
-                <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>{formatClientTimeOfDay(ticket.workingSince, now)}</Text>
-              </DetailRow>
-            ) : null}
-            {ticket.estimateMin > 0 ? (
-              <DetailRow colors={colors} label={m.detailsEstimate}>
-                <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>{formatClientMinutes(ticket.estimateMin)}</Text>
-              </DetailRow>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
+      {cells.length || github ? (
+        <View testID="ticket-dialog-facts" style={{ flexDirection: "row", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+          {cells.map((cell) => (
+            <View key={cell.label} style={{ gap: 1 }}>
+              <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}>{cell.label}</Text>
+              <Text style={{ color: colors.foreground, fontSize: 12.5, lineHeight: 18, fontWeight: "500" }}>{cell.value}</Text>
+            </View>
+          ))}
+          {source && github ? (
+            // Opens the source the way the row's link does; the press never reaches the ticket.
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={github.kind === "pull" ? m.openPullOnGitHub(github.number) : m.openIssueOnGitHub(github.number)}
+              hitSlop={4}
+              onPress={() => onOpenAttachment(source, [source])}
+              style={{ marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 7 }}
+            >
+              <Icon name="Github" size={13} color={colors.foreground} />
+              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>{m.issueButton(github.number)}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {current ? (
         <View style={{ gap: 12 }}>
@@ -385,7 +370,7 @@ export function TicketStoryView({
   );
 }
 
-type StoryTab = "activity" | "deliverables" | "questions" | "write-up";
+type StoryTab = "activity" | "deliverables" | "questions";
 // The tab chosen per ticket, kept for the app session, so coming back from a
 // preview or reopening the ticket shows the same one.
 const storyTabs = new Map<string, StoryTab>();
@@ -427,16 +412,6 @@ function ActivityNote({ colors, note, now }: { colors: Colors; note: { at: strin
       <Text numberOfLines={1} style={{ flexShrink: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
         {formatClientTimeOfDay(note.at, now)}
       </Text>
-    </View>
-  );
-}
-
-// One label and its value in the details, in two columns.
-function DetailRow({ colors, label, children }: { colors: Colors; label: string; children: React.ReactNode }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-      <Text style={{ width: 72, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{label}</Text>
-      <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
     </View>
   );
 }

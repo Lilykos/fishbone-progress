@@ -1,6 +1,7 @@
 // The task dialog at phone width, in a real browser (owner's redesign): the header
-// repeats the row's two lines, so the owner's chat title is cut short with an
-// ellipsis while the issue after it stays in view, and nothing scrolls sideways at 360px.
+// repeats the row's two lines without the source, so the owner's chat title is cut
+// short with an ellipsis, the Issue button stays in view under the quote, and nothing
+// scrolls sideways at 360px.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -23,10 +24,11 @@ function measure(page: BrowserPage) {
     const header = host && host.querySelector('[data-testid="ticket-dialog-header"]');
     const links = header ? [...header.querySelectorAll("[role=link]")] : [];
     const chatLink = links.find((node) => node.getAttribute("aria-label") === "Open chat");
-    const issueLink = links.find((node) => /^Open issue/.test(node.getAttribute("aria-label") || ""));
+    // The Issue button sits in the facts row, under the quote, not in the header.
+    const issueLink = host ? [...host.querySelectorAll("[role=button]")].find((node) => /^Open issue/.test(node.getAttribute("aria-label") || "")) : null;
     const leaf = (link, text) => (link ? [...link.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === text) : null);
     const chatText = leaf(chatLink, ${JSON.stringify(CHAT_TITLE)});
-    const issueText = leaf(issueLink, "#829");
+    const issueText = leaf(issueLink, "Issue #829");
     const box = (node) => {
       const rect = node.getBoundingClientRect();
       return { left: rect.left, right: rect.right };
@@ -53,9 +55,9 @@ test("the task dialog fits 360px: no sideways scroll, the chat title cut short, 
     const { host, chat, issue } = drawn as { host: { left: number; right: number }; chat: NonNullable<Measure["chat"]>; issue: NonNullable<Measure["issue"]> };
     assert.ok(chat.scrollWidth > chat.clientWidth, `the chat title is wider than its box, so it is cut short (${chat.scrollWidth}px in ${chat.clientWidth}px)`);
     assert.equal(chat.overflow, "ellipsis", "and the cut is an ellipsis, not a silent clip");
-    assert.equal(issue.text, "#829", "the issue keeps its number");
-    assert.ok(issue.right <= host.right + 1, `the issue is inside the dialog at 360px (issue ${issue.right.toFixed(1)}px, dialog ${host.right.toFixed(1)}px)`);
-    assert.ok(issue.left >= chat.right - 1, `and never under the chat title (chat ends ${chat.right.toFixed(1)}px, issue starts ${issue.left.toFixed(1)}px)`);
+    assert.equal(issue.text, "Issue #829", "the Issue button keeps its number");
+    assert.ok(issue.right <= host.right + 1, `the Issue button is inside the dialog at 360px (button ${issue.right.toFixed(1)}px, dialog ${host.right.toFixed(1)}px)`);
+    assert.ok(issue.left >= host.left - 1, "and starts inside the dialog too");
   });
   if (!ran) return t.skip("no Chrome installed");
 });
