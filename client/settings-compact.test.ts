@@ -13,6 +13,8 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
+import { openSettingsFromGear } from "./gear-test-support.ts";
+import { chooseOption, openListbox, optionTexts } from "./gear-test-support.ts";
 
 const WORKSPACE = "identity:settings-compact:local";
 const DIRECTORY = "/tmp/settings-compact-checkout";
@@ -122,9 +124,7 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   await settle(() => /No progress recorded yet/.test(element.textContent ?? ""));
-  const cog = element.querySelector<HTMLElement>('[aria-label="Open Progress settings"]');
-  assert.ok(cog, "the panel has its settings cog");
-  await act(async () => void cog.click());
+  await openSettingsFromGear(element);
   await settle(() => /Working indicator/.test(document.body.textContent ?? ""));
 
   try {
@@ -173,26 +173,24 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
 
     // Owner request: the working indicator is one line, a label and a dropdown by name.
     const display = group("display");
-    const select = display?.querySelector<HTMLSelectElement>('select[aria-label="Working indicator"]');
-    assert.ok(select, "the working indicator is a dropdown");
+    const options = await openListbox(display ?? document.body, "Working indicator");
+    assert.ok(options.length, "the working indicator is a dropdown");
     assert.equal(display?.querySelector('[role="radiogroup"]'), null, "no compact chips or radio cards any more");
     assert.deepEqual(
-      [...(select?.options ?? [])].map((option) => option.textContent),
+      optionTexts(options).all,
       ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie", "Agent's own"],
       "every style is listed by name",
     );
-    assert.equal(select?.value, "braille", "the stored braille is selected");
+    assert.equal(optionTexts(options).selected, "Braille", "the stored braille is selected");
     assert.equal(display?.querySelector('[data-testid="settings-indicator-hint"]'), null, "no hint line under it");
 
     // Picking a style saves it at once, to Orca's own setting.
-    await act(async () => {
-      select!.value = "pulse";
-      select!.dispatchEvent(new window.Event("change", { bubbles: true }));
-    });
+    await chooseOption(options, "Pulse");
     await settle(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "pulse"));
     assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "pulse"), "one write, to Orca's own setting");
     // An old saved value, such as sparkle, is still selectable and still shown.
-    assert.ok([...select!.options].some((option) => option.value === "sparkle"), "an old value stays an option");
+    const again = await openListbox(display ?? document.body, "Working indicator");
+    assert.ok(optionTexts(again).all.includes("Sparkle"), "an old value stays an option");
 
     // The question modes are compact rows with their control on the right, and the
     // notifications switch is a row of the same card.

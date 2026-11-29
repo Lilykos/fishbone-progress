@@ -150,7 +150,10 @@ const STAGGER_MS = 60;
 
 // Fades a section in (opacity, 12px rise, blur) and out (150ms, 12px lift).
 // `order` staggers the first load by 60ms per section, so the last is in by ~0.6s.
-export function Presence({ show, order = 0, children }: { show: boolean; order?: number; children: React.ReactNode }) {
+// `raised` keeps this section above the ones drawn after it: a transform makes the
+// section its own stacking context, so a popover inside it (the gear menu) would
+// otherwise paint under the sections below.
+export function Presence({ show, order = 0, raised = false, children }: { show: boolean; order?: number; raised?: boolean; children: React.ReactNode }) {
   const reduced = useReducedMotion();
   const start = useContext(StaggerStart);
   const [mounted, setMounted] = useState(show);
@@ -205,7 +208,7 @@ export function Presence({ show, order = 0, children }: { show: boolean; order?:
     exit.interpolate({ inputRange: [0, 1], outputRange: [0, -12] }),
   );
   return (
-    <Animated.View style={[{ opacity, transform: [{ translateY }] }, isWeb() && moving ? blurStyle(enter, exit) : null]}>
+    <Animated.View style={[{ opacity, transform: [{ translateY }] }, raised ? { position: "relative", zIndex: 2 } : null, isWeb() && moving ? blurStyle(enter, exit) : null]}>
       {show ? children : last.current}
     </Animated.View>
   );

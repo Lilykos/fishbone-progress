@@ -5,10 +5,10 @@ import { ticketSourceAttachment } from "../shared/attachments";
 import { DeliverablesList } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
-import { HistoryRow } from "./history";
-import { RecapRow } from "./recap";
-import { MoreOptions } from "./more-options";
-import { RunHistoryRow } from "./run-browser";
+import { HistoryDialog, useHistorySave } from "./history";
+import { copyRecap } from "./recap";
+import { Dropdown, type DropdownItem } from "./dropdown";
+import { RunBrowser } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { agentNameOf, ClockBadge, ownerHasMark, ownerMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, useOwnerPresence, WorkingIndicator } from "./agent-mark";
@@ -72,6 +72,28 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
   const result = query.data ?? null;
   useMarkPanelOpened(workspaceId, directory, Boolean(result?.configured && !result.panelOpened));
   const [narrow, setNarrow] = useState(false);
+  const toast = useToast();
+  // The gear menu's dialogs: Browse runs and Save to repo open over the panel.
+  const [browsing, setBrowsing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // One save for the gear's item and its dialog: the dialog closes when it succeeds, and the
+  // item reads as busy while it runs.
+  const historySave = useHistorySave({ workspaceId, directory: directory ?? "", onSaved: () => setSaving(false) });
+  const gearItems: DropdownItem<GearAction>[] = [
+    ...(result?.configured ? [{ value: "copy" as const, label: m.copyRecap, hint: m.gearRecapHint, icon: "Copy" }] : []),
+    ...(result?.configured && directory ? [{ value: "runs" as const, label: m.browseRuns, hint: m.gearRunsHint, icon: "History" }] : []),
+    ...(result?.inRepo && directory
+      ? [{ value: "save" as const, label: historySave.isPending ? m.saving : m.saveToRepo, hint: m.gearSaveHint, icon: "FolderOpen", disabled: historySave.isPending }]
+      : []),
+    { value: "settings" as const, label: m.settingsItem, icon: "Settings", separatorBefore: true },
+  ];
+  const onGear = (value: GearAction) => {
+    if (value === "copy" && result?.configured) void copyRecap(toast, { dashboard: result.dashboard, workspace: result.root });
+    else if (value === "runs") setBrowsing(true);
+    else if (value === "save") setSaving(true);
+    else if (value === "settings") openSettings();
+  };
+  const gear = <GearMenu colors={colors} items={gearItems} onSelect={onGear} />;
 
   return (
     <NarrowProvider value={narrow}>
@@ -95,14 +117,14 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         <NeedsYouSection colors={colors} workspaceId={workspaceId} navigation={navigation} />
         {/* Fades in like the dashboard's sections instead of popping in after the spinner. */}
         <Presence show={Boolean(result && !result.configured)}>
-          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} openSettings={openSettings} /> : null}
+          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} gear={gear} /> : null}
         </Presence>
         {/* Keyed by run: a new run starts with fresh tabs, pages and dialogs. */}
         {result?.configured ? (
           <DashboardView
             key={result.runId ?? "none"}
             colors={colors}
-            openSettings={openSettings}
+            gear={gear}
             dashboard={result.dashboard}
             trimmed={result.trimmed}
             runId={result.runId ?? undefined}
@@ -113,17 +135,11 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
             navigation={navigation}
           />
         ) : null}
-        {/* Owner request: the footer lines live in one collapsed "More options" section. */}
-        {result?.configured || (result?.inRepo && directory) ? (
-          <MoreOptions colors={colors}>
-            {result.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} /> : null}
-            {/* Orca (#50): earlier runs stay in the file; they open read-only in a dialog. */}
-            {result.configured && directory ? (
-              <RunHistoryRow colors={colors} workspaceId={workspaceId} directory={directory} currentStartedAt={result.dashboard.run?.startedAt ?? null} />
-            ) : null}
-            {/* #52: a handoff recap of this run, copied to the clipboard. */}
-            {result.configured ? <RecapRow colors={colors} dashboard={result.dashboard} workspace={result.root} /> : null}
-          </MoreOptions>
+        {result?.inRepo && directory ? (
+          <HistoryDialog colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} open={saving} save={historySave} onClose={() => setSaving(false)} />
+        ) : null}
+        {result?.configured && directory ? (
+          <RunBrowser colors={colors} workspaceId={workspaceId} directory={directory} open={browsing} onClose={() => setBrowsing(false)} currentStartedAt={result.dashboard.run?.startedAt ?? null} />
         ) : null}
       </ScrollView>
     </NarrowProvider>
@@ -147,25 +163,25 @@ function useMarkPanelOpened(workspaceId: string, directory: string | null, neede
   }, [needed, directory, workspaceId, mark]);
 }
 
-// Optical: the 24px button centers on a 20 to 21px title line.
-function SettingsButton({ colors, onPress }: { colors: Colors; onPress(): void }) {
+// Owner request: the gear opens one menu of what this run can do, then Settings.
+type GearAction = "copy" | "runs" | "save" | "settings";
+
+function GearMenu({ colors, items, onSelect }: { colors: Colors; items: DropdownItem<GearAction>[]; onSelect(value: GearAction): void }) {
   return (
-    <PressScale
-      accessibilityRole="button"
-      accessibilityLabel={m.openSettings}
-      hitSlop={6}
-      outerStyle={{ marginVertical: -2 }}
-      onPress={onPress}
-      style={({ pressed, hovered }) => ({ padding: 4, borderRadius: 4, backgroundColor: pressed ? colors.border : hovered ? colors.surface1 : "transparent" })}
-    >
-      <Icon name="Settings" size={16} color={colors.foregroundMuted} />
-    </PressScale>
+    <Dropdown
+      colors={colors}
+      role="menu"
+      items={items}
+      onSelect={onSelect}
+      triggerLabel={m.progressMenu}
+      trigger={() => <Icon name="Settings" size={16} color={colors.foregroundMuted} />}
+    />
   );
 }
 
 // #57: the empty state leads with the prompt to hand an agent. Raw commands
 // and the progress file's path stay behind one expandable details press.
-function EmptyState({ colors, hostId, workspaceId, file, openSettings }: { colors: Colors; hostId: string; workspaceId: string; file: string; openSettings(): void }) {
+function EmptyState({ colors, hostId, workspaceId, file, gear }: { colors: Colors; hostId: string; workspaceId: string; file: string; gear: React.ReactNode }) {
   const tools = useToolsState(hostId);
   const workspace = useWorkspace(workspaceId, (snapshot) => snapshot.name);
   const toast = useToast();
@@ -186,7 +202,7 @@ function EmptyState({ colors, hostId, workspaceId, file, openSettings }: { color
           {m.noProgress}
         </Text>
         <View style={{ flex: 1 }} />
-        <SettingsButton colors={colors} onPress={openSettings} />
+        {gear}
       </View>
       {/* The lead: one press puts the prompt where an agent will read it. */}
       <PressScale
@@ -295,9 +311,9 @@ function DashboardView({
   workspaceDirectory,
   file,
   navigation,
-  openSettings,
+  gear,
 }: {
-  openSettings(): void;
+  gear: React.ReactNode;
   colors: Colors;
   dashboard: Dashboard;
   trimmed?: DashboardResult["trimmed"];
@@ -360,13 +376,14 @@ function DashboardView({
       {/* Polling may change the elapsed time, but only a change of state is
           announced, and politely: a stall is a warning, not a failure (#59). */}
       <Announcer message={liveness === "stalled" && dashboard.updatedAt ? m.possiblyStalled : ""} />
-      <Presence show order={0}>
+      <Presence show order={0} raised>
         <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          {/* The gear's menu hangs from this row, so the row is raised above the header's own content below it. */}
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, zIndex: 3 }}>
             <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
               {dashboard.run?.title ?? "Progress"}
             </Text>
-            <SettingsButton colors={colors} onPress={openSettings} />
+            {gear}
           </View>
           {/* #55: where this run is worked and when it started, once. */}
           <RunIdentity colors={colors} workspace={place} startedAt={dashboard.run?.startedAt ?? null} />

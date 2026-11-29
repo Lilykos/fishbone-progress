@@ -6,6 +6,7 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
+import { openSettingsFromGear } from "./gear-test-support.ts";
 
 const WORKSPACE = "identity:setup:local";
 const DIRECTORY = "/tmp/setup-checkout";
@@ -291,9 +292,7 @@ test("a setup health read that fails in Settings says so and offers Reload", asy
   stubOrca({ failLauncher: () => failing });
   const view = await mount();
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
-  const cog = view.element.querySelector<HTMLElement>('[aria-label="Open Progress settings"]');
-  assert.ok(cog, "the empty state has the settings cog");
-  await act(async () => void cog.click());
+  await openSettingsFromGear(view.element);
   const body = () => document.body.textContent ?? "";
   for (let wait = 0; wait < 160 && !/Could not read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   assert.match(body(), /Could not read setup health: Connection unavailable/, "a failed read is not reported as healthy");
@@ -340,9 +339,7 @@ test("the cog's Settings shows setup failures with their repair actions", async 
   });
   const view = await mount();
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
-  const cog = view.element.querySelector<HTMLElement>('[aria-label="Open Progress settings"]');
-  assert.ok(cog, "the empty state has the settings cog");
-  await act(async () => void cog.click());
+  await openSettingsFromGear(view.element);
   const settingsText = () => document.body.textContent ?? "";
   for (let wait = 0; wait < 80 && !/When an agent asks you a question/.test(settingsText()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   assert.match(settingsText(), /Agent command/);

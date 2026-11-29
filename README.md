@@ -16,7 +16,7 @@ The dashboard shows:
 - **Questions:** each with a permanent reference (Q1, Q2, ...), lettered options, and the option the agent recommends. You pick what the agent does while you decide in Orca's Settings (Settings → Plugins → Progress). **Stop**: it stops all work until you answer. **Work around**, the default: it holds what your answer affects and keeps working on the rest. **Keep building**: it builds its recommendation and changes course if you pick another, except for big questions, which wait. Each option has **Copy**, which copies `Q2 (title): B` for you to paste to the agent. **Record answer** saves what you picked, then types it into the terminal of the agent that asked — only when the log names that agent and it is running. When it can't be delivered the panel says why; where the answer can still be used elsewhere (a chat, an older Orca, an asker it can't confirm) it offers the saved answer to copy
 - **Reviews:** a deliverable is **Ready to review** until you say otherwise. Mark it **Reviewed**, or ask for **Changes requested** with a short comment the agent reads; the three states and the comment show on the deliverable in the **Deliverables** tab, which is where reviews live. Recording a review only records it: no agent is messaged or started, and no ticket moves
 - **Activity**, **Answered** questions and **Deliverables** (press one to open it), sharing one card with a tab for each
-- **Earlier runs:** **Browse runs** at the bottom of the panel lists every run this worktree recorded with its date, outcome and unfinished work. One opens read-only with its own tickets, decisions and deliverables; the current run stays the dashboard's main view. A deliverable whose file was moved or deleted says so instead of failing, and one whose file is still there opens in the same preview the live run uses
+- **Earlier runs:** **Browse runs** in the gear menu (top right of the panel) lists every run this worktree recorded with its date, outcome and unfinished work. One opens read-only with its own tickets, decisions and deliverables; the current run stays the dashboard's main view. A deliverable whose file was moved or deleted says so instead of failing, and one whose file is still there opens in the same preview the live run uses
 
 ## In Orca
 
@@ -69,7 +69,7 @@ Agents record with the `orca-progress` command, and the agent skill teaches them
 
 Each worktree's progress lives outside the repo, in its own folder under `~/.local/state/orca-progress/`. Git never sees these files. The panel's empty state shows the exact path.
 
-Every run you start is kept in that file, and the next `start` begins a new one. To keep runs in the repo too, press **Save to repo…** at the bottom of the panel and pick a folder. Each run is then saved there as its own `.jsonl` file, named for when it started and its title, like `20261001-064512-export-feature.jsonl`. The choice is kept in the repo's local git config (`orca-progress.saveRuns`).
+Every run you start is kept in that file, and the next `start` begins a new one. To keep runs in the repo too, choose **Save to repo…** from the gear menu (top right of the panel) and pick a folder. Each run is then saved there as its own `.jsonl` file, named for when it started and its title, like `20261001-064512-export-feature.jsonl`. The choice is kept in the repo's local git config (`orca-progress.saveRuns`).
 
 ## Limits
 

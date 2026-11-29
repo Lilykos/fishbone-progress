@@ -35,7 +35,7 @@ function panelWait(element: HTMLElement) {
     // Buttons, and the tab strip's tabs (#59), which are how the history card is opened.
     // The label is matched on its own, so an anchored visible label and an
     // anchored aria-label both work.
-    return [...document.querySelectorAll<HTMLElement>("[role=button],[role=tab]")].find((node) => name.test(node.textContent ?? "") || name.test(node.getAttribute("aria-label") ?? ""));
+    return [...document.querySelectorAll<HTMLElement>("[role=button],[role=tab],[role=menuitem]")].find((node) => name.test(node.textContent ?? "") || name.test(node.getAttribute("aria-label") ?? ""));
   };
   const press = async (name: RegExp) => {
     const found = await waitFor(() => button(name), (node) => Boolean(node), `a button labelled ${name}`, { step: 0 });
@@ -106,7 +106,9 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   // Save to repo: the folder picker lists the repo's folders, and Use <folder>
   // starts saving the run history there.
   await mkdir(join(root, "docs"));
-  await panel.press(/^Save to repo…$/);
+  // The gear menu's item, not a footer row: open the menu, then choose the item.
+  await panel.press(/^Progress menu$/);
+  await panel.press(/^Save to repo…/);
   await panel.press(/^docs$/);
   await panel.press(/^Use docs$/);
   const savedTo = await waitFor(
@@ -563,7 +565,8 @@ async function archivedPagePanel(t: test.TestContext, html: string, extension = 
 async function openArchivedPage(spot: Awaited<ReturnType<typeof archivedPagePanel>>) {
   const { panel, sheetWhen } = spot;
   await panel.textWhen((text) => /Phase 2: release/.test(text), "the live run");
-  await panel.press(/^Browse runs$/);
+  await panel.press(/^Progress menu$/);
+  await panel.press(/^Browse runs/);
   await sheetWhen((text) => /Phase 1: review/.test(text), "the run list");
   await panel.press(/^Open Phase 1: review$/);
   await sheetWhen((text) => /Review page/.test(text), "the archived run's deliverable");

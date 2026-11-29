@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
+import { openSettingsFromGear } from "./gear-test-support.ts";
 
 const WORKSPACE = "identity:settings-polish:local";
 const DIRECTORY = "/tmp/settings-polish-checkout";
@@ -134,9 +135,7 @@ test("Settings is English only, the notifications switch and the mode cards save
   assert.match(panelText(), /No progress recorded yet/, "the panel is English even with zh-CN stored");
   assert.doesNotMatch(panelText(), /尚未记录进度/, "the stored language is ignored");
 
-  const cog = element.querySelector<HTMLElement>('[aria-label="Open Progress settings"]');
-  assert.ok(cog, "the empty state has the settings cog");
-  await act(async () => void cog.click());
+  await openSettingsFromGear(element);
   await settle(() => /Keep building/.test(document.body.textContent ?? ""));
   const settingsText = () => document.body.textContent ?? "";
   assert.match(settingsText(), /Keep building/, "the cog opens Progress's Settings");
@@ -145,7 +144,7 @@ test("Settings is English only, the notifications switch and the mode cards save
   assert.doesNotMatch(settingsText(), /简体中文|系统/, "no language choices, even with an old value stored");
   assert.match(settingsText(), /Display/, "the Display section now holds the working indicator (#103)");
   assert.ok(
-    [...document.body.querySelectorAll<HTMLElement>('select[aria-label="Working indicator"]')].length === 1,
+    [...document.body.querySelectorAll<HTMLElement>('[aria-haspopup="listbox"][aria-label="Working indicator"]')].length === 1,
     "and names the working indicator",
   );
   assert.equal(reads.filter((key) => key === "display.workingIndicator").length > 0, true, "it reads Orca's own setting");

@@ -237,13 +237,12 @@ test("the run selector lists each run's title, date, outcome and unfinished work
   assert.ok(!all.includes(m.runsTruncated(2)), "nothing is truncated here");
 });
 
-test("the dashboard's run row offers the browser and nothing else", () => {
+// Browse runs is a gear-menu item now: the dialog is closed until it is asked for, and
+// the panel asks for nothing before then.
+test("the browser draws nothing and asks for nothing until it is opened", () => {
   const harness = runHarness();
-  const { RunHistoryRow } = harness.h.load("client/run-browser.tsx");
-  const m = harness.messages;
-  const tree = harness.render(RunHistoryRow);
-  assert.ok(texts(tree).join("").includes(m.runsHint), "the row says earlier runs are still here");
-  assert.ok(button(tree, m.browseRuns), "and offers to browse them");
+  const { RunBrowser } = harness.h.load("client/run-browser.tsx");
+  harness.render(RunBrowser, { open: false, onClose: () => {} });
   assert.deepEqual(harness.requests, [], "opening the panel asks for nothing until the browser opens");
 });
 

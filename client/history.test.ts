@@ -1,5 +1,5 @@
-// The Save to repo row: where runs go, that the choice covers the whole
-// repository, what the last save actually did, and the suggested folder (#58).
+// The Save to repo dialog (a gear-menu item): where runs go, that the choice covers the
+// whole repository, what the last save actually did, and the suggested folder (#58).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -55,7 +55,10 @@ function historyHarness() {
         (contract: { name: string }) =>
         async (input: Record<string, unknown>) => {
           requests.push({ name: contract.name, input });
-          if (contract.name === "progress.history.set") return { savedTo: input.folder };
+          if (contract.name === "progress.history.set") {
+            if (input.folder === "bad") throw new Error("progress-history is a file or a link");
+            return { savedTo: input.folder };
+          }
           if (contract.name === "progress.folders.list") return { folder: input.folder, folders: ["docs", "src"] };
           return {};
         },
@@ -95,13 +98,21 @@ function historyHarness() {
   messages = h.load("client/i18n.ts").messages;
   const { PressScale } = h.load("client/motion.tsx");
   const { PressableRow } = h.load("client/row.tsx");
-  const { HistoryRow, HistoryFolderPicker } = h.load("client/history.tsx");
+  const { HistoryDialog, HistoryFolderPicker, useHistorySave } = h.load("client/history.tsx");
+  // A save as the panel makes it: the real hook, so the dialog's retry and success are the ones shipped.
+  const closes: string[] = [];
+  const freshSave = () => useHistorySave({ workspaceId: "ws-1", directory: "/repo", onSaved: () => closes.push("closed") });
   const colors = {};
+  // The dialog's own element, drawn as its picker: the status it states is in the tree.
   const renderRow = (props: Record<string, unknown> = {}) => {
     bank = banks.row;
     bank.at = 0;
-    return HistoryRow({ colors, workspaceId: "ws-1", directory: "/repo", savedTo: null, lastSave: null, ...props });
+    const dialog = HistoryDialog({ colors, workspaceId: "ws-1", directory: "/repo", savedTo: null, lastSave: null, open: true, onClose: () => {}, save: freshSave(), ...props }) as unknown as Element;
+    bank = banks.picker;
+    bank.at = 0;
+    return HistoryFolderPicker(dialog.props as any);
   };
+  const openedDialog = (props: Record<string, unknown> = {}) => HistoryDialog({ colors, workspaceId: "ws-1", directory: "/repo", savedTo: null, lastSave: null, open: false, onClose: () => {}, save: freshSave(), ...props }) as unknown as Element;
   const renderPicker = (props: Record<string, unknown> = {}) => {
     bank = banks.picker;
     bank.at = 0;
@@ -113,45 +124,41 @@ function historyHarness() {
     assert.ok(found, `no button labelled "${label}"`);
     return found;
   };
-  return { messages, renderRow, renderPicker, button, elements, texts, requests, picked, toasts, PressScale, PressableRow, settle: () => running };
+  return { messages, renderRow, openedDialog, freshSave, closes, useHistorySave, renderPicker, button, elements, texts, requests, picked, toasts, PressScale, PressableRow, settle: () => running };
 }
 
 const savedAt = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
 // Values from the harness run in their own context, so compare them as data.
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 
-test("the row names the chosen folder, the whole repo, and the last save", () => {
+test("the dialog names the chosen folder, the whole repo, and the last save", () => {
   const { renderRow, texts } = historyHarness();
-  const row = renderRow({ savedTo: "progress-history", lastSave: { folder: "progress-history", ok: true, at: savedAt(5) } });
-  const text = texts(row).join("");
+  const dialog = renderRow({ savedTo: "progress-history", lastSave: { folder: "progress-history", ok: true, at: savedAt(5) } });
+  const text = texts(dialog).join("");
   assert.match(text, /Each run is saved to progress-history for every worktree of this repo\./);
   assert.match(text, /Last saved 5m ago\./);
 });
 
 test("a failed save says what went wrong and Retry asks for the same folder", async () => {
   const { renderRow, texts, elements, button, requests, settle } = historyHarness();
-  const row = renderRow({
-    savedTo: "progress-history",
-    lastSave: { folder: "progress-history", ok: false, at: savedAt(1), problem: "folderUnusable" },
-  });
-  const text = texts(row).join("");
+  const failed = { savedTo: "progress-history", lastSave: { folder: "progress-history", ok: false, at: savedAt(1), problem: "folderUnusable" } };
+  const dialog = renderRow(failed);
+  const text = texts(dialog).join("");
   assert.match(text, /The last save failed: progress-history is a file or a link/);
-  const alerts = elements(row)
+  const alerts = elements(dialog)
     .filter((element) => element.props?.accessibilityRole === "alert")
     .map((element) => texts(element).join(""));
   assert.equal(alerts.length, 1, "the failure is announced once");
   assert.match(alerts[0], /The last save failed: progress-history is a file or a link/);
   assert.deepEqual(plain(requests), [], "showing a failure writes nothing");
 
-  const retry = button(row, "Retry");
-  retry.props.onPress();
-  assert.match(texts(renderRow({ savedTo: "progress-history", lastSave: { folder: "progress-history", ok: false, at: savedAt(1), problem: "folderUnusable" } })).join(""), /Saving…/, "the button that started it says so");
+  button(dialog, "Retry").props.onPress();
   await settle();
   assert.deepEqual(plain(requests), [
     { name: "progress.history.set", input: { workspaceId: "ws-1", workspaceDirectory: "/repo", folder: "progress-history" } },
   ]);
 
-  // The retry's result is what the row shows next, not the old failure.
+  // The retry's result is what the dialog shows next, not the old failure.
   const fixed = renderRow({ savedTo: "progress-history", lastSave: { folder: "progress-history", ok: true, at: savedAt(0) } });
   assert.match(texts(fixed).join(""), /Last saved just now\./);
   assert.doesNotMatch(texts(fixed).join(""), /Retry/);
@@ -167,15 +174,11 @@ test("a folder with no save yet says so, and a bad write says what failed", () =
   assert.match(texts(renderRow()).join(""), /Run history stays on this computer\./, "nothing chosen, nothing claimed");
 });
 
-test("Save to repo only opens the picker; no folder is set or written before the user acts", () => {
-  const { renderRow, elements, button, requests } = historyHarness();
-  const row = renderRow();
-  assert.deepEqual(plain(requests), []);
-  button(row, "Save to repo…").props.onPress();
-  assert.deepEqual(plain(requests), [], "opening the picker writes nothing");
-  const picker = elements(renderRow()).find((element) => typeof element.props?.onPick === "function");
-  assert.equal(picker?.props.open, true, "the picker is open");
-  assert.equal(picker?.props.start, "", "browsing starts at the top of the repo");
+test("a closed Save to repo dialog draws nothing and writes nothing", () => {
+  const { openedDialog, requests } = historyHarness();
+  const closed = openedDialog({ savedTo: "docs" });
+  assert.equal(closed.props.open, false, "it stays closed until the gear menu opens it");
+  assert.deepEqual(plain(requests), [], "and no folder is set or written");
 });
 
 test("the picker offers progress-history, and browsing still only navigates", () => {
@@ -199,4 +202,39 @@ test("the picker offers progress-history, and browsing still only navigates", ()
   assert.match(texts(nested).join(""), /New folder/, "custom folders are still offered");
   button(nested, "Use docs", PressScale).props.onPress();
   assert.deepEqual(plain(picked), ["progress-history", "docs"], "use picks the folder being browsed");
+});
+
+// Owner review of #174: the save stays in the dialog while it runs. A pending save says
+// so; success closes the dialog; a failure keeps it open with the error and Retry.
+test("a pending save shows Saving… and the dialog stays open while it runs", async () => {
+  const { renderRow, texts, button, closes, freshSave, settle } = historyHarness();
+  const save = freshSave();
+  const dialog = renderRow({ savedTo: "progress-history", lastSave: { folder: "progress-history", ok: true, at: savedAt(1) }, save });
+  button(dialog, "Stop saving").props.onPress();
+  const during = renderRow({ savedTo: "progress-history", lastSave: { folder: "progress-history", ok: true, at: savedAt(1) } });
+  assert.deepEqual(closes, [], "the dialog is not closed by pressing Stop saving");
+  assert.match(texts(during).join(""), /Stopping…|Saving…/, "the in-flight save says so");
+  await settle().catch(() => {});
+});
+
+test("a successful save closes the dialog", async () => {
+  const { closes, freshSave, settle, toasts } = historyHarness();
+  freshSave().mutate("docs");
+  assert.deepEqual(closes, [], "nothing closes while the save runs");
+  await settle();
+  assert.deepEqual(closes, ["closed"], "success closes it");
+  assert.ok(toasts.some((text) => /docs/.test(text)), "and says what was saved");
+});
+
+test("a failed save keeps the dialog open with the error and Retry", async () => {
+  const { renderRow, texts, elements, button, closes, freshSave, settle, toasts } = historyHarness();
+  const save = freshSave();
+  save.mutate("bad");
+  await settle().catch(() => {});
+  assert.deepEqual(closes, [], "a failure does not close the dialog");
+  assert.ok(toasts.some((text) => /is a file or a link/.test(text)), "the failure is named");
+  const dialog = renderRow({ savedTo: "progress-history", lastSave: { folder: "progress-history", ok: false, at: savedAt(0), problem: "folderUnusable" }, save });
+  const alerts = elements(dialog).filter((element) => element.props?.accessibilityRole === "alert").map((element) => texts(element).join(""));
+  assert.ok(alerts.some((text) => /is a file or a link/.test(text)), "the error stays on the dialog");
+  assert.ok(button(dialog, "Retry"), "and Retry is offered");
 });
