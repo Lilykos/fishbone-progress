@@ -508,6 +508,23 @@ test("every copy says Review is conditional and how a claim names its agent", as
   }
 });
 
+// Owner report (Verbatim): a review sent fixes back in chat to a worker whose ticket
+// was done, so the panel showed no agent at work. Every copy says the work goes back
+// on a ticket: the worker claims the done ticket again, which reopens it at Fixes.
+test("every copy says a review that sends work back reopens the ticket by claiming it", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const prompt = messages.starterPrompt();
+  const help: string[] = [];
+  assert.equal(await runCli(["ticket", "claim", "--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["ticket claim --help", help.join("\n")]] as const) {
+    assert.match(text, /sends work back/i, `${name} says what happens when a review sends work back`);
+    assert.match(text, /reopens/i, `${name} says claiming a done ticket reopens it`);
+    assert.match(text, /Fixes/, `${name} names the Fixes stage`);
+  }
+});
+
 // The worktree names are the panel's own: no copy asks a worker to put its workspace
 // name in each ticket's note, since the panel shows each task's chat and worktree itself.
 test("no copy asks for the workspace name in each ticket's note", async () => {

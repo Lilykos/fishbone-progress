@@ -616,17 +616,21 @@ const commands: Record<string, RecordCommand> = {
   // which agent and workspace are on it, and a coordinator's bookkeeping stops
   // taking the ticket over.
   "ticket claim": {
-    usage: `ticket claim <id>`,
+    usage: `ticket claim <id> [--stage <stage>]`,
     summary:
-      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
+      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    options: { stage: { type: "string" } },
+    run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       // #168: a terminal agent has no session id until it reports, but Orca gives
       // its terminal a handle from the start, which names the agent just as #155's
       // questions do. Only a claim with neither is refused.
       if (!session && !terminalHandle)
         throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
-      if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
+      // A skipped ticket is not work to pick up again; a done one is when a review
+      // sends it back, so claiming it reopens it below.
+      const reopened = ticket.status === "done";
+      if (isSettled(ticket) && !reopened) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       // Which agent and which of its own session ids work this ticket: the panel
       // asks Orca's plugin API by those, never by the Orca session id (#96).
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
@@ -639,6 +643,13 @@ const commands: Record<string, RecordCommand> = {
       // the workers that claimed one, without a second command to forget. A
       // blocked ticket stays blocked, and an already working one is unchanged.
       const started = ticket.status === "not_started";
+      if (reopened) {
+        const stage = typeof values.stage === "string" && values.stage.trim() ? values.stage.trim() : "Fixes";
+        return {
+          event: [claim, { type: "ticket.update" as const, id: ticket.id, status: "working" as const, stage }],
+          message: `Claimed ${ticket.id}: reopened as working, stage ${stage}`,
+        };
+      }
       return {
         event: started ? [claim, { type: "ticket.update" as const, id: ticket.id, status: "working" as const }] : claim,
         message:

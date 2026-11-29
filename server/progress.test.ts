@@ -1154,9 +1154,35 @@ test("the owner goes when the ticket is done or skipped, and a claim needs a ses
   assert.match(outside.text, /needs an Orca agent session/i, "a claim outside an Orca session has no owner to record");
   assert.match(outside.text, /ORCA_PROGRESS_AGENT_ID/, "the refusal names the variable that fixes it");
   assert.match(outside.text, /orca agent list/i, "the refusal says where the id comes from");
-  const finished = await w.runAs("pi-1", "ticket", "claim", "T01");
-  assert.equal(finished.code, 1);
-  assert.match(finished.text, /T01 is done/);
+  // A skipped ticket is not work to pick up again.
+  const skipped = await w.runAs("pi-1", "ticket", "claim", "T02");
+  assert.equal(skipped.code, 1);
+  assert.match(skipped.text, /T02 is skipped/);
+});
+
+// Owner report: a review sent work back to a builder whose ticket was already done, so
+// the panel showed no agent at all while it worked. Claiming a done ticket reopens it:
+// working again, at the stage given (Fixes when none), owned by the claimant.
+test("claiming a done ticket reopens it as working, at Fixes or the stage given", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "Build F2", "--estimate", "60");
+  await w.runAs("coord", "ticket", "add", "Build F3", "--estimate", "60");
+  await w.runAs("pi-1", "ticket", "claim", "T01");
+  await w.runAs("coord", "ticket", "update", "T01", "--status", "done");
+  const reopened = await w.runAs("pi-1", "ticket", "claim", "T01");
+  assert.equal(reopened.code, 0, reopened.text);
+  assert.match(reopened.text, /reopened/i, "the message says the ticket was reopened");
+  let { dashboard } = await w.dashboard();
+  const one = dashboard.tickets.find((ticket) => ticket.id === "T01")!;
+  assert.equal(one.status, "working");
+  assert.equal(one.stage, "Fixes", "a reopened ticket is at Fixes unless told otherwise");
+  assert.equal(one.owner?.agentId, "pi-1", "and the claimant owns it again");
+  await w.runAs("pi-1", "ticket", "claim", "T02");
+  await w.runAs("coord", "ticket", "update", "T02", "--status", "done");
+  await w.runAs("pi-1", "ticket", "claim", "T02", "--stage", "Review fixes");
+  ({ dashboard } = await w.dashboard());
+  assert.equal(dashboard.tickets.find((ticket) => ticket.id === "T02")!.stage, "Review fixes", "--stage names the reopened stage");
 });
 
 // #168: a terminal agent is started with its terminal handle but no session id,

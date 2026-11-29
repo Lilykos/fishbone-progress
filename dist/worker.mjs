@@ -22769,17 +22769,26 @@ ${modeLine(mode)}`
   // which agent and workspace are on it, and a coordinator's bookkeeping stops
   // taking the ticket over.
   "ticket claim": {
-    usage: `ticket claim <id>`,
-    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
-    run({ positionals, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
+    usage: `ticket claim <id> [--stage <stage>]`,
+    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    options: { stage: { type: "string" } },
+    run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session && !terminalHandle)
         throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
-      if (isSettled(ticket)) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
+      const reopened = ticket.status === "done";
+      if (isSettled(ticket) && !reopened) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
       const terminalId = session ? void 0 : terminalHandle;
       const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId, terminalId };
       const started = ticket.status === "not_started";
+      if (reopened) {
+        const stage = typeof values.stage === "string" && values.stage.trim() ? values.stage.trim() : "Fixes";
+        return {
+          event: [claim2, { type: "ticket.update", id: ticket.id, status: "working", stage }],
+          message: `Claimed ${ticket.id}: reopened as working, stage ${stage}`
+        };
+      }
       return {
         event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,
         message: ticket.status === "blocked" ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)` : started ? `Claimed ${ticket.id}: this session is working on it, and it is now working` : `Claimed ${ticket.id}: this session is working on it`
@@ -25256,7 +25265,7 @@ var messages = {
   starterPrompt: () => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
 - Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". Then claim the one you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it).
-- Move it with orca-progress ticket update <id> --status working --stage <name> --dashboard "<my worktree>", then the stages Build and Verify (Review only while a review is open); re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more. Estimates are honest guesses: the dashboard measures active time against them.
+- Move it with orca-progress ticket update <id> --status working --stage <name> --dashboard "<my worktree>", then the stages Build and Verify (Review only while a review is open). When a review sends work back, claim the ticket again: that reopens a done ticket at stage Fixes. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more. Estimates are honest guesses: the dashboard measures active time against them.
 - Record milestones with orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>".
 - If I dispatched you to another worktree, record on my dashboard with --dashboard "<my worktree>" and still claim from your own worktree; a claim records your real workspace.
 - Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
