@@ -11,6 +11,9 @@ import { errorText } from "./errors";
 import { messages as m } from "./i18n";
 import { useLauncher, useSkill, useToolsState, setupRows, type SetupRow } from "./launcher";
 import { BlockView } from "./blocks";
+import { ownerMark, WorkingIndicator } from "./agent-mark";
+import { Dropdown } from "./dropdown";
+
 
 // Compact Settings: the screen is grouped like Orca's own plugin settings: a heading with one
 // line of purpose, then a card of labelled rows with the control beside the label.
@@ -124,10 +127,22 @@ function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
   );
 }
 
-// #103, owner request: the working indicator is one line, a label and a dropdown
-// listing the styles by name. The save writes Orca's own `display.workingIndicator`,
-// the setting the panel reads for its rows. Every saved value, old ones included,
-// is an option.
+// #103, owner request: the working indicator is one line, a label and a dropdown. The
+// closed button shows the style it has now; opened, each style is listed with a live
+// preview (an agent mark wearing that style's badge). Picking one saves at once, to
+// Orca's own `display.workingIndicator`, the setting the panel reads for its rows.
+// Every saved value, old ones included, is an option.
+const PREVIEW_AGENT = "claude";
+
+function IndicatorPreview({ colors, style }: { colors: Colors; style: (typeof WORKING_INDICATORS)[number] }) {
+  return ownerMark({
+    colors,
+    agentKind: PREVIEW_AGENT,
+    size: 14,
+    badge: <WorkingIndicator style={style} colors={colors} surface="surface1" agentKind={PREVIEW_AGENT} />,
+  });
+}
+
 function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
   const settings = useSettings(workingIndicatorSettings);
   return (
@@ -138,29 +153,24 @@ function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
         <SettingsRecovery settings={settings} resetLabel={m.resetTo(m.workingIndicators.spinner)} />
       ) : (
         <SettingsRow first label={m.workingIndicator} error={settings.saveError}>
-          <select
-            aria-label={m.workingIndicator}
-            data-testid="working-indicator-select"
-            value={settings.values.workingIndicator}
+          <Dropdown
+            colors={colors}
+            role="listbox"
+            testID="working-indicator-select"
+            triggerLabel={m.workingIndicator}
+            align="right"
             disabled={settings.saving}
-            onChange={(event) =>
-              void settings.save({ ...settings.values, workingIndicator: event.target.value as (typeof WORKING_INDICATORS)[number] }, settings.revision)
-            }
-            style={{
-              color: colors.foreground,
-              backgroundColor: colors.surface2,
-              border: `1px solid ${colors.border}`,
-              borderRadius: 6,
-              padding: "4px 8px",
-              fontSize: 12.5,
-            }}
-          >
-            {WORKING_INDICATORS.map((style) => (
-              <option key={style} value={style}>
-                {m.workingIndicators[style]}
-              </option>
-            ))}
-          </select>
+            selected={settings.values.workingIndicator}
+            items={WORKING_INDICATORS.map((style) => ({ value: style, label: m.workingIndicators[style], preview: <IndicatorPreview colors={colors} style={style} /> }))}
+            onSelect={(style) => void settings.save({ ...settings.values, workingIndicator: style }, settings.revision)}
+            trigger={() => (
+              <>
+                <IndicatorPreview colors={colors} style={settings.values.workingIndicator} />
+                <Text style={{ color: colors.foreground, fontSize: 12.5, lineHeight: 17 }}>{m.workingIndicators[settings.values.workingIndicator]}</Text>
+                <Icon name="ChevronDown" size={12} color={colors.foregroundMuted} />
+              </>
+            )}
+          />
         </SettingsRow>
       )}
     </Section>

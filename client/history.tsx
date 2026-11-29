@@ -1,7 +1,7 @@
 import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import React, { useState, type ReactNode } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import { LoadingMark, PressScale } from "./motion";
 import { PressableRow } from "./row";
@@ -15,22 +15,27 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // the repo is only written once the user picks something.
 const SUGGESTED_FOLDER = "progress-history";
 
-// Run history stays on this computer unless the repo opts in. This quiet row
-// is the only place that changes it; nothing in the repo changes until then.
-export function HistoryRow({
+// Owner request: Save to repo is a gear-menu item that opens this dialog, not a row
+// in the footer. Run history stays on this computer unless the repo opts in; the
+// dialog says where runs go and what the last save did, and it is the only place
+// that changes it. Nothing in the repo changes until a folder is picked.
+export function HistoryDialog({
   colors,
   workspaceId,
   directory,
   savedTo,
   lastSave,
+  open,
+  onClose,
 }: {
   colors: Colors;
   workspaceId: string;
   directory: string;
   savedTo: string | null;
   lastSave: SaveStatus | null;
+  open: boolean;
+  onClose(): void;
 }) {
-  const [picking, setPicking] = useState(false);
   const set = useRpc(setHistoryFolder);
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -42,9 +47,7 @@ export function HistoryRow({
     },
     onError: (error) => toast.error(errorText(error, m.historyFailure)),
   });
-  // While saving, the button that started it says so.
-  const busy = mutation.isPending ? (mutation.variables === null ? "stop" : "retry") : null;
-  // The result the row shows is the one for the folder now chosen: a status
+  // The result the dialog shows is the one for the folder now chosen: a status
   // from an older folder says nothing about this one.
   const save = savedTo && lastSave?.folder === savedTo ? lastSave : null;
   const saveText = !savedTo
@@ -58,79 +61,80 @@ export function HistoryRow({
           : save.problem === "writeFailed"
             ? m.historySaveFailedWrite(savedTo)
             : m.historySaveFailed(savedTo);
-  const actions: { label: string; busyLabel: string; kind: "retry" | "pick" | "stop"; onPress(): void }[] = savedTo
+  // Retry saves the same folder again; Stop saving turns the history back to this computer only.
+  const actions: { label: string; busyLabel: string; onPress(): void }[] = savedTo
     ? [
-        // Retry saves the same folder again; it is the only way to try twice.
-        ...(save && !save.ok ? [{ label: m.retry, busyLabel: m.saving, kind: "retry" as const, onPress: () => mutation.mutate(savedTo) }] : []),
-        { label: m.changeFolder, busyLabel: m.saving, kind: "pick", onPress: () => setPicking(true) },
-        { label: m.stopSaving, busyLabel: m.stopping, kind: "stop", onPress: () => mutation.mutate(null) },
+        ...(save && !save.ok ? [{ label: m.retry, busyLabel: m.saving, onPress: () => mutation.mutate(savedTo) }] : []),
+        { label: m.stopSaving, busyLabel: m.stopping, onPress: () => mutation.mutate(null) },
       ]
-    : [{ label: m.saveToRepo, busyLabel: m.saving, kind: "pick", onPress: () => setPicking(true) }];
+    : [];
+  const status = (
+    <View style={{ gap: 6 }}>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+        {savedTo ? (
+          <>
+            {m.historyInRepo[0]}
+            <Text style={{ color: colors.foreground }}>{savedTo}</Text>
+            {m.historyInRepo[1]}
+          </>
+        ) : (
+          m.localHistory
+        )}
+      </Text>
+      {/* What the last save did, so the dialog never claims a save that failed. */}
+      {saveText ? (
+        <Text
+          accessibilityRole={save && !save.ok ? "alert" : undefined}
+          style={{ color: save && !save.ok ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}
+        >
+          {saveText}
+        </Text>
+      ) : null}
+      {actions.length ? (
+        <View style={{ flexDirection: "row", gap: 4 }}>
+          {actions.map((action) => (
+            <PressScale
+              key={action.label}
+              accessibilityRole="button"
+              disabled={mutation.isPending}
+              onPress={() => {
+                onClose();
+                action.onPress();
+              }}
+              style={({ pressed, hovered }) => ({
+                alignSelf: "flex-start",
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderRadius: 4,
+                opacity: mutation.isPending ? 0.7 : 1,
+                backgroundColor: pressed ? colors.border : hovered ? colors.surface2 : "transparent",
+              })}
+            >
+              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>
+                {mutation.isPending && mutation.variables === (action.label === m.stopSaving ? null : savedTo) ? action.busyLabel : action.label}
+              </Text>
+            </PressScale>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
 
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4, marginHorizontal: 12, marginTop: 16 }}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6, flex: 1, minWidth: 180 }}>
-        <View style={{ paddingTop: 2 }}>
-          <Icon name="FolderOpen" size={13} color={colors.foregroundMuted} />
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {savedTo ? (
-              <>
-                {m.historyInRepo[0]}
-                <Text style={{ color: colors.foreground }}>{savedTo}</Text>
-                {m.historyInRepo[1]}
-              </>
-            ) : (
-              m.localHistory
-            )}
-          </Text>
-          {/* What the last save did, so the row never claims a save that failed. */}
-          {saveText ? (
-            <Text
-              accessibilityRole={save && !save.ok ? "alert" : undefined}
-              style={{ color: save && !save.ok ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}
-            >
-              {saveText}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-      <View style={{ flexDirection: "row", gap: 4 }}>
-        {actions.map((action) => (
-          <PressScale
-            key={action.label}
-            accessibilityRole="button"
-            disabled={mutation.isPending}
-            onPress={action.onPress}
-            style={({ pressed, hovered }) => ({
-              paddingHorizontal: 8,
-              paddingVertical: 4,
-              borderRadius: 4,
-              opacity: mutation.isPending ? 0.7 : 1,
-              backgroundColor: pressed ? colors.border : hovered ? colors.surface2 : "transparent",
-            })}
-          >
-            <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>
-              {busy === action.kind ? action.busyLabel : action.label}
-            </Text>
-          </PressScale>
-        ))}
-      </View>
-      <HistoryFolderPicker
-        key={picking ? "open" : "closed"}
-        colors={colors}
-        workspaceId={workspaceId}
-        directory={directory}
-        open={picking}
-        start={savedTo ?? ""}
-        onClose={() => setPicking(false)}
-        onPick={(folder) => {
-          setPicking(false);
-          mutation.mutate(folder);
-        }}
-      />
-    </View>
+    <HistoryFolderPicker
+      key={open ? "open" : "closed"}
+      colors={colors}
+      workspaceId={workspaceId}
+      directory={directory}
+      open={open}
+      start={savedTo ?? ""}
+      status={status}
+      onClose={onClose}
+      onPick={(folder) => {
+        onClose();
+        mutation.mutate(folder);
+      }}
+    />
   );
 }
 
@@ -148,6 +152,7 @@ export function HistoryFolderPicker({
   directory,
   open,
   start,
+  status,
   onClose,
   onPick,
 }: {
@@ -157,6 +162,8 @@ export function HistoryFolderPicker({
   open: boolean;
   // The folder chosen so far; browsing starts in the folder that holds it.
   start: string;
+  // What the dialog says about the current choice, drawn above the folders.
+  status?: ReactNode;
   onClose(): void;
   onPick(folder: string): void;
 }) {
@@ -189,6 +196,7 @@ export function HistoryFolderPicker({
       {/* Paseo sizes a non-scrolling dialog to 85% of the window, so let it size to
           its content; the list's own height cap keeps the buttons in view. */}
       <Modal.Content>
+          {status}
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.historyFolderHint}</Text>
           {at === SUGGESTED_FOLDER ? null : (
             <PressScale

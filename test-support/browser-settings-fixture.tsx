@@ -133,11 +133,3 @@ document.head.append(palette);
 
 const root = document.getElementById("root")!;
 mountClient(contribute, root);
-
-// The panel's own cog, once the empty/rows state has painted.
-const timer = setInterval(() => {
-  const cog = root.querySelector<HTMLElement>('[aria-label="Open Progress settings"]');
-  if (!cog) return;
-  clearInterval(timer);
-  cog.click();
-}, 50);

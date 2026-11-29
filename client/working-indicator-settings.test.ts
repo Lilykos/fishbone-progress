@@ -7,6 +7,8 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
+import { openSettingsFromGear } from "./gear-test-support.ts";
+import { chooseOption, openListbox, optionTexts } from "./gear-test-support.ts";
 
 const WORKSPACE = "identity:working-indicator:local";
 const DIRECTORY = "/tmp/working-indicator-checkout";
@@ -151,26 +153,21 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
     "the row still says the agent is working in words",
   );
 
-  const cog = element.querySelector<HTMLElement>('[aria-label="Open Progress settings"]');
-  assert.ok(cog, "the panel has its settings cog");
-  await act(async () => void cog.click());
+  await openSettingsFromGear(element);
   await settle(() => /Working indicator/.test(document.body.textContent ?? ""));
   // Owner request: a one-line dropdown listing every style by name.
-  const select = document.body.querySelector<HTMLSelectElement>('select[aria-label="Working indicator"]');
-  assert.ok(select, "the Display section offers the working indicator as a dropdown");
+  let options = await openListbox(document.body, "Working indicator");
+  assert.ok(options.length, "the Display section offers the working indicator as a dropdown");
   assert.deepEqual(
-    [...select.options].map((option) => option.textContent),
+    optionTexts(options).all,
     ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie", "Agent's own"],
     "every style is listed by name",
   );
-  assert.equal(select.value, "spinner", "the default spinner is selected");
+  assert.equal(optionTexts(options).selected, "Spinner", "the default spinner is selected");
 
   // Picking braille writes Orca's own setting, and the mounted row changes mark
   // without a reload (the panel reads the same store).
-  await act(async () => {
-    select.value = "braille";
-    select.dispatchEvent(new window.Event("change", { bubbles: true }));
-  });
+  await chooseOption(options, "Braille");
   await settle(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "braille"));
   assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "braille"), "one write, to Orca's own setting");
   await settle(() => Boolean(element.querySelector('[data-testid="working-indicator-braille"]')));
@@ -182,10 +179,8 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   );
 
   // Dots is still a choice, and it draws the new badge look.
-  await act(async () => {
-    select.value = "dots";
-    select.dispatchEvent(new window.Event("change", { bubbles: true }));
-  });
+  options = await openListbox(document.body, "Working indicator");
+  await chooseOption(options, "Dots");
   await settle(() => Boolean(element.querySelector('[data-testid="working-indicator-dots"]')));
   assert.ok(element.querySelector('[data-testid="working-indicator-dots"]'), "dots is a choice, drawn as the dots badge");
   assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "dots"));

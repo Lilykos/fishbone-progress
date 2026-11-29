@@ -6,6 +6,7 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
+import { openSettingsFromGear } from "./gear-test-support.ts";
 
 const WORKSPACE = "identity:settings:local";
 const DIRECTORY = "/tmp/settings-checkout";
@@ -101,9 +102,7 @@ test("the cog's Settings keeps a healthy setup quiet and toggles notifications o
   for (let wait = 0; wait < 80 && !/No progress recorded yet/.test(panelText()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   assert.match(panelText(), /No progress recorded yet/);
 
-  const cog = element.querySelector<HTMLElement>('[aria-label="Open Progress settings"]');
-  assert.ok(cog, "the empty state has the settings cog");
-  await act(async () => void cog.click());
+  await openSettingsFromGear(element);
   // #83: the question mode is a radio-card group now, so its options carry the text.
   for (let wait = 0; wait < 80 && !/Keep building/.test(document.body.textContent ?? ""); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   const settingsText = () => document.body.textContent ?? "";

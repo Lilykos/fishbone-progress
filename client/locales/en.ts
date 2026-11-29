@@ -42,7 +42,6 @@ export const messages: ProgressMessages = {
   loading: "Loading…",
   loadingProgress: "Loading progress",
   unknownError: "something went wrong",
-  openSettings: "Open Progress settings",
   noProgress: "No progress recorded yet",
   emptyIntroTools:
     "An agent working in this worktree records progress with the Progress tools Paseo gives it. It shows up here as soon as the first run starts.",
@@ -232,7 +231,6 @@ export const messages: ProgressMessages = {
   localHistory: "Run history stays on this computer.",
   historyStopped: "Runs will stay on this computer. Files already saved stay in the repo.",
   historyFailure: "Could not change where runs are saved.",
-  changeFolder: "Change…",
   saving: "Saving…",
   stopSaving: "Stop saving",
   stopping: "Stopping…",
@@ -417,12 +415,14 @@ export const messages: ProgressMessages = {
   retry: "Retry",
   suggestedFolder: (folder: string) => `Suggested: ${folder}`,
   // Orca (#50): browsing earlier runs.
-  runsHint: "Every run this worktree recorded is still here.",
   browseRuns: "Browse runs",
   // Orca (#52): copying a handoff recap for another agent.
   copyRecap: "Copy recap",
-  moreOptions: "More options",
-  recapHint: "Paste a handoff recap of this run into another agent.",
+  progressMenu: "Progress menu",
+  settingsItem: "Settings",
+  gearRecapHint: "Paste a handoff recap of this run into another agent",
+  gearRunsHint: "Every run this worktree recorded",
+  gearSaveHint: "Run history stays on this computer until you save it",
   recapCopied: "Copied the recap. Paste it to another agent.",
   recapCopyFailed: "Couldn't copy the recap.",
   runsTitle: "Runs",

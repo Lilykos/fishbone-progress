@@ -18,7 +18,6 @@ export interface ProgressMessages {
   loading: string;
   loadingProgress: string;
   unknownError: string;
-  openSettings: string;
   noProgress: string;
   // Orca (#57): one line under the starter prompt before an agent's first run.
   emptyIntroLead: string;
@@ -203,7 +202,6 @@ export interface ProgressMessages {
   localHistory: string;
   historyStopped: string;
   historyFailure: string;
-  changeFolder: string;
   saving: string;
   stopSaving: string;
   stopping: string;
@@ -370,13 +368,15 @@ export interface ProgressMessages {
   retry: string;
   suggestedFolder: (folder: string) => string;
   // Orca (#50): browsing earlier runs and their tickets, decisions and deliverables.
-  runsHint: string;
   browseRuns: string;
   // Orca (#52): copying a handoff recap for another agent.
   copyRecap: string;
-  // Owner request: the footer's "More options" section and its Copy recap line.
-  moreOptions: string;
-  recapHint: string;
+  // Owner request: the gear menu's items and their one-line hints.
+  progressMenu: string;
+  settingsItem: string;
+  gearRecapHint: string;
+  gearRunsHint: string;
+  gearSaveHint: string;
   recapCopied: string;
   recapCopyFailed: string;
   runsTitle: string;
