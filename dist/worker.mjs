@@ -22269,7 +22269,7 @@ function recapText(options) {
     const waitingOnReview = changesRequested(dashboard);
     if (waitingOnReview.length)
       next.push(
-        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path>. Only the owner marks a review.`
+        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path> --ticket <id>. Only the owner marks a review.`
       );
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
       if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
@@ -22288,7 +22288,7 @@ function recapText(options) {
     }
     if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ticket add "<title>" --estimate <minutes>.`);
     if (dashboard.tickets.length && settled === dashboard.tickets.length) next.push(`- Every ${label.toLowerCase()} is done or skipped: close the run with ${command} finish "<outcome>".`);
-    next.push(`- Record updates as you work with ${command} ticket update <id> --status working --stage <stage>; this recap is a snapshot of the log.`);
+    next.push(`- Record updates as you work with ${command} ticket update <id> --stage <stage>; this recap is a snapshot of the log.`);
   }
   lines.push(...next);
   return lines.join("\n");
@@ -22770,7 +22770,7 @@ ${modeLine(mode)}`
   // taking the ticket over.
   "ticket claim": {
     usage: `ticket claim <id> [--stage <stage>]`,
-    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating.",
     options: { stage: { type: "string" } },
     run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
@@ -22919,7 +22919,7 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
+    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
@@ -23066,7 +23066,7 @@ ${modeLine(mode)}`
   },
   "activity add": {
     usage: `activity add "<text>" [--ticket <id>]`,
-    summary: "Log a short note in the Activity feed, on the ticket it is about. Prints its id (A1, A2, ...).",
+    summary: "Log a short note under the ticket's current stage in its dialog. Pass --ticket: without it the note shows only under whichever ticket was working then. Prints its id (A1, A2, ...).",
     options: { ticket: { type: "string" } },
     run({ positionals, values, state }) {
       const text2 = required2(positionals[0], "activity text");
@@ -23094,7 +23094,7 @@ ${modeLine(mode)}`
   },
   "ticker set": {
     usage: `ticker set "<text>"`,
-    summary: 'Show one line at the top saying what you are doing right now. Pass "" to hide it.',
+    summary: 'Show one line at the top saying what you are doing right now, until your next update. Pass "" to hide it.',
     run({ positionals }) {
       if (positionals[0]?.trim() === "") return clearTicker();
       const text2 = required2(positionals[0], "ticker text");
@@ -23252,9 +23252,9 @@ function help() {
     `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Progress (docs/workflow.md):`,
-    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim; update status and stage only at handoffs.`,
-    `  Worker: ticket claim first (which also starts it), stages Build and Verify (Review while a review is open), activity add --ticket at milestones, re-estimate when you learn more, deliverable add for reports.`,
-    `  Reviewer: claim the ticket when review starts, and record findings as activity or a deliverable.`,
+    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them.`,
+    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; Review is the reviewer's, set by its claim while a review is open. --ticket on every activity and deliverable, at least every 15 minutes; re-estimate when you learn more. When a review sends work back, ticket claim <id> --stage Fixes.`,
+    `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
     `  show`,
@@ -25266,10 +25266,9 @@ var messages = {
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
   starterPrompt: () => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". Then claim the one you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it).
-- Move it with orca-progress ticket update <id> --status working --stage <name> --dashboard "<my worktree>", then the stages Build and Verify (Review only while a review is open). When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more. Estimates are honest guesses: the dashboard measures active time against them.
-- Record milestones with orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>".
-- If I dispatched you to another worktree, record on my dashboard with --dashboard "<my worktree>" and still claim from your own worktree; a claim records your real workspace.
+- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Estimates are honest guesses: the dashboard measures active time against them. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
+- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done; Review is a reviewer's stage, set by its claim while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more.
+- Always pass --ticket, and record on the step at least every 15 minutes: orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
 - Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
 - Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",

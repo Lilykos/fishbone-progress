@@ -8,7 +8,7 @@ Read FIRST, in your checkout:
   criteria. These are your requirements; meet every checkbox.
 - The approved design and plan the issue names, plus `CLAUDE.md` and
   `UPSTREAM.md` for the repo rules.
-- `docs/workflow.md`: the one statement of the Progress workflow. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
+- `docs/workflow.md`: the one statement of the Progress workflow.
 
 Work only in the Orca-managed worktree supplied to you. BASE is `main`.
 
@@ -39,32 +39,32 @@ claim the ticket first (it also starts it):
 orca-progress ticket claim {TICKET} --dashboard "{DASHBOARD}"
 ```
 
-A terminal agent's claim works as is: with no `ORCA_AGENT_SESSION_ID` it records the terminal it runs in.
-Only a claim refused for lacking both needs a fallback: take your own `orcaSessionId` from
-`orca agent list --json` and put it in `ORCA_PROGRESS_AGENT_ID` on the claim itself, since an export in
-one shell does not survive the next command.
+In a terminal, the claim records the terminal it runs in. Only a claim refused
+for lacking a session and a terminal needs `ORCA_PROGRESS_AGENT_ID` set to your
+`orcaSessionId` from `orca agent list --json`, on the claim itself.
 
 `{DASHBOARD}` is the coordinator's existing worktree path: it must be a git
 worktree or already have a Progress log, or the command refuses it.
 
-Then record as you work, always with the same `--dashboard`:
+Then record as you work, always with the same `--dashboard`, at least every 15
+minutes:
 
 ```sh
-orca-progress ticket update {TICKET} --status working --stage Build --dashboard "{DASHBOARD}"
+orca-progress ticket update {TICKET} --stage Build --dashboard "{DASHBOARD}"
 orca-progress activity add "<what changed>" --ticket {TICKET} --dashboard "{DASHBOARD}"
 ```
 
-Stages: Build, then Verify while testing, and Review only while a review is open
-on the ticket. Re-estimate with
-`--estimate <minutes>` when you learn more. Do not mark the ticket done; the
-coordinator closes it after review. When a review sends work back, run
-`ticket claim {TICKET} --stage Fixes --dashboard "{DASHBOARD}"`: that reopens a done ticket.
+Stages: Build, then Verify while testing, then `--status done`. Review is the
+reviewer's stage: its claim sets it while a review is open. Re-estimate with
+`--estimate <minutes>` when you learn more. When a review sends work back, run
+`ticket claim {TICKET} --stage Fixes --dashboard "{DASHBOARD}"`: that reopens
+the ticket; finish with `--status done` again.
 
 Never: push, open or merge PRs, close issues, reload the live plugin, use the
 owner's Orca window, install anything globally, touch Paseo files, add CI, add
 runtime dependencies, or publish.
 
-Record the report as a deliverable with `--dashboard`; a file outside the
+Record the report as a deliverable with `--ticket {TICKET} --dashboard "{DASHBOARD}"`; a file outside the
 dashboard's worktree is copied into the dashboard's attachments, so it previews
 there and survives your worktree.
 

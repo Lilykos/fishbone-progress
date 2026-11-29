@@ -5,35 +5,37 @@ This is the one statement of the workflow. The agent skill
 [dispatch template](dispatch-template.md) and `orca-progress --help` quote it;
 change it here first.
 
+## What the panel shows from you
+
+Each task row shows its title, its stage, the agent and worktree that claimed it, its time against its estimate, and its `--source` (a GitHub issue or PR gets an Issue button). Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the panel, and a note without one only under whichever task was working then: always pass `--ticket`.
+
+Record on your ticket (`ticket update` or `activity add --ticket`) at least every 15 minutes. A ticket's clock stops 30 minutes after its last update, and a working ticket with no update for longer than its estimate shows "No Progress update for …". Deliverables and `ticker set` don't count as updates.
+
 ## Coordinator
 
-- One ticket per unit of work: `orca-progress ticket add "<title>" --estimate <minutes> --source <issue URL>`. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
-- Estimates are honest guesses; the dashboard measures active time against them.
-- Dispatch each worker with the ticket id and the dashboard to record on (the coordinator's own worktree path), and tell it to claim first.
-- Never claim a ticket yourself: claims belong to the agent doing the work.
-- Update status and stage only at handoffs (review starts, fixes start, done).
-- A review that sends work back puts it back on a ticket: tell the worker to claim its ticket again, which puts it at stage Fixes (reopening it if done).
-- Read the dashboard with `orca-progress show`; fix a stale run line with `orca-progress run update --subtitle "<text>"`.
+- `orca-progress show` first: continue an open run, or `start "<title>"` a new one.
+- One ticket per unit of work: `orca-progress ticket add "<title>" --estimate <minutes> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Estimates are honest guesses; the dashboard measures active time against them.
+- Dispatch each worker with the ticket id and the dashboard to record on (your own worktree path), and tell it to claim first.
+- Never claim a ticket yourself, and leave workers' status and stage alone: their claims and updates set them.
+- `finish "<outcome>"` once every ticket is done or skipped, every question is answered and no blocker is still flagged (`stuck clear`). Fix a stale run line with `run update --subtitle "<text>"`.
 
 ## Worker
 
-- `orca-progress ticket claim <id>` first. It records your agent, workspace and worktree, and starts a ticket that has not started. Active time is counted from when a ticket starts working, which a claim does, so work you record before
-  claiming shows as 0m.
-- Record from your own worktree; name the coordinator's dashboard with `--dashboard "<path>"` or `ORCA_PROGRESS_DASHBOARD`. Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
-- A terminal agent's `ticket claim` works as is: with no `ORCA_AGENT_SESSION_ID` it records the terminal it runs in, as `question ask` does. Only a claim refused for lacking both needs a fallback: take your own `orcaSessionId` from `orca agent list --json` and put it in `ORCA_PROGRESS_AGENT_ID` on the claim itself, since an export in one shell does not survive the next command.
-- Stages: `ticket update <id> --status working --stage Build`, then `--stage Verify`, then `--status done`. Add `--stage Review` only while a review is open on the ticket; without a review open it finishes after Verify.
-- `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable.
-- When a review sends work back, `ticket claim <id> --stage Fixes` again: it reopens a done ticket as working at Fixes.
-- Re-estimate with `ticket update <id> --estimate <minutes>` when you learn more. Nothing rewrites an estimate for you.
-- `finish "<outcome>"` closes the run once every ticket is done or skipped, every question is answered and no blocker is still
-  flagged (`stuck clear`).
+- `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first. It records your agent and worktree and starts the ticket; work recorded before it shows as 0m. A claim names your Orca session, or in a terminal it records the terminal it runs in; only a claim refused for lacking both needs `ORCA_PROGRESS_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
+- Record from your own worktree, always with the same `--dashboard` (or `ORCA_PROGRESS_DASHBOARD`). Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
+- `ticket update <id> --stage Build`, then `--stage Verify`, then `--status done`. Review is the reviewer's stage: its claim sets it while a review is open.
+- `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable; `ticket update <id> --estimate <minutes>` when you learn more (nothing rewrites an estimate for you).
+- When a review sends work back, `ticket claim <id> --stage Fixes`: it reopens a done ticket. Finish with `--status done` again.
 
 ## Reviewer
 
-- Claim the ticket with `ticket claim <id> --stage Review` when review starts, so the dashboard names the reviewer and shows the review.
-- Record findings as `activity add --ticket <id>` or as a `deliverable add`, not by rewriting the worker's ticket history.
-- The owner records the verdict in the panel; a review is not the reviewer's job to mark.
-- A review that sends work back says so on the ticket; the worker then claims it again, which reopens it at Fixes.
+- `ticket claim <id> --stage Review --dashboard "<the dashboard's path>"` when review starts, so the panel names the reviewer and shows the review.
+- Record findings as `activity add --ticket <id>` or `deliverable add … --ticket <id>`, never by rewriting the worker's history.
+- A review that passes: `ticket update <id> --status done`. One that sends work back says so in an activity; the worker's `--stage Fixes` claim takes the ticket back.
+
+## The owner's verdict on a deliverable
+
+Each deliverable is Ready to review until the owner marks it Reviewed or Changes requested in the panel; only the owner does. `show` and `recap` print every change requested: answer each with a corrected deliverable on the same ticket.
 
 ## Dashboard targeting
 
@@ -45,6 +47,10 @@ The path must already exist as a folder that is a git worktree or already has a
 Progress log; a typo is refused with the log path it would have used, so it can
 never create a dashboard nobody sees. Paseo's own state
 (`~/.local/state/paseo-progress`) is refused.
+
+A Claude Code subagent in its own `.claude/worktrees/<name>` checkout needs no
+flag: Orca's launch hook sets `PROGRESS_AGENT_CWD`, and its commands record on
+the launching agent's dashboard.
 
 ## Report compatibility
 

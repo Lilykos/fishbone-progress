@@ -287,7 +287,7 @@ export function recapText(options: RecapOptions): string {
     const waitingOnReview = changesRequested(dashboard);
     if (waitingOnReview.length)
       next.push(
-        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path>. Only the owner marks a review.`,
+        `- Fix what the owner asked to change on ${waitingOnReview.map((deliverable) => deliverable.id).join(", ")} (above), then add the corrected deliverable with: ${command} deliverable add "<title>" <path> --ticket <id>. Only the owner marks a review.`,
       );
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
       if (item.kind === "manual") next.push(`- Clear ${item.id} with ${command} stuck clear ${item.id}.`);
@@ -306,7 +306,7 @@ export function recapText(options: RecapOptions): string {
     }
     if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ticket add "<title>" --estimate <minutes>.`);
     if (dashboard.tickets.length && settled === dashboard.tickets.length) next.push(`- Every ${label.toLowerCase()} is done or skipped: close the run with ${command} finish "<outcome>".`);
-    next.push(`- Record updates as you work with ${command} ticket update <id> --status working --stage <stage>; this recap is a snapshot of the log.`);
+    next.push(`- Record updates as you work with ${command} ticket update <id> --stage <stage>; this recap is a snapshot of the log.`);
   }
   lines.push(...next);
   return lines.join("\n");

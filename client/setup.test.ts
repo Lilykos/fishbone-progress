@@ -174,12 +174,11 @@ test("first use: one setup checklist, a starter prompt, and details behind a pre
   await view.press("Copy a starter prompt for an agent");
   assert.match(copied, /orca-progress start/);
   assert.match(copied, /ticket add .*--estimate/);
-  assert.match(copied, /--status working --stage/);
+  assert.match(copied, /ticket update <id> --stage Build/, "a claim starts the ticket, so no --status working");
   assert.match(copied, /question ask/);
   assert.match(copied, /deliverable add/);
   assert.match(copied, /ticket add .*--source/, "it tells the agent to attach a step's issue as --source");
   assert.match(copied, /orca-progress finish/);
-  assert.match(copied, /workspace/i, "it tells the agent to name its workspace in ticket notes");
   assert.match(copied, /refuses while an earlier run is unfinished/i);
   assert.match(copied, /--replace/);
   const copiedToast = "Copied the starter prompt. Paste it to your agent.";

@@ -13,7 +13,7 @@ Work one issue at a time, on a branch, and close it from the commit or PR (`Fixe
 
 ## Working with Progress
 
-The workflow is stated once in [docs/workflow.md](docs/workflow.md); `skills/orca-progress/SKILL.md` §Working with Progress, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `orca-progress --help` quote or point to it. In short: the coordinator adds one ticket per unit of work with an honest estimate and the source, dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first (which also starts it), records the stages Build and Verify (Review while a review is open), adds activity and deliverables, and re-estimates when it learns more; the reviewer claims the ticket when review starts and records findings as activity or a deliverable. A worker records from its own worktree with `--dashboard <path>` (or `ORCA_PROGRESS_DASHBOARD`), never by cd-ing into the coordinator's checkout.
+The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `orca-progress --help` quote it, and `server/workflow.test.ts` keeps them in agreement. In short: the coordinator adds one ticket per unit of work and dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first, records Build, Verify and done with `--ticket` on everything, and claims again with `--stage Fixes` when a review sends work back; the reviewer claims with `--stage Review` and marks the ticket done if it passes.
 
 ## Layout
 
