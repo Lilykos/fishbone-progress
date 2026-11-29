@@ -43,6 +43,8 @@ const EXIT_SETTLE_MS = 20_000;
 const HANG = "setTimeout(() => {}, 600000)";
 // The last line node --test prints: every test has finished.
 const SUMMARY = "ℹ duration_ms";
+// Anchored, so a test that prints those words cannot start the clock early.
+const SUMMARY_LINE = /^ℹ duration_ms \d/m;
 // How often the group is looked at, so a finished run settles promptly.
 const POLL_MS = 50;
 // After a kill, how long to wait for the group to empty (a killed process is
@@ -124,7 +126,7 @@ function runBounded({ command, args, cwd, deadlineMs, settleMs, env = process.en
     let summarizedAt = 0;
     const collect = (chunk: Buffer) => {
       output = (output + chunk.toString()).slice(-4_000);
-      if (!summarizedAt && output.includes(SUMMARY)) summarizedAt = Date.now();
+      if (!summarizedAt && SUMMARY_LINE.test(output)) summarizedAt = Date.now();
     };
     child.stdout?.on("data", collect);
     child.stderr?.on("data", collect);
