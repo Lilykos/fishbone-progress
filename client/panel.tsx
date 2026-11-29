@@ -5,7 +5,7 @@ import { ticketSourceAttachment } from "../shared/attachments";
 import { DeliverablesList } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
-import { HistoryDialog } from "./history";
+import { HistoryDialog, useHistorySave } from "./history";
 import { copyRecap } from "./recap";
 import { Dropdown, type DropdownItem } from "./dropdown";
 import { RunBrowser } from "./run-browser";
@@ -76,10 +76,15 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
   // The gear menu's dialogs: Browse runs and Save to repo open over the panel.
   const [browsing, setBrowsing] = useState(false);
   const [saving, setSaving] = useState(false);
+  // One save for the gear's item and its dialog: the dialog closes when it succeeds, and the
+  // item reads as busy while it runs.
+  const historySave = useHistorySave({ workspaceId, directory: directory ?? "", onSaved: () => setSaving(false) });
   const gearItems: DropdownItem<GearAction>[] = [
     ...(result?.configured ? [{ value: "copy" as const, label: m.copyRecap, hint: m.gearRecapHint, icon: "Copy" }] : []),
     ...(result?.configured && directory ? [{ value: "runs" as const, label: m.browseRuns, hint: m.gearRunsHint, icon: "History" }] : []),
-    ...(result?.inRepo && directory ? [{ value: "save" as const, label: m.saveToRepo, hint: m.gearSaveHint, icon: "FolderOpen" }] : []),
+    ...(result?.inRepo && directory
+      ? [{ value: "save" as const, label: historySave.isPending ? m.saving : m.saveToRepo, hint: m.gearSaveHint, icon: "FolderOpen", disabled: historySave.isPending }]
+      : []),
     { value: "settings" as const, label: m.settingsItem, icon: "Settings", separatorBefore: true },
   ];
   const onGear = (value: GearAction) => {
@@ -131,7 +136,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
           />
         ) : null}
         {result?.inRepo && directory ? (
-          <HistoryDialog colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} open={saving} onClose={() => setSaving(false)} />
+          <HistoryDialog colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} open={saving} save={historySave} onClose={() => setSaving(false)} />
         ) : null}
         {result?.configured && directory ? (
           <RunBrowser colors={colors} workspaceId={workspaceId} directory={directory} open={browsing} onClose={() => setBrowsing(false)} currentStartedAt={result.dashboard.run?.startedAt ?? null} />
@@ -371,9 +376,10 @@ function DashboardView({
       {/* Polling may change the elapsed time, but only a change of state is
           announced, and politely: a stall is a warning, not a failure (#59). */}
       <Announcer message={liveness === "stalled" && dashboard.updatedAt ? m.possiblyStalled : ""} />
-      <Presence show order={0}>
+      <Presence show order={0} raised>
         <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          {/* The gear's menu hangs from this row, so the row is raised above the header's own content below it. */}
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, zIndex: 3 }}>
             <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
               {dashboard.run?.title ?? "Progress"}
             </Text>

@@ -14,7 +14,6 @@ import { BlockView } from "./blocks";
 import { ownerMark, WorkingIndicator } from "./agent-mark";
 import { Dropdown } from "./dropdown";
 
-
 // Compact Settings: the screen is grouped like Orca's own plugin settings: a heading with one
 // line of purpose, then a card of labelled rows with the control beside the label.
 // Every choice is still here, and it still saves the moment it changes.

@@ -23,6 +23,8 @@ export type DropdownItem<Value extends string> = {
   preview?: ReactNode;
   // A hairline above this item.
   separatorBefore?: boolean;
+  // Busy (an action in flight): shown muted and not pressable.
+  disabled?: boolean;
 };
 
 export type DropdownProps<Value extends string> = {
@@ -132,7 +134,7 @@ export function Dropdown<Value extends string>({ colors, role, items, selected, 
   };
 
   return (
-    <View ref={root} testID={testID} style={{ position: "relative", alignSelf: "flex-start" }}>
+          <View ref={root} testID={testID} style={{ position: "relative", alignSelf: "flex-start", zIndex: open ? 30 : 0 }}>
       <PressScale
         ref={button}
         accessibilityRole="button"
@@ -177,8 +179,10 @@ export function Dropdown<Value extends string>({ colors, role, items, selected, 
                 {item.separatorBefore ? <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} /> : null}
                 <PressScale
                   {...({ accessibilityRole: itemRole, role: itemRole, "aria-selected": role === "listbox" ? isSelected : undefined } as object)}
+                  disabled={item.disabled}
                   onPress={() => choose(item.value)}
                   style={({ pressed, hovered }) => ({
+                    opacity: item.disabled ? 0.6 : 1,
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 10,

@@ -15,6 +15,26 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // the repo is only written once the user picks something.
 const SUGGESTED_FOLDER = "progress-history";
 
+// The save itself, for the panel: the gear's Save to repo item and its dialog share one
+// save, so the item can show it is busy. The dialog closes only when a save succeeds;
+// a failure keeps it open with the error and Retry.
+export function useHistorySave({ workspaceId, directory, onSaved }: { workspaceId: string; directory: string; onSaved(): void }) {
+  const set = useRpc(setHistoryFolder);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (folder: string | null) => set({ workspaceId, workspaceDirectory: directory, folder }),
+    onSuccess: ({ savedTo: next }) => {
+      queryClient.invalidateQueries({ queryKey: ["progress", "dashboard"] });
+      toast.show(next ? m.historySaved(next) : m.historyStopped, { variant: "success" });
+      onSaved();
+    },
+    onError: (error) => toast.error(errorText(error, m.historyFailure)),
+  });
+}
+
+export type HistorySave = ReturnType<typeof useHistorySave>;
+
 // Owner request: Save to repo is a gear-menu item that opens this dialog, not a row
 // in the footer. Run history stays on this computer unless the repo opts in; the
 // dialog says where runs go and what the last save did, and it is the only place
@@ -26,6 +46,7 @@ export function HistoryDialog({
   savedTo,
   lastSave,
   open,
+  save,
   onClose,
 }: {
   colors: Colors;
@@ -34,40 +55,28 @@ export function HistoryDialog({
   savedTo: string | null;
   lastSave: SaveStatus | null;
   open: boolean;
+  save: HistorySave;
   onClose(): void;
 }) {
-  const set = useRpc(setHistoryFolder);
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const mutation = useMutation({
-    mutationFn: (folder: string | null) => set({ workspaceId, workspaceDirectory: directory, folder }),
-    onSuccess: ({ savedTo: next }) => {
-      queryClient.invalidateQueries({ queryKey: ["progress", "dashboard"] });
-      toast.show(next ? m.historySaved(next) : m.historyStopped, { variant: "success" });
-    },
-    onError: (error) => toast.error(errorText(error, m.historyFailure)),
-  });
   // The result the dialog shows is the one for the folder now chosen: a status
   // from an older folder says nothing about this one.
-  const save = savedTo && lastSave?.folder === savedTo ? lastSave : null;
+  const last = savedTo && lastSave?.folder === savedTo ? lastSave : null;
+  const busyStop = save.isPending && save.variables === null;
   const saveText = !savedTo
     ? null
-    : !save
+    : !last
       ? m.historyNotSavedYet
-      : save.ok
-        ? m.historySaveOk(formatClientAgo(save.at, Date.now()))
-        : save.problem === "folderUnusable"
+      : last.ok
+        ? m.historySaveOk(formatClientAgo(last.at, Date.now()))
+        : last.problem === "folderUnusable"
           ? m.historySaveFailedFolder(savedTo)
-          : save.problem === "writeFailed"
+          : last.problem === "writeFailed"
             ? m.historySaveFailedWrite(savedTo)
             : m.historySaveFailed(savedTo);
-  // Retry saves the same folder again; Stop saving turns the history back to this computer only.
-  const actions: { label: string; busyLabel: string; onPress(): void }[] = savedTo
-    ? [
-        ...(save && !save.ok ? [{ label: m.retry, busyLabel: m.saving, onPress: () => mutation.mutate(savedTo) }] : []),
-        { label: m.stopSaving, busyLabel: m.stopping, onPress: () => mutation.mutate(null) },
-      ]
-    : [];
+  // A failed attempt in this session shows its error here until the next try; the
+  // saved status above is the file's, and only a success updates it.
+  const failed = save.isError && !save.isPending;
+  const retryable = Boolean(savedTo) && (failed || Boolean(last && !last.ok));
   const status = (
     <View style={{ gap: 6 }}>
       <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
@@ -81,40 +90,42 @@ export function HistoryDialog({
           m.localHistory
         )}
       </Text>
-      {/* What the last save did, so the dialog never claims a save that failed. */}
-      {saveText ? (
+      {save.isPending ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+          {busyStop ? m.stopping : m.saving}
+        </Text>
+      ) : failed ? (
+        <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17 }}>
+          {errorText(save.error, m.historyFailure)}
+        </Text>
+      ) : saveText ? (
         <Text
-          accessibilityRole={save && !save.ok ? "alert" : undefined}
-          style={{ color: save && !save.ok ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}
+          accessibilityRole={last && !last.ok ? "alert" : undefined}
+          style={{ color: last && !last.ok ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}
         >
           {saveText}
         </Text>
       ) : null}
-      {actions.length ? (
+      {savedTo ? (
         <View style={{ flexDirection: "row", gap: 4 }}>
-          {actions.map((action) => (
+          {retryable ? (
             <PressScale
-              key={action.label}
               accessibilityRole="button"
-              disabled={mutation.isPending}
-              onPress={() => {
-                onClose();
-                action.onPress();
-              }}
-              style={({ pressed, hovered }) => ({
-                alignSelf: "flex-start",
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                borderRadius: 4,
-                opacity: mutation.isPending ? 0.7 : 1,
-                backgroundColor: pressed ? colors.border : hovered ? colors.surface2 : "transparent",
-              })}
+              disabled={save.isPending}
+              onPress={() => save.mutate(savedTo)}
+              style={({ pressed, hovered }) => ({ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, opacity: save.isPending ? 0.7 : 1, backgroundColor: pressed ? colors.border : hovered ? colors.surface2 : "transparent" })}
             >
-              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>
-                {mutation.isPending && mutation.variables === (action.label === m.stopSaving ? null : savedTo) ? action.busyLabel : action.label}
-              </Text>
+              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.retry}</Text>
             </PressScale>
-          ))}
+          ) : null}
+          <PressScale
+            accessibilityRole="button"
+            disabled={save.isPending}
+            onPress={() => save.mutate(null)}
+            style={({ pressed, hovered }) => ({ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, opacity: save.isPending ? 0.7 : 1, backgroundColor: pressed ? colors.border : hovered ? colors.surface2 : "transparent" })}
+          >
+            <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.stopSaving}</Text>
+          </PressScale>
         </View>
       ) : null}
     </View>
@@ -130,10 +141,7 @@ export function HistoryDialog({
       start={savedTo ?? ""}
       status={status}
       onClose={onClose}
-      onPick={(folder) => {
-        onClose();
-        mutation.mutate(folder);
-      }}
+      onPick={(folder) => save.mutate(folder)}
     />
   );
 }

@@ -165,3 +165,27 @@ test("More options is gone from the panel, its module and its messages", () => {
   const catalog = readFileSync(new URL("client/locales/en.ts", root), "utf8");
   assert.doesNotMatch(catalog, /moreOptions/, "its catalog key is gone");
 });
+
+// Owner review of #174: an item can be busy (a save in flight). It shows as disabled and a
+// press on it does nothing, while the others still work.
+test("a disabled item does not run its action and reads as busy", async () => {
+  const chosen: string[] = [];
+  const view = await mount(
+    h(Dropdown<GearValue>, {
+      colors,
+      role: "menu",
+      items: gearItems.map((item) => (item.value === "save" ? { ...item, label: "Saving…", disabled: true } : item)),
+      onSelect: (value) => chosen.push(value),
+      trigger: () => null,
+      triggerLabel: "Progress menu",
+    }),
+  );
+  await act(async () => void trigger().click());
+  const save = items().find((item) => item.textContent?.includes("Saving…"))!;
+  assert.equal(save.getAttribute("aria-disabled"), "true", "the busy item is disabled");
+  await act(async () => void save.click());
+  assert.deepEqual(chosen, [], "a press on it does nothing");
+  await act(async () => void items().find((item) => item.textContent?.includes("Copy recap"))!.click());
+  assert.deepEqual(chosen, ["copy"], "the others still work");
+  await view.stop();
+});
