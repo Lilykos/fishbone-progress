@@ -107,6 +107,29 @@ test("the separators between a row's parts keep visible space on both sides", { 
   if (!ran) return t.skip("no Chrome installed");
 });
 
+// #184 review: a short stage beside a long chat title kept its word ("Build" had
+// shrunk to "B…"): only a long reason and the chat title give way.
+test("a short stage keeps its whole word beside a long chat title", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress row stage checks", signal: t.signal }, async (page) => {
+    for (const width of [320, 360, 430]) {
+      await viewport(page, width);
+      const stage = await page.waitFor(
+        () =>
+          page.evaluate<{ scroll: number; client: number } | null>(`(() => {
+            const host = document.querySelector("#chat-host > *");
+            const leaf = host && [...host.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "Build");
+            return leaf ? { scroll: leaf.scrollWidth, client: leaf.clientWidth } : null;
+          })()`),
+        (found) => found !== null,
+        `the row's stage at ${width}px`,
+        8_000,
+      );
+      assert.ok(stage!.scroll <= stage!.client + 1, `"Build" is not cut short at ${width}px (needs ${stage!.scroll}px, has ${stage!.client}px)`);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
 // #181 review: a long blocked reason gives way too, so the issue stays in the row at 320px.
 test("a long blocked reason never pushes the issue off a narrow row", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress blocked row checks", signal: t.signal }, async (page) => {

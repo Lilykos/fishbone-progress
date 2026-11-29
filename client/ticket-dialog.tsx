@@ -9,7 +9,7 @@ import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAtt
 import type { AgentOwnerLookup } from "../adapter/client-core";
 import { ownerHasMark, useOwnerPresence } from "./agent-mark";
 import { StackedDialog } from "./dialog-stack";
-import { TicketWhere, useOwnerPlace } from "./ticket-origin";
+import { showWorkspace, TicketWhere, useOwnerPlace } from "./ticket-origin";
 import { IconSwap } from "./motion";
 import { QuestionState } from "./questions";
 import { PressableRow } from "./row";
@@ -69,6 +69,7 @@ export function TicketStoryView({
   onOpenAttachment,
   onOpenQuestion,
   onOpenAgent,
+  onLeave,
 }: {
   colors: Colors;
   dashboard: Dashboard;
@@ -82,6 +83,8 @@ export function TicketStoryView({
   onOpenQuestion(id: string): void;
   // Undefined where Paseo can't navigate to an agent. The owner names its session, or its terminal for a terminal claim (#168).
   onOpenAgent?(owner: AgentOwnerLookup): void;
+  // Closes the dialog, for a press that opens something outside it.
+  onLeave?(): void;
 }) {
   const story = ticketStory(
     ticket,
@@ -113,7 +116,16 @@ export function TicketStoryView({
     place,
     large: true,
     onOpenSource: source ? () => onOpenAttachment(source, [source]) : undefined,
-    onOpenChat: onOpenAgent && who ? () => onOpenAgent(who) : undefined,
+    onOpenChat:
+      onOpenAgent && who
+        ? () => onOpenAgent(who)
+        : place?.id && onLeave
+          ? () => {
+              // The workspace opens with the dialog out of the way, as the chat press does (#184 review).
+              onLeave();
+              void showWorkspace(place.id!);
+            }
+          : undefined,
   });
   const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -366,7 +378,7 @@ export function TicketStoryView({
         </View>
       ) : null}
 
-      {byTime ? (
+      {byTime && (current.id === "activity" || current.id === "questions") ? (
         <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.byTimeHint(ticket.id, ITEM_LABEL)}</Text>
       ) : null}
     </View>

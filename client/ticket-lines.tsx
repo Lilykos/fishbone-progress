@@ -90,7 +90,8 @@ export function ticketLines({
     const color = large && state.color === colors.foregroundMuted ? colors.foreground : state.color;
     // The dialog's header keeps the state's word whole and lets the chat title give way;
     // a long reason is capped at half the line, so the issue still fits.
-    const shrink = large ? { flexShrink: 0, maxWidth: "50%" as const } : { flexShrink: 1 };
+    // The row does the same (#184 review): "Build" shrank to "B…" beside a long chat title.
+    const shrink = { flexShrink: 0, maxWidth: "50%" as const };
     line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, minWidth: 0, color }}>{state.text}</Text>);
   }
   const open = onOpenChat ?? (chatWorkspace ? () => void showWorkspace(chatWorkspace) : undefined);
