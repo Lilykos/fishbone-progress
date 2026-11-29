@@ -448,6 +448,30 @@ test("the tabs are Activity and Deliverables in that order, with no Write-up tab
   }
 });
 
+// The panel's run-wide Deliverables card is gone, so this dialog is the only place a
+// task's deliverables and their reviews show (#53): each row names its review, and a
+// reviewed one keeps its Change press behind one control.
+test("a task's Deliverables tab lists its own deliverables with their reviews", async () => {
+  const value = ticket();
+  const deliverables: Deliverable[] = [
+    { id: "D1", title: "Report", path: "report.md", ticketId: "T01", addedAt: at(11) },
+    { id: "D2", title: "Notes", path: "notes.md", ticketId: "T01", addedAt: at(11, 5), review: { state: "reviewed", at: at(12) } },
+  ];
+  const activity: Activity[] = [{ id: "A1", text: "Read the spec", ticketId: "T01", at: at(10, 30) }];
+  const mounted = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(value, activity, deliverables), ticket: value, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
+  try {
+    const tab =[...mounted.container.querySelectorAll('[role="tab"]')].find((node) => (node.getAttribute("aria-label") ?? node.textContent ?? "").startsWith("Deliverables")) as HTMLElement | undefined;
+    assert.ok(tab, "the Deliverables tab is drawn for a task with deliverables");
+    await act(async () => void tab.click());
+    const text = mounted.container.textContent ?? "";
+    assert.ok(text.includes("Report") && text.includes("Notes"), "both deliverables are listed under the task");
+    assert.ok(text.includes("Ready to review"), "an unreviewed deliverable says Ready to review");
+    assert.ok(text.includes("Reviewed"), "a reviewed one says Reviewed");
+  } finally {
+    await mounted.unmount();
+  }
+});
+
 test("a tab with nothing in it is not drawn, and Timeline is gone", async () => {
   // A task with no source, no deliverables and no questions: only the Activity content, no tab strip.
   const value = ticket({ history: [{ at: at(10), status: "working" }] });

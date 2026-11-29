@@ -6,7 +6,6 @@ import { Text, View } from "react-native";
 import type { Question } from "../shared/dashboard";
 import { AttachmentList, type Attachment, questionAttachments } from "./attachments";
 import { PressableRow } from "./row";
-import { ShowMoreRow, usePaged } from "./show-more";
 import { PressScale } from "./motion";
 import { StackedDialog } from "./dialog-stack";
 import { raised } from "./surfaces";
@@ -100,64 +99,6 @@ export function QuestionsSection({
         root={openId ? { kind: "question", id: openId } : null}
         onClose={() => setOpenId(null)}
         questions={[...questions, ...answered]}
-        now={now}
-        context={context}
-      />
-    </View>
-  );
-}
-
-// Settled questions, one line each (title and the choice). Press a row for the rest.
-// Rows only: the panel's tabbed card supplies the frame.
-export function AnsweredQuestionsList({ colors, questions, now, context }: { colors: Colors; questions: Question[]; now: number; context: AttachmentContext }) {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const paged = usePaged(questions);
-  return (
-    <View>
-      {paged.shown.map((question, index) => {
-        const answer = question.answer!;
-        const chosen = question.options.find((option) => option.letter === answer.choice);
-        return (
-          <View key={question.id} style={{ borderTopWidth: index ? 1 : 0, borderTopColor: colors.border }}>
-            <PressableRow
-              colors={colors}
-              accessibilityRole="button"
-              accessibilityLabel={m.details(question.id)}
-              onPress={() => setOpenId(question.id)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 8 }}
-            >
-              {/* Room for two-digit ids so titles line up; longer ones widen instead of wrapping. */}
-              <Text
-                numberOfLines={1}
-                style={{
-                  color: colors.foregroundMuted,
-                  fontSize: 12,
-                  lineHeight: 17,
-                  fontWeight: "600",
-                  fontVariant: ["tabular-nums"],
-                  minWidth: 30,
-                  flexShrink: 0,
-                }}
-              >
-                {question.id}
-              </Text>
-              <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-                {question.title}
-                {"  "}
-                <Text style={{ color: colors.statusSuccess, fontWeight: "600" }}>{answer.choice}</Text>
-                {chosen ? <Text style={{ color: colors.foreground }}> {chosen.label}</Text> : null}
-              </Text>
-              <Icon name="ChevronRight" size={14} color={colors.foregroundMuted} />
-            </PressableRow>
-          </View>
-        );
-      })}
-      <ShowMoreRow colors={colors} total={questions.length} paged={paged} />
-      <StackedDialog
-        colors={colors}
-        root={openId ? { kind: "question", id: openId } : null}
-        onClose={() => setOpenId(null)}
-        questions={questions}
         now={now}
         context={context}
       />

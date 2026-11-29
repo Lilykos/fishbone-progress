@@ -1,5 +1,7 @@
-// Owner request: the panel's sections always read in one order, top to bottom:
-// questions, Tasks, Activity / Answered / Deliverables. The footer's actions moved to the gear menu.
+// Owner request: the panel's sections read in one order, top to bottom: the waiting
+// questions, then Tasks, and nothing below the Tasks card. Activity, answered questions
+// and deliverables live in each task's dialog, so the panel has no run-wide card for them.
+// The footer's actions moved to the gear menu.
 // jsdom has no layout, so this runs the whole panel in a real browser at a wide and a
 // narrow width and checks the order the reader sees in the DOM.
 import assert from "node:assert/strict";
@@ -10,13 +12,15 @@ import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./brow
 const fixture = fileURLToPath(new URL("./browser-panel-order-fixture.tsx", import.meta.url));
 
 // Where each section's label sits among the page's text leaves, in document order (null when absent).
-const ORDER = ["Questions", "Tasks", "Activity", "Answered", "Deliverables"];
+const ORDER = ["Questions", "Tasks"];
+// Labels of the run-wide card that is gone: none of them may be a section on the page.
+const REMOVED = ["Activity", "Answered", "Deliverables"];
 
 function orderOf(page: BrowserPage) {
   // A section's label is the text its own element holds (an icon may sit beside it),
   // and the index in document order is where it sits on the page.
   return page.evaluate<Array<{ label: string; at: number | null }>>(`(() => {
-    const labels = ${JSON.stringify(ORDER)};
+    const labels = ${JSON.stringify([...ORDER, ...REMOVED])};
     const all = [...document.querySelectorAll("*")];
     const ownText = (node) => [...node.childNodes].filter((child) => child.nodeType === 3).map((child) => child.textContent).join("").trim();
     return labels.map((label) => {
@@ -30,13 +34,17 @@ async function assertOrder(page: BrowserPage, width: number) {
   await page.setViewport(width, 1400);
   await sleep(600);
   const found = await orderOf(page);
-  for (const entry of found) assert.notEqual(entry.at, null, `${entry.label} is on the page at ${width}px`);
-  const positions = found.map((entry) => entry.at as number);
+  const shown = found.filter((entry) => ORDER.includes(entry.label));
+  for (const entry of shown) assert.notEqual(entry.at, null, `${entry.label} is on the page at ${width}px`);
+  for (const entry of found.filter((item) => REMOVED.includes(item.label))) {
+    assert.equal(entry.at, null, `${entry.label} is not a panel section at ${width}px`);
+  }
+  const positions = shown.map((entry) => entry.at as number);
   const ascending = positions.every((value, index) => index === 0 || value > positions[index - 1]);
-  assert.ok(ascending, `sections read in order at ${width}px: ${found.map((entry) => `${entry.label}@${entry.at}`).join(", ")}`);
+  assert.ok(ascending, `sections read in order at ${width}px: ${shown.map((entry) => `${entry.label}@${entry.at}`).join(", ")}`);
 }
 
-test("the panel's sections always read in one order, at wide and narrow widths", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+test("the panel's sections read in one order, and nothing follows the Tasks card, at wide and narrow widths", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress section order checks", signal: t.signal }, async (page) => {
     await sleep(800);
     await assertOrder(page, 1000);

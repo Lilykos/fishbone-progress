@@ -41,7 +41,7 @@ function panelWait(element: HTMLElement) {
   const textWhen = (done: (text: string) => boolean, label: string) => waitFor(text, done, label, { step: 0 });
   const button = async (name: RegExp) => {
     await settle();
-    // Buttons, and the tab strip's tabs (#59), which are how the history card is opened.
+    // Buttons, and the tab strip's tabs (#59), which are how a task's dialog is read.
     // The label is matched on its own, so an anchored visible label and an
     // anchored aria-label both work.
     return [...document.querySelectorAll<HTMLElement>("[role=button],[role=tab],[role=menuitem]")].find((node) => name.test(node.textContent ?? "") || name.test(node.getAttribute("aria-label") ?? ""));
@@ -238,11 +238,11 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
   assert.ok(dashboardRequests >= 2, `the panel retried (${dashboardRequests} progress.get requests)`);
 });
 
-// #53: the owner reviews what the agent produced from the panel itself, in the
-// Deliverables tab where the deliverable is drawn and nowhere else: the top of the
-// panel does not repeat the outputs. The review is recorded in the log as theirs —
-// no agent is messaged, started or credited, and no ticket moves.
-test("a deliverable's review lives in the Deliverables tab, and marking it reviewed records the owner's own review", async (t) => {
+// #53: the owner reviews what the agent produced from the task's dialog, in its
+// Deliverables tab where the deliverable is drawn; the panel has no run-wide card
+// for deliverables. The review is recorded in the log as theirs — no agent is
+// messaged, started or credited, and no ticket moves.
+test("a deliverable's review lives in its task's Deliverables tab, and marking it reviewed records the owner's own review", async (t) => {
   const previous = process.env.HOME;
   process.env.HOME = await tempFolder("orca-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
@@ -251,6 +251,7 @@ test("a deliverable's review lives in the Deliverables tab, and marking it revie
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
   await cli("start", "Review run");
   await cli("ticket", "add", "Ticket 01: Report", "--estimate", "30", "--status", "working");
+  await cli("activity", "add", "Drafted the report", "--ticket", "T01");
   await cli("deliverable", "add", "Report draft", "reports/draft.md", "--ticket", "T01", "--kind", "report");
 
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
@@ -294,29 +295,26 @@ test("a deliverable's review lives in the Deliverables tab, and marking it revie
   await act(async () => void (unmount = mountClient(contribute, element)));
   t.after(() => act(async () => unmount()));
   const panel = panelWait(element);
+  // The dialog is a portal, so its text is read from the document.
+  const screen = panelWait(document.body);
 
-  // The history card opens on Activity, so this is the top of the panel: a
-  // deliverable and its review are not repeated here.
+  // The panel's own dashboard draws the run without the deliverable: no card,
+  // no tab, and no second list of what is waiting for a first look.
   const top = await panel.textWhen((text) => /Review run/.test(text), "the dashboard to draw the run");
-  assert.doesNotMatch(top, /To review/, "no second list of what is waiting for a first look above the tabs");
-  assert.doesNotMatch(top, /Report draft/, "the deliverable is drawn in its own tab, not at the top");
-  // A quiet cue instead of a list (#112 review P3): the Deliverables tab carries
-  // one small dot and, for a screen reader, the words "1 ready to review" — the
-  // tab's own label and count are unchanged.
-  const deliverablesTab = () => [...document.querySelectorAll<HTMLElement>("[role=tab]")].find((node) => /Deliverables/.test(node.textContent ?? ""));
-  const cue = () => {
-    const node = deliverablesTab();
-    const described = node?.getAttribute("aria-describedby");
-    return { label: node?.textContent ?? "", words: described ? (document.getElementById(described)?.textContent ?? null) : null };
-  };
-  const before = cue();
-  assert.match(before.label, /^Package?Deliverables1$|Deliverables1$/, `the tab keeps its label and count: ${JSON.stringify(before)}`);
-  assert.equal(before.words, "1 ready to review", "the tab says what is waiting, without a second list");
+  assert.doesNotMatch(top, /To review/, "no second list of what is waiting for a first look");
+  assert.doesNotMatch(top, /Report draft/, "the deliverable is not drawn on the panel itself");
+  assert.equal(
+    [...document.querySelectorAll<HTMLElement>("[role=tab]")].find((node) => /Deliverables/.test(node.textContent ?? "")),
+    undefined,
+    "the panel has no Deliverables tab",
+  );
   // From here on the panel's reads of the log wait, so only the review press's
   // own reread can change the row.
   holdDashboard = true;
+  // The task's dialog lists its deliverables, each with its review.
+  await panel.press(/^T01 details/);
   await panel.press(/Deliverables/);
-  const shown = await panel.textWhen((text) => /Ready to review/.test(text), "the deliverable's review state in the Deliverables tab");
+  const shown = await screen.textWhen((text) => /Ready to review/.test(text), "the deliverable's review state in the task's dialog");
   assert.match(shown, /Report draft/, "the deliverable and its state are drawn together");
   // The review is one press away, where the deliverable is.
   await panel.press(/^Mark Report draft reviewed/);
@@ -331,16 +329,15 @@ test("a deliverable's review lives in the Deliverables tab, and marking it revie
     "the panel to reread the log after the review",
     { step: 0 },
   );
-  assert.match(element.textContent ?? "", /Ready to review/, "the row waits for the panel to read the log again rather than guessing");
+  assert.match(document.body.textContent ?? "", /Ready to review/, "the row waits for the panel to read the log again rather than guessing");
   for (const release of held) release();
   held.clear();
   holdDashboard = false;
   // The reread is what shows the review: the press was recorded and the panel read
   // the log again rather than guessing.
-  const reviewed = await panel.textWhen((text) => /Reviewed/.test(text), "the reviewed state once the log is read again");
+  const reviewed = await screen.textWhen((text) => /Reviewed/.test(text), "the reviewed state once the log is read again");
   assert.doesNotMatch(reviewed, /Ready to review/);
   assert.doesNotMatch(reviewed, /To review/, "nothing draws a second list of the outputs");
-  assert.equal(cue().words, null, "with nothing waiting, the cue is gone");
   const dashboard = (await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as {
     dashboard: { deliverables: { review?: { state: string; at: string } }[] };
   };
@@ -373,7 +370,9 @@ test("an HTML report recorded from another worktree previews in the panel's sand
   await writeFile(join(worker, "reports", "review.html"), "<h1>Review of PR 870</h1>");
   const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
   await cli(root, "start", "Page run");
-  await cli(worker, "deliverable", "add", "Review page", "reports/review.html", "--dashboard", root);
+  await cli(root, "ticket", "add", "Write review", "--estimate", "30");
+  await cli(root, "activity", "add", "Wrote the review", "--ticket", "T01");
+  await cli(worker, "deliverable", "add", "Review page", "reports/review.html", "--ticket", "T01", "--dashboard", root);
 
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
   const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
@@ -400,6 +399,7 @@ test("an HTML report recorded from another worktree previews in the panel's sand
   t.after(() => act(async () => unmount()));
   const panel = panelWait(element);
 
+  await panel.press(/^T01 details/);
   await panel.press(/Deliverables/);
   await panel.press(/Review page/);
   // The frame itself is what proves the preview: the row already carries the
@@ -415,7 +415,8 @@ test("an HTML report recorded from another worktree previews in the panel's sand
     "the copied page's preview",
     { step: 0 },
   );
-  const shown = element.textContent ?? "";
+  // The dialog is a portal, so the preview's text is read from the document.
+  const shown = document.body.textContent ?? "";
   assert.doesNotMatch(shown, /isn't in the focused workspace/, "the copy is read, not refused as outside the workspace");
   assert.equal(frame!.getAttribute("sandbox"), "", "the page is drawn static: no scripts, no way out");
   const srcdoc = frame!.getAttribute("srcdoc") ?? "";
@@ -437,7 +438,9 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
   await writeFile(join(root, "docs", "report.md"), "# Report\n\nSee [the spec](spec.md).");
   const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
   await cli(root, "start", "Link run");
-  await cli(root, "deliverable", "add", "Report", "docs/report.md");
+  await cli(root, "ticket", "add", "Write up", "--estimate", "30");
+  await cli(root, "activity", "add", "Wrote up the report", "--ticket", "T01");
+  await cli(root, "deliverable", "add", "Report", "docs/report.md", "--ticket", "T01");
 
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
   const opened: unknown[] = [];
@@ -467,8 +470,9 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
   t.after(() => act(async () => unmount()));
   const panel = panelWait(element);
 
+  await panel.press(/^T01 details/);
   await panel.press(/Deliverables/);
-  await panel.press(/Report/);
+  await panel.press(/^Open Report$/);
   const link = await waitFor(
     async () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
