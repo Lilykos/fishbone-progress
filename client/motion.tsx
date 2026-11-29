@@ -27,7 +27,8 @@ function webMedia(): MediaQueryList | null {
 }
 
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => (Platform.OS === "web" ? webMedia()?.matches === true : false));
+  // Read on each render (a matchMedia call is cheap); the effect below follows its changes.
+  const [reduced, setReduced] = useState(Platform.OS === "web" && webMedia()?.matches === true);
   useEffect(() => {
     if (Platform.OS !== "web") {
       let live = true;
