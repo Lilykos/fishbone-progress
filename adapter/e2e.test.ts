@@ -103,8 +103,8 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   assert.match(shown, /Task 02/);
   assert.match(shown, /1 of 2 tasks done/, "the headline");
   assert.doesNotMatch(shown, /tickets done, 1 question waiting for you/, "the open-question count is not repeated in the run head (#55)");
-  assert.match(shown, /e2e · main(?! ·)/, "the focused workspace and its branch are stated under the title (#55)");
-  assert.match(shown, /Started [^]*Checking the panel in Orca/, "the start sits right above the now line (owner request)");
+  assert.doesNotMatch(shown, /e2e · main/, "the identity line is the workspace alone: no branch (owner request)");
+  assert.match(shown, /e2e[^]*Started[^]*Checking the panel in Orca/, "the workspace under the title, then the start right above the now line");
   assert.match(shown, /Q1Should the repo be public\?Waiting for you/, "the open question");
   assert.match(shown, /Questions1 waiting/, "the open-question count stays on the questions section (#55)");
   assert.match(shown, /1 question/, "the attention pill in the strip");
@@ -167,9 +167,8 @@ test("a finished run's header reads the title, the workspace, the headline, Star
   t.after(() => act(async () => unmount()));
 
   const shown = await panelWait(element).textWhen((text) => /Exports ship as CSV/.test(text), "the finished run to draw");
-  assert.match(shown, /e2e · main(?! ·)/, "the identity line is the workspace and its branch");
-  assert.match(shown, /1 of 1 tasks? done[^]*Started [^]*Finished [^]*Exports ship as CSV/, "Started sits right above Finished, then the outcome");
-  assert.doesNotMatch(shown, /e2e · main · Started/, "the start is no longer on the identity line");
+  assert.doesNotMatch(shown, /e2e · main/, "the identity line is the workspace alone: no branch");
+  assert.match(shown, /1 of 1 tasks? done[^]*Started[^]*Finished[^]*Exports ship as CSV/, "Started sits right above Finished, then the outcome");
 });
 
 // #17: a remote workspace says Progress isn't available there, and a workspace

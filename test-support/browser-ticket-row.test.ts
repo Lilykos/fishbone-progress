@@ -108,8 +108,9 @@ test("the separators between a row's parts keep visible space on both sides", { 
 });
 
 // #189 review: the stage pill's tint must paint (react-native-web drops a color-mix()
-// background colour, so it is a gradient layer) and no "·" follows the pill.
-test("the stage pill paints its tint and stands apart from the rest of its line", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+// background colour, so it is a gradient layer); a "·" follows the pill, before the chat
+// (owner request, after #189 had removed it).
+test("the stage pill paints its tint and a dot separates it from the chat", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress stage pill checks", signal: t.signal }, async (page) => {
     await viewport(page, 430);
     const pill = await page.waitFor(
@@ -127,7 +128,7 @@ test("the stage pill paints its tint and stands apart from the rest of its line"
       8_000,
     );
     assert.match(pill!.image, /gradient/, `the pill paints a tinted background (${pill!.image})`);
-    assert.notEqual(pill!.next, "·", "no separator right after the pill");
+    assert.equal(pill!.next, "·", "a dot between the stage and the chat");
   });
   if (!ran) return t.skip("no Chrome installed");
 });
