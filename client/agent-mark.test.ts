@@ -91,7 +91,7 @@ test("each agent state draws one mark, and only a live working agent gets the do
   assert.equal(ownerIndicator("working"), "dots");
   assert.equal(ownerIndicator("permission"), "clock");
   assert.equal(ownerIndicator("idle"), "ring");
-  assert.equal(ownerIndicator("unavailable"), "bot");
+  assert.equal(ownerIndicator("unavailable"), "still", "a gone session is a plain dot too (owner request)");
   assert.equal(ownerIndicator("unknown"), "still", "a session Orca can't place keeps the plain dot");
   assert.deepEqual(
     ["working", "permission", "idle", "unavailable", "unknown"].map((presence) => ownerHasMark(presence)),

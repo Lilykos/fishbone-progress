@@ -466,7 +466,7 @@ export function ownerMark({ colors, agentKind, badge = null, size = 14 }: { colo
 // What the status slot draws for a working ticket (#74). "unknown" is a session
 // Orca can't place, which says nothing about the agent, so it keeps the plain
 // still dot and no mark; "unavailable" is one this panel saw and has since lost.
-export type OwnerIndicator = "dots" | "stillDots" | "clock" | "ring" | "bot" | "still";
+export type OwnerIndicator = "dots" | "stillDots" | "clock" | "ring" | "still";
 
 export function ownerIndicator(presence: AgentPresence): OwnerIndicator {
   switch (presence) {
@@ -476,9 +476,9 @@ export function ownerIndicator(presence: AgentPresence): OwnerIndicator {
       return "clock";
     case "idle":
       return "ring";
-    case "unavailable":
-      return "bot";
     default:
+      // A gone session and one Orca can't place draw the same plain dot (owner request);
+      // the row's words say which.
       return "still";
   }
 }
