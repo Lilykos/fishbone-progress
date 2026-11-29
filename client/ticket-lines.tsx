@@ -134,10 +134,14 @@ export function ticketLines({
   } else if (ticket.status === "skipped") {
     const color = large ? colors.foreground : colors.foregroundMuted;
     line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, color }}>{ticket.note ? m.skippedReason(ticket.note) : m.status.skipped}</Text>);
-  } else if (working && ticket.stage) {
+  } else if (working) {
     // A long stage name stays a pill: capped at 60% of the line, its text ending in "…".
-    line2.push(<View key="state" style={{ flexShrink: 0, maxWidth: "60%", marginRight: 2 }}>{pill(ticket.stage, colors.accent, style, true)}</View>);
+    // A claimed task that has no stage yet is still Working, so every row says its state.
+    line2.push(<View key="state" style={{ flexShrink: 0, maxWidth: "60%", marginRight: 2 }}>{pill(ticket.stage || m.status.working, colors.accent, style, true)}</View>);
     stagePill = true;
+  } else if (ticket.status === "not_started") {
+    // Added to the run and not started, and not waiting on anything.
+    line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, color: large ? colors.foreground : colors.foregroundMuted }}>{m.added}</Text>);
   }
   const open = onOpenChat ?? (chatWorkspace ? () => void showWorkspace(chatWorkspace) : undefined);
   if (presence === "unavailable") {
