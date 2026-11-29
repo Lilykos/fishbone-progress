@@ -1,7 +1,7 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
 import { Text, View, type ViewStyle } from "react-native";
-import type { Dashboard, Liveness, ProgressSegment, ReportingGap } from "../shared/dashboard";
+import { workedMinutes, type Dashboard, type Liveness, type ProgressSegment, type ReportingGap, type Ticket } from "../shared/dashboard";
 import { formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n";
 import { useReducedMotion } from "./motion";
 import { useNarrow } from "./narrow";
@@ -15,40 +15,40 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 export function ProgressBar({
   colors,
   progress,
+  tickets,
+  now,
   liveness,
   reporting,
 }: {
   colors: Colors;
   progress: Dashboard["progress"];
+  tickets: Ticket[];
+  now: number;
   liveness: Liveness;
   reporting: ReportingGap[];
 }) {
   const narrow = useNarrow();
   const quiet = new Set(reporting.map((gap) => gap.ticketId));
+  const worked = progress.tookMin ?? workedMinutes(tickets, now);
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
         <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
           <Text style={{ color: colors.foreground, fontWeight: "600" }}>{progress.percent}%</Text> {narrow ? m.workDoneShort : m.workDoneLong}
         </Text>
-        {progress.tookMin !== undefined ? (
-          // A finished run reads like a row's facts: a small label, a bold value, 12px apart.
-          <View accessibilityLabel={formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin)} style={{ flexDirection: "row", gap: 12 }}>
-            {[
-              { label: m.factTook, value: progress.tookMin < 1 ? m.zeroMinutes : formatClientMinutes(progress.tookMin) },
-              { label: m.factEstimated, value: formatClientMinutes(progress.totalMin) },
-            ].map((fact) => (
-              <Text key={fact.label} numberOfLines={1} style={{ fontSize: 12, lineHeight: 18, flexShrink: 0 }}>
-                <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${fact.label} `}</Text>
-                <Text style={{ fontWeight: "600", color: colors.foreground }}>{fact.value}</Text>
-              </Text>
-            ))}
-          </View>
-        ) : (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-            {formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin)}
-          </Text>
-        )}
+        {/* The time reads like a row's facts: a small label, a bold value, 12px apart. Finished:
+            what it took. Still going: what has been worked so far, running tickets included. */}
+        <View accessibilityLabel={formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin, worked)} style={{ flexDirection: "row", gap: 12 }}>
+          {[
+            { label: progress.tookMin !== undefined ? m.factTook : m.factWorked, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) },
+            { label: m.factEstimated, value: formatClientMinutes(progress.totalMin) },
+          ].map((fact) => (
+            <Text key={fact.label} numberOfLines={1} style={{ fontSize: 12, lineHeight: 18, flexShrink: 0 }}>
+              <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${fact.label} `}</Text>
+              <Text style={{ fontWeight: "600", color: colors.foreground }}>{fact.value}</Text>
+            </Text>
+          ))}
+        </View>
       </View>
       <View
         accessibilityRole="progressbar"

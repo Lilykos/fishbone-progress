@@ -44,7 +44,7 @@ function App() {
     <NarrowProvider value={false}>
       <View id="panel" style={{ backgroundColor: colors.surface0, width: "100%" }}>
         <View id="bar-host">
-          <ProgressBar colors={colors} progress={progress} liveness="running" reporting={reporting} />
+          <ProgressBar colors={colors} progress={progress} tickets={[]} now={Date.parse("2026-11-26T12:00:00.000Z")} liveness="running" reporting={reporting} />
         </View>
       </View>
     </NarrowProvider>

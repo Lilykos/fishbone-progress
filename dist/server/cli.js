@@ -20010,6 +20010,9 @@ function ticketTime(ticket, nowMs) {
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
   return { activeMin: elapsed / 6e4, elapsedMin: elapsed / 6e4 };
 }
+function workedMinutes(tickets, nowMs) {
+  return tickets.filter((ticket) => ticket.status !== "skipped").reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, nowMs).activeMin), 0);
+}
 function workingSpans(ticket, nowMs) {
   const spans = [];
   let open4 = null;
@@ -20372,7 +20375,7 @@ function progress(tickets) {
     totalMin,
     // Done tickets' working periods are closed, so the clock they are read at does not matter.
     // Each ticket in the whole minutes its row says (rounded down), so the figure adds up what the rows read.
-    tookMin: allDone ? counted.reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, endedAt).activeMin), 0) : void 0,
+    tookMin: allDone ? workedMinutes(counted, endedAt) : void 0,
     segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) }))
   };
 }
@@ -21241,8 +21244,9 @@ function formatTicketTime(time3, estimateMin, done) {
   const line = formatActual(time3.activeMin, estimateMin, done);
   return time3.elapsedMin - time3.activeMin >= 1 ? `${line} (${formatMinutes(time3.elapsedMin)} elapsed)` : line;
 }
-function formatWorkDone(doneMin, totalMin, tookMin) {
+function formatWorkDone(doneMin, totalMin, tookMin, workedMin) {
   if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
+  if (workedMin !== void 0) return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
   return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
 }
 function formatClock(iso) {
@@ -21499,7 +21503,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin, workedMinutes(dashboard.tickets, nowMs))}`
     );
   }
   if (dashboard.issues.length) {

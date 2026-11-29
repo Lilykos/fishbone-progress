@@ -25,6 +25,7 @@ import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import {
   livenessOf,
   statusLineState,
+  workedMinutes,
   type Dashboard,
   type FileIssue,
   type HeadlinePart,
@@ -37,6 +38,7 @@ import { ownerKey, type AgentOwnerLookup } from "../adapter/client-core";
 import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, messages as m } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
+import { FACT_LABEL_SIZE } from "./type-sizes";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
 import { ticketLines, ticketMarkKey, ticketSpokenParts, TicketStatusIcon } from "./ticket-lines";
@@ -448,7 +450,7 @@ function DashboardView({
         {dashboard.issues.length ? <IssuesNotice colors={colors} issues={dashboard.issues} file={file} /> : null}
       </Presence>
       <Presence show={Boolean(dashboard.progress.totalMin > 0)} order={2}>
-        {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} liveness={liveness} reporting={dashboard.reporting} /> : null}
+        {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} tickets={dashboard.tickets} now={now} liveness={liveness} reporting={dashboard.reporting} /> : null}
       </Presence>
       {/* Owner request: the sections always stack in one column, in this order: questions,
           then Tickets, and nothing below them. Activity, answered questions and deliverables
@@ -672,11 +674,13 @@ export function TicketList({
 
 // Sits on the ticket rows' columns: status icon, label, estimate, then the
 // chevron, which points the way the list will move, like "Show 10 older".
-function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
+export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
   const done = tickets.filter((ticket) => ticket.status === "done").length;
   const skipped = tickets.length - done;
   const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
-  const estimateMin = tickets.reduce((sum, ticket) => sum + (ticket.status === "done" ? ticket.estimateMin : 0), 0);
+  // How long the finished tickets took, in the whole minutes their rows show. A done ticket's
+  // working periods are closed, so the clock they are read at does not matter.
+  const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
   // A shortcut to Done: the row always points the way the list will move.
   const chevron = "ChevronRight";
   const narrow = useNarrow();
@@ -708,7 +712,6 @@ function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ti
           <View style={{ width: 12 }} />
           <Text
             style={{
-              minWidth: 44,
               flexShrink: 0,
               textAlign: "right",
               color: colors.foregroundMuted,
@@ -717,7 +720,12 @@ function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ti
               fontVariant: ["tabular-nums"],
             }}
           >
-            {estimateMin ? formatClientMinutes(estimateMin) : ""}
+            {done ? (
+              <>
+                <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }}>{`${m.factTook} `}</Text>
+                <Text style={{ fontWeight: "600", color: colors.foreground }}>{tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin)}</Text>
+              </>
+            ) : null}
           </Text>
         </>
       )}

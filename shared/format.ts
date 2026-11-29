@@ -50,11 +50,13 @@ export function formatTicketTime(time: { activeMin: number; elapsedMin: number }
   return time.elapsedMin - time.activeMin >= 1 ? `${line} (${formatMinutes(time.elapsedMin)} elapsed)` : line;
 }
 
-// Estimated work done out of the total: "5m of 10m", "1h 30m of 2h".
-// Once everything is done, how long it really took, beside the estimate it is
-// measured against: "took 1h 20m, estimated 2h" (#85).
-export function formatWorkDone(doneMin: number, totalMin: number, tookMin?: number): string {
+// The run's time beside the estimate it is measured against. Once everything is done,
+// how long it took: "took 1h 20m, estimated 2h" (#85). While work remains, the time
+// worked so far when it is known: "worked 1h 20m, estimated 2h" (owner request: not the
+// estimates of the finished tickets). Without it, the older "30m of 2h".
+export function formatWorkDone(doneMin: number, totalMin: number, tookMin?: number, workedMin?: number): string {
   if (tookMin !== undefined) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
+  if (workedMin !== undefined) return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
   return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
 }
 

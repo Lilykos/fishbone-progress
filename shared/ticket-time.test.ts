@@ -6,7 +6,7 @@
 // shown beside the real time, and a suggestion is only ever offered.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseProgress, reduceProgress, suggestedEstimate, ticketTime, type Ticket } from "./dashboard.ts";
+import { parseProgress, reduceProgress, suggestedEstimate, ticketTime, workedMinutes, type Ticket } from "./dashboard.ts";
 import { formatActual, formatMinutes, formatWorkDone } from "./format.ts";
 import { orcaReply } from "../test-support/orca-transport.ts";
 import { dashboardText, recapText } from "./show.ts";
@@ -110,6 +110,27 @@ test("the run's done summary says how long it took against the estimate", () => 
   assert.equal(formatWorkDone(120, 120, 95), "took 1h 35m, estimated 2h");
   assert.equal(formatWorkDone(30, 120), "30m of 2h", "while work remains, the bar is the estimate it is based on");
   assert.equal(formatMinutes(30), "30m");
+  assert.equal(formatWorkDone(30, 120, undefined, 100), "worked 1h 40m, estimated 2h", "while work remains, the time actually worked beside the estimate (owner request)");
+});
+
+test("the run's worked time is what every started ticket has taken so far, running ones included, skipped ones left out", () => {
+  const { dashboard } = reduce(
+    [
+      start,
+      working("T01", 240),
+      { type: "ticket.update", ts: at(40), id: "T01", status: "done" },
+      add("T02", 240, { status: "working", ts: at(10) }),
+      add("T03", 60),
+      add("T04", 60, { status: "skipped" }),
+    ],
+    70,
+  );
+  // T01 took 40m; T02 has been working since minute 10, so 60m at minute 70.
+  assert.equal(workedMinutes(dashboard.tickets, now(70)), 40 + 60);
+  assert.equal(workedMinutes(dashboard.tickets, now(100)), 40 + 90, "and it grows with the clock while a ticket keeps working");
+  const text = dashboardText(dashboard, now(70));
+  assert.match(text, /worked 1h 40m, estimated 9h/, "show says the same: not the estimates of the finished tickets");
+  assert.doesNotMatch(text, /of 9h/, "and no longer sets estimate against estimate");
 });
 
 test("the suggestion is the median active time of finished tickets, and nothing applies it", () => {

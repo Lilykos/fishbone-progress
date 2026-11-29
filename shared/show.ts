@@ -1,7 +1,7 @@
 import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from "./dashboard.ts";
 import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { oneLine } from "./format.ts";
-import { headlineText, isSettled, suggestedEstimate, ticketTime } from "./dashboard.ts";
+import { headlineText, isSettled, suggestedEstimate, ticketTime, workedMinutes } from "./dashboard.ts";
 import { ITEM_LABEL, stripSelfNumber, taskLabel, taskTitle } from "./task.ts";
 import { formatActual, formatAgo, formatClock, formatMinutes, formatTicketTime, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
@@ -327,7 +327,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin)}`,
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin, workedMinutes(dashboard.tickets, nowMs))}`,
     );
   }
   if (dashboard.issues.length) {

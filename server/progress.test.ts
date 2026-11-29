@@ -2272,10 +2272,10 @@ test("show prints the dashboard as text for the agent", async (t) => {
   const { code, text } = await runShow(w, 617);
   assert.equal(code, 0);
   assert.ok(text.startsWith(`Worktree: ${w.directory}\n`), "show names the worktree it read");
+  assert.match(text, /58% of estimated work done, worked \S.*, estimated 7h 45m/, "the time actually worked beside the estimate, not the finished tickets' estimates");
   for (const expected of [
     "Loan Options",
     "2 of 4 tasks done, 1 question waiting for you",
-    "58% of estimated work done, 4h 30m of 7h 45m",
     "POSSIBLY STALE: no update for 10h 17m.",
     "No recent Progress update",
     "Task 03: Ticket 03: no Progress update for 10h 17m (its estimate is 2h), since",

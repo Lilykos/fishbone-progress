@@ -662,12 +662,12 @@ test("a working task with no stage yet still says Working, and an added task say
   assert.doesNotMatch(done.text, /Added|Working/, "a done task has neither");
 });
 
-test("the finished run's time is labelled like a row's facts: small TOOK and ESTIMATED labels, bold values", () => {
+test("the run's time is labelled like a row's facts: small TOOK or WORKED and ESTIMATED labels, bold values", () => {
   const h = harness();
   const { ProgressBar } = h.h.load("client/progress-bar-view.tsx");
-  const bar = (progress: Record<string, unknown>) => {
+  const bar = (progress: Record<string, unknown>, tickets: unknown[] = []) => {
     h.remount();
-    return expand(ProgressBar({ colors, progress: { percent: 100, doneMin: 60, totalMin: 60, segments: [], ...progress } as never, liveness: "paused", reporting: [] }));
+    return expand(ProgressBar({ colors, progress: { percent: 100, doneMin: 60, totalMin: 60, segments: [], ...progress } as never, tickets: tickets as never, now, liveness: "paused", reporting: [] }));
   };
   const done = bar({ tookMin: 25 });
   assert.match(text(done), /Took 25m/);
@@ -677,8 +677,35 @@ test("the finished run's time is labelled like a row's facts: small TOOK and EST
   assert.deepEqual(labels.map((label) => String(label.props.children).trim()), ["Took", "Estimated"], "the rows' small uppercase label style");
   const values = findAll(done, (props) => props.style?.fontWeight === "600" && ["25m", "1h"].includes(String(props.children)));
   assert.equal(values.length, 2, "the values are semibold, as in a row");
-  const running = bar({ tookMin: undefined, doneMin: 0 });
-  assert.match(text(running), /0m of 1h/, "a run still going keeps its running summary");
+
+  // A run still going: the time actually worked so far, from the tickets and the clock,
+  // not the estimates of the finished ones (Verbatim read 9h 45m after about two hours).
+  const t = (id: string, estimateMin: number, status: string, workedFrom: string, statusSince = "2026-11-26T12:00:00.000Z") =>
+    ticket({ id, estimateMin, status: status as never, workingSince: at(workedFrom), statusSince, history: [{ at: at(workedFrom), status: "working" as never }, ...(status === "done" ? [{ at: statusSince, status: "done" as never }] : [])] });
+  const tickets = [t("T01", 240, "done", "09:00", "2026-11-26T10:00:00.000Z"), t("T02", 240, "working", "11:00")];
+  const running = bar({ tookMin: undefined, doneMin: 240, totalMin: 480 }, tickets);
+  assert.match(text(running), /Worked 2h/, "1h done plus 1h running at 12:00");
+  assert.match(text(running), /Estimated 8h/);
+  assert.doesNotMatch(text(running), /4h of 8h|4h 0m/, "not the done tickets' estimates");
+});
+
+test("the folded Done row says how long its tickets took, not the sum of their estimates (Verbatim read 9h 45m)", () => {
+  const h = harness();
+  const { FinishedRow } = h.h.load("client/panel.tsx");
+  const doneTicket = (id: string, from: string, to: string, estimateMin: number) =>
+    ticket({
+      id,
+      estimateMin,
+      status: "done",
+      statusSince: at(to),
+      workingSince: at(from),
+      history: [{ at: at(from), status: "working" as never }, { at: at(to), status: "done" as never }],
+    });
+  h.remount();
+  const row = expand(FinishedRow({ colors, tickets: [doneTicket("T01", "09:00", "09:30", 240), doneTicket("T02", "09:30", "09:50", 240)], onPress() {} }));
+  assert.match(text(row), /2 done/);
+  assert.match(text(row), /Took 50m/, "the time the two took");
+  assert.doesNotMatch(text(row), /8h/, "not their 4h + 4h estimates");
 });
 
 test("a waiting task says what it waits for, and has no third line", () => {
