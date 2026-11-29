@@ -20403,7 +20403,8 @@ function progress(tickets) {
     doneMin,
     totalMin,
     // Done tickets' working periods are closed, so the clock they are read at does not matter.
-    tookMin: allDone ? counted.reduce((sum, ticket) => sum + ticketTime(ticket, endedAt).activeMin, 0) : void 0,
+    // Each ticket in the whole minutes its row says (rounded down), so the figure adds up what the rows read.
+    tookMin: allDone ? counted.reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, endedAt).activeMin), 0) : void 0,
     segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) }))
   };
 }
