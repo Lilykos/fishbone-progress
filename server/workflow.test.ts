@@ -545,15 +545,45 @@ test("no copy asks for the workspace name in each ticket's note", async () => {
 
 // #172: titles carry no numbering, because the panel numbers every task from its
 // id. Each copy says so, and no copy shows a numbered title as its example.
-test("every copy says titles carry no numbering and the panel numbers tasks", async () => {
+// A dispatched worker adds no tickets, so the dispatch template leaves this out (instruction review).
+test("every copy that adds tickets says titles carry no numbering and the panel numbers tasks", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const prompt = messages.starterPrompt();
+  const help: string[] = [];
+  assert.equal(await runCli(["ticket", "add", "--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+  const numbering = /the panel shows each task as Task NN from its id/i;
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the starter prompt", prompt], ["ticket add --help", help.join("\n")]] as const) {
+    assert.match(text, numbering, `${name} says the panel numbers tasks`);
+  }
+});
+
+// Instruction review: agents are asked only for what the panel uses, and every copy
+// agrees on who closes a ticket. A claim starts the ticket, so no copy asks for
+// --status working; the worker closes after Verify (no copy says the coordinator does);
+// activity and deliverables always carry --ticket, since the panel shows them only in
+// their task's dialog; and a ticket's clock stops 30 minutes after its last update,
+// so every copy asks for a record at least every 15 minutes.
+test("every copy asks only for what the panel uses, and agrees on who closes a ticket", async () => {
   const skill = await readFile(SKILL, "utf8");
   const workflow = await readFile(WORKFLOW, "utf8");
   const dispatch = await readFile(DISPATCH, "utf8");
   const prompt = messages.starterPrompt();
   const help: string[] = [];
-  assert.equal(await runCli(["ticket", "add", "--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
-  const numbering = /the panel shows each task as Task NN from its id/i;
-  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["ticket add --help", help.join("\n")]] as const) {
-    assert.match(text, numbering, `${name} says the panel numbers tasks`);
+  assert.equal(await runCli(["--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["--help", help.join("\n")]] as const) {
+    assert.doesNotMatch(text, /--status working --stage/, `${name} does not ask for --status working after a claim`);
+    assert.doesNotMatch(text, /coordinator closes it|Do not mark the ticket done/i, `${name} lets the worker close its ticket`);
+    assert.match(text, /every 10\s+minutes/, `${name} says how often to record`);
+    assert.match(text, /--status done|then done/, `${name} says the worker marks the ticket done`);
+  }
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the starter prompt", prompt]] as const)
+    assert.match(text, /always pass `?--ticket/i, `${name} says to always pass --ticket`);
+  // Who closes a ticket, said positively: the reviewer after a pass, never the
+  // coordinator, who sends returned work back to the worker (review of this change).
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["--help", help.join("\n")]] as const) {
+    assert.match(text, /done if the review passes|review that passes: `ticket update <id> --status done`/i, `${name} says the reviewer closes a passing review`);
+    assert.match(text, /leave workers' status and stage/i, `${name} says the coordinator leaves status and stage alone`);
+    assert.match(text, /dispatch the worker again/i, `${name} says the coordinator relays work a review sends back`);
   }
 });
