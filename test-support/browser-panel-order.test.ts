@@ -1,5 +1,5 @@
 // Owner request: the panel's sections always read in one order, top to bottom:
-// questions, Tickets, Activity / Answered / Deliverables, then the More options footer.
+// questions, Tickets, Activity / Answered / Deliverables. The footer's actions moved to the gear menu.
 // jsdom has no layout, so this runs the whole panel in a real browser at a wide and a
 // narrow width and checks the order the reader sees in the DOM.
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./brow
 const fixture = fileURLToPath(new URL("./browser-panel-order-fixture.tsx", import.meta.url));
 
 // Where each section's label sits among the page's text leaves, in document order (null when absent).
-const ORDER = ["Questions", "Tickets", "Activity", "Answered", "Deliverables", "More options"];
+const ORDER = ["Questions", "Tickets", "Activity", "Answered", "Deliverables"];
 
 function orderOf(page: BrowserPage) {
   // A section's label is the text its own element holds (an icon may sit beside it),

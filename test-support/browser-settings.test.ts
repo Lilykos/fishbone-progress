@@ -64,9 +64,13 @@ function reading(page: BrowserPage): Promise<Reading> {
       groups: groups.map((node) => node.getAttribute('data-testid').replace('settings-group-', '')),
       purposes: groups.map((node) => node.textContent || ''),
       savesNote: note ? note.textContent : null,
+      // The working indicator is a dropdown: its closed button names the stored style, and
+      // the ink is the button's label (the button itself paints nothing at rest).
       select: (() => {
-        const sel = dialog.querySelector('select[aria-label="Working indicator"]');
-        return sel ? { box: box(sel), value: sel.value, options: [...sel.options].map((option) => option.textContent), ink: getComputedStyle(sel).color, background: getComputedStyle(sel).backgroundColor } : null;
+        const trigger = dialog.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]');
+        if (!trigger) return null;
+        const label = [...trigger.querySelectorAll('div')].find((n) => n.children.length === 0 && (n.textContent || '').trim());
+        return { box: box(trigger), value: label ? label.textContent : '', options: [], ink: label ? getComputedStyle(label).color : '', background: getComputedStyle(dialog).backgroundColor };
       })(),
       rows: rows.map((row) => {
         const dot = row.querySelector('[data-orca-radio-dot]');
@@ -106,6 +110,46 @@ function reading(page: BrowserPage): Promise<Reading> {
 }
 
 
+// Opens the working indicator's list (once; a second read only waits) and reads its options.
+const openList = (page: BrowserPage) =>
+  page.waitFor(
+    () =>
+      page.evaluate<Array<{ text: string; selected: boolean }>>(`(() => {
+        const trigger = document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]');
+        if (trigger && trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+        return [...document.querySelectorAll('[role="option"]')].map((n) => ({ text: (n.textContent || '').trim().replace(/^[^A-Za-z]+/, ''), selected: n.getAttribute('aria-selected') === 'true' }));
+      })()`),
+    (list) => list.length === 9,
+    "the working indicator's options to open",
+    8_000,
+  );
+
+// Opens Settings the way a person does: the gear's menu, then its Settings item. The
+// check drives the presses itself, because a background window throttles the page's own
+// timers. The gear is pressed again only after a pause, so the menu can draw first.
+async function openSettingsFromGear(page: BrowserPage) {
+  await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector('[aria-label="Progress menu"]'))`), Boolean, "the panel's gear", 10_000);
+  await page.waitFor(
+    () =>
+      page.evaluate<boolean>(`(() => {
+        const item = [...document.querySelectorAll('[role="menuitem"]')].find((node) => (node.textContent || '').trim() === 'Settings');
+        if (item) {
+          item.click();
+          return true;
+        }
+        const gear = document.querySelector('[aria-label="Progress menu"]');
+        if (gear && Date.now() - (window.__gearPressedAt || 0) > 800) {
+          window.__gearPressedAt = Date.now();
+          gear.click();
+        }
+        return false;
+      })()`),
+    Boolean,
+    "the gear menu's Settings item",
+    15_000,
+  );
+}
+
 const opened = (page: BrowserPage) => page.waitFor(() => reading(page), (state) => state.open && Boolean(state.select), "the Settings screen to draw", 8_000);
 
 async function shot(page: BrowserPage, name: string) {
@@ -118,6 +162,7 @@ async function shot(page: BrowserPage, name: string) {
 
 test("Settings keeps its headings, saving line and question rows at 430 and 320, in both themes", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress settings checks", signal: t.signal }, async (page) => {
+    await openSettingsFromGear(page);
     const wide = await opened(page);
     await sleep(300);
     await shot(page, "settings-light-430");
@@ -144,12 +189,15 @@ test("Settings keeps its headings, saving line and question rows at 430 and 320,
 
     // The working indicator is one line: a label and a dropdown listing the styles.
     assert.ok(wide.select, "the working indicator is a dropdown on the screen");
+    assert.equal(wide.select!.value, "Spinner", "the closed button names the stored style");
+    const listed = await openList(page);
     assert.deepEqual(
-      wide.select!.options,
+      listed.map((option) => option.text),
       ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie", "Agent's own"],
       "every style is listed by name",
     );
-    assert.equal(wide.select!.value, "spinner", "the stored spinner is selected");
+    assert.equal(listed.find((option) => option.selected)?.text, "Spinner", "the stored spinner is selected");
+    await page.press("Escape");
     assert.ok(wide.select!.box.height <= 40, `the dropdown is one line (${wide.select!.box.height}px)`);
     assert.ok(wide.height <= 900, `the whole screen stays short at 430px (${wide.height}px)`);
     assert.equal(wide.overflowX, 0, "nothing scrolls sideways");
@@ -174,6 +222,8 @@ test("Settings keeps its headings, saving line and question rows at 430 and 320,
     // The narrow pane Orca hands the panel: the same dropdown and rows, unsqueezed.
     await page.setViewport(320, 1400);
     await sleep(400);
+    // A resize can close the Settings screen; a reader reopens it from the gear.
+    if (!(await page.evaluate<boolean>("Boolean(document.querySelector('[role=dialog]'))"))) await openSettingsFromGear(page);
     const narrow = await opened(page);
     await shot(page, "settings-light-320");
     assert.ok(narrow.width <= 300, `the dialog is the pane's width (${narrow.width}px)`);
@@ -189,38 +239,54 @@ test("Settings keeps its headings, saving line and question rows at 430 and 320,
     await page.setViewport(430, 1400, 1);
     await page.evaluate('document.documentElement.dataset.theme = "dark"; true');
     await sleep(400);
+    if (!(await page.evaluate<boolean>("Boolean(document.querySelector('[role=dialog]'))"))) await openSettingsFromGear(page);
     const dark = await opened(page);
     await shot(page, "settings-dark-430");
     assert.equal(dark.overflowX, 0, "and nothing overflows");
     assert.ok(contrast(dark.select!.ink, dark.select!.background) >= 4.5, `the dropdown reads in the dark theme (${dark.select!.ink} on ${dark.select!.background})`);
+    const darkList = await openList(page);
+    await shot(page, "settings-dark-list-430");
+    assert.equal(darkList.length, 9, "the list opens in the dark theme too");
+    await page.press("Escape");
     assert.ok(contrast(dark.headingInk!, dark.dialogBackground!) >= 4.5, "and the headings read in the dark theme");
   });
   if (!ran) return t.skip("no Chrome installed");
 });
 
 // Owner request (#103): the working indicator is a dropdown; picking a style saves it
-// at once, to Orca's own setting, and the choice stays on the screen.
-test("the working indicator dropdown saves on change and keeps the choice", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+// at once, to Orca's own setting, and the choice stays on the screen. Keys work too:
+// arrows move, Enter chooses, Escape closes and hands focus back to the button.
+test("the working indicator dropdown: keys move, Enter saves at once, Escape closes", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress settings dropdown checks", signal: t.signal }, async (page) => {
+    await openSettingsFromGear(page);
     await opened(page);
-    await page.evaluate(`(() => {
-      const select = document.querySelector('select[aria-label="Working indicator"]');
-      select.focus();
-      select.value = "bars";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-      return true;
-    })()`);
+    await openList(page);
+    await page.press("ArrowDown");
+    await page.press("ArrowDown");
+    await page.press("Enter");
     const after = await page.waitFor(
-      () => page.evaluate<{ value: string | null; saved: unknown }>(`(() => ({
-        value: (document.querySelector('select[aria-label="Working indicator"]') || {}).value ?? null,
+      () => page.evaluate<{ value: string; saved: unknown; open: string | null }>(`(() => ({
+        value: (document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]') || { textContent: '' }).textContent,
+        open: (document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]') || {}).getAttribute ? document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]').getAttribute('aria-expanded') : null,
         saved: (globalThis.__settingsWrites || []).filter(([key]) => key === 'display.workingIndicator').at(-1),
       }))()`),
       (state) => state.saved !== undefined,
       "the dropdown to save its choice",
       8_000,
     );
-    assert.equal(after.value, "bars", "the dropdown keeps the chosen style");
-    assert.deepEqual(after.saved, ["display.workingIndicator", "bars"], "and it saves at once, to Orca's own setting");
+    assert.match(after.value, /Braille/, "the dropdown keeps the chosen style");
+    assert.equal(after.open, "false", "and the list closes at once");
+    assert.deepEqual(after.saved, ["display.workingIndicator", "braille"], "saves at once, to Orca's own setting");
+
+    await openList(page);
+    await page.press("Escape");
+    const focus = await page.waitFor(
+      () => page.evaluate<string | null>(`(() => { const b = document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]'); return b && b.getAttribute('aria-expanded') === 'false' && document.activeElement === b ? 'button' : null; })()`),
+      Boolean,
+      "Escape to close the list and return focus to its button",
+      8_000,
+    );
+    assert.equal(focus, "button", "Escape closes the list and focus goes back to the button");
   });
   if (!ran) return t.skip("no Chrome installed");
 });
@@ -235,6 +301,7 @@ test("setup repairs keep their place beside the row they repair", { timeout: OVE
     await page.cdp.send("Page.navigate", { url: `${origin}/#setup=missing` });
     await sleep(200);
     await page.cdp.send("Page.reload", { ignoreCache: true });
+    await openSettingsFromGear(page);
     await page.waitFor(() => page.evaluate<boolean>('Boolean(document.querySelector("[role=dialog]"))'), Boolean, "the Settings screen to open again", 10_000);
     const repair = await page.waitFor(
       () =>

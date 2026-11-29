@@ -42,45 +42,6 @@ const RUN_STALE_MS = 60_000;
 
 const muted = (colors: Colors) => ({ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }) as const;
 
-// The quiet row under the dashboard: earlier runs are still here, and the
-// browser opens in a dialog so the current run stays the main view.
-export function RunHistoryRow({
-  colors,
-  workspaceId,
-  directory,
-  currentStartedAt,
-}: {
-  colors: Colors;
-  workspaceId: string;
-  directory: string;
-  currentStartedAt: string | null;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4, marginHorizontal: 12, marginTop: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6, flex: 1, minWidth: 180 }}>
-        <View style={{ paddingTop: 2 }}>
-          <Icon name="History" size={13} color={colors.foregroundMuted} />
-        </View>
-        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.runsHint}</Text>
-      </View>
-      <PressScale
-        accessibilityRole="button"
-        onPress={() => setOpen(true)}
-        style={({ pressed, hovered }) => ({
-          paddingHorizontal: 8,
-          paddingVertical: 4,
-          borderRadius: 4,
-          backgroundColor: pressed ? colors.border : hovered ? colors.surface2 : "transparent",
-        })}
-      >
-        <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.browseRuns}</Text>
-      </PressScale>
-      <RunBrowser colors={colors} workspaceId={workspaceId} directory={directory} open={open} onClose={() => setOpen(false)} currentStartedAt={currentStartedAt} />
-    </View>
-  );
-}
-
 // The dialog: the run list, or the one run the user chose. The choice lives
 // here and is cleared only when the dialog closes, so a poll of the current run
 // cannot swap the run under the reader.
