@@ -11,10 +11,9 @@ export type Around = readonly [before: string, after: string];
 export interface ProgressMessages {
   status: Record<TicketStatus, string>;
   questionModes: Record<QuestionMode, { label: string; hint: string }>;
-  // #103: the Display section's working indicator, one card per style.
+  // #103: the Display section's working indicator, one name per style in its dropdown.
   workingIndicator: string;
-  workingIndicatorHint: string;
-  workingIndicators: Record<WorkingIndicatorStyle, { label: string; hint: string }>;
+  workingIndicators: Record<WorkingIndicatorStyle, string>;
   noteKinds: Record<NoteKind, string>;
   loading: string;
   loadingProgress: string;
@@ -375,6 +374,9 @@ export interface ProgressMessages {
   browseRuns: string;
   // Orca (#52): copying a handoff recap for another agent.
   copyRecap: string;
+  // Owner request: the footer's "More options" section and its Copy recap line.
+  moreOptions: string;
+  recapHint: string;
   recapCopied: string;
   recapCopyFailed: string;
   runsTitle: string;

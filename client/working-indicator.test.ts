@@ -110,7 +110,11 @@ function painted(container: HTMLElement): string[] {
   const colours = new Set<string>();
   const properties = ["color", "backgroundColor", "borderColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"] as const;
   for (const node of [container, ...container.querySelectorAll<HTMLElement>("*")]) {
+    // The badge's own disc (its fill and hairline edge) is the row's surface, not a
+    // mark; only what is drawn inside it is the ink.
+    const disc = node.dataset?.testid?.startsWith("working-indicator-") ?? false;
     for (const property of properties) {
+      if (disc && property !== "color") continue;
       const value = node.style?.[property];
       if (value && value !== "transparent" && value !== "rgba(0, 0, 0, 0)") colours.add(value);
     }
@@ -138,7 +142,10 @@ test("every working style draws its own mark, and the dots stay the three dots (
     sparkle: "working-indicator-sparkle",
     braille: "working-indicator-braille",
     pulse: "working-indicator-pulse",
-    dots: "thinking-dots",
+    dots: "working-indicator-dots",
+    bars: "working-indicator-bars",
+    orbit: "working-indicator-orbit",
+    pie: "working-indicator-pie",
   };
   for (const style of WORKING_INDICATORS.filter((value) => value !== "agent")) {
     const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: false }));
@@ -146,7 +153,7 @@ test("every working style draws its own mark, and the dots stay the three dots (
     await view.stop();
   }
   // The issue's list of styles is what Settings offers.
-  assert.deepEqual([...WORKING_INDICATORS], ["spinner", "sparkle", "braille", "pulse", "dots", "agent"]);
+  assert.deepEqual([...WORKING_INDICATORS], ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie", "agent"]);
   assert.equal(DEFAULT_WORKING_INDICATOR, "spinner", "the default is the spinner");
 });
 
@@ -182,8 +189,9 @@ test("glyph styles sit in a fixed box at the row's size, so text never shifts", 
       assert.equal(box?.style.width, `${size}px`, `${style} keeps a fixed width`);
       assert.equal(box?.style.height, `${size}px`, `${style} keeps the row's height`);
       const glyph = box?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
-      assert.equal(glyph?.style.fontSize, `${size}px`, "one glyph at the row's size");
-      assert.equal(glyph?.style.lineHeight, `${size}px`, "and the row's line height");
+      // The glyph sits inside the badge's disc, three pixels smaller than the badge.
+      assert.equal(glyph?.style.fontSize, `${size - 3}px`, "one glyph inside the badge");
+      assert.equal(glyph?.style.lineHeight, `${size - 3}px`, "and its own line height");
       await view.stop();
     }
   }

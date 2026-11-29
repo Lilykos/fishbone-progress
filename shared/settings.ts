@@ -25,7 +25,11 @@ export const notificationsSettings = defineSettings({
 // Orca (#103): how a working ticket's row draws its agent at work. The panel's
 // Settings screen and Orca's own plugin settings both read and write this one
 // value; the row only ever draws it while Orca reports the owner working.
-export const WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "agent"] as const;
+// Owner request: the working mark is a badge on the agent's mark, and the choice is
+// one dropdown. `pulse` and `dots` keep their names and now draw the badge look;
+// `bars`, `orbit` and `pie` are additions. A value saved before, such as `sparkle`,
+// still reads and is still listed.
+export const WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie", "agent"] as const;
 export type WorkingIndicatorStyle = (typeof WORKING_INDICATORS)[number];
 export const DEFAULT_WORKING_INDICATOR: Exclude<WorkingIndicatorStyle, "agent"> = "spinner";
 

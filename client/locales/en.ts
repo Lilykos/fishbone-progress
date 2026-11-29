@@ -22,14 +22,17 @@ export const messages: ProgressMessages = {
       hint: "Agents build their recommended option while you decide, except big questions, which wait.",
     },
   },
-  // #103: the working indicator styles, one card each in Settings.
+  // #103: the working indicator styles, one name each in the Settings dropdown.
   workingIndicators: {
-    spinner: { label: "Spinner", hint: "A small rotating ring." },
-    sparkle: { label: "Sparkle", hint: "One glyph cycling, as terminal coding agents show while thinking." },
-    braille: { label: "Braille", hint: "The classic terminal spinner." },
-    pulse: { label: "Pulse", hint: "One dot fading in and out." },
-    dots: { label: "Dots", hint: "Three dots, one after another." },
-    agent: { label: "Agent's own", hint: "Sparkle for Claude, braille for Codex and Pi, spinner for any other agent." },
+    spinner: "Spinner",
+    sparkle: "Sparkle",
+    braille: "Braille",
+    pulse: "Pulse",
+    dots: "Dots",
+    bars: "Bars",
+    orbit: "Orbit",
+    pie: "Pie",
+    agent: "Agent's own",
   },
   noteKinds: {
     new: "New",
@@ -267,7 +270,6 @@ export const messages: ProgressMessages = {
   questionsHint: "What agents do while a question waits, and how you hear about it.",
   display: "Display",
   workingIndicator: "Working indicator",
-  workingIndicatorHint: "How a ticket's row shows its agent at work. The words stay the same; only the mark changes.",
   readProgressError: (error: string) => `Could not read progress: ${error}`,
   savedOutside: ["Progress is saved outside the repo, in ", ", so git never sees it."],
   staleWarning: (duration: string) =>
@@ -419,6 +421,8 @@ export const messages: ProgressMessages = {
   browseRuns: "Browse runs",
   // Orca (#52): copying a handoff recap for another agent.
   copyRecap: "Copy recap",
+  moreOptions: "More options",
+  recapHint: "Paste a handoff recap of this run into another agent.",
   recapCopied: "Copied the recap. Paste it to another agent.",
   recapCopyFailed: "Couldn't copy the recap.",
   runsTitle: "Runs",

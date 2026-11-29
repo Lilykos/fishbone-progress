@@ -6,7 +6,6 @@ import { Text, View } from "react-native";
 import { DEFAULT_QUESTION_MODE, QUESTION_MODES } from "../shared/question-modes";
 import { readSkill } from "../shared/rpc";
 import { notificationsSettings, questionSettings, workingIndicatorSettings, WORKING_INDICATORS } from "../shared/settings";
-import { WorkingIndicator } from "./agent-mark";
 import { parseBlocks, withoutTitle } from "../shared/blocks";
 import { errorText } from "./errors";
 import { messages as m } from "./i18n";
@@ -125,48 +124,44 @@ function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
   );
 }
 
-// #103, Compact Settings: the owner picks how a working ticket's row draws its agent. The six
-// styles are compact chips that each preview their own mark (still under reduced
-// motion, #59); the chosen style's one-line hint sits under them, and every chip
-// keeps its own line as the radio's description. The save writes Orca's own
-// `display.workingIndicator`, the setting the panel reads for its rows.
+// #103, owner request: the working indicator is one line, a label and a dropdown
+// listing the styles by name. The save writes Orca's own `display.workingIndicator`,
+// the setting the panel reads for its rows. Every saved value, old ones included,
+// is an option.
 function WorkingIndicatorSettings({ colors }: { colors: Colors }) {
   const settings = useSettings(workingIndicatorSettings);
   return (
-    <Section colors={colors} id="display" icon="Activity" title={m.display} hint={m.workingIndicatorHint}>
+    <Section colors={colors} id="display" icon="Activity" title={m.display}>
       {settings.status === "loading" ? (
         <SettingsRow first label={m.loadingSettings} />
       ) : settings.status !== "ready" ? (
-        <SettingsRecovery settings={settings} resetLabel={m.resetTo(m.workingIndicators.spinner.label)} />
+        <SettingsRecovery settings={settings} resetLabel={m.resetTo(m.workingIndicators.spinner)} />
       ) : (
-        <View style={{ padding: 12, gap: 8 }}>
-          <RadioCards
-            variant="chips"
-            label={m.workingIndicator}
+        <SettingsRow first label={m.workingIndicator} error={settings.saveError}>
+          <select
+            aria-label={m.workingIndicator}
+            data-testid="working-indicator-select"
             value={settings.values.workingIndicator}
-            options={WORKING_INDICATORS.map((style) => ({
-              value: style,
-              label: m.workingIndicators[style].label,
-              description: m.workingIndicators[style].hint,
-              // The chosen chip paints surface2, an unchosen one surface0, and the
-              // card under both is surface1 — what a transparent chip shows (#111).
-              preview: (
-                <WorkingIndicator
-                  style={style}
-                  colors={colors}
-                  surface={style === settings.values.workingIndicator ? "surface2" : "surface0"}
-                  restsOn="surface1"
-                />
-              ),
-            }))}
             disabled={settings.saving}
-            onValueChange={(workingIndicator) => void settings.save({ ...settings.values, workingIndicator }, settings.revision)}
-          />
-          <Text testID="settings-indicator-hint" style={mutedText(colors)}>
-            {m.workingIndicators[settings.values.workingIndicator].hint}
-          </Text>
-          {settings.saveError ? <Text style={{ color: colors.statusDanger, fontSize: 12 }}>{settings.saveError}</Text> : null}
-        </View>
+            onChange={(event) =>
+              void settings.save({ ...settings.values, workingIndicator: event.target.value as (typeof WORKING_INDICATORS)[number] }, settings.revision)
+            }
+            style={{
+              color: colors.foreground,
+              backgroundColor: colors.surface2,
+              border: `1px solid ${colors.border}`,
+              borderRadius: 6,
+              padding: "4px 8px",
+              fontSize: 12.5,
+            }}
+          >
+            {WORKING_INDICATORS.map((style) => (
+              <option key={style} value={style}>
+                {m.workingIndicators[style]}
+              </option>
+            ))}
+          </select>
+        </SettingsRow>
       )}
     </Section>
   );

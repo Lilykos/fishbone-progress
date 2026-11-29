@@ -739,12 +739,10 @@ export interface RadioCardOption<Value extends string> {
 }
 
 // Compact Settings: how a radio group is drawn. "cards" is one tall card per option, with its
-// description under the label; "chips" packs the same choices into a row of
-// small tiles that can carry a preview and keep their description for screen
-// readers; "rows" puts each label and its one-line hint on a row of a settings
+// description under the label; "rows" puts each label and its one-line hint on a row of a settings
 // card, with the control at the end. The group semantics — one radiogroup, one
-// tab stop, arrow keys, Space/Enter — are the same in all three.
-export type RadioCardsVariant = "cards" | "chips" | "rows";
+// tab stop, arrow keys, Space/Enter — are the same in both.
+export type RadioCardsVariant = "cards" | "rows";
 
 export interface RadioCardsProps<Value extends string> {
   value: Value;
@@ -818,12 +816,7 @@ export function RadioCards<Value extends string>({ value, label, options, onValu
         {option.preview}
       </span>
     ) : null;
-  const groupStyle: React.CSSProperties =
-    variant === "chips"
-      ? { display: "flex", flexWrap: "wrap", alignItems: "stretch", gap: 6 }
-      : variant === "rows"
-        ? { display: "flex", flexDirection: "column" }
-        : { display: "grid", gap: 8 };
+  const groupStyle: React.CSSProperties = variant === "rows" ? { display: "flex", flexDirection: "column" } : { display: "grid", gap: 8 };
   return (
     <div role="radiogroup" aria-label={label} data-orca-radio-variant={variant} style={groupStyle}>
       {options.map((option, index) => {
@@ -850,43 +843,6 @@ export function RadioCards<Value extends string>({ value, label, options, onValu
         const focus = { outline: focused === index ? `2px solid ${colors.accent}` : "none", outlineOffset: 2 };
         const cursor = disabled ? "default" : "pointer";
         const opacity = disabled ? 0.6 : 1;
-
-        if (variant === "chips") {
-          return (
-            <div
-              {...common}
-              key={option.value}
-              data-orca-radio-chip=""
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                flex: "1 1 92px",
-                minWidth: 92,
-                maxWidth: "100%",
-                padding: "6px 8px",
-                // The basis is the whole chip, not its content: without this a
-                // narrower pane fits one chip per row instead of two.
-                boxSizing: "border-box",
-                border: `1px solid ${selected ? colors.accent : colors.border}`,
-                borderRadius: 6,
-                backgroundColor: selected ? colors.surface2 : colors.surface0,
-                cursor,
-                opacity,
-                ...focus,
-              }}
-            >
-              {preview(option)}
-              <span style={{ color: colors.foreground, fontSize: 12, fontWeight: selected ? 600 : 400, minWidth: 0 }}>{option.label}</span>
-              {/* The hint keeps a chip one line tall; it is still the radio's description. */}
-              {option.description ? (
-                <span id={descriptionId} data-radio-hint="" style={SCREEN_READER_ONLY}>
-                  {option.description}
-                </span>
-              ) : null}
-            </div>
-          );
-        }
 
         if (variant === "rows") {
           return (

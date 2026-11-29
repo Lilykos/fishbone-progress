@@ -8,7 +8,7 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { clientHarness } from "../test-support/client-harness.mjs";
 // The real component, for the render under a reduced-motion preference.
-import { AgentMark, ThinkingDots } from "./agent-mark.tsx";
+import { AgentMark } from "./agent-mark.tsx";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
@@ -121,34 +121,6 @@ test("the dialog's timeline follows its ticket's owner, and the run only without
   assert.equal(ownerLiveness("unavailable", "running"), "paused");
   assert.equal(ownerLiveness("unknown", "running"), "paused", "no evidence is not activity");
   assert.equal(ownerLiveness(null, "stalled"), "stalled", "a ticket with no owner still follows the run");
-});
-
-// The dots read reduced motion from the panel's shared check (#59); a caller that
-// already knows the preference can hand it down, which is how this is rendered.
-async function mountDots(reduced: boolean) {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => void root.render(h(ThinkingDots, { color: "#71717a", reduced })));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-  return {
-    container,
-    // The three dots themselves, inside their container.
-    dots: container.querySelectorAll("[data-testid^=thinking-dots] > div").length,
-    still: container.querySelector("[data-testid=thinking-dots-still]") !== null,
-    stop: () => act(async () => root.unmount()),
-  };
-}
-
-test("the thinking dots hold still when the system asks for less motion", async () => {
-  const moving = await mountDots(false);
-  assert.equal(moving.dots, 3, "three dots beside the agent's mark");
-  assert.equal(moving.still, false, "they pulse while motion is allowed");
-  await moving.stop();
-  const still = await mountDots(true);
-  assert.equal(still.dots, 3, "the same three dots, not a different mark");
-  assert.equal(still.still, true, "they read still rather than vanishing");
-  await still.stop();
 });
 
 // M8: the marks are the agents' own, monochrome, named on hover and to a reader.

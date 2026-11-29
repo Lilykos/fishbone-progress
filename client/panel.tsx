@@ -6,11 +6,12 @@ import { DeliverablesList } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryRow } from "./history";
-import { CopyRecapButton } from "./recap";
+import { RecapRow } from "./recap";
+import { MoreOptions } from "./more-options";
 import { RunHistoryRow } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
-import { AgentActivityIcon, agentActivityLabel, HollowDot, StillDot, WorkingIcon } from "./spinner";
-import { agentNameOf, ownerHasMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, useOwnerPresence, WorkingIndicator } from "./agent-mark";
+import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
+import { agentNameOf, ClockBadge, ownerHasMark, ownerMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, useOwnerPresence, WorkingIndicator } from "./agent-mark";
 import type { ProgressMessages } from "./messages";
 import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-origin";
 import { Drawer, IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
@@ -112,10 +113,17 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
             navigation={navigation}
           />
         ) : null}
-        {result?.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} /> : null}
-        {/* Orca (#50): earlier runs stay in the file; they open read-only in a dialog. */}
-        {result?.configured && directory ? (
-          <RunHistoryRow colors={colors} workspaceId={workspaceId} directory={directory} currentStartedAt={result.dashboard.run?.startedAt ?? null} />
+        {/* Owner request: the footer lines live in one collapsed "More options" section. */}
+        {result?.configured || (result?.inRepo && directory) ? (
+          <MoreOptions colors={colors}>
+            {result.inRepo && directory ? <HistoryRow colors={colors} workspaceId={workspaceId} directory={directory} savedTo={result.savedTo} lastSave={result.lastSave} /> : null}
+            {/* Orca (#50): earlier runs stay in the file; they open read-only in a dialog. */}
+            {result.configured && directory ? (
+              <RunHistoryRow colors={colors} workspaceId={workspaceId} directory={directory} currentStartedAt={result.dashboard.run?.startedAt ?? null} />
+            ) : null}
+            {/* #52: a handoff recap of this run, copied to the clipboard. */}
+            {result.configured ? <RecapRow colors={colors} dashboard={result.dashboard} workspace={result.root} /> : null}
+          </MoreOptions>
         ) : null}
       </ScrollView>
     </NarrowProvider>
@@ -249,8 +257,6 @@ function useNow(intervalMs: number): number {
   return now;
 }
 
-const WIDE_MIN = 760;
-
 // The run's headline: the done count as a pill, the questions and stuck parts
 // beside it. The pill's label is the whole sentence, so a screen reader hears
 // the same words the plain headline used to say (#84).
@@ -341,8 +347,6 @@ function DashboardView({
     states.includes("waiting"),
   );
   const statusLine = statusLineState(dashboard, liveness);
-  // Two columns when opened as a wide tab; one in the narrow Explorer pane.
-  const [wide, setWide] = useState(false);
   const attachmentContext = { workspaceId, workspaceDirectory, navigation, runId };
   // The search, the filter and the open ticket, kept per workspace so a poll
   // or a return to this workspace shows them again; a new run starts over, since
@@ -362,8 +366,6 @@ function DashboardView({
             <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
               {dashboard.run?.title ?? "Progress"}
             </Text>
-            {/* #52: one press puts a handoff recap of this run on the clipboard. */}
-            <CopyRecapButton colors={colors} dashboard={dashboard} workspace={workspaceDirectory} />
             <SettingsButton colors={colors} onPress={openSettings} />
           </View>
           {/* #55: where this run is worked and when it started, once. */}
@@ -438,14 +440,13 @@ function DashboardView({
       <Presence show={Boolean(dashboard.progress.totalMin > 0)} order={2}>
         {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} liveness={liveness} /> : null}
       </Presence>
-      {/* #53: a deliverable's review lives with the deliverable, in the
-          Deliverables tab below, not in a second list at the top of the panel
+      {/* Owner request: the sections always stack in one column, in this order: questions,
+          Tickets, then Activity / Answered / Deliverables. A wide panel does not put the
+          history beside the tickets. #53: a deliverable's review lives with the deliverable,
+          in the Deliverables tab below, not in a second list at the top of the panel
           (#84 collapses the card, not the review). */}
-      <View
-        onLayout={(event) => setWide(event.nativeEvent.layout.width >= WIDE_MIN)}
-        style={{ flexDirection: wide ? "row" : "column", alignItems: "flex-start" }}
-      >
-        <View style={{ flex: wide ? 3 : undefined, alignSelf: "stretch", minWidth: 0 }}>
+      <View style={{ flexDirection: "column", alignItems: "stretch" }}>
+        <View style={{ alignSelf: "stretch", minWidth: 0 }}>
           <Presence show={dashboard.questions.open.length > 0} order={3}>
             {dashboard.questions.open.length ? (
               <QuestionsSection
@@ -506,7 +507,7 @@ function DashboardView({
             </Card>
           </Presence>
         </View>
-        <View style={{ flex: wide ? 2 : undefined, alignSelf: "stretch", minWidth: 0 }}>
+        <View style={{ alignSelf: "stretch", minWidth: 0 }}>
           <Presence show={hasHistory || trimmedAway} order={5}>
             {hasHistory || trimmedAway ? (
               <HistoryCard
@@ -1077,9 +1078,9 @@ export function TicketRow({
         borderTopColor: colors.border,
       }}
     >
-      {/* The only state mark on the row: the owner's working indicator (#103), a
-          clock, or a dot. The owner's own mark sits on line 3, beside where it
-          works (#74, extra 3). The column stretches down the whole row and
+      {/* The only state mark on the row: the owner's own mark, with its working
+          badge while it works (#103, owner request), a clock while it waits for
+          permission, or a dot. The column stretches down the whole row and
           centers its mark in both directions, so it sits at the row's middle
           whether the row is one, two or three lines tall (owner extra, #103);
           the text columns keep their top alignment. */}
@@ -1121,7 +1122,7 @@ export function TicketRow({
         </Text>
         <TicketMeta colors={colors} parts={meta.visible} pinned={meta.pinned} />
         {/* Where it is worked and where it's written up, when either says something (#74, extra 3). */}
-        <TicketOrigin colors={colors} ticket={ticket} place={place} ownRoot={ownRoot ?? ""} onOpenSource={onOpenSource} agentKind={mark} />
+        <TicketOrigin colors={colors} ticket={ticket} place={place} ownRoot={ownRoot ?? ""} onOpenSource={onOpenSource} />
         {/* The note lives in the dialog once the row has a place or a write-up to name. */}
         {!named && ticket.note ? (
           <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
@@ -1236,10 +1237,10 @@ function TicketMeta({ colors, parts, pinned }: { colors: Colors; parts: string[]
   );
 }
 
-// What the owner is doing, beside its mark (#74). The words are on the row's
-// status column, so the animation is never the only signal. The working mark is
-// the owner's chosen style (#103), read live from Orca's own setting; the other
-// states keep their own marks whatever the owner picked.
+// What the owner is doing, on the row's left (#74). The owner's mark is the slot's
+// mark (owner request); a working owner gets the chosen badge at its corner (#103),
+// read live from Orca's own setting, and a waiting one its clock. Idle is the plain
+// mark. The words are on the row's status column, so the badge is never the only signal.
 function OwnerState({
   presence,
   colors,
@@ -1249,22 +1250,18 @@ function OwnerState({
   presence: AgentPresence;
   colors: Colors;
   label: string;
-  // The owner's brand, for "Agent's own" (#103).
+  // The owner's brand: the mark on the left, and "Agent's own" (#103).
   agentKind?: string | null;
 }) {
   const settings = useSettings(workingIndicatorSettings);
   const style = settings.status === "ready" ? settings.values.workingIndicator : DEFAULT_WORKING_INDICATOR;
   switch (ownerIndicator(presence)) {
     case "dots":
-      return <WorkingIndicator style={style} colors={colors} surface="surface1" agentKind={agentKind} />;
+      return ownerMark({ colors, agentKind, badge: <WorkingIndicator style={style} colors={colors} surface="surface1" agentKind={agentKind} /> });
     case "clock":
-      return (
-        <View aria-hidden style={{ width: 14, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="Clock" size={12} color={ticketStateColor(colors, "waiting")} />
-        </View>
-      );
+      return ownerMark({ colors, agentKind, badge: <ClockBadge colors={colors} surface="surface1" /> });
     case "ring":
-      return <HollowDot color={colors.foregroundMuted} label={m.agentIdle} size={14} />;
+      return ownerMark({ colors, agentKind });
     default:
       // A session Orca can't place: a still dot, with no claim that it works.
       return <StillDot color={colors.foregroundMuted} label={label} size={14} />;

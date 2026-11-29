@@ -267,26 +267,22 @@ test("without a live workspace the claim's recorded workspace is still the answe
   assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "w-there" }]);
 });
 
-test("line 3 names the owner's mark, its worktree and the write-up, joined and each only when real", async () => {
+test("line 3 names its worktree and the write-up, joined and each only when real (the owner's mark moved left)", async () => {
   const place = { name: "ticket-search-filters", path: "/repo/worktrees/ticket-search-filters" };
   const view = await mount(
     h(TicketOrigin, {
       colors,
       ticket: ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/49" } }),
       place,
-      agentKind: "pi",
       ownRoot: "/repo/main",
       onOpenSource() {},
     }),
   );
-  assert.equal(view.container.querySelector("[title=\"Pi\"]") !== null, true, "the Pi brand mark names itself");
-  assert.equal(view.text(), " · ticket-search-filters · #49", "mark, worktree and write-up, in that order");
+  assert.equal(view.container.querySelector("[title=\"Pi\"]"), null, "no agent mark on line 3 any more");
+  assert.equal(view.text(), "ticket-search-filters · #49", "worktree and write-up, in that order");
   // The same ticket is not "elsewhere" once the panel reads that worktree.
-  await view.rerender(
-    h(TicketOrigin, { colors, ticket: ticket(), place, agentKind: "claude", ownRoot: "/repo/worktrees/ticket-search-filters/" }),
-  );
-  assert.equal(view.container.querySelector("[title=\"Claude\"]") !== null, true, "only the owner's mark, since the worktree is the panel's own");
-  assert.equal(view.text(), "");
+  await view.rerender(h(TicketOrigin, { colors, ticket: ticket(), place, ownRoot: "/repo/worktrees/ticket-search-filters/" }));
+  assert.equal(view.text(), "", "nothing to say on line 3 when the worktree is the panel's own");
   // A non-working row with a write-up keeps just the link.
   await view.rerender(
     h(TicketOrigin, {

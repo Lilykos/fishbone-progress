@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import { Pressable, Text, View, type ViewStyle } from "react-native";
 import type { Ticket } from "../shared/dashboard";
 import type { FileLink } from "../shared/events";
-import { AgentMark } from "./agent-mark";
 import { messages as m } from "./i18n";
 import { PressableRow } from "./row";
 
@@ -83,13 +82,13 @@ export function elsewhere(place: Place | null, ownRoot: string): Place | null {
   return place && trimPath(place.path) !== trimPath(ownRoot) ? place : null;
 }
 
-// Line 3 of a working row: the owner's mark, the worktree it is worked in and
-// the ticket's write-up, each only when there is one (#74, extra 3).
+// Line 3 of a row: the worktree it is worked in and the ticket's write-up, each only
+// when there is one (#74, extra 3). The owner's mark moved to the row's left, where
+// its working badge also sits (owner request).
 export function TicketOrigin({
   colors,
   ticket,
   place,
-  agentKind,
   ownRoot,
   onOpenSource,
 }: {
@@ -97,23 +96,14 @@ export function TicketOrigin({
   ticket: Ticket;
   // Resolved by the row, so its spoken label and this line agree.
   place: Place | null;
-  // The owner's agent kind, when Orca knows it and the owner is live.
-  agentKind?: string | null;
   // The worktree this panel's dashboard is read from.
   ownRoot: string;
   onOpenSource?(): void;
 }) {
   const worktree = elsewhere(place, ownRoot);
-  const dry = !agentKind && !worktree && !ticket.source;
-  if (dry) return null;
+  if (!worktree && !ticket.source) return null;
   const parts: React.ReactNode[] = [];
   const separate = () => parts.push(<Text key={`sep-${parts.length}`} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.metaSeparator}</Text>);
-  if (agentKind)
-    parts.push(
-      <View key="mark" style={{ flexDirection: "row", alignItems: "center" }}>
-        <AgentMark kind={agentKind} color={colors.foregroundMuted} size={12} />
-      </View>,
-    );
   if (worktree) {
     if (parts.length) separate();
     parts.push(
