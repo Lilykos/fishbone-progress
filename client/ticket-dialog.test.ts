@@ -289,7 +289,7 @@ test("a done task's facts add Took, the same active time the row says", async ()
   });
   const mounted = await mount(both(value, dashboardFor(value)));
   try {
-    assert.ok((mounted.container.querySelector("#row") as HTMLElement).textContent?.includes(`took ${took}`), "the row says the same figure");
+    assert.ok((mounted.container.querySelector("#row") as HTMLElement).textContent?.includes(`Took ${took}`), "the row says the same figure");
   } finally {
     await mounted.unmount();
   }

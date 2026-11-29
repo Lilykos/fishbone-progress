@@ -1,0 +1,97 @@
+import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import React from "react";
+import { Text, View, type ViewStyle } from "react-native";
+import type { Dashboard, Liveness, ProgressSegment, ReportingGap } from "../shared/dashboard";
+import { formatClientWorkDone, messages as m } from "./i18n";
+import { useReducedMotion } from "./motion";
+import { useNarrow } from "./narrow";
+import { segmentPaint, segmentState } from "./progress-bar";
+
+type Colors = PluginWorkspacePanelProps["theme"]["colors"];
+
+// The header's bar: one segment per task, as wide as its estimate. A segment's fill
+// is its own ticket's state (see progress-bar.ts), not the percent done.
+export function ProgressBar({
+  colors,
+  progress,
+  liveness,
+  reporting,
+}: {
+  colors: Colors;
+  progress: Dashboard["progress"];
+  liveness: Liveness;
+  reporting: ReportingGap[];
+}) {
+  const narrow = useNarrow();
+  const quiet = new Set(reporting.map((gap) => gap.ticketId));
+  return (
+    <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
+          <Text style={{ color: colors.foreground, fontWeight: "600" }}>{progress.percent}%</Text> {narrow ? m.workDoneShort : m.workDoneLong}
+        </Text>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+          {formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin)}
+        </Text>
+      </View>
+      <View
+        accessibilityRole="progressbar"
+        accessibilityValue={{ min: 0, max: 100, now: progress.percent }}
+        style={{ flexDirection: "row", gap: 2, height: 8, borderRadius: 4, overflow: "hidden" }}
+      >
+        {progress.segments.map((segment) => (
+          <Segment key={segment.id} colors={colors} segment={segment} quiet={quiet.has(segment.id)} running={liveness === "running"} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Segment({ colors, segment, quiet, running }: { colors: Colors; segment: ProgressSegment; quiet: boolean; running: boolean }) {
+  const reduced = useReducedMotion();
+  const state = segmentState(segment, quiet);
+  const paint = segmentPaint(state, colors, { reduced, running });
+  // The state is in the test id, so a check can read each segment's state by its ticket.
+  return (
+    <View
+      testID={`progress-segment-${segment.id}-${state}`}
+      style={[
+        { flex: segment.estimateMin, backgroundColor: paint.backgroundColor, overflow: "hidden", position: "relative" },
+        paint.backgroundImage ? (({ backgroundImage: paint.backgroundImage }) as unknown as ViewStyle) : null,
+      ]}
+    >
+      {paint.sweep ? <Sweep colors={colors} /> : null}
+    </View>
+  );
+}
+
+// The light along a working segment: a band 55% of the segment wide, moving across
+// once every 1.8s, ease in and out. A CSS animation (the keyframes are injected once),
+// so it runs on its own clock; reduced motion renders no band at all.
+const SWEEP_KEYFRAMES = "orca-progress-sweep";
+
+function ensureSweepKeyframes() {
+  if (typeof document === "undefined" || document.getElementById(SWEEP_KEYFRAMES)) return;
+  const style = document.createElement("style");
+  style.id = SWEEP_KEYFRAMES;
+  style.textContent = `@keyframes ${SWEEP_KEYFRAMES} { from { left: -55%; } to { left: 100%; } }`;
+  document.head.append(style);
+}
+
+function Sweep({ colors }: { colors: Colors }) {
+  ensureSweepKeyframes();
+  const light = `color-mix(in srgb, ${colors.accentForeground} 75%, ${colors.accent})`;
+  const style = {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: "-55%",
+    width: "55%",
+    backgroundImage: `linear-gradient(90deg, transparent, ${light}, transparent)`,
+    animationName: SWEEP_KEYFRAMES,
+    animationDuration: "1.8s",
+    animationTimingFunction: "ease-in-out",
+    animationIterationCount: "infinite",
+  } as unknown as ViewStyle;
+  return <View testID="progress-sweep" accessible={false} style={style} />;
+}

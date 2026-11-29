@@ -129,9 +129,7 @@ export interface ProgressMessages {
   rowAgentUnavailable: string;
   rowWaitingForPermission: string;
   chatNamed: (title: string) => string;
-  blockedReason: (reason: string) => string;
   skippedReason: (reason: string) => string;
-  doneAt: (clock: string) => string;
   // The names of Orca's agent kinds, for the mark and its spoken label (#74).
   agentNames: { claude: string; codex: string; pi: string; opencode: string; other: string };
   // What the owner is doing, in words, with the ticket it is doing it on.
@@ -140,15 +138,18 @@ export interface ProgressMessages {
   ownerIdleOn: (agent: string, title: string) => string;
   // A working ticket's one meta line and the same facts with clock times (#74).
   metaSeparator: string;
-  updatedAgo: (duration: string) => string;
-  noUpdateFor: (duration: string) => string;
+  // Line 3's labels (small, uppercase) and the "ago" of its update value (owner's design).
+  factRunning: string;
+  factUpdated: string;
+  factQuiet: string;
+  factDone: string;
+  factAgo: (duration: string) => string;
   stageClock: (stage: string, clock: string, duration: string) => string;
   workingClock: (clock: string, duration: string) => string;
   updateClock: (clock: string, duration: string) => string;
   // A ticket's real time beside its estimate (#85), always labelled: active
   // time measures the work, elapsed is every working minute.
   tookEstimate: (took: string, estimate: string) => string;
-  tookOnly: (took: string) => string;
   actualOnly: (actual: string) => string;
   elapsedAside: (duration: string) => string;
   // Where a ticket is worked (#74).

@@ -141,25 +141,6 @@ test("press scaling follows reduced motion: it grows back at once and never scal
   assert.deepEqual(moving.timings.map((timing) => timing.toValue), [0.96], "without the setting, a press still scales");
 });
 
-test("the progress shimmer is still when motion is reduced", async () => {
-  const h = harness(true);
-  const { ProgressShimmer } = h.h.load("client/motion.tsx");
-  h.render(() => ProgressShimmer({}));
-  await h.settle();
-  // The setting has arrived; a fresh render must choose the still version.
-  h.loops.length = 0;
-  h.render(() => ProgressShimmer({}));
-  await h.settle();
-  assert.deepEqual(h.loops, [], "no glow loop when motion is reduced");
-
-  const moving = harness(false);
-  moving.render(() => moving.h.load("client/motion.tsx").ProgressShimmer({}));
-  await moving.settle();
-  moving.render(() => moving.h.load("client/motion.tsx").ProgressShimmer({}));
-  assert.equal(moving.loops.length, 1);
-  assert.equal(moving.loops[0].started, 1);
-});
-
 test("the stalled pulse holds still when motion is reduced", async () => {
   const h = harness(true);
   const { StalledPulse } = h.h.load("client/spinner.tsx");
