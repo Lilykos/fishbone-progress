@@ -147,7 +147,7 @@ test("one rule decides what the pill shows, its icon, and whether pressing it op
 
 test("local deliverable paths resolve against the workspace directory", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
-  const { absolutePath } = h.load("client/deliverables.tsx");
+  const { absolutePath } = h.load("client/attachments.tsx");
   assert.equal(absolutePath(".scratch/shots", "/repo/"), "/repo/.scratch/shots");
   assert.equal(absolutePath("/tmp/x.png", "/repo"), "/tmp/x.png");
   assert.equal(absolutePath("./", "/repo"), "/repo/");

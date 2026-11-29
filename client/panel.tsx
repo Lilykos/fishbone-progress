@@ -2,18 +2,17 @@ import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useWorkspace }
 import { Announcer, copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useAttachmentOpener } from "./attachments";
 import { ticketSourceAttachment } from "../shared/attachments";
-import { DeliverablesList } from "./deliverables";
 import { SetupChecklist, useToolsState } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryDialog, useHistorySave } from "./history";
 import { copyRecap } from "./recap";
 import { Dropdown, type DropdownItem } from "./dropdown";
 import { RunBrowser } from "./run-browser";
-import { AnsweredQuestionsList, QuestionsSection } from "./questions";
+import { QuestionsSection } from "./questions";
 import { WorkingIcon } from "./spinner";
 import { agentNameOf, ownerHasMark, ownerPresence, ownerRunState, ownerWords, useOwnerPresence } from "./agent-mark";
 import { elsewhere, sourceName, sourceOpens, useOwnerPlace } from "./ticket-origin";
-import { Drawer, IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
+import { IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
 import { RunIdentity } from "./run-identity";
@@ -24,7 +23,6 @@ import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import {
   livenessOf,
   statusLineState,
-  type Activity,
   type Dashboard,
   type FileIssue,
   type HeadlinePart,
@@ -37,7 +35,7 @@ import {
 import { ownerKey, type AgentOwnerLookup } from "../adapter/client-core";
 import { minutesSince } from "../shared/format";
 import { clientHeadline, formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n";
-import { markPanelOpened, type DashboardResult } from "../shared/rpc";
+import { markPanelOpened } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
 import { ticketLines, ticketMarkKey, ticketSpokenParts, TicketStatusIcon } from "./ticket-lines";
@@ -45,8 +43,7 @@ import { ticketStateColor } from "./ticket-colors";
 import { filterCounts, ticketRows, useTicketView, type TicketViewState } from "./ticket-filter";
 import { FilterEmpty, TicketFilters, TicketSearch } from "./ticket-filters";
 import { PressableRow } from "./row";
-import { TabPanel, TabStrip } from "./tabs";
-import { ShowMoreRow, usePaged } from "./show-more";
+import { TabPanel } from "./tabs";
 import { notePanelOpened } from "./panel-opened";
 import { NARROW_MAX, NarrowProvider, useNarrow } from "./narrow";
 import { errorText } from "./errors";
@@ -123,7 +120,6 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
             colors={colors}
             gear={gear}
             dashboard={result.dashboard}
-            trimmed={result.trimmed}
             runId={result.runId ?? undefined}
             compact={layout.compact}
             workspaceId={workspaceId}
@@ -300,7 +296,6 @@ export function RunHeadline({ colors, parts, separator }: { colors: Colors; part
 function DashboardView({
   colors,
   dashboard,
-  trimmed,
   runId,
   compact,
   workspaceId,
@@ -312,7 +307,6 @@ function DashboardView({
   gear: React.ReactNode;
   colors: Colors;
   dashboard: Dashboard;
-  trimmed?: DashboardResult["trimmed"];
   runId?: number;
   compact: boolean;
   workspaceId: string;
@@ -322,13 +316,6 @@ function DashboardView({
 }) {
   const headline = clientHeadline(dashboard);
   const now = useNow(15_000);
-  const hasHistory = dashboard.activity.length + dashboard.questions.answered.length + dashboard.deliverables.length > 0;
-  // With everything trimmed away the card must still appear: "showing 0 of 40" is
-  // the honest answer, not "nothing has happened yet" (#150 review).
-  const trimmedAway = Boolean(trimmed?.activity) || Boolean(trimmed?.history);
-  // Deliverables with no review yet: the quiet cue on the tab, never a list of
-  // its own, because a review belongs with the deliverable it is about.
-  const pending = dashboard.deliverables.filter((deliverable) => !deliverable.review).length;
   const itemLabel = ITEM_LABEL;
   // Run-level liveness follows the run's own owners, not any agent in the
   // workspace: a stale run whose ticket agent still runs is working, and one
@@ -454,10 +441,8 @@ function DashboardView({
         {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} liveness={liveness} /> : null}
       </Presence>
       {/* Owner request: the sections always stack in one column, in this order: questions,
-          Tickets, then Activity / Answered / Deliverables. A wide panel does not put the
-          history beside the tickets. #53: a deliverable's review lives with the deliverable,
-          in the Deliverables tab below, not in a second list at the top of the panel
-          (#84 collapses the card, not the review). */}
+          then Tickets, and nothing below them. Activity, answered questions and deliverables
+          live in each task's dialog, so the panel has no run-wide card for them. */}
       <View style={{ flexDirection: "column", alignItems: "stretch" }}>
         <View style={{ alignSelf: "stretch", minWidth: 0 }}>
           <Presence show={dashboard.questions.open.length > 0} order={3}>
@@ -520,239 +505,8 @@ function DashboardView({
             </Card>
           </Presence>
         </View>
-        <View style={{ alignSelf: "stretch", minWidth: 0 }}>
-          <Presence show={hasHistory || trimmedAway} order={5}>
-            {hasHistory || trimmedAway ? (
-              <HistoryCard
-                colors={colors}
-                workspaceId={workspaceId}
-                run={dashboard.run?.startedAt ?? null}
-                tabs={[
-                  {
-                    id: "activity",
-                    label: m.activity,
-                    icon: "Activity",
-                    count: dashboard.activity.length,
-                    empty: trimmed?.activity ? m.runActivityShown(0, trimmed.activity.total) : m.noActivity,
-                    content: (
-                      <ActivityList
-                        colors={colors}
-                        activity={dashboard.activity}
-                        trimmed={trimmed?.activity}
-                        history={trimmed?.history}
-                        textCut={Boolean(trimmed?.text)}
-                        now={now}
-                      />
-                    ),
-                  },
-                  {
-                    id: "answered",
-                    label: m.answered,
-                    icon: "CircleCheck",
-                    count: dashboard.questions.answered.length,
-                    empty: m.noAnswers,
-                    content: <AnsweredQuestionsList colors={colors} questions={dashboard.questions.answered} now={now} context={attachmentContext} />,
-                  },
-                  {
-                    id: "deliverables",
-                    label: m.deliverables,
-                    icon: "Package",
-                    count: dashboard.deliverables.length,
-                    // A quiet cue, not a list: the tab says how many deliverables
-                    // are still waiting for a first look, to a reader too (#53 review).
-                    pending: pending ? m.pendingReviews(pending) : undefined,
-                    empty: m.noDeliverables,
-                    content: (
-                      <DeliverablesList
-                        colors={colors}
-                        deliverables={dashboard.deliverables}
-                        runId={runId}
-                        now={now}
-                        workspaceId={workspaceId}
-                        workspaceDirectory={workspaceDirectory}
-                        navigation={navigation}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            ) : null}
-          </Presence>
-        </View>
       </View>
     </StaggerRoot>
-  );
-}
-
-type HistoryTab = "activity" | "answered" | "deliverables";
-type HistoryTabEntry = {
-  id: HistoryTab;
-  label: string;
-  icon: string;
-  count: number;
-  empty: string;
-  content: React.ReactNode;
-  // Something in this tab waits for the reader, said in the tab's description.
-  pending?: string;
-};
-// Below this width the tab icons drop, so all three labels fit in the Explorer pane.
-const TAB_ICONS_MIN = 370;
-
-// The tab chosen per workspace, kept for the app session so reopening the
-// panel shows the same one.
-const historyTabs = new Map<string, HistoryTab>();
-
-// The drawer's open state and how much of the card was last seen, per workspace
-// and run. A poll keeps the state; a new run starts closed with nothing unseen.
-interface HistoryDrawerState {
-  workspace: string;
-  run: string | null;
-  open: boolean;
-  seen: number;
-}
-
-const historyDrawers = new Map<string, HistoryDrawerState>();
-
-function historyDrawer(workspaceId: string, run: string | null, total: number): HistoryDrawerState {
-  const held = historyDrawers.get(workspaceId);
-  if (!held || held.run !== run) return { workspace: workspaceId, run, open: false, seen: total };
-  return held;
-}
-
-function useHistoryDrawer(workspaceId: string, run: string | null, total: number) {
-  const held = historyDrawer(workspaceId, run, total);
-  const [state, setState] = useState<HistoryDrawerState>(() => ({ ...held }));
-  // The store is the truth across polls; the state only tells React to draw.
-  // A different workspace with the same run must not inherit the old state.
-  const drawn = state.workspace === workspaceId && state.run === held.run ? state : held;
-  // Opening acknowledges everything shown; while it stays open, a poll's new
-  // items are already in view, so closing it starts from the latest total.
-  if (drawn.open && drawn.seen !== total) {
-    const next = { ...drawn, seen: total };
-    historyDrawers.set(workspaceId, next);
-    setState(next);
-  }
-  const set = (open: boolean) => {
-    const next = { workspace: workspaceId, run: held.run, open, seen: total };
-    historyDrawers.set(workspaceId, next);
-    setState(next);
-  };
-  return {
-    open: drawn.open,
-    unseen: drawn.open ? 0 : Math.max(0, total - drawn.seen),
-    toggle: () => set(!drawn.open),
-    openDrawer: () => set(true),
-  };
-}
-
-// Activity, answered questions and deliverables share one card: they're rarely
-// wanted at once. It starts closed; its header row keeps the tabs and gains a
-// chevron that opens the drawer (#84).
-export function HistoryCard({ colors, workspaceId, run = null, tabs }: { colors: Colors; workspaceId: string; run?: string | null; tabs: HistoryTabEntry[] }) {
-  const [tab, setTab] = useState<HistoryTab>(() => historyTabs.get(workspaceId) ?? "activity");
-  const [showIcons, setShowIcons] = useState(true);
-  const narrow = useNarrow();
-  const total = tabs.reduce((sum, entry) => sum + entry.count, 0);
-  const drawer = useHistoryDrawer(workspaceId, run, total);
-  const choose = (next: HistoryTab) => {
-    historyTabs.set(workspaceId, next);
-    setTab(next);
-    // Choosing a tab while the card is closed shows it: the press is the intent.
-    if (!drawer.open) drawer.openDrawer();
-  };
-  const current = tabs.find((entry) => entry.id === tab) ?? tabs[0];
-  // The tab names its panel and the panel names the tab back (W3C APG, #59).
-  const idBase = `progress-history-${workspaceId}`;
-  return (
-    <View
-      onLayout={(event) => setShowIcons(event.nativeEvent.layout.width >= TAB_ICONS_MIN)}
-      style={{ margin: 12, marginBottom: 0, ...raised(colors), borderRadius: 6, overflow: "hidden" }}
-    >
-      <View style={{ position: "relative" }}>
-        <TabStrip
-          colors={colors}
-          narrow={narrow}
-          tabs={tabs.map((entry) => ({ ...entry, icon: showIcons ? entry.icon : null }))}
-          selected={current.id}
-          onSelect={choose}
-          idBase={idBase}
-          style={{ paddingHorizontal: narrow ? 8 : 10, paddingRight: 38 }}
-        />
-        <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 6 }}>
-          {drawer.unseen > 0 ? (
-            <View
-              accessibilityLabel={`${drawer.unseen} ${m.noteKinds.new}`}
-              style={{ minWidth: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", backgroundColor: colors.accent }}
-            >
-              <Text style={{ color: colors.accentForeground, fontSize: 10, lineHeight: 14, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{drawer.unseen}</Text>
-            </View>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={m.toggleFinished(drawer.open, current.label)}
-            aria-expanded={drawer.open}
-            onPress={drawer.toggle}
-            hitSlop={8}
-            style={({ pressed }) => ({ minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center", borderRadius: 4, backgroundColor: pressed ? colors.surface1 : "transparent" })}
-          >
-            <Icon name={drawer.open ? "ChevronUp" : "ChevronDown"} size={14} color={colors.foregroundMuted} />
-          </Pressable>
-        </View>
-      </View>
-      <Drawer open={drawer.open}>
-        <TabPanel idBase={idBase} selected={current.id}>
-          {current.count === 0 ? (
-            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }}>{current.empty}</Text>
-          ) : (
-            current.content
-          )}
-        </TabPanel>
-      </Drawer>
-    </View>
-  );
-}
-
-// Newest first, 10 at a time (see usePaged).
-function ActivityList({
-  colors,
-  activity,
-  trimmed,
-  history,
-  textCut,
-  now,
-}: {
-  colors: Colors;
-  activity: Activity[];
-  trimmed?: { shown: number; total: number };
-  history?: { shown: number; total: number };
-  textCut?: boolean;
-  now: number;
-}) {
-  const paged = usePaged(activity);
-  return (
-    <View>
-      {/* A long run's live reply is trimmed to fit Orca's budget (#150 review);
-          say so rather than let the list look complete. */}
-      {trimmed ? (
-        <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, opacity: 0.8, paddingHorizontal: 10, paddingTop: 8 }}>
-          {m.runActivityShown(trimmed.shown, trimmed.total)}
-          {history ? ` ${m.runHistoryTrimmed(history.shown, history.total)}` : ""}
-          {textCut ? ` ${m.runTextTrimmed}` : ""}
-        </Text>
-      ) : null}
-      {paged.shown.map((entry, index) => (
-        <View key={entry.id} style={{ paddingHorizontal: 10, paddingVertical: 8, gap: 1, borderTopWidth: index ? 1 : 0, borderTopColor: colors.border }}>
-          {/* Muted: a log to glance at, not something to act on. */}
-          <Text selectable style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
-            {entry.text}
-          </Text>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, opacity: 0.8 }}>
-            <When colors={colors} iso={entry.at} now={now} />
-          </Text>
-        </View>
-      ))}
-      <ShowMoreRow colors={colors} total={activity.length} paged={paged} />
-    </View>
   );
 }
 

@@ -15,6 +15,7 @@ import { QuestionState } from "./questions";
 import { PressableRow } from "./row";
 import { type TabEntry, TabPanel, TabStrip } from "./tabs";
 import { ticketLines, ticketMarkKey, TicketStatusIcon } from "./ticket-lines";
+import { ReviewControls } from "./review";
 import { ITEM_LABEL } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -218,13 +219,28 @@ export function TicketStoryView({
             label: m.deliverables,
             icon: "Package",
             count: story.deliverables.length,
+            // Each deliverable's review sits under the list (#53): the panel's own
+            // Deliverables card is gone, so this is where the owner reviews them.
             content: (
-              <AttachmentList
-                colors={colors}
-                attachments={story.deliverables.map(deliverableAttachment)}
-                root={context.workspaceDirectory}
-                onOpen={onOpenAttachment}
-              />
+              <View style={{ gap: 8 }}>
+                <AttachmentList
+                  colors={colors}
+                  attachments={story.deliverables.map(deliverableAttachment)}
+                  root={context.workspaceDirectory}
+                  onOpen={onOpenAttachment}
+                />
+                {story.deliverables.map((deliverable) => (
+                  <ReviewControls
+                    key={deliverable.id}
+                    colors={colors}
+                    workspaceId={context.workspaceId}
+                    deliverableId={deliverable.id}
+                    title={deliverable.title}
+                    addedAt={deliverable.addedAt}
+                    review={deliverable.review}
+                  />
+                ))}
+              </View>
             ),
           },
         ]
