@@ -30,7 +30,7 @@ test("a same-value ticket update is a sign of life", () => {
   const after = reduce(events, 111).dashboard;
   assert.deepEqual(
     after.reporting,
-    [{ ticketId: "T01", title: "T01: Work", since: at(50), estimateMin: 60 }],
+    [{ ticketId: "T01", title: "Task 01: Work", since: at(50), estimateMin: 60 }],
     "one minute past the estimate since the last update is a gap, not a blocker",
   );
   assert.deepEqual(after.stuck, [], "reporting gaps are never stuck");

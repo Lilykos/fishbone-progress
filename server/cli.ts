@@ -575,7 +575,7 @@ const commands: Record<string, RecordCommand> = {
   },
   "ticket update": {
     usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },

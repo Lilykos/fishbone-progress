@@ -107,7 +107,7 @@ test("open questions carry their options, the recommendation and any recorded an
 test("blockers, deliverables and sources are listed with what was recorded", () => {
   const text = recap(run());
   assert.match(text, /^Blockers \(2\)$/m);
-  assert.match(text, /^- T03 Ticket 03: Panel action .*blocked: Needs the owner's approval/m);
+  assert.match(text, /^- Task 03: Panel action .*blocked: Needs the owner's approval/m);
   assert.match(text, /^- S1 Missing write access \(T03\)/m);
   assert.match(text, /^Deliverables \(2\)$/m);
   // Newest first, as the dashboard and this recap's own deliverable list order them.
@@ -203,7 +203,7 @@ test("a long run summarizes the tickets already finished instead of listing them
   assert.match(text, /^- T12 working, Verify stage /m);
   assert.match(
     text,
-    /^Done or skipped \(9\): T01 Ticket 01: Work; T02 Ticket 02: Work; T03 Ticket 03: Work; T04 Ticket 04: Work; T05 Ticket 05: Work; T06 Ticket 06: Work; T07 Ticket 07: Work; T08 Ticket 08: Work; T09\.$/m,
+    /^Done or skipped \(9\): T01 Task 01: Work; T02 Task 02: Work; T03 Task 03: Work; T04 Task 04: Work; T05 Task 05: Work; T06 Task 06: Work; T07 Task 07: Work; T08 Task 08: Work; T09\.$/m,
     "completed work keeps its titles, and only the tail is ids",
   );
   assert.doesNotMatch(text, /^- T01 done /m, "a finished ticket is one line of ids, not a row");

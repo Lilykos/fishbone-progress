@@ -53,7 +53,7 @@ import { ShowMoreRow, usePaged } from "./show-more";
 import { notePanelOpened } from "./panel-opened";
 import { NARROW_MAX, NarrowProvider, useNarrow } from "./narrow";
 import { errorText } from "./errors";
-import { ITEM_LABEL, taskLabel, taskTitle } from "../shared/task.ts";
+import { ITEM_LABEL, stripSelfNumber, taskLabel, taskTitle } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -1033,7 +1033,7 @@ export function TicketRow({
   const statusLabel = ticket.waitingFor
     ? m.waiting
     : working && presence
-      ? (ownerWords(m, presence, agent, ticket.title) ?? m.status[ticket.status])
+      ? (ownerWords(m, presence, agent, stripSelfNumber(ticket.title)) ?? m.status[ticket.status])
       : m.status[ticket.status];
   // Where the ticket is worked, and the row's three lines (extra 3): the title,
   // one meta line of durations, and the owner's mark with its worktree and

@@ -9,9 +9,11 @@ export function taskLabel(id: string): string {
 }
 
 // A self-number a title carries from before the panel numbered tasks: "Task 03:",
-// "Ticket 03 –", "T03 -", "#3:", "03." (any of : - – — . after it, then a space).
-// A number inside the title ("E4 – reader", "Task 3-4 plan") is not one of these.
-const SELF_NUMBER = /^\s*(?:(?:task|ticket)\s*#?\s*|t\s*|#\s*)\d+\s*[:\-–—.]\s+|^\s*\d+\.\s+/i;
+// "Ticket 03 –", "T03 -", "Task #03:" (a separator of : - – — . then a space, and
+// the text after it must not start with a digit). Issue numbers ("#172: fix"),
+// bare "03." and numbers inside the title ("Task 3 - 4 plan", "2024. Year plan")
+// are not self-numbers and stay whole.
+const SELF_NUMBER = /^\s*(?:task|ticket|t)\s*#?\s*\d+\s*[:\-–—.]\s+(?=\D)/i;
 
 export function stripSelfNumber(title: string): string {
   const rest = title.replace(SELF_NUMBER, "");

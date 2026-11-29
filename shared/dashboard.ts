@@ -1,6 +1,6 @@
 import { EVENT_VERSION, eventSchema, type DELIVERABLE_KINDS, type FileLink, type ProgressEvent, type QuestionOption, type ReviewState, type TicketStatus } from "./events.ts";
 import { QUESTION_MODE_RULES, type QuestionState } from "./question-modes.ts";
-import { ITEM_LABEL, taskLabel } from "./task.ts";
+import { ITEM_LABEL, taskLabel, taskTitle } from "./task.ts";
 
 // One recorded change to a ticket, oldest first. `stage: ""` clears the stage.
 export interface TicketChange {
@@ -795,7 +795,7 @@ function stuckItems(tickets: Ticket[], manual: Array<{ id: string; reason: strin
   for (const ticket of tickets) {
     // Blocked only on another ticket in the run is waiting, not stuck.
     if (ticket.status === "blocked" && !ticket.waitingFor) {
-      items.push({ kind: "blocked", key: `blocked:${ticket.id}`, ticketId: ticket.id, title: ticket.title, since: ticket.statusSince, note: ticket.note });
+      items.push({ kind: "blocked", key: `blocked:${ticket.id}`, ticketId: ticket.id, title: taskTitle(ticket), since: ticket.statusSince, note: ticket.note });
     }
   }
   for (const item of manual) {
@@ -805,7 +805,7 @@ function stuckItems(tickets: Ticket[], manual: Array<{ id: string; reason: strin
       key: `manual:${item.id}`,
       id: item.id,
       ticketId: item.ticket,
-      title: ticket?.title ?? item.reason,
+      title: ticket ? taskTitle(ticket) : item.reason,
       reason: item.reason,
       since: item.since,
     });
@@ -822,7 +822,7 @@ function reportingGaps(tickets: Ticket[], reached: (at: number) => boolean): Rep
     if (ticket.status !== "working") continue;
     const lastUpdate = Date.parse(ticket.lastUpdateAt ?? ticket.statusSince);
     if (reached(lastUpdate + ticket.estimateMin * 60_000 + 1)) {
-      gaps.push({ ticketId: ticket.id, title: ticket.title, since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
+      gaps.push({ ticketId: ticket.id, title: taskTitle(ticket), since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
     }
   }
   return gaps;

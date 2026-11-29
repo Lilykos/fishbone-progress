@@ -1,6 +1,6 @@
 // #172: a task is numbered from its id by the panel, and a title carries no
-// numbering of its own: one shared rule strips a leading self-number from old
-// logs and from new ones, and never strips a number that is part of the title.
+// numbering of its own: one shared rule strips a clearly self-numbering prefix
+// from old logs and from new ones, and never strips an issue or a real number.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ITEM_LABEL, stripSelfNumber, taskLabel, taskTitle } from "./task.ts";
@@ -13,10 +13,11 @@ test("a task reads Task NN from its id, two digits or more", () => {
   assert.equal(taskTitle({ id: "T03", title: "Ticket 03: Login" }), "Task 03: Login", "an old self-number is not shown twice");
 });
 
-test("every self-number form is stripped, whatever the separator and case", () => {
+test("a clearly self-numbering prefix is stripped, whatever the separator and case", () => {
   for (const title of [
     "Task 03: Login screen",
     "task 03: Login screen",
+    "Task #03: Login screen",
     "Ticket 03: Login screen",
     "Ticket 03 – Login screen",
     "Ticket 03 — Login screen",
@@ -24,20 +25,29 @@ test("every self-number form is stripped, whatever the separator and case", () =
     "T03: Login screen",
     "T03 - Login screen",
     "t03 – Login screen",
-    "#3: Login screen",
-    "03. Login screen",
   ]) {
     assert.equal(stripSelfNumber(title), "Login screen", title);
   }
 });
 
-test("a number that is part of the title stays, and so does a title that would be left empty", () => {
-  assert.equal(stripSelfNumber("E4 – reader appearance"), "E4 – reader appearance");
-  assert.equal(stripSelfNumber("2FA: setup"), "2FA: setup");
-  assert.equal(stripSelfNumber("Task 3-4 plan"), "Task 3-4 plan");
-  assert.equal(stripSelfNumber("Plan 2: Phase one"), "Plan 2: Phase one");
-  assert.equal(stripSelfNumber("Ticket 03:"), "Ticket 03:");
-  assert.equal(stripSelfNumber("Login screen"), "Login screen");
+test("issue numbers, real numbers and bare numbers stay whole", () => {
+  for (const title of [
+    "#172: fix",
+    "#172 - fix login",
+    "#3: Login screen",
+    "03. Login screen",
+    "2024. Year plan",
+    "Task 3 - 4 plan",
+    "T3 - 4 things",
+    "Task 3-4 plan",
+    "Plan 2: Phase one",
+    "E4 – reader appearance",
+    "2FA: setup",
+    "Ticket 03:",
+    "Login screen",
+  ]) {
+    assert.equal(stripSelfNumber(title), title, title);
+  }
 });
 
 test("the item word is always Task", () => {

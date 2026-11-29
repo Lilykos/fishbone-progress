@@ -405,7 +405,7 @@ test("a ticket waiting for another is not stuck, even if marked blocked, until t
     "only the outside blocker is stuck",
   );
   assert.equal(dashboard.progress.segments.find((segment) => segment.id === "T02")?.waiting, true);
-  assert.match((await w.run("show")).text, /T02 {2}Waiting for T01/);
+  assert.match((await w.run("show")).text, /T02 {2}Waiting for Task 01/);
 
   await w.run("ticket", "update", "T01", "--status", "done");
   ({ dashboard } = await w.dashboard());
@@ -1588,7 +1588,7 @@ test("a working ticket reports no recent Progress update once it goes longer tha
   assert.deepEqual(dashboard.reporting, [
     {
       ticketId: "T03",
-      title: "Ticket 03",
+      title: "Task 03: Ticket 03",
       since: minutes(0).toISOString(),
       estimateMin: 120,
     },
@@ -1629,7 +1629,7 @@ test("blocked tickets and flagged blockers are stuck until cleared", async (t) =
     ["blocked:T04", "manual:S1"],
   );
   assert.equal(dashboard.stuck[0].since, minutes(3).toISOString());
-  assert.equal(dashboard.stuck[1].title, "Ticket 03");
+  assert.equal(dashboard.stuck[1].title, "Task 03: Ticket 03");
   assert.equal((await w.run("stuck", "clear", "s1")).text, "Cleared S1: Staging is down");
   assert.match((await w.run("stuck", "clear", "S1")).text, /No flagged blocker S1\. Flagged: none/);
   await w.run("ticket", "update", "T04", "--status", "working");
@@ -2209,7 +2209,7 @@ test("show prints the dashboard as text for the agent", async (t) => {
     "POSSIBLY STALE: no update for 10h 17m.",
     "No recent Progress update",
     "Task 03: Ticket 03: no Progress update for 10h 17m (its estimate is 2h), since",
-    "T03  Working, Fixes stage  30m of est 2h (10h 17m elapsed)  Ticket 03",
+    "T03  Working, Fixes stage  30m of est 2h (10h 17m elapsed)  Task 03: Ticket 03",
     "Q1 (Row spacing): Even out the spacing? You recommended B",
     "      B) No",
     "D1  Screenshots: .scratch/shots/, Task 03",
@@ -3867,7 +3867,7 @@ test("a suggested estimate is offered by show and never applied for the agent", 
   await w.run("ticket", "update", "T03", "--status", "done");
   const shown = (await w.run("show")).text;
   assert.match(shown, /100% of estimated work done/, "the percent line names the estimates it is based on");
-  assert.match(shown, /T01 {2}Done {2}took 10m, estimated 1h {2}One/, "each ticket shows its active time beside its estimate");
+  assert.match(shown, /T01 {2}Done {2}took 10m, estimated 1h {2}Task 01: One/, "each ticket shows its active time beside its estimate");
   assert.match(shown, /Suggested estimate: 30m \(median active time of 3 finished tickets here\)/, "the median active time of the finished tickets");
   assert.match(shown, /nothing is applied for you/);
   await w.run("ticket", "add", "Four", "--estimate", "45");

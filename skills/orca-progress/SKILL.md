@@ -23,7 +23,7 @@ Run `show` and continue an open run for this job. A Finished run is closed, so `
 
 - Title each task without a number, like `"Login screen"`. The panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
 - Give each an `--estimate`, plus `--waits-for` when it can't start before another and `--source` when a spec file or issue describes it.
-- For a job without tickets, add its steps and pass `--item-label Step` to `start`.
+- For a job without tickets, add its steps the same way: the word is always Task, so `--item-label` no longer changes it.
 
 Done when `show` lists every ticket with an estimate.
 

@@ -20025,7 +20025,7 @@ function taskLabel(id) {
   const match = /^T(\d+)$/i.exec(id);
   return match ? `${ITEM_LABEL} ${match[1].padStart(2, "0")}` : id;
 }
-var SELF_NUMBER = /^\s*(?:(?:task|ticket)\s*#?\s*|t\s*|#\s*)\d+\s*[:\-–—.]\s+|^\s*\d+\.\s+/i;
+var SELF_NUMBER = /^\s*(?:task|ticket|t)\s*#?\s*\d+\s*[:\-–—.]\s+(?=\D)/i;
 function stripSelfNumber(title) {
   const rest = title.replace(SELF_NUMBER, "");
   if (rest === title) return title;
@@ -20467,7 +20467,7 @@ function stuckItems(tickets, manual) {
   const items = [];
   for (const ticket of tickets) {
     if (ticket.status === "blocked" && !ticket.waitingFor) {
-      items.push({ kind: "blocked", key: `blocked:${ticket.id}`, ticketId: ticket.id, title: ticket.title, since: ticket.statusSince, note: ticket.note });
+      items.push({ kind: "blocked", key: `blocked:${ticket.id}`, ticketId: ticket.id, title: taskTitle(ticket), since: ticket.statusSince, note: ticket.note });
     }
   }
   for (const item of manual) {
@@ -20477,7 +20477,7 @@ function stuckItems(tickets, manual) {
       key: `manual:${item.id}`,
       id: item.id,
       ticketId: item.ticket,
-      title: ticket?.title ?? item.reason,
+      title: ticket ? taskTitle(ticket) : item.reason,
       reason: item.reason,
       since: item.since
     });
@@ -20490,7 +20490,7 @@ function reportingGaps(tickets, reached) {
     if (ticket.status !== "working") continue;
     const lastUpdate = Date.parse(ticket.lastUpdateAt ?? ticket.statusSince);
     if (reached(lastUpdate + ticket.estimateMin * 6e4 + 1)) {
-      gaps.push({ ticketId: ticket.id, title: ticket.title, since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
+      gaps.push({ ticketId: ticket.id, title: taskTitle(ticket), since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
     }
   }
   return gaps;
@@ -22110,7 +22110,7 @@ function ticketStatusLine(ticket) {
 function ticketRecapLine(ticket, nowMs) {
   const time3 = ticketTime(ticket, nowMs);
   const took = ticket.status === "done" ? formatActual(time3.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
-  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(ticket.title, RECAP_TITLE_CHARS)];
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(taskTitle(ticket), RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
   return parts.join(" \u2014 ");
@@ -22209,7 +22209,7 @@ function recapText(options) {
         lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map((ticket) => ticketRecapLine(ticket, nowMs)));
       }
       if (finished.length) {
-        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(ticket.title, RECAP_SETTLED_TITLE_CHARS)}`);
+        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(taskTitle(ticket), RECAP_SETTLED_TITLE_CHARS)}`);
         const rest = finished.slice(RECAP_SETTLED_NAMES).map((ticket) => ticket.id);
         lines.push(`Done or skipped (${finished.length}): ${[...named, rest.join(", ")].filter(Boolean).join("; ")}.`);
       }
@@ -22245,7 +22245,7 @@ function recapText(options) {
   if (dashboard.stuck.length) {
     lines.push("", `Blockers (${dashboard.stuck.length})`);
     for (const item of dashboard.stuck.slice(0, RECAP_MAX_BLOCKERS)) {
-      if (item.kind === "blocked") lines.push(`- ${item.ticketId} ${clipped(item.title, RECAP_TITLE_CHARS)} \u2014 blocked${item.note ? `: ${clipped(item.note, RECAP_NOTE_CHARS)}` : ""} (since ${formatClock(item.since)})`);
+      if (item.kind === "blocked") lines.push(`- ${clipped(item.title, RECAP_TITLE_CHARS)} \u2014 blocked${item.note ? `: ${clipped(item.note, RECAP_NOTE_CHARS)}` : ""} (since ${formatClock(item.since)})`);
       else lines.push(`- ${item.id} ${clipped(item.reason, RECAP_NOTE_CHARS)}${item.ticketId ? ` (${item.ticketId})` : ""} (since ${formatClock(item.since)})`);
     }
     const more = moreLine(RECAP_MAX_BLOCKERS, dashboard.stuck.length, "blockers");
@@ -22318,7 +22318,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.reporting.length) {
     lines.push("", "No recent Progress update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${taskTitle({ id: gap.ticketId, title: gap.title })}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
+      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {
@@ -22331,11 +22331,11 @@ function dashboardText(dashboard, nowMs) {
   lines.push("", `${ITEM_LABEL}s`);
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
-    const status = ticket.waitingFor ? `Waiting for ${ticket.waitingFor.id}` : STATUS[ticket.status];
+    const status = ticket.waitingFor ? `Waiting for ${taskLabel(ticket.waitingFor.id)}` : STATUS[ticket.status];
     const time3 = ticketTime(ticket, nowMs);
     const took = formatTicketTime(time3, ticket.estimateMin, ticket.status === "done");
     const line = ticket.status === "done" || time3.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${ticket.title}`);
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${taskTitle(ticket)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   }
   const suggestion = suggestedEstimate(dashboard.tickets, nowMs);
@@ -22729,7 +22729,7 @@ ${modeLine(mode)}`
   },
   "ticket update": {
     usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },
@@ -25208,7 +25208,7 @@ var messages = {
   copyChoice: (id, letter) => `Copy ${id} ${letter}`,
   copyChoiceForAgent: (id, letter) => `Copy ${id} ${letter} for your agent`,
   blockedAside: (note) => ` (blocked${note ? `: ${note}` : ""})`,
-  waitingDetail: (id, title) => `for ${id}: ${title}`,
+  waitingDetail: (label) => `Waits for ${label}`,
   waitingForTicket: (id) => `Waiting for ${id}`,
   openItem: (title) => `Open ${title}`,
   workedEstimate: (worked, estimate) => `Active ${worked} of a ${estimate} estimate`,

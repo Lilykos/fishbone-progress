@@ -2,7 +2,7 @@ import type { Dashboard, HeadlinePart, TicketTime } from "../shared/dashboard";
 import type { TimelineLabel } from "../shared/ticket-story";
 import type { ProgressMessages } from "./messages";
 import { messages } from "./locales/en";
-import { ITEM_LABEL } from "../shared/task.ts";
+import { ITEM_LABEL, taskLabel } from "../shared/task.ts";
 
 export type { ProgressMessages } from "./messages";
 export { messages };
@@ -75,6 +75,6 @@ export function timelineLabel(m: ProgressMessages, label: TimelineLabel): string
     case "status":
       return m.status[label.status];
     case "waiting":
-      return m.waitingForTicket(label.id);
+      return m.waitingForTicket(taskLabel(label.id));
   }
 }

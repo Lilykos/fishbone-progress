@@ -286,7 +286,7 @@ export interface ProgressMessages {
   copyChoice: (id: string, letter: string) => string;
   copyChoiceForAgent: (id: string, letter: string) => string;
   blockedAside: (note: string | undefined) => string;
-  waitingDetail: (id: string, title: string) => string;
+  waitingDetail: (label: string) => string;
   waitingForTicket: (id: string) => string;
   openItem: (title: string) => string;
   workedEstimate: (worked: string, estimate: string) => string;
