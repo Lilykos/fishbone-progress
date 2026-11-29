@@ -173,6 +173,7 @@ test("a finished run's header reads the title, the workspace, the headline, Star
   // The logo sits at the left of the header, before the title and the workspace's name (owner request).
   const logo = element.querySelector('[aria-label="Progress logo"]');
   assert.ok(logo, "the header draws the logo");
+  assert.equal((logo as HTMLElement).style.width, "48px", "big enough not to look pixelated (owner request)");
   const title = [...element.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "Ship the export");
   const workspaceName = [...element.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "e2e");
   assert.ok(title && workspaceName, "the title and the workspace name are drawn");

@@ -6,6 +6,7 @@ import { formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n
 import { useReducedMotion } from "./motion";
 import { useNarrow } from "./narrow";
 import { segmentPaint, segmentState } from "./progress-bar";
+import { FACT_LABEL_SIZE } from "./type-sizes";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -38,7 +39,7 @@ export function ProgressBar({
               { label: m.factEstimated, value: formatClientMinutes(progress.totalMin) },
             ].map((fact) => (
               <Text key={fact.label} numberOfLines={1} style={{ fontSize: 12, lineHeight: 18, flexShrink: 0 }}>
-                <Text style={{ fontSize: 10.5, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${fact.label} `}</Text>
+                <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${fact.label} `}</Text>
                 <Text style={{ fontWeight: "600", color: colors.foreground }}>{fact.value}</Text>
               </Text>
             ))}
