@@ -47,6 +47,23 @@ test("the working badge changes its drawing over time, in every style", { timeou
   if (!ran) return t.skip("no Chrome installed");
 });
 
+// The owner saw a badge spin once when the panel opened and then stop. One cycle
+// passes the check above, so this one waits past the first rounds and samples again.
+test("the working badge is still moving after its first cycles", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress working badge keeps moving", signal: t.signal }, async (page) => {
+    await page.emulateReducedMotion(false);
+    for (const style of STYLES) {
+      await page.evaluate(`sessionStorage.setItem("working-style", ${JSON.stringify(style)}); true`);
+      await page.reload();
+      await page.waitFor(() => badgeNow(page), (drawn) => drawn !== null, `the ${style} badge to draw`, 8_000);
+      await sleep(4_000);
+      const drawings = await drawingsOver(page, 1_500);
+      assert.ok(drawings.size >= 3, `the ${style} badge still moves after 4s: ${drawings.size} distinct drawing(s) in 1.5s`);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
 // The badge reads at a glance: about 13px, on the mark's bottom-right corner, and no
 // ancestor clips it.
 test("the working badge is about 13px and sits at the mark's bottom-right, unclipped", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
