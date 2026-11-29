@@ -82,50 +82,86 @@ export function elsewhere(place: Place | null, ownRoot: string): Place | null {
   return place && trimPath(place.path) !== trimPath(ownRoot) ? place : null;
 }
 
-// Line 3 of a row: the worktree it is worked in and the ticket's write-up, each only
-// when there is one (#74, extra 3). The owner's mark moved to the row's left, where
-// its working badge also sits (owner request).
-export function TicketOrigin({
+// Asks Orca's worker to show that workspace, the way clicking it in the sidebar
+// does. Only a press calls it, never a render (#74). False when Orca no longer
+// lists the workspace, or the request fails.
+export async function showWorkspace(workspaceId: string): Promise<boolean> {
+  try {
+    const reply = (await orcaFrame().plugin.request("adapter.open-workspace", { workspaceId })) as { opened?: boolean } | null;
+    return reply?.opened === true;
+  } catch {
+    return false;
+  }
+}
+
+// A link on a ticket row's second line (the mock-up's `.lnk`): muted text with a
+// small icon, brighter under the pointer, with #59's focus ring. The press is
+// swallowed, so the row's own press (which opens the ticket) never also fires.
+export function RowLink({
   colors,
-  ticket,
-  place,
-  ownRoot,
-  onOpenSource,
+  text,
+  icon,
+  iconSide,
+  accessibilityLabel,
+  onPress,
+  shrink,
 }: {
   colors: Colors;
-  ticket: Ticket;
-  // Resolved by the row, so its spoken label and this line agree.
-  place: Place | null;
-  // The worktree this panel's dashboard is read from.
-  ownRoot: string;
-  onOpenSource?(): void;
+  text: string;
+  icon: "ArrowUpRight" | "CircleDot";
+  iconSide: "before" | "after";
+  accessibilityLabel: string;
+  onPress(): void;
+  // The chat title shrinks to make room; the issue number never does.
+  shrink?: boolean;
 }) {
-  const worktree = elsewhere(place, ownRoot);
-  if (!worktree && !ticket.source) return null;
-  const parts: React.ReactNode[] = [];
-  const separate = () => parts.push(<Text key={`sep-${parts.length}`} style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.metaSeparator}</Text>);
-  if (worktree) {
-    if (parts.length) separate();
-    parts.push(
-      <Text key="worktree" numberOfLines={1} style={{ flexShrink: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-        {worktree.name}
-      </Text>,
-    );
-  }
-  if (ticket.source) {
-    if (parts.length) separate();
-    parts.push(
-      <SourceLink
-        key="source"
-        colors={colors}
-        source={ticket.source}
-        // The row opens the ticket; this press opens the source, and must not
-        // also reach the row's own press handler.
-        onPress={() => onOpenSource?.()}
-      />,
-    );
-  }
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{parts}</View>;
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const tint = hovered ? colors.foreground : colors.foregroundMuted;
+  const glyph = (
+    <View style={{ flexShrink: 0 }}>
+      <Icon name={icon} size={11} color={tint} />
+    </View>
+  );
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={4}
+      onPress={(event) => {
+        stopPress(event);
+        onPress();
+      }}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        flexShrink: shrink ? 1 : 0,
+        minWidth: 0,
+        gap: 3,
+        paddingHorizontal: 2,
+        marginHorizontal: -2,
+        borderRadius: 4,
+        cursor: "pointer" as unknown as ViewStyle["cursor"],
+        outlineStyle: "solid",
+        outlineWidth: focused ? 2 : 0,
+        outlineColor: colors.accent,
+        outlineOffset: 2,
+      }}
+    >
+      {iconSide === "before" ? glyph : null}
+      <Text
+        numberOfLines={1}
+        style={{ flexShrink: shrink ? 1 : 0, minWidth: 0, color: tint, fontSize: 12, lineHeight: 17, textDecorationLine: hovered ? "underline" : "none" }}
+      >
+        {text}
+      </Text>
+      {iconSide === "after" ? glyph : null}
+    </Pressable>
+  );
 }
 
 // The ticket's source as a link you can tell is one (#110): the number (or the
@@ -235,12 +271,7 @@ function OpenWorkspace({ colors, workspaceId }: { colors: Colors; workspaceId: s
   const [state, setState] = React.useState<"idle" | "opening" | "gone">("idle");
   const open = async () => {
     setState("opening");
-    try {
-      const reply = (await orcaFrame().plugin.request("adapter.open-workspace", { workspaceId })) as { opened?: boolean } | null;
-      setState(reply?.opened === true ? "idle" : "gone");
-    } catch {
-      setState("gone");
-    }
+    setState((await showWorkspace(workspaceId)) ? "idle" : "gone");
   };
   return (
     <PressableRow

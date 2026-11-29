@@ -146,39 +146,13 @@ test("a working row shows actual time against the estimate, labelled", () => {
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
   const row = TicketRow({ colors, ticket: ticket(), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  assert.match(text(expand(row)), /Build 30m · 1h of est 2h · updated 30m ago/);
+  assert.match(text(expand(row)), /Build/, "line 2 names the stage");
+  assert.match(text(expand(row)), /1h elapsed · updated 30m ago/, "line 3: the time since it started, and the last update");
+  assert.doesNotMatch(text(expand(row)), /of est/, "no estimate on the row");
   assert.ok(
     findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /Active 1h of a 2h estimate/.test(element.props.accessibilityLabel)),
     "the spoken label names the active time and the estimate",
   );
-});
-
-// Sol's review of the integrated branch: the estimate used to be the last thing a
-// clamped meta line showed, so a long stage name hid it at 320px (past the visible
-// lines) and 430px (past the row's edge) while #55's estimate slot stayed empty.
-// The estimate and the update after it are now drawn in their own text, which
-// cannot shrink; the browser check measures where that text lands.
-test("the meta line draws the estimate in a part that cannot be shortened", () => {
-  const h = harness();
-  h.remount();
-  const { TicketRow } = h.h.load("client/panel.tsx");
-  const row = TicketRow({ colors, ticket: ticket(), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  const drawn = expand(row);
-  const head = findAll(drawn, (props) => props.testID === "ticket-meta-head");
-  const pinned = findAll(drawn, (props) => props.testID === "ticket-meta-pinned");
-  assert.equal(head.length, 1, "the part a long stage may shorten is its own text");
-  assert.equal(pinned.length, 1, "and the estimate's part is another");
-  assert.match(text(head[0]), /^Build 30m$/, "the stage is the part that may be shortened");
-  assert.match(text(pinned[0]), /^ · 1h of est 2h · updated 30m ago$/, "the estimate and the last update are in the part that may not");
-  assert.equal((head[0].props.style as { flexShrink?: number }).flexShrink, 1, "the stage shrinks");
-  assert.equal((pinned[0].props.style as { flexShrink?: number }).flexShrink, 0, "the estimate does not");
-
-  // A row whose meta line has nothing before its estimate draws one text.
-  h.remount();
-  const done = ticket({ status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
-  const doneRow = expand(TicketRow({ colors, ticket: done, liveness: "paused", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" }));
-  assert.equal(findAll(doneRow, (props) => props.testID === "ticket-meta-head").length, 0, "a done row has no stage to shorten");
-  assert.match(text(doneRow), /took 1h, estimated 2h/);
 });
 
 // Review fix round 1, finding 2: presence now says nothing about the hour since
@@ -189,7 +163,9 @@ test("a live owner cannot credit the silence since the last update", () => {
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
   const row = TicketRow({ colors, ticket: ticket({ owner: { agentId: "agent-a", claimed: false }, lastUpdateAt: at(0), awake: [[at(0), at(0)]], history: [{ at: at(0), status: "working" }], stage: undefined, stageSince: undefined }), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  assert.match(text(expand(row)), /30m of est 2h \(1h elapsed\)/, "the running owner adds at most the capped tail, and elapsed keeps the hour");
+  const spoken = findAll(row, (props) => typeof props.accessibilityLabel === "string").map((element) => String(element.props.accessibilityLabel));
+  assert.ok(spoken.some((label) => /Active 30m of a 2h estimate/.test(label)), "the running owner adds at most the capped tail");
+  assert.ok(spoken.some((label) => /1h elapsed/.test(label)), "and elapsed keeps the hour");
 });
 
 test("a done row says how long it took against the estimate, and how much was elapsed", () => {
@@ -206,7 +182,8 @@ test("a done row says how long it took against the estimate, and how much was el
     history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }],
   });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  assert.match(text(expand(row)), /took 50m, estimated 2h \(1h elapsed\)/);
+  assert.match(text(expand(row)), /took 50m · done /, "line 3 says what it took and when it was marked done");
+  assert.ok(findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /1h elapsed/.test(element.props.accessibilityLabel)), "the label keeps the elapsed hour");
 });
 
 function dashboardFor(value: Ticket): Dashboard {

@@ -1,10 +1,8 @@
 // The ticket row's two sharp edges, in a real browser (Sol's final review):
 //
-// 1. The estimate must stay visible. A working row states its estimate on its one
-//    meta line ("7m of est 1h"), and a long stage name used to push that part
-//    past the clamped line at 320px and past the row's edge at 430px, while the
-//    row's estimate slot stayed empty (#55). The check measures where the
-//    estimate's own text actually lands, not what the line's string contains.
+// 1. The owner's chat title is cut short at 360px and the issue after it stays in
+//    view (the approved row, owner request). The check measures where the drawn
+//    text lands, not what the row's string says.
 // 2. A working mark must read against the surface it is painted on. The ticket
 //    row's working background is surface1 (the card), not surface0 (the page), so
 //    a theme whose page is mid-gray and whose card is dark used to draw a black
@@ -24,46 +22,59 @@ import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./brow
 
 const fixture = fileURLToPath(new URL("./browser-ticket-row-fixture.tsx", import.meta.url));
 
-// What the page can say about the estimate: the box the meta line is drawn in,
-// and where the estimate's own characters landed.
-type Estimate = {
-  text: string;
-  row: { right: number; left: number } | null;
-  meta: { top: number; right: number; bottom: number; left: number; scrollHeight: number; clientHeight: number } | null;
-  rect: { top: number; right: number; bottom: number; left: number } | null;
+// What the page can say about a row's second line with an owner's chat on it: the
+// chat link's title and the issue link after it, as they are drawn (owner request).
+const CHAT_TITLE = "Mac E1 paging, with a chat title long enough to be cut short at 360px";
+
+type ChatLine = {
+  row: { left: number; right: number } | null;
+  chat: { left: number; right: number; scrollWidth: number; clientWidth: number; overflow: string } | null;
+  issue: { left: number; right: number; text: string } | null;
 };
 
-function estimate(page: BrowserPage) {
-  return page.evaluate<Estimate>(`(() => {
-    const row = document.querySelector("#host > *");
-    if (!row) return { text: "", row: null, meta: null, rect: null };
-    const rowBox = row.getBoundingClientRect();
-    const leaves = [...row.querySelectorAll("*")].filter((node) => node.children.length === 0 && (node.textContent || "").trim());
-    // The meta line is the element that carries the estimate's words; the row's
-    // fixed estimate slot would be another, but #55 leaves it empty here.
-    const meta = leaves.find((node) => /of est/.test(node.textContent || ""));
-    if (!meta) return { text: "", row: { right: rowBox.right, left: rowBox.left }, meta: null, rect: null };
-    const box = meta.getBoundingClientRect();
-    const walker = document.createTreeWalker(meta, NodeFilter.SHOW_TEXT);
-    let node;
-    let range = null;
-    while ((node = walker.nextNode())) {
-      const match = /[0-9]+m of est [0-9]+h/.exec(node.data || "");
-      if (match) {
-        range = document.createRange();
-        range.setStart(node, match.index);
-        range.setEnd(node, match.index + match[0].length);
-      }
-    }
-    const rect = range ? range.getBoundingClientRect() : null;
+function chatLine(page: BrowserPage) {
+  return page.evaluate<ChatLine>(`(() => {
+    const host = document.querySelector("#chat-host > *");
+    if (!host) return { row: null, chat: null, issue: null };
+    const rowBox = host.getBoundingClientRect();
+    const links = [...host.querySelectorAll("[role=link]")];
+    const chatLink = links.find((node) => node.getAttribute("aria-label") === "Open workspace");
+    const issueLink = links.find((node) => /^Open issue/.test(node.getAttribute("aria-label") || ""));
+    const leaf = (link, text) => link ? [...link.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === text) : null;
+    const chatText = leaf(chatLink, ${JSON.stringify(CHAT_TITLE)});
+    const issueText = leaf(issueLink, "#829");
     return {
-      text: (meta.textContent || "").trim(),
-      row: { right: rowBox.right, left: rowBox.left },
-      meta: { top: box.top, right: box.right, bottom: box.bottom, left: box.left, scrollHeight: meta.scrollHeight, clientHeight: meta.clientHeight },
-      rect: rect ? { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left } : null,
+      row: { left: rowBox.left, right: rowBox.right },
+      chat: chatText ? { ...box(chatText), scrollWidth: chatText.scrollWidth, clientWidth: chatText.clientWidth, overflow: getComputedStyle(chatText).textOverflow } : null,
+      issue: issueText ? { ...box(issueText), text: issueText.textContent || "" } : null,
     };
+    function box(node) {
+      const rect = node.getBoundingClientRect();
+      return { left: rect.left, right: rect.right };
+    }
   })()`);
 }
+
+test("the owner's chat title is cut short and the issue after it stays in view at 360, 430 and 900px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
+    await page.waitFor(() => chatLine(page), (drawn) => drawn.chat !== null && drawn.issue !== null, "the owner's chat and its issue to draw", 8_000);
+
+    for (const width of [360, 430, 900]) {
+      await viewport(page, width);
+      const drawn = await chatLine(page);
+      assert.ok(drawn.row && drawn.chat && drawn.issue, `the chat and the issue are drawn at ${width}px`);
+      const { row, chat, issue } = drawn as { row: { left: number; right: number }; chat: NonNullable<ChatLine["chat"]>; issue: NonNullable<ChatLine["issue"]> };
+      assert.equal(issue.text, "#829", `the issue keeps its number at ${width}px`);
+      assert.ok(issue.right <= row.right + 1, `the issue is inside the row at ${width}px (issue ${issue.right.toFixed(1)}px, row ${row.right.toFixed(1)}px)`);
+      assert.ok(issue.left >= chat.right - 1, `and never under the chat title at ${width}px (chat ends ${chat.right.toFixed(1)}px, issue starts ${issue.left.toFixed(1)}px)`);
+      if (width === 360) {
+        assert.ok(chat.scrollWidth > chat.clientWidth, `the chat title is wider than its box at ${width}px, so it is cut short`);
+        assert.equal(chat.overflow, "ellipsis", "and the cut is an ellipsis, not a silent clip");
+      }
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
 
 // The mark's own ink and the background the row actually paints behind it.
 type Mark = {
@@ -141,33 +152,6 @@ async function rowPoint(page: BrowserPage, inside: boolean) {
   const rect = await page.evaluate<{ x: number; y: number; width: number; height: number }>('(() => { const rect = document.querySelector("#host > *").getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; })()');
   return inside ? { x: Math.round(rect.x + Math.min(60, rect.width / 2)), y: Math.round(rect.y + rect.height / 2) } : { x: 5, y: 400 };
 }
-
-test("a working row keeps its estimate visible under a long stage at 320, 430 and 900px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
-  const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {
-    await page.waitFor(() => estimate(page), (drawn) => drawn.meta !== null, "the row's meta line to draw");
-
-    for (const width of [320, 430, 900]) {
-      await viewport(page, width);
-      const drawn = await estimate(page);
-      assert.match(drawn.text, /7m of est 1h/, `the meta line still states the estimate at ${width}px`);
-      assert.notEqual(drawn.rect, null, `the estimate's own text is drawn at ${width}px`);
-      const rect = drawn.rect!;
-      const box = drawn.meta!;
-      assert.ok(
-        rect.bottom <= box.bottom + 1,
-        `the estimate is inside the meta line's visible box at ${width}px (its text ends at ${rect.bottom.toFixed(1)}px, the box at ${box.bottom.toFixed(1)}px)`,
-      );
-      assert.ok(
-        rect.right <= box.right + 1,
-        `and not pushed past its right edge at ${width}px (text ${rect.right.toFixed(1)}px, box ${box.right.toFixed(1)}px)`,
-      );
-      assert.ok(rect.left >= box.left - 1, `nor off its left edge at ${width}px`);
-      assert.ok(rect.top >= box.top - 1, `nor above it at ${width}px`);
-      assert.ok(box.right <= drawn.row!.right + 1, `the meta line itself stays inside the row at ${width}px (box ${box.right.toFixed(1)}px, row ${drawn.row!.right.toFixed(1)}px)`);
-    }
-  });
-  if (!ran) return t.skip("no Chrome installed");
-});
 
 test("the working mark reads against the row's own surface, in every theme and after a switch", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress ticket row checks", signal: t.signal }, async (page) => {

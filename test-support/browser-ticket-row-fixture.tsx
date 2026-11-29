@@ -1,5 +1,5 @@
-// A real browser page for the ticket row's two proofs: the estimate stays visible
-// when the stage is long, and a working mark is drawn in ink that reads against
+// A real browser page for the ticket row's proofs: an owner's chat title is cut
+// short while its issue stays in view, and a working mark is drawn in ink that reads against
 // the surface the row is actually painted on — including when Orca changes the
 // theme under the mounted row.
 //
@@ -17,6 +17,25 @@ import type { Ticket } from "../shared/dashboard.ts";
 import { cssVariableTheme } from "./orca-fakes.ts";
 
 const colors = cssVariableTheme.colors;
+
+// The owner's chat, as Orca's agent poll answers for it: a running Pi agent in
+// its own workspace. Only the second row below has an owner.
+const chatWorkspace = { id: "w-chat", name: "mac-e1", path: "/repo/worktrees/mac-e1" };
+(globalThis as Record<string, unknown>).orca = {
+  plugin: {
+    request: async (name: string) => {
+      if (name === "adapter.agent") {
+        return { title: "Mac E1 paging, with a chat title long enough to be cut short at 360px", agent: "pi", requiresAttention: false, attentionReason: null, status: "running", workspace: chatWorkspace };
+      }
+      if (name === "adapter.workspace") return { name: chatWorkspace.name, directory: chatWorkspace.path };
+      if (name === "adapter.open-workspace") return { opened: true };
+      return null;
+    },
+  },
+  host: { call: async () => undefined },
+  settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+  on: () => ({ dispose() {} }),
+};
 
 const palette = document.createElement("style");
 palette.textContent = `
@@ -55,6 +74,17 @@ const ticket: Ticket = {
   history: [],
 };
 
+// The same working ticket, owned by the chat above and written up on a GitHub issue.
+const chatTicket: Ticket = {
+  ...ticket,
+  id: "T02",
+  title: "T02: Paging by visible range",
+  stage: "Build",
+  stageSince: "2026-11-26T11:00:00.000Z",
+  owner: { agentId: "pi-1", workspaceId: "w-chat", agentKind: "pi", claimed: true },
+  source: { url: "https://github.com/Lilykos/orca-progress/issues/829" },
+};
+
 const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 
 function App() {
@@ -72,6 +102,9 @@ function App() {
           <View id="panel" style={{ backgroundColor: colors.surface0, width: "100%", padding: 0 }}>
             <View id="host">
               <TicketRow colors={colors} ticket={ticket} liveness="running" now={now} onOpen={() => {}} deliverables={0} />
+            </View>
+            <View id="chat-host">
+              <TicketRow colors={colors} ticket={chatTicket} liveness="running" now={now} onOpen={() => {}} deliverables={0} />
             </View>
           </View>
           <button
