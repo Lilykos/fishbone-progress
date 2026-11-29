@@ -38,6 +38,37 @@ function withSeparators(parts: React.ReactNode[], colors: Colors, style: object)
   );
 }
 
+const tint = (color: string) => `color-mix(in srgb, ${color} 16%, transparent)`;
+
+// A state as a pill: bold, fully rounded, its colour at a low tint over the surface.
+// The pill never shrinks; a long reason beside it gives way instead.
+function pill(text: string, color: string, style: object, shrinks = false) {
+  return (
+    <Text
+      numberOfLines={1}
+      style={{
+        ...style,
+        // Only a stage pill gives way (to its own ellipsis); "Blocked" never does.
+        flexShrink: shrinks ? 1 : 0,
+        fontSize: 11,
+        lineHeight: 16,
+        fontWeight: "700",
+        letterSpacing: 0.2,
+        paddingHorizontal: 7,
+        paddingVertical: 1,
+        borderRadius: 999,
+        overflow: "hidden",
+        color,
+        // react-native-web drops a backgroundColor holding color-mix(), so the tint is
+        // a one-colour gradient layer, as the progress bar's fill is (#189 review).
+        ...({ backgroundImage: `linear-gradient(${tint(color)}, ${tint(color)})` } as object),
+      }}
+    >
+      {text}
+    </Text>
+  );
+}
+
 export function ticketLines({
   colors,
   ticket,
@@ -77,25 +108,36 @@ export function ticketLines({
   const style = large ? largeLineStyle : lineStyle;
   // Line 2: the state, the owner's chat, a permission wait and the issue, joined.
   // Only the chat may shrink, so the issue stays in view on a narrow panel.
-  const state = ticket.waitingFor
-    ? { text: m.waitsFor(taskLabel(ticket.waitingFor.id)), color: colors.foregroundMuted }
-    : ticket.status === "blocked"
-      ? { text: ticket.note ? m.blockedReason(ticket.note) : m.status.blocked, color: ticketStateColor(colors, "blocked") }
-      : ticket.status === "skipped"
-        ? { text: ticket.note ? m.skippedReason(ticket.note) : m.status.skipped, color: colors.foregroundMuted }
-        : working && ticket.stage
-          ? { text: ticket.stage, color: colors.foregroundMuted }
-          : null;
+  // The state: a working stage and a blocked task are pills (owner's design: the
+  // accent or the danger colour at a low tint). A wait and a skip stay plain text.
+  let stagePill = false;
   const line2: React.ReactNode[] = [];
   // The state gives way too (a long blocked reason), after the chat title, so the issue
   // number at the end of the line always fits (#181 review).
-  if (state) {
-    const color = large && state.color === colors.foregroundMuted ? colors.foreground : state.color;
-    // The dialog's header keeps the state's word whole and lets the chat title give way;
-    // a long reason is capped at half the line, so the issue still fits.
-    // The row does the same (#184 review): "Build" shrank to "B…" beside a long chat title.
-    const shrink = { flexShrink: 0, maxWidth: "50%" as const };
-    line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, minWidth: 0, color }}>{state.text}</Text>);
+  // The state's words keep their size and the chat title gives way; a long reason is
+  // capped at half the line, so the issue still fits (#184 review).
+  const shrink = { flexShrink: 0, maxWidth: "50%" as const, minWidth: 0 };
+  if (ticket.waitingFor) {
+    line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, color: large ? colors.foreground : colors.foregroundMuted }}>{m.waitsFor(taskLabel(ticket.waitingFor.id))}</Text>);
+  } else if (ticket.status === "blocked") {
+    const blocked = ticketStateColor(colors, "blocked");
+    line2.push(
+      <View key="state" style={{ ...shrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }}>
+        {pill(m.status.blocked, blocked, style)}
+        {ticket.note ? (
+          <Text numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0, marginLeft: 6, color: blocked }}>
+            {ticket.note}
+          </Text>
+        ) : null}
+      </View>,
+    );
+  } else if (ticket.status === "skipped") {
+    const color = large ? colors.foreground : colors.foregroundMuted;
+    line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, color }}>{ticket.note ? m.skippedReason(ticket.note) : m.status.skipped}</Text>);
+  } else if (working && ticket.stage) {
+    // A long stage name stays a pill: capped at 60% of the line, its text ending in "…".
+    line2.push(<View key="state" style={{ flexShrink: 0, maxWidth: "60%", marginRight: 2 }}>{pill(ticket.stage, colors.accent, style, true)}</View>);
+    stagePill = true;
   }
   const open = onOpenChat ?? (chatWorkspace ? () => void showWorkspace(chatWorkspace) : undefined);
   if (presence === "unavailable") {
@@ -154,21 +196,26 @@ export function ticketLines({
       />,
     );
   }
-  // Line 3: the time, which only a working, blocked or done task has.
+  // Line 3: the time, which only a working, blocked or done task has. Each fact is a
+  // small muted label and a semibold value, with the pairs 12px apart and no separator.
   const facts = ticketFacts({ m, ticket, now, reporting });
   return {
-    line2: line2.length ? <View style={rowLineStyle}>{withSeparators(line2, colors, style)}</View> : null,
-    line3: facts.length ? (
+    // The stage pill stands apart on its own: no "·" right after it, as in the mock-up.
+    line2: line2.length ? (
       <View style={rowLineStyle}>
-        {withSeparators(
-          facts.map((fact, index) => (
-            <Text key={`fact-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, color: fact.warn ? colors.statusWarning : colors.foregroundMuted }}>
-              {fact.text}
+        {stagePill ? [line2[0], <View key="pill-gap" style={{ width: 6 }} />, ...withSeparators(line2.slice(1), colors, style)] : withSeparators(line2, colors, style)}
+      </View>
+    ) : null,
+    line3: facts.length ? (
+      <View style={{ ...rowLineStyle, gap: 12 }}>
+        {facts.map((fact, index) => (
+          <Text key={`fact-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0 }}>
+            <Text style={{ fontSize: 10.5, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? colors.statusWarning : colors.foregroundMuted }}>
+              {`${fact.label} `}
             </Text>
-          )),
-          colors,
-          lineStyle,
-        )}
+            <Text style={{ fontWeight: "600", color: fact.warn ? colors.statusWarning : colors.foreground }}>{fact.value}</Text>
+          </Text>
+        ))}
       </View>
     ) : null,
   };
@@ -223,21 +270,21 @@ export function ticketFacts({
   ticket: Ticket;
   now: number;
   reporting?: ReportingGap;
-}): { text: string; warn: boolean }[] {
+}): { label: string; value: string; warn: boolean }[] {
   const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
   if (ticket.status === "done") {
     const time = ticketTime(ticket, now);
     const took = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
     return [
-      { text: m.tookOnly(took), warn: false },
-      { text: m.doneAt(formatClientTimeOfDay(ticket.statusSince, now)), warn: false },
+      { label: m.factTook, value: took, warn: false },
+      { label: m.factDone, value: formatClientTimeOfDay(ticket.statusSince, now), warn: false },
     ];
   }
   if (ticket.status !== "working" && ticket.status !== "blocked") return [];
-  const facts: { text: string; warn: boolean }[] = [];
-  if (ticket.workingSince) facts.push({ text: m.elapsedAside(duration(ticket.workingSince)), warn: false });
-  if (reporting) facts.push({ text: m.noUpdateFor(duration(reporting.since)), warn: true });
-  else if (ticket.lastUpdateAt) facts.push({ text: m.updatedAgo(duration(ticket.lastUpdateAt)), warn: false });
+  const facts: { label: string; value: string; warn: boolean }[] = [];
+  if (ticket.workingSince) facts.push({ label: m.factRunning, value: duration(ticket.workingSince), warn: false });
+  if (reporting) facts.push({ label: m.factQuiet, value: duration(reporting.since), warn: true });
+  else if (ticket.lastUpdateAt) facts.push({ label: m.factUpdated, value: m.factAgo(duration(ticket.lastUpdateAt)), warn: false });
   return facts;
 }
 

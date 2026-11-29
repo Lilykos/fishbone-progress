@@ -96,13 +96,38 @@ test("the separators between a row's parts keep visible space on both sides", { 
             return prev && next ? [{ before: ink.left - prev.right, after: next.left - ink.right }] : [];
           });
         })()`),
-      (found) => found.length >= 2,
+      (found) => found.length >= 1,
       "the chat row's separators",
       8_000,
     );
     for (const gap of gaps) {
       assert.ok(gap.before >= 3 && gap.after >= 3, `a separator has room on both sides (${gap.before.toFixed(1)}px before, ${gap.after.toFixed(1)}px after)`);
     }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+// #189 review: the stage pill's tint must paint (react-native-web drops a color-mix()
+// background colour, so it is a gradient layer) and no "·" follows the pill.
+test("the stage pill paints its tint and stands apart from the rest of its line", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress stage pill checks", signal: t.signal }, async (page) => {
+    await viewport(page, 430);
+    const pill = await page.waitFor(
+      () =>
+        page.evaluate<{ image: string; next: string } | null>(`(() => {
+          const host = document.querySelector("#chat-host > *");
+          const leaf = host && [...host.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "Build");
+          if (!leaf) return null;
+          const leaves = [...host.querySelectorAll("*")].filter((node) => node.children.length === 0 && (node.textContent || "").trim());
+          const after = leaves[leaves.indexOf(leaf) + 1];
+          return { image: getComputedStyle(leaf).backgroundImage, next: (after && after.textContent || "").trim() };
+        })()`),
+      (found) => found !== null,
+      "the stage pill",
+      8_000,
+    );
+    assert.match(pill!.image, /gradient/, `the pill paints a tinted background (${pill!.image})`);
+    assert.notEqual(pill!.next, "·", "no separator right after the pill");
   });
   if (!ran) return t.skip("no Chrome installed");
 });

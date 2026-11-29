@@ -298,8 +298,8 @@ test("a working ticket's meta line carries its stage, working time and last upda
   assert.equal(row.spinners, 0, "the working indicator replaces the run-level spinner");
   // #85 fix round 1: a live owner cannot credit the silence since the last
   // update, so the active time stops at the limit and elapsed keeps the 3h.
-  assert.match(row.text, /Build · Pi/, "line 2: the stage, then the owner's chat");
-  assert.match(row.text, /3h elapsed · updated 3h ago/, "line 3: the elapsed time, then the last update; no estimate on the row");
+  assert.match(row.text, /BuildPi/, "line 2: the stage pill, then the owner's chat (no dot after the pill)");
+  assert.match(row.text, /Running 3h.*Updated 3h ago/, "line 3: the running time, then the last update; no estimate on the row");
   // The agent's state is in words on the row's label, with the exact times.
   assert.ok(
     row.labels.some((label) => /^T01 details, Pi is working on Task 01: Signed URLs, Build stage since .*2h so far/.test(String(label))),
@@ -406,7 +406,7 @@ test("an unplaceable owner draws a plain dot, never the run-level spinner", () =
   assert.equal(row.spinners, 0, "and no spinner borrowed from the run");
   assert.equal(row.plainDots, 1);
   assert.match(row.text, /Build/, "the ticket's own stage still shows");
-  assert.match(row.text, /3h elapsed/, "and its time");
+  assert.match(row.text, /Running 3h/, "and its time");
 });
 
 test("a session this panel saw live and which has since gone reads as unavailable", () => {
@@ -434,7 +434,7 @@ test("a quiet ticket is phrased as uncertainty, next to the agent's own activity
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   const gap = { ticketId: "T01", title: "T01: Signed URLs", since: "2026-11-26T09:00:00.000Z", estimateMin: 60 };
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }), gap);
-  assert.match(row.text, /no update for 3h/, "the quiet is on the meta line, in lower case");
+  assert.match(row.text, /Quiet 3h/, "the quiet is on the third line, as a label and value");
   assert.doesNotMatch(row.text, /stuck|blocked|overdue/i);
   assert.ok(row.labels.some((label) => /Pi is working on /), "the agent can be working while Progress is quiet");
 });
@@ -500,7 +500,7 @@ test("a note is spoken while nothing else names the row, and drawn only as a blo
   assert.doesNotMatch(bare.text, /Long note/, "a working row draws no note");
   // A blocked row says its reason on line 2, where the note used to be.
   const blocked = render(h, ticket({ status: "blocked", note: "Long note" }));
-  assert.match(blocked.text, /Blocked: Long note/);
+  assert.match(blocked.text, /Blocked.*Long note/);
 });
 
 // #103: the working style only ever changes the mark a live working owner draws.
@@ -614,7 +614,7 @@ test("line 2 of a working row reads stage · chat · issue, and only the chat an
     onOpen: () => void rowOpened++,
     onOpenSource: () => void sourceOpened++,
   });
-  assert.match(row.text, /Build · Mac E1 paging · #829/, "stage, chat title, issue, in that order, joined");
+  assert.match(row.text, /BuildMac E1 paging · #829/, "stage, chat title, issue, in that order, joined");
   const chatLink = row.links.find((link) => link.props.accessibilityLabel === "Open workspace");
   const issueLink = row.links.find((link) => link.props.accessibilityLabel === "Open issue #829 on GitHub");
   assert.ok(chatLink, "the chat title is a press of its own");
@@ -651,7 +651,7 @@ test("a waiting task says what it waits for, and has no third line", () => {
   const h = harness();
   const row = render(h, ticket({ status: "not_started", waitingFor: { id: "T04", title: "Gear menu" }, owner: undefined, statusSince: at("09:00") }));
   assert.match(row.text, /Waits for Task 04/);
-  assert.doesNotMatch(row.text, /elapsed|updated|took/, "a waiting task has no time line");
+  assert.doesNotMatch(row.text, /Running|Updated|Took/, "a waiting task has no time line");
 });
 
 test("a blocked task says why in the blocked colour, and keeps its time", () => {
@@ -661,9 +661,9 @@ test("a blocked task says why in the blocked colour, and keeps its time", () => 
     h,
     ticket({ status: "blocked", note: "needs the Apple ID password", workingSince: at("10:00"), lastUpdateAt: at("11:20"), owner: owned }),
   );
-  assert.match(row.text, /Blocked: needs the Apple ID password · Release prep/);
-  assert.deepEqual(colorOf(row, "Blocked:"), [colors.statusDanger], "the reason takes the blocked colour");
-  assert.match(row.text, /2h elapsed · updated 40m ago/);
+  assert.match(row.text, /Blocked.*needs the Apple ID password · Release prep/);
+  assert.deepEqual(colorOf(row, "needs the Apple ID password"), [colors.statusDanger], "the reason takes the blocked colour");
+  assert.match(row.text, /Running 2h.*Updated 40m ago/);
   const plain = render(h, ticket({ status: "blocked", workingSince: at("10:00"), lastUpdateAt: at("11:20") }));
   assert.match(plain.text, /Blocked/, "plain Blocked when there is no reason");
   assert.doesNotMatch(plain.text, /Blocked:/);
@@ -672,7 +672,7 @@ test("a blocked task says why in the blocked colour, and keeps its time", () => 
 test("a skipped task says why it was skipped, muted, with no time line", () => {
   const row = render(harness(), ticket({ status: "skipped", note: "dropped in #143", lastUpdateAt: at("11:00") }));
   assert.match(row.text, /Skipped: dropped in #143/);
-  assert.doesNotMatch(row.text, /elapsed|updated/);
+  assert.doesNotMatch(row.text, /Running|Updated/);
   assert.match(render(harness(), ticket({ status: "skipped" })).text, /Skipped/);
 });
 
@@ -680,7 +680,7 @@ test("a permission wait reads in the warning colour on line 2", () => {
   const h = harness();
   h.setAgent(chat("Cache cleanup", { requiresAttention: true, attentionReason: "permission" }));
   const row = render(h, ticket({ stage: "Build", owner: owned }));
-  assert.match(row.text, /Build · Cache cleanup · waiting for your permission/);
+  assert.match(row.text, /BuildCache cleanup · waiting for your permission/);
   assert.deepEqual(colorOf(row, "waiting for your permission"), [colors.statusWarning]);
 });
 
@@ -690,7 +690,7 @@ test("an owner Orca has lost reads agent unavailable in words, with no chat and 
   render(h, ticket({ stage: "Build", owner: owned }));
   h.setAgent(null);
   const row = render(h, ticket({ stage: "Build", owner: owned, source: issue }));
-  assert.match(row.text, /Build · agent unavailable · #829/);
+  assert.match(row.text, /Buildagent unavailable · #829/);
   assert.equal(row.links.filter((link) => link.props.accessibilityLabel === "Open workspace").length, 0, "nothing to open");
 });
 
@@ -706,8 +706,8 @@ test("a working task's third line is its elapsed time and when it was last heard
   const h = harness();
   h.setAgent(chat("Mac E1 paging"));
   const row = render(h, ticket({ stage: "Build", workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
-  assert.match(row.text, /Build · Mac E1 paging/);
-  assert.match(row.text, /18m elapsed · updated 2m ago/);
+  assert.match(row.text, /BuildMac E1 paging/);
+  assert.match(row.text, /Running 18m.*Updated 2m ago/);
 });
 
 test("a quiet working task says so in the warning colour, in place of its update", () => {
@@ -715,10 +715,73 @@ test("a quiet working task says so in the warning colour, in place of its update
   h.setAgent(chat("Mac E1 paging"));
   const reporting = { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20"), estimateMin: 60 };
   const row = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), reporting);
-  assert.match(row.text, /3h elapsed/);
-  assert.match(row.text, /no update for 1h\s40m/, "the gap is named, with the no-break space unbroken durations use");
-  assert.doesNotMatch(row.text, /updated/);
-  assert.deepEqual(colorOf(row, "no update for"), [colors.statusWarning]);
+  assert.match(row.text, /Running 3h/);
+  assert.match(row.text, /Quiet 1h\s40m/, "the gap is named, with the no-break space unbroken durations use");
+  assert.doesNotMatch(row.text, /Updated/);
+  assert.deepEqual(colorOf(row, "Quiet"), [colors.statusWarning]);
+});
+
+const pillsOf = (row: { tree: unknown }) => findAll(row.tree, (props) => props.style?.borderRadius === 999);
+const factLabels = (row: { tree: unknown }) => findAll(row.tree, (props) => props.style?.textTransform === "uppercase");
+const factValues = (row: { tree: unknown }) => findAll(row.tree, (props) => props.style?.fontWeight === "600");
+
+// The stage and the blocked state are pills (owner's design): the accent or danger
+// colour at a low tint, with the reason in plain text after a blocked pill.
+test("a working stage is an accent pill on line 2", () => {
+  const h = harness();
+  h.setAgent(chat("Release prep"));
+  const row = render(h, ticket({ stage: "Build", workingSince: at("10:00"), lastUpdateAt: at("11:20"), owner: owned }));
+  const pills = pillsOf(row);
+  assert.deepEqual(pills.map((pill) => text(pill)), ["Build"], "the stage is the one pill");
+  assert.equal(pills[0].props.style.color, colors.accent, "its text is the accent");
+  assert.match(String(pills[0].props.style.backgroundImage), /color-mix\(in srgb, #2563eb 16%/, "the accent tinted over the surface, as a gradient layer");
+  assert.equal(pills[0].props.style.flexShrink, 1, "a stage pill may shrink to its own ellipsis inside its 60% cap (#189 review)");
+});
+
+test("a blocked task's pill is in the danger colour, and its reason follows in plain red", () => {
+  const h = harness();
+  h.setAgent(chat("Release prep"));
+  const row = render(h, ticket({ status: "blocked", note: "needs the Apple ID password", workingSince: at("10:00"), lastUpdateAt: at("11:20"), owner: owned }));
+  const pills = pillsOf(row);
+  assert.deepEqual(pills.map((pill) => text(pill)), ["Blocked"]);
+  assert.equal(pills[0].props.style.color, colors.statusDanger, "the pill is the blocked colour");
+  assert.equal(pills[0].props.style.flexShrink, 0, "the pill never shrinks; only the reason gives way");
+  const reason = findAll(row.tree, (props) => props.children === "needs the Apple ID password");
+  assert.equal(reason.length, 1, "the reason is its own text");
+  assert.equal(reason[0].props.style.color, colors.statusDanger, "in plain red");
+  assert.equal(reason[0].props.style.borderRadius, undefined, "and it is not a pill");
+});
+
+test("a waiting or skipped task keeps its state as plain text, with no pill", () => {
+  const waiting = render(harness(), ticket({ status: "not_started", waitingFor: { id: "T04", title: "Gear menu" }, owner: undefined }));
+  assert.deepEqual(pillsOf(waiting), [], "no pill for a wait");
+  assert.match(waiting.text, /Waits for Task 04/);
+  const skipped = render(harness(), ticket({ status: "skipped", note: "dropped in #143" }));
+  assert.deepEqual(pillsOf(skipped), [], "no pill for a skip");
+  assert.match(skipped.text, /Skipped: dropped in #143/);
+});
+
+test("line 3 pairs a small muted label with a semibold value, and a quiet pair turns amber", () => {
+  const h = harness();
+  h.setAgent(chat("Mac E1 paging"));
+  const working = render(h, ticket({ stage: "Build", workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
+  const labels = factLabels(working);
+  assert.deepEqual(labels.map((label) => text(label)), ["Running ", "Updated "], "the labels, uppercased by the style, with a space before the value");
+  assert.equal(labels[0].props.style.fontSize, 10.5, "small");
+  assert.equal(labels[0].props.style.color, colors.foregroundMuted, "muted");
+  assert.deepEqual(factValues(working).map((value) => text(value)), ["18m", "2m ago"], "the values, semibold");
+  const quiet = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20"), estimateMin: 60 });
+  assert.deepEqual(factLabels(quiet).map((label) => text(label)), ["Running ", "Quiet "], "a quiet task says quiet where updated was");
+  assert.deepEqual(factLabels(quiet).map((label) => label.props.style.color), [colors.foregroundMuted, colors.statusWarning], "only the quiet pair is amber");
+  assert.deepEqual(factValues(quiet).map((value) => value.props.style.color), [colors.foreground, colors.statusWarning], "the quiet value is amber too");
+});
+
+test("a done task's line 3 is TOOK and DONE, the same pairs", () => {
+  const done = render(harness(), ticket({ status: "done", workingSince: at("11:00"), statusSince: at("11:14"), awake: [[at("11:00"), at("11:14")]], owner: undefined }));
+  assert.deepEqual(factLabels(done).map((label) => text(label)), ["Took ", "Done "]);
+  const values = factValues(done).map((value) => text(value));
+  assert.equal(values[0], "14m", "what it took");
+  assert.match(values[1], /^\d{1,2}:\d{2}/, "the clock it was marked done");
 });
 
 test("a done task says what it took and when it was marked done", () => {
@@ -726,7 +789,7 @@ test("a done task says what it took and when it was marked done", () => {
     harness(),
     ticket({ status: "done", workingSince: at("11:00"), statusSince: at("11:14"), awake: [[at("11:00"), at("11:14")]], owner: undefined }),
   );
-  assert.match(row.text, /took 14m · done \S/);
+  assert.match(row.text, /Took 14m.*Done \S/);
   assert.doesNotMatch(row.text, /of est|est /, "no estimate on the row");
 });
 

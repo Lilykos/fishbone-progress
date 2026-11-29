@@ -220,28 +220,6 @@ function blurStyle(enter: Animated.Value, exit: Animated.Value) {
   return { filter: amount.interpolate({ inputRange: [0, 4], outputRange: ["blur(0px)", "blur(4px)"] }) };
 }
 
-// The glow across a working progress segment. Under reduced motion it rests at
-// a fixed tint instead of sweeping, since the movement carries no information.
-export function ProgressShimmer() {
-  const reduced = useReducedMotion();
-  const value = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (reduced) {
-      value.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(value, { toValue: 1, duration: 900, useNativeDriver: nativeDriver() }),
-        Animated.timing(value, { toValue: 0, duration: 900, useNativeDriver: nativeDriver() }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [reduced, value]);
-  return <Animated.View style={{ flex: 1, backgroundColor: "#ffffff", opacity: reduced ? 0.15 : value.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }) }} />;
-}
-
 // A loading spinner that holds still under reduced motion: a dot still says
 // "loading" without revolving (#59 fix round 1). Used by the panel, history and
 // preview loading states.

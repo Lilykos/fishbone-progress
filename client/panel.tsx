@@ -12,7 +12,8 @@ import { QuestionsSection } from "./questions";
 import { WorkingIcon } from "./spinner";
 import { agentNameOf, ownerHasMark, ownerPresence, ownerRunState, ownerWords, useOwnerPresence } from "./agent-mark";
 import { elsewhere, sourceName, sourceOpens, useOwnerPlace } from "./ticket-origin";
-import { IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
+import { IconSwap, LoadingMark, PressScale, Presence, StaggerRoot } from "./motion";
+import { ProgressBar } from "./progress-bar-view";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
 import { RunIdentity } from "./run-identity";
@@ -27,14 +28,13 @@ import {
   type FileIssue,
   type HeadlinePart,
   type Liveness,
-  type ProgressSegment,
   type ReportingGap,
   type StuckItem,
   type Ticket,
 } from "../shared/dashboard";
 import { ownerKey, type AgentOwnerLookup } from "../adapter/client-core";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n";
+import { clientHeadline, formatClientMinutes, messages as m } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
@@ -438,7 +438,7 @@ function DashboardView({
         {dashboard.issues.length ? <IssuesNotice colors={colors} issues={dashboard.issues} file={file} /> : null}
       </Presence>
       <Presence show={Boolean(dashboard.progress.totalMin > 0)} order={2}>
-        {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} liveness={liveness} /> : null}
+        {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} liveness={liveness} reporting={dashboard.reporting} /> : null}
       </Presence>
       {/* Owner request: the sections always stack in one column, in this order: questions,
           then Tickets, and nothing below them. Activity, answered questions and deliverables
@@ -554,48 +554,6 @@ function Card({
         ) : null}
       </SectionTitle>
       {children}
-    </View>
-  );
-}
-
-function ProgressBar({ colors, progress, liveness }: { colors: Colors; progress: Dashboard["progress"]; liveness: Liveness }) {
-  const narrow = useNarrow();
-  return (
-    <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
-          <Text style={{ color: colors.foreground, fontWeight: "600" }}>{progress.percent}%</Text> {narrow ? m.workDoneShort : m.workDoneLong}
-        </Text>
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-          {formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin)}
-        </Text>
-      </View>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: 100, now: progress.percent }}
-        style={{ flexDirection: "row", gap: 2, height: 8, borderRadius: 4, overflow: "hidden" }}
-      >
-        {progress.segments.map((segment) => (
-          <Segment key={segment.id} colors={colors} segment={segment} liveness={liveness} />
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function Segment({ colors, segment, liveness }: { colors: Colors; segment: ProgressSegment; liveness: Liveness }) {
-  const working = segment.status === "working";
-  const color =
-    segment.status === "done"
-      ? colors.accent
-      : working
-        ? colors.accent
-        : segment.status === "blocked" && !segment.waiting
-          ? colors.statusDanger
-          : colors.surface2;
-  return (
-    <View style={{ flex: segment.estimateMin, backgroundColor: color, opacity: working ? 0.45 : 1, overflow: "hidden" }}>
-      {working && liveness === "running" ? <ProgressShimmer /> : null}
     </View>
   );
 }

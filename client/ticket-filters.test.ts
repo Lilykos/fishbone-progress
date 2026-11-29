@@ -73,7 +73,7 @@ function harness({ narrow = true }: { narrow?: boolean } = {}) {
       TextInput: "TextInput",
       ScrollView: "ScrollView",
       ActivityIndicator: "ActivityIndicator",
-      // Only drawn by the panel's shimmer, which a list render never reaches.
+      // Only drawn by the panel's progress bar, which a list render never reaches.
       Animated: { Value: class {}, View: "AnimatedView", loop: () => ({ start() {}, stop() {} }), sequence: () => ({}), timing: () => ({}) },
       // The shared tabs ask for the reduced-motion setting; a list render doesn't animate.
       AccessibilityInfo: { isReduceMotionEnabled: async () => true, addEventListener: () => ({ remove() {} }) },

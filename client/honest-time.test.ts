@@ -143,7 +143,7 @@ test("a working row shows actual time against the estimate, labelled", () => {
   const { TicketRow } = h.h.load("client/panel.tsx");
   const row = TicketRow({ colors, ticket: ticket(), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   assert.match(text(expand(row)), /Build/, "line 2 names the stage");
-  assert.match(text(expand(row)), /1h elapsed · updated 30m ago/, "line 3: the time since it started, and the last update");
+  assert.match(text(expand(row)), /Running 1h.*Updated 30m ago/, "line 3: the time since it started, and the last update");
   assert.doesNotMatch(text(expand(row)), /of est/, "no estimate on the row");
   assert.ok(
     findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /Active 1h of a 2h estimate/.test(element.props.accessibilityLabel)),
@@ -178,7 +178,7 @@ test("a done row says how long it took against the estimate, and how much was el
     history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }],
   });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  assert.match(text(expand(row)), /took 50m · done /, "line 3 says what it took and when it was marked done");
+  assert.match(text(expand(row)), /Took 50m.*Done /, "line 3 says what it took and when it was marked done");
   assert.ok(findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /1h elapsed/.test(element.props.accessibilityLabel)), "the label keeps the elapsed hour");
 });
 
@@ -222,7 +222,7 @@ function story(h: ReturnType<typeof harness>, value: Ticket, nowMinute: number) 
 test("the dialog's header carries the row's elapsed time, and the body states no estimate figure", () => {
   const h = harness();
   const view = text(story(h, ticket(), 60));
-  assert.match(view, /1h elapsed/, "elapsed stays visible in the header's time line");
+  assert.match(view, /Running 1h/, "the running time stays visible in the header's time line");
   assert.doesNotMatch(view, /1h of est 2h/, "no time-against-estimate figure in the body");
   assert.doesNotMatch(view, /heard from it within 30 minutes/, "and no rule sentence");
 });
@@ -239,7 +239,7 @@ test("the dialog's header says what a done task took, as the row does", () => {
     history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }],
   });
   const view = text(story(h, done, 200));
-  assert.match(view, /took 50m · done /, "the header's time line, the row's own");
+  assert.match(view, /Took 50m.*Done /, "the header's time line, the row's own");
   assert.doesNotMatch(view, /estimated 2h/, "the estimate is not repeated in the body");
 });
 
@@ -262,6 +262,6 @@ test("a done ticket with no usable estimate shows its time without inventing one
   const { TicketRow } = h.h.load("client/panel.tsx");
   const done = ticket({ estimateMin: 0, status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, lastUpdateAt: at(60), awake: [[at(0), at(20)], [at(60), at(60)]], history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
-  assert.match(text(expand(row)), /took 50m/);
+  assert.match(text(expand(row)), /Took 50m/);
   assert.doesNotMatch(text(expand(row)), /est 0m|estimated 0m/);
 });
