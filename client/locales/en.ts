@@ -189,13 +189,12 @@ export const messages: ProgressMessages = {
   openSource: (label) => `Open ${label}`,
   openIssueOnGitHub: (number) => `Open issue #${number} on GitHub`,
   openPullOnGitHub: (number) => `Open pull request #${number} on GitHub`,
-  openSourceLink: "Open source",
-  writeUp: "Write-up",
   openChat: "Open chat",
-  detailsToggle: "Details",
-  detailsWorktree: "Worktree",
-  detailsStarted: "Started",
-  detailsEstimate: "Estimate",
+  factStarted: "Started",
+  factEstimate: "Estimate",
+  factTook: "Took",
+  issueButton: (number) => `Issue #${number}`,
+  pullButton: (number) => `PR #${number}`,
   claimedBy: (chat) => `claimed by ${chat}`,
   byTime: "  by time",
   added: "Added",
@@ -205,8 +204,6 @@ export const messages: ProgressMessages = {
   openFailure: "Could not open it",
   openRefused: "Progress opens only images, video, audio, PDFs and text files",
   linkFailure: "Could not open this link.",
-  showLess: "Show less",
-  readMore: "Read more",
   showFewer: "Show fewer",
   seeWhatsNew: "See what’s new",
   dismissWhatsNew: "Dismiss what's new",
@@ -367,7 +364,7 @@ export const messages: ProgressMessages = {
   starterCopy: "Copy a starter prompt for an agent",
   starterCopied: "Copied the starter prompt. Paste it to your agent.",
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
-  starterPrompt: (workspace) =>
+  starterPrompt: () =>
     `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.\n` +
     `- orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
     `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". Then claim the one you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it).\n` +
@@ -375,8 +372,7 @@ export const messages: ProgressMessages = {
     `- Record milestones with orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" and anything I can review with orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>".\n` +
     `- If I dispatched you to another worktree, record on my dashboard with --dashboard "<my worktree>" and still claim from your own worktree; a claim records your real workspace.\n` +
     `- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".\n` +
-    `- Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".\n` +
-    `Put this workspace's name${workspace ? ` (${workspace})` : ""} in each ticket's note once, so I can tell the worktrees apart: orca-progress ticket update <id> --note "<workspace>" --dashboard "<my worktree>".`,
+    `- Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifyQuestions: "Notify me when an agent asks a question",

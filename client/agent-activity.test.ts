@@ -57,7 +57,6 @@ const DRAWN = new Set([
   "AgentMark",
   "NamedMark",
   "RowLink",
-  "SourceLink",
   "When",
 ]);
 function expand(node: unknown): unknown {
@@ -441,7 +440,7 @@ test("a quiet ticket is phrased as uncertainty, next to the agent's own activity
 });
 
 // #74: the row itself carries the owner's mark, the working indicator (#103), the
-// worktree it is worked in and its write-up link.
+// chat it is worked in and its source link.
 test("a live working owner shows its mark and working indicator in the row's status slot", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
@@ -484,7 +483,7 @@ test("a ticket worked elsewhere names its worktree and its source, and the sourc
   const source = row.links.find((link) => link.props.accessibilityLabel === "Open issue #47 on GitHub");
   assert.ok(source, "the issue is the row's own press");
   source.props.onPress({ stopPropagation() {} });
-  assert.equal(opened, 1, "the row's source opens the write-up");
+  assert.equal(opened, 1, "the row's source opens it");
 });
 
 test("a note is spoken while nothing else names the row, and drawn only as a blocked or skipped reason", () => {

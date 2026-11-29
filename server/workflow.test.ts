@@ -447,7 +447,7 @@ test("every command the skill shows also runs against the built CLI", async (t) 
 });
 
 test("every command the starter prompt shows exists and parses", async (t) => {
-  await executesEveryCommand(t, "starter prompt", commandsIn(messages.starterPrompt("workflow")));
+  await executesEveryCommand(t, "starter prompt", commandsIn(messages.starterPrompt()));
 });
 
 test("the starter prompt, dispatch template, CLAUDE.md and --help agree with the canonical workflow", async () => {
@@ -466,7 +466,7 @@ test("the starter prompt, dispatch template, CLAUDE.md and --help agree with the
   assert.match(claude, /docs\/workflow\.md/);
   assert.match(claude, /ticket claim/);
 
-  const prompt = messages.starterPrompt("workflow");
+  const prompt = messages.starterPrompt();
   assert.match(prompt, /ticket claim/);
   assert.match(prompt, /--dashboard/);
 
@@ -484,7 +484,7 @@ test("every copy says Review is conditional and how a claim names its agent", as
   const skill = await readFile(SKILL, "utf8");
   const workflow = await readFile(WORKFLOW, "utf8");
   const dispatch = await readFile(DISPATCH, "utf8");
-  const prompt = messages.starterPrompt("workflow");
+  const prompt = messages.starterPrompt();
   const help: string[] = [];
   assert.equal(await runCli(["--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
 
@@ -501,13 +501,28 @@ test("every copy says Review is conditional and how a claim names its agent", as
   }
 });
 
+// The worktree names are the panel's own: no copy asks a worker to put its workspace
+// name in each ticket's note, since the panel shows each task's chat and worktree itself.
+test("no copy asks for the workspace name in each ticket's note", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const prompt = messages.starterPrompt();
+  const help: string[] = [];
+  assert.equal(await runCli(["--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+  const rule = /workspace'?s? name|tell the worktrees apart|--note "<workspace>"/i;
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["--help", help.join("\n")]] as const) {
+    assert.doesNotMatch(text, rule, `${name} does not carry the workspace-name note rule`);
+  }
+});
+
 // #172: titles carry no numbering, because the panel numbers every task from its
 // id. Each copy says so, and no copy shows a numbered title as its example.
 test("every copy says titles carry no numbering and the panel numbers tasks", async () => {
   const skill = await readFile(SKILL, "utf8");
   const workflow = await readFile(WORKFLOW, "utf8");
   const dispatch = await readFile(DISPATCH, "utf8");
-  const prompt = messages.starterPrompt("workflow");
+  const prompt = messages.starterPrompt();
   const help: string[] = [];
   assert.equal(await runCli(["ticket", "add", "--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
   const numbering = /the panel shows each task as Task NN from its id/i;

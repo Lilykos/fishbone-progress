@@ -23,8 +23,6 @@ change it here first.
 - Stages: `ticket update <id> --status working --stage Build`, then `--stage Verify`, then `--status done`. Add `--stage Review` only while a review is open on the ticket; without a review open it finishes after Verify.
 - `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable.
 - Re-estimate with `ticket update <id> --estimate <minutes>` when you learn more. Nothing rewrites an estimate for you.
-- When several worktrees record on one dashboard, put the workspace name in each ticket's note once
-  (`ticket update <id> --note "<workspace>"`), so the owner can tell the worktrees apart.
 - `finish "<outcome>"` closes the run once every ticket is done or skipped, every question is answered and no blocker is still
   flagged (`stuck clear`).
 
