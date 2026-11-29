@@ -12,7 +12,7 @@ change it here first.
 - Dispatch each worker with the ticket id and the dashboard to record on (the coordinator's own worktree path), and tell it to claim first.
 - Never claim a ticket yourself: claims belong to the agent doing the work.
 - Update status and stage only at handoffs (review starts, fixes start, done).
-- A review that sends work back puts it back on a ticket: tell the worker to claim its ticket again, which reopens a done ticket as working at stage Fixes. Never send fixes with no ticket working on them: the panel then shows no agent at work.
+- A review that sends work back puts it back on a ticket: tell the worker to claim its ticket again, which puts it at stage Fixes (reopening it if done).
 - Read the dashboard with `orca-progress show`; fix a stale run line with `orca-progress run update --subtitle "<text>"`.
 
 ## Worker
@@ -23,14 +23,14 @@ change it here first.
 - A terminal agent's `ticket claim` works as is: with no `ORCA_AGENT_SESSION_ID` it records the terminal it runs in, as `question ask` does. Only a claim refused for lacking both needs a fallback: take your own `orcaSessionId` from `orca agent list --json` and put it in `ORCA_PROGRESS_AGENT_ID` on the claim itself, since an export in one shell does not survive the next command.
 - Stages: `ticket update <id> --status working --stage Build`, then `--stage Verify`, then `--status done`. Add `--stage Review` only while a review is open on the ticket; without a review open it finishes after Verify.
 - `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable.
-- When a review sends work back, `ticket claim <id>` again: it reopens a done ticket as working at stage Fixes (`--stage <name>` for another).
+- When a review sends work back, `ticket claim <id> --stage Fixes` again: it reopens a done ticket as working at Fixes.
 - Re-estimate with `ticket update <id> --estimate <minutes>` when you learn more. Nothing rewrites an estimate for you.
 - `finish "<outcome>"` closes the run once every ticket is done or skipped, every question is answered and no blocker is still
   flagged (`stuck clear`).
 
 ## Reviewer
 
-- Claim the ticket when review starts, so the dashboard names the reviewer.
+- Claim the ticket with `ticket claim <id> --stage Review` when review starts, so the dashboard names the reviewer and shows the review.
 - Record findings as `activity add --ticket <id>` or as a `deliverable add`, not by rewriting the worker's ticket history.
 - The owner records the verdict in the panel; a review is not the reviewer's job to mark.
 - A review that sends work back says so on the ticket; the worker then claims it again, which reopens it at Fixes.

@@ -523,6 +523,9 @@ test("every copy says a review that sends work back reopens the ticket by claimi
     assert.match(text, /reopens/i, `${name} says claiming a done ticket reopens it`);
     assert.match(text, /Fixes/, `${name} names the Fixes stage`);
   }
+  // A reviewer's claim on a done ticket would otherwise reopen it at Fixes (review of this change).
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow]] as const)
+    assert.match(text, /ticket claim <id> --stage Review/, `${name} has the reviewer claim with --stage Review`);
 });
 
 // The worktree names are the panel's own: no copy asks a worker to put its workspace

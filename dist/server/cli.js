@@ -22008,7 +22008,7 @@ ${modeLine(mode)}`
   // taking the ticket over.
   "ticket claim": {
     usage: `ticket claim <id> [--stage <stage>]`,
-    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+    summary: "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
     options: { stage: { type: "string" } },
     run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
@@ -22020,15 +22020,17 @@ ${modeLine(mode)}`
       const terminalId = session ? void 0 : terminalHandle;
       const claim2 = { type: "ticket.claim", id: ticket.id, workspaceId, path, agentKind, nativeAgentId, terminalId };
       const started = ticket.status === "not_started";
+      const given = typeof values.stage === "string" && values.stage.trim() ? values.stage.trim() : void 0;
       if (reopened) {
-        const stage = typeof values.stage === "string" && values.stage.trim() ? values.stage.trim() : "Fixes";
+        const stage = given ?? "Fixes";
         return {
           event: [claim2, { type: "ticket.update", id: ticket.id, status: "working", stage }],
           message: `Claimed ${ticket.id}: reopened as working, stage ${stage}`
         };
       }
+      const update = started || given ? { type: "ticket.update", id: ticket.id, ...started ? { status: "working" } : {}, ...given ? { stage: given } : {} } : void 0;
       return {
-        event: started ? [claim2, { type: "ticket.update", id: ticket.id, status: "working" }] : claim2,
+        event: update ? [claim2, update] : claim2,
         message: ticket.status === "blocked" ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)` : started ? `Claimed ${ticket.id}: this session is working on it, and it is now working` : `Claimed ${ticket.id}: this session is working on it`
       };
     }

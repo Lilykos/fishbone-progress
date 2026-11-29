@@ -618,7 +618,7 @@ const commands: Record<string, RecordCommand> = {
   "ticket claim": {
     usage: `ticket claim <id> [--stage <stage>]`,
     summary:
-      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
+      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating, and claim again in review.",
     options: { stage: { type: "string" } },
     run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
@@ -643,15 +643,21 @@ const commands: Record<string, RecordCommand> = {
       // the workers that claimed one, without a second command to forget. A
       // blocked ticket stays blocked, and an already working one is unchanged.
       const started = ticket.status === "not_started";
+      const given = typeof values.stage === "string" && values.stage.trim() ? values.stage.trim() : undefined;
       if (reopened) {
-        const stage = typeof values.stage === "string" && values.stage.trim() ? values.stage.trim() : "Fixes";
+        const stage = given ?? "Fixes";
         return {
           event: [claim, { type: "ticket.update" as const, id: ticket.id, status: "working" as const, stage }],
           message: `Claimed ${ticket.id}: reopened as working, stage ${stage}`,
         };
       }
+      // --stage moves an open ticket too, so a reviewer's `--stage Review` or a
+      // worker's second claim at Fixes is never silently dropped.
+      const update = started || given
+        ? { type: "ticket.update" as const, id: ticket.id, ...(started ? { status: "working" as const } : {}), ...(given ? { stage: given } : {}) }
+        : undefined;
       return {
-        event: started ? [claim, { type: "ticket.update" as const, id: ticket.id, status: "working" as const }] : claim,
+        event: update ? [claim, update] : claim,
         message:
           ticket.status === "blocked"
             ? `Claimed ${ticket.id}: this session is working on it (it stays blocked)`
