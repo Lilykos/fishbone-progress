@@ -16,7 +16,7 @@ import { IconSwap, LoadingMark, PressScale, Presence, StaggerRoot } from "./moti
 import { ProgressBar } from "./progress-bar-view";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
-import { RunIdentity, RunStarted } from "./run-identity";
+import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
@@ -373,7 +373,7 @@ function DashboardView({
           {headline.length ? <RunHeadline colors={colors} parts={headline} separator={m.listSeparator} /> : null}
           {/* When it started, directly above the finished, now or last-updated line (owner request). */}
           {dashboard.run?.startedAt ? (
-            <StatusLine icon={<View style={{ width: 12 }} />}>
+            <StatusLine icon={<Icon name="Flag" size={12} color={colors.foregroundMuted} />}>
               <RunStarted colors={colors} startedAt={dashboard.run.startedAt} />
             </StatusLine>
           ) : null}
@@ -391,10 +391,9 @@ function DashboardView({
             >
               {dashboard.run?.finished ? (
                 <>
-                  <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-                    <Text style={{ color: colors.statusSuccess, fontWeight: "600" }}>{m.finished}</Text>{" "}
+                  <DatedLine colors={colors} label={m.finished} labelStyle={{ color: colors.statusSuccess, fontWeight: "600" }}>
                     <When colors={colors} iso={dashboard.run.finished.at} now={now} />
-                  </Text>
+                  </DatedLine>
                   <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 18 }}>{dashboard.run.finished.outcome}</Text>
                 </>
               ) : (
@@ -407,10 +406,9 @@ function DashboardView({
           {/* A finished run takes no more updates, so its finish time already says this. */}
           {dashboard.updatedAt && !dashboard.run?.finished ? (
             <StatusLine icon={<Icon name="Clock" size={12} color={colors.foregroundMuted} />}>
-              <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-                {m.lastUpdated}
+              <DatedLine colors={colors} label={m.lastUpdated.trim()}>
                 <When colors={colors} iso={dashboard.updatedAt} now={now} />
-              </Text>
+              </DatedLine>
             </StatusLine>
           ) : null}
         </View>

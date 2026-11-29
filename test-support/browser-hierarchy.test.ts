@@ -78,7 +78,7 @@ test("the run identity and a question's options stay readable, themed and reacha
     await sleep(200);
     const wide = await layout(page);
     assert.ok(wide.scrollWidth <= wide.clientWidth + 1, "nothing runs off a 900px page");
-    assert.match(wide.identity.text, /a-very-long-worktree-name-for-the-feature · Lilykos\/a-very-long-branch-name-for-this-feature$/);
+    assert.match(wide.identity.text, /a-very-long-worktree-name-for-the-feature$/);
     assert.ok(wide.identity.height <= 24, `the identity reads as one line at 900px (was ${wide.identity.height}px)`);
     assert.equal(wide.identity.focusable, 0, "the identity line adds no tab stop");
     assert.equal(wide.identity.right <= wide.panelWidth + 1, true, "the identity stays inside the panel");
@@ -92,8 +92,8 @@ test("the run identity and a question's options stay readable, themed and reacha
     await sleep(250);
     const narrow = await layout(page);
     assert.ok(narrow.scrollWidth <= narrow.clientWidth + 1, "nothing runs off a 320px page");
-    assert.ok(narrow.identity.height > 24, `the identity wraps at 320px (was ${narrow.identity.height}px)`);
-    assert.equal(narrow.identity.right <= 321, true, "the wrapped line stays inside the page");
+    assert.ok(narrow.identity.height <= 24, `the identity stays one line at 320px, truncated (was ${narrow.identity.height}px)`);
+    assert.equal(narrow.identity.right <= 321, true, "the line stays inside the page");
     assert.deepEqual(narrow.copies.map((copy) => copy.text), ["", "", ""], "the narrow Copy presses draw no words");
     assert.deepEqual(narrow.copies.map((copy) => copy.label), ["Copy Q7 A for your agent", "Copy Q7 B for your agent", "Copy Q7 C for your agent"], "but keep their names");
     assert.ok(narrow.copies.every((copy) => copy.focusable), "and stay reachable by keyboard");
@@ -104,11 +104,11 @@ test("the run identity and a question's options stay readable, themed and reacha
 
     // Light and dark: the identity is drawn from Orca's variables in both.
     const light = narrow.identity.color;
-    assert.equal(light, "rgb(24, 24, 27)", "the light palette resolves");
+    assert.equal(light, "rgb(102, 102, 102)", "the light palette resolves to the faded colour");
     await page.evaluate('document.getElementById("theme").click(); true');
     await page.waitFor(() => layout(page), (drawn) => drawn.identity.color !== light, "the dark palette to resolve");
     const dark = (await layout(page)).identity.color;
-    assert.equal(dark, "rgb(244, 244, 245)", "the dark palette resolves to its own foreground");
+    assert.equal(dark, "rgb(161, 161, 170)", "the dark palette resolves to its own faded colour");
     assert.notEqual(dark, light, "the identity never keeps the light color in the dark theme");
     await page.evaluate('document.getElementById("theme").click(); true');
 

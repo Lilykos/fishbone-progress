@@ -1,50 +1,62 @@
-// #55: the run header states, once, where the run is worked: the workspace and
-// its branch. When the run started is its own line, directly above the finished
-// or now line (owner request); it is what tells the run from an archived one of
-// the same workspace opened beside it.
+// #55: the run header states, once, where the run is worked: the workspace's
+// name, faded (the branch is known from being inside the workspace, owner
+// request). When the run started is its own line, directly above the finished
+// or now line; it is what tells the run from an archived one of the same
+// workspace opened beside it.
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { formatClientClock, messages as m } from "./i18n";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
-// Orca's own row: the worktree's name and the branch checked out in it. A
-// folder workspace has no branch.
+// Orca's own row: the worktree's name and the branch checked out in it. Only the
+// name is drawn. A folder workspace has no branch.
 export type RunWorkspace = { name: string | null; branch: string | null };
 
-const mono = () => (Platform.OS === "ios" ? "Menlo" : "monospace");
-
-// One muted line: "panel-hierarchy · Lilykos/panel-hierarchy". The name and
-// branch are single tokens that truncate rather than widening a narrow panel;
-// the line wraps between them.
+// The workspace's name, one faded line that truncates rather than widening a
+// narrow panel.
 export function RunIdentity({ colors, workspace }: { colors: Colors; workspace: RunWorkspace | null }) {
   const name = workspace?.name?.trim() || null;
-  const branch = workspace?.branch?.trim() || null;
-  if (!name && !branch) return null;
-  const separator = { color: colors.foregroundMuted, fontSize: 11, lineHeight: 18 };
+  if (!name) return null;
   return (
-    <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap" }}>
-      {name ? (
-        <Text numberOfLines={1} style={{ maxWidth: "100%", color: colors.foreground, fontSize: 12, lineHeight: 18, fontWeight: "600" }}>
-          {name}
-        </Text>
-      ) : null}
-      {name && branch ? <Text aria-hidden style={separator}>{m.metaSeparator}</Text> : null}
-      {branch ? (
-        <Text
-          numberOfLines={1}
-          style={{ flexShrink: 1, minWidth: 0, maxWidth: "100%", color: colors.foregroundMuted, fontSize: 11, lineHeight: 18, fontFamily: mono() }}
-        >
-          {branch}
-        </Text>
-      ) : null}
+    <Text numberOfLines={1} style={{ maxWidth: "100%", color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+      {name}
+    </Text>
+  );
+}
+
+// Every dated line (Started, Finished, Last updated) puts its label in one fixed
+// column, so the dates start at the same place (owner request).
+export const DATE_LABEL_WIDTH = 76;
+
+export function DatedLine({
+  colors,
+  label,
+  labelStyle,
+  children,
+}: {
+  colors: Colors;
+  label: string;
+  labelStyle?: { color?: string; fontWeight?: "600" };
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+      <Text numberOfLines={1} style={{ width: DATE_LABEL_WIDTH, flexShrink: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, ...labelStyle }}>
+        {label}
+      </Text>
+      <Text style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{children}</Text>
     </View>
   );
 }
 
-// "Started Nov 26, 6:08 PM", one muted line.
+// "Started" and the run's start, in the shared label column.
 export function RunStarted({ colors, startedAt }: { colors: Colors; startedAt: string | null }) {
   if (!startedAt) return null;
-  return <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{m.runStarted(formatClientClock(startedAt))}</Text>;
+  return (
+    <DatedLine colors={colors} label={m.factStarted}>
+      {formatClientClock(startedAt)}
+    </DatedLine>
+  );
 }

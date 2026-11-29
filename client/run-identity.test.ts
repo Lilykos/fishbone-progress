@@ -70,38 +70,33 @@ function identity(workspace: { name: string; branch: string | null } | null, nar
   };
 }
 
-test("the run's identity is the workspace and its branch; when it started is its own line (owner: Started sits above Finished)", () => {
+test("the run's identity is the workspace name alone, faded (owner: the branch is already known inside it)", () => {
   const drawn = identity({ name: "panel-hierarchy", branch: "Lilykos/panel-hierarchy" });
-  assert.equal(drawn.text, "panel-hierarchy · Lilykos/panel-hierarchy");
+  assert.equal(drawn.text, "panel-hierarchy", "no branch");
+  const name = findAll(drawn.tree, (element) => element.type === "Text")[0];
+  assert.equal(name.props.style.color, colors.foregroundMuted, "in the faded colour");
+  assert.notEqual(name.props.style.fontWeight, "600", "and not bold");
   assert.equal(drawn.pressables.length, 0, "the identity is a line of text, not a control the keyboard must pass");
-  const h = harness();
-  const { RunStarted } = h.load("client/run-identity");
-  assert.equal(text(expand(RunStarted({ colors, startedAt }) as unknown)), `Started ${clock}`);
-  assert.equal(RunStarted({ colors, startedAt: null }), null, "no start, no line");
-});
-
-test("a branch is shown in a monospace token that truncates rather than widening the panel", () => {
-  const drawn = identity({ name: "panel-hierarchy", branch: "Lilykos/panel-hierarchy-with-a-very-long-name" });
-  const branch = findAll(drawn.tree, (element) => element.props?.style?.fontFamily === "monospace")[0];
-  assert.ok(branch, "the branch keeps its monospace face");
-  assert.equal(branch.props.numberOfLines, 1, "a long branch truncates on its own line");
-  assert.equal(branch.props.style.flexShrink, 1, "it shrinks instead of pushing the line wide");
-  assert.equal(branch.props.style.minWidth, 0);
-});
-
-test("a workspace with no branch says only what it knows, with no dangling separator", () => {
-  const drawn = identity({ name: "scratch", branch: null });
-  assert.equal(drawn.text, "scratch");
-  assert.doesNotMatch(drawn.text, /·/);
+  assert.equal(identity({ name: "scratch", branch: null }).text, "scratch");
+  assert.equal(identity({ name: "", branch: "main" }).tree, null, "a branch alone says nothing");
   assert.equal(identity(null).tree, null, "a workspace Orca hasn't answered for draws no identity line");
 });
 
-test("long names wrap instead of running off a narrow panel", () => {
+test("Started and every dated line share one label column, so their dates start at the same place (owner request)", () => {
+  const h = harness();
+  const { RunStarted, DatedLine, DATE_LABEL_WIDTH } = h.load("client/run-identity");
+  const started = expand(RunStarted({ colors, startedAt }) as unknown);
+  assert.equal(text(started), `Started${clock}`, "the label, then the date, in separate texts");
+  const label = (tree: unknown) => findAll(tree, (element) => element.props?.style?.width === DATE_LABEL_WIDTH);
+  assert.equal(label(started).length, 1, "Started's label has the shared fixed width");
+  const finished = expand(DatedLine({ colors, label: "Finished", children: "Nov 26" }) as unknown);
+  assert.equal(label(finished).length, 1, "so does Finished's");
+  assert.equal(RunStarted({ colors, startedAt: null }), null, "no start, no line");
+});
+
+test("a long workspace name truncates on one line instead of running off a narrow panel", () => {
   const long = identity({ name: "a-very-long-worktree-name-for-a-feature", branch: "Lilykos/a-very-long-branch-name" });
-  // Both name and branch are one-line tokens; the line itself wraps between them,
-  // so nothing is clipped.
-  const line = findAll(long.tree, (element) => element.props?.style?.flexWrap === "wrap")[0];
-  assert.ok(line, "the identity line wraps at narrow widths");
-  const name = findAll(long.tree, (element) => element.props?.style?.fontWeight === "600")[0];
-  assert.equal(name?.props.numberOfLines, 1, "a long workspace name truncates rather than overflowing");
+  const name = findAll(long.tree, (element) => element.type === "Text")[0];
+  assert.equal(name.props.numberOfLines, 1, "one line, ending in an ellipsis");
+  assert.equal(name.props.style.maxWidth, "100%", "never wider than the panel");
 });
