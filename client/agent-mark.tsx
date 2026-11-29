@@ -381,7 +381,7 @@ export function WorkingIndicator({
   surface = "surface0",
   restsOn = "surface0",
   agentKind,
-  size = 11,
+  size = 13,
   reduced: known,
 }: {
   style: WorkingIndicatorStyle | undefined;
@@ -424,7 +424,7 @@ export function WorkingIndicator({
 }
 
 // The badge for a permission wait: the clock the row always drew for it.
-export function ClockBadge({ colors, surface = "surface1", size = 11 }: { colors: Colors; surface?: PanelSurface; size?: number }) {
+export function ClockBadge({ colors, surface = "surface1", size = 13 }: { colors: Colors; surface?: PanelSurface; size?: number }) {
   const background = surfaceBackground(colors, undefined, surface, "surface0") ?? undefined;
   return (
     <BadgeShell size={size} background={background} edge={colors.border}>
