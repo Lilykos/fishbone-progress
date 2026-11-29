@@ -167,6 +167,7 @@ export function StackedDialog({
                     compact={compact}
                     context={context}
                     onOpenAgent={openAgent}
+                    onLeave={onClose}
                     onOpenAttachment={openAttachment}
                     onOpenQuestion={(id) => push({ kind: "question", id })}
                   />

@@ -1,4 +1,4 @@
-import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useSettings, useWorkspace } from "@getpaseo/plugin/client";
+import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useWorkspace } from "@getpaseo/plugin/client";
 import { Announcer, copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useAttachmentOpener } from "./attachments";
 import { ticketSourceAttachment } from "../shared/attachments";
@@ -10,10 +10,9 @@ import { copyRecap } from "./recap";
 import { Dropdown, type DropdownItem } from "./dropdown";
 import { RunBrowser } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
-import { agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
-import { agentNameOf, ClockBadge, ownerHasMark, ownerMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, useOwnerPresence, WorkingIndicator } from "./agent-mark";
-import type { ProgressMessages } from "./messages";
-import { elsewhere, githubSource, pluginWorkspaceId, RowLink, showWorkspace, sourceName, sourceOpens, useOwnerPlace } from "./ticket-origin";
+import { WorkingIcon } from "./spinner";
+import { agentNameOf, ownerHasMark, ownerPresence, ownerRunState, ownerWords, useOwnerPresence } from "./agent-mark";
+import { elsewhere, sourceName, sourceOpens, useOwnerPlace } from "./ticket-origin";
 import { Drawer, IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
@@ -34,16 +33,14 @@ import {
   type ReportingGap,
   type StuckItem,
   type Ticket,
-  ticketTime,
 } from "../shared/dashboard";
-import { ownerKey, type AgentOwnerLookup, type AgentPresence } from "../adapter/client-core";
-import type { TicketStatus } from "../shared/events";
+import { ownerKey, type AgentOwnerLookup } from "../adapter/client-core";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, formatClientTimeOfDay, formatClientWorkDone, messages as m } from "./i18n";
+import { clientHeadline, formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n";
 import { markPanelOpened, type DashboardResult } from "../shared/rpc";
 import { useDashboard } from "./dashboard-query";
-import { DEFAULT_WORKING_INDICATOR, workingIndicatorSettings } from "../shared/settings";
 import { TicketDialogs } from "./ticket-dialog";
+import { ticketLines, ticketMarkKey, ticketSpokenParts, TicketStatusIcon } from "./ticket-lines";
 import { ticketStateColor } from "./ticket-colors";
 import { filterCounts, ticketRows, useTicketView, type TicketViewState } from "./ticket-filter";
 import { FilterEmpty, TicketFilters, TicketSearch } from "./ticket-filters";
@@ -1048,7 +1045,6 @@ export function TicketRow({
   // Orca can't place is unknown, which says nothing about the agent.
   const { presence, snapshot } = useOwnerPresence(ticket.owner);
   const agent = snapshot ? agentNameOf(m, snapshot.agent) : m.agentNames.other;
-  const muted = ticket.status === "skipped";
   const working = ticket.status === "working";
   // "Working" only when this ticket's own agent is; an unrelated agent's work
   // must not make it look like its owner is progressing (#48).
@@ -1064,9 +1060,7 @@ export function TicketRow({
   // #85: the real time is measured from signs of life; a live owner is one.
   const live = presence === "working";
   const chat = snapshot?.title || null;
-  const chatWorkspace = place?.id ?? pluginWorkspaceId(ticket.owner?.workspaceId);
   const named = Boolean(worktree || ticket.source);
-  const github = githubSource(ticket.source);
   const rowLabel = [
     m.details(ticket.id),
     statusLabel,
@@ -1079,77 +1073,8 @@ export function TicketRow({
   ]
     .filter(Boolean)
     .join(", ");
-  // Line 2: the state, the owner's chat, a permission wait and the issue, joined.
-  // Only the chat may shrink, so the issue stays in view on a narrow panel.
-  const state = ticket.waitingFor
-    ? { text: m.waitsFor(taskLabel(ticket.waitingFor.id)), color: colors.foregroundMuted }
-    : ticket.status === "blocked"
-      ? { text: ticket.note ? m.blockedReason(ticket.note) : m.status.blocked, color: ticketStateColor(colors, "blocked") }
-      : ticket.status === "skipped"
-        ? { text: ticket.note ? m.skippedReason(ticket.note) : m.status.skipped, color: colors.foregroundMuted }
-        : working && ticket.stage
-          ? { text: ticket.stage, color: colors.foregroundMuted }
-          : null;
-  const line2: React.ReactNode[] = [];
-  // The state gives way too (a long blocked reason), after the chat title, so the issue
-  // number at the end of the line always fits (#181 review).
-  if (state) line2.push(<Text key="state" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, color: state.color }}>{state.text}</Text>);
-  if (presence === "unavailable") {
-    line2.push(
-      <Text key="chat" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, fontStyle: "italic", color: colors.foregroundMuted }}>
-        {m.rowAgentUnavailable}
-      </Text>,
-    );
-  } else if (chat) {
-    line2.push(
-      chatWorkspace ? (
-        <RowLink
-          key="chat"
-          colors={colors}
-          text={chat}
-          icon="ArrowUpRight"
-          iconSide="after"
-          shrink
-          accessibilityLabel={m.openWorkspace}
-          onPress={() => void showWorkspace(chatWorkspace)}
-        />
-      ) : (
-        <Text key="chat" numberOfLines={1} style={{ ...lineStyle, flexShrink: 3, minWidth: 0, color: colors.foregroundMuted }}>
-          {chat}
-        </Text>
-      ),
-    );
-  }
-  if (presence === "permission") {
-    line2.push(
-      <Text key="permission" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, color: colors.statusWarning }}>
-        {m.rowWaitingForPermission}
-      </Text>,
-    );
-  }
-  if (ticket.source && !sourceOpens(ticket.source, ownRoot ?? "")) {
-    // A file outside the workspace: named, but not a press, since nothing would open.
-    line2.push(
-      <Text key="source" numberOfLines={1} style={{ ...lineStyle, flexShrink: 2, minWidth: 0, color: colors.foregroundMuted }}>
-        {sourceName(ticket.source)}
-      </Text>,
-    );
-  } else if (ticket.source) {
-    line2.push(
-      <RowLink
-        key="source"
-        colors={colors}
-        text={sourceName(ticket.source)}
-        icon="CircleDot"
-        iconSide="before"
-        // The row opens the ticket; this press opens the source and must not also reach the row.
-        accessibilityLabel={github ? (github.kind === "pull" ? m.openPullOnGitHub(github.number) : m.openIssueOnGitHub(github.number)) : m.openSource(sourceName(ticket.source))}
-        onPress={() => onOpenSource?.()}
-      />,
-    );
-  }
-  // Line 3: the time, which only a working, blocked or done task has.
-  const facts = ticketFacts({ m, ticket, now, reporting });
+  // Lines 2 and 3: the same builders the task's dialog header draws (#181, #183).
+  const lines = ticketLines({ colors, ticket, now, reporting, ownRoot, presence, snapshot, place, onOpenSource });
   // Narrow: tighter gaps and no chevron (the whole row still presses), so the title keeps its width.
   const narrow = useNarrow();
   return (
@@ -1181,17 +1106,8 @@ export function TicketRow({
         accessibilityLabel={statusLabel}
         style={{ width: 16, alignSelf: "stretch", justifyContent: "center", alignItems: "center", marginRight: narrow ? 2 : 0 }}
       >
-        <IconSwap
-          swapKey={
-            ticket.waitingFor || ticket.status === "not_started"
-              ? "waiting"
-              : ticket.status === "working"
-                ? `working-${presence ?? liveness}`
-                : ticket.status
-          }
-          size={14}
-        >
-          <StatusIcon
+        <IconSwap swapKey={ticketMarkKey(ticket, presence, liveness)} size={14}>
+          <TicketStatusIcon
             colors={colors}
             status={ticket.status}
             liveness={liveness}
@@ -1204,27 +1120,16 @@ export function TicketRow({
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text
           style={{
-            color: muted ? colors.foregroundMuted : colors.foreground,
+            color: ticket.status === "skipped" ? colors.foregroundMuted : colors.foreground,
             fontSize: 13,
             lineHeight: 18,
-            textDecorationLine: muted ? "line-through" : "none",
+            textDecorationLine: ticket.status === "skipped" ? "line-through" : "none",
           }}
         >
           {taskTitle(ticket)}
         </Text>
-        {line2.length ? <View style={rowLineStyle}>{withSeparators(line2, colors)}</View> : null}
-        {facts.length ? (
-          <View style={rowLineStyle}>
-            {withSeparators(
-              facts.map((fact, index) => (
-                <Text key={`fact-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, color: fact.warn ? colors.statusWarning : colors.foregroundMuted }}>
-                  {fact.text}
-                </Text>
-              )),
-              colors,
-            )}
-          </View>
-        ) : null}
+        {lines.line2}
+        {lines.line3}
       </View>
       {/* A fixed slot so the Package icon lines up down the list, whether or not a row has deliverables; they're listed in its dialog. */}
       <View accessibilityLabel={deliverables ? m.hasDeliverables(deliverables) : undefined} style={{ width: 12, height: 18, justifyContent: "center" }}>
@@ -1237,167 +1142,4 @@ export function TicketRow({
       )}
     </PressableRow>
   );
-}
-
-const lineStyle = { fontSize: 12, lineHeight: 17 } as const;
-const rowLineStyle = { flexDirection: "row", alignItems: "center", minWidth: 0, overflow: "hidden" } as const;
-
-// The parts of a row's line, joined by the muted separator. Each part keeps its own
-// key; the separators take the first part's place in order.
-function withSeparators(parts: React.ReactNode[], colors: Colors): React.ReactNode[] {
-  // The dot carries its own margins: a one-line text drops the spaces at its edges, so
-  // " · " drew as a bare dot touching its neighbours (owner report).
-  return parts.flatMap((part, index) =>
-    index
-      ? [<Text key={`sep-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, marginHorizontal: 5, color: colors.foregroundMuted }}>{m.metaSeparator}</Text>, part]
-      : [part],
-  );
-}
-
-// The row's spoken facts (its label): the same times as its third line, with exact
-// clock times, and the estimate (#85, #74). Only a working or done task says them.
-export function ticketSpokenParts({
-  m,
-  ticket,
-  now,
-  reporting,
-  live,
-}: {
-  m: ProgressMessages;
-  ticket: Ticket;
-  now: number;
-  reporting?: ReportingGap;
-  // The ticket's owner agent is running now, which keeps its active clock going.
-  live?: boolean;
-}): string[] {
-  const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
-  const clock = (iso: string) => formatClientTimeOfDay(iso, now);
-  const spoken: string[] = [];
-  const working = ticket.status === "working";
-  if (!working && ticket.status !== "done") return spoken;
-  const time = ticketTime(ticket, now, { live });
-  if (working && ticket.stage && ticket.stageSince) spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
-  // Active time and the estimate together, one number that can't be read as the
-  // estimate or as wall-clock hours. A done ticket says what it took against it (#85).
-  const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
-  spoken.push(ticket.estimateMin > 0 ? m.workedEstimate(active, formatClientMinutes(ticket.estimateMin)) : m.actualOnly(active));
-  if (time.elapsedMin - time.activeMin >= 1) spoken.push(m.elapsedAside(formatClientMinutes(time.elapsedMin)));
-  if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
-  if (!working) return spoken;
-  if (reporting) spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));
-  else if (ticket.lastUpdateAt) spoken.push(m.updateClock(clock(ticket.lastUpdateAt), duration(ticket.lastUpdateAt)));
-  return spoken;
-}
-
-// Line 3 of a row: a working or blocked task's time since it started and when
-// Progress last heard from it, in the warning colour once that has gone quiet
-// (#48); a done task's active time and when it was marked done (#85). A waiting or
-// skipped task has none.
-export function ticketFacts({
-  m,
-  ticket,
-  now,
-  reporting,
-}: {
-  m: ProgressMessages;
-  ticket: Ticket;
-  now: number;
-  reporting?: ReportingGap;
-}): { text: string; warn: boolean }[] {
-  const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
-  if (ticket.status === "done") {
-    const time = ticketTime(ticket, now);
-    const took = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
-    return [
-      { text: m.tookOnly(took), warn: false },
-      { text: m.doneAt(formatClientTimeOfDay(ticket.statusSince, now)), warn: false },
-    ];
-  }
-  if (ticket.status !== "working" && ticket.status !== "blocked") return [];
-  const facts: { text: string; warn: boolean }[] = [];
-  if (ticket.workingSince) facts.push({ text: m.elapsedAside(duration(ticket.workingSince)), warn: false });
-  if (reporting) facts.push({ text: m.noUpdateFor(duration(reporting.since)), warn: true });
-  else if (ticket.lastUpdateAt) facts.push({ text: m.updatedAgo(duration(ticket.lastUpdateAt)), warn: false });
-  return facts;
-}
-
-// What the owner is doing, on the row's left (#74). The owner's mark is the slot's
-// mark (owner request); a working owner gets the chosen badge at its corner (#103),
-// read live from Orca's own setting, and a waiting one its clock. Idle is the plain
-// mark. The words are on the row's status column, so the badge is never the only signal.
-function OwnerState({
-  presence,
-  colors,
-  label,
-  agentKind,
-}: {
-  presence: AgentPresence;
-  colors: Colors;
-  label: string;
-  // The owner's brand: the mark on the left, and "Agent's own" (#103).
-  agentKind?: string | null;
-}) {
-  const settings = useSettings(workingIndicatorSettings);
-  const style = settings.status === "ready" ? settings.values.workingIndicator : DEFAULT_WORKING_INDICATOR;
-  switch (ownerIndicator(presence)) {
-    case "dots":
-      return ownerMark({ colors, agentKind, badge: <WorkingIndicator style={style} colors={colors} surface="surface1" agentKind={agentKind} /> });
-    case "clock":
-      return ownerMark({ colors, agentKind, badge: <ClockBadge colors={colors} surface="surface1" /> });
-    case "ring":
-      return ownerMark({ colors, agentKind });
-    default:
-      // A session Orca can't place: a still dot, with no claim that it works.
-      return <StillDot color={colors.foregroundMuted} label={label} size={14} />;
-  }
-}
-
-function StatusIcon({
-  colors,
-  status,
-  liveness,
-  waiting,
-  presence,
-  agentKind,
-}: {
-  colors: Colors;
-  status: TicketStatus;
-  liveness: Liveness;
-  waiting: boolean;
-  // What the ticket's owner is doing, when it has one (#74).
-  presence: AgentPresence | null;
-  // The owner's brand, for the "Agent's own" working style (#103).
-  agentKind?: string | null;
-}) {
-  if (waiting) return <StillDot color={colors.foregroundMuted} label={m.waiting} size={14} />;
-  switch (status) {
-    case "done":
-      return <Icon name="Check" size={14} color={ticketStateColor(colors, "finished")} />;
-    case "working": {
-      // A live owner: only what it is doing here. Its own mark belongs on the
-      // row's third line, beside where it works (#74, extra 3).
-      if (presence && ownerHasMark(presence))
-        return <OwnerState presence={presence} colors={colors} label={m.status[status]} agentKind={agentKind} />;
-      // A session Orca has lost: the same plain dot (owner request), and its words say
-      // the agent is unavailable.
-      if (presence === "unavailable") {
-        return <StillDot color={colors.foregroundMuted} label={agentActivityLabel(m, presence)} size={14} />;
-      }
-      // A session Orca cannot place says nothing about the agent, so it gets a
-      // plain still dot: never an animation, and never "working" inferred
-      // (extras 2 and 3; #74 fix round 1, I1).
-      if (presence === "unknown") {
-        return <StillDot color={colors.foregroundMuted} label={m.status[status]} size={14} />;
-      }
-      // No owner recorded at all: the run's own activity is all there is.
-      return <WorkingIcon liveness={liveness} colors={colors} surface="surface1" size={14} />;
-    }
-    case "blocked":
-      return <Icon name="Ban" size={14} color={ticketStateColor(colors, "blocked")} />;
-    case "skipped":
-      return <Icon name="CircleSlash" size={14} color={colors.foregroundMuted} />;
-    default:
-      // Every step still ahead gets the same dot; "Waits for" says which ones are held up.
-      return <StillDot color={colors.foregroundMuted} label={m.waiting} size={14} />;
-  }
 }

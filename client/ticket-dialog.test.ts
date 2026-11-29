@@ -1,0 +1,360 @@
+// The task dialog's body (owner-approved redesign): a header that repeats the
+// row's own two lines, the latest note as a quote, Details folded away, tabs that
+// only appear with something in them (Activity first), and an Activity list that
+// groups each stage's notes under its heading. Mounted in the DOM, so presses and
+// the tabs' state are real.
+import "../test-support/dom.ts";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { act, Fragment, createElement as h } from "react";
+import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { orcaTheme } from "@getpaseo/plugin/client";
+import { TicketRow } from "./panel.tsx";
+import { TicketStoryView } from "./ticket-dialog.tsx";
+import type { Activity, Dashboard, Deliverable, Ticket } from "../shared/dashboard.ts";
+import { taskTitle } from "../shared/task.ts";
+
+const colors = orcaTheme.colors;
+const NOW = Date.parse("2026-11-26T12:00:00.000Z");
+const at = (hour: number, minute = 0) => `2026-11-26T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00.000Z`;
+
+const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
+  id: "T01",
+  title: "T01: Signed URLs",
+  estimateMin: 60,
+  status: "working",
+  statusSince: at(10),
+  workingSince: at(10),
+  stage: "Build",
+  stageSince: at(11),
+  lastUpdateAt: at(11, 55),
+  history: [],
+  owner: { agentId: "pi-1", workspaceId: "w-there", claimed: true },
+  ...overrides,
+});
+
+// Orca's answers: the workspace the owner works in, and the owner's live chat.
+const workspaces: Record<string, { name: string; directory: string }> = {
+  "w-there": { name: "renamed-worktree", directory: "/repo/worktrees/ticket-search-filters" },
+};
+const liveAgents: Record<string, unknown> = {
+  "pi-1@w-there": {
+    title: "Gear menu and indicator dropdown",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-there", name: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters" },
+  },
+};
+const opened: unknown[] = [];
+
+function dashboardFor(value: Ticket, activity: Activity[] = [], deliverables: Deliverable[] = []): Dashboard {
+  return {
+    run: { title: "Run", itemLabel: "Task", startedAt: at(9) },
+    updatedAt: at(12),
+    stale: false,
+    headline: [],
+    reporting: [],
+    stuck: [],
+    questions: { open: [], answered: [] },
+    deliverables,
+    activity,
+    ticker: null,
+    progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+    tickets: [value],
+    issues: [],
+  };
+}
+
+type Mounted = { container: HTMLElement; unmount(): Promise<void> };
+
+async function mount(element: unknown): Promise<Mounted> {
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: {
+      request: async (name: string, input: any) => {
+        if (name === "adapter.workspace") return workspaces[input?.workspaceId] ?? null;
+        if (name === "adapter.agent") return liveAgents[`${input?.agentId}@${input?.workspaceId}`] ?? null;
+        if (name === "adapter.open-workspace") {
+          opened.push(input);
+          return { opened: true };
+        }
+        return null;
+      },
+    },
+    host: { call: async () => undefined },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  await act(async () => void root.render(h(QueryClientProvider, { client }, h(Fragment, null, element as never))));
+  await settle();
+  return {
+    container,
+    async unmount() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+// One row and one dialog header from the same ticket, in one tree.
+function both(value: Ticket, dashboard: Dashboard) {
+  return h(
+    Fragment,
+    null,
+    h("div", { id: "row" }, h(TicketRow, { colors, ticket: value, liveness: "running", now: NOW, onOpen() {}, deliverables: 0, ownRoot: "/repo/main" })),
+    h(TicketStoryView, {
+      colors,
+      dashboard,
+      ticket: value,
+      now: NOW,
+      liveness: "running",
+      compact: false,
+      context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" },
+      onOpenAttachment() {},
+      onOpenQuestion() {},
+      onOpenAgent() {},
+    }),
+  );
+}
+
+const header = (container: HTMLElement) => container.querySelector('[data-testid="ticket-dialog-header"]') as HTMLElement | null;
+
+// The row's own text is its title, then its two lines; the header is the two lines.
+async function compareWithRow(value: Ticket, label: string) {
+  const mounted = await mount(both(value, dashboardFor(value)));
+  try {
+    const row = mounted.container.querySelector("#row") as HTMLElement;
+    const head = header(mounted.container);
+    assert.ok(head, `${label}: the dialog has a header`);
+    const rowText = row.textContent ?? "";
+    const title = taskTitle(value);
+    assert.ok(rowText.startsWith(title), `${label}: the row starts with its title`);
+    assert.equal(head.textContent, rowText.slice(title.length), `${label}: the header's lines are the row's lines, word for word`);
+    assert.ok(head.textContent?.length, `${label}: and they say something`);
+  } finally {
+    await mounted.unmount();
+  }
+}
+
+test("the header's two lines are the row's line 2 and line 3 for a working task", async () => {
+  await compareWithRow(ticket(), "working");
+});
+
+test("the header matches the row for a task that waits for another", async () => {
+  await compareWithRow(ticket({ status: "not_started", stage: undefined, stageSince: undefined, owner: undefined, waitingFor: { id: "T02", title: "T02: Login" }, workingSince: undefined, lastUpdateAt: undefined }), "waiting");
+});
+
+test("the header matches the row for a blocked task", async () => {
+  await compareWithRow(ticket({ status: "blocked", note: "Needs the signing certificate", stage: undefined, stageSince: undefined }), "blocked");
+});
+
+test("the header matches the row for a done task", async () => {
+  await compareWithRow(
+    ticket({
+      status: "done",
+      statusSince: at(11, 50),
+      stage: undefined,
+      stageSince: undefined,
+      owner: undefined,
+      lastUpdateAt: at(11, 50),
+      history: [{ at: at(10), status: "working" }, { at: at(11, 50), status: "done" }],
+    }),
+    "done",
+  );
+});
+
+test("the header matches the row when the owner's session is gone", async () => {
+  // The panel saw the session live once, so its absence reads as unavailable (#96).
+  const value = ticket({ owner: { agentId: "gone-1", workspaceId: "w-there", claimed: true } });
+  liveAgents["gone-1@w-there"] = liveAgents["pi-1@w-there"];
+  const first = await mount(both(value, dashboardFor(value)));
+  await first.unmount();
+  delete liveAgents["gone-1@w-there"];
+  await compareWithRow(value, "unavailable owner");
+});
+
+test("the header's mark is the row's working mark, drawn larger", async () => {
+  const value = ticket();
+  const mounted = await mount(both(value, dashboardFor(value)));
+  try {
+    const rowBadge = (mounted.container.querySelector("#row") as HTMLElement).querySelector('[data-testid^="working-indicator-"]');
+    const headBadge = header(mounted.container)!.querySelector('[data-testid^="working-indicator-"]');
+    assert.ok(rowBadge, "the row draws the working badge");
+    assert.equal(headBadge?.getAttribute("data-testid"), rowBadge.getAttribute("data-testid"), "the header draws the same badge");
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test("the chat link in the header opens the owner's chat, as the row's line does", async () => {
+  opened.length = 0;
+  const value = ticket();
+  const calls: unknown[] = [];
+  const mounted = await mount(
+    h(TicketStoryView, {
+      colors,
+      dashboard: dashboardFor(value),
+      ticket: value,
+      now: NOW,
+      liveness: "running",
+      compact: false,
+      context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" },
+      onOpenAttachment() {},
+      onOpenQuestion() {},
+      onOpenAgent: (owner: unknown) => calls.push(owner),
+    }),
+  );
+  try {
+    const chat = [...header(mounted.container)!.querySelectorAll('[role="link"]')].find((node) => node.getAttribute("aria-label") === "Open chat") as HTMLElement | undefined;
+    assert.ok(chat, "the chat is a link named Open chat");
+    await act(async () => chat!.click());
+    assert.equal(calls.length, 1, "pressing it opens the agent's chat");
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test("the latest note is a quote under the header, and absent without a note", async () => {
+  const withNote = ticket({ note: "Menu renders under the gear; wiring Save next." });
+  const first = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(withNote), ticket: withNote, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
+  try {
+    const quote = first.container.querySelector('[data-testid="ticket-dialog-note"]') as HTMLElement | null;
+    assert.equal(quote?.textContent, "Menu renders under the gear; wiring Save next.", "the note is quoted, in its own element");
+    assert.ok(header(first.container)!.contains(quote) === false, "and it sits under the header lines, not in them");
+  } finally {
+    await first.unmount();
+  }
+  const bare = ticket();
+  const second = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(bare), ticket: bare, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
+  try {
+    assert.equal(second.container.querySelector('[data-testid="ticket-dialog-note"]'), null, "no note, no quote");
+  } finally {
+    await second.unmount();
+  }
+});
+
+const DETAILS = { worktree: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters", started: "11:00", estimate: "1h" };
+
+async function withDialog(value: Ticket, run: (container: HTMLElement) => Promise<void>) {
+  const mounted = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(value), ticket: value, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
+  try {
+    await run(mounted.container);
+  } finally {
+    await mounted.unmount();
+  }
+}
+
+test("Details is folded by default, and opens to the worktree, the start and the estimate", async () => {
+  await withDialog(ticket(), async (container) => {
+    const toggle = [...container.querySelectorAll("[role=button]")].find((node) => /^Details/.test(node.textContent ?? "")) as HTMLElement | undefined;
+    assert.ok(toggle, "a Details disclosure");
+    assert.equal(toggle!.getAttribute("aria-expanded"), "false", "collapsed by default");
+    assert.doesNotMatch(container.textContent ?? "", /Worktree/, "nothing of it is shown while folded");
+    assert.equal(container.querySelector('[data-testid="ticket-dialog-details"]'), null);
+
+    await act(async () => toggle!.click());
+    const details = container.querySelector('[data-testid="ticket-dialog-details"]') as HTMLElement | null;
+    assert.ok(details, "opened, the details appear");
+    assert.equal(toggle!.getAttribute("aria-expanded"), "true");
+    const text = details!.textContent ?? "";
+    assert.match(text, /Worktree/);
+    assert.match(text, new RegExp(DETAILS.worktree), "the worktree's name");
+    assert.match(text, new RegExp(DETAILS.path.replace(/\//g, "\\/")), "and its full path");
+    assert.match(text, /Started/);
+    assert.match(text, /Estimate/);
+    assert.match(text, /1h/);
+    const open = [...details!.querySelectorAll("[role=button]")].find((node) => node.getAttribute("aria-label") === "Open workspace");
+    assert.ok(open, "the existing Open workspace action is in Details");
+  });
+});
+
+test("the body has no status pill, time-vs-estimate figure, time bar or active-time sentence", async () => {
+  await withDialog(ticket(), async (container) => {
+    const body = (container.textContent ?? "").replace(header(container)?.textContent ?? "", "");
+    assert.doesNotMatch(body, /of est/, "no time-against-estimate figure");
+    assert.doesNotMatch(body, /active \d/, "no active-time sentence");
+    assert.doesNotMatch(body, /heard from it within/, "no rule sentence");
+    assert.equal(container.querySelector('[data-testid="time-bar"]'), null, "no time bar");
+    // The pill is a bordered, rounded badge; its status text sits in none of the body's text leaves.
+    const pill = [...container.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "Working" && !node.closest('[data-testid="activity-list"]'));
+    assert.equal(pill, undefined, "no status pill outside the Activity list");
+  });
+});
+
+test("the tabs are Activity, Deliverables and Write-up in that order, with Activity selected", async () => {
+  const value = ticket({
+    source: { path: "spec.txt" },
+    history: [{ at: at(9), status: "not_started" }, { at: at(10), status: "working" }],
+  });
+  const activity: Activity[] = [{ id: "A1", text: "Read the spec", ticketId: "T01", at: at(10, 30) }];
+  const deliverables: Deliverable[] = [{ id: "D1", title: "Report", path: "report.md", ticketId: "T01", addedAt: at(11) }];
+  const mounted = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(value, activity, deliverables), ticket: value, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
+  try {
+    const tabs = [...mounted.container.querySelectorAll('[role="tab"]')] as HTMLElement[];
+    assert.deepEqual(tabs.map((tab) => tab.getAttribute("aria-label") ?? tab.textContent?.replace(/\d+$/, "")), ["Activity", "Deliverables", "Write-up"]);
+    assert.equal(tabs[0].getAttribute("aria-selected"), "true", "Activity is selected by default");
+    assert.equal(tabs.filter((tab) => tab.getAttribute("aria-selected") === "true").length, 1);
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test("a tab with nothing in it is not drawn, and Timeline is gone", async () => {
+  // A task with no source, no deliverables and no questions: only the Activity content, no tab strip.
+  const value = ticket({ history: [{ at: at(10), status: "working" }] });
+  await withDialog(value, async (container) => {
+    assert.equal(container.querySelectorAll('[role="tab"]').length, 0, "one kind of content, so no tabs");
+    assert.doesNotMatch(container.textContent ?? "", /Timeline/, "the separate Timeline tab is removed");
+    assert.ok(container.querySelector('[data-testid="activity-list"]'), "and its content is the Activity list");
+  });
+});
+
+test("the Activity list groups notes under the stage they were logged in, newest first, and a stage with no notes is one line", async () => {
+  const value = ticket({
+    history: [
+      { at: at(9), status: "not_started" },
+      { at: at(10), status: "working" },
+      { at: at(10, 20), note: "Scoping the menu" },
+      { at: at(11), stage: "Build" },
+      { at: at(11, 40), stage: "Verify" },
+    ],
+  });
+  const activity: Activity[] = [
+    { id: "A1", text: "Read the spec", ticketId: "T01", at: at(10, 30) },
+    { id: "A2", text: "Menu renders under the gear", ticketId: "T01", at: at(11, 10) },
+    { id: "A3", text: "Keyboard tests pass", ticketId: "T01", at: at(11, 20) },
+  ];
+  const mounted = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(value, activity), ticket: value, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
+  try {
+    const list = mounted.container.querySelector('[data-testid="activity-list"]') as HTMLElement | null;
+    assert.ok(list, "the Activity list is drawn");
+    // Each heading and each note carries its own text leaf, so the order reads straight off the page.
+    const sequence = [...list!.querySelectorAll('[data-testid="activity-step"],[data-testid="activity-note"]')].map((node) => {
+      const kind = node.getAttribute("data-testid") === "activity-step" ? "step" : "note";
+      const leaf = node.querySelector('[data-testid="activity-label"],[data-testid="activity-text"]');
+      return `${kind}:${leaf?.textContent ?? ""}`;
+    });
+    assert.deepEqual(sequence, [
+      "step:Verify",
+      "step:Build",
+      "note:Keyboard tests pass",
+      "note:Menu renders under the gear",
+      "step:Working",
+      "note:Read the spec",
+      "note:Scoping the menu",
+      "step:Added",
+    ], "newest stage first; each stage's notes under it, newest first");
+    // A stage with no notes is one line: the next heading comes straight after it.
+    const verify = list!.querySelector('[data-testid="activity-step"]') as HTMLElement;
+    assert.equal(verify.parentElement?.children.length, 1, "Verify's group is its heading alone: one line, no guide line");
+  } finally {
+    await mounted.unmount();
+  }
+});

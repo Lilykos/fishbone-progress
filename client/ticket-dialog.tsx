@@ -1,30 +1,29 @@
 import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
-import { Text, View } from "react-native";
-import { ticketTime, type Dashboard, type Liveness, type Ticket } from "../shared/dashboard";
-import { formatClientMinutes, formatClientTicketTime, formatClientTimeOfDay, timelineLabel, messages as m } from "./i18n";
+import { Pressable, Text, View } from "react-native";
+import type { Dashboard, Liveness, Ticket } from "../shared/dashboard";
+import { formatClientMinutes, formatClientTimeOfDay, timelineLabel, messages as m } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
 import type { AgentOwnerLookup } from "../adapter/client-core";
-import { AgentMark, ownerLiveness, useOwnerPresence } from "./agent-mark";
+import { ownerHasMark, useOwnerPresence } from "./agent-mark";
 import { StackedDialog } from "./dialog-stack";
-import { TicketWhere, useOwnerPlace } from "./ticket-origin";
+import { showWorkspace, TicketWhere, useOwnerPlace } from "./ticket-origin";
 import { IconSwap } from "./motion";
 import { QuestionState } from "./questions";
 import { PressableRow } from "./row";
-import { StillDot, WorkingIcon } from "./spinner";
-import { StatusBadge } from "./status-badge";
 import { type TabEntry, TabPanel, TabStrip } from "./tabs";
-import { TimeBar } from "./time-bar";
+import { ticketLines, ticketMarkKey, TicketStatusIcon } from "./ticket-lines";
 import { WriteUp } from "./write-up";
-import { ITEM_LABEL, taskLabel } from "../shared/task.ts";
+import { ITEM_LABEL } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type AttachmentContext = { workspaceId: string; workspaceDirectory: string; runId?: number; navigation?: PluginWorkspacePanelProps["navigation"] };
 
-// A ticket's story, opened from its row: where its time went, and what came out
-// of it. Its questions and previews open in the same dialog (see StackedDialog).
+// A ticket's story, opened from its row: its header repeats the row's own two lines,
+// then its latest note, its details, and its activity. Its questions and previews
+// open in the same dialog (see StackedDialog).
 export function TicketDialogs({
   colors,
   dashboard,
@@ -70,6 +69,7 @@ export function TicketStoryView({
   onOpenAttachment,
   onOpenQuestion,
   onOpenAgent,
+  onLeave,
 }: {
   colors: Colors;
   dashboard: Dashboard;
@@ -83,6 +83,8 @@ export function TicketStoryView({
   onOpenQuestion(id: string): void;
   // Undefined where Paseo can't navigate to an agent. The owner names its session, or its terminal for a terminal claim (#168).
   onOpenAgent?(owner: AgentOwnerLookup): void;
+  // Closes the dialog, for a press that opens something outside it.
+  onLeave?(): void;
 }) {
   const story = ticketStory(
     ticket,
@@ -95,83 +97,118 @@ export function TicketStoryView({
   );
   const byTime = [...story.questions, ...story.activity].some((item) => item.link === "by-time");
   const source = ticketSourceAttachment(ticket);
-  // Where it is worked, resolved once for the Where line (#74).
   const place = useOwnerPlace(ticket);
-  // The timeline's live step follows this ticket's own owner, so an idle owner's
-  // step does not look active; a ticket with no owner still follows the run (#74, M5).
-  // The ticket's owner record, so the worker can place a session Orca publishes
-  // only by the agent's own id (#96).
+  // The owner's live state, read the way the row reads it, so the header's lines
+  // and mark are the row's own (#74, #181).
   const owner = useOwnerPresence(ticket.owner);
-  const stepLiveness = ownerLiveness(owner.presence, liveness);
-  // #85: the ticket's real time. Active minutes count only while Progress has
-  // heard from the ticket (a live owner counts); elapsed is every working
-  // minute, so a pause is visible without being counted as work.
-  const time = ticketTime(ticket, now, { live: owner.presence === "working" });
-  const over = ticket.estimateMin > 0 && time.activeMin - ticket.estimateMin >= 1;
-  const actual = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
   // Who is on the ticket: its claimed owner where there is one, else whoever
   // last wrote it (#74, #48).
   const who = ticket.owner ?? (ticket.agentId ? { agentId: ticket.agentId } : undefined);
-  // The ticker is run-wide: it's about this ticket when this ticket's agent set
-  // it, or, without agents to go by, when this is the only ticket working.
-  const ticker =
-    dashboard.ticker &&
-    ticket.status === "working" &&
-    (dashboard.ticker.by ? dashboard.ticker.by === who?.agentId : dashboard.tickets.filter((candidate) => candidate.status === "working").length === 1)
-      ? dashboard.ticker.text
-      : null;
-  // What the badge doesn't say: the stage it's in, or what it waits for.
-  const detail = ticket.waitingFor ? m.waitingDetail(taskLabel(ticket.waitingFor.id)) : ticket.status === "working" ? ticket.stage : undefined;
-  const timeline = story.timeline.map((step, index) => {
-    const last = index === story.timeline.length - 1;
-    // A current "Blocked" that's only waiting on another ticket reads as waiting, in the calm color.
-    const shown =
-      last && ticket.waitingFor && step.status === "blocked" ? { ...step, label: { kind: "waiting" as const, id: ticket.waitingFor.id }, waiting: true } : step;
-    return <TimelineRow key={`${step.at}-${index}`} colors={colors} step={shown} last={last} now={now} liveness={stepLiveness} />;
+  const reporting = dashboard.reporting.find((gap) => gap.ticketId === ticket.id);
+  const lines = ticketLines({
+    colors,
+    ticket,
+    now,
+    reporting,
+    ownRoot: context.workspaceDirectory,
+    presence: owner.presence,
+    snapshot: owner.snapshot,
+    place,
+    large: true,
+    onOpenSource: source ? () => onOpenAttachment(source, [source]) : undefined,
+    onOpenChat:
+      onOpenAgent && who
+        ? () => onOpenAgent(who)
+        : place?.id && onLeave
+          ? () => {
+              // The workspace opens with the dialog out of the way, as the chat press does (#184 review).
+              onLeave();
+              void showWorkspace(place.id!);
+            }
+          : undefined,
   });
-  // Only tabs with something in them; the write-up leads when there is one.
-  const tabs: Array<TabEntry<StoryTab> & { content: React.ReactNode }> = [
-    ...(source
-      ? [
-          {
-            id: "write-up" as const,
-            label: m.writeUp,
-            icon: "FileText",
-            content: (
-              <WriteUp
-                colors={colors}
-                source={source}
-                workspaceId={context.workspaceId}
-                workspaceDirectory={context.workspaceDirectory}
-                runId={context.runId}
-                onOpen={onOpenAttachment}
-              />
-            ),
-          },
-        ]
-      : []),
-    { id: "timeline", label: m.timeline, icon: "History", count: story.timeline.length, content: <View>{timeline}</View> },
-    ...(story.activity.length
-      ? [
-          {
-            id: "activity" as const,
-            label: m.activity,
-            icon: "Activity",
-            count: story.activity.length,
-            content: (
-              <View>
-                {story.activity.map((entry) => (
-                  <View key={entry.id} style={{ flexDirection: "row", gap: 12, paddingVertical: 4 }}>
-                    <Text style={{ flex: 1, color: colors.foreground, fontSize: 13, lineHeight: 19 }}>
-                      {entry.text}
-                      <LinkNote colors={colors} link={entry.link} />
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  // Activity: the story's steps (each status or stage change), with the notes
+  // logged while each one was current (the activity feed and the ticket's own
+  // notes), grouped under it, newest first.
+  const steps = story.timeline;
+  const notes: Array<{ at: string; text: string; link?: Link }> = [
+    ...story.activity.map((entry) => ({ at: entry.at, text: entry.text, link: entry.link })),
+    ...ticket.history.flatMap((change) => (change.note ? [{ at: change.at, text: change.note }] : [])),
+  ];
+  const under = new Map<number, typeof notes>();
+  for (const note of notes) {
+    const index = stepIndexAt(steps, note.at);
+    under.set(index, [...(under.get(index) ?? []), note]);
+  }
+  const lastIndex = steps.length - 1;
+  const chat = owner.snapshot?.title || null;
+  const activityNotes = (index: number) => [...(under.get(index) ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const activityContent = (
+    <View testID="activity-list" style={{ gap: 2 }}>
+      {steps.length
+        ? steps
+            .map((_, index) => index)
+            .reverse()
+            .map((index) => {
+              const step = steps[index];
+              const current = index === lastIndex;
+              const waiting = current && Boolean(ticket.waitingFor);
+              // The current step names the chat that holds the ticket, as the row's does.
+              const detail = current && step.status === "working" && chat ? m.claimedBy(chat) : null;
+              return (
+                <View key={`${step.at}-${index}`}>
+                  <View testID="activity-step" style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: stepDot(colors, step, waiting) }} />
+                    <Text testID="activity-label" style={{ color: colors.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>
+                      {step.label.kind === "stage" ? step.label.stage : timelineLabel(m, step.label)}
                     </Text>
-                    <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 19, fontVariant: ["tabular-nums"] }}>
-                      {formatClientTimeOfDay(entry.at, now)}
+                    {detail ? (
+                      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+                        {detail}
+                      </Text>
+                    ) : null}
+                    <View style={{ flex: 1 }} />
+                    <Text numberOfLines={1} style={{ flexShrink: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
+                      {formatClientTimeOfDay(step.at, now)}
                     </Text>
                   </View>
-                ))}
-              </View>
+                  {activityNotes(index).length ? (
+                    <View style={{ marginLeft: 3, paddingLeft: 13, paddingBottom: 4, borderLeftWidth: 1, borderLeftColor: colors.border }}>
+                      {activityNotes(index).map((note, noteIndex) => (
+                        <ActivityNote key={`${note.at}-${noteIndex}`} colors={colors} note={note} now={now} />
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })
+        : notes
+            .slice()
+            .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+            .map((note, noteIndex) => <ActivityNote key={`${note.at}-${noteIndex}`} colors={colors} note={note} now={now} />)}
+    </View>
+  );
+  // Only tabs with something in them. Activity leads, then Deliverables, Questions and the write-up.
+  const tabs: Array<TabEntry<StoryTab> & { content: React.ReactNode }> = [
+    ...(steps.length || notes.length
+      ? [{ id: "activity" as const, label: m.activity, icon: "Activity", count: notes.length || undefined, content: activityContent }]
+      : []),
+    ...(story.deliverables.length
+      ? [
+          {
+            id: "deliverables" as const,
+            label: m.deliverables,
+            icon: "Package",
+            count: story.deliverables.length,
+            content: (
+              <AttachmentList
+                colors={colors}
+                attachments={story.deliverables.map(deliverableAttachment)}
+                root={context.workspaceDirectory}
+                onOpen={onOpenAttachment}
+              />
             ),
           },
         ]
@@ -227,18 +264,19 @@ export function TicketStoryView({
           },
         ]
       : []),
-    ...(story.deliverables.length
+    ...(source
       ? [
           {
-            id: "deliverables" as const,
-            label: m.deliverables,
-            icon: "Package",
-            count: story.deliverables.length,
+            id: "write-up" as const,
+            label: m.writeUp,
+            icon: "FileText",
             content: (
-              <AttachmentList
+              <WriteUp
                 colors={colors}
-                attachments={story.deliverables.map(deliverableAttachment)}
-                root={context.workspaceDirectory}
+                source={source}
+                workspaceId={context.workspaceId}
+                workspaceDirectory={context.workspaceDirectory}
+                runId={context.runId}
                 onOpen={onOpenAttachment}
               />
             ),
@@ -254,202 +292,155 @@ export function TicketStoryView({
     setChosen(id);
   };
   return (
-    <View style={{ gap: 20 }}>
-      {/* The summary: where it stands, how its time compares to the estimate, and who's on it. */}
-      <View style={{ gap: 10 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <StatusBadge colors={colors} status={ticket.status} waiting={Boolean(ticket.waitingFor)} />
-          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
-            {detail}
-          </Text>
-          <Text
-            accessibilityLabel={
-              ticket.estimateMin > 0 ? m.workedEstimate(actual, formatClientMinutes(ticket.estimateMin)) : m.actualOnly(actual)
-            }
-            style={{ color: over ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}
-          >
-            {formatClientTicketTime(time, ticket.estimateMin, ticket.status === "done")}
-          </Text>
-        </View>
-        <TimeBar colors={colors} workedMin={time.activeMin} estimateMin={ticket.estimateMin} />
-        {/* Both numbers, labelled, and the rule they follow: active time can
-            never be read as hours spent, and elapsed stays available (#85). */}
-        {time.elapsedMin >= 1 ? (
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-            {`${m.activeElapsed(actual, formatClientMinutes(time.elapsedMin))}. ${m.activeTimeRule}`}
-          </Text>
-        ) : null}
-        {ticker ? (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>
-            {ticker}
-          </Text>
-        ) : null}
-        {ticket.note ? <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 19 }}>{ticket.note}</Text> : null}
-        {who ? <AgentRow colors={colors} owner={who} onOpen={onOpenAgent} /> : null}
-        {/* Where it is worked, with the full path, and a way to show that
-            workspace only when a person presses it (#74). */}
-        <TicketWhere colors={colors} ticket={ticket} place={place} />
-      </View>
-
-      <View style={{ gap: 12 }}>
-        {tabs.length > 1 ? (
-          <>
-            <TabStrip
+    <View style={{ gap: 16 }}>
+      {/* The header: the owner's mark, and the row's own two lines beside it. */}
+      <View testID="ticket-dialog-header" style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 20, height: 20, alignItems: "center", justifyContent: "center" }}>
+          <IconSwap swapKey={ticketMarkKey(ticket, owner.presence, liveness)} size={20}>
+            <TicketStatusIcon
               colors={colors}
-              tabs={tabs}
-              selected={current.id}
-              onSelect={choose}
-              overflow={compact ? "scroll" : "fit"}
-              idBase={`ticket-${ticket.id}-story`}
+              status={ticket.status}
+              liveness={liveness}
+              waiting={Boolean(ticket.waitingFor)}
+              presence={owner.presence}
+              agentKind={ownerHasMark(owner.presence) ? owner.snapshot?.agent : null}
+              size={20}
             />
-            <TabPanel idBase={`ticket-${ticket.id}-story`} selected={current.id}>
-              {current.content}
-            </TabPanel>
-          </>
-        ) : (
-          current.content
-        )}
+          </IconSwap>
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          {lines.line2}
+          {lines.line3}
+        </View>
       </View>
 
-      {byTime ? (
+      {ticket.note ? (
+        <Text
+          testID="ticket-dialog-note"
+          style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: colors.border }}
+        >
+          {ticket.note}
+        </Text>
+      ) : null}
+
+      {/* The rest of the facts, folded away until asked for. */}
+      <View style={{ gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          {...({ "aria-expanded": detailsOpen } as object)}
+          hitSlop={4}
+          onPress={() => setDetailsOpen((open) => !open)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" }}
+        >
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "500" }}>{m.detailsToggle}</Text>
+          <Icon name={detailsOpen ? "ChevronUp" : "ChevronDown"} size={13} color={colors.foregroundMuted} />
+        </Pressable>
+        {detailsOpen ? (
+          <View testID="ticket-dialog-details" style={{ gap: 6 }}>
+            {place ? (
+              <DetailRow colors={colors} label={m.detailsWorktree}>
+                <TicketWhere colors={colors} ticket={ticket} place={place} />
+              </DetailRow>
+            ) : null}
+            {ticket.workingSince ? (
+              <DetailRow colors={colors} label={m.detailsStarted}>
+                <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>{formatClientTimeOfDay(ticket.workingSince, now)}</Text>
+              </DetailRow>
+            ) : null}
+            {ticket.estimateMin > 0 ? (
+              <DetailRow colors={colors} label={m.detailsEstimate}>
+                <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>{formatClientMinutes(ticket.estimateMin)}</Text>
+              </DetailRow>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+
+      {current ? (
+        <View style={{ gap: 12 }}>
+          {tabs.length > 1 ? (
+            <>
+              <TabStrip
+                colors={colors}
+                tabs={tabs}
+                selected={current.id}
+                onSelect={choose}
+                overflow={compact ? "scroll" : "fit"}
+                idBase={`ticket-${ticket.id}-story`}
+              />
+              <TabPanel idBase={`ticket-${ticket.id}-story`} selected={current.id}>
+                {current.content}
+              </TabPanel>
+            </>
+          ) : (
+            current.content
+          )}
+        </View>
+      ) : null}
+
+      {byTime && (current.id === "activity" || current.id === "questions") ? (
         <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.byTimeHint(ticket.id, ITEM_LABEL)}</Text>
       ) : null}
     </View>
   );
 }
 
-type StoryTab = "write-up" | "timeline" | "activity" | "questions" | "deliverables";
+type StoryTab = "activity" | "deliverables" | "questions" | "write-up";
 // The tab chosen per ticket, kept for the app session, so coming back from a
 // preview or reopening the ticket shows the same one.
 const storyTabs = new Map<string, StoryTab>();
 
-// Paseo titles a chat from the first line of its first message, cut at 60
-// characters without an ellipsis (create-agent-title.ts); add the one it left off.
-const PASEO_TITLE_CUT = 60;
-function agentTitle(raw: string | null, fallback: string): string {
-  const title = raw?.trim();
-  if (!title) return fallback;
-  return title.length === PASEO_TITLE_CUT ? `${title.trimEnd()}…` : title;
+// The step a note belongs to: the last step that began at or before it (so a note
+// logged at a handoff belongs to the step that just started). Before the first step, the first.
+function stepIndexAt(steps: TimelineStep[], iso: string): number {
+  const when = Date.parse(iso);
+  let index = 0;
+  steps.forEach((step, position) => {
+    if (Date.parse(step.at) <= when) index = position;
+  });
+  return index;
 }
 
-// The agent on a ticket, by its chat title, with the same kind mark the row
-// draws (#74). Pressing it opens that chat. Shown only while Orca knows the
-// agent; an archived one leaves nothing to open. Its state shows only when it
-// needs the user.
-function AgentRow({ colors, owner, onOpen }: { colors: Colors; owner: AgentOwnerLookup; onOpen?(owner: AgentOwnerLookup): void }) {
-  const { presence, snapshot } = useOwnerPresence(owner);
-  if (!snapshot) return null;
-  const agent = {
-    title: snapshot.title,
-    needsPermission: snapshot.requiresAttention && snapshot.attentionReason === "permission",
-    hasError: snapshot.status === "error",
-  };
-  const title = agentTitle(agent.title, m.untitledAgent);
-  const alert = agent.needsPermission ? { text: m.permissionNeeded, danger: false } : agent.hasError ? { text: m.agentError, danger: true } : null;
-  const open = onOpen ? () => onOpen(owner) : undefined;
-  // A quiet line in the summary: who's on it, and the way to their chat.
+// The status dot of a step: done is success, a live step is the accent, and anything
+// not started, skipped or held back for another ticket is muted.
+function stepDot(colors: Colors, step: TimelineStep, waiting: boolean): string {
+  if (waiting) return colors.foregroundMuted;
+  switch (step.status) {
+    case "done":
+      return colors.statusSuccess;
+    case "working":
+      return colors.accent;
+    case "blocked":
+      return colors.statusDanger;
+    default:
+      return colors.foregroundMuted;
+  }
+}
+
+function ActivityNote({ colors, note, now }: { colors: Colors; note: { at: string; text: string; link?: Link }; now: number }) {
   return (
-    <PressableRow
-      colors={colors}
-      onSurface1
-      disabled={!open}
-      accessibilityRole="button"
-      accessibilityLabel={m.openAgentChat(title)}
-      onPress={open}
-      style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 4 }}
-    >
-      <AgentMark kind={snapshot.agent} color={colors.foregroundMuted} size={12} />
-      <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-        {title}
+    <View testID="activity-note" style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 2 }}>
+      <Text testID="activity-text" style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12.5, lineHeight: 18 }}>
+        {note.text}
+        <LinkNote colors={colors} link={note.link} />
       </Text>
-      {alert ? (
-        <Text numberOfLines={1} style={{ flexShrink: 0, color: alert.danger ? colors.statusDanger : colors.statusWarning, fontSize: 12, lineHeight: 17 }}>
-          {alert.text}
-        </Text>
-      ) : null}
-      <View style={{ flex: 1 }} />
-      {open ? (
-        <Text numberOfLines={1} style={{ flexShrink: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "500" }}>
-          {m.openChat}
-        </Text>
-      ) : null}
-    </PressableRow>
-  );
-}
-
-function LinkNote({ colors, link }: { colors: Colors; link: Link }) {
-  return link === "by-time" ? <Text style={{ color: colors.foregroundMuted, opacity: 0.7 }}>{m.byTime}</Text> : null;
-}
-
-// The same icons as the ticket rows, so a step reads like the status it was.
-// Past stage steps get an accent ringed dot: work that happened, now over.
-function Marker({ colors, step }: { colors: Colors; step: TimelineStep & { waiting?: boolean } }) {
-  if (step.waiting || (step.status === "not_started" && step.label.kind !== "added")) return <StillDot color={colors.foregroundMuted} label={m.waiting} />;
-  const icon =
-    step.label.kind === "added"
-      ? { name: "CirclePlus", color: colors.foregroundMuted }
-      : step.status === "done"
-        ? { name: "CircleCheck", color: colors.statusSuccess }
-        : step.status === "blocked"
-          ? { name: "Ban", color: colors.statusDanger }
-          : step.status === "skipped"
-            ? { name: "CircleSlash", color: colors.foregroundMuted }
-            : { name: "CircleDot", color: colors.accent };
-  return <Icon name={icon.name} size={12} color={icon.color} />;
-}
-
-// One line per step: its status icon, what it was, when it began and how long
-// it took.
-function TimelineRow({
-  colors,
-  step,
-  last,
-  now,
-  liveness,
-}: {
-  colors: Colors;
-  step: TimelineStep & { waiting?: boolean };
-  last: boolean;
-  now: number;
-  liveness: Liveness;
-}) {
-  const current = last && step.minutes !== null;
-  const working = current && step.status === "working";
-  return (
-    <View style={{ paddingVertical: 4, gap: 2 }}>
-      {/* Same 14px slot and gap as attachment rows, so text lines up across sections. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <View style={{ width: 14, alignItems: "center" }}>
-          <IconSwap swapKey={working ? `working-${liveness}` : step.waiting ? "waiting" : step.status} size={12}>
-            {working ? <WorkingIcon liveness={liveness} colors={colors} surface="surface0" /> : <Marker colors={colors} step={step} />}
-          </IconSwap>
-        </View>
-        <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
-          {timelineLabel(m, step.label)}
-        </Text>
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
-          {formatClientTimeOfDay(step.at, now)}
-        </Text>
-        {/* A fixed column, so durations line up down the list. */}
-        <Text
-          numberOfLines={1}
-          style={{
-            minWidth: 84,
-            textAlign: "right",
-            color: current ? colors.foreground : colors.foregroundMuted,
-            fontSize: 12,
-            lineHeight: 18,
-            fontVariant: ["tabular-nums"],
-          }}
-        >
-          {step.minutes !== null ? (current ? m.soFar(formatClientMinutes(step.minutes)) : formatClientMinutes(step.minutes)) : ""}
-        </Text>
-      </View>
-      {step.notes.map((note, index) => (
-        <Text key={index} style={{ paddingStart: 20, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-          {note}
-        </Text>
-      ))}
+      <Text numberOfLines={1} style={{ flexShrink: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
+        {formatClientTimeOfDay(note.at, now)}
+      </Text>
     </View>
   );
+}
+
+// One label and its value in the details, in two columns.
+function DetailRow({ colors, label, children }: { colors: Colors; label: string; children: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+      <Text style={{ width: 72, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{label}</Text>
+      <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
+    </View>
+  );
+}
+
+function LinkNote({ colors, link }: { colors: Colors; link?: Link }) {
+  return link === "by-time" ? <Text style={{ color: colors.foregroundMuted, opacity: 0.7 }}>{m.byTime}</Text> : null;
 }

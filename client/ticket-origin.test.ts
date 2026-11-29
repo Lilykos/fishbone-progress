@@ -417,8 +417,10 @@ test("the ticket dialog's source is the same link, and pressing it opens the sou
   const link = view.container.querySelector("[role=link][aria-label=\"Open issue #49 on GitHub\"]") as HTMLElement | null;
   assert.ok(link, "the dialog's source is a link with the same name");
   const number = [...link.querySelectorAll("*")].find((node) => node.textContent === "#49" && node.children.length === 0) as HTMLElement;
-  assert.equal(number.style.color, colors.accent);
-  assert.equal((link.querySelector("svg") as SVGElement).getAttribute("stroke"), colors.foregroundMuted);
+  // The dialog's header draws its issue in the foreground colour, larger, as the
+  // approved task dialog does (its header repeats the row's line 2; owner request).
+  assert.equal(number.style.color, colors.foreground);
+  assert.equal((link.querySelector("svg") as SVGElement).getAttribute("stroke"), colors.foreground);
   await act(async () => void link.click());
   assert.deepEqual(opened, [["T01.source", "49"]], "the press opens the source itself");
 });

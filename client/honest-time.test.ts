@@ -216,17 +216,18 @@ function story(h: ReturnType<typeof harness>, value: Ticket, nowMinute: number) 
   });
 }
 
-test("the dialog shows estimate beside actual, active beside elapsed, and states the rule", () => {
+// The dialog's body no longer carries the time-against-estimate figure, the time
+// bar or the rule sentence (owner's redesign): its header repeats the row's own
+// time line, and the estimate is in Details. The row still says both numbers.
+test("the dialog's header carries the row's elapsed time, and the body states no estimate figure", () => {
   const h = harness();
   const view = text(story(h, ticket(), 60));
-  assert.match(view, /1h of est 2h/, "the estimate and the real active time together");
-  assert.match(view, /active 1h · elapsed 1h/, "both numbers, labelled, so active is never mistaken for elapsed");
-  assert.match(view, /heard from it within 30 minutes/, "the rule the active number follows is in the dialog");
-  assert.match(view, /a longer silence stops the clock/, "and what it leaves out");
-  assert.match(view, /elapsed is every working minute/i);
+  assert.match(view, /1h elapsed/, "elapsed stays visible in the header's time line");
+  assert.doesNotMatch(view, /1h of est 2h/, "no time-against-estimate figure in the body");
+  assert.doesNotMatch(view, /heard from it within 30 minutes/, "and no rule sentence");
 });
 
-test("the dialog's done summary says what it took against the estimate", () => {
+test("the dialog's header says what a done task took, as the row does", () => {
   const h = harness();
   const done = ticket({
     status: "done",
@@ -238,8 +239,8 @@ test("the dialog's done summary says what it took against the estimate", () => {
     history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }],
   });
   const view = text(story(h, done, 200));
-  assert.match(view, /took 50m, estimated 2h/);
-  assert.match(view, /active 50m · elapsed 1h/);
+  assert.match(view, /took 50m · done /, "the header's time line, the row's own");
+  assert.doesNotMatch(view, /estimated 2h/, "the estimate is not repeated in the body");
 });
 
 // The percent-done line must not look like a measurement it isn't: both the wide
