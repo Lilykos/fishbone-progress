@@ -21301,7 +21301,6 @@ var RECAP_NOTE_CHARS = 100;
 var RECAP_TITLE_CHARS = 72;
 var RECAP_SETTLED_NAMES = 8;
 var RECAP_SETTLED_TITLE_CHARS = 60;
-var RECAP_SUBTITLE_CHARS = 100;
 var RECAP_QUESTION_CHARS = 200;
 var RECAP_OPTION_CHARS = 60;
 var RECAP_CONSEQUENCE_CHARS = 80;
@@ -21395,7 +21394,7 @@ function recapText(options) {
   lines.push(
     `# Handoff recap: ${run.title}`,
     `Workspace: ${workspace}`,
-    `Run: ${run.title} (${label}s)${run.subtitle ? ` \u2014 ${clipped(run.subtitle, RECAP_SUBTITLE_CHARS)}` : ""} \u2014 started ${formatClock(run.startedAt)} (${formatAgo(run.startedAt, nowMs)})`
+    `Run: ${run.title} (${label}s) \u2014 started ${formatClock(run.startedAt)} (${formatAgo(run.startedAt, nowMs)})`
   );
   if (run.finished) {
     lines.push(`Status: finished ${formatClock(run.finished.at)} \u2014 ${run.finished.outcome}`);
@@ -21521,7 +21520,6 @@ function dashboardText(dashboard, nowMs) {
   const lines = [];
   const when = (iso) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
   lines.push(dashboard.run?.title ?? "Progress");
-  if (dashboard.run?.subtitle) lines.push(dashboard.run.subtitle);
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
@@ -21905,30 +21903,29 @@ function clearTicker() {
 }
 var commands = {
   start: {
-    usage: `start "<title>" [--subtitle <text>] [--item-label <word>] [--replace]`,
+    usage: `start "<title>" [--replace]`,
     summary: "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over. --item-label is still accepted so old commands keep working, but it no longer changes the word: the panel and show always say Task.",
+    // --subtitle is accepted and ignored: older instructions still pass it.
     options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
     run({ positionals, values, state, mode }) {
       const title = required2(positionals[0], "run title");
       if (state.dashboard.run && !state.dashboard.run.finished && values.replace !== true) throw startRefusal(state.dashboard, title);
       return {
-        event: { type: "run.start", title, subtitle: stringOption(values.subtitle), itemLabel: stringOption(values["item-label"]) },
+        event: { type: "run.start", title, itemLabel: stringOption(values["item-label"]) },
         message: `Started run: ${title}
 ${modeLine(mode)}`
       };
     }
   },
   "run update": {
-    usage: `run update [--title <text>] [--subtitle <text>]`,
-    summary: "Fix the run's title or subtitle without replacing it, so a stale line like a model name stops aging in place. An empty --subtitle clears it; an empty --title is refused. The run, its tickets and their history stay exactly as they were.",
-    options: { title: { type: "string" }, subtitle: { type: "string" } },
+    usage: `run update --title <text>`,
+    summary: "Fix the run's title without replacing it. An empty --title is refused. The run, its tickets and their history stay exactly as they were.",
+    options: { title: { type: "string" } },
     run({ values, state }) {
       if (!state.dashboard.run) throw new UsageError('No run to update. Start one with: orca-progress start "<title>"');
-      const title = values.title === void 0 ? void 0 : required2(stringOption(values.title), "run title");
-      const subtitle = stringOption(values.subtitle);
-      if (title === void 0 && subtitle === void 0) throw new UsageError("Nothing to change. Pass --title, --subtitle, or both.");
-      const changes = [title === void 0 ? "" : `title ${title}`, subtitle === void 0 ? "" : subtitle ? `subtitle ${subtitle}` : "subtitle cleared"].filter(Boolean);
-      return { event: { type: "run.update", title, subtitle }, message: `Updated the run: ${changes.join(", ")}` };
+      if (values.title === void 0) throw new UsageError("Nothing to change. Pass --title.");
+      const title = required2(stringOption(values.title), "run title");
+      return { event: { type: "run.update", title }, message: `Updated the run: title ${title}` };
     }
   },
   finish: {

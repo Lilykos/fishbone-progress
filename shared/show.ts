@@ -20,7 +20,6 @@ const RECAP_NOTE_CHARS = 100;
 const RECAP_TITLE_CHARS = 72;
 const RECAP_SETTLED_NAMES = 8;
 const RECAP_SETTLED_TITLE_CHARS = 60;
-const RECAP_SUBTITLE_CHARS = 100;
 const RECAP_QUESTION_CHARS = 200;
 const RECAP_OPTION_CHARS = 60;
 const RECAP_CONSEQUENCE_CHARS = 80;
@@ -178,7 +177,7 @@ export function recapText(options: RecapOptions): string {
   lines.push(
     `# Handoff recap: ${run.title}`,
     `Workspace: ${workspace}`,
-    `Run: ${run.title} (${label}s)${run.subtitle ? ` — ${clipped(run.subtitle, RECAP_SUBTITLE_CHARS)}` : ""} — started ${formatClock(run.startedAt)} (${formatAgo(run.startedAt, nowMs)})`,
+    `Run: ${run.title} (${label}s) — started ${formatClock(run.startedAt)} (${formatAgo(run.startedAt, nowMs)})`,
   );
   if (run.finished) {
     lines.push(`Status: finished ${formatClock(run.finished.at)} — ${run.finished.outcome}`);
@@ -318,7 +317,6 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   const lines: string[] = [];
   const when = (iso: string) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
   lines.push(dashboard.run?.title ?? "Progress");
-  if (dashboard.run?.subtitle) lines.push(dashboard.run.subtitle);
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);

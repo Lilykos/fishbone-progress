@@ -18,7 +18,7 @@ Record on your ticket (`ticket update` or `activity add --ticket`) at least ever
 - Dispatch each worker with the ticket id and the dashboard to record on (your own worktree path), and tell it to claim first.
 - Never claim a ticket yourself, and leave workers' status and stage alone: their claims and updates set them.
 - When a review sends work back, dispatch the worker again with the findings: it claims with `--stage Fixes`, which reopens its ticket. A reviewer's note alone never reaches a worker that has finished.
-- `finish "<outcome>"` once every ticket is done or skipped, every question is answered and no blocker is still flagged (`stuck clear`). Fix a stale run line with `run update --subtitle "<text>"`.
+- `finish "<outcome>"` once every ticket is done or skipped, every question is answered and no blocker is still flagged (`stuck clear`). Fix a wrong run title with `run update --title "<text>"`.
 
 ## Worker
 

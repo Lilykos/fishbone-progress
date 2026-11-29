@@ -30,7 +30,7 @@ const working = (id: string, title: string, estimateMin: number, ts = at(0)): Li
 // a note, a working one that went quiet, a blocked one, one waiting on it, and
 // one that has not started.
 const run = (): Line[] => [
-  event("run.start", at(0), { title: "Recap handoff", subtitle: "Issue #52" }),
+  event("run.start", at(0), { title: "Recap handoff" }),
   event("ticket.add", at(0), { id: "T01", title: "Ticket 01: Schema", estimateMin: 60, status: "working", stage: "Build", source: { path: "docs/spec.md", label: "Spec" } }),
   event("ticket.update", at(40), { id: "T01", status: "done", note: "Schema landed" }),
   event("ticket.add", at(0), { id: "T02", title: "Ticket 02: Formatter", estimateMin: 30, status: "working", stage: "Build" }),
@@ -71,7 +71,7 @@ test("the recap names its workspace and run, and marks what is fact against what
   const text = recap(run());
   assert.match(text, /^# Handoff recap: Recap handoff$/m);
   assert.match(text, /^Workspace: \/repo\/worktree-a$/m);
-  assert.match(text, /^Run: Recap handoff \(Tasks\) .*Issue #52/m);
+  assert.match(text, /^Run: Recap handoff \(Tasks\) — started /m, "no subtitle after the title");
   assert.match(text, /started .*Nov 26.*\(2h ago\)/i, "the run's start, absolutely and relatively");
   assert.match(text, /1 of 5 tasks done or skipped/, "where it stands counts what is settled");
   assert.match(text, /40% of estimated work/, "the share of estimated minutes done");
@@ -258,7 +258,7 @@ test("a recap with unchecked deliverables says the file presence was not checked
 test("long free text is clipped instead of blowing the recap's budget", () => {
   const long = (label: string) => `${label} ${"detail ".repeat(60)}`.trim();
   const lines: Line[] = [
-    event("run.start", at(0), { title: "Clipped", subtitle: long("Subtitle") }),
+    event("run.start", at(0), { title: "Clipped" }),
     event("ticket.add", at(0), { id: "T01", title: long("Ticket title"), estimateMin: 30, status: "working" }),
     event("question.ask", at(1), {
       id: "Q1",
@@ -272,7 +272,6 @@ test("long free text is clipped instead of blowing the recap's budget", () => {
   const text = recap(lines);
   for (const line of text.split("\n")) assert.ok(line.length < 400, `no line is unbounded (${line.length}): ${line}`);
   for (const section of [/Ticket title detail .*…$/m, /^  A\) Option label detail .*…$/m, /Deliverable title detail .*…: reports\/a\.md$/m]) assert.match(text, section);
-  assert.match(text, /Subtitle detail .*…/, "the subtitle is clipped too");
   assert.ok(text.includes("Question text detail") && /Question text detail .*… Recommended/.test(text), "the question itself is clipped");
 });
 

@@ -370,7 +370,6 @@ function DashboardView({
           </View>
           {/* #55: where this run is worked and when it started, once. */}
           <RunIdentity colors={colors} workspace={place} startedAt={dashboard.run?.startedAt ?? null} />
-          {dashboard.run?.subtitle ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{dashboard.run.subtitle}</Text> : null}
           {headline.length ? <RunHeadline colors={colors} parts={headline} separator={m.listSeparator} /> : null}
           {dashboard.run?.finished || dashboard.ticker ? (
             <StatusLine
