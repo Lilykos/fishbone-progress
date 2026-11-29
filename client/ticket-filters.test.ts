@@ -351,6 +351,18 @@ test("the ticket filters are counted tabs with the APG keyboard behavior, and Do
   assert.deepEqual(calls, ["filter:done"]);
 });
 
+// Owner request: icons always, and a filter with nothing in it drops its "0" so the row
+// has room for them. Its spoken name still says how many.
+test("a filter with nothing in it shows no count, and still says 0 when spoken", () => {
+  const calls: string[] = [];
+  const panel = harness();
+  const { TicketFilters } = panel.h.load("client/ticket-filters.tsx");
+  const tree = panel.render(() => TicketFilters({ colors, label: "Ticket", counts: { all: 2, working: 0, waiting: 0, blocked: 0, done: 2 }, view: filterView(calls), idBase: "ticket-filters-w" }));
+  const entries = tree.props.tabs;
+  assert.deepEqual(plain(entries.map((entry: { count?: number }) => entry.count ?? null)), [2, null, null, null, 2], "no 0 pills");
+  assert.deepEqual(plain(entries.map((entry: { accessibilityLabel: string }) => entry.accessibilityLabel)), ["All 2 tickets", "Working 0 tickets", "Waiting 0 tickets", "Blocked 0 tickets", "Done 2 tickets"]);
+});
+
 // #93: each filter tab carries the mark its rows already draw, and the chosen
 // tab's icon takes its state color while the rest stay muted.
 test("every filter tab carries its row's mark, colored on the chosen tab and muted elsewhere", () => {
@@ -359,7 +371,8 @@ test("every filter tab carries its row's mark, colored on the chosen tab and mut
   const { TabStrip } = panel.h.load("client/tabs.tsx");
   const calls: string[] = [];
   const tree = panel.render(() => TicketFilters({ colors, label: "Ticket", counts, view: filterView(calls, "", "working"), idBase: "ticket-filters-w" }));
-  assert.equal(tree.props.overflow, "fit", "a wide panel keeps the tabs on one line, icons and all");
+  assert.equal(tree.props.overflow, "wrap", "owner request: a wide panel keeps the icons, wrapping to a second line rather than dropping them");
+  assert.equal(tree.props.keepIcons, true, "the filters always keep their icons");
   assert.deepEqual(plain(tree.props.tabs.map((entry: { icon: string }) => entry.icon)), ["ListChecks", "Activity", "Clock", "Ban", "Check"], "All lists, Working pulses, Waiting is a clock, Blocked a ban, Done a check");
   const strip = panel.render(() => TabStrip(tree.props));
   // The strip hands each tab its icon; the tab is a component, so draw it.
@@ -382,7 +395,7 @@ test("every filter tab carries its row's mark, colored on the chosen tab and mut
   const scrolling = scroller.render(() => scroller.h.load("client/tabs.tsx").TabStrip(narrowTree.props));
   const scrolledTabs = findAll(scrolling, (props) => typeof props.entry?.id === "string");
   assert.equal(scrolledTabs.length, 5, "the row still has every filter");
-  assert.ok(scrolledTabs.every((tab) => tab.props.entry.icon === null), "scrolling tabs keep no icons, as before");
+  assert.ok(scrolledTabs.every((tab) => tab.props.entry.icon !== null), "owner request: scrolling filter tabs keep their icons too");
 });
 
 test("the ticket search is a compact field beside the title, and Clear returns both the search and the filter", () => {
