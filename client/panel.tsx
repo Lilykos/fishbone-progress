@@ -1238,7 +1238,13 @@ const rowLineStyle = { flexDirection: "row", alignItems: "center", minWidth: 0, 
 // The parts of a row's line, joined by the muted separator. Each part keeps its own
 // key; the separators take the first part's place in order.
 function withSeparators(parts: React.ReactNode[], colors: Colors): React.ReactNode[] {
-  return parts.flatMap((part, index) => (index ? [<Text key={`sep-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, color: colors.foregroundMuted }}>{m.metaSeparator}</Text>, part] : [part]));
+  // The dot carries its own margins: a one-line text drops the spaces at its edges, so
+  // " · " drew as a bare dot touching its neighbours (owner report).
+  return parts.flatMap((part, index) =>
+    index
+      ? [<Text key={`sep-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, marginHorizontal: 5, color: colors.foregroundMuted }}>{m.metaSeparator}</Text>, part]
+      : [part],
+  );
 }
 
 // The row's spoken facts (its label): the same times as its third line, with exact

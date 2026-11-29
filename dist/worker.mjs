@@ -24235,28 +24235,29 @@ function registerOrcaRequests(orca) {
     const { agentId, workspaceId, agentKind, nativeAgentId, terminalId } = input2 ?? {};
     if (!agentId && !terminalId) return null;
     const snapshot = await currentScan();
+    const titled = (agent) => agent.title ? agent : { ...agent, title: (agent.sessionId ? snapshot.past.get(agent.sessionId) : void 0) ?? (nativeAgentId ? snapshot.past.get(nativeAgentId) : void 0) ?? agent.title };
     const archived = () => {
       const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : void 0) ?? (agentId ? snapshot.past.get(agentId) : void 0);
       return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
     };
     if (nativeAgentId) {
       const found2 = liveAgent(snapshot, nativeAgentId);
-      return found2 ? { ...agentSnapshot(found2.agent), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
+      return found2 ? { ...agentSnapshot(titled(found2.agent)), terminalId: found2.agent.terminalId, workspace: found2.place } : archived();
     }
     if (terminalId) {
       const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId && (!agentKind || sameKind(row.agent.agent, agentKind)));
-      if (rows.length === 1) return { ...agentSnapshot(rows[0].agent), terminalId, workspace: rows[0].place };
+      if (rows.length === 1) return { ...agentSnapshot(titled(rows[0].agent)), terminalId, workspace: rows[0].place };
       const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
       return rows.length === 0 && everywhereRead ? null : AMBIGUOUS;
     }
     if (!agentId) return null;
     if (workspaceId && agentKind) {
       const placed = placedAgent(snapshot, agentId, workspaceId, agentKind);
-      if (placed && "row" in placed) return { ...agentSnapshot(placed.row.agent), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
+      if (placed && "row" in placed) return { ...agentSnapshot(titled(placed.row.agent)), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
       return placed ? AMBIGUOUS : archived();
     }
     const found = liveAgent(snapshot, agentId);
-    return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
+    return found ? { ...agentSnapshot(titled(found.agent)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   });
 }
 
