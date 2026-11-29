@@ -105,6 +105,8 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   assert.doesNotMatch(shown, /tickets done, 1 question waiting for you/, "the open-question count is not repeated in the run head (#55)");
   assert.doesNotMatch(shown, /e2e · main/, "the identity line is the workspace alone: no branch (owner request)");
   assert.match(shown, /e2e[^]*Started[^]*Checking the panel in Orca/, "the workspace under the title, then the start right above the now line");
+  assert.match(shown, /Updated/, "the update line says Updated");
+  assert.doesNotMatch(shown, /Last updated/, "not Last updated (owner request)");
   assert.match(shown, /Q1Should the repo be public\?Waiting for you/, "the open question");
   assert.match(shown, /Questions1 waiting/, "the open-question count stays on the questions section (#55)");
   assert.match(shown, /1 question/, "the attention pill in the strip");
@@ -168,6 +170,14 @@ test("a finished run's header reads the title, the workspace, the headline, Star
 
   const shown = await panelWait(element).textWhen((text) => /Exports ship as CSV/.test(text), "the finished run to draw");
   assert.doesNotMatch(shown, /e2e · main/, "the identity line is the workspace alone: no branch");
+  // The logo sits at the left of the header, before the title and the workspace's name (owner request).
+  const logo = element.querySelector('[aria-label="Progress logo"]');
+  assert.ok(logo, "the header draws the logo");
+  const title = [...element.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "Ship the export");
+  const workspaceName = [...element.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "e2e");
+  assert.ok(title && workspaceName, "the title and the workspace name are drawn");
+  assert.ok(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING, "the logo comes before the title");
+  assert.ok(title.compareDocumentPosition(workspaceName) & Node.DOCUMENT_POSITION_FOLLOWING, "and the workspace name follows the title");
   assert.match(shown, /1 of 1 tasks? done[^]*Started[^]*Finished[^]*Exports ship as CSV/, "Started sits right above Finished, then the outcome");
 });
 

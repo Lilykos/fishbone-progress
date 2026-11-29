@@ -28,7 +28,7 @@ export function RunIdentity({ colors, workspace }: { colors: Colors; workspace: 
 
 // Every dated line (Started, Finished, Last updated) puts its label in one fixed
 // column, so the dates start at the same place (owner request).
-export const DATE_LABEL_WIDTH = 76;
+export const DATE_LABEL_WIDTH = 60;
 
 export function DatedLine({
   colors,
