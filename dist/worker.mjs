@@ -25088,6 +25088,8 @@ var messages = {
   factEstimate: "Estimate",
   factTook: "Took",
   issueButton: (number4) => `Issue #${number4}`,
+  noteMore: "More",
+  noteLess: "Less",
   pullButton: (number4) => `PR #${number4}`,
   claimedBy: (chat) => `claimed by ${chat}`,
   byTime: "  by time",

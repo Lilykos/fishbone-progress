@@ -150,11 +150,6 @@ export function TicketStoryView({
   }
   const lastIndex = steps.length - 1;
   const chat = owner.snapshot?.title || null;
-  // The quote is the newest note in the Activity list. Only with none does the ticket's
-  // own note show, and not when it is just the worktree's name (a "main" a worker wrote).
-  const latest = [...notes].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
-  const ownNote = ticket.note && !nameOnly(ticket.note) ? ticket.note : undefined;
-  const quote = latest ? latest.text : ownNote;
   // The facts under the quote: when the task first started working, its estimate, and once done
   // what it took (the row's own active time). A cell with nothing to say is left out.
   const started = ticket.history.find((change) => change.status === "working")?.at ?? ticket.workingSince;
@@ -316,14 +311,6 @@ export function TicketStoryView({
         </View>
       </View>
 
-      {quote ? (
-        <Text
-          testID="ticket-dialog-note"
-          style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: colors.border }}
-        >
-          {quote}
-        </Text>
-      ) : null}
 
       {cells.length || github ? (
         <View testID="ticket-dialog-facts" style={{ flexDirection: "row", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
@@ -410,12 +397,25 @@ function stepDot(colors: Colors, step: TimelineStep, waiting: boolean): string {
   }
 }
 
+// Owner request: a note longer than this many words folds behind More.
+const NOTE_WORDS = 30;
+
 function ActivityNote({ colors, note, now }: { colors: Colors; note: { at: string; text: string; link?: Link }; now: number }) {
+  const words = note.text.trim().split(/\s+/);
+  const long = words.length > NOTE_WORDS;
+  const [open, setOpen] = useState(false);
+  const shown = long && !open ? `${words.slice(0, NOTE_WORDS).join(" ")}…` : note.text;
   return (
     <View testID="activity-note" style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 2 }}>
       <Text testID="activity-text" style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12.5, lineHeight: 18 }}>
-        {note.text}
+        {shown}
         <LinkNote colors={colors} link={note.link} />
+        {long ? " " : null}
+        {long ? (
+          <Text accessibilityRole="button" onPress={() => setOpen(!open)} style={{ color: colors.foreground, fontWeight: "600" }}>
+            {open ? m.noteLess : m.noteMore}
+          </Text>
+        ) : null}
       </Text>
       <Text numberOfLines={1} style={{ flexShrink: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
         {formatClientTimeOfDay(note.at, now)}

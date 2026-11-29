@@ -223,25 +223,6 @@ test("the chat link in the header opens the owner's chat, as the row's line does
   }
 });
 
-test("the latest note is a quote under the header, and absent without a note", async () => {
-  const withNote = ticket({ note: "Menu renders under the gear; wiring Save next." });
-  const first = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(withNote), ticket: withNote, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
-  try {
-    const quote = first.container.querySelector('[data-testid="ticket-dialog-note"]') as HTMLElement | null;
-    assert.equal(quote?.textContent, "Menu renders under the gear; wiring Save next.", "the note is quoted, in its own element");
-    assert.ok(header(first.container)!.contains(quote) === false, "and it sits under the header lines, not in them");
-  } finally {
-    await first.unmount();
-  }
-  const bare = ticket();
-  const second = await mount(h(TicketStoryView, { colors, dashboard: dashboardFor(bare), ticket: bare, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" }, onOpenAttachment() {}, onOpenQuestion() {} }));
-  try {
-    assert.equal(second.container.querySelector('[data-testid="ticket-dialog-note"]'), null, "no note, no quote");
-  } finally {
-    await second.unmount();
-  }
-});
-
 async function withDialog(value: Ticket, run: (container: HTMLElement) => Promise<void>, options: { activity?: Activity[]; onOpenAttachment?(attachment: unknown, group: unknown[]): void } = {}) {
   const mounted = await mount(
     h(TicketStoryView, {
@@ -377,52 +358,53 @@ test("the dialog's header line drops the source, which the Issue button carries,
   }
 });
 
-test("the quote is the newest activity note, not the ticket's own note", async () => {
-  const value = ticket({ note: "Stale note from the ticket" });
-  const activity: Activity[] = [
-    { id: "A1", text: "Read the spec", ticketId: "T01", at: at(10, 30) },
-    { id: "A2", text: "Menu renders under the gear", ticketId: "T01", at: at(11, 10) },
-  ];
+// #185 review: `ticket update --note main` lands in the history, which feeds the list.
+// Owner request: the quote only repeated the newest Activity note, so there is none.
+test("there is no quote under the header, even with a note and activity", async () => {
   await withDialog(
-    value,
+    ticket({ note: "Menu renders under the gear" }),
     async (container) => {
-      assert.equal(container.querySelector('[data-testid="ticket-dialog-note"]')?.textContent, "Menu renders under the gear");
-    },
-    { activity: activity },
-  );
-});
-
-test("a newer note in the ticket's history is the quote, when it is newer than every activity note", async () => {
-  const value = ticket({ note: "Stale note", history: [{ at: at(10), status: "working" }, { at: at(11, 30), note: "Wired Save" }] });
-  const activity: Activity[] = [{ id: "A2", text: "Menu renders under the gear", ticketId: "T01", at: at(11, 10) }];
-  await withDialog(
-    value,
-    async (container) => {
-      assert.equal(container.querySelector('[data-testid="ticket-dialog-note"]')?.textContent, "Wired Save");
-    },
-    { activity: activity },
-  );
-});
-
-test("a note that is only the worktree's name is not quoted, though an activity note still is", async () => {
-  await withDialog(ticket({ note: "main" }), async (container) => {
-    assert.ok(!container.querySelector('[data-testid="ticket-dialog-note"]'), "the worktree's name is not a quote");
-  });
-  await withDialog(
-    ticket({ note: "main" }),
-    async (container) => {
-      assert.equal(container.querySelector('[data-testid="ticket-dialog-note"]')?.textContent, "Read the spec");
+      assert.equal(container.querySelector('[data-testid="ticket-dialog-note"]'), null, "no quote");
+      const text = container.textContent ?? "";
+      assert.equal(text.split("Read the spec").length - 1, 1, "the newest note appears once, in Activity");
     },
     { activity: [{ id: "A1", text: "Read the spec", ticketId: "T01", at: at(10, 30) }] },
   );
 });
 
-// #185 review: `ticket update --note main` lands in the history, which feeds the list.
-test("a worktree-name note in the history is neither quoted nor listed", async () => {
+// Owner request: a long note folds after about 30 words behind More, and Less folds it back.
+test("an Activity note over about 30 words folds behind More, and Less folds it back", async () => {
+  const long = Array.from({ length: 45 }, (_, index) => `word${index + 1}`).join(" ");
+  await withDialog(
+    ticket(),
+    async (container) => {
+      const note = () => container.querySelector('[data-testid="activity-text"]')?.textContent ?? "";
+      assert.match(note(), /word30/, "the first 30 words show");
+      assert.doesNotMatch(note(), /word31\b/, "the rest is folded");
+      const more = [...container.querySelectorAll('[role="button"]')].find((node) => node.textContent === "More") as HTMLElement | undefined;
+      assert.ok(more, "a More press follows the cut");
+      await act(async () => void more!.click());
+      assert.match(note(), /word45/, "More shows the whole note");
+      const less = [...container.querySelectorAll('[role="button"]')].find((node) => node.textContent === "Less") as HTMLElement | undefined;
+      assert.ok(less, "and Less folds it back");
+      await act(async () => void less!.click());
+      assert.doesNotMatch(note(), /word31\b/);
+    },
+    { activity: [{ id: "A1", text: long, ticketId: "T01", at: at(10, 30) }] },
+  );
+  await withDialog(
+    ticket(),
+    async (container) => {
+      assert.equal([...container.querySelectorAll('[role="button"]')].filter((node) => node.textContent === "More").length, 0, "a short note has no More");
+    },
+    { activity: [{ id: "A1", text: "Short note", ticketId: "T01", at: at(10, 30) }] },
+  );
+});
+
+test("a worktree-name note in the history is not listed", async () => {
   await withDialog(
     ticket({ history: [{ at: at(10), status: "working" }, { at: at(10, 5), note: "main" }] }),
     async (container) => {
-      assert.ok(!container.querySelector('[data-testid="ticket-dialog-note"]'), "no quote of a bare worktree name");
       assert.doesNotMatch(container.textContent ?? "", /\bmain\b/, "and it is not an Activity note either");
     },
   );
