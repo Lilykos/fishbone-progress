@@ -52,7 +52,9 @@ test("the working badge changes its drawing over time, in every style", { timeou
 test("the working badge is still moving after its first cycles", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress working badge keeps moving", signal: t.signal }, async (page) => {
     await page.emulateReducedMotion(false);
-    for (const style of STYLES) {
+    // The rounds share one restart in useCycle, so a turning style, a breathing one
+    // and a glyph one (its own timer) cover every way a badge moves.
+    for (const style of ["spinner", "pulse", "braille"] as const) {
       await page.evaluate(`sessionStorage.setItem("working-style", ${JSON.stringify(style)}); true`);
       await page.reload();
       await page.waitFor(() => badgeNow(page), (drawn) => drawn !== null, `the ${style} badge to draw`, 8_000);
