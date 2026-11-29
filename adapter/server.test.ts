@@ -146,6 +146,10 @@ test("an invalid stored value reads as invalid, so upstream falls back to its de
 // The worker side of useWorkspace and useAgent: panels can't list workspaces or sessions.
 import { registerOrcaRequests } from "@getpaseo/plugin/server";
 
+// One throwaway HOME for the whole file: a test that restores the real one in t.after
+// could otherwise let a late write by the worker land in ~/.local/state (#187 review).
+process.env.HOME = await tempFolder("orca-progress-server-home-");
+
 function fakeHost(calls: Record<string, (params: any) => unknown>, logs: string[] = [], has?: (method: string) => boolean) {
   const handlers = new Map<string, (input: unknown) => unknown>();
   const orca = {

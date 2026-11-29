@@ -6,6 +6,10 @@ import { tempFolder } from "../test-support/cleanup.ts";
 import activate, { deactivate } from "../dist/worker.mjs";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 
+// One throwaway HOME for the whole file: a test that restores the real one in t.after
+// could otherwise let a late write by the worker land in ~/.local/state (#187 review).
+process.env.HOME = await tempFolder("orca-progress-worker-home-");
+
 test("the worker starts upstream's server and answers every upstream RPC", async (t) => {
   const previous = process.env.HOME;
   process.env.HOME = await tempFolder("orca-progress-home-");

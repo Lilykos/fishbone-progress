@@ -13,13 +13,20 @@ import { messages } from "../client/locales/en.ts";
 import { readProgress } from "./progress-file.ts";
 import { dashboardFromEnv, dashboardRoot, runCli, type CliOptions } from "./cli.ts";
 import { previewDeliverable } from "./open.ts";
-import { findStore } from "./store.ts";
+import { findStore, stateRoot } from "./store.ts";
 
 // Every dashboard these tests create lives under a throwaway HOME, so the real
 // ~/.local/state/orca-progress is never touched.
 const HOME = await realpath(await mkdtemp(join(tmpdir(), "progress-workflow-home-")));
 process.env.HOME = HOME;
 test.after(() => rm(HOME, { recursive: true, force: true }));
+
+// Before this throwaway HOME (150f759), every run of this file left a
+// progress-workflow-* dashboard in the owner's real ~/.local/state/orca-progress:
+// 242 of them were found there. The store must resolve under the throwaway HOME.
+test("these tests keep their dashboards out of the real state folder", () => {
+  assert.ok(stateRoot().startsWith(`${HOME}/`), `the state root ${stateRoot()} is under the throwaway HOME`);
+});
 
 const SKILL = fileURLToPath(new URL("../skills/orca-progress/SKILL.md", import.meta.url));
 const WORKFLOW = fileURLToPath(new URL("../docs/workflow.md", import.meta.url));
