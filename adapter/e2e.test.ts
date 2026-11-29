@@ -17,6 +17,15 @@ import { orcaReply } from "../test-support/orca-transport.ts";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { WAIT_STEP_MS, waitFor } from "../test-support/wait.ts";
 
+// Every dashboard these tests make lives under a throwaway HOME, set once for the whole
+// file: two tests that set none left orca-progress-e2e-* dashboards in the owner's real
+// ~/.local/state/orca-progress (56 found). A test that sets its own still may.
+process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+
+test("these tests keep their dashboards out of the real state folder", () => {
+  assert.ok(findStore("/repo/x").directory.startsWith(`${process.env.HOME}/`), "the store resolves under the throwaway HOME");
+});
+
 const WORKSPACE = "identity:wt2:local:e2e";
 
 // The panel settles on its own clock (a 3s poll), so a test waits for the state
