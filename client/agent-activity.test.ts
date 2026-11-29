@@ -49,9 +49,7 @@ function text(node: unknown): string {
 const DRAWN = new Set([
   "Spinner",
   "StillDot",
-  "HollowDot",
   "StalledPulse",
-  "AgentActivityIcon",
   "StatusIcon",
   "OwnerState",
   "WorkingIcon",
@@ -329,6 +327,10 @@ test("an owner that becomes ambiguous reads unknown, never Agent unavailable (#9
   h.setAgent(null);
   const gone = render(h, ticket({ owner }));
   assert.ok(gone.labels.some((label) => /Agent unavailable/.test(String(label))), "gone is still gone");
+  // Owner request: a gone session draws the same plain dot, not Orca's bot glyph; the
+  // words still say it is unavailable.
+  assert.equal(gone.plainDots, 1, "a gone owner is one plain still dot");
+  assert.deepEqual(gone.marks, [], "no brand mark and no bot");
 });
 
 test("presenceOf separates an ambiguous claim from a gone session (#96 N1)", () => {

@@ -10,7 +10,7 @@ import { copyRecap } from "./recap";
 import { Dropdown, type DropdownItem } from "./dropdown";
 import { RunBrowser } from "./run-browser";
 import { AnsweredQuestionsList, QuestionsSection } from "./questions";
-import { AgentActivityIcon, agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
+import { agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { agentNameOf, ClockBadge, ownerHasMark, ownerMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, useOwnerPresence, WorkingIndicator } from "./agent-mark";
 import type { ProgressMessages } from "./messages";
 import { elsewhere, sourceShort, TicketOrigin, useOwnerPlace } from "./ticket-origin";
@@ -1311,9 +1311,10 @@ function StatusIcon({
       // row's third line, beside where it works (#74, extra 3).
       if (presence && ownerHasMark(presence))
         return <OwnerState presence={presence} colors={colors} label={m.status[status]} agentKind={agentKind} />;
-      // A session Orca has lost keeps its own treatment, without the dots.
+      // A session Orca has lost: the same plain dot (owner request), and its words say
+      // the agent is unavailable.
       if (presence === "unavailable") {
-        return <AgentActivityIcon activity={presence} colors={colors} surface="surface1" size={14} />;
+        return <StillDot color={colors.foregroundMuted} label={agentActivityLabel(m, presence)} size={14} />;
       }
       // A session Orca cannot place says nothing about the agent, so it gets a
       // plain still dot: never an animation, and never "working" inferred

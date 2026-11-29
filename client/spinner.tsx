@@ -67,16 +67,6 @@ export function StillDot({ color, label, size = 12 }: { color: string; label: st
   );
 }
 
-// An agent that is not working: a hollow ring, visibly not the working spinner
-// and not the filled still dot (#48).
-export function HollowDot({ color, label, size = 12 }: { color: string; label: string; size?: number }) {
-  const ring = Math.max(4, size - 4);
-  return (
-    <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-      <View style={{ width: ring, height: ring, borderRadius: ring / 2, borderWidth: 1.5, borderColor: color, backgroundColor: "transparent" }} />
-    </View>
-  );
-}
 
 // A working mark is drawn in the panel's own ink (#111): black on a light panel
 // and white on a dark one, never the accent, which a theme can sink into its
@@ -113,26 +103,3 @@ export function agentActivityLabel(m: ProgressMessages, activity: AgentActivity)
   }
 }
 
-export function AgentActivityIcon({ activity, colors, surface = "surface0", size = 12 }: { activity: AgentActivity; colors: Colors; surface?: PanelSurface; size?: number }) {
-  const label = agentActivityLabel(m, activity);
-  const ink = useWorkingInk(colors, surface);
-  switch (activity) {
-    case "working":
-      return <Spinner color={ink} size={size} />;
-    case "permission":
-      // A user wait: the warning color, but never the blocked icon.
-      return (
-        <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="Clock" size={size} color={colors.statusWarning} />
-        </View>
-      );
-    case "idle":
-      return <HollowDot color={colors.foregroundMuted} label={label} size={size} />;
-    case "unavailable":
-      return (
-        <View accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="Bot" size={size} color={colors.foregroundMuted} />
-        </View>
-      );
-  }
-}
