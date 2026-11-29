@@ -8,16 +8,18 @@ import { clientHarness } from "../test-support/client-harness.mjs";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
-test("the logo is the plugin's own mark, drawn from an inline SVG so the panel needs no network", () => {
+test("the logo is the plugin's own mark, drawn as an inline SVG (an image from a data URI never painted in Orca)", () => {
   const h = clientHarness(directory, { react: React, "react-native": { Image: "Image", Text: "Text", View: "View", Platform: { OS: "web" } } });
   const { Logo } = h.load("client/logo");
   const drawn = Logo({ size: 40 }) as { type: string; props: Record<string, any> };
-  assert.equal(drawn.type, "Image");
-  assert.equal(drawn.props.accessibilityLabel, "Progress logo");
-  assert.match(drawn.props.source.uri, /^data:image\/svg\+xml/);
-  const svg = decodeURIComponent(drawn.props.source.uri.replace(/^data:image\/svg\+xml;utf8,/, ""));
-  assert.match(svg, /^<svg[^>]*viewBox/, "a real svg document");
-  assert.doesNotMatch(svg, /<rect[^>]*fill="[^"]*"[^>]*width="512"/, "no tile behind the mark: it floats on the panel");
+  assert.equal(drawn.type, "div", "a plain element holding the svg, as the agent marks are");
+  assert.equal(drawn.props.role, "img");
+  assert.equal(drawn.props["aria-label"], "Progress logo");
+  const svg = drawn.props.dangerouslySetInnerHTML.__html as string;
+  assert.match(svg, /^<svg[^>]*viewBox="-1 40 460 460"/, "a real svg document");
+  assert.match(svg, /width="40" height="40"/, "drawn at the asked size");
+  assert.doesNotMatch(svg, /<script|<image|href=/, "nothing that loads or runs");
+  assert.doesNotMatch(svg, /<rect/, "no tile behind the mark: it floats on the panel");
   assert.equal(drawn.props.style.width, 40);
   assert.equal(drawn.props.style.height, 40);
 });
