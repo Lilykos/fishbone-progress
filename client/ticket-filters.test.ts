@@ -351,8 +351,6 @@ test("the ticket filters are counted tabs with the APG keyboard behavior, and Do
   assert.deepEqual(calls, ["filter:done"]);
 });
 
-// #93: each filter tab carries the mark its rows already draw, and the chosen
-// tab's icon takes its state color while the rest stay muted.
 // Owner request: icons always, and a filter with nothing in it drops its "0" so the row
 // has room for them. Its spoken name still says how many.
 test("a filter with nothing in it shows no count, and still says 0 when spoken", () => {
@@ -365,6 +363,8 @@ test("a filter with nothing in it shows no count, and still says 0 when spoken",
   assert.deepEqual(plain(entries.map((entry: { accessibilityLabel: string }) => entry.accessibilityLabel)), ["All 2 tickets", "Working 0 tickets", "Waiting 0 tickets", "Blocked 0 tickets", "Done 2 tickets"]);
 });
 
+// #93: each filter tab carries the mark its rows already draw, and the chosen
+// tab's icon takes its state color while the rest stay muted.
 test("every filter tab carries its row's mark, colored on the chosen tab and muted elsewhere", () => {
   const panel = harness({ narrow: false });
   const { TicketFilters } = panel.h.load("client/ticket-filters.tsx");
