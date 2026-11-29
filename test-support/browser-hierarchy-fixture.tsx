@@ -33,7 +33,6 @@ palette.textContent = `
 document.head.append(palette);
 
 const workspace = { name: "a-very-long-worktree-name-for-the-feature", branch: "Lilykos/a-very-long-branch-name-for-this-feature" };
-const startedAt = "2026-11-26T18:08:00.000Z";
 
 const question = {
   id: "Q7",
@@ -67,7 +66,7 @@ function App() {
             <View id="panel" style={{ padding: 12, gap: 10, backgroundColor: colors.surface0 }}>
               <button id="before">Before the panel</button>
               <View id="identity">
-                <RunIdentity colors={colors} workspace={workspace} startedAt={startedAt} />
+                <RunIdentity colors={colors} workspace={workspace} />
               </View>
               <Text id="scope" style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16 }}>
                 Other local workspaces on this computer

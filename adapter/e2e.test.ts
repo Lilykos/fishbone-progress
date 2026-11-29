@@ -103,7 +103,8 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   assert.match(shown, /Task 02/);
   assert.match(shown, /1 of 2 tasks done/, "the headline");
   assert.doesNotMatch(shown, /tickets done, 1 question waiting for you/, "the open-question count is not repeated in the run head (#55)");
-  assert.match(shown, /e2e · main · Started /, "the focused workspace and the run's start are stated under the title (#55)");
+  assert.match(shown, /e2e · main(?! ·)/, "the focused workspace and its branch are stated under the title (#55)");
+  assert.match(shown, /Started [^]*Checking the panel in Orca/, "the start sits right above the now line (owner request)");
   assert.match(shown, /Q1Should the repo be public\?Waiting for you/, "the open question");
   assert.match(shown, /Questions1 waiting/, "the open-question count stays on the questions section (#55)");
   assert.match(shown, /1 question/, "the attention pill in the strip");
@@ -130,6 +131,45 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
     { step: 0 },
   );
   assert.equal(savedTo, "docs", "the run history is saved to docs");
+});
+
+test("a finished run's header reads the title, the workspace, the headline, Started, then Finished and its outcome", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  t.after(() => (process.env.HOME = previous));
+  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  execFileSync("git", ["init", "-q", root]);
+  const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
+  await cli("start", "Ship the export");
+  await cli("ticket", "add", "Export button", "--estimate", "30");
+  await cli("ticket", "update", "T01", "--status", "done");
+  await cli("finish", "Exports ship as CSV");
+
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
+  activate({
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
+    host: fakeOrcaHost({ workspaces: [row], allowWorkerCalls: true }).host,
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  });
+  t.after(() => deactivate());
+  (globalThis as Record<string, unknown>).orca = {
+    plugin: { request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" })) },
+    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
+    on: () => ({ dispose() {} }),
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  let unmount!: () => void;
+  await act(async () => void (unmount = mountClient(contribute, element)));
+  t.after(() => act(async () => unmount()));
+
+  const shown = await panelWait(element).textWhen((text) => /Exports ship as CSV/.test(text), "the finished run to draw");
+  assert.match(shown, /e2e · main(?! ·)/, "the identity line is the workspace and its branch");
+  assert.match(shown, /1 of 1 tasks? done[^]*Started [^]*Finished [^]*Exports ship as CSV/, "Started sits right above Finished, then the outcome");
+  assert.doesNotMatch(shown, /e2e · main · Started/, "the start is no longer on the identity line");
 });
 
 // #17: a remote workspace says Progress isn't available there, and a workspace

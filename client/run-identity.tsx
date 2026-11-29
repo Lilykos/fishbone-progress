@@ -1,6 +1,7 @@
-// #55: the run header states, once, where the run is worked and when it
-// started. The panel only ever shows the current run; the start marker is what
-// tells it from an archived run of the same workspace opened beside it.
+// #55: the run header states, once, where the run is worked: the workspace and
+// its branch. When the run started is its own line, directly above the finished
+// or now line (owner request); it is what tells the run from an archived one of
+// the same workspace opened beside it.
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
 import { Platform, Text, View } from "react-native";
@@ -14,14 +15,13 @@ export type RunWorkspace = { name: string | null; branch: string | null };
 
 const mono = () => (Platform.OS === "ios" ? "Menlo" : "monospace");
 
-// One muted line: "panel-hierarchy · Lilykos/panel-hierarchy · Started Nov 26,
-// 6:08 PM". The name and branch are single tokens that truncate rather than
-// widening a narrow panel; the line wraps between them and the start marker.
-export function RunIdentity({ colors, workspace, startedAt }: { colors: Colors; workspace: RunWorkspace | null; startedAt: string | null }) {
+// One muted line: "panel-hierarchy · Lilykos/panel-hierarchy". The name and
+// branch are single tokens that truncate rather than widening a narrow panel;
+// the line wraps between them.
+export function RunIdentity({ colors, workspace }: { colors: Colors; workspace: RunWorkspace | null }) {
   const name = workspace?.name?.trim() || null;
   const branch = workspace?.branch?.trim() || null;
-  const started = startedAt ? m.runStarted(formatClientClock(startedAt)) : null;
-  if (!name && !branch && !started) return null;
+  if (!name && !branch) return null;
   const separator = { color: colors.foregroundMuted, fontSize: 11, lineHeight: 18 };
   return (
     <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap" }}>
@@ -30,7 +30,7 @@ export function RunIdentity({ colors, workspace, startedAt }: { colors: Colors; 
           {name}
         </Text>
       ) : null}
-      {name && (branch || started) ? <Text aria-hidden style={separator}>{m.metaSeparator}</Text> : null}
+      {name && branch ? <Text aria-hidden style={separator}>{m.metaSeparator}</Text> : null}
       {branch ? (
         <Text
           numberOfLines={1}
@@ -39,8 +39,12 @@ export function RunIdentity({ colors, workspace, startedAt }: { colors: Colors; 
           {branch}
         </Text>
       ) : null}
-      {branch && started ? <Text aria-hidden style={separator}>{m.metaSeparator}</Text> : null}
-      {started ? <Text style={separator}>{started}</Text> : null}
     </View>
   );
+}
+
+// "Started Nov 26, 6:08 PM", one muted line.
+export function RunStarted({ colors, startedAt }: { colors: Colors; startedAt: string | null }) {
+  if (!startedAt) return null;
+  return <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{m.runStarted(formatClientClock(startedAt))}</Text>;
 }

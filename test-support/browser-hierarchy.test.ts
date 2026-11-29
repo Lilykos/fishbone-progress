@@ -27,7 +27,6 @@ type Layout = {
   clientWidth: number;
   panelWidth: number;
   identity: { height: number; right: number; text: string; color: string; focusable: number };
-  started: { text: string; right: number };
   card: { width: number };
   options: Array<{ width: number; text: string; checked: string | null }>;
   copies: Array<{ text: string; label: string | null; focusable: boolean }>;
@@ -45,7 +44,6 @@ function layout(page: BrowserPage) {
     const radios = [...document.querySelectorAll('[role="radio"]')];
     const copies = [...document.querySelectorAll('[aria-label^="Copy Q7"]')];
     const record = [...document.querySelectorAll('[role="button"]')].filter((node) => (node.textContent || "").trim() === "Record answer");
-    const started = leaves(identity).find((node) => /^Started /.test((node.textContent || "").trim()));
     return {
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
@@ -57,7 +55,6 @@ function layout(page: BrowserPage) {
         color: name ? getComputedStyle(name).color : "",
         focusable: [...identity.querySelectorAll("*")].filter((node) => node.tabIndex >= 0).length,
       },
-      started: { text: started ? started.textContent.trim() : "", right: started ? started.getBoundingClientRect().right : 0 },
       card: { width: card.getBoundingClientRect().width },
       options: radios.map((node) => ({
         width: node.getBoundingClientRect().width,
@@ -81,7 +78,7 @@ test("the run identity and a question's options stay readable, themed and reacha
     await sleep(200);
     const wide = await layout(page);
     assert.ok(wide.scrollWidth <= wide.clientWidth + 1, "nothing runs off a 900px page");
-    assert.match(wide.identity.text, /a-very-long-worktree-name-for-the-feature · Lilykos\/a-very-long-branch-name-for-this-feature · Started /);
+    assert.match(wide.identity.text, /a-very-long-worktree-name-for-the-feature · Lilykos\/a-very-long-branch-name-for-this-feature$/);
     assert.ok(wide.identity.height <= 24, `the identity reads as one line at 900px (was ${wide.identity.height}px)`);
     assert.equal(wide.identity.focusable, 0, "the identity line adds no tab stop");
     assert.equal(wide.identity.right <= wide.panelWidth + 1, true, "the identity stays inside the panel");
@@ -95,11 +92,8 @@ test("the run identity and a question's options stay readable, themed and reacha
     await sleep(250);
     const narrow = await layout(page);
     assert.ok(narrow.scrollWidth <= narrow.clientWidth + 1, "nothing runs off a 320px page");
-    assert.match(narrow.identity.text, /Started /, "the start marker is still drawn");
     assert.ok(narrow.identity.height > 24, `the identity wraps at 320px (was ${narrow.identity.height}px)`);
     assert.equal(narrow.identity.right <= 321, true, "the wrapped line stays inside the page");
-    assert.equal(narrow.started.text.startsWith("Started "), true, "the start marker survives the wrap as its own text");
-    assert.equal(narrow.started.right <= 321, true, "and is not clipped");
     assert.deepEqual(narrow.copies.map((copy) => copy.text), ["", "", ""], "the narrow Copy presses draw no words");
     assert.deepEqual(narrow.copies.map((copy) => copy.label), ["Copy Q7 A for your agent", "Copy Q7 B for your agent", "Copy Q7 C for your agent"], "but keep their names");
     assert.ok(narrow.copies.every((copy) => copy.focusable), "and stay reachable by keyboard");
