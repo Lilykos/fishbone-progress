@@ -202,7 +202,7 @@ test("a ticker's elapsed time stays available when a pause makes it differ", () 
   );
   const line = dashboardText(dashboard, now(200));
   assert.match(line, /took 40m, estimated 2h \(2h 10m elapsed\)/, "the pause is in elapsed, and said so");
-  assert.match(line, /100% of estimated work done, took 2h 10m, estimated 2h/, "the run summary keeps its estimate beside the time it took");
+  assert.match(line, /100% of estimated work done, took 40m, estimated 2h/, "the run summary is what its tickets took (40m), not the wall clock (2h 10m), beside the estimate");
 });
 
 test("the recap no longer calls every number an estimate", () => {

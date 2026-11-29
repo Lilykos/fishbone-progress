@@ -2,7 +2,7 @@ import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import type { Dashboard, Liveness, ProgressSegment, ReportingGap } from "../shared/dashboard";
-import { formatClientWorkDone, messages as m } from "./i18n";
+import { formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n";
 import { useReducedMotion } from "./motion";
 import { useNarrow } from "./narrow";
 import { segmentPaint, segmentState } from "./progress-bar";
@@ -30,9 +30,24 @@ export function ProgressBar({
         <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
           <Text style={{ color: colors.foreground, fontWeight: "600" }}>{progress.percent}%</Text> {narrow ? m.workDoneShort : m.workDoneLong}
         </Text>
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-          {formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin)}
-        </Text>
+        {progress.tookMin !== undefined ? (
+          // A finished run reads like a row's facts: a small label, a bold value, 12px apart.
+          <View accessibilityLabel={formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin)} style={{ flexDirection: "row", gap: 12 }}>
+            {[
+              { label: m.factTook, value: progress.tookMin < 1 ? m.zeroMinutes : formatClientMinutes(progress.tookMin) },
+              { label: m.factEstimated, value: formatClientMinutes(progress.totalMin) },
+            ].map((fact) => (
+              <Text key={fact.label} numberOfLines={1} style={{ fontSize: 12, lineHeight: 18, flexShrink: 0 }}>
+                <Text style={{ fontSize: 10.5, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${fact.label} `}</Text>
+                <Text style={{ fontWeight: "600", color: colors.foreground }}>{fact.value}</Text>
+              </Text>
+            ))}
+          </View>
+        ) : (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+            {formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin)}
+          </Text>
+        )}
       </View>
       <View
         accessibilityRole="progressbar"
