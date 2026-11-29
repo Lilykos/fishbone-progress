@@ -19,6 +19,10 @@ function harness(reduced: boolean) {
   let slots: unknown[] = [];
   let cursor = 0;
   let effects: Array<() => void | (() => void)> = [];
+  // On web the hook reads the platform's query itself (matchMedia, not AccessibilityInfo),
+  // so this harness answers that query with the setting under test.
+  const media = { matches: reduced, addEventListener() {}, removeEventListener() {} };
+  (globalThis as { window?: unknown }).window = { matchMedia: () => media };
   const h = clientHarness(directory, {
     react: {
       ...React,

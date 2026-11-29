@@ -163,8 +163,13 @@ export function workingIndicatorOf(
 
 // One value from 0 to 1 that restarts every `period` ms: it waits `lead` ms, ramps
 // over `active` ms, then holds until the period ends. Reduced motion holds it at 0.
+// Made once: a curve made per render is a new dependency each time, which restarted
+// every badge's round on each re-render.
+let easeInOut: ((t: number) => number) | undefined;
+const EASE_IN_OUT = (t: number) => (easeInOut ??= Easing.inOut(Easing.ease))(t);
+
 function useCycle(
-  { period, active = period, lead = 0, easing = Easing.inOut(Easing.ease) }: { period: number; active?: number; lead?: number; easing?: (t: number) => number },
+  { period, active = period, lead = 0, easing = EASE_IN_OUT }: { period: number; active?: number; lead?: number; easing?: (t: number) => number },
   reduced: boolean,
 ): Animated.Value {
   const value = useRef(new Animated.Value(0)).current;
@@ -173,15 +178,27 @@ function useCycle(
       value.setValue(0);
       return;
     }
-    const loop = Animated.loop(
-      Animated.sequence([
+    // Each round starts the value from 0 itself. Animated.loop resets a sequence's
+    // timings but not the value they drove, so on react-native-web the second round
+    // ran from 1 to 1: the badge turned once when the panel opened and then stood still.
+    let live = true;
+    let round: Animated.CompositeAnimation | null = null;
+    const run = () => {
+      value.setValue(0);
+      round = Animated.sequence([
         Animated.delay(lead),
         Animated.timing(value, { toValue: 1, duration: active, easing, useNativeDriver: nativeDriver() }),
         Animated.delay(period - lead - active),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
+      ]);
+      round.start(({ finished }) => {
+        if (live && finished) run();
+      });
+    };
+    run();
+    return () => {
+      live = false;
+      round?.stop();
+    };
   }, [reduced, value, period, active, lead, easing]);
   return value;
 }
@@ -381,7 +398,7 @@ export function WorkingIndicator({
   surface = "surface0",
   restsOn = "surface0",
   agentKind,
-  size = 11,
+  size = 13,
   reduced: known,
 }: {
   style: WorkingIndicatorStyle | undefined;
@@ -424,7 +441,7 @@ export function WorkingIndicator({
 }
 
 // The badge for a permission wait: the clock the row always drew for it.
-export function ClockBadge({ colors, surface = "surface1", size = 11 }: { colors: Colors; surface?: PanelSurface; size?: number }) {
+export function ClockBadge({ colors, surface = "surface1", size = 13 }: { colors: Colors; surface?: PanelSurface; size?: number }) {
   const background = surfaceBackground(colors, undefined, surface, "surface0") ?? undefined;
   return (
     <BadgeShell size={size} background={background} edge={colors.border}>
