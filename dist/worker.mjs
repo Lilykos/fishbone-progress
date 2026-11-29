@@ -20424,7 +20424,7 @@ function reduceProgress(parsed, now) {
       const ticket = deliverable.ticketId ? tickets.get(deliverable.ticketId) : void 0;
       return ticket ? { ...deliverable, ticketLabel: taskLabel(ticket.id) } : deliverable;
     }),
-    progress: progress(list, run?.startedAt),
+    progress: progress(list),
     tickets: list,
     issues: issues.sort((a, b) => a.line - b.line)
   };
@@ -20449,7 +20449,7 @@ function nextIds(all, inRun) {
     stuck: nextId("S", idsOf(inRun, "stuck.set"), 1)
   };
 }
-function progress(tickets, startedAt) {
+function progress(tickets) {
   const counted = tickets.filter((ticket) => ticket.status !== "skipped");
   const totalMin = counted.reduce((sum, ticket) => sum + ticket.estimateMin, 0);
   const doneMin = counted.filter((ticket) => ticket.status === "done").reduce((sum, ticket) => sum + ticket.estimateMin, 0);
@@ -20459,7 +20459,8 @@ function progress(tickets, startedAt) {
     percent: totalMin ? Math.round(doneMin / totalMin * 100) : 0,
     doneMin,
     totalMin,
-    tookMin: allDone && startedAt ? Math.max(0, (endedAt - Date.parse(startedAt)) / 6e4) : void 0,
+    // Done tickets' working periods are closed, so the clock they are read at does not matter.
+    tookMin: allDone ? counted.reduce((sum, ticket) => sum + ticketTime(ticket, endedAt).activeMin, 0) : void 0,
     segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) }))
   };
 }
@@ -25096,6 +25097,7 @@ var messages = {
   factStarted: "Started",
   factEstimate: "Estimate",
   factTook: "Took",
+  factEstimated: "Estimated",
   issueButton: (number4) => `Issue #${number4}`,
   noteMore: "More",
   noteLess: "Less",

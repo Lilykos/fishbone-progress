@@ -15,7 +15,7 @@ import { handleGetAttention, handleGetDashboard, handleGetRun, handleListFolders
 import { RUN_REPLY_BYTES } from "./progress-file.ts";
 import { markPanelOpened, readLive, readProgress, readRuns } from "./progress-file.ts";
 import { formatMinutes, formatWorkDone } from "../shared/format.ts";
-import { finishedToFold, headlineText, livenessOf, statusLineState, type Ticket } from "../shared/dashboard.ts";
+import { finishedToFold, headlineText, livenessOf, statusLineState, ticketTime, type Ticket } from "../shared/dashboard.ts";
 import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus } from "./launcher.ts";
 import { defaultSkillPaths, installSkill, relinkSkill, skillDocument, skillSource, skillStatus } from "./skill.ts";
 import {
@@ -1582,22 +1582,31 @@ test("the dashboard turns stale exactly 15 minutes after the last event", async 
   assert.equal((await w.dashboard(26)).dashboard.stale, false, "a new event clears it");
 });
 
-test("once every ticket is done, the dashboard says how long the run really took", async (t) => {
+test("once every ticket is done, the run's time is what its tickets took, summed", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
   await w.run("ticket", "add", "One", "--estimate", "30");
   await w.run("ticket", "add", "Two", "--estimate", "30");
   await w.run("ticket", "add", "Extra", "--estimate", "30");
-  w.at(40);
+  w.at(5);
+  await w.run("ticket", "update", "T01", "--status", "working");
+  w.at(15);
   await w.run("ticket", "update", "T01", "--status", "done");
   assert.equal((await w.dashboard()).dashboard.progress.tookMin, undefined, "not while work remains");
-  w.at(70);
+  // A long pause: the run's wall clock runs on, but no ticket was working.
+  w.at(120);
+  await w.run("ticket", "update", "T02", "--status", "working");
+  w.at(135);
   await w.run("ticket", "update", "T02", "--status", "done");
-  w.at(85);
+  w.at(140);
   await w.run("ticket", "update", "T03", "--status", "skipped");
-  const { progress } = (await w.dashboard(200)).dashboard;
-  assert.equal(progress.tookMin, 85, "from the start to the last ticket settling, not to now");
-  assert.match((await w.run("show")).text, /100% of estimated work done, took 1h 25m/);
+  const { dashboard } = await w.dashboard(200);
+  const took = dashboard.tickets.filter((ticket) => ticket.status === "done").map((ticket) => ticketTime(ticket, minutes(200).getTime()).activeMin);
+  assert.ok(took.every((minutes) => minutes > 0), "each finished ticket took some time");
+  assert.equal(dashboard.progress.tookMin, took.reduce((sum, minutes) => sum + minutes, 0), "the run's figure is the sum of the rows' Took figures");
+  assert.ok((dashboard.progress.tookMin ?? 0) < 140 - 1, "not the wall clock from the run's start to its last ticket");
+  const shown = (await w.run("show")).text;
+  assert.match(shown, new RegExp(`100% of estimated work done, took ${formatMinutes(dashboard.progress.tookMin ?? 0).replace(/ /g, " ")}`));
 });
 
 test("a run whose tickets are all done or skipped never turns stale", async (t) => {

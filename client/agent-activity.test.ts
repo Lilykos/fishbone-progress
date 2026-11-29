@@ -662,6 +662,25 @@ test("a working task with no stage yet still says Working, and an added task say
   assert.doesNotMatch(done.text, /Added|Working/, "a done task has neither");
 });
 
+test("the finished run's time is labelled like a row's facts: small TOOK and ESTIMATED labels, bold values", () => {
+  const h = harness();
+  const { ProgressBar } = h.h.load("client/progress-bar-view.tsx");
+  const bar = (progress: Record<string, unknown>) => {
+    h.remount();
+    return expand(ProgressBar({ colors, progress: { percent: 100, doneMin: 60, totalMin: 60, segments: [], ...progress } as never, liveness: "paused", reporting: [] }));
+  };
+  const done = bar({ tookMin: 25 });
+  assert.match(text(done), /Took 25m/);
+  assert.match(text(done), /Estimated 1h/);
+  assert.doesNotMatch(text(done), /took 25m, estimated/, "no longer one muted sentence");
+  const labels = findAll(done, (props) => props.style?.textTransform === "uppercase" && props.style?.fontSize === 10.5);
+  assert.deepEqual(labels.map((label) => String(label.props.children).trim()), ["Took", "Estimated"], "the rows' small uppercase label style");
+  const values = findAll(done, (props) => props.style?.fontWeight === "600" && ["25m", "1h"].includes(String(props.children)));
+  assert.equal(values.length, 2, "the values are semibold, as in a row");
+  const running = bar({ tookMin: undefined, doneMin: 0 });
+  assert.match(text(running), /0m of 1h/, "a run still going keeps its running summary");
+});
+
 test("a waiting task says what it waits for, and has no third line", () => {
   const h = harness();
   const row = render(h, ticket({ status: "not_started", waitingFor: { id: "T04", title: "Gear menu" }, owner: undefined, statusSince: at("09:00") }));

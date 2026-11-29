@@ -202,8 +202,8 @@ export interface Dashboard {
   // `by` is the Paseo agent that set it, when set from Paseo.
   ticker: { text: string; since: string; by?: string } | null;
   // Share of estimated minutes in done tickets. Skipped tickets are left out.
-  // `tookMin`: once every counted ticket is done, the real time from the run's
-  // start to the last one finishing.
+  // `tookMin`: once every counted ticket is done, the active time they took,
+  // summed: the same figures their rows show as Took.
   progress: { percent: number; doneMin: number; totalMin: number; tookMin?: number; segments: ProgressSegment[] };
   tickets: Ticket[];
   issues: FileIssue[];
@@ -746,7 +746,7 @@ export function reduceProgress(
       const ticket = deliverable.ticketId ? tickets.get(deliverable.ticketId) : undefined;
       return ticket ? { ...deliverable, ticketLabel: taskLabel(ticket.id) } : deliverable;
     }),
-    progress: progress(list, run?.startedAt),
+    progress: progress(list),
     tickets: list,
     issues: issues.sort((a, b) => a.line - b.line),
   };
@@ -774,7 +774,7 @@ function nextIds(all: ProgressEvent[], inRun: ProgressEvent[]): NextIds {
   };
 }
 
-function progress(tickets: Ticket[], startedAt: string | undefined): Dashboard["progress"] {
+function progress(tickets: Ticket[]): Dashboard["progress"] {
   const counted = tickets.filter((ticket) => ticket.status !== "skipped");
   const totalMin = counted.reduce((sum, ticket) => sum + ticket.estimateMin, 0);
   const doneMin = counted.filter((ticket) => ticket.status === "done").reduce((sum, ticket) => sum + ticket.estimateMin, 0);
@@ -785,7 +785,8 @@ function progress(tickets: Ticket[], startedAt: string | undefined): Dashboard["
     percent: totalMin ? Math.round((doneMin / totalMin) * 100) : 0,
     doneMin,
     totalMin,
-    tookMin: allDone && startedAt ? Math.max(0, (endedAt - Date.parse(startedAt)) / 60_000) : undefined,
+    // Done tickets' working periods are closed, so the clock they are read at does not matter.
+    tookMin: allDone ? counted.reduce((sum, ticket) => sum + ticketTime(ticket, endedAt).activeMin, 0) : undefined,
     segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) })),
   };
 }

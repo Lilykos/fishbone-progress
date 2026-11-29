@@ -191,6 +191,7 @@ export const messages: ProgressMessages = {
   factStarted: "Started",
   factEstimate: "Estimate",
   factTook: "Took",
+  factEstimated: "Estimated",
   issueButton: (number) => `Issue #${number}`,
   noteMore: "More",
   noteLess: "Less",

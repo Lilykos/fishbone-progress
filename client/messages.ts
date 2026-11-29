@@ -166,6 +166,7 @@ export interface ProgressMessages {
   factStarted: string;
   factEstimate: string;
   factTook: string;
+  factEstimated: string;
   issueButton: (number: string) => string;
   noteMore: string;
   noteLess: string;
