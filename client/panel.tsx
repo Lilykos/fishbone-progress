@@ -16,7 +16,7 @@ import { IconSwap, LoadingMark, PressScale, Presence, StaggerRoot } from "./moti
 import { ProgressBar } from "./progress-bar-view";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
-import { RunIdentity } from "./run-identity";
+import { RunIdentity, RunStarted } from "./run-identity";
 import { raised } from "./surfaces";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
@@ -368,9 +368,15 @@ function DashboardView({
             </Text>
             {gear}
           </View>
-          {/* #55: where this run is worked and when it started, once. */}
-          <RunIdentity colors={colors} workspace={place} startedAt={dashboard.run?.startedAt ?? null} />
+          {/* #55: where this run is worked, once. */}
+          <RunIdentity colors={colors} workspace={place} />
           {headline.length ? <RunHeadline colors={colors} parts={headline} separator={m.listSeparator} /> : null}
+          {/* When it started, directly above the finished, now or last-updated line (owner request). */}
+          {dashboard.run?.startedAt ? (
+            <StatusLine icon={<View style={{ width: 12 }} />}>
+              <RunStarted colors={colors} startedAt={dashboard.run.startedAt} />
+            </StatusLine>
+          ) : null}
           {dashboard.run?.finished || dashboard.ticker ? (
             <StatusLine
               icon={

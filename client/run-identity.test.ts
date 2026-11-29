@@ -58,10 +58,10 @@ const startedAt = "2026-11-26T10:00:00.000Z";
 // The clock is the reader's own, exactly as formatClientClock draws it elsewhere.
 const clock = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(startedAt));
 
-function identity(workspace: { name: string; branch: string | null } | null, start: string | null, narrow = false) {
+function identity(workspace: { name: string; branch: string | null } | null, narrow = false) {
   const h = harness(narrow);
   const { RunIdentity } = h.load("client/run-identity");
-  const tree = expand(RunIdentity({ colors, workspace, startedAt: start, narrow }) as unknown);
+  const tree = expand(RunIdentity({ colors, workspace, narrow }) as unknown);
   return {
     tree,
     text: text(tree),
@@ -70,14 +70,18 @@ function identity(workspace: { name: string; branch: string | null } | null, sta
   };
 }
 
-test("the run's identity is stated once: workspace, branch and when the run started", () => {
-  const drawn = identity({ name: "panel-hierarchy", branch: "Lilykos/panel-hierarchy" }, startedAt);
-  assert.equal(drawn.text, `panel-hierarchy · Lilykos/panel-hierarchy · Started ${clock}`);
+test("the run's identity is the workspace and its branch; when it started is its own line (owner: Started sits above Finished)", () => {
+  const drawn = identity({ name: "panel-hierarchy", branch: "Lilykos/panel-hierarchy" });
+  assert.equal(drawn.text, "panel-hierarchy · Lilykos/panel-hierarchy");
   assert.equal(drawn.pressables.length, 0, "the identity is a line of text, not a control the keyboard must pass");
+  const h = harness();
+  const { RunStarted } = h.load("client/run-identity");
+  assert.equal(text(expand(RunStarted({ colors, startedAt }) as unknown)), `Started ${clock}`);
+  assert.equal(RunStarted({ colors, startedAt: null }), null, "no start, no line");
 });
 
 test("a branch is shown in a monospace token that truncates rather than widening the panel", () => {
-  const drawn = identity({ name: "panel-hierarchy", branch: "Lilykos/panel-hierarchy-with-a-very-long-name" }, startedAt);
+  const drawn = identity({ name: "panel-hierarchy", branch: "Lilykos/panel-hierarchy-with-a-very-long-name" });
   const branch = findAll(drawn.tree, (element) => element.props?.style?.fontFamily === "monospace")[0];
   assert.ok(branch, "the branch keeps its monospace face");
   assert.equal(branch.props.numberOfLines, 1, "a long branch truncates on its own line");
@@ -86,21 +90,18 @@ test("a branch is shown in a monospace token that truncates rather than widening
 });
 
 test("a workspace with no branch says only what it knows, with no dangling separator", () => {
-  const drawn = identity({ name: "scratch", branch: null }, startedAt);
-  assert.equal(drawn.text, `scratch · Started ${clock}`);
-  assert.doesNotMatch(drawn.text, /·\s*·/);
-  const bare = identity({ name: "scratch", branch: null }, null);
-  assert.equal(bare.text, "scratch");
-  assert.equal(identity(null, startedAt).text, `Started ${clock}`, "a workspace Orca hasn't answered for still marks the run");
+  const drawn = identity({ name: "scratch", branch: null });
+  assert.equal(drawn.text, "scratch");
+  assert.doesNotMatch(drawn.text, /·/);
+  assert.equal(identity(null).tree, null, "a workspace Orca hasn't answered for draws no identity line");
 });
 
-test("long names wrap beside the start marker instead of running off a narrow panel", () => {
-  const long = identity({ name: "a-very-long-worktree-name-for-a-feature", branch: "Lilykos/a-very-long-branch-name" }, startedAt);
-  // Both name and branch are one-line tokens; the line itself wraps between them
-  // and the start marker, so nothing is clipped and the marker stays readable.
+test("long names wrap instead of running off a narrow panel", () => {
+  const long = identity({ name: "a-very-long-worktree-name-for-a-feature", branch: "Lilykos/a-very-long-branch-name" });
+  // Both name and branch are one-line tokens; the line itself wraps between them,
+  // so nothing is clipped.
   const line = findAll(long.tree, (element) => element.props?.style?.flexWrap === "wrap")[0];
   assert.ok(line, "the identity line wraps at narrow widths");
   const name = findAll(long.tree, (element) => element.props?.style?.fontWeight === "600")[0];
   assert.equal(name?.props.numberOfLines, 1, "a long workspace name truncates rather than overflowing");
-  assert.match(long.text, /Started /, "the start marker is still drawn");
 });
