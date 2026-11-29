@@ -107,6 +107,31 @@ test("the separators between a row's parts keep visible space on both sides", { 
   if (!ran) return t.skip("no Chrome installed");
 });
 
+// #189 review: the stage pill's tint must paint (react-native-web drops a color-mix()
+// background colour, so it is a gradient layer) and no "·" follows the pill.
+test("the stage pill paints its tint and stands apart from the rest of its line", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress stage pill checks", signal: t.signal }, async (page) => {
+    await viewport(page, 430);
+    const pill = await page.waitFor(
+      () =>
+        page.evaluate<{ image: string; next: string } | null>(`(() => {
+          const host = document.querySelector("#chat-host > *");
+          const leaf = host && [...host.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "Build");
+          if (!leaf) return null;
+          const leaves = [...host.querySelectorAll("*")].filter((node) => node.children.length === 0 && (node.textContent || "").trim());
+          const after = leaves[leaves.indexOf(leaf) + 1];
+          return { image: getComputedStyle(leaf).backgroundImage, next: (after && after.textContent || "").trim() };
+        })()`),
+      (found) => found !== null,
+      "the stage pill",
+      8_000,
+    );
+    assert.match(pill!.image, /gradient/, `the pill paints a tinted background (${pill!.image})`);
+    assert.notEqual(pill!.next, "·", "no separator right after the pill");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
 // #184 review: a short stage beside a long chat title kept its word ("Build" had
 // shrunk to "B…"): only a long reason and the chat title give way.
 test("a short stage keeps its whole word beside a long chat title", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {

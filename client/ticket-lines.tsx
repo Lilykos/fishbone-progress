@@ -38,15 +38,18 @@ function withSeparators(parts: React.ReactNode[], colors: Colors, style: object)
   );
 }
 
+const tint = (color: string) => `color-mix(in srgb, ${color} 16%, transparent)`;
+
 // A state as a pill: bold, fully rounded, its colour at a low tint over the surface.
 // The pill never shrinks; a long reason beside it gives way instead.
-function pill(text: string, color: string, style: object) {
+function pill(text: string, color: string, style: object, shrinks = false) {
   return (
     <Text
       numberOfLines={1}
       style={{
         ...style,
-        flexShrink: 0,
+        // Only a stage pill gives way (to its own ellipsis); "Blocked" never does.
+        flexShrink: shrinks ? 1 : 0,
         fontSize: 11,
         lineHeight: 16,
         fontWeight: "700",
@@ -56,7 +59,9 @@ function pill(text: string, color: string, style: object) {
         borderRadius: 999,
         overflow: "hidden",
         color,
-        backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`,
+        // react-native-web drops a backgroundColor holding color-mix(), so the tint is
+        // a one-colour gradient layer, as the progress bar's fill is (#189 review).
+        ...({ backgroundImage: `linear-gradient(${tint(color)}, ${tint(color)})` } as object),
       }}
     >
       {text}
@@ -105,6 +110,7 @@ export function ticketLines({
   // Only the chat may shrink, so the issue stays in view on a narrow panel.
   // The state: a working stage and a blocked task are pills (owner's design: the
   // accent or the danger colour at a low tint). A wait and a skip stay plain text.
+  let stagePill = false;
   const line2: React.ReactNode[] = [];
   // The state gives way too (a long blocked reason), after the chat title, so the issue
   // number at the end of the line always fits (#181 review).
@@ -129,7 +135,9 @@ export function ticketLines({
     const color = large ? colors.foreground : colors.foregroundMuted;
     line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, color }}>{ticket.note ? m.skippedReason(ticket.note) : m.status.skipped}</Text>);
   } else if (working && ticket.stage) {
-    line2.push(<View key="state" style={{ flexShrink: 0 }}>{pill(ticket.stage, colors.accent, style)}</View>);
+    // A long stage name stays a pill: capped at 60% of the line, its text ending in "…".
+    line2.push(<View key="state" style={{ flexShrink: 0, maxWidth: "60%", marginRight: 2 }}>{pill(ticket.stage, colors.accent, style, true)}</View>);
+    stagePill = true;
   }
   const open = onOpenChat ?? (chatWorkspace ? () => void showWorkspace(chatWorkspace) : undefined);
   if (presence === "unavailable") {
@@ -192,7 +200,12 @@ export function ticketLines({
   // small muted label and a semibold value, with the pairs 12px apart and no separator.
   const facts = ticketFacts({ m, ticket, now, reporting });
   return {
-    line2: line2.length ? <View style={rowLineStyle}>{withSeparators(line2, colors, style)}</View> : null,
+    // The stage pill stands apart on its own: no "·" right after it, as in the mock-up.
+    line2: line2.length ? (
+      <View style={rowLineStyle}>
+        {stagePill ? [line2[0], <View key="pill-gap" style={{ width: 6 }} />, ...withSeparators(line2.slice(1), colors, style)] : withSeparators(line2, colors, style)}
+      </View>
+    ) : null,
     line3: facts.length ? (
       <View style={{ ...rowLineStyle, gap: 12 }}>
         {facts.map((fact, index) => (
