@@ -130,6 +130,22 @@ test("the edges fade where tabs are scrolled out of sight", () => {
   assert.equal(s.scrolledTo.at(-1), 0, "the left chevron pages back to the start");
 });
 
+// Owner report: the Tasks filter tabs lost their icons for good. One early, narrow
+// layout wrapped the row, and the dropped icons never came back once there was room.
+test("tabs that dropped their icons try them again when the row gets wider", () => {
+  const s = strip("fit", "write-up");
+  let view = s.render();
+  view.root.props.onLayout({ nativeEvent: { layout: { height: 64, width: 300 } } });
+  view = s.render();
+  assert.equal(view.tab("deliverables").props.entry.icon, null, "wrapped at 300: icons dropped");
+  view.root.props.onLayout({ nativeEvent: { layout: { height: 32, width: 300 } } });
+  view = s.render();
+  assert.equal(view.tab("deliverables").props.entry.icon, null, "the same width keeps them off, so it cannot flap");
+  view.root.props.onLayout({ nativeEvent: { layout: { height: 32, width: 640 } } });
+  view = s.render();
+  assert.equal(view.tab("deliverables").props.entry.icon, "Dot", "a wider row tries the icons again");
+});
+
 test("on desktop the tabs keep wrapping, dropping their icons first", () => {
   const s = strip("fit", "write-up");
   let view = s.render();

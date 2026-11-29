@@ -114,7 +114,8 @@ export function TicketFilters({
           id: filter,
           label: name,
           icon: FILTER_ICONS[filter],
-          count: counts[filter],
+          // Owner request: an empty filter drops its 0, so the row has room for every icon.
+          count: counts[filter] || undefined,
           accessibilityLabel: `${name} ${counts[filter]} ${counts[filter] === 1 ? label.toLowerCase() : `${label.toLowerCase()}s`}`,
           accent: ticketFilterColor(colors, filter),
         };
@@ -122,9 +123,10 @@ export function TicketFilters({
       selected={view.filter}
       onSelect={view.setFilter}
       narrow={narrow}
-      overflow={narrow ? "scroll" : "fit"}
+      overflow={narrow ? "scroll" : "wrap"}
+      keepIcons
       idBase={idBase}
-      style={{ paddingHorizontal: 10 }}
+      style={{ paddingHorizontal: 6 }}
     />
   );
 }

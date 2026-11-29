@@ -54,6 +54,7 @@ export function TabStrip<Id extends string>({
   overflow = "wrap",
   idBase = "tabs",
   style,
+  keepIcons = false,
 }: {
   colors: Colors;
   tabs: Array<TabEntry<Id>>;
@@ -64,10 +65,14 @@ export function TabStrip<Id extends string>({
   // Prefix for the tab and tab panel ids, so a tab names the panel it controls.
   idBase?: string;
   style?: object;
+  // Owner request: the filters keep their icons, wrapping or scrolling instead.
+  keepIcons?: boolean;
 }) {
   // Set once the tabs wrapped with icons, for this set of tabs.
   const ids = tabs.map((entry) => entry.id).join();
-  const [wrappedFor, setWrappedFor] = useState<string | null>(null);
+  // The tab set that wrapped, and the row's width when it did: a wider row tries the
+  // icons again (owner report: one early narrow layout dropped them for good).
+  const [wrappedFor, setWrappedFor] = useState<{ ids: string; width: number } | null>(null);
   const scroller = useRef<ScrollView>(null);
   const widths = useRef(new Map<string, number>());
   // The tab the row last scrolled to; null until the first scroll, which jumps.
@@ -79,8 +84,9 @@ export function TabStrip<Id extends string>({
   const panelId = `${idBase}-panel`;
   const scroll = overflow === "scroll";
   // Scrolling rows go without icons, so less of the row is hidden.
-  const iconless = scroll || (overflow === "fit" && wrappedFor === ids);
-  const gap = narrow ? 10 : 16;
+  const iconless = !keepIcons && (scroll || (overflow === "fit" && wrappedFor?.ids === ids));
+  // Tabs that keep their icons sit a little closer, so the icons fit on one line more often.
+  const gap = keepIcons ? 8 : narrow ? 10 : 16;
   const rule = { borderBottomWidth: 1, borderBottomColor: colors.border };
   // The next scrolling row is a new scroll view, which starts at the left.
   if (!scroll) {
@@ -197,7 +203,9 @@ export function TabStrip<Id extends string>({
       onLayout={
         overflow === "fit"
           ? (event) => {
-              if (!iconless && event.nativeEvent.layout.height > 40) setWrappedFor(ids);
+              const { height, width = 0 } = event.nativeEvent.layout as { height: number; width?: number };
+              if (!iconless && height > 40) setWrappedFor({ ids, width });
+              else if (iconless && wrappedFor && width > wrappedFor.width + 1) setWrappedFor(null);
             }
           : undefined
       }
