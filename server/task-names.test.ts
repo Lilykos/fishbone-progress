@@ -39,6 +39,7 @@ test("show names a waiting task by its number, and lists each task by its panel 
   assert.match(text, /T02 {2}Waiting for Task 01/);
   assert.match(text, /T01 {2}.*Login$/m);
   assert.match(text, /T02 {2}.*Export$/m);
+  assert.doesNotMatch(text, /Task 0[12]: /, "the id is printed once, never followed by its own Task NN");
 });
 
 test("the recap names a blocker once, by its panel name", () => {

@@ -22654,7 +22654,7 @@ function addedByOthersText(tickets, dashboard) {
     "",
     "",
     `Another session added ${one ? `a ${label}` : `${tickets.length} ${label}s`} since your last update:`,
-    ...tickets.map((ticket) => `  ${ticket.id}  ${ticket.title}`),
+    ...tickets.map((ticket) => `  ${ticket.id}  ${stripSelfNumber(ticket.title)}`),
     `${one ? "It is" : "They are"} part of this run: work ${one ? "it" : "them"} in order after your current ${label}.`
   ].join("\n");
 }
@@ -22791,7 +22791,7 @@ ${modeLine(mode)}`
     summary: "Remove a ticket from the dashboard.",
     run({ positionals, state }) {
       const ticket = existingTicket(state, positionals[0]);
-      return { event: { type: "ticket.remove", id: ticket.id }, message: `Removed ${ticket.id}: ${ticket.title}` };
+      return { event: { type: "ticket.remove", id: ticket.id }, message: `Removed ${ticket.id}: ${stripSelfNumber(ticket.title)}` };
     }
   },
   "question ask": {
