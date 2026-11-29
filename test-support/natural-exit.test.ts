@@ -5,8 +5,9 @@
 // passed. The project's own commands pass `--test-force-exit`, which is exactly
 // what hid it, so the regression check runs the same file in a child process
 // without that flag and fails if the child has to be killed: a bounded, natural
-// exit. Measured here: about 12s on this machine, and the bound leaves room for a
-// slow one.
+// exit. The run itself took 12s when this was written and 35–57s by #174; a busy
+// machine makes it slower still, so the tight bound is on the exit after the
+// runner's summary (EXIT_SETTLE_MS), and the overall deadline is only a backstop.
 //
 // The child runs with `--test-isolation=none`, so the runner and the test file are
 // one process and a killed deadline cannot leave a test worker behind. What is
@@ -34,9 +35,14 @@ const directory = fileURLToPath(new URL("..", import.meta.url));
 // build before they test, so this only skips a bare `node --test` on a fresh clone.
 const built = () => ["dist/server/cli.js", "panel/app.js"].every((file) => existsSync(new URL(`../${file}`, import.meta.url)));
 
-// Five times the measured run: a leak keeps the process alive for five minutes.
-const EXIT_DEADLINE_MS = 60_000;
+// A backstop for a run that never reaches its summary; below the five minutes a
+// leaked React Query timer keeps the process alive.
+const EXIT_DEADLINE_MS = 240_000;
+// After the summary, everything has passed: the process must be gone this soon.
+const EXIT_SETTLE_MS = 20_000;
 const HANG = "setTimeout(() => {}, 600000)";
+// The last line node --test prints: every test has finished.
+const SUMMARY = "ℹ duration_ms";
 // How often the group is looked at, so a finished run settles promptly.
 const POLL_MS = 50;
 // After a kill, how long to wait for the group to empty (a killed process is
@@ -97,11 +103,13 @@ function killTree(child: { pid?: number; kill(signal?: NodeJS.Signals): boolean 
 // so the deadline can take everything it started, and the run is finished only
 // when that group is empty — the leader's exit is not the end, because a leader
 // can leave a child behind.
-function runBounded({ command, args, cwd, deadlineMs, env = process.env, signal }: {
+function runBounded({ command, args, cwd, deadlineMs, settleMs, env = process.env, signal }: {
   command: string;
   args: string[];
   cwd: string;
   deadlineMs: number;
+  // Once the output shows the runner's summary, the run must end within this.
+  settleMs?: number;
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
 }): Promise<Run> {
@@ -113,8 +121,10 @@ function runBounded({ command, args, cwd, deadlineMs, env = process.env, signal 
     let killedAt = 0;
     let settled = false;
     let exited: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+    let summarizedAt = 0;
     const collect = (chunk: Buffer) => {
       output = (output + chunk.toString()).slice(-4_000);
+      if (!summarizedAt && output.includes(SUMMARY)) summarizedAt = Date.now();
     };
     child.stdout?.on("data", collect);
     child.stderr?.on("data", collect);
@@ -158,6 +168,7 @@ function runBounded({ command, args, cwd, deadlineMs, env = process.env, signal 
       }
       if (!killed) {
         if (Date.now() - started >= deadlineMs) stop();
+        else if (settleMs !== undefined && summarizedAt && Date.now() - summarizedAt >= settleMs) stop();
         return;
       }
       // Killed: report once the group is reaped, or after the grace period.
@@ -239,6 +250,7 @@ test(
       cwd: directory,
       env,
       deadlineMs: EXIT_DEADLINE_MS,
+      settleMs: EXIT_SETTLE_MS,
       signal: t.signal,
     });
     assert.equal(
@@ -248,9 +260,40 @@ test(
     );
     assert.equal(run.signal, null, "the process exited by itself, not through a signal");
     assert.equal(run.code, 0, `the e2e tests pass without --test-force-exit (exit ${run.code}):\n${run.output}`);
-    assert.ok(run.elapsedMs < EXIT_DEADLINE_MS, `and finished well inside the bound (${run.elapsedMs}ms)`);
+    assert.match(run.output, /ℹ duration_ms/, "the runner reached its summary, so the settle bound applied");
   },
 );
+
+// A slow machine makes a healthy run slow; it does not make it hang. What a leaked
+// timer does is keep the process alive after the runner printed its summary, so the
+// tight bound starts there (`settleMs`), and the overall deadline only catches a run
+// that never gets that far. Measured from the start, the e2e run outgrew a fixed
+// 60s bound once the panel grew and the Mac was busy (#173, #174).
+test("a slow run that exits soon after its summary is not killed", { timeout: 30_000 }, async (t) => {
+  const run = await runBounded({
+    command: process.execPath,
+    args: ["-e", `setTimeout(() => console.log(${JSON.stringify(SUMMARY + " 1500")}), 1500)`],
+    cwd: process.cwd(),
+    deadlineMs: 10_000,
+    settleMs: 500,
+    signal: t.signal,
+  });
+  assert.equal(run.killed, false, "1.5s of work is longer than the settle bound, but it all came before the summary");
+  assert.equal(run.code, 0);
+});
+
+test("a run still alive past the settle bound after its summary is killed", { timeout: 30_000 }, async (t) => {
+  const run = await runBounded({
+    command: process.execPath,
+    args: ["-e", `console.log(${JSON.stringify(SUMMARY + " 1")}); ${HANG}`],
+    cwd: process.cwd(),
+    deadlineMs: 20_000,
+    settleMs: 500,
+    signal: t.signal,
+  });
+  assert.equal(run.killed, true, "a timer left behind holds the process open after the summary");
+  assert.ok(run.elapsedMs < 10_000, `killed by the settle bound, not the overall deadline (${run.elapsedMs}ms)`);
+});
 
 // The deadline has to take the whole tree, not only the process it spawned: a
 // killed runner used to leave the CLI those tests run alive behind it. A tree of
