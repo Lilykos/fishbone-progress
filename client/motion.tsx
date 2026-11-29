@@ -10,16 +10,40 @@ export const nativeDriver = () => !isWeb();
 const easeOut = () => Easing.out(Easing.ease);
 const iconCurve = () => Easing.bezier(0.2, 0, 0, 1);
 
+// The platform's reduce-motion query, read at call time. On web it is read from
+// matchMedia here, not through react-native-web's AccessibilityInfo: that reads the
+// query once at import and resolves "reduced" whenever it could not, which froze
+// every working badge in Orca's panel (#170 report). A host that cannot answer the
+// query is not reduced.
+const REDUCE_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function webMedia(): MediaQueryList | null {
+  try {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+    return window.matchMedia(REDUCE_MOTION_QUERY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+  const [reduced, setReduced] = useState(() => (Platform.OS === "web" ? webMedia()?.matches === true : false));
   useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => live && setReduced(value));
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
-    return () => {
-      live = false;
-      subscription.remove();
-    };
+    if (Platform.OS !== "web") {
+      let live = true;
+      void AccessibilityInfo.isReduceMotionEnabled().then((value) => live && setReduced(value));
+      const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
+      return () => {
+        live = false;
+        subscription.remove();
+      };
+    }
+    const media = webMedia();
+    if (!media) return;
+    setReduced(media.matches === true);
+    const onChange = (event: { matches: boolean }) => setReduced(event.matches === true);
+    media.addEventListener?.("change", onChange);
+    return () => media.removeEventListener?.("change", onChange);
   }, []);
   return reduced;
 }
