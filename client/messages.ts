@@ -150,6 +150,7 @@ export interface ProgressMessages {
   // A ticket's real time beside its estimate (#85), always labelled: active
   // time measures the work, elapsed is every working minute.
   tookEstimate: (took: string, estimate: string) => string;
+  workedSoFar: (worked: string, estimate: string) => string;
   actualOnly: (actual: string) => string;
   elapsedAside: (duration: string) => string;
   // Where a ticket is worked (#74).
@@ -166,6 +167,7 @@ export interface ProgressMessages {
   factStarted: string;
   factEstimate: string;
   factTook: string;
+  factWorked: string;
   factEstimated: string;
   issueButton: (number: string) => string;
   noteMore: string;

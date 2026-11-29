@@ -270,6 +270,12 @@ export function ticketTime(ticket: Ticket, nowMs: number): TicketTime {
   return { activeMin: elapsed / 60_000, elapsedMin: elapsed / 60_000 };
 }
 
+// What the run's started tickets have taken so far, in the whole minutes their rows
+// show: running ones count up to `nowMs`, skipped ones are left out.
+export function workedMinutes(tickets: Ticket[], nowMs: number): number {
+  return tickets.filter((ticket) => ticket.status !== "skipped").reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, nowMs).activeMin), 0);
+}
+
 interface WorkingSpan {
   from: number;
   to: number;
@@ -727,7 +733,7 @@ function progress(tickets: Ticket[]): Dashboard["progress"] {
     totalMin,
     // Done tickets' working periods are closed, so the clock they are read at does not matter.
     // Each ticket in the whole minutes its row says (rounded down), so the figure adds up what the rows read.
-    tookMin: allDone ? counted.reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, endedAt).activeMin), 0) : undefined,
+    tookMin: allDone ? workedMinutes(counted, endedAt) : undefined,
     segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) })),
   };
 }
