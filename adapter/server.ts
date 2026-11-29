@@ -924,6 +924,10 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const snapshot = await currentScan();
     // An archived session, for an id Orca remembers but no longer runs. Orca's
     // history may key it either way, so the claim's two ids are both tried (#96 F6).
+    // A live agent Orca lists without a title (a chat, say) takes its session's title
+    // from Orca's history: the chat's name the row shows (owner report).
+    const titled = <A extends { title: string | null; sessionId?: string | null }>(agent: A): A =>
+      agent.title ? agent : { ...agent, title: (agent.sessionId ? snapshot.past.get(agent.sessionId) : undefined) ?? (nativeAgentId ? snapshot.past.get(nativeAgentId) : undefined) ?? agent.title };
     const archived = () => {
       const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : undefined) ?? (agentId ? snapshot.past.get(agentId) : undefined);
       return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
@@ -934,7 +938,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // never a substitute (#96 F1).
     if (nativeAgentId) {
       const found = liveAgent(snapshot, nativeAgentId);
-      return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
+      return found ? { ...agentSnapshot(titled(found.agent)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
     }
     // #168: a terminal claim has no session id, so its terminal names the row, as
     // a question's asker is named (#155): exactly one live row must carry it.
@@ -942,7 +946,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       // Orca reuses a terminal id after its agent exits (#150): a row of another
       // kind than the claim recorded is not the claimant (#169 review).
       const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId && (!agentKind || sameKind(row.agent.agent, agentKind)));
-      if (rows.length === 1) return { ...agentSnapshot(rows[0].agent), terminalId, workspace: rows[0].place };
+      if (rows.length === 1) return { ...agentSnapshot(titled(rows[0].agent)), terminalId, workspace: rows[0].place };
       // No row carries it. That is gone only when every workspace answered: a
       // workspace that didn't is where the terminal may still be.
       const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
@@ -955,11 +959,11 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // null would be read as a session that has gone (#96 N1).
     if (workspaceId && agentKind) {
       const placed = placedAgent(snapshot, agentId, workspaceId, agentKind);
-      if (placed && "row" in placed) return { ...agentSnapshot(placed.row.agent), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
+      if (placed && "row" in placed) return { ...agentSnapshot(titled(placed.row.agent)), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
       return placed ? AMBIGUOUS : archived();
     }
     // A claim or a caller that knows only Orca's session id.
     const found = liveAgent(snapshot, agentId);
-    return found ? { ...agentSnapshot(found.agent), terminalId: found.agent.terminalId, workspace: found.place } : archived();
+    return found ? { ...agentSnapshot(titled(found.agent)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   });
 }

@@ -175,6 +175,19 @@ test("adapter.workspace answers the snapshot of the workspace the id names, with
 // #96: `agents.list` publishes each agent's own resumable session id (Claude's
 // CLAUDE_CODE_SESSION_ID, Pi's session file), never the Orca session id a ticket
 // records, so a claim's native id is what these fakes key on.
+// Owner report: a live chat agent's row showed no chat title. Orca's live list gave it
+// none (title: null); its session's title is in Orca's history, by the same session id.
+test("a live agent with no title takes its session's title from Orca's history", async () => {
+  const request = fakeHost({
+    "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "feat", path: "/r", branch: "feat", hostId: "local" }], truncated: false }),
+    "agents.list": () => ({ agents: [{ terminalId: null, title: null, agent: "claude", state: "working", stateStartedAt: 0, sessionId: "d3ce-native" }] }),
+    "agent.listSessions": () => ({ sessions: [{ sessionId: "d3ce-native", title: "Batch E verify and release", running: true }], truncated: false }),
+  });
+  const shown = (await request("adapter.agent", { workspaceId: "w", agentId: "b54a-orca", nativeAgentId: "d3ce-native" })) as { title: string | null; status: string };
+  assert.equal(shown.title, "Batch E verify and release");
+  assert.equal(shown.status, "running", "still the live agent, only its title filled in");
+});
+
 test("adapter.agent finds a live agent by its native session id, else its title in Orca's history, else nothing", async () => {
   const request = fakeHost({
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "feat", path: "/r", branch: "feat", hostId: "local" }], truncated: false }),

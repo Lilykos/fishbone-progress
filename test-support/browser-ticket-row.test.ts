@@ -76,6 +76,37 @@ test("the owner's chat title is cut short and the issue after it stays in view a
   if (!ran) return t.skip("no Chrome installed");
 });
 
+// Owner report: "37m elapsed·updated 36m ago". Each part sits in its own one-line text,
+// whose edge spaces the browser drops, so the separator needs room of its own.
+test("the separators between a row's parts keep visible space on both sides", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress row separator checks", signal: t.signal }, async (page) => {
+    await viewport(page, 430);
+    const gaps = await page.waitFor(
+      () =>
+        page.evaluate<Array<{ before: number; after: number }>>(`(() => {
+          const host = document.querySelector("#chat-host > *");
+          if (!host) return [];
+          const leaves = [...host.querySelectorAll("*")].filter((node) => node.children.length === 0 && (node.textContent || "").trim());
+          return leaves.flatMap((node, index) => {
+            if ((node.textContent || "").trim() !== "·") return [];
+            const sep = node.getBoundingClientRect();
+            const prev = leaves[index - 1] && leaves[index - 1].getBoundingClientRect();
+            const next = leaves[index + 1] && leaves[index + 1].getBoundingClientRect();
+            const dot = document.createRange(); dot.selectNodeContents(node); const ink = dot.getBoundingClientRect();
+            return prev && next ? [{ before: ink.left - prev.right, after: next.left - ink.right }] : [];
+          });
+        })()`),
+      (found) => found.length >= 2,
+      "the chat row's separators",
+      8_000,
+    );
+    for (const gap of gaps) {
+      assert.ok(gap.before >= 3 && gap.after >= 3, `a separator has room on both sides (${gap.before.toFixed(1)}px before, ${gap.after.toFixed(1)}px after)`);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
 // #181 review: a long blocked reason gives way too, so the issue stays in the row at 320px.
 test("a long blocked reason never pushes the issue off a narrow row", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress blocked row checks", signal: t.signal }, async (page) => {
