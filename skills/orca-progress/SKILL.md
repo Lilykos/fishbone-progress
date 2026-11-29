@@ -15,7 +15,7 @@ The workflow is stated once here and in `docs/workflow.md`; the starter prompt, 
 
 - **Coordinator:** one ticket per unit of work, with an honest `--estimate` and `--source <issue URL>`; dispatch workers with the ticket id and the dashboard path; never claim; update status and stage only at handoffs.
 - **Worker:** `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it also starts the ticket); record Build and Verify stages, and Review when the ticket is being reviewed; `activity add --ticket` at milestones; re-estimate with `ticket update --estimate` when you learn more; `deliverable add` for reports (one recorded from your own worktree is copied into the dashboard's attachments, so it previews there; `deliverable import <id> --source <the path it recorded> [--run <title or number>]` copies the file of one recorded before that). Record from your own worktree with `--dashboard`, never `cd`.
-- **Reviewer:** claim the ticket when review starts, and record findings as activity or a deliverable.
+- **Reviewer:** `ticket claim <id> --stage Review` when review starts, and record findings as activity or a deliverable. A review that sends work back puts it back on a ticket: the worker runs `ticket claim <id> --stage Fixes`, which reopens a done ticket.
 
 ## 1. Set up
 

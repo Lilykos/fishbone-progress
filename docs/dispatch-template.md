@@ -57,7 +57,8 @@ orca-progress activity add "<what changed>" --ticket {TICKET} --dashboard "{DASH
 Stages: Build, then Verify while testing, and Review only while a review is open
 on the ticket. Re-estimate with
 `--estimate <minutes>` when you learn more. Do not mark the ticket done; the
-coordinator closes it after review.
+coordinator closes it after review. When a review sends work back, run
+`ticket claim {TICKET} --stage Fixes --dashboard "{DASHBOARD}"`: that reopens a done ticket.
 
 Never: push, open or merge PRs, close issues, reload the live plugin, use the
 owner's Orca window, install anything globally, touch Paseo files, add CI, add
