@@ -186,8 +186,8 @@ test("show prints each ticket's real time beside its estimate, and the percent s
   );
   const text = dashboardText(dashboard, now(30));
   assert.match(text, /33% of estimated work done/, "the percent-done line names the estimates it is based on");
-  assert.match(text, /T01 {2}Done {2}took 30m, estimated 1h {2}Task 01: Work/);
-  assert.match(text, /T02 {2}Working {2}30m of est 2h {2}Task 02: Work/);
+  assert.match(text, /T01 {2}Done {2}took 30m, estimated 1h {2}Work/);
+  assert.match(text, /T02 {2}Working {2}30m of est 2h {2}Work/);
 });
 
 test("a ticker's elapsed time stays available when a pause makes it differ", () => {

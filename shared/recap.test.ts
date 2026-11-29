@@ -203,7 +203,7 @@ test("a long run summarizes the tickets already finished instead of listing them
   assert.match(text, /^- T12 working, Verify stage /m);
   assert.match(
     text,
-    /^Done or skipped \(9\): T01 Task 01: Work; T02 Task 02: Work; T03 Task 03: Work; T04 Task 04: Work; T05 Task 05: Work; T06 Task 06: Work; T07 Task 07: Work; T08 Task 08: Work; T09\.$/m,
+    /^Done or skipped \(9\): T01 Work; T02 Work; T03 Work; T04 Work; T05 Work; T06 Work; T07 Work; T08 Work; T09\.$/m,
     "completed work keeps its titles, and only the tail is ids",
   );
   assert.doesNotMatch(text, /^- T01 done /m, "a finished ticket is one line of ids, not a row");

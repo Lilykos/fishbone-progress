@@ -21332,7 +21332,7 @@ function ticketStatusLine(ticket) {
 function ticketRecapLine(ticket, nowMs) {
   const time3 = ticketTime(ticket, nowMs);
   const took = ticket.status === "done" ? formatActual(time3.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
-  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(taskTitle(ticket), RECAP_TITLE_CHARS)];
+  const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(stripSelfNumber(ticket.title), RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
   return parts.join(" \u2014 ");
@@ -21431,7 +21431,7 @@ function recapText(options) {
         lines.push(`Every ${label.toLowerCase()} is done or skipped.`, ...finished.slice(0, 3).map((ticket) => ticketRecapLine(ticket, nowMs)));
       }
       if (finished.length) {
-        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(taskTitle(ticket), RECAP_SETTLED_TITLE_CHARS)}`);
+        const named = finished.slice(0, RECAP_SETTLED_NAMES).map((ticket) => `${ticket.id} ${clipped(stripSelfNumber(ticket.title), RECAP_SETTLED_TITLE_CHARS)}`);
         const rest = finished.slice(RECAP_SETTLED_NAMES).map((ticket) => ticket.id);
         lines.push(`Done or skipped (${finished.length}): ${[...named, rest.join(", ")].filter(Boolean).join("; ")}.`);
       }
@@ -21557,7 +21557,7 @@ function dashboardText(dashboard, nowMs) {
     const time3 = ticketTime(ticket, nowMs);
     const took = formatTicketTime(time3, ticket.estimateMin, ticket.status === "done");
     const line = ticket.status === "done" || time3.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${taskTitle(ticket)}`);
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${stripSelfNumber(ticket.title)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   }
   const suggestion = suggestedEstimate(dashboard.tickets, nowMs);
@@ -21892,7 +21892,7 @@ function addedByOthersText(tickets, dashboard) {
     "",
     "",
     `Another session added ${one ? `a ${label}` : `${tickets.length} ${label}s`} since your last update:`,
-    ...tickets.map((ticket) => `  ${ticket.id}  ${ticket.title}`),
+    ...tickets.map((ticket) => `  ${ticket.id}  ${stripSelfNumber(ticket.title)}`),
     `${one ? "It is" : "They are"} part of this run: work ${one ? "it" : "them"} in order after your current ${label}.`
   ].join("\n");
 }
@@ -22029,7 +22029,7 @@ ${modeLine(mode)}`
     summary: "Remove a ticket from the dashboard.",
     run({ positionals, state }) {
       const ticket = existingTicket(state, positionals[0]);
-      return { event: { type: "ticket.remove", id: ticket.id }, message: `Removed ${ticket.id}: ${ticket.title}` };
+      return { event: { type: "ticket.remove", id: ticket.id }, message: `Removed ${ticket.id}: ${stripSelfNumber(ticket.title)}` };
     }
   },
   "question ask": {
