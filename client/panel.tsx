@@ -1091,10 +1091,12 @@ export function TicketRow({
           ? { text: ticket.stage, color: colors.foregroundMuted }
           : null;
   const line2: React.ReactNode[] = [];
-  if (state) line2.push(<Text key="state" numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, color: state.color }}>{state.text}</Text>);
+  // The state gives way too (a long blocked reason), after the chat title, so the issue
+  // number at the end of the line always fits (#181 review).
+  if (state) line2.push(<Text key="state" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, color: state.color }}>{state.text}</Text>);
   if (presence === "unavailable") {
     line2.push(
-      <Text key="chat" numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, fontStyle: "italic", color: colors.foregroundMuted }}>
+      <Text key="chat" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, fontStyle: "italic", color: colors.foregroundMuted }}>
         {m.rowAgentUnavailable}
       </Text>,
     );
@@ -1112,7 +1114,7 @@ export function TicketRow({
           onPress={() => void showWorkspace(chatWorkspace)}
         />
       ) : (
-        <Text key="chat" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, color: colors.foregroundMuted }}>
+        <Text key="chat" numberOfLines={1} style={{ ...lineStyle, flexShrink: 3, minWidth: 0, color: colors.foregroundMuted }}>
           {chat}
         </Text>
       ),
@@ -1120,7 +1122,7 @@ export function TicketRow({
   }
   if (presence === "permission") {
     line2.push(
-      <Text key="permission" numberOfLines={1} style={{ ...lineStyle, flexShrink: 0, color: colors.statusWarning }}>
+      <Text key="permission" numberOfLines={1} style={{ ...lineStyle, flexShrink: 1, minWidth: 0, color: colors.statusWarning }}>
         {m.rowWaitingForPermission}
       </Text>,
     );

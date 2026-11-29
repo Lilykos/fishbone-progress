@@ -76,6 +76,29 @@ test("the owner's chat title is cut short and the issue after it stays in view a
   if (!ran) return t.skip("no Chrome installed");
 });
 
+// #181 review: a long blocked reason gives way too, so the issue stays in the row at 320px.
+test("a long blocked reason never pushes the issue off a narrow row", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress blocked row checks", signal: t.signal }, async (page) => {
+    for (const width of [320, 360]) {
+      await viewport(page, width);
+      const drawn = await page.waitFor(
+        () =>
+          page.evaluate<{ row: number; issue: number | null }>(`(() => {
+            const host = document.querySelector("#blocked-host > *");
+            const issue = host && [...host.querySelectorAll("[role=link]")].find((node) => /^Open issue/.test(node.getAttribute("aria-label") || ""));
+            const leaf = issue && [...issue.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "#829");
+            return { row: host ? host.getBoundingClientRect().right : 0, issue: leaf ? leaf.getBoundingClientRect().right : null };
+          })()`),
+        (found) => found.issue !== null,
+        `the blocked row's issue at ${width}px`,
+        8_000,
+      );
+      assert.ok((drawn.issue as number) <= drawn.row + 1, `the issue stays inside the row at ${width}px (issue ${drawn.issue}px, row ${drawn.row}px)`);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
 // The mark's own ink and the background the row actually paints behind it.
 type Mark = {
   ink: string[];

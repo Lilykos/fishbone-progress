@@ -85,6 +85,16 @@ const chatTicket: Ticket = {
   source: { url: "https://github.com/Lilykos/orca-progress/issues/829" },
 };
 
+// A blocked ticket with a long reason, the same chat and issue: the reason must give
+// way too, so the issue still fits on a 320px pane (#181 review).
+const blockedTicket: Ticket = {
+  ...chatTicket,
+  id: "T03",
+  title: "T03: Notarize the app",
+  status: "blocked",
+  note: "Needs the Apple ID password and the team's signing certificate before it can go on",
+};
+
 const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 
 function App() {
@@ -105,6 +115,9 @@ function App() {
             </View>
             <View id="chat-host">
               <TicketRow colors={colors} ticket={chatTicket} liveness="running" now={now} onOpen={() => {}} deliverables={0} />
+            </View>
+            <View id="blocked-host">
+              <TicketRow colors={colors} ticket={blockedTicket} liveness="running" now={now} onOpen={() => {}} deliverables={0} />
             </View>
           </View>
           <button

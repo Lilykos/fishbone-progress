@@ -139,7 +139,7 @@ export function RowLink({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        flexShrink: shrink ? 1 : 0,
+        flexShrink: shrink ? 3 : 0,
         minWidth: 0,
         gap: 3,
         paddingHorizontal: 2,
