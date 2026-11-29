@@ -298,7 +298,7 @@ test("a working ticket's meta line carries its stage, working time and last upda
   assert.equal(row.spinners, 0, "the working indicator replaces the run-level spinner");
   // #85 fix round 1: a live owner cannot credit the silence since the last
   // update, so the active time stops at the limit and elapsed keeps the 3h.
-  assert.match(row.text, /Build · Pi/, "line 2: the stage, then the owner's chat");
+  assert.match(row.text, /BuildPi/, "line 2: the stage pill, then the owner's chat (no dot after the pill)");
   assert.match(row.text, /Running 3h.*Updated 3h ago/, "line 3: the running time, then the last update; no estimate on the row");
   // The agent's state is in words on the row's label, with the exact times.
   assert.ok(
@@ -614,7 +614,7 @@ test("line 2 of a working row reads stage · chat · issue, and only the chat an
     onOpen: () => void rowOpened++,
     onOpenSource: () => void sourceOpened++,
   });
-  assert.match(row.text, /Build · Mac E1 paging · #829/, "stage, chat title, issue, in that order, joined");
+  assert.match(row.text, /BuildMac E1 paging · #829/, "stage, chat title, issue, in that order, joined");
   const chatLink = row.links.find((link) => link.props.accessibilityLabel === "Open workspace");
   const issueLink = row.links.find((link) => link.props.accessibilityLabel === "Open issue #829 on GitHub");
   assert.ok(chatLink, "the chat title is a press of its own");
@@ -680,7 +680,7 @@ test("a permission wait reads in the warning colour on line 2", () => {
   const h = harness();
   h.setAgent(chat("Cache cleanup", { requiresAttention: true, attentionReason: "permission" }));
   const row = render(h, ticket({ stage: "Build", owner: owned }));
-  assert.match(row.text, /Build · Cache cleanup · waiting for your permission/);
+  assert.match(row.text, /BuildCache cleanup · waiting for your permission/);
   assert.deepEqual(colorOf(row, "waiting for your permission"), [colors.statusWarning]);
 });
 
@@ -690,7 +690,7 @@ test("an owner Orca has lost reads agent unavailable in words, with no chat and 
   render(h, ticket({ stage: "Build", owner: owned }));
   h.setAgent(null);
   const row = render(h, ticket({ stage: "Build", owner: owned, source: issue }));
-  assert.match(row.text, /Build · agent unavailable · #829/);
+  assert.match(row.text, /Buildagent unavailable · #829/);
   assert.equal(row.links.filter((link) => link.props.accessibilityLabel === "Open workspace").length, 0, "nothing to open");
 });
 
@@ -706,7 +706,7 @@ test("a working task's third line is its elapsed time and when it was last heard
   const h = harness();
   h.setAgent(chat("Mac E1 paging"));
   const row = render(h, ticket({ stage: "Build", workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
-  assert.match(row.text, /Build · Mac E1 paging/);
+  assert.match(row.text, /BuildMac E1 paging/);
   assert.match(row.text, /Running 18m.*Updated 2m ago/);
 });
 
@@ -734,8 +734,8 @@ test("a working stage is an accent pill on line 2", () => {
   const pills = pillsOf(row);
   assert.deepEqual(pills.map((pill) => text(pill)), ["Build"], "the stage is the one pill");
   assert.equal(pills[0].props.style.color, colors.accent, "its text is the accent");
-  assert.match(String(pills[0].props.style.backgroundColor), /color-mix\(in srgb, #2563eb 16%/, "the accent tinted over the surface");
-  assert.equal(pills[0].props.style.flexShrink, 0, "the pill never shrinks");
+  assert.match(String(pills[0].props.style.backgroundImage), /color-mix\(in srgb, #2563eb 16%/, "the accent tinted over the surface, as a gradient layer");
+  assert.equal(pills[0].props.style.flexShrink, 1, "a stage pill may shrink to its own ellipsis inside its 60% cap (#189 review)");
 });
 
 test("a blocked task's pill is in the danger colour, and its reason follows in plain red", () => {

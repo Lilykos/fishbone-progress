@@ -96,7 +96,7 @@ test("the separators between a row's parts keep visible space on both sides", { 
             return prev && next ? [{ before: ink.left - prev.right, after: next.left - ink.right }] : [];
           });
         })()`),
-      (found) => found.length >= 2,
+      (found) => found.length >= 1,
       "the chat row's separators",
       8_000,
     );
