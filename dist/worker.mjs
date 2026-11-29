@@ -25084,7 +25084,6 @@ var messages = {
   whereHeading: "Where",
   openWorkspace: "Open workspace",
   workspaceGone: "Not open in Orca",
-  sourceLink: "source",
   openSource: (label) => `Open ${label}`,
   openIssueOnGitHub: (number4) => `Open issue #${number4} on GitHub`,
   openPullOnGitHub: (number4) => `Open pull request #${number4} on GitHub`,

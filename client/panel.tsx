@@ -13,7 +13,7 @@ import { AnsweredQuestionsList, QuestionsSection } from "./questions";
 import { agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { agentNameOf, ClockBadge, ownerHasMark, ownerMark, ownerIndicator, ownerPresence, ownerRunState, ownerWords, useOwnerPresence, WorkingIndicator } from "./agent-mark";
 import type { ProgressMessages } from "./messages";
-import { elsewhere, githubSource, pluginWorkspaceId, RowLink, showWorkspace, sourceShort, useOwnerPlace } from "./ticket-origin";
+import { elsewhere, githubSource, pluginWorkspaceId, RowLink, showWorkspace, sourceName, sourceOpens, useOwnerPlace } from "./ticket-origin";
 import { Drawer, IconSwap, LoadingMark, PressScale, Presence, ProgressShimmer, StaggerRoot } from "./motion";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
@@ -1073,7 +1073,7 @@ export function TicketRow({
     ...ticketSpokenParts({ m, ticket, now, reporting, live }),
     ...(chat ? [m.chatNamed(chat)] : []),
     ...(worktree ? [m.workingIn(worktree.name)] : []),
-    ...(ticket.source ? [m.openSource(sourceShort(ticket.source) ?? m.sourceLink)] : []),
+    ...(ticket.source ? [sourceOpens(ticket.source, ownRoot ?? "") ? m.openSource(sourceName(ticket.source)) : sourceName(ticket.source)] : []),
     ...(ticket.waitingFor ? [m.waitsFor(taskLabel(ticket.waitingFor.id))] : []),
     ...(!named && ticket.note ? [ticket.note] : []),
   ]
@@ -1127,16 +1127,23 @@ export function TicketRow({
       </Text>,
     );
   }
-  if (ticket.source) {
+  if (ticket.source && !sourceOpens(ticket.source, ownRoot ?? "")) {
+    // A file outside the workspace: named, but not a press, since nothing would open.
+    line2.push(
+      <Text key="source" numberOfLines={1} style={{ ...lineStyle, flexShrink: 2, minWidth: 0, color: colors.foregroundMuted }}>
+        {sourceName(ticket.source)}
+      </Text>,
+    );
+  } else if (ticket.source) {
     line2.push(
       <RowLink
         key="source"
         colors={colors}
-        text={github ? `#${github.number}` : m.sourceLink}
+        text={sourceName(ticket.source)}
         icon="CircleDot"
         iconSide="before"
         // The row opens the ticket; this press opens the source and must not also reach the row.
-        accessibilityLabel={github ? (github.kind === "pull" ? m.openPullOnGitHub(github.number) : m.openIssueOnGitHub(github.number)) : m.openSourceLink}
+        accessibilityLabel={github ? (github.kind === "pull" ? m.openPullOnGitHub(github.number) : m.openIssueOnGitHub(github.number)) : m.openSource(sourceName(ticket.source))}
         onPress={() => onOpenSource?.()}
       />,
     );

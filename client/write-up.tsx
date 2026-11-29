@@ -8,7 +8,7 @@ import { previewDeliverable } from "../shared/rpc";
 import { flattenHeadings, dropTitle, markdownExcerpt, textExcerpt } from "../shared/markdown";
 import { type Attachment, absolutePath, followPageLink, PageLink, pageLinkRef } from "./attachments";
 import { PressableRow } from "./row";
-import { SourceLink } from "./ticket-origin";
+import { SourceLink, sourceOpens } from "./ticket-origin";
 import { errorText } from "./errors";
 import { messages as m } from "./i18n";
 
@@ -82,6 +82,10 @@ export function WriteUp({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         {/* The dialog's source gets #110's link treatment, drawn by the same
             component as the row's, and still opens what it always did. */}
+        {source.path && !sourceOpens({ path: source.path }, workspaceDirectory) ? (
+          // A file outside the workspace: named, not a link, as on the row (owner report).
+          <Text selectable style={muted}>{source.title}</Text>
+        ) : (
         <SourceLink
           colors={colors}
           source={source}
@@ -93,6 +97,7 @@ export function WriteUp({
         >
           {link ? <PageLink link={link} path={absolutePath(source.path!, workspaceDirectory)} /> : null}
         </SourceLink>
+        )}
         <View style={{ flex: 1 }} />
         {parts?.more ? <TextButton colors={colors} label={all ? m.showLess : m.readMore} onPress={() => setAll(!all)} expanded={all} /> : null}
       </View>

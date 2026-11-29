@@ -161,7 +161,6 @@ export interface ProgressMessages {
   whereHeading: string;
   openWorkspace: string;
   workspaceGone: string;
-  sourceLink: string;
   openSource: (label: string) => string;
   // The source link's own name (#110).
   openIssueOnGitHub: (number: string) => string;
