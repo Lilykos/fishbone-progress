@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
+import { AccessibilityInfo } from "react-native";
 import { useReducedMotion } from "./motion.tsx";
 
 function Probe() {
@@ -50,14 +51,20 @@ function withMedia(matches: boolean) {
 }
 
 test("a host that cannot answer matchMedia reads as not reduced, so the badges keep moving", async () => {
+  // As in Orca's panel frame: react-native-web could not read the query at import,
+  // so its AccessibilityInfo resolves "reduced" (react-native-web AccessibilityInfo:21).
   const previous = window.matchMedia;
+  const previousAsk = AccessibilityInfo.isReduceMotionEnabled;
   (window as { matchMedia?: unknown }).matchMedia = undefined;
+  AccessibilityInfo.isReduceMotionEnabled = () => Promise.resolve(true);
   try {
     const view = await render();
-    assert.equal(view.text(), "moving");
+    await act(async () => {});
+    assert.equal(view.text(), "moving", "an unreadable query is not a request for reduced motion");
     await view.unmount();
   } finally {
     window.matchMedia = previous;
+    AccessibilityInfo.isReduceMotionEnabled = previousAsk;
   }
 });
 
