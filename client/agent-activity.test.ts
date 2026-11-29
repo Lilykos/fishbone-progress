@@ -548,20 +548,20 @@ test("the owner's chosen working style draws only while its owner works", () => 
 // the title and the lines under it stay left-aligned.
 test("the status column is centered against one-, two- and three-line rows", () => {
   const h = harness();
-  // Not started: a working ticket always carries #85's meta line, so the one-line row is one that hasn't started.
+  // Every row now says its state (owner request), so the shortest row has two lines: the
+  // title and its state. A working row with its time and a source has three.
   const rows = render(h, ticket({ owner: undefined, status: "not_started", workingSince: undefined, lastUpdateAt: undefined }));
   const columnOf = (tree: unknown) => {
     const [column] = findAll(tree, (props) => props.style?.width === 16 && typeof props.accessibilityLabel === "string");
     assert.ok(column, "the row has its fixed-width state column");
     return column;
   };
-  // Line counts differ: only the title; the title and the state; the title, the state and the time.
   const one = rows;
   const two = render(h, ticket({ owner: undefined, status: "working", stage: "Build", workingSince: undefined, lastUpdateAt: undefined }));
   const three = render(h, ticket({ owner: undefined, stage: "Build", source: { url: "https://github.com/Lilykos/orca-progress/issues/103" } }));
   const content = (tree: unknown) => findAll(tree, (props) => props.style?.flex === 1 && props.style?.minWidth === 0)[0];
   const lines = (tree: unknown) => ((content(tree)?.props.children ?? []) as unknown[]).filter(Boolean).length;
-  assert.equal(lines(one.tree), 1, "a one-line row");
+  assert.equal(lines(one.tree), 2, "a two-line row: the title and Added");
   assert.equal(lines(two.tree), 2, "a two-line row");
   assert.equal(lines(three.tree), 3, "a three-line row");
 
@@ -645,6 +645,21 @@ test("a source names itself, and one outside the workspace is plain text, not a 
   assert.match(outside.text, /mock\.html/, "a source outside the workspace is still named");
   assert.equal(outside.links.length, 0, "but it is not a press: the worker will not open a file outside the workspace");
   assert.ok(outside.labels.some((label) => /mock\.html/.test(String(label)) && !/Open mock/.test(String(label))), "and its spoken label names it without offering to open it");
+});
+
+test("a working task with no stage yet still says Working, and an added task says Added (owner: every row shows its state)", () => {
+  const h = harness();
+  const working = render(h, ticket({ status: "working", stage: undefined, stageSince: undefined, owner: owned }));
+  assert.match(working.text, /Working/, "a claimed task with no stage shows a Working state");
+  const staged = render(h, ticket({ status: "working", stage: "Build", owner: owned }));
+  assert.doesNotMatch(staged.text, /Working/, "a task with a stage shows the stage, not Working");
+  const added = render(h, ticket({ status: "not_started", owner: undefined, workingSince: undefined, lastUpdateAt: undefined }));
+  assert.match(added.text, /Added/, "a task that was added and not started says Added");
+  assert.doesNotMatch(added.text, /Running|Updated|Took/, "and has no time line");
+  const waiting = render(h, ticket({ status: "not_started", waitingFor: { id: "T04", title: "Gear menu" }, owner: undefined }));
+  assert.doesNotMatch(waiting.text, /Added/, "a waiting task says what it waits for instead");
+  const done = render(h, ticket({ status: "done", owner: undefined }));
+  assert.doesNotMatch(done.text, /Added|Working/, "a done task has neither");
 });
 
 test("a waiting task says what it waits for, and has no third line", () => {
