@@ -151,6 +151,8 @@ export function clientHarness(pluginDirectory, modules = {}) {
     vm.runInNewContext(`(function(require,module,exports){${source}\n})`, {
       console,
       Date,
+      // The panel's web hooks read the platform's query from window (motion.tsx).
+      window: globalThis.window,
       setTimeout: timer,
       setInterval: (callback, delay) => timer(callback, delay, true),
       clearTimeout: (id) => timers.delete(id),
