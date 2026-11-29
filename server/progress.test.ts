@@ -1589,22 +1589,24 @@ test("once every ticket is done, the run's time is what its tickets took, summed
   await w.run("ticket", "add", "One", "--estimate", "30");
   await w.run("ticket", "add", "Two", "--estimate", "30");
   await w.run("ticket", "add", "Extra", "--estimate", "30");
-  w.at(5);
+  w.at(5.4);
   await w.run("ticket", "update", "T01", "--status", "working");
-  w.at(15);
+  w.at(15.9);
   await w.run("ticket", "update", "T01", "--status", "done");
   assert.equal((await w.dashboard()).dashboard.progress.tookMin, undefined, "not while work remains");
   // A long pause: the run's wall clock runs on, but no ticket was working.
   w.at(120);
   await w.run("ticket", "update", "T02", "--status", "working");
-  w.at(135);
+  w.at(135.7);
   await w.run("ticket", "update", "T02", "--status", "done");
   w.at(140);
   await w.run("ticket", "update", "T03", "--status", "skipped");
   const { dashboard } = await w.dashboard(200);
   const took = dashboard.tickets.filter((ticket) => ticket.status === "done").map((ticket) => ticketTime(ticket, minutes(200).getTime()).activeMin);
   assert.ok(took.every((minutes) => minutes > 0), "each finished ticket took some time");
-  assert.equal(dashboard.progress.tookMin, took.reduce((sum, minutes) => sum + minutes, 0), "the run's figure is the sum of the rows' Took figures");
+  assert.ok(took.some((minutes) => minutes % 1 !== 0), "with fractions in play, so rounding is what the figure checks");
+  // Rows say whole minutes, rounded down, so the run's figure adds up what the rows say.
+  assert.equal(dashboard.progress.tookMin, took.reduce((sum, minutes) => sum + Math.floor(minutes), 0), "the run's figure is the sum of the rows' Took figures as they read");
   assert.ok((dashboard.progress.tookMin ?? 0) < 140 - 1, "not the wall clock from the run's start to its last ticket");
   const shown = (await w.run("show")).text;
   assert.match(shown, new RegExp(`100% of estimated work done, took ${formatMinutes(dashboard.progress.tookMin ?? 0).replace(/ /g, " ")}`));

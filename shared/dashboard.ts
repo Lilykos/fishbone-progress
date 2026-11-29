@@ -203,7 +203,7 @@ export interface Dashboard {
   ticker: { text: string; since: string; by?: string } | null;
   // Share of estimated minutes in done tickets. Skipped tickets are left out.
   // `tookMin`: once every counted ticket is done, the active time they took,
-  // summed: the same figures their rows show as Took.
+  // summed from the whole minutes their rows show as Took.
   progress: { percent: number; doneMin: number; totalMin: number; tookMin?: number; segments: ProgressSegment[] };
   tickets: Ticket[];
   issues: FileIssue[];
@@ -786,7 +786,8 @@ function progress(tickets: Ticket[]): Dashboard["progress"] {
     doneMin,
     totalMin,
     // Done tickets' working periods are closed, so the clock they are read at does not matter.
-    tookMin: allDone ? counted.reduce((sum, ticket) => sum + ticketTime(ticket, endedAt).activeMin, 0) : undefined,
+    // Each ticket in the whole minutes its row says (rounded down), so the figure adds up what the rows read.
+    tookMin: allDone ? counted.reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, endedAt).activeMin), 0) : undefined,
     segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) })),
   };
 }
