@@ -69,10 +69,20 @@ test("the working indicator list is on top of what is below it, even at a short 
     await sleep(400);
     await page.evaluate(`document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]').click(); true`);
     await page.waitFor(() => page.evaluate<number>(`document.querySelectorAll('[role="option"]').length`), (count) => count === 9, "the indicator options", 8_000);
-    // Each option is brought into the list's view first, as a reader scrolling would, then tested.
+    // A person can only scroll the list itself, so only the list is scrolled to each
+    // option. scrollIntoView also scrolls a clipping ancestor, which no one can do by
+    // hand: that is how a list cut off by its Settings card passed before (owner report).
     const options = await page.evaluate<number>(`document.querySelectorAll('[role="option"]').length`);
     for (let index = 0; index < options; index++) {
-      await page.evaluate(`document.querySelectorAll('[role="option"]')[${index}].scrollIntoView({ block: 'nearest' }); true`);
+      await page.evaluate(`(() => {
+        const list = document.querySelector('[role="listbox"]');
+        const option = document.querySelectorAll('[role="option"]')[${index}];
+        const l = list.getBoundingClientRect();
+        const o = option.getBoundingClientRect();
+        if (o.top < l.top) list.scrollTop -= l.top - o.top;
+        else if (o.bottom > l.bottom) list.scrollTop += o.bottom - l.bottom;
+        return true;
+      })()`);
       await sleep(60);
       const [option] = (await onTop(page, '[role="option"]')).slice(index, index + 1);
       assert.ok(option.top, `option ${index + 1} is on top and not clipped at 520px high`);
