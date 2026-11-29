@@ -355,12 +355,14 @@ test("an unrelated active agent does not imply the ticket's owner is working", (
   assert.ok(row.labels.every((label) => !/is working on /.test(String(label))));
 });
 
-test("an idle agent gets a hollow ring, visibly not the working mark", () => {
+test("an idle agent is its plain mark on the row's left, with no ring and no badge", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "idle" });
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }));
   assert.equal(row.spinners, 0);
-  assert.equal(row.rings, 1, "the idle glyph is a ring, not the filled working dot");
+  assert.deepEqual(row.marks, ["Pi"], "the owner's mark still shows");
+  assert.deepEqual(row.working, [], "and no working badge");
+  assert.equal(row.rings, 0, "idle draws no ring of its own");
   assert.ok(row.labels.some((label) => /^Pi is idle on /.test(String(label))));
 });
 
@@ -441,7 +443,7 @@ test("a live working owner shows its mark and working indicator in the row's sta
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: true } }));
   assert.equal(row.working.length, 1);
-  assert.deepEqual(row.marks, ["Pi"], "the Pi brand mark is on the row's origin line");
+  assert.deepEqual(row.marks, ["Pi"], "the Pi brand mark is on the row's left, with the badge");
   assert.ok(
     row.labels.some((label) => /^Pi is working on T01: Signed URLs$/.test(String(label))),
     "the state is in words, with the ticket, so the animation is never the only signal",
@@ -511,7 +513,7 @@ test("the owner's chosen working style draws only while its owner works", () => 
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "idle" });
   const idle = render(h, ticket({ owner: { agentId: "agent-braille", claimed: false } }));
   assert.deepEqual(idle.working, [], "an idle owner draws no working style");
-  assert.equal(idle.rings, 1, "it keeps the hollow ring");
+  assert.equal(idle.rings, 0, "idle is the plain mark, no ring");
 
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: true, attentionReason: "permission", status: "running" });
   const permission = render(h, ticket({ owner: { agentId: "agent-braille", claimed: false } }));

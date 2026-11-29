@@ -145,7 +145,7 @@ test("Settings is English only, the notifications switch and the mode cards save
   assert.doesNotMatch(settingsText(), /简体中文|系统/, "no language choices, even with an old value stored");
   assert.match(settingsText(), /Display/, "the Display section now holds the working indicator (#103)");
   assert.ok(
-    [...document.body.querySelectorAll<HTMLElement>('[role="radiogroup"]')].some((group) => group.getAttribute("aria-label") === "Working indicator"),
+    [...document.body.querySelectorAll<HTMLElement>('select[aria-label="Working indicator"]')].length === 1,
     "and names the working indicator",
   );
   assert.equal(reads.filter((key) => key === "display.workingIndicator").length > 0, true, "it reads Orca's own setting");

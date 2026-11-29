@@ -71,7 +71,7 @@ export function HistoryRow({
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4, marginHorizontal: 12, marginTop: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6, flex: 1, minWidth: 180 }}>
         <View style={{ paddingTop: 2 }}>
-          <Icon name="History" size={13} color={colors.foregroundMuted} />
+          <Icon name="FolderOpen" size={13} color={colors.foregroundMuted} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>

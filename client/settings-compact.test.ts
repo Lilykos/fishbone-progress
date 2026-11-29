@@ -160,7 +160,7 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     );
     assert.equal(document.body.querySelectorAll('[data-testid^="settings-group-"] [role="heading"]').length, 4, "and nothing else in the screen claims to be a heading");
     assert.ok(!group("display")?.querySelector('[role="heading"]')?.textContent?.includes("How a ticket"), "the purpose line stays text, not a heading");
-    assert.match(group("display")?.textContent ?? "", /How a ticket's row shows its agent at work/, "Display leads with what the choice does");
+    assert.match(group("display")?.textContent ?? "", /Working indicator/, "Display is the one-line working indicator, nothing else");
     assert.match(group("questions")?.textContent ?? "", /What agents do while a question waits/, "Questions leads with what the choices do");
 
     // A healthy setup keeps to one quiet row and offers no repair buttons.
@@ -171,56 +171,28 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
       "healthy setup offers no repairs",
     );
 
-    // The working indicator: still six labelled previews, now compact chips.
+    // Owner request: the working indicator is one line, a label and a dropdown by name.
     const display = group("display");
-    const chooser = display?.querySelector<HTMLElement>('[role="radiogroup"]');
-    assert.ok(chooser, "the working indicator is still a radio group");
-    assert.equal(chooser.getAttribute("aria-label"), "Working indicator");
-    assert.equal(chooser.getAttribute("data-orca-radio-variant"), "chips", "it draws as compact chips, not stacked cards");
-    const chips = radiosIn(chooser);
+    const select = display?.querySelector<HTMLSelectElement>('select[aria-label="Working indicator"]');
+    assert.ok(select, "the working indicator is a dropdown");
+    assert.equal(display?.querySelector('[role="radiogroup"]'), null, "no compact chips or radio cards any more");
     assert.deepEqual(
-      chips.map((chip) => chip.getAttribute("aria-label")),
-      ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Agent's own"],
-      "all six styles are still offered",
+      [...(select?.options ?? [])].map((option) => option.textContent),
+      ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie", "Agent's own"],
+      "every style is listed by name",
     );
-    assert.deepEqual(chips.map((chip) => chip.getAttribute("aria-checked")), ["false", "false", "true", "false", "false", "false"], "the stored braille is checked");
-    assert.deepEqual(
-      chips.map((chip) => chip.querySelector("[data-testid]")?.getAttribute("data-testid") ?? ""),
-      ["working-indicator-spinner", "working-indicator-sparkle", "working-indicator-braille", "working-indicator-pulse", "thinking-dots", "working-indicator-spinner"],
-      "every chip still draws its own live mark",
-    );
-    // Compact without losing the explanation: each option's hint stays the radio's
-    // accessible description, hidden on screen, and the chosen one is shown once.
-    for (const chip of chips) {
-      const hint = hintOn(chip);
-      assert.ok(hint, `${chip.getAttribute("aria-label")} keeps its description`);
-      assert.ok(hidden(hint), `${chip.getAttribute("aria-label")}'s hint costs no height on screen`);
-      assert.match(hint.textContent ?? "", /\w/, "and still says something");
-    }
-    const shown = () => display?.querySelector<HTMLElement>('[data-testid="settings-indicator-hint"]')?.textContent ?? "";
-    assert.match(shown(), /The classic terminal spinner\./, "the chosen style's line is shown under the chips");
-    assert.equal(hidden(display?.querySelector<HTMLElement>('[data-testid="settings-indicator-hint"]')!), false, "and it is on screen, not hidden");
-    assert.ok(display?.textContent?.includes("Braille"), "the chips keep their names beside their marks");
+    assert.equal(select?.value, "braille", "the stored braille is selected");
+    assert.equal(display?.querySelector('[data-testid="settings-indicator-hint"]'), null, "no hint line under it");
 
-    // One tab stop, and the arrow keys pick the next style and save it at once.
-    assert.deepEqual(chips.map((chip) => chip.tabIndex), [-1, -1, 0, -1, -1, -1], "only the chosen chip is in the tab order");
-    await act(async () => void chips[2].focus());
+    // Picking a style saves it at once, to Orca's own setting.
     await act(async () => {
-      chips[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      select!.value = "pulse";
+      select!.dispatchEvent(new window.Event("change", { bubbles: true }));
     });
     await settle(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "pulse"));
     assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "pulse"), "one write, to Orca's own setting");
-    assert.equal(document.activeElement, chips[3], "the arrow key moves the focus with the choice");
-    assert.equal(chips[3].getAttribute("aria-checked"), "true", "and picks it");
-    await settle(() => /One dot fading in and out\./.test(shown()));
-    assert.match(shown(), /One dot fading in and out\./, "the shown hint follows the choice");
-
-    // A click works the same way, and the hint of the agent's own mark explains it.
-    await act(async () => void chips[5].click());
-    await settle(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "agent"));
-    assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "agent"), "the chip saves the style it names");
-    await settle(() => /Sparkle for Claude, braille for Codex and Pi/.test(shown()));
-    assert.match(shown(), /Sparkle for Claude, braille for Codex and Pi/, "the shown hint follows the choice");
+    // An old saved value, such as sparkle, is still selectable and still shown.
+    assert.ok([...select!.options].some((option) => option.value === "sparkle"), "an old value stays an option");
 
     // The question modes are compact rows with their control on the right, and the
     // notifications switch is a row of the same card.

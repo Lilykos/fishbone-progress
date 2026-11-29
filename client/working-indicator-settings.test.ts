@@ -155,51 +155,22 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   assert.ok(cog, "the panel has its settings cog");
   await act(async () => void cog.click());
   await settle(() => /Working indicator/.test(document.body.textContent ?? ""));
-  const display = [...document.body.querySelectorAll<HTMLElement>('[role="radiogroup"]')].find((group) => group.getAttribute("aria-label") === "Working indicator");
-  assert.ok(display, "the Display section offers the working indicator as a radio group");
-  const cards = [...display.querySelectorAll<HTMLElement>('[role="radio"]')];
+  // Owner request: a one-line dropdown listing every style by name.
+  const select = document.body.querySelector<HTMLSelectElement>('select[aria-label="Working indicator"]');
+  assert.ok(select, "the Display section offers the working indicator as a dropdown");
   assert.deepEqual(
-    cards.map((card) => card.getAttribute("aria-label")),
-    ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Agent's own"],
-    "all six styles are offered",
+    [...select.options].map((option) => option.textContent),
+    ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie", "Agent's own"],
+    "every style is listed by name",
   );
-  assert.deepEqual(cards.map((card) => card.getAttribute("aria-checked")), ["true", "false", "false", "false", "false", "false"], "the default spinner is checked");
-  assert.match(cards[5].textContent ?? "", /Sparkle for Claude, braille for Codex and Pi/, "Agent's own explains its mapping");
-  // Every option carries a live preview of its own mark; Agent's own previews
-  // the spinner it falls back to when no agent is there to ask.
-  assert.deepEqual(
-    cards.map((card) => card.querySelector("[data-testid]")?.getAttribute("data-testid") ?? ""),
-    [
-      "working-indicator-spinner",
-      "working-indicator-sparkle",
-      "working-indicator-braille",
-      "working-indicator-pulse",
-      "thinking-dots",
-      "working-indicator-spinner",
-    ],
-    "each card draws its own style beside the label",
-  );
-
-  // #111: the previews are drawn in the panel's ink — the sparkle too — and never
-  // in the theme's accent, so a theme whose accent sinks into its background can't
-  // hide the mark in Settings either; the preview and the row decide the same way.
-  const previews = cards.map((card) => card.querySelector("[data-testid]"));
-  for (const [index, mark] of previews.entries()) {
-    assert.ok(ink(mark).length > 0, "every preview paints its mark");
-    assert.ok(
-      ink(mark).every((value) => value === "var(--orca-foreground)"),
-      `${cards[index].getAttribute("aria-label")} previews the panel's ink and nothing else: ${ink(mark).join(", ")}`,
-    );
-  }
-  assert.deepEqual(
-    ink(element.querySelector('[data-testid="working-indicator-spinner"]')),
-    ink(previews[0]),
-    "the Settings preview and the row draw the same ink",
-  );
+  assert.equal(select.value, "spinner", "the default spinner is selected");
 
   // Picking braille writes Orca's own setting, and the mounted row changes mark
   // without a reload (the panel reads the same store).
-  await act(async () => void cards[2].click());
+  await act(async () => {
+    select.value = "braille";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
   await settle(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "braille"));
   assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "braille"), "one write, to Orca's own setting");
   await settle(() => Boolean(element.querySelector('[data-testid="working-indicator-braille"]')));
@@ -210,11 +181,13 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
     "the words stay the same whatever the style",
   );
 
-  // The three dots are still one of the choices.
-  const dotsCard = [...display.querySelectorAll<HTMLElement>('[role="radio"]')][4];
-  await act(async () => void dotsCard.click());
-  await settle(() => Boolean(element.querySelector('[data-testid="thinking-dots"]')));
-  assert.ok(element.querySelector('[data-testid="thinking-dots"]'), "dots is the old mark, now a choice");
+  // Dots is still a choice, and it draws the new badge look.
+  await act(async () => {
+    select.value = "dots";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await settle(() => Boolean(element.querySelector('[data-testid="working-indicator-dots"]')));
+  assert.ok(element.querySelector('[data-testid="working-indicator-dots"]'), "dots is a choice, drawn as the dots badge");
   assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "dots"));
   await act(async () => void unmount());
 });

@@ -8,7 +8,7 @@ import { DEFAULT_WORKING_INDICATOR, type WorkingIndicatorStyle } from "../shared
 import { agentIconOf, type AgentIcon } from "./agent-icons";
 import type { ProgressMessages } from "./messages";
 import { nativeDriver, useReducedMotion } from "./motion";
-import { type PanelSurface } from "./ticket-colors";
+import { surfaceBackground, ticketStateColor, type PanelSurface } from "./ticket-colors";
 import { useWorkingInk } from "./theme-ink";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -194,78 +194,109 @@ export function workingIndicatorOf(
   agentKind: string | null | undefined,
 ): Exclude<WorkingIndicatorStyle, "agent"> {
   if (style === "spinner" || style === "sparkle" || style === "braille" || style === "pulse" || style === "dots") return style;
+  if (style === "bars" || style === "orbit" || style === "pie") return style;
   if (style === "agent") return agentIndicatorOf(agentKind);
   return DEFAULT_WORKING_INDICATOR;
 }
 
-// One ring turning in place. Under reduced motion it rests at 0deg: a still ring
-// still says which state the row is in (#59).
-function SpinningRing({ color, size, reduced }: { color: string; size: number; reduced: boolean }) {
-  const turn = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (reduced) {
-      turn.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: nativeDriver() }));
-    loop.start();
-    return () => loop.stop();
-  }, [reduced, turn]);
-  return (
-    <Animated.View
-      aria-hidden
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: Math.max(1.5, Math.round(size / 7)),
-        borderColor: color,
-        // The gap that makes a ring read as turning rather than as a circle.
-        borderTopColor: "transparent",
-        transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }],
-      }}
-    />
-  );
-}
+// The working badge (owner request): a small circle on the agent's mark's bottom-right
+// corner, drawn in the panel's ink on the row's surface, while Orca reports the
+// owner working. Every style draws the same fact; the row's words carry the state.
+// Under reduced motion each badge holds one still frame (#59).
 
-// One dot fading in and out in a fixed box.
-function PulsingDot({ color, size, reduced }: { color: string; size: number; reduced: boolean }) {
-  const value = useRef(new Animated.Value(1)).current;
+// One value from 0 to 1 that restarts every `period` ms: it waits `lead` ms, ramps
+// over `active` ms, then holds until the period ends. Reduced motion holds it at 0.
+function useCycle(
+  { period, active = period, lead = 0, easing = Easing.inOut(Easing.ease) }: { period: number; active?: number; lead?: number; easing?: (t: number) => number },
+  reduced: boolean,
+): Animated.Value {
+  const value = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduced) {
-      value.setValue(1);
+      value.setValue(0);
       return;
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(value, { toValue: 0.3, duration: 650, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver() }),
-        Animated.timing(value, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver() }),
+        Animated.delay(lead),
+        Animated.timing(value, { toValue: 1, duration: active, easing, useNativeDriver: nativeDriver() }),
+        Animated.delay(period - lead - active),
       ]),
     );
     loop.start();
     return () => loop.stop();
-  }, [reduced, value]);
-  const dot = Math.max(4, Math.round(size * 0.5));
+  }, [reduced, value, period, active, lead, easing]);
+  return value;
+}
+
+// The badge's circle: its size, its fill (the surface the row paints) and a hairline
+// edge, at the mark's bottom-right corner.
+function BadgeShell({
+  size,
+  background,
+  edge,
+  testID,
+  children,
+}: {
+  size: number;
+  background: string | undefined;
+  edge: string;
+  testID?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <View aria-hidden style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: value }} />
+    <View
+      aria-hidden
+      testID={testID}
+      style={{
+        position: "absolute",
+        right: -6,
+        bottom: -6,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: 1,
+        borderColor: edge,
+        backgroundColor: background,
+        overflow: "hidden",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {children}
     </View>
   );
 }
 
-// The sparkle and braille frames, one at a time, in a box fixed at the row's size
-// so a wider or narrower glyph never shifts the line.
-function CyclingGlyph({
-  frames,
-  color,
-  size,
-  reduced,
-}: {
-  frames: readonly string[];
-  color: string;
-  size: number;
-  reduced: boolean;
-}) {
+// Fills the badge's disc, inset from its edge.
+const fill = (inset: number) => ({ position: "absolute" as const, top: inset, right: inset, bottom: inset, left: inset });
+
+type BadgeDrawing = { ink: string; size: number; reduced: boolean };
+
+// A ring turning, with a faint track under its arc.
+function SpinBadge({ ink, size, reduced }: BadgeDrawing) {
+  const turn = useCycle({ period: 800, easing: Easing.linear }, reduced);
+  const radius = (size - 4) / 2;
+  return (
+    <>
+      <View aria-hidden style={{ ...fill(2), borderRadius: radius, borderWidth: 1.5, borderColor: ink, opacity: 0.22 }} />
+      <Animated.View
+        aria-hidden
+        style={{
+          ...fill(2),
+          borderRadius: radius,
+          borderWidth: 1.5,
+          borderColor: ink,
+          borderTopColor: "transparent",
+          transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }],
+        }}
+      />
+    </>
+  );
+}
+
+// One glyph after another, for the braille and sparkle frames.
+function CyclingGlyph({ frames, color, size, reduced }: { frames: readonly string[]; color: string; size: number; reduced: boolean }) {
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     if (reduced) {
@@ -284,30 +315,123 @@ function CyclingGlyph({
   );
 }
 
-// #103: what a working ticket's row draws beside its owner's mark, in the style
-// the owner picked. The caller only mounts it while Orca reports the owner
-// working, so permission, idle and unknown keep clock, ring and plain dot.
-// It takes the panel's theme rather than one colour: every style is drawn in the
-// panel's own ink (black on a light panel, white on a dark one), so a theme whose
-// accent sinks into its background cannot lose it (#111). It also takes the theme
-// surface it is drawn on — the ticket row's card is surface1, the panel body and
-// the settings dialog's cards are surface0/surface2 — because the ink is chosen
-// against that surface, not against the page.
+// A dot that breathes in and out.
+function PulseBadge({ ink, size, reduced }: BadgeDrawing) {
+  const breath = useCycle({ period: 1200 }, reduced);
+  const dot = size - 5;
+  return (
+    <Animated.View
+      aria-hidden
+      style={{
+        width: dot,
+        height: dot,
+        borderRadius: dot / 2,
+        backgroundColor: ink,
+        opacity: reduced ? 1 : breath.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1, 0.5] }),
+        transform: [{ scale: reduced ? 1 : breath.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.45, 1, 0.45] }) }],
+      }}
+    />
+  );
+}
+
+// Three dots hopping one after another.
+function DotsBadge({ ink, reduced }: BadgeDrawing) {
+  const first = useCycle({ period: 1000, active: 700, lead: 0 }, reduced);
+  const second = useCycle({ period: 1000, active: 700, lead: 120 }, reduced);
+  const third = useCycle({ period: 1000, active: 700, lead: 240 }, reduced);
+  return (
+    <View aria-hidden style={{ flexDirection: "row", alignItems: "center", gap: 1.5 }}>
+      {[first, second, third].map((value, index) => (
+        <Animated.View
+          key={index}
+          style={{
+            width: 2,
+            height: 2,
+            borderRadius: 1,
+            backgroundColor: ink,
+            opacity: reduced ? 1 : value.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.45, 1, 0.45] }),
+            transform: [{ translateY: reduced ? 0 : value.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -1.5, 0] }) }],
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+// Three bars rising and falling, a tiny equalizer.
+function BarsBadge({ ink, reduced }: BadgeDrawing) {
+  const first = useCycle({ period: 900, active: 600, lead: 0 }, reduced);
+  const second = useCycle({ period: 900, active: 600, lead: 150 }, reduced);
+  const third = useCycle({ period: 900, active: 600, lead: 300 }, reduced);
+  return (
+    <View aria-hidden style={{ flexDirection: "row", alignItems: "flex-end", gap: 1.25, height: 7 }}>
+      {[first, second, third].map((value, index) => (
+        <Animated.View
+          key={index}
+          style={{
+            width: 1.5,
+            height: 6,
+            borderRadius: 1,
+            backgroundColor: ink,
+            transform: [{ scaleY: reduced ? 1 : value.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.3, 1, 0.3] }) }],
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+// A dot going round a faint ring.
+function OrbitBadge({ ink, size, reduced }: BadgeDrawing) {
+  const turn = useCycle({ period: 1000, easing: Easing.linear }, reduced);
+  return (
+    <>
+      <View aria-hidden style={{ ...fill(2), borderRadius: (size - 4) / 2, borderWidth: 1, borderColor: ink, opacity: 0.22 }} />
+      <Animated.View
+        aria-hidden
+        style={{ ...fill(2), transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }}
+      >
+        <View style={{ position: "absolute", left: "50%", top: 0.5, width: 3, height: 3, marginLeft: -1.5, borderRadius: 1.5, backgroundColor: ink }} />
+      </Animated.View>
+    </>
+  );
+}
+
+// A quarter of the disc sweeping round its centre, the way a pie refills.
+function PieBadge({ ink, size, reduced }: BadgeDrawing) {
+  const turn = useCycle({ period: 1400, easing: Easing.linear }, reduced);
+  const half = (size - 4) / 2;
+  return (
+    <>
+      <View aria-hidden style={{ ...fill(2), borderRadius: half, backgroundColor: ink, opacity: 0.2 }} />
+      <Animated.View
+        aria-hidden
+        style={{ ...fill(2), transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }}
+      >
+        <View style={{ position: "absolute", left: half, top: 0, width: half, height: half, backgroundColor: ink, borderTopRightRadius: half }} />
+      </Animated.View>
+    </>
+  );
+}
+
+// #103: the badge a working owner's mark carries while Orca reports it working. The
+// caller mounts it only for that state; `style` is the owner's choice, and `agentKind`
+// resolves "Agent's own". It is drawn in the panel's ink on the surface behind the
+// mark, so a theme whose accent sinks into its background cannot lose it (#111).
 export function WorkingIndicator({
   style,
   colors,
   surface = "surface0",
   restsOn = "surface0",
   agentKind,
-  size = 14,
+  size = 11,
   reduced: known,
 }: {
   style: WorkingIndicatorStyle | undefined;
   colors: Colors;
-  // The surface behind the mark: it is what the ink is chosen against.
+  // The surface behind the badge: what the ink is chosen against and what the fill matches.
   surface?: PanelSurface;
-  // What that surface is painted on, for a surface that paints nothing: a row's
-  // tints rest on the panel (the default), a Settings option card on its card.
+  // What that surface is painted on, for a surface that paints nothing.
   restsOn?: PanelSurface;
   agentKind?: string | null;
   size?: number;
@@ -317,31 +441,50 @@ export function WorkingIndicator({
   const motionReduced = useReducedMotion();
   const reduced = known ?? motionReduced;
   const resolved = workingIndicatorOf(style, agentKind);
-  // Kept current with the panel's theme (#111): Orca can switch it under a
-  // mounted row without re-rendering anything.
+  // Kept current with the panel's theme (#111): Orca can switch it under a mounted row.
   const ink = useWorkingInk(colors, surface, restsOn);
-  // The dots are the old mark, kept whole: three dots at their own width.
-  if (resolved === "dots") return <ThinkingDots color={ink} size={16} reduced={reduced} />;
-  // One fixed box for every other style, whatever glyph or ring it draws inside,
-  // so the row's text never moves.
+  const background = surfaceBackground(colors, undefined, surface, restsOn) ?? undefined;
+  const drawing = { ink, size, reduced };
   return (
-    <View
-      aria-hidden
-      testID={reduced ? `working-indicator-${resolved}-still` : `working-indicator-${resolved}`}
-      style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
-    >
+    <BadgeShell size={size} background={background} edge={colors.border} testID={reduced ? `working-indicator-${resolved}-still` : `working-indicator-${resolved}`}>
       {resolved === "spinner" ? (
-        <SpinningRing color={ink} size={size} reduced={reduced} />
+        <SpinBadge {...drawing} />
       ) : resolved === "pulse" ? (
-        <PulsingDot color={ink} size={size} reduced={reduced} />
+        <PulseBadge {...drawing} />
+      ) : resolved === "dots" ? (
+        <DotsBadge {...drawing} />
+      ) : resolved === "bars" ? (
+        <BarsBadge {...drawing} />
+      ) : resolved === "orbit" ? (
+        <OrbitBadge {...drawing} />
+      ) : resolved === "pie" ? (
+        <PieBadge {...drawing} />
       ) : (
-        <CyclingGlyph
-          frames={resolved === "sparkle" ? SPARKLE_FRAMES : BRAILLE_FRAMES}
-          color={ink}
-          size={size}
-          reduced={reduced}
-        />
+        <CyclingGlyph frames={resolved === "sparkle" ? SPARKLE_FRAMES : BRAILLE_FRAMES} color={ink} size={size - 3} reduced={reduced} />
       )}
+    </BadgeShell>
+  );
+}
+
+// The badge for a permission wait: the clock the row always drew for it.
+export function ClockBadge({ colors, surface = "surface1", size = 11 }: { colors: Colors; surface?: PanelSurface; size?: number }) {
+  const background = surfaceBackground(colors, undefined, surface, "surface0") ?? undefined;
+  return (
+    <BadgeShell size={size} background={background} edge={colors.border}>
+      <Icon name="Clock" size={size - 4} color={ticketStateColor(colors, "waiting")} />
+    </BadgeShell>
+  );
+}
+
+// The owner's mark on a working row, where its status indicator used to sit (owner
+// request): the agent's mark on the left, with its badge at the bottom-right corner
+// when there is one. Idle or unknown is the plain mark.
+// A plain function, not a component, so the mark stays in the row's own tree.
+export function ownerMark({ colors, agentKind, badge = null, size = 14 }: { colors: Colors; agentKind: string | null | undefined; badge?: React.ReactNode; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <AgentMark kind={agentKind} color={colors.foregroundMuted} size={size} />
+      {badge}
     </View>
   );
 }
