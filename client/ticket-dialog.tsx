@@ -130,9 +130,18 @@ export function TicketStoryView({
   // logged while each one was current (the activity feed and the ticket's own
   // notes), grouped under it, newest first.
   const steps = story.timeline;
+  // A note that is only a worktree's name (a "main" an older workflow asked workers to
+  // write) says nothing here: it is left out of the list and never quoted (#185 review).
+  const workspaceNames = [
+    place?.name,
+    place ? worktreeName(place.path) : undefined,
+    ticket.owner?.path ? worktreeName(ticket.owner.path) : undefined,
+    worktreeName(context.workspaceDirectory),
+  ].flatMap((name) => (name?.trim() ? [name.trim().toLowerCase()] : []));
+  const nameOnly = (text: string) => workspaceNames.includes(text.trim().toLowerCase());
   const notes: Array<{ at: string; text: string; link?: Link }> = [
     ...story.activity.map((entry) => ({ at: entry.at, text: entry.text, link: entry.link })),
-    ...ticket.history.flatMap((change) => (change.note ? [{ at: change.at, text: change.note }] : [])),
+    ...ticket.history.flatMap((change) => (change.note && !nameOnly(change.note) ? [{ at: change.at, text: change.note }] : [])),
   ];
   const under = new Map<number, typeof notes>();
   for (const note of notes) {
@@ -144,8 +153,7 @@ export function TicketStoryView({
   // The quote is the newest note in the Activity list. Only with none does the ticket's
   // own note show, and not when it is just the worktree's name (a "main" a worker wrote).
   const latest = [...notes].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
-  const workspaceNames = [place?.name, place ? worktreeName(place.path) : undefined, worktreeName(context.workspaceDirectory)].map((name) => name?.trim().toLowerCase());
-  const ownNote = ticket.note && !workspaceNames.includes(ticket.note.trim().toLowerCase()) ? ticket.note : undefined;
+  const ownNote = ticket.note && !nameOnly(ticket.note) ? ticket.note : undefined;
   const quote = latest ? latest.text : ownNote;
   // The facts under the quote: when the task first started working, its estimate, and once done
   // what it took (the row's own active time). A cell with nothing to say is left out.
@@ -335,7 +343,7 @@ export function TicketStoryView({
               style={{ marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 7 }}
             >
               <Icon name="Github" size={13} color={colors.foreground} />
-              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>{m.issueButton(github.number)}</Text>
+              <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>{github.kind === "pull" ? m.pullButton(github.number) : m.issueButton(github.number)}</Text>
             </Pressable>
           ) : null}
         </View>

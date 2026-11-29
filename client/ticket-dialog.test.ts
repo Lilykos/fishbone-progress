@@ -417,6 +417,17 @@ test("a note that is only the worktree's name is not quoted, though an activity 
   );
 });
 
+// #185 review: `ticket update --note main` lands in the history, which feeds the list.
+test("a worktree-name note in the history is neither quoted nor listed", async () => {
+  await withDialog(
+    ticket({ history: [{ at: at(10), status: "working" }, { at: at(10, 5), note: "main" }] }),
+    async (container) => {
+      assert.ok(!container.querySelector('[data-testid="ticket-dialog-note"]'), "no quote of a bare worktree name");
+      assert.doesNotMatch(container.textContent ?? "", /\bmain\b/, "and it is not an Activity note either");
+    },
+  );
+});
+
 test("the body has no status pill, time-vs-estimate figure, time bar or active-time sentence", async () => {
   await withDialog(ticket(), async (container) => {
     const body = (container.textContent ?? "").replace(header(container)?.textContent ?? "", "");

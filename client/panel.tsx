@@ -905,7 +905,7 @@ export function TicketList({
   view: TicketViewState;
 }) {
   const label = ITEM_LABEL;
-  // A ticket's write-up opens from its row the same way it opens in the dialog (#74).
+  // A ticket's source opens from its row through the panel's attachment opener (#74).
   const opener = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation });
   const openSource = (ticket: Ticket) => {
     const attachment = ticketSourceAttachment(ticket);

@@ -168,6 +168,7 @@ export interface ProgressMessages {
   factEstimate: string;
   factTook: string;
   issueButton: (number: string) => string;
+  pullButton: (number: string) => string;
   claimedBy: (chat: string) => string;
   byTime: string;
   added: string;
