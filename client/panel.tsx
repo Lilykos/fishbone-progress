@@ -365,7 +365,7 @@ function DashboardView({
           {/* The gear's menu hangs from this row, so the row is raised above the header's own content below it. */}
           {/* The mark at the left, with the title and the workspace's name beside it (owner request). */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, zIndex: 3 }}>
-            <Logo size={40} />
+            <Logo size={48} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>

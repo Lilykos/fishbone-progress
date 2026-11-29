@@ -9,6 +9,7 @@ import type { TicketStatus } from "../shared/events";
 import { taskLabel } from "../shared/task.ts";
 import { DEFAULT_WORKING_INDICATOR, workingIndicatorSettings } from "../shared/settings";
 import { formatClientMinutes, formatClientTimeOfDay, messages as m } from "./i18n";
+import { FACT_LABEL_SIZE } from "./type-sizes";
 import type { ProgressMessages } from "./messages";
 import { ClockBadge, ownerHasMark, ownerIndicator, ownerMark, useOwnerPresence, WorkingIndicator } from "./agent-mark";
 import { type Place, githubSource, pluginWorkspaceId, RowLink, showWorkspace, sourceName, sourceOpens } from "./ticket-origin";
@@ -212,7 +213,7 @@ export function ticketLines({
       <View style={{ ...rowLineStyle, gap: 12 }}>
         {facts.map((fact, index) => (
           <Text key={`fact-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0 }}>
-            <Text style={{ fontSize: 10.5, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? colors.statusWarning : colors.foregroundMuted }}>
+            <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? colors.statusWarning : colors.foregroundMuted }}>
               {`${fact.label} `}
             </Text>
             <Text style={{ fontWeight: "600", color: fact.warn ? colors.statusWarning : colors.foreground }}>{fact.value}</Text>

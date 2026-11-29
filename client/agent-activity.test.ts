@@ -673,7 +673,7 @@ test("the finished run's time is labelled like a row's facts: small TOOK and EST
   assert.match(text(done), /Took 25m/);
   assert.match(text(done), /Estimated 1h/);
   assert.doesNotMatch(text(done), /took 25m, estimated/, "no longer one muted sentence");
-  const labels = findAll(done, (props) => props.style?.textTransform === "uppercase" && props.style?.fontSize === 10.5);
+  const labels = findAll(done, (props) => props.style?.textTransform === "uppercase" && props.style?.fontSize === 9.5);
   assert.deepEqual(labels.map((label) => String(label.props.children).trim()), ["Took", "Estimated"], "the rows' small uppercase label style");
   const values = findAll(done, (props) => props.style?.fontWeight === "600" && ["25m", "1h"].includes(String(props.children)));
   assert.equal(values.length, 2, "the values are semibold, as in a row");
@@ -801,7 +801,7 @@ test("line 3 pairs a small muted label with a semibold value, and a quiet pair t
   const working = render(h, ticket({ stage: "Build", workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
   const labels = factLabels(working);
   assert.deepEqual(labels.map((label) => text(label)), ["Running ", "Updated "], "the labels, uppercased by the style, with a space before the value");
-  assert.equal(labels[0].props.style.fontSize, 10.5, "small");
+  assert.equal(labels[0].props.style.fontSize, 9.5, "small, one step below the 10.5 they were, so the numbers stand out");
   assert.equal(labels[0].props.style.color, colors.foregroundMuted, "muted");
   assert.deepEqual(factValues(working).map((value) => text(value)), ["18m", "2m ago"], "the values, semibold");
   const quiet = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20"), estimateMin: 60 });
