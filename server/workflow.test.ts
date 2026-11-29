@@ -224,22 +224,26 @@ test("a stale env dashboard does not break help, only the commands that need it"
   }
 });
 
-test("run update fixes a stale title or subtitle, and clearing the subtitle works", async (t) => {
+test("run update fixes a wrong title, and a run's subtitle is no longer an option", async (t) => {
   const directory = await planner(t);
-  const updated = await run(directory, ["run", "update", "--title", "Reliability, honestly", "--subtitle", "with Pi medium"]);
+  const updated = await run(directory, ["run", "update", "--title", "Reliability, honestly"]);
   assert.equal(updated.code, 0, updated.text);
-  let dashboard = await dashboardOf(directory);
+  const dashboard = await dashboardOf(directory);
   assert.equal(dashboard.run?.title, "Reliability, honestly");
-  assert.equal(dashboard.run?.subtitle, "with Pi medium");
-
-  assert.equal((await run(directory, ["run", "update", "--subtitle", ""])).code, 0);
-  dashboard = await dashboardOf(directory);
-  assert.equal(dashboard.run?.subtitle, undefined, "an empty subtitle clears it");
-  assert.equal(dashboard.run?.title, "Reliability, honestly", "and leaves the title alone");
 
   const nothing = await run(directory, ["run", "update"]);
   assert.equal(nothing.code, 1);
   assert.match(nothing.text, /Nothing to change/);
+
+  const help = await run(directory, ["--help"]);
+  assert.doesNotMatch(help.text, /subtitle/i, "--help no longer offers a subtitle");
+});
+
+test("no screen or text draws a run's subtitle any more (owner: it was overkill)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const file of ["client/panel.tsx", "client/run-browser.tsx", "shared/show.ts"]) {
+    assert.doesNotMatch(await readFile(new URL(`../${file}`, import.meta.url), "utf8"), /\.subtitle/, `${file} does not read run.subtitle`);
+  }
 });
 
 test("a log written before run update still loads", async (t) => {

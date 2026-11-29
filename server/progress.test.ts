@@ -450,7 +450,8 @@ test("tickets added and updated by the agent show up with ids, statuses, and the
 
   const { configured, dashboard } = await w.dashboard();
   assert.equal(configured, true);
-  assert.deepEqual(dashboard.run, { title: "Loan Options", subtitle: "Frozen links", itemLabel: "Task", startedAt: minutes(0).toISOString() });
+  // start --subtitle is still accepted (old commands keep working) and is not recorded.
+  assert.deepEqual(dashboard.run, { title: "Loan Options", subtitle: undefined, itemLabel: "Task", startedAt: minutes(0).toISOString() });
   assert.equal(headlineText(dashboard), "2 of 4 tasks done");
   assert.equal(dashboard.updatedAt, minutes(30).toISOString());
   assert.deepEqual(

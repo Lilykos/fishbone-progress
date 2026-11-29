@@ -303,7 +303,6 @@ export function RunDetail({
               </Text>
               {badge(colors, m.readOnly)}
             </View>
-            {run.subtitle ? <Text style={muted(colors)}>{run.subtitle}</Text> : null}
             <Text style={muted(colors)}>
               {m.runStarted(formatClientClock(run.startedAt))}
               {run.finishedAt ? `${m.listSeparator}${m.runFinished(formatClientClock(run.finishedAt))}` : ""}

@@ -45,7 +45,7 @@ async function worktree(t: TestContext) {
 test("recap prints the handoff text for the current run and writes nothing", async (t) => {
   const w = await worktree(t);
   w.at(0);
-  await w.run("start", "Recap run", "--subtitle", "Issue #52");
+  await w.run("start", "Recap run");
   await w.run("ticket", "add", "Ticket 01: Formatter", "--estimate", "30", "--status", "working", "--stage", "Build", "--source", "docs/spec.md=Spec");
   await w.run("ticket", "add", "Ticket 02: Panel action", "--estimate", "15");
   await w.run("question", "ask", "Format", "CSV or JSON?", "--option", "A=CSV | Excel reads it", "--option", "B=JSON", "--recommend", "A", "--ticket", "T01");
@@ -59,7 +59,6 @@ test("recap prints the handoff text for the current run and writes nothing", asy
   for (const expected of [
     `Workspace: ${w.directory}`,
     "# Handoff recap: Recap run",
-    "Issue #52",
     "An estimate is the agent's own guess; active time is what Progress saw",
     "Tasks (2)",
     "T01 working, Build stage (estimate 30m)",
