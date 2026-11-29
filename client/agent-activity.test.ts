@@ -632,6 +632,21 @@ test("line 2 of a working row reads stage · chat · issue, and only the chat an
   assert.equal(rowOpened, 0);
 });
 
+// Owner report: a link that said "source" did nothing. A non-GitHub source names
+// itself, and one outside the workspace (which the worker will not open) is not a link.
+test("a source names itself, and one outside the workspace is plain text, not a link", () => {
+  const h = harness();
+  const inside = render(h, ticket({ status: "not_started", owner: undefined, source: { path: "docs/spec.md" } }), undefined, { ownRoot: "/repo/main" });
+  assert.match(inside.text, /spec\.md/, "a file in the workspace is named by its file name");
+  assert.doesNotMatch(inside.text, /\bsource\b/, "never the bare word source");
+  assert.ok(inside.links.some((link) => /spec\.md/.test(String(link.props.accessibilityLabel))), "and it is a press that names what it opens");
+  const labelled = render(h, ticket({ status: "not_started", owner: undefined, source: { url: "https://example.com/plan", label: "Release plan" } }));
+  assert.match(labelled.text, /Release plan/, "a source with a label shows the label");
+  const outside = render(h, ticket({ status: "not_started", owner: undefined, source: { path: "/Users/me/Library/scratch/mock.html" } }), undefined, { ownRoot: "/repo/main" });
+  assert.match(outside.text, /mock\.html/, "a source outside the workspace is still named");
+  assert.equal(outside.links.length, 0, "but it is not a press: the worker will not open a file outside the workspace");
+});
+
 test("a waiting task says what it waits for, and has no third line", () => {
   const h = harness();
   const row = render(h, ticket({ status: "not_started", waitingFor: { id: "T04", title: "Gear menu" }, owner: undefined, statusSince: at("09:00") }));

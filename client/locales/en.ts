@@ -191,7 +191,6 @@ export const messages: ProgressMessages = {
   whereHeading: "Where",
   openWorkspace: "Open workspace",
   workspaceGone: "Not open in Orca",
-  sourceLink: "source",
   openSource: (label) => `Open ${label}`,
   openIssueOnGitHub: (number) => `Open issue #${number} on GitHub`,
   openPullOnGitHub: (number) => `Open pull request #${number} on GitHub`,

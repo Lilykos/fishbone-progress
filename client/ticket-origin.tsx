@@ -19,11 +19,30 @@ export function githubSource(source: FileLink | undefined): { kind: "issue" | "p
   return match ? { kind: match[1].toLowerCase() === "pull" ? "pull" : "issue", number: match[2] } : null;
 }
 
-// A GitHub issue or pull request URL reads as its number on the row (#47 for
-// issue 47); any other write-up or link keeps a link glyph (#74).
-export function sourceShort(source: FileLink | undefined): string | null {
+// What a row calls a ticket's source (owner report: a bare "source" said nothing): an
+// issue or PR by its number, else the source's own label, else its file name or the
+// link's host and last path part.
+export function sourceName(source: FileLink): string {
   const github = githubSource(source);
-  return github ? `#${github.number}` : null;
+  if (github) return `#${github.number}`;
+  if (source.label?.trim()) return source.label.trim();
+  if (source.path) return worktreeName(source.path);
+  try {
+    const url = new URL(source.url!);
+    const last = url.pathname.split("/").filter(Boolean).at(-1);
+    return last ? `${url.host}/…/${last}` : url.host;
+  } catch {
+    return source.url ?? "";
+  }
+}
+
+// Whether the panel can open a ticket's source: a link always, a file only inside the
+// workspace this dashboard is read from, since the worker opens nothing outside it.
+export function sourceOpens(source: FileLink, ownRoot: string): boolean {
+  if (source.url || !source.path) return true;
+  if (!/^([\\/]|[A-Za-z]:)/.test(source.path)) return true;
+  const root = trimPath(ownRoot);
+  return Boolean(root) && (source.path === root || source.path.startsWith(`${root}/`) || source.path.startsWith(`${root}\\`));
 }
 
 // The last part of a worktree path, which is what Orca names its worktrees.

@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { PressableRow } from "./row.tsx";
-import { elsewhere, githubSource, RowLink, sourceShort, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
+import { elsewhere, githubSource, RowLink, sourceName, sourceOpens, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
 import { TicketStoryView } from "./ticket-dialog.tsx";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 
@@ -86,14 +86,19 @@ async function mount(element: unknown) {
   };
 }
 
-test("a GitHub issue or pull request reads as its number, and any other link keeps the glyph's name", () => {
-  assert.equal(sourceShort({ url: "https://github.com/Lilykos/orca-progress/issues/47" }), "#47");
-  assert.equal(sourceShort({ url: "https://github.com/Lilykos/orca-progress/pull/74/files" }), "#74");
-  assert.equal(sourceShort({ url: "https://www.github.com/o/r/issues/3#issuecomment-1" }), "#3");
-  assert.equal(sourceShort({ url: "https://linear.app/acme/issue/ENG-12" }), null, "not a GitHub issue");
-  assert.equal(sourceShort({ url: "https://github.com/o/r/discussions/9" }), null, "not an issue or a pull request");
-  assert.equal(sourceShort({ path: "specs/01-login.md" }), null, "a local write-up has no number");
-  assert.equal(sourceShort(undefined), null);
+test("a GitHub issue or pull request reads as its number, and any other source by its name", () => {
+  assert.equal(sourceName({ url: "https://github.com/Lilykos/orca-progress/issues/47" }), "#47");
+  assert.equal(sourceName({ url: "https://github.com/Lilykos/orca-progress/pull/74/files" }), "#74");
+  assert.equal(sourceName({ url: "https://www.github.com/o/r/issues/3#issuecomment-1" }), "#3");
+  assert.equal(sourceName({ url: "https://linear.app/acme/issue/ENG-12" }), "linear.app/…/ENG-12", "not a GitHub issue: its host and last part");
+  assert.equal(sourceName({ url: "https://github.com/o/r/discussions/9" }), "github.com/…/9", "not an issue or a pull request");
+  assert.equal(sourceName({ path: "specs/01-login.md" }), "01-login.md", "a local write-up by its file name");
+  assert.equal(sourceName({ path: "specs/01-login.md", label: "Login spec" }), "Login spec", "its own label first");
+  assert.equal(sourceOpens({ path: "specs/01-login.md" }, "/repo/main"), true, "a relative path is in the workspace");
+  assert.equal(sourceOpens({ path: "/repo/main/docs/a.md" }, "/repo/main/"), true);
+  assert.equal(sourceOpens({ path: "/repo/mainline/a.md" }, "/repo/main"), false, "a sibling folder with the same prefix is not inside");
+  assert.equal(sourceOpens({ path: "/Users/me/scratch/mock.html" }, "/repo/main"), false, "outside the workspace");
+  assert.equal(sourceOpens({ url: "https://example.com" }, "/repo/main"), true, "a link always opens");
   assert.equal(worktreeName("/repo/worktrees/ticket-search-filters/"), "ticket-search-filters");
   assert.equal(worktreeName("C:\\repo\\local-verify"), "local-verify");
   assert.deepEqual(elsewhere({ name: "there", path: "/repo/worktrees/there/" }, "/repo/main"), { name: "there", path: "/repo/worktrees/there/" });
