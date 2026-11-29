@@ -5,8 +5,9 @@
 // button whenever the list closes.
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Platform, Text, View } from "react-native";
 import { PressScale } from "./motion";
 import { raised } from "./surfaces";
 
@@ -45,16 +46,65 @@ export type DropdownProps<Value extends string> = {
 };
 
 const ITEM_ROLE = { menu: "menuitem", listbox: "option" } as const;
+const GAP = 4;
+const EDGE = 8;
+
+// Where the open list goes on the page. On the web it is drawn in the page's body, fixed
+// under (or, with more room there, over) its button: a Settings card clips what spills
+// out of it, and a transformed section is its own stack, so a list drawn inside either
+// was cut off or painted over (owner report: only the first indicator option showed).
+type Placement = { top?: number; bottom?: number; left?: number; right?: number; maxHeight: number; maxWidth: number; host: HTMLElement };
+
+function placeUnder(button: HTMLElement, align: "left" | "right"): Placement {
+  const rect = button.getBoundingClientRect();
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+  const below = viewH - rect.bottom - GAP - EDGE;
+  const above = rect.top - GAP - EDGE;
+  const vertical = below >= 200 || below >= above ? { top: rect.bottom + GAP, maxHeight: Math.max(below, 120) } : { bottom: viewH - rect.top + GAP, maxHeight: Math.max(above, 120) };
+  const horizontal = align === "right" ? { right: Math.max(EDGE, viewW - rect.right) } : { left: Math.max(EDGE, rect.left) };
+  // Inside a dialog the list is drawn in the dialog itself: an open dialog makes every
+  // other body child inert (a list beside it could be seen but not pressed) and pulls
+  // focus back from anything outside it. Fixed, it is still not clipped by the dialog.
+  const host = (button.closest('[role="dialog"]') as HTMLElement | null) ?? document.body;
+  return { ...vertical, ...horizontal, maxWidth: Math.min(320, viewW - 2 * EDGE), host };
+}
 
 export function Dropdown<Value extends string>({ colors, role, items, selected, onSelect, trigger, triggerLabel, align = "right", disabled = false, testID }: DropdownProps<Value>) {
   const [open, setOpen] = useState(false);
   const root = useRef<View>(null);
   const button = useRef<View>(null);
+  const list = useRef<View>(null);
   const itemRole = ITEM_ROLE[role];
+  const web = Platform.OS === "web" && typeof document !== "undefined";
+  const [placement, setPlacement] = useState<Placement | null>(null);
   const nodes = (): HTMLElement[] => {
-    const node = root.current as unknown as HTMLElement | null;
+    const node = list.current as unknown as HTMLElement | null;
     return node ? [...node.querySelectorAll<HTMLElement>(`[role="${itemRole}"]`)] : [];
   };
+  // Placed before the list paints, and again when the page scrolls or resizes under it.
+  useLayoutEffect(() => {
+    if (!open || !web) {
+      setPlacement(null);
+      return;
+    }
+    const place = () => {
+      const node = button.current as unknown as HTMLElement | null;
+      if (!node) return;
+      const next = placeUnder(node, align);
+      // Only a real move re-renders: focusing an item can scroll, and scrolling places again.
+      setPlacement((last) =>
+        last && last.host === next.host && (["top", "bottom", "left", "right", "maxHeight", "maxWidth"] as const).every((key) => last[key] === next[key]) ? last : next,
+      );
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, web, align]);
   const focusButton = () => (button.current as unknown as HTMLElement | null)?.focus();
   const close = (returnFocus: boolean) => {
     setOpen(false);
@@ -71,16 +121,18 @@ export function Dropdown<Value extends string>({ colors, role, items, selected, 
     const all = nodes();
     const start = selected === undefined ? 0 : Math.max(0, items.findIndex((item) => item.value === selected));
     all[start]?.focus();
-    // Only the open transition moves focus; a re-render must not steal it back.
+    // Only the list's first drawing moves focus; a re-render must not steal it back. On
+    // the web the list draws once it is placed, a render after `open`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, open && (!web || placement !== null)]);
 
   // An outside press closes the list, and so does Escape from anywhere on the page.
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => {
-      const node = root.current as unknown as HTMLElement | null;
-      if (node && event.target instanceof Node && !node.contains(event.target)) close(true);
+      const inButton = (root.current as unknown as HTMLElement | null)?.contains(event.target as Node);
+      const inList = (list.current as unknown as HTMLElement | null)?.contains(event.target as Node);
+      if (event.target instanceof Node && !inButton && !inList) close(true);
     };
     // Escape closes the list and nothing else: a dialog around the list also listens for
     // Escape on the document, so this one is taken first, on the window, and stops there.
@@ -155,17 +207,16 @@ export function Dropdown<Value extends string>({ colors, role, items, selected, 
       >
         {trigger(open)}
       </PressScale>
-      {open ? (
+      {open && (!web || placement) ? (
+        <Portal web={web} placement={placement}>
         <View
+          ref={list}
           {...({ role, "aria-label": triggerLabel, onKeyDown: onListKey } as object)}
           style={{
-            position: "absolute",
-            top: "100%",
-            marginTop: 4,
-            [align]: 0,
-            zIndex: 20,
+            ...(web
+              ? { maxHeight: placement?.maxHeight, maxWidth: placement?.maxWidth, overflowY: "auto" as "scroll" }
+              : { position: "absolute", top: "100%", marginTop: GAP, [align]: 0, zIndex: 20, maxWidth: 320 }),
             minWidth: 232,
-            maxWidth: 320,
             padding: 4,
             borderRadius: 8,
             backgroundColor: colors.surface1,
@@ -205,7 +256,16 @@ export function Dropdown<Value extends string>({ colors, role, items, selected, 
             );
           })}
         </View>
+        </Portal>
       ) : null}
     </View>
   );
+}
+
+// On the web the list is drawn in a fixed layer in the page's body, or in the layer of
+// the dialog its button is in; elsewhere it stays where it is.
+function Portal({ web, placement, children }: { web: boolean; placement: Placement | null; children: ReactNode }) {
+  if (!web || !placement) return <>{children}</>;
+  const { maxHeight: _height, maxWidth: _width, host, ...edges } = placement;
+  return createPortal(<div style={{ position: "fixed", zIndex: 1000, ...edges }}>{children}</div>, host);
 }
