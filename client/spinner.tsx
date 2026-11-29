@@ -67,7 +67,6 @@ export function StillDot({ color, label, size = 12 }: { color: string; label: st
   );
 }
 
-
 // A working mark is drawn in the panel's own ink (#111): black on a light panel
 // and white on a dark one, never the accent, which a theme can sink into its
 // background. The warning a stalled run shows stays the warning colour. `surface`
@@ -102,4 +101,3 @@ export function agentActivityLabel(m: ProgressMessages, activity: AgentActivity)
       return m.agentUnavailable;
   }
 }
-
