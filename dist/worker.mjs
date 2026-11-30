@@ -20065,7 +20065,7 @@ var STALE_AFTER_MIN = 15;
 function ticketTime(ticket, nowMs) {
   let elapsed = 0;
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
-  return { activeMin: elapsed / 6e4, elapsedMin: elapsed / 6e4 };
+  return { activeMin: elapsed / 6e4 };
 }
 function workedMinutes(tickets, nowMs) {
   return tickets.filter((ticket) => ticket.status !== "skipped").reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, nowMs).activeMin), 0);
@@ -22018,14 +22018,9 @@ function formatActual(actualMin, estimateMin, done) {
   if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
   return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
 }
-function formatTicketTime(time3, estimateMin, done) {
-  const line = formatActual(time3.activeMin, estimateMin, done);
-  return time3.elapsedMin - time3.activeMin >= 1 ? `${line} (${formatMinutes(time3.elapsedMin)} elapsed)` : line;
-}
-function formatWorkDone(doneMin, totalMin, tookMin, workedMin) {
+function formatWorkDone(totalMin, workedMin, tookMin) {
   if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
-  if (workedMin !== void 0) return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
-  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
+  return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
 }
 function formatClock(iso) {
   const date5 = new Date(iso);
@@ -22281,7 +22276,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin, workedMinutes(dashboard.tickets, nowMs))}`
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.totalMin, workedMinutes(dashboard.tickets, nowMs), dashboard.progress.tookMin)}`
     );
   }
   if (dashboard.issues.length) {
@@ -22305,7 +22300,7 @@ function dashboardText(dashboard, nowMs) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${taskLabel(ticket.waitingFor.id)}` : STATUS[ticket.status];
     const time3 = ticketTime(ticket, nowMs);
-    const took = formatTicketTime(time3, ticket.estimateMin, ticket.status === "done");
+    const took = formatActual(time3.activeMin, ticket.estimateMin, ticket.status === "done");
     const line = ticket.status === "done" || time3.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
     lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${stripSelfNumber(ticket.title)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
@@ -24932,7 +24927,7 @@ var messages = {
   toolsStateOn: "On",
   toolsStateOff: "Off",
   finished: "Finished",
-  lastUpdated: "Updated ",
+  lastUpdated: "Updated",
   activity: "Activity",
   answered: "Answered",
   deliverables: "Deliverables",
@@ -25057,7 +25052,6 @@ var messages = {
   tookEstimate: (took, estimate) => `took ${took}, estimated ${estimate}`,
   workedSoFar: (worked, estimate) => `worked ${worked}, estimated ${estimate}`,
   actualOnly: (actual) => `${actual} active`,
-  elapsedAside: (duration3) => `${duration3} elapsed`,
   workingIn: (workspace) => `Working in ${workspace}`,
   openWorkspace: "Open workspace",
   workspaceGone: "Not open in Orca",
@@ -25252,7 +25246,6 @@ var messages = {
   switchOn: "On",
   resetTo: (label) => `Go back to ${label}`,
   ago: (duration3) => `${duration3} ago`,
-  workDone: (done, total) => `${done} of ${total}`,
   justNow: "just now",
   lessThanMinute: "<1m",
   zeroMinutes: "0m",

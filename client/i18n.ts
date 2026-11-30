@@ -23,10 +23,9 @@ export function formatClientMinutes(totalMin: number): string {
 
 // The run's estimate bar, or, once every ticket is done, how long it took beside
 // the estimates it is measured against (#85).
-export function formatClientWorkDone(doneMin: number, totalMin: number, tookMin?: number, workedMin?: number): string {
+export function formatClientWorkDone(totalMin: number, workedMin: number, tookMin?: number): string {
   if (tookMin !== undefined) return messages.tookEstimate(formatClientMinutes(tookMin), formatClientMinutes(totalMin));
-  if (workedMin !== undefined) return messages.workedSoFar(workedMin < 1 ? messages.zeroMinutes : formatClientMinutes(workedMin), formatClientMinutes(totalMin));
-  return messages.workDone(doneMin < 1 ? messages.zeroMinutes : formatClientMinutes(doneMin), formatClientMinutes(totalMin));
+  return messages.workedSoFar(workedMin < 1 ? messages.zeroMinutes : formatClientMinutes(workedMin), formatClientMinutes(totalMin));
 }
 
 export function formatClientClock(iso: string): string {

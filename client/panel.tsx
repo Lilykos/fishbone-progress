@@ -354,9 +354,9 @@ function DashboardView({
   // or a return to this workspace shows them again; a new run starts over, since
   // its tickets are a different set and reuse the same ids.
   const view = useTicketView(workspaceId, dashboard.run?.startedAt ?? null);
-  // #55: the focused workspace's own name and branch, stated under the run
-  // title. The Needs you view names every other workspace, never this one.
-  const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name, branch: workspace.branch ?? null }));
+  // #55: the focused workspace's own name, stated under the run title. The Needs
+  // you view names every other workspace, never this one.
+  const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name }));
   return (
     <StaggerRoot>
       {/* Polling may change the elapsed time, but only a change of state is
@@ -415,7 +415,7 @@ function DashboardView({
           {/* A finished run takes no more updates, so its finish time already says this. */}
           {dashboard.updatedAt && !dashboard.run?.finished ? (
             <StatusLine icon={<Icon name="Clock" size={12} color={colors.foregroundMuted} />}>
-              <DatedLine colors={colors} label={m.lastUpdated.trim()}>
+              <DatedLine colors={colors} label={m.lastUpdated}>
                 <When colors={colors} iso={dashboard.updatedAt} now={now} />
               </DatedLine>
             </StatusLine>

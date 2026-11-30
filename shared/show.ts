@@ -3,7 +3,7 @@ import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { oneLine } from "./format.ts";
 import { headlineText, isSettled, suggestedEstimate, ticketTime, workedMinutes } from "./dashboard.ts";
 import { ITEM_LABEL, stripSelfNumber, taskLabel, taskTitle } from "./task.ts";
-import { formatActual, formatAgo, formatClock, formatMinutes, formatTicketTime, formatWorkDone, minutesSince } from "./format.ts";
+import { formatActual, formatAgo, formatClock, formatMinutes, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
 
 // A handoff recap is small on purpose: the next agent reads it as one prompt,
@@ -327,7 +327,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin, workedMinutes(dashboard.tickets, nowMs))}`,
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.totalMin, workedMinutes(dashboard.tickets, nowMs), dashboard.progress.tookMin)}`,
     );
   }
   if (dashboard.issues.length) {
@@ -352,10 +352,9 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${taskLabel(ticket.waitingFor.id)}` : STATUS[ticket.status];
-    // The measured time beside the estimate, and elapsed whenever a pause makes
-    // it different, so the estimate is never the only number shown (#85).
+    // The measured time beside the estimate, so the estimate is never the only number shown (#85).
     const time = ticketTime(ticket, nowMs);
-    const took = formatTicketTime(time, ticket.estimateMin, ticket.status === "done");
+    const took = formatActual(time.activeMin, ticket.estimateMin, ticket.status === "done");
     const line = ticket.status === "done" || time.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
     lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${stripSelfNumber(ticket.title)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);

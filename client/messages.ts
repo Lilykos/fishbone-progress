@@ -147,12 +147,10 @@ export interface ProgressMessages {
   stageClock: (stage: string, clock: string, duration: string) => string;
   workingClock: (clock: string, duration: string) => string;
   updateClock: (clock: string, duration: string) => string;
-  // A ticket's real time beside its estimate (#85), always labelled: active
-  // time measures the work, elapsed is every working minute.
+  // A ticket's real time beside its estimate (#85), always labelled.
   tookEstimate: (took: string, estimate: string) => string;
   workedSoFar: (worked: string, estimate: string) => string;
   actualOnly: (actual: string) => string;
-  elapsedAside: (duration: string) => string;
   // Where a ticket is worked (#74).
   workingIn: (workspace: string) => string;
   openWorkspace: string;
@@ -347,7 +345,6 @@ export interface ProgressMessages {
   switchOn: string;
   resetTo: (label: string) => string;
   ago: (duration: string) => string;
-  workDone: (done: string, total: string) => string;
   justNow: string;
   lessThanMinute: string;
   zeroMinutes: string;
