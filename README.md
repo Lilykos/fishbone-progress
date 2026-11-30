@@ -6,7 +6,11 @@
 
 Progress gives each worktree a live dashboard for long agent jobs. Agents record their tickets or steps, along with what's stuck, questions for you and finished work, with the `orca-progress` command. Each change adds one line to the worktree's progress file. That file lives outside the repo, so git never sees it. The **Progress** panel draws the dashboard from that file and updates by itself.
 
-<!-- screenshots: see #21 -->
+## Screenshots
+
+<img src="docs/screenshots/panel-running.png" alt="The Progress panel for the run Polish before 1.0 on the main workspace: 13 of 14 tasks done, DONE about 93%, Worked 5h 30m against Estimated 9h 40m, a collapsed row of 13 done tasks that took 5h 30m, and Task 11 with its Working pill and its issue, #21." width="420">
+
+The Progress panel in Orca's dark theme, with a live run: the header with its done percentage, Worked and Estimated, the collapsed Done row with its Took total, and one working ticket with its state pill.
 
 The dashboard shows, from the top down:
 
