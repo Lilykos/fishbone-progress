@@ -262,10 +262,16 @@ export interface TicketTime {
 // changes, so a reopened ticket counts each period and a block counts for nothing.
 // A period counts from its start to its end, or to now while it is still open, so a
 // worker that goes quiet while still working keeps counting.
+// A finished task counts at least one minute (#227), because nothing is finished in
+// 0 minutes: a ticket claimed and done in seconds, or marked done without ever being
+// worked (a decision ticket), reads 1m. The floor applies to the total of a reopened
+// ticket's periods, and it is the only place the rule lives. Skipped and open tickets
+// are not raised.
 export function ticketTime(ticket: Ticket, nowMs: number): TicketTime {
   let elapsed = 0;
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
-  return { activeMin: elapsed / 60_000 };
+  const minutes = elapsed / 60_000;
+  return { activeMin: ticket.status === "done" ? Math.max(1, minutes) : minutes };
 }
 
 // What the run's started tickets have taken so far, in the whole minutes their rows
@@ -320,11 +326,11 @@ export interface EstimateSuggestion {
 // offering for the next one (#85). Two finished tickets are the least that
 // makes a median, and nothing applies the answer: `show` prints it and the
 // agent decides, with `ticket add --estimate` or `ticket update --estimate`.
+// Every finished ticket counts at least a minute (#227), so none is left out.
 export function suggestedEstimate(tickets: Ticket[], nowMs: number): EstimateSuggestion | null {
   const sample = tickets
     .filter((ticket) => ticket.status === "done")
     .map((ticket) => ticketTime(ticket, nowMs).activeMin)
-    .filter((minutes) => minutes >= 1)
     .sort((a, b) => a - b);
   if (sample.length < 2) return null;
   const middle = Math.floor(sample.length / 2);
