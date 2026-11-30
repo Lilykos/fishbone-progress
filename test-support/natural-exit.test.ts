@@ -107,7 +107,7 @@ function killTree(child: { pid?: number; kill(signal?: NodeJS.Signals): boolean 
 // so the deadline can take everything it started, and the run is finished only
 // when that group is empty — the leader's exit is not the end, because a leader
 // can leave a child behind.
-function runBounded({ command, args, cwd, deadlineMs, settleMs, startWhen, env = process.env, signal }: {
+function runBounded({ command, args, cwd, deadlineMs, settleMs, startWhen, startAfterLeaderExit, env = process.env, signal }: {
   command: string;
   args: string[];
   cwd: string;
@@ -118,6 +118,9 @@ function runBounded({ command, args, cwd, deadlineMs, settleMs, startWhen, env =
   // not started its processes yet (node starting up on a loaded machine) must not be
   // charged for that start. Without it, the deadline is measured from the spawn.
   startWhen?: () => boolean;
+  // The deadline also waits for the leader's own exit. Otherwise a leader still tearing
+  // down when the clock runs out is killed with the group, and its code is a signal's, not its own.
+  startAfterLeaderExit?: boolean;
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
 }): Promise<Run> {
@@ -176,7 +179,7 @@ function runBounded({ command, args, cwd, deadlineMs, settleMs, startWhen, env =
         return;
       }
       if (!killed) {
-        if (!clockStart && (!startWhen || startWhen())) clockStart = Date.now();
+        if (!clockStart && (!startWhen || startWhen()) && (!startAfterLeaderExit || exited)) clockStart = Date.now();
         // Backstop: a fixture that never reports its start still ends, after a grace.
         const expired = clockStart ? Date.now() - clockStart >= deadlineMs : Date.now() - started >= deadlineMs + START_GRACE_MS;
         if (expired) stop();
@@ -195,7 +198,7 @@ function runBounded({ command, args, cwd, deadlineMs, settleMs, startWhen, env =
 
 // A leader that starts a child of its own, writes both pids, and then runs `body`.
 // `sleeper` is the code the child runs, so a tree can outlive its leader.
-async function runTree(t: { after(fn: () => unknown): void; signal?: AbortSignal }, options: { body: string; sleeper: string; deadlineMs: number }) {
+async function runTree(t: { after(fn: () => unknown): void; signal?: AbortSignal }, options: { body: string; sleeper: string; deadlineMs: number; startAfterLeaderExit?: boolean }) {
   const work = await tempFolder("orca-progress-tree-");
   const file = join(work, "pids.txt");
   const script = join(work, "tree.mjs");
@@ -238,7 +241,7 @@ async function runTree(t: { after(fn: () => unknown): void; signal?: AbortSignal
       return false;
     }
   };
-  const run = await runBounded({ command: process.execPath, args: [script, file, options.sleeper], cwd: work, deadlineMs: options.deadlineMs, startWhen, signal: t.signal });
+  const run = await runBounded({ command: process.execPath, args: [script, file, options.sleeper], cwd: work, deadlineMs: options.deadlineMs, startWhen, startAfterLeaderExit: options.startAfterLeaderExit, signal: t.signal });
   return { run, work, pids: await recorded() };
 }
 
@@ -333,9 +336,14 @@ test("a run that outlives its deadline is killed with the processes it started",
 // A leader can exit while the child it started keeps running. That is not a
 // finished run: the deadline still owns it, and a 300ms probe used to come back
 // successful with the descendant alive because the leader's exit cancelled it.
+// The leader is allowed to finish exiting first: the deadline starts once it has
+// exited, so the kill only ever reaches the child, and the leader's code is its own.
+// Under load a node process can take longer than the deadline to finish its exit
+// after it has written its pids, and the old clock then killed a leader that was
+// still exiting, so `code` came back null.
 test("a run whose leader exits early is not finished while the processes it started live", { timeout: 30_000 }, async (t) => {
   if (!processGroups) return t.skip("a leader's live child is only observable through a POSIX process group");
-  const { run, pids } = await runTree(t, { body: "", sleeper: HANG, deadlineMs: 600 });
+  const { run, pids } = await runTree(t, { body: "", sleeper: HANG, deadlineMs: 600, startAfterLeaderExit: true });
   assert.equal(pids.length, 2, "the run reported the leader and the child it started");
   assert.equal(run.killed, true, "the deadline had to kill the child the leader left behind");
   assert.ok(run.elapsedMs >= 500, `it waited for the whole group rather than the leader (${run.elapsedMs}ms)`);
