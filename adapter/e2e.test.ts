@@ -223,7 +223,14 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
   // The panel polls; the local dashboard arrives, then the workspace goes away.
   assert.match(await panel.textWhen((text) => /Soon gone/.test(text), "the local dashboard"), /Soon gone/);
   rows.splice(0);
-  const after = await panel.textWhen((text) => /isn't a workspace Orca knows/.test(text), "the panel to drop the gone workspace");
+  // The worker's refusal and the dashboard can be drawn together for one poll: the
+  // panel keeps its last dashboard beside the query error until the workspace
+  // refresh drops it. So wait for the settled state (the notice with no dashboard),
+  // not for the first frame that shows the notice (#206).
+  const after = await panel.textWhen(
+    (text) => /isn't a workspace Orca knows/.test(text) && !/Soon gone/.test(text),
+    "the panel to drop the gone workspace and its old dashboard",
+  );
   assert.match(after, /This isn't a workspace Orca knows on this computer/);
   assert.doesNotMatch(after, /Soon gone/, "the old dashboard is gone");
 });

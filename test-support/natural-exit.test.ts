@@ -23,7 +23,7 @@
 // because the timer is what keeps the leader alive (#111 reviews).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
@@ -50,6 +50,8 @@ const POLL_MS = 50;
 // After a kill, how long to wait for the group to empty (a killed process is
 // still in its group until its parent reaps it) before reporting anyway.
 const REAP_GRACE_MS = 5_000;
+// How long a fixture may take to report that it has started, before the run is stopped anyway.
+const START_GRACE_MS = 20_000;
 
 const processGroups = process.platform !== "win32";
 
@@ -105,13 +107,17 @@ function killTree(child: { pid?: number; kill(signal?: NodeJS.Signals): boolean 
 // so the deadline can take everything it started, and the run is finished only
 // when that group is empty — the leader's exit is not the end, because a leader
 // can leave a child behind.
-function runBounded({ command, args, cwd, deadlineMs, settleMs, env = process.env, signal }: {
+function runBounded({ command, args, cwd, deadlineMs, settleMs, startWhen, env = process.env, signal }: {
   command: string;
   args: string[];
   cwd: string;
   deadlineMs: number;
   // Once the output shows the runner's summary, the run must end within this.
   settleMs?: number;
+  // The deadline counts from when this holds, not from the spawn: a fixture that has
+  // not started its processes yet (node starting up on a loaded machine) must not be
+  // charged for that start. Without it, the deadline is measured from the spawn.
+  startWhen?: () => boolean;
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
 }): Promise<Run> {
@@ -124,6 +130,7 @@ function runBounded({ command, args, cwd, deadlineMs, settleMs, env = process.en
     let settled = false;
     let exited: { code: number | null; signal: NodeJS.Signals | null } | null = null;
     let summarizedAt = 0;
+    let clockStart = startWhen ? 0 : started;
     const collect = (chunk: Buffer) => {
       output = (output + chunk.toString()).slice(-4_000);
       if (!summarizedAt && SUMMARY_LINE.test(output)) summarizedAt = Date.now();
@@ -169,7 +176,10 @@ function runBounded({ command, args, cwd, deadlineMs, settleMs, env = process.en
         return;
       }
       if (!killed) {
-        if (Date.now() - started >= deadlineMs) stop();
+        if (!clockStart && (!startWhen || startWhen())) clockStart = Date.now();
+        // Backstop: a fixture that never reports its start still ends, after a grace.
+        const expired = clockStart ? Date.now() - clockStart >= deadlineMs : Date.now() - started >= deadlineMs + START_GRACE_MS;
+        if (expired) stop();
         else if (settleMs !== undefined && summarizedAt && Date.now() - summarizedAt >= settleMs) stop();
         return;
       }
@@ -220,7 +230,15 @@ async function runTree(t: { after(fn: () => unknown): void; signal?: AbortSignal
     }
     await rm(work, { recursive: true, force: true });
   });
-  const run = await runBounded({ command: process.execPath, args: [script, file, options.sleeper], cwd: work, deadlineMs: options.deadlineMs, signal: t.signal });
+  // The fixture writes both pids as its first act; the clock starts once it has.
+  const startWhen = () => {
+    try {
+      return pidsIn(readFileSync(file, "utf8")).length === 2;
+    } catch {
+      return false;
+    }
+  };
+  const run = await runBounded({ command: process.execPath, args: [script, file, options.sleeper], cwd: work, deadlineMs: options.deadlineMs, startWhen, signal: t.signal });
   return { run, work, pids: await recorded() };
 }
 

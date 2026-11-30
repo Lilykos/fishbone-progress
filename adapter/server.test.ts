@@ -1657,13 +1657,16 @@ test("an answer the user replaced while the text was in flight records no delive
   const sent: unknown[] = [];
   let release!: () => void;
   const typed = new Promise<void>((resolve) => (release = resolve));
+  let inFlight!: () => void;
+  const typing = new Promise<void>((resolve) => (inFlight = resolve));
   const request = answerHost(root, () => [asker], sent, async () => {
+    inFlight();
     await typed;
     return { accepted: true };
   });
   await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
   const delivery = request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" });
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await typing;
   // The user changes their mind before the text lands.
   const replaced = (await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "B", replace: true })) as { state: string };
   assert.equal(replaced.state, "recorded");
@@ -1679,13 +1682,18 @@ test("a later run that asks Q1 again while the text is in flight records no deli
   const sent: unknown[] = [];
   let release!: () => void;
   const typed = new Promise<void>((resolve) => (release = resolve));
+  // The text is in flight once the terminal has been handed it; wait for that
+  // event, not for a guessed 30ms that a loaded machine can overrun (#206).
+  let inFlight!: () => void;
+  const typing = new Promise<void>((resolve) => (inFlight = resolve));
   const request = answerHost(root, () => [asker], sent, async () => {
+    inFlight();
     await typed;
     return { accepted: true };
   });
   await request("adapter.record-answer", { workspaceId: "w", questionId: "Q1", option: "A" });
   const delivery = request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" });
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await typing;
   // A hand-edited or older log can reuse a question id in a new run, answered the
   // same way: only the answer's own identity tells the two apart.
   const later = (minute: number) => new Date(Date.parse("2030-01-01T00:00:00Z") + minute * 60_000).toISOString();

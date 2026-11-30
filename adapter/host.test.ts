@@ -683,9 +683,13 @@ test("focused attention ignores a delayed old workspace after switching and stop
   });
   const view = await mount(panelSays("progress of"));
   await act(async () => emit("workspace.changed", { context: { workspaceId: "w-2" } }));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
-  assert.match(view.root.textContent ?? "", /2 questions/);
+  // The new workspace's count reaches the pill on the host's own clock, so wait
+  // for it to be drawn rather than for a fixed 30ms that a loaded machine overruns.
+  await untilDrawn(() => /2 questions/.test(view.root.textContent ?? ""), "the new workspace's two questions are drawn");
   await act(async () => { finishOld(report(1)); await old; });
+  // The old answer is ignored, so nothing should ever be drawn for it: flush the
+  // panel's pending renders once, then check the count still stands.
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   assert.doesNotMatch(view.root.textContent ?? "", /1 question/);
   assert.match(view.root.textContent ?? "", /2 questions/);
   assert.deepEqual(requests.filter(([name]) => name === "progress.attention").map(([, input]: any) => input.workspaceId), ["w-1", "w-2"]);
