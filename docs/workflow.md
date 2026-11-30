@@ -7,14 +7,14 @@ change it here first.
 
 ## What the panel shows from you
 
-Each task row shows its title, its stage, the agent and worktree that claimed it, its time against its estimate, and its `--source` (a GitHub issue or PR gets an Issue button). Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the live panel, and a note without one only under whichever tasks were working then: always pass `--ticket`.
+Each task row shows its title, its state (the stage, Blocked or a wait), the chat that claimed it, its `--source` (a GitHub issue or PR gets an Issue button), and its time: how long it has been working and how long ago it was updated, or what it took once done. The estimate sits in the ticket's dialog. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the live panel, and a note without one only under whichever tasks were working then: always pass `--ticket`.
 
 Record on your ticket (`ticket update` or `activity add --ticket`) at least every 10 minutes. After 15 minutes with nothing recorded the panel can show the run as possibly stale, and a working ticket with no update for longer than its estimate shows as Quiet (`show` says "No Progress update for …"). A ticket's time is every minute it is working, whether or not it recorded anything. Deliverables and `ticker set` don't count as updates.
 
 ## Coordinator
 
 - `orca-progress show` first: continue an open run, or `start "<title>"` a new one.
-- One ticket per unit of work: `orca-progress ticket add "<title>" --estimate <minutes> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Estimates are honest guesses; the dashboard measures active time against them.
+- One ticket per unit of work: `orca-progress ticket add "<title>" --estimate <minutes> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Estimates are honest guesses; the run header sets the time worked against them.
 - Dispatch each worker with the ticket id and the dashboard to record on (your own worktree path), and tell it to claim first.
 - Never claim a ticket yourself, and leave workers' status and stage alone: their claims and updates set them.
 - When a review sends work back, dispatch the worker again with the findings: it claims with `--stage Fixes`, which reopens its ticket. A reviewer's note alone never reaches a worker that has finished.
