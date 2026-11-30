@@ -705,32 +705,31 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
       <View style={{ width: 16, paddingTop: 2, alignItems: "center" }}>
         <Icon name={done ? "Check" : "CircleSlash"} size={14} color={done ? ticketStateColor(colors, "finished") : colors.foregroundMuted} />
       </View>
-      <Text style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
+      {/* On a narrow panel the count may truncate; the Took figure keeps its width (#218). */}
+      <Text
+        numberOfLines={narrow ? 1 : undefined}
+        style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }}
+      >
         {label}
       </Text>
-      {/* Narrow ticket rows drop their chevron, so this total would sit off their estimate column. */}
-      {narrow ? null : (
-        <>
-          <View style={{ width: 12 }} />
-          <Text
-            style={{
-              flexShrink: 0,
-              textAlign: "right",
-              color: colors.foregroundMuted,
-              fontSize: 12,
-              lineHeight: 18,
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {done ? (
-              <>
-                <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }}>{`${m.factTook} `}</Text>
-                <Text style={{ fontWeight: "600", color: colors.foreground }}>{tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin)}</Text>
-              </>
-            ) : null}
-          </Text>
-        </>
-      )}
+      <View style={{ width: 12 }} />
+      <Text
+        style={{
+          flexShrink: 0,
+          textAlign: "right",
+          color: colors.foregroundMuted,
+          fontSize: 12,
+          lineHeight: 18,
+          fontVariant: ["tabular-nums"],
+        }}
+      >
+        {done ? (
+          <>
+            <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }}>{`${m.factTook} `}</Text>
+            <Text style={{ fontWeight: "600", color: colors.foreground }}>{tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin)}</Text>
+          </>
+        ) : null}
+      </Text>
       <View style={{ paddingTop: 2 }}>
         <IconSwap swapKey={chevron} size={14}>
           <Icon name={chevron} size={14} color={colors.foregroundMuted} />

@@ -126,9 +126,8 @@ test("the run header holds on the light and dark palettes at 320, 360 and 430px,
           }
           const header = m.pair.map((fact) => fact.label.split(" ")[0]);
           assert.deepEqual(header, state === "finished" ? ["Took", "Estimated"] : ["Worked", "Estimated"], `${tag}: the header's time pair names what the run did`);
-          // The Done fold row drops its Took total on a narrow pane (client/panel.tsx, #55 review), so
-          // only the wider widths show it.
-          if (state === "running") assert.equal(m.took >= 1, width > 400, `${tag}: the Done fold row shows Took only where the pane is wide enough`);
+          // The Done fold row keeps its Took total on a narrow pane too (#218; browser-done-row.test.ts).
+          if (state === "running") assert.ok(m.took >= 1, `${tag}: the Done fold row shows Took at every width`);
 
           if (shots) {
             await mkdir(shots, { recursive: true });
