@@ -8,7 +8,7 @@ Progress gives each worktree a live dashboard for long agent jobs. Agents record
 
 ## Screenshots
 
-<img src="docs/screenshots/panel-running.png" alt="The Progress panel for the run Polish before 1.0 on the main workspace: 13 of 14 tasks done, DONE about 93%, Worked 5h 30m against Estimated 9h 40m, a collapsed row of 13 done tasks that took 5h 30m, and Task 11 working at stage Working with its issue #21." width="420">
+<img src="docs/screenshots/panel-running.png" alt="The Progress panel for the run Polish before 1.0 on the main workspace: 13 of 14 tasks done, DONE about 93%, Worked 5h 30m against Estimated 9h 40m, a collapsed row of 13 done tasks that took 5h 30m, and Task 11 with its Working pill and its issue, #21." width="420">
 
 The Progress panel in Orca's dark theme, with a live run: the header with its done percentage, Worked and Estimated, the collapsed Done row with its Took total, and one working ticket with its state pill.
 
