@@ -58,8 +58,7 @@ export interface ProgressMessages {
   reviewComment: (title: string) => string;
   reviewCommentPlaceholder: string;
   cancelReviewComment: (title: string) => string;
-  workDoneShort: string;
-  workDoneLong: string;
+  workDoneSpoken: (percent: number) => string;
   stuck: string;
   waiting: string;
   possiblyStalled: string;
