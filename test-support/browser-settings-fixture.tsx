@@ -22,11 +22,16 @@ const workspace = {
   status: "done",
 };
 
+// #title=long gives the run a title of about 120 characters, the long header the gear
+// menu's check beside the logo needs (the other checks keep the short title).
+const LONG_TITLE = "Rebuild the signed-URL export flow with retries, an audit trail, a migration for the staging copies and the reviewers notes";
+const longTitle = location.hash.includes("title=long");
+
 const dashboard = {
   configured: true,
   dashboard: {
     run: {
-      title: "Settings run",
+      title: longTitle ? LONG_TITLE : "Settings run",
       itemLabel: "Ticket",
       startedAt: "2026-11-27T09:00:00.000Z",
       finished: null,
