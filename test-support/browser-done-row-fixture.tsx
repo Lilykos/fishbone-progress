@@ -1,5 +1,5 @@
 // The folded Done row (#218) in a real browser: three finished tickets and one skipped
-// one, drawn by FinishedRow exactly as the panel draws it. The pane is narrow when the
+// one (or, with #case=long in the hash, a long count), drawn by FinishedRow exactly as the panel draws it. The pane is narrow when the
 // page is 400px or less (as the panel's own NarrowProvider decides), and the palette is
 // Orca's CSS variables (test-support/orca-fakes.ts), light by default and dark when the
 // page's data-theme says so.
@@ -43,12 +43,21 @@ const finishedTicket = (id: string, workedMin: number, statusMinAgo: number, sta
 });
 
 // Three done tickets (1h 58m in all) and one skipped one, so the count reads "3 done · 1 skipped".
-const tickets: Ticket[] = [
-  finishedTicket("T01", 50, 200, "done"),
-  finishedTicket("T02", 38, 150, "done"),
-  finishedTicket("T03", 30, 100, "done"),
-  finishedTicket("T04", 10, 60, "skipped"),
-];
+// #case=long: a count too long for a 320px row, so the count must truncate while the
+// figure keeps its width: 12,345 done tickets and 99,999 skipped ones (done ones took no
+// time, so the figure is the short "Took" value).
+const long = location.hash.includes("case=long");
+const tickets: Ticket[] = long
+  ? [
+      ...Array.from({ length: 12345 }, (_, index) => finishedTicket(`D${index + 1}`, 0, 300, "done")),
+      ...Array.from({ length: 99999 }, (_, index) => finishedTicket(`S${index + 1}`, 0, 400, "skipped")),
+    ]
+  : [
+      finishedTicket("T01", 50, 200, "done"),
+      finishedTicket("T02", 38, 150, "done"),
+      finishedTicket("T03", 30, 100, "done"),
+      finishedTicket("T04", 10, 60, "skipped"),
+    ];
 
 function App() {
   // The panel trims at a 400px pane; the page width stands in for that pane.
