@@ -42,22 +42,13 @@ export function formatActual(actualMin: number, estimateMin: number, done: boole
   return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
 }
 
-// The same, with elapsed time when a pause makes it differ from active time, so
-// the number nobody measured is never the only one shown: "took 50m, estimated
-// 2h (1h elapsed)". Everything else stays as compact as formatActual.
-export function formatTicketTime(time: { activeMin: number; elapsedMin: number }, estimateMin: number, done: boolean): string {
-  const line = formatActual(time.activeMin, estimateMin, done);
-  return time.elapsedMin - time.activeMin >= 1 ? `${line} (${formatMinutes(time.elapsedMin)} elapsed)` : line;
-}
-
 // The run's time beside the estimate it is measured against. Once everything is done,
 // how long it took: "took 1h 20m, estimated 2h" (#85). While work remains, the time
 // worked so far when it is known: "worked 1h 20m, estimated 2h" (owner request: not the
-// estimates of the finished tickets). Without it, the older "30m of 2h".
-export function formatWorkDone(doneMin: number, totalMin: number, tookMin?: number, workedMin?: number): string {
+// estimates of the finished tickets).
+export function formatWorkDone(totalMin: number, workedMin: number, tookMin?: number): string {
   if (tookMin !== undefined) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
-  if (workedMin !== undefined) return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
-  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
+  return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
 }
 
 export function formatClock(iso: string): string {

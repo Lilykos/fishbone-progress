@@ -248,7 +248,6 @@ export function ticketSpokenParts({
   // estimate or as wall-clock hours. A done ticket says what it took against it (#85).
   const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
   spoken.push(ticket.estimateMin > 0 ? m.workedEstimate(active, formatClientMinutes(ticket.estimateMin)) : m.actualOnly(active));
-  if (time.elapsedMin - time.activeMin >= 1) spoken.push(m.elapsedAside(formatClientMinutes(time.elapsedMin)));
   if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
   if (!working) return spoken;
   if (reporting) spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));

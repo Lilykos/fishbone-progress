@@ -253,10 +253,9 @@ function describeInvalid(json: unknown): string {
 export const STALE_AFTER_MIN = 15;
 
 export interface TicketTime {
-  // Every minute the ticket was in the working status. The same figure as
-  // elapsedMin: a quiet worker is still working (owner request).
+  // Every minute the ticket was in the working status: a quiet worker is still
+  // working (owner request).
   activeMin: number;
-  elapsedMin: number;
 }
 
 // How a ticket spent its time (#85). Working periods come from the recorded status
@@ -267,7 +266,7 @@ export interface TicketTime {
 export function ticketTime(ticket: Ticket, nowMs: number): TicketTime {
   let elapsed = 0;
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
-  return { activeMin: elapsed / 60_000, elapsedMin: elapsed / 60_000 };
+  return { activeMin: elapsed / 60_000 };
 }
 
 // What the run's started tickets have taken so far, in the whole minutes their rows

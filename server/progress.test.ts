@@ -1549,11 +1549,11 @@ async function screenshotRun(t: TestContext) {
   return w;
 }
 
-test("progress matches the reference dashboard: 58%, 4h 30m of 7h 45m", async (t) => {
+test("progress matches the reference dashboard: 58%, 4h 30m worked of 7h 45m", async (t) => {
   const w = await screenshotRun(t);
   const { progress } = (await w.dashboard()).dashboard;
   assert.equal(progress.percent, 58);
-  assert.equal(formatWorkDone(progress.doneMin, progress.totalMin), "4h 30m of 7h 45m");
+  assert.equal(formatWorkDone(progress.totalMin, progress.doneMin), "worked 4h 30m, estimated 7h 45m");
   assert.deepEqual(
     progress.segments.map(({ id, estimateMin, status }) => `${id}:${estimateMin}:${status}`),
     ["T01:120:done", "T02:150:done", "T03:120:working", "T04:75:not_started"],
@@ -1627,10 +1627,10 @@ test("display helpers format durations and hours the way the panel shows them", 
   assert.equal(formatMinutes(602), "10h 2m");
   assert.equal(formatMinutes(120), "2h");
   assert.equal(formatMinutes(66), "1h 6m", "estimates read exactly as set");
-  assert.equal(formatWorkDone(10, 10), "10m of 10m");
-  assert.equal(formatWorkDone(0, 45), "0m of 45m");
-  assert.equal(formatWorkDone(30, 120), "30m of 2h");
-  assert.equal(formatWorkDone(90, 120), "1h 30m of 2h");
+  assert.equal(formatWorkDone(10, 10), "worked 10m, estimated 10m");
+  assert.equal(formatWorkDone(45, 0), "worked 0m, estimated 45m", "nothing worked yet reads 0m, never blank");
+  assert.equal(formatWorkDone(120, 30), "worked 30m, estimated 2h");
+  assert.equal(formatWorkDone(120, 90), "worked 1h 30m, estimated 2h");
   assert.equal(formatWorkDone(120, 120, 95), "took 1h 35m, estimated 2h", "once done, the real time is shown beside the estimate (#85)");
 });
 
