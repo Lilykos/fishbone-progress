@@ -56,7 +56,7 @@ export const messages: ProgressMessages = {
   toolsStateOn: "On",
   toolsStateOff: "Off",
   finished: "Finished",
-  lastUpdated: "Updated ",
+  lastUpdated: "Updated",
   activity: "Activity",
   answered: "Answered",
   deliverables: "Deliverables",
@@ -80,8 +80,7 @@ export const messages: ProgressMessages = {
   reviewComment: (title: string) => `What should change in ${title}?`,
   reviewCommentPlaceholder: "What should change?",
   cancelReviewComment: (title: string) => `Cancel the changes request for ${title}`,
-  workDoneShort: "done, by estimate",
-  workDoneLong: "of estimated work done",
+  workDoneSpoken: (percent) => `${percent}% of estimated work done`,
   stuck: "Stuck",
   possiblyStalled: "Possibly stalled",
   paused: "Paused",
@@ -181,7 +180,6 @@ export const messages: ProgressMessages = {
   tookEstimate: (took, estimate) => `took ${took}, estimated ${estimate}`,
   workedSoFar: (worked, estimate) => `worked ${worked}, estimated ${estimate}`,
   actualOnly: (actual) => `${actual} active`,
-  elapsedAside: (duration) => `${duration} elapsed`,
   workingIn: (workspace) => `Working in ${workspace}`,
   openWorkspace: "Open workspace",
   workspaceGone: "Not open in Orca",
@@ -281,6 +279,7 @@ export const messages: ProgressMessages = {
   doneCount: (count: number) => `${count} done`,
   skippedCount: (count: number) => `${count} skipped`,
   toggleFinished: (shown: boolean, label: string) => `${shown ? "Hide" : "Show"} ${label}`,
+  tookFor: (duration: string) => `took ${duration}`,
   details: (id: string) => `${id} details`,
   waitsFor: (title: string) => `Waits for ${title}`,
   hasDeliverables: (count: number) => (count === 1 ? "Has a deliverable" : `Has ${count} deliverables`),
@@ -370,8 +369,8 @@ export const messages: ProgressMessages = {
   starterPrompt: () =>
     `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.\n` +
     `- orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
-    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Estimates are honest guesses: the dashboard measures active time against them. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".\n` +
-    `- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done; Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more.\n` +
+    `- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Estimates are honest guesses: the run header sets the time worked against them. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".\n` +
+    `- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more.\n` +
     `- Always pass --ticket, and record on the step at least every 10 minutes: orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.\n` +
     `- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".\n` +
     `- Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".`,
@@ -382,7 +381,6 @@ export const messages: ProgressMessages = {
   switchOn: "On",
   resetTo: (label: string) => `Go back to ${label}`,
   ago: (duration: string) => `${duration} ago`,
-  workDone: (done: string, total: string) => `${done} of ${total}`,
   justNow: "just now",
   lessThanMinute: "<1m",
   zeroMinutes: "0m",

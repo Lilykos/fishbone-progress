@@ -253,21 +253,19 @@ function describeInvalid(json: unknown): string {
 export const STALE_AFTER_MIN = 15;
 
 export interface TicketTime {
-  // Every minute the ticket was in the working status. The same figure as
-  // elapsedMin: a quiet worker is still working (owner request).
+  // Every minute the ticket was in the working status: a quiet worker is still
+  // working (owner request).
   activeMin: number;
-  elapsedMin: number;
 }
 
 // How a ticket spent its time (#85). Working periods come from the recorded status
 // changes, so a reopened ticket counts each period and a block counts for nothing.
-// A period counts from its start to its end, or to now while it is still open: a
-// worker that goes quiet while it works still counts (Verbatim's Task 01 ran an hour
-// and read 35m under the old 30-minute silence cap).
+// A period counts from its start to its end, or to now while it is still open, so a
+// worker that goes quiet while still working keeps counting.
 export function ticketTime(ticket: Ticket, nowMs: number): TicketTime {
   let elapsed = 0;
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
-  return { activeMin: elapsed / 60_000, elapsedMin: elapsed / 60_000 };
+  return { activeMin: elapsed / 60_000 };
 }
 
 // What the run's started tickets have taken so far, in the whole minutes their rows

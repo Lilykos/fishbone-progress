@@ -40,7 +40,6 @@ test("a working ticket counts every minute from its claim to its done, however l
   );
   const time = ticketTime(dashboard.tickets[0], now(70));
   assert.equal(time.activeMin, 61, "the whole hour it was working, the quiet stretch included");
-  assert.equal(time.elapsedMin, 61);
 });
 
 test("time out of the working status is not counted: a block, or the time between two periods", () => {
@@ -78,7 +77,6 @@ test("a reopened ticket counts each working period, and only those", () => {
   );
   const time = ticketTime(dashboard.tickets[0], now(300));
   assert.equal(time.activeMin, 30 + 20, "each working period, not the time between them");
-  assert.equal(time.elapsedMin, 50);
 });
 
 test("a ticket with no history still counts from workingSince", () => {
@@ -94,7 +92,6 @@ test("a ticket with no history still counts from workingSince", () => {
   };
   const time = ticketTime(ticket, now(200));
   assert.equal(time.activeMin, 45, "from workingSince to the status it ended in");
-  assert.equal(time.elapsedMin, 45);
 });
 
 test("estimate and actual are shown together, labelled, and a missing estimate is never \"est 0m\"", () => {
@@ -108,9 +105,9 @@ test("estimate and actual are shown together, labelled, and a missing estimate i
 
 test("the run's done summary says how long it took against the estimate", () => {
   assert.equal(formatWorkDone(120, 120, 95), "took 1h 35m, estimated 2h");
-  assert.equal(formatWorkDone(30, 120), "30m of 2h", "while work remains, the bar is the estimate it is based on");
+  assert.equal(formatWorkDone(120, 30), "worked 30m, estimated 2h", "while work remains, the time worked beside the estimate");
   assert.equal(formatMinutes(30), "30m");
-  assert.equal(formatWorkDone(30, 120, undefined, 100), "worked 1h 40m, estimated 2h", "while work remains, the time actually worked beside the estimate (owner request)");
+  assert.equal(formatWorkDone(120, 100), "worked 1h 40m, estimated 2h", "while work remains, the time actually worked beside the estimate (owner request)");
 });
 
 test("the run's worked time is what every started ticket has taken so far, running ones included, skipped ones left out", () => {

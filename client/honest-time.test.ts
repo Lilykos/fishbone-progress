@@ -247,10 +247,9 @@ test("the percent-done line states that it is based on estimates", () => {
   const h = harness();
   const { messages, formatClientWorkDone } = h.h.load("client/i18n.ts");
   const en = messages;
-  assert.equal(en.workDoneLong, "of estimated work done");
-  assert.equal(en.workDoneShort, "done, by estimate");
+  assert.equal(en.workDoneSpoken(57), "57% of estimated work done");
   assert.equal(formatClientWorkDone(120, 120, 95), "took 1h 35m, estimated 2h");
-  assert.equal(formatClientWorkDone(30, 120), "30m of 2h");
+  assert.equal(formatClientWorkDone(120, 30), "worked 30m, estimated 2h");
 });
 
 test("a done ticket with no usable estimate shows its time without inventing one", () => {

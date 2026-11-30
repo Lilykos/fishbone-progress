@@ -20065,7 +20065,7 @@ var STALE_AFTER_MIN = 15;
 function ticketTime(ticket, nowMs) {
   let elapsed = 0;
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
-  return { activeMin: elapsed / 6e4, elapsedMin: elapsed / 6e4 };
+  return { activeMin: elapsed / 6e4 };
 }
 function workedMinutes(tickets, nowMs) {
   return tickets.filter((ticket) => ticket.status !== "skipped").reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, nowMs).activeMin), 0);
@@ -22018,14 +22018,9 @@ function formatActual(actualMin, estimateMin, done) {
   if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
   return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
 }
-function formatTicketTime(time3, estimateMin, done) {
-  const line = formatActual(time3.activeMin, estimateMin, done);
-  return time3.elapsedMin - time3.activeMin >= 1 ? `${line} (${formatMinutes(time3.elapsedMin)} elapsed)` : line;
-}
-function formatWorkDone(doneMin, totalMin, tookMin, workedMin) {
+function formatWorkDone(totalMin, workedMin, tookMin) {
   if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
-  if (workedMin !== void 0) return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
-  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
+  return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
 }
 function formatClock(iso) {
   const date5 = new Date(iso);
@@ -22281,7 +22276,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin, workedMinutes(dashboard.tickets, nowMs))}`
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.totalMin, workedMinutes(dashboard.tickets, nowMs), dashboard.progress.tookMin)}`
     );
   }
   if (dashboard.issues.length) {
@@ -22305,7 +22300,7 @@ function dashboardText(dashboard, nowMs) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${taskLabel(ticket.waitingFor.id)}` : STATUS[ticket.status];
     const time3 = ticketTime(ticket, nowMs);
-    const took = formatTicketTime(time3, ticket.estimateMin, ticket.status === "done");
+    const took = formatActual(time3.activeMin, ticket.estimateMin, ticket.status === "done");
     const line = ticket.status === "done" || time3.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
     lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${stripSelfNumber(ticket.title)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
@@ -22676,7 +22671,7 @@ ${modeLine(mode)}`
   },
   "ticket add": {
     usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: 'Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree\'s finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can\'t start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.',
+    summary: 'Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). --estimate is your own honest guess in whole minutes; the dashboard sets the time worked against it, and `show` prints a suggestion from this worktree\'s finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can\'t start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.',
     options: {
       estimate: { type: "string" },
       status: { type: "string" },
@@ -22700,7 +22695,7 @@ ${modeLine(mode)}`
   },
   "ticket update": {
     usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard sets the time worked against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },
@@ -24932,7 +24927,7 @@ var messages = {
   toolsStateOn: "On",
   toolsStateOff: "Off",
   finished: "Finished",
-  lastUpdated: "Updated ",
+  lastUpdated: "Updated",
   activity: "Activity",
   answered: "Answered",
   deliverables: "Deliverables",
@@ -24956,8 +24951,7 @@ var messages = {
   reviewComment: (title) => `What should change in ${title}?`,
   reviewCommentPlaceholder: "What should change?",
   cancelReviewComment: (title) => `Cancel the changes request for ${title}`,
-  workDoneShort: "done, by estimate",
-  workDoneLong: "of estimated work done",
+  workDoneSpoken: (percent) => `${percent}% of estimated work done`,
   stuck: "Stuck",
   possiblyStalled: "Possibly stalled",
   paused: "Paused",
@@ -25057,7 +25051,6 @@ var messages = {
   tookEstimate: (took, estimate) => `took ${took}, estimated ${estimate}`,
   workedSoFar: (worked, estimate) => `worked ${worked}, estimated ${estimate}`,
   actualOnly: (actual) => `${actual} active`,
-  elapsedAside: (duration3) => `${duration3} elapsed`,
   workingIn: (workspace) => `Working in ${workspace}`,
   openWorkspace: "Open workspace",
   workspaceGone: "Not open in Orca",
@@ -25156,6 +25149,7 @@ var messages = {
   doneCount: (count) => `${count} done`,
   skippedCount: (count) => `${count} skipped`,
   toggleFinished: (shown2, label) => `${shown2 ? "Hide" : "Show"} ${label}`,
+  tookFor: (duration3) => `took ${duration3}`,
   details: (id) => `${id} details`,
   waitsFor: (title) => `Waits for ${title}`,
   hasDeliverables: (count) => count === 1 ? "Has a deliverable" : `Has ${count} deliverables`,
@@ -25240,8 +25234,8 @@ var messages = {
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
   starterPrompt: () => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Estimates are honest guesses: the dashboard measures active time against them. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
-- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done; Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more.
+- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Estimates are honest guesses: the run header sets the time worked against them. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
+- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more.
 - Always pass --ticket, and record on the step at least every 10 minutes: orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
 - Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
 - Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".`,
@@ -25252,7 +25246,6 @@ var messages = {
   switchOn: "On",
   resetTo: (label) => `Go back to ${label}`,
   ago: (duration3) => `${duration3} ago`,
-  workDone: (done, total) => `${done} of ${total}`,
   justNow: "just now",
   lessThanMinute: "<1m",
   zeroMinutes: "0m",

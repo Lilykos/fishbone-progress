@@ -20008,7 +20008,7 @@ var STALE_AFTER_MIN = 15;
 function ticketTime(ticket, nowMs) {
   let elapsed = 0;
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
-  return { activeMin: elapsed / 6e4, elapsedMin: elapsed / 6e4 };
+  return { activeMin: elapsed / 6e4 };
 }
 function workedMinutes(tickets, nowMs) {
   return tickets.filter((ticket) => ticket.status !== "skipped").reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, nowMs).activeMin), 0);
@@ -21240,14 +21240,9 @@ function formatActual(actualMin, estimateMin, done) {
   if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
   return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
 }
-function formatTicketTime(time3, estimateMin, done) {
-  const line = formatActual(time3.activeMin, estimateMin, done);
-  return time3.elapsedMin - time3.activeMin >= 1 ? `${line} (${formatMinutes(time3.elapsedMin)} elapsed)` : line;
-}
-function formatWorkDone(doneMin, totalMin, tookMin, workedMin) {
+function formatWorkDone(totalMin, workedMin, tookMin) {
   if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
-  if (workedMin !== void 0) return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
-  return `${doneMin < 1 ? "0m" : formatMinutes(doneMin)} of ${formatMinutes(totalMin)}`;
+  return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
 }
 function formatClock(iso) {
   const date5 = new Date(iso);
@@ -21503,7 +21498,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalMin) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.doneMin, dashboard.progress.totalMin, dashboard.progress.tookMin, workedMinutes(dashboard.tickets, nowMs))}`
+      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.totalMin, workedMinutes(dashboard.tickets, nowMs), dashboard.progress.tookMin)}`
     );
   }
   if (dashboard.issues.length) {
@@ -21527,7 +21522,7 @@ function dashboardText(dashboard, nowMs) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${taskLabel(ticket.waitingFor.id)}` : STATUS[ticket.status];
     const time3 = ticketTime(ticket, nowMs);
-    const took = formatTicketTime(time3, ticket.estimateMin, ticket.status === "done");
+    const took = formatActual(time3.activeMin, ticket.estimateMin, ticket.status === "done");
     const line = ticket.status === "done" || time3.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
     lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${stripSelfNumber(ticket.title)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
@@ -21914,7 +21909,7 @@ ${modeLine(mode)}`
   },
   "ticket add": {
     usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: 'Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). --estimate is your own honest guess in whole minutes; the dashboard measures active time against it, and `show` prints a suggestion from this worktree\'s finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can\'t start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.',
+    summary: 'Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). --estimate is your own honest guess in whole minutes; the dashboard sets the time worked against it, and `show` prints a suggestion from this worktree\'s finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can\'t start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.',
     options: {
       estimate: { type: "string" },
       status: { type: "string" },
@@ -21938,7 +21933,7 @@ ${modeLine(mode)}`
   },
   "ticket update": {
     usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard shows active time against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard sets the time worked against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },

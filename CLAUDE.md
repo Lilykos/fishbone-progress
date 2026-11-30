@@ -4,16 +4,21 @@ A port of Paseo Progress (Steve Castaneda, MIT, upstream commit `5929e52`, v1.14
 
 ## Where things stand
 
-- 1.0.0 is built and on `main`; the repo is private.
-- **What's next is on GitHub:** the pinned [Roadmap: 1.0 stable](https://github.com/Lilykos/orca-progress/issues/25) issue lists the open issues in the order to do them, milestone **1.0 stable**. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
-- The owner approved the full plugin review: [improvement roadmap #61](https://github.com/Lilykos/orca-progress/issues/61), issues #41–#60. Start with the [reliability plan](docs/history/superpowers/plans/2026-11-26-reliability.md). Use Orca workers. Already assigned Luna tasks (#41, #42, #43, #45), including their review fixes, finish with `codex` / `gpt-6-luna` / `high`. After those tasks finish, all new implementation uses `pi` / `openrouter/deepseek/deepseek-v4.1-flash-1017` / `medium` (the available DeepSeek 4.1 OpenRouter model). Independent review uses `claude` / `claude-sonnet-5-5` / `medium` (Terra is no longer available; reviews of #41–#45 were done by `codex` / `gpt-6.1-terra` / `medium`). The coordinator's plan ledger records dispatches and reviews; resume it before starting more workers. Parallelize independent issues in isolated Orca worktrees; integrate reviewed changes sequentially.
+- 1.0.0 is built and on `main`; the repo is private. The polish pass before the next release is tracked in [Roadmap: polish before 1.0](https://github.com/Lilykos/orca-progress/issues/212).
+- What's next is on GitHub: the roadmap issue lists the open issues in the order to do them. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
+- Current behavior, in short: a ticket's time is every minute it is working; the run header shows the workspace's name, Started or Finished (or Updated while running); a run has no subtitle; the mark is the plugin's own `icon.svg`, drawn by `client/logo.tsx`. [UPSTREAM.md](UPSTREAM.md) records each change and marks the rows it superseded.
 - The original plan and its decisions (D1–D8, spike findings) are in [docs/history/tasks/plan.md](docs/history/tasks/plan.md); the 15 build tasks, all done, in [docs/history/tasks/todo.md](docs/history/tasks/todo.md).
 
-Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick its roadmap (#25 or #61) after the reviewed change is integrated.
+Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick its entry on the roadmap after the reviewed change is integrated.
+
+## Model policy
+
+- **Implementation** is done by Orca workers `claude` / `claude-haiku-5-5`: at effort `low` for mechanical work (docs, cleanup, README, screenshots), or `medium` for judgement or test design (flaky-test hardening, visual and accessibility checks, review fixes).
+- **Independent review** is done by `claude` / `claude-sonnet-5-5` at effort `low`, on narrow slices.
 
 ## Working with Progress
 
-The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `orca-progress --help` quote it, and `server/workflow.test.ts` keeps them in agreement. In short: the coordinator adds one ticket per unit of work and dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first, records Build, Verify and done with `--ticket` on everything, and claims again with `--stage Fixes` when a review sends work back; the reviewer claims with `--stage Review` and marks the ticket done if it passes.
+The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `orca-progress --help` quote it, and `server/workflow.test.ts` keeps them in agreement. In short: the coordinator adds one ticket per unit of work and dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first, records Build, Verify and done with `--ticket` on everything, and claims again with `--stage Fixes` when a review sends work back (that reopens a done ticket); the reviewer claims with `--stage Review` and marks the ticket done if it passes.
 
 ## Layout
 

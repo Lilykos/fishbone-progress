@@ -27,11 +27,11 @@ Done when `show` lists every ticket with an estimate.
 
 ## 2. Work
 
-Claim the ticket you work before anything else (above). Active time counts from the claim, so work recorded before it shows as 0m. If you only coordinate, don't claim.
+Claim the ticket you work before anything else (above). Time counts from the claim, so work recorded before it shows as 0m. If you only coordinate, don't claim.
 
 Move each ticket through `--stage Build`, then `--stage Verify`, then `--status done`. A ticket another session adds is part of the plan: work it in order. Along the way record what the user would want to see, always with `--ticket`: `deliverable add` for anything reviewable, `activity add` for milestones, and optionally `ticker set` for what you are doing right now (it shows until the next ticket update or activity).
 
-- Keep estimates honest: the dashboard measures active time against them. When you learn more, re-estimate with `orca-progress ticket update <id> --estimate <minutes> --dashboard "<the dashboard's path>"`; `show` offers the median active time of this worktree's finished tickets as a suggestion, and nothing applies one for you. A ticket past its estimate with no update shows as Quiet: uncertainty, not a blocker, so keep recording.
+- Keep estimates honest: the run header sets the time worked against them, and a ticket's time is every minute it is working. When you learn more, re-estimate with `orca-progress ticket update <id> --estimate <minutes> --dashboard "<the dashboard's path>"`; `show` offers the median time worked of this worktree's finished tickets as a suggestion, and nothing applies one for you. A ticket past its estimate with no update shows as Quiet: uncertainty, not a blocker, so keep recording.
 - `--status blocked` and `stuck set` are for things outside the run, like a service that's down or missing access.
 - In a subagent's or dispatched worker's prompt, with the ticket id and the dashboard path filled in:
 

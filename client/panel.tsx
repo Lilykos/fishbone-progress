@@ -354,9 +354,9 @@ function DashboardView({
   // or a return to this workspace shows them again; a new run starts over, since
   // its tickets are a different set and reuse the same ids.
   const view = useTicketView(workspaceId, dashboard.run?.startedAt ?? null);
-  // #55: the focused workspace's own name and branch, stated under the run
-  // title. The Needs you view names every other workspace, never this one.
-  const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name, branch: workspace.branch ?? null }));
+  // #55: the focused workspace's own name, stated under the run title. The Needs
+  // you view names every other workspace, never this one.
+  const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name }));
   return (
     <StaggerRoot>
       {/* Polling may change the elapsed time, but only a change of state is
@@ -415,7 +415,7 @@ function DashboardView({
           {/* A finished run takes no more updates, so its finish time already says this. */}
           {dashboard.updatedAt && !dashboard.run?.finished ? (
             <StatusLine icon={<Icon name="Clock" size={12} color={colors.foregroundMuted} />}>
-              <DatedLine colors={colors} label={m.lastUpdated.trim()}>
+              <DatedLine colors={colors} label={m.lastUpdated}>
                 <When colors={colors} iso={dashboard.updatedAt} now={now} />
               </DatedLine>
             </StatusLine>
@@ -677,10 +677,12 @@ export function TicketList({
 export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
   const done = tickets.filter((ticket) => ticket.status === "done").length;
   const skipped = tickets.length - done;
-  const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
   // How long the finished tickets took, in the whole minutes their rows show. A done ticket's
   // working periods are closed, so the clock they are read at does not matter.
   const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
+  // The row's name says what its icon and total show: how many are done, and how long they took (#208).
+  const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
+  const named = done ? [label, m.tookFor(tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin))].join(m.listSeparator) : label;
   // A shortcut to Done: the row always points the way the list will move.
   const chevron = "ChevronRight";
   const narrow = useNarrow();
@@ -688,7 +690,7 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
     <PressableRow
       colors={colors}
       accessibilityRole="button"
-      accessibilityLabel={m.toggleFinished(false, label)}
+      accessibilityLabel={m.toggleFinished(false, named)}
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -703,32 +705,31 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
       <View style={{ width: 16, paddingTop: 2, alignItems: "center" }}>
         <Icon name={done ? "Check" : "CircleSlash"} size={14} color={done ? ticketStateColor(colors, "finished") : colors.foregroundMuted} />
       </View>
-      <Text style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
+      {/* On a narrow panel the count may truncate; the Took figure keeps its width (#218). */}
+      <Text
+        numberOfLines={narrow ? 1 : undefined}
+        style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }}
+      >
         {label}
       </Text>
-      {/* Narrow ticket rows drop their chevron, so this total would sit off their estimate column. */}
-      {narrow ? null : (
-        <>
-          <View style={{ width: 12 }} />
-          <Text
-            style={{
-              flexShrink: 0,
-              textAlign: "right",
-              color: colors.foregroundMuted,
-              fontSize: 12,
-              lineHeight: 18,
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {done ? (
-              <>
-                <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }}>{`${m.factTook} `}</Text>
-                <Text style={{ fontWeight: "600", color: colors.foreground }}>{tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin)}</Text>
-              </>
-            ) : null}
-          </Text>
-        </>
-      )}
+      <View style={{ width: 12 }} />
+      <Text
+        style={{
+          flexShrink: 0,
+          textAlign: "right",
+          color: colors.foregroundMuted,
+          fontSize: 12,
+          lineHeight: 18,
+          fontVariant: ["tabular-nums"],
+        }}
+      >
+        {done ? (
+          <>
+            <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }}>{`${m.factTook} `}</Text>
+            <Text style={{ fontWeight: "600", color: colors.foreground }}>{tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin)}</Text>
+          </>
+        ) : null}
+      </Text>
       <View style={{ paddingTop: 2 }}>
         <IconSwap swapKey={chevron} size={14}>
           <Icon name={chevron} size={14} color={colors.foregroundMuted} />

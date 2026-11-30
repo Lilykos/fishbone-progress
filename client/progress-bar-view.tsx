@@ -4,7 +4,6 @@ import { Text, View, type ViewStyle } from "react-native";
 import { workedMinutes, type Dashboard, type Liveness, type ProgressSegment, type ReportingGap, type Ticket } from "../shared/dashboard";
 import { formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n";
 import { useReducedMotion } from "./motion";
-import { useNarrow } from "./narrow";
 import { segmentPaint, segmentState } from "./progress-bar";
 import { FACT_LABEL_SIZE } from "./type-sizes";
 
@@ -27,18 +26,22 @@ export function ProgressBar({
   liveness: Liveness;
   reporting: ReportingGap[];
 }) {
-  const narrow = useNarrow();
   const quiet = new Set(reporting.map((gap) => gap.ticketId));
   const worked = progress.tookMin ?? workedMinutes(tickets, now);
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
-          <Text style={{ color: colors.foreground, fontWeight: "600" }}>{progress.percent}%</Text> {narrow ? m.workDoneShort : m.workDoneLong}
+        {/* DONE ~57%: the same label and value style as the facts beside it. The tilde says the
+            figure is an estimate; at 100 everything is done, so there is no tilde. The screen
+            reader hears the whole sentence. */}
+        <Text accessibilityLabel={m.workDoneSpoken(progress.percent)} style={{ flex: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+          <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${m.factDone} `}</Text>
+          <Text style={{ fontWeight: "600", color: colors.foreground }}>{progress.percent < 100 ? `~${progress.percent}%` : `${progress.percent}%`}</Text>
         </Text>
         {/* The time reads like a row's facts: a small label, a bold value, 12px apart. Finished:
             what it took. Still going: what has been worked so far, running tickets included. */}
-        <View accessibilityLabel={formatClientWorkDone(progress.doneMin, progress.totalMin, progress.tookMin, worked)} style={{ flexDirection: "row", gap: 12 }}>
+        {/* A labelled plain view has no role, and a screen reader drops its name; a group keeps the sentence (#208). */}
+        <View role="group" accessibilityLabel={formatClientWorkDone(progress.totalMin, worked, progress.tookMin)} style={{ flexDirection: "row", gap: 12 }}>
           {[
             { label: progress.tookMin !== undefined ? m.factTook : m.factWorked, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) },
             { label: m.factEstimated, value: formatClientMinutes(progress.totalMin) },

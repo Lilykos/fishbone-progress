@@ -82,7 +82,7 @@ const colors = {
   statusDanger: "#b91c1c",
 };
 
-function harness() {
+function harness(narrow = false) {
   let slots: unknown[] = [];
   let cursor = 0;
   // The panel reads `useAgentQuery` at call time, so swapping its value swaps the
@@ -108,8 +108,9 @@ function harness() {
   const h = clientHarness(directory, {
     react: {
       ...React,
-      // No provider is mounted, so every context reads its own default (#55).
-      useContext: (context: any) => context?._currentValue ?? null,
+      // No provider is mounted, so every context reads its own default (#55). The narrow
+      // context is the only one whose default is false, so only it takes the `narrow` switch.
+      useContext: (context: any) => (context?._currentValue === false ? narrow : (context?._currentValue ?? null)),
       useState(initial: unknown) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
@@ -674,7 +675,7 @@ test("the run's time is labelled like a row's facts: small TOOK or WORKED and ES
   assert.match(text(done), /Estimated 1h/);
   assert.doesNotMatch(text(done), /took 25m, estimated/, "no longer one muted sentence");
   const labels = findAll(done, (props) => props.style?.textTransform === "uppercase" && props.style?.fontSize === 9.5);
-  assert.deepEqual(labels.map((label) => String(label.props.children).trim()), ["Took", "Estimated"], "the rows' small uppercase label style");
+  assert.deepEqual(labels.map((label) => String(label.props.children).trim()), ["Done", "Took", "Estimated"], "the rows' small uppercase label style, the Done label on the left too");
   const values = findAll(done, (props) => props.style?.fontWeight === "600" && ["25m", "1h"].includes(String(props.children)));
   assert.equal(values.length, 2, "the values are semibold, as in a row");
 
@@ -687,6 +688,30 @@ test("the run's time is labelled like a row's facts: small TOOK or WORKED and ES
   assert.match(text(running), /Worked 2h/, "1h done plus 1h running at 12:00");
   assert.match(text(running), /Estimated 8h/);
   assert.doesNotMatch(text(running), /4h of 8h|4h 0m/, "not the done tickets' estimates");
+});
+
+test("the run header's left side reads DONE ~N%: the small uppercase label, the bold value, and a tilde until everything is done", () => {
+  const left = (percent: number, narrow = false) => {
+    const h = harness(narrow);
+    const { ProgressBar } = h.h.load("client/progress-bar-view.tsx");
+    const { FACT_LABEL_SIZE } = h.h.load("client/type-sizes.ts");
+    const tree = expand(ProgressBar({ colors, progress: { percent, doneMin: 0, totalMin: 120, segments: [] } as never, tickets: [] as never, now, liveness: "paused", reporting: [] }));
+    const [side] = findAll(tree, (props) => props.accessibilityLabel === `${percent}% of estimated work done`);
+    assert.ok(side, "the left side is one sentence to a screen reader");
+    const labels = findAll(side, (props) => props.style?.textTransform === "uppercase");
+    const values = findAll(side, (props) => props.style?.fontWeight === "600");
+    return { side, labels, values, FACT_LABEL_SIZE };
+  };
+  for (const narrow of [false, true]) {
+    const at57 = left(57, narrow);
+    assert.deepEqual(at57.labels.map((label) => String(label.props.children).trim()), ["Done"], "the label is the word Done");
+    assert.equal(at57.labels[0].props.style.fontSize, at57.FACT_LABEL_SIZE, "in the small label size, as the facts' labels are");
+    assert.deepEqual(at57.values.map((value) => String(value.props.children)), ["~57%"], "the bold value carries the tilde: it is an estimate");
+    assert.match(text(at57.side), /Done ~57%/, `narrow ${narrow}: the header reads DONE ~57%`);
+    assert.equal(at57.side.props.accessibilityLabel, "57% of estimated work done", "one sentence for the group");
+    assert.equal(left(100, narrow).values.map((value) => String(value.props.children))[0], "100%", "at 100 there is no tilde");
+    assert.equal(left(0, narrow).values.map((value) => String(value.props.children))[0], "~0%", "a run that has started is still an estimate");
+  }
 });
 
 test("the folded Done row says how long its tickets took, not the sum of their estimates (Verbatim read 9h 45m)", () => {
@@ -707,6 +732,35 @@ test("the folded Done row says how long its tickets took, not the sum of their e
   assert.match(text(row), /Took 50m/, "the time the two took");
   assert.doesNotMatch(text(row), /8h/, "not their 4h + 4h estimates");
 });
+
+test("on a narrow panel the folded Done row keeps its Took figure beside the count (#218)", () => {
+  const doneTicket = (id: string, from: string, to: string) =>
+    ticket({
+      id,
+      estimateMin: 240,
+      status: "done",
+      statusSince: at(to),
+      workingSince: at(from),
+      history: [{ at: at(from), status: "working" as never }, { at: at(to), status: "done" as never }],
+    });
+  const tickets = [doneTicket("T01", "09:00", "09:30"), doneTicket("T02", "09:30", "09:50"), ticket({ id: "T03", status: "skipped" as never })];
+  const narrow = harness(true);
+  narrow.remount();
+  const row = expand(FinishedRowOf(narrow, tickets));
+  assert.match(text(row), /2 done/, "the count stays");
+  assert.match(text(row), /Took 50m/, "the figure is drawn on a narrow panel too");
+  assert.match(text(row), /1 skipped/);
+  const wide = harness(false);
+  wide.remount();
+  const wideRow = expand(FinishedRowOf(wide, tickets));
+  assert.match(text(wideRow), /Took 50m/, "the wide layout is unchanged");
+  assert.equal(text(row), text(wideRow), "the same words at either width");
+});
+
+function FinishedRowOf(h: ReturnType<typeof harness>, tickets: Ticket[]) {
+  const { FinishedRow } = h.h.load("client/panel.tsx");
+  return FinishedRow({ colors, tickets, onPress() {} });
+}
 
 test("a waiting task says what it waits for, and has no third line", () => {
   const h = harness();

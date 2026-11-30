@@ -6,16 +6,31 @@
 
 Progress gives each worktree a live dashboard for long agent jobs. Agents record their tickets or steps, along with what's stuck, questions for you and finished work, with the `orca-progress` command. Each change adds one line to the worktree's progress file. That file lives outside the repo, so git never sees it. The **Progress** panel draws the dashboard from that file and updates by itself.
 
-The dashboard shows:
+<!-- screenshots: see #21 -->
 
-- the run's title, a headline ("2 of 4 tickets done, 5 questions waiting for you, 1 stuck"), a one-line "now" ticker, and when it was last updated
-- a "possibly stale" warning after 15 minutes with no update while tickets remain, unless Orca shows the agent on a working ticket still running, and never once every ticket is done or skipped or the run is finished
-- percent of estimated work done, time done of time estimated (like "1h 30m of 2h"; once everything is done, how long it really took), and a bar with one segment per ticket
-- **Stuck:** blocked tickets, working tickets with no update for longer than their estimate, and blockers the agent flags
-- **Tickets:** estimate, status, and the working ticket's stage. A ticket that waits for another (`--waits-for T03`) shows "Waits for Task 03" until that one is done. Press a ticket for its story: the same status, stage, chat and time lines as its row, the latest note, its details (worktree, start, estimate) folded away, its activity grouped by stage, and its questions, deliverables and write-up
-- **Questions:** each with a permanent reference (Q1, Q2, ...), lettered options, and the option the agent recommends. You pick what the agent does while you decide in Orca's Settings (Settings → Plugins → Progress). **Stop**: it stops all work until you answer. **Work around**, the default: it holds what your answer affects and keeps working on the rest. **Keep building**: it builds its recommendation and changes course if you pick another, except for big questions, which wait. Each option has **Copy**, which copies `Q2 (title): B` for you to paste to the agent. **Record answer** saves what you picked, then types it into the terminal of the agent that asked — only when the log names that agent and it is running. When it can't be delivered the panel says why; where the answer can still be used elsewhere (a chat, an older Orca, an asker it can't confirm) it offers the saved answer to copy
-- **Reviews:** a deliverable is **Ready to review** until you say otherwise. Mark it **Reviewed**, or ask for **Changes requested** with a short comment the agent reads; the three states and the comment show under the **Deliverables** tab of the task's dialog, which is where reviews live. Recording a review only records it: no agent is messaged or started, and no ticket moves
-- **Earlier runs:** **Browse runs** in the gear menu (top right of the panel) lists every run this worktree recorded with its date, outcome and unfinished work. One opens read-only with its own tickets, decisions and deliverables; the current run stays the dashboard's main view. A deliverable whose file was moved or deleted says so instead of failing, and one whose file is still there opens in the same preview the live run uses
+The dashboard shows, from the top down:
+
+- **The header:** the Progress mark at the left, the run's title, and under it the workspace's name in a faded line. Then a headline pill, such as "4 of 7 tickets done", with the questions and stuck tickets beside it when there are any.
+- **Dates:** **Started** (with a flag icon) sits directly above either **Finished**, with the run's outcome, or, while the run is going, the now line and **Updated**. The dates start in the same column.
+- **Time:** the header reads **DONE ~N%**: the percent of estimated work done, based on estimates (the tilde stays until everything is done, when it reads 100%). On the right, **Worked** (the time the started tickets have taken so far, running ones counting up) sits beside **Estimated** while the run is going; once it is finished, **Took** sits beside **Estimated** instead. Because tickets can run in parallel, Worked can be more than the clock time since the run started.
+- **The bar:** one segment per ticket, as wide as its estimate. A waiting or not-started segment is empty, a done one is filled, a working one has a moving light, a quiet one has amber stripes and a blocked one has red stripes.
+- **Possibly stale:** a warning after 15 minutes with no update while the run is not finished. It does not appear while Orca shows an agent on a working ticket as running.
+- **Stuck:** tickets that are blocked (with the reason and when) and any stuck item an agent records by hand.
+- **Tickets:** one row each, with a collapsed row above the open ones that counts the done tickets and the time they took. A row has two lines and a time line:
+  - the state: a stage pill such as Build or Verify, a Working pill when no stage is set, Blocked with its reason, "Waits for" another ticket, or Added;
+  - the owner's chat, which opens its workspace when pressed, and the issue;
+  - the facts: **Running** and **Updated** for a working ticket, **Quiet** in the warning colour once it has not recorded for longer than its estimate, and **Took** and **Done** for a finished ticket.
+
+  Press a ticket for its story: its header, its latest note, its facts (when it started, its estimate, and what it took once done), its activity grouped by stage, and its questions and deliverables. Long notes fold behind More.
+- **Questions:** each with a permanent reference (Q1, Q2, ...), lettered options, and the option the agent recommends. You pick what the agent does while you decide in Orca's Settings (Settings → Plugins → Progress). **Stop**: it stops all work until you answer. **Work around**, the default: it holds what your answer affects and keeps working on the rest. **Keep building**: it builds its recommendation and changes course if you pick another, except for big questions, which wait. Each option has **Copy**, which copies `Q2 (title): B` for you to paste to the agent. **Record answer** saves what you picked, then types it into the terminal of the agent that asked, when the log names that agent and it is running. When it can't be delivered the panel says why, and where the answer can still be used elsewhere it offers the saved answer to copy.
+- **Reviews:** a deliverable is **Ready to review** until you say otherwise. Mark it **Reviewed**, or ask for **Changes requested** with a short comment the agent reads. These states live under the **Deliverables** tab of the ticket's dialog. Recording a review only records it: no agent is messaged or started, and no ticket moves.
+- **Earlier runs:** **Browse runs** in the gear menu (top right of the panel) lists every run this worktree recorded, with its date, outcome and unfinished work. One opens read-only with its own tickets, questions and deliverables; the current run stays the dashboard's main view. A deliverable whose file was moved or deleted says so instead of failing, and one whose file is still there opens in the same preview the live run uses.
+
+### How time is counted
+
+A ticket's time is every minute it spent in the working status, taken from its recorded status changes. A reopened ticket counts each working period, a blocked period counts for nothing, and a worker that goes quiet while still working keeps counting. A row's **Running** is how long the current working period has lasted, and its **Took** (once done) is the ticket's total working time. The header's **Worked** and **Took** add up those totals over the run's tickets, and **Estimated** is the sum of the estimates they are measured against.
+
+A ticket is **Quiet** once it has gone longer than its estimate without a recorded update; that is uncertainty about the reporting, not a claim that the work has stopped. The 15-minute warning and the Quiet mark both depend on updates, so agents are asked to record on their ticket at least every 10 minutes.
 
 ## In Orca
 
@@ -33,7 +48,7 @@ Progress is **macOS only**. In Orca, install it from GitHub:
 orca plugin install https://github.com/Lilykos/orca-progress
 ```
 
-Orca lists what Progress asks for before you approve it. It needs Node.js 22.18 or later for the `orca-progress` command. Then open the Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
+Orca lists what Progress asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `orca-progress` command. Then open the Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
 
 - **Install command** writes `~/.local/bin/orca-progress`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates.
 - **Install skill** links the plugin's `orca-progress` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. New agent sessions pick it up.
@@ -94,9 +109,12 @@ Progress was designed and written by [Steve Castaneda](https://github.com/stevec
 
 ### 1.0.0
 
-- [New] **Progress for Orca.** Paseo Progress 1.14.7, ported to Orca: the panel, the `orca-progress` command and the `orca-progress` skill, with each worktree's progress kept under `~/.local/state/orca-progress/`.
-- [New] **Send an answer to the agent.** Beside each option's Copy button, Send types the reply into the agent's terminal when one agent is running in the workspace.
-- [New] **Status bar and notifications.** The focused workspace's questions and stuck work show in Orca's status bar, and a new question anywhere raises a desktop notification.
-- [New] **PDFs in Orca tabs.** Pressing a PDF deliverable opens it in Orca's own viewer, in a tab.
+- [New] **Progress for Orca.** Paseo Progress 1.14.7 ported to Orca: the panel, the `orca-progress` command and the `orca-progress` skill, with each worktree's progress kept under `~/.local/state/orca-progress/`.
+- [New] **Run header and time.** The Progress mark, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and Estimated. A ticket's time is every minute it is working.
+- [New] **Tickets.** Stage pills, Blocked and Quiet states, and a story for each ticket with its activity, questions and deliverables.
+- [New] **Questions.** Lettered options with a recommendation, a choice of what the agent does while you decide, and Record answer, which types the answer into the asking agent's terminal when it is running.
+- [New] **Reviews and earlier runs.** Deliverables can be marked Reviewed or sent back with Changes requested. Browse runs lists earlier runs of the worktree, and Save to repo keeps runs in the repo.
+- [New] **Status bar and notifications.** The focused workspace's questions and stuck tickets show in Orca's status bar, and a new question anywhere raises a desktop notification.
+- [New] **Deliverables.** Images, videos, Markdown and text preview in the panel, and PDFs open in Orca's own viewer, in a tab.
 
 Upstream's own changelog: [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress#changelog).

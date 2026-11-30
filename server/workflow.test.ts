@@ -487,6 +487,36 @@ test("the starter prompt, dispatch template, CLAUDE.md and --help agree with the
   assert.match(help.join("\n"), /claim/);
 });
 
+// #204: the retired rules (the silence cap, the awake list, a run subtitle and the
+// "Last updated" label) must not come back in any copy the agent or the owner reads.
+test("no copy describes a retired rule: the silence cap, the awake list, a run subtitle, Last updated or active time", async () => {
+  const retired = /ACTIVE_GAP|awake|--subtitle|Last updated|elapsed|active time/i;
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const claude = await readFile(CLAUDE, "utf8");
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["CLAUDE.md", claude], ["the starter prompt", messages.starterPrompt()]] as const)
+    assert.doesNotMatch(text, retired, `${name} describes a retired rule`);
+});
+
+// Review of #209: the retired-rule check above had no hits in the old copies, so it
+// passed on them too. These positive checks fail on the pre-#202 text (its "active
+// time", no "time worked"): the time rule is stated in the new words wherever it is.
+test("every copy that states the time rule says it in the new words: the time worked, every minute it is working", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const help: string[] = [];
+  for (const command of [["ticket", "add"], ["ticket", "update"]]) {
+    assert.equal(await runCli([...command, "--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+  }
+  const worked = /the time worked/;
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the starter prompt", messages.starterPrompt()], ["ticket add and ticket update --help", help.join("\n")]] as const)
+    assert.match(text, worked, `${name} says the dashboard sets the time worked against the estimate`);
+  // The rule itself is stated where an agent learns it: the skill and the workflow.
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow]] as const)
+    assert.match(text, /every minute it is working/, `${name} says a ticket's time is every minute it is working`);
+});
+
 // #6: a real agent read Review as a stage like any other and finished a ticket
 // that no one had reviewed, and its first claim had no agent to record because a
 // terminal pane doesn't always export ORCA_AGENT_SESSION_ID. Both readings cost a

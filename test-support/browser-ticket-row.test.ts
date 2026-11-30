@@ -408,3 +408,38 @@ test("a transparent hover tint resolves to the panel the row shows, not the card
   });
   if (!ran) return t.skip("no Chrome installed");
 });
+
+// The second line's parts in order, with one dot between each pair: a stage pill, a long
+// chat title and an issue (review of #209: the separators were checked at 430px only,
+// never with all three parts). The parts are the row's own text leaves, so a doubled
+// or dangling dot shows as an extra or missing entry.
+test("a stage pill, a long chat and an issue keep one dot between each pair at 320 and 430px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress row parts checks", signal: t.signal }, async (page) => {
+    for (const width of [320, 430]) {
+      await viewport(page, width);
+      const line = await page.waitFor(
+        () =>
+          page.evaluate<{ parts: string[]; issue: { left: number; right: number } | null; row: { right: number } | null }>(`(() => {
+            const host = document.querySelector("#chat-host > *");
+            if (!host) return { parts: [], issue: null, row: null };
+            const leaves = [...host.querySelectorAll("*")].filter((node) => node.children.length === 0 && (node.textContent || "").trim());
+            const from = leaves.findIndex((node) => node.textContent === "Build");
+            const issueLeaf = leaves.find((node) => node.textContent === "#829");
+            const to = issueLeaf ? leaves.indexOf(issueLeaf) : -1;
+            const issueBox = issueLeaf ? issueLeaf.getBoundingClientRect() : null;
+            return {
+              parts: from >= 0 && to >= from ? leaves.slice(from, to + 1).map((node) => (node.textContent || "").trim()) : [],
+              issue: issueBox ? { left: issueBox.left, right: issueBox.right } : null,
+              row: { right: host.getBoundingClientRect().right },
+            };
+          })()`),
+        (found) => found.issue !== null,
+        `the stage, chat and issue line at ${width}px`,
+        8_000,
+      );
+      assert.deepEqual(line.parts, ["Build", "·", CHAT_TITLE, "·", "#829"], `the line reads stage, dot, chat, dot, issue at ${width}px`);
+      assert.ok(line.issue!.right <= line.row!.right + 1, `the issue stays inside the row at ${width}px (issue ${line.issue!.right.toFixed(1)}px, row ${line.row!.right.toFixed(1)}px)`);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
