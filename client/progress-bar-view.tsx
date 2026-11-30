@@ -38,7 +38,8 @@ export function ProgressBar({
         </Text>
         {/* The time reads like a row's facts: a small label, a bold value, 12px apart. Finished:
             what it took. Still going: what has been worked so far, running tickets included. */}
-        <View accessibilityLabel={formatClientWorkDone(progress.totalMin, worked, progress.tookMin)} style={{ flexDirection: "row", gap: 12 }}>
+        {/* A labelled plain view has no role, and a screen reader drops its name; a group keeps the sentence (#208). */}
+        <View role="group" accessibilityLabel={formatClientWorkDone(progress.totalMin, worked, progress.tookMin)} style={{ flexDirection: "row", gap: 12 }}>
           {[
             { label: progress.tookMin !== undefined ? m.factTook : m.factWorked, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) },
             { label: m.factEstimated, value: formatClientMinutes(progress.totalMin) },

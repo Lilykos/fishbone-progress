@@ -34,7 +34,8 @@ function withSeparators(parts: React.ReactNode[], colors: Colors, style: object)
   // " · " drew as a bare dot touching its neighbours (owner report).
   return parts.flatMap((part, index) =>
     index
-      ? [<Text key={`sep-${index}`} numberOfLines={1} style={{ ...style, flexShrink: 0, marginHorizontal: 5, color: colors.foregroundMuted }}>{m.metaSeparator}</Text>, part]
+      // The dot is decoration: a screen reader would read it as "dot" between the parts (#208).
+      ? [<Text key={`sep-${index}`} aria-hidden numberOfLines={1} style={{ ...style, flexShrink: 0, marginHorizontal: 5, color: colors.foregroundMuted }}>{m.metaSeparator}</Text>, part]
       : [part],
   );
 }
