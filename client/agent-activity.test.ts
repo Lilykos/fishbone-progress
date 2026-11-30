@@ -82,7 +82,7 @@ const colors = {
   statusDanger: "#b91c1c",
 };
 
-function harness() {
+function harness(narrow = false) {
   let slots: unknown[] = [];
   let cursor = 0;
   // The panel reads `useAgentQuery` at call time, so swapping its value swaps the
@@ -109,7 +109,8 @@ function harness() {
     react: {
       ...React,
       // No provider is mounted, so every context reads its own default (#55).
-      useContext: (context: any) => context?._currentValue ?? null,
+      // The narrow context is false by default (#55); the narrow switch turns it on.
+      useContext: (context: any) => (context?._currentValue === false ? narrow : context?._currentValue ?? null),
       useState(initial: unknown) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
@@ -707,6 +708,35 @@ test("the folded Done row says how long its tickets took, not the sum of their e
   assert.match(text(row), /Took 50m/, "the time the two took");
   assert.doesNotMatch(text(row), /8h/, "not their 4h + 4h estimates");
 });
+
+test("on a narrow panel the folded Done row keeps its Took figure beside the count (#218)", () => {
+  const doneTicket = (id: string, from: string, to: string) =>
+    ticket({
+      id,
+      estimateMin: 240,
+      status: "done",
+      statusSince: at(to),
+      workingSince: at(from),
+      history: [{ at: at(from), status: "working" as never }, { at: at(to), status: "done" as never }],
+    });
+  const tickets = [doneTicket("T01", "09:00", "09:30"), doneTicket("T02", "09:30", "09:50"), ticket({ id: "T03", status: "skipped" as never })];
+  const narrow = harness(true);
+  narrow.remount();
+  const row = expand(FinishedRowOf(narrow, tickets));
+  assert.match(text(row), /2 done/, "the count stays");
+  assert.match(text(row), /Took 50m/, "the figure is drawn on a narrow panel too");
+  assert.match(text(row), /1 skipped/);
+  const wide = harness(false);
+  wide.remount();
+  const wideRow = expand(FinishedRowOf(wide, tickets));
+  assert.match(text(wideRow), /Took 50m/, "the wide layout is unchanged");
+  assert.equal(text(row), text(wideRow), "the same words at either width");
+});
+
+function FinishedRowOf(h: ReturnType<typeof harness>, tickets: Ticket[]) {
+  const { FinishedRow } = h.h.load("client/panel.tsx");
+  return FinishedRow({ colors, tickets, onPress() {} });
+}
 
 test("a waiting task says what it waits for, and has no third line", () => {
   const h = harness();
