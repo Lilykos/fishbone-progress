@@ -32,7 +32,7 @@ The dashboard shows, from the top down:
 
 ### How time is counted
 
-A ticket's time is every minute it spent in the working status, taken from its recorded status changes. A reopened ticket counts each working period, a blocked period counts for nothing, and a worker that goes quiet while still working keeps counting. A row's **Running** is how long the current working period has lasted, and its **Took** (once done) is the ticket's total working time. The header's **Worked** and **Took** add up those totals over the run's tickets, and **Estimated** is the sum of the estimates they are measured against.
+A ticket's time is every minute it spent in the working status, taken from its recorded status changes. A reopened ticket counts each working period, a blocked period counts for nothing, and a worker that goes quiet while still working keeps counting. A row's **Running** is how long the current working period has lasted, and its **Took** (once done) is the ticket's total working time. The header's **Worked** and **Took** add up those totals over the run's tickets, and **Estimated** is the sum of the estimates they are measured against. A finished task counts at least one minute.
 
 A ticket is **Quiet** once it has gone longer than its estimate without a recorded update; that is uncertainty about the reporting, not a claim that the work has stopped. The 15-minute warning and the Quiet mark both depend on updates, so agents are asked to record on their ticket at least every 10 minutes.
 

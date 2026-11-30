@@ -20065,7 +20065,8 @@ var STALE_AFTER_MIN = 15;
 function ticketTime(ticket, nowMs) {
   let elapsed = 0;
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
-  return { activeMin: elapsed / 6e4 };
+  const minutes2 = elapsed / 6e4;
+  return { activeMin: ticket.status === "done" ? Math.max(1, minutes2) : minutes2 };
 }
 function workedMinutes(tickets, nowMs) {
   return tickets.filter((ticket) => ticket.status !== "skipped").reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, nowMs).activeMin), 0);
@@ -20096,7 +20097,7 @@ function workingSpans(ticket, nowMs) {
   return spans2;
 }
 function suggestedEstimate(tickets, nowMs) {
-  const sample = tickets.filter((ticket) => ticket.status === "done").map((ticket) => ticketTime(ticket, nowMs).activeMin).filter((minutes2) => minutes2 >= 1).sort((a, b) => a - b);
+  const sample = tickets.filter((ticket) => ticket.status === "done").map((ticket) => ticketTime(ticket, nowMs).activeMin).sort((a, b) => a - b);
   if (sample.length < 2) return null;
   const middle = Math.floor(sample.length / 2);
   const median = sample.length % 2 ? sample[middle] : (sample[middle - 1] + sample[middle]) / 2;

@@ -220,3 +220,75 @@ test("a long run's dashboard stays inside Orca's 1 MiB reply budget", () => {
   assert.equal(reply.tickets.length, 1, "the whole dashboard fits, not a failure the panel can't show");
   assert.equal(ticketTime(reply.tickets[0], now(count)).activeMin, count, "and it has been working for all of it");
 });
+
+// #227: a finished task counts at least one minute, because nothing is finished in 0 minutes.
+const atSec = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();
+const doneAt = (id: string, seconds: number): Line => ({ type: "ticket.update", ts: atSec(seconds), id, status: "done" });
+const workingAt = (id: string, seconds: number): Line => ({ type: "ticket.update", ts: atSec(seconds), id, status: "working" });
+const addAt = (id: string, seconds: number, estimateMin: number): Line => ({ type: "ticket.add", ts: atSec(seconds), id, title: `${id}: Work`, estimateMin });
+const doneTime = (lines: Line[], id: string) => {
+  const { dashboard } = reduce(lines, 10);
+  const ticket = dashboard.tickets.find((t: Ticket) => t.id === id)!;
+  return ticketTime(ticket, now(10));
+};
+
+test("a finished task counts at least one minute: claimed and done 20 seconds later reads 1m", () => {
+  const lines = [start, addAt("T01", 0, 30), workingAt("T01", 0), doneAt("T01", 20)];
+  assert.equal(doneTime(lines, "T01").activeMin, 1);
+});
+
+test("a finished task marked done without ever working reads 1m (a decision ticket)", () => {
+  const lines = [start, addAt("T01", 0, 30), doneAt("T01", 20)];
+  assert.equal(doneTime(lines, "T01").activeMin, 1);
+});
+
+test("the floor does not round up: a task worked 90 seconds reads 1.5 minutes", () => {
+  const lines = [start, addAt("T01", 0, 30), workingAt("T01", 0), doneAt("T01", 90)];
+  assert.equal(doneTime(lines, "T01").activeMin, 1.5);
+});
+
+test("a reopened task worked 10 s then 20 s reads 1 minute: the floor applies to the total of its periods", () => {
+  const lines = [start, addAt("T01", 0, 30), workingAt("T01", 0), doneAt("T01", 10), workingAt("T01", 100), doneAt("T01", 120)];
+  assert.equal(doneTime(lines, "T01").activeMin, 1);
+});
+
+test("a skipped task is not raised to a minute and stays out of the run's worked total", () => {
+  const lines = [start, addAt("T01", 0, 30), workingAt("T01", 0), { type: "ticket.update", ts: atSec(20), id: "T01", status: "skipped" }];
+  const { dashboard } = reduce(lines, 10);
+  const ticket = dashboard.tickets[0];
+  assert.equal(ticketTime(ticket, now(10)).activeMin, 20 / 60, "its real time, under a minute, not the floor");
+  assert.equal(workedMinutes(dashboard.tickets, now(10)), 0);
+});
+
+test("a working task under a minute still reads its real value", () => {
+  const lines = [start, addAt("T01", 0, 30), workingAt("T01", 0)];
+  const { dashboard } = reduce(lines, 0);
+  const ticket = dashboard.tickets[0];
+  const { activeMin } = ticketTime(ticket, T0 + 20 * 1000);
+  assert.ok(Math.abs(activeMin - 20 / 60) < 1e-9, "20 seconds of work, not raised");
+});
+
+test("two finished tasks under a minute make the run's worked total 2 and the took figure follows", () => {
+  const { dashboard } = reduce(
+    [
+      start,
+      addAt("T01", 0, 30),
+      addAt("T02", 0, 30),
+      workingAt("T01", 0),
+      workingAt("T02", 0),
+      doneAt("T01", 20),
+      doneAt("T02", 30),
+    ],
+    10,
+  );
+  assert.equal(workedMinutes(dashboard.tickets, now(10)), 2);
+  assert.equal(dashboard.progress.tookMin, 2);
+});
+
+test("the suggested estimate counts every finished task at least a minute (#227): two 20-second tasks make a median of 1m", () => {
+  const { dashboard } = reduce(
+    [start, addAt("T01", 0, 30), addAt("T02", 0, 30), workingAt("T01", 0), workingAt("T02", 0), doneAt("T01", 20), doneAt("T02", 40)],
+    10,
+  );
+  assert.deepEqual(suggestedEstimate(dashboard.tickets, now(10)), { minutes: 1, sample: 2 });
+});
