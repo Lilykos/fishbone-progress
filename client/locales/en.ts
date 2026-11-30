@@ -280,6 +280,7 @@ export const messages: ProgressMessages = {
   doneCount: (count: number) => `${count} done`,
   skippedCount: (count: number) => `${count} skipped`,
   toggleFinished: (shown: boolean, label: string) => `${shown ? "Hide" : "Show"} ${label}`,
+  tookFor: (duration: string) => `took ${duration}`,
   details: (id: string) => `${id} details`,
   waitsFor: (title: string) => `Waits for ${title}`,
   hasDeliverables: (count: number) => (count === 1 ? "Has a deliverable" : `Has ${count} deliverables`),

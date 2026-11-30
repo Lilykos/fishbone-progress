@@ -677,10 +677,12 @@ export function TicketList({
 export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
   const done = tickets.filter((ticket) => ticket.status === "done").length;
   const skipped = tickets.length - done;
-  const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
   // How long the finished tickets took, in the whole minutes their rows show. A done ticket's
   // working periods are closed, so the clock they are read at does not matter.
   const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
+  // The row's name says what its icon and total show: how many are done, and how long they took (#208).
+  const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
+  const named = done ? [label, m.tookFor(tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin))].join(m.listSeparator) : label;
   // A shortcut to Done: the row always points the way the list will move.
   const chevron = "ChevronRight";
   const narrow = useNarrow();
@@ -688,7 +690,7 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
     <PressableRow
       colors={colors}
       accessibilityRole="button"
-      accessibilityLabel={m.toggleFinished(false, label)}
+      accessibilityLabel={m.toggleFinished(false, named)}
       onPress={onPress}
       style={{
         flexDirection: "row",
