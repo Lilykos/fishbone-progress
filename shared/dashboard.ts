@@ -260,9 +260,8 @@ export interface TicketTime {
 
 // How a ticket spent its time (#85). Working periods come from the recorded status
 // changes, so a reopened ticket counts each period and a block counts for nothing.
-// A period counts from its start to its end, or to now while it is still open: a
-// worker that goes quiet while it works still counts (Verbatim's Task 01 ran an hour
-// and read 35m under the old 30-minute silence cap).
+// A period counts from its start to its end, or to now while it is still open, so a
+// worker that goes quiet while still working keeps counting.
 export function ticketTime(ticket: Ticket, nowMs: number): TicketTime {
   let elapsed = 0;
   for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;

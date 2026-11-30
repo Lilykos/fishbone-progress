@@ -90,3 +90,81 @@ test("the working indicator list is on top of what is below it, even at a short 
   });
   if (!ran) return t.skip("no Chrome installed");
 });
+
+// The header's run title is long (#title=long, a 123-character title beside the 48px
+// logo and the workspace's name). At 320 and 430px the gear stays in view and is what a
+// press lands on, the title wraps or ends in an ellipsis clear of it, and the gear's
+// menu still opens and hangs below the header. The title's first words, to find it.
+const LONG_TITLE_START = "Rebuild the signed-URL export flow";
+
+type Box = { left: number; right: number; top: number; bottom: number };
+type HeaderBoxes = {
+  width: number;
+  height: number;
+  gear: Box | null;
+  gearOnTop: boolean;
+  title: (Box & { text: string; wraps: boolean; ellipsis: boolean }) | null;
+};
+
+function headerBoxes(page: BrowserPage) {
+  return page.evaluate<HeaderBoxes>(`(() => {
+    const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+    const gear = document.querySelector('[aria-label="Progress menu"]');
+    const title = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')].find((n) => (n.textContent || '').startsWith(${JSON.stringify(LONG_TITLE_START)}));
+    const result = { width: window.innerWidth, height: window.innerHeight, gear: null, gearOnTop: false, title: null };
+    if (!gear || !title) return result;
+    const g = gear.getBoundingClientRect();
+    const hit = document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2);
+    const t = title.getBoundingClientRect();
+    const style = getComputedStyle(title);
+    const lineHeight = parseFloat(style.lineHeight) || 0;
+    result.gear = box(g);
+    result.gearOnTop = Boolean(hit) && gear.contains(hit);
+    result.title = {
+      ...box(t),
+      text: (title.textContent || '').trim(),
+      wraps: lineHeight > 0 && t.height > lineHeight * 1.5,
+      ellipsis: style.textOverflow === 'ellipsis' && title.scrollWidth > title.clientWidth,
+    };
+    return result;
+  })()`);
+}
+
+// The fragment is read when the fixture loads, so reload the page with it (a fragment-only
+// navigation keeps the same document, as browser-settings.test.ts notes).
+async function loadLongTitle(page: BrowserPage) {
+  const origin = await page.evaluate<string>("location.origin");
+  await page.cdp.send("Page.navigate", { url: `${origin}/#title=long` });
+  await sleep(200);
+  await page.cdp.send("Page.reload", { ignoreCache: true });
+}
+
+test("a long title beside the logo keeps the gear in view and its menu below the header at 320 and 430px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress gear title checks", signal: t.signal }, async (page) => {
+    for (const width of [320, 430]) {
+      await page.setViewport(width, 900);
+      await loadLongTitle(page);
+      const header = await page.waitFor(
+        () => headerBoxes(page),
+        (found) => found.title !== null && found.gear !== null,
+        `the long title and the gear at ${width}px`,
+        10_000,
+      );
+      const { gear, title } = header as HeaderBoxes & { gear: Box; title: NonNullable<HeaderBoxes["title"]> };
+      assert.ok(title.text.length >= 110, `the title is long (${title.text.length} characters)`);
+      assert.ok(gear.left >= 0 && gear.right <= header.width && gear.top >= 0 && gear.bottom <= header.height, `the gear is in view at ${width}px (${JSON.stringify(gear)})`);
+      assert.ok(header.gearOnTop, `the gear is what a press at its centre lands on at ${width}px`);
+      const overlaps = title.left < gear.right && title.right > gear.left && title.top < gear.bottom && title.bottom > gear.top;
+      assert.ok(!overlaps, `the title does not overlap the gear at ${width}px`);
+      assert.ok(title.wraps || title.ellipsis, `the title wraps or ends in an ellipsis at ${width}px (height ${(title.bottom - title.top).toFixed(1)}px)`);
+
+      await openGear(page);
+      const items = await onTop(page, '[role="menuitem"]');
+      assert.ok(items.length >= 4, `the menu lists its items at ${width}px (${items.length})`);
+      for (const item of items) assert.ok(item.top, `${item.text} is on top where it is drawn at ${width}px`);
+      const menuTop = await page.evaluate<number>(`Math.min(...[...document.querySelectorAll('[role="menuitem"]')].map((n) => n.getBoundingClientRect().top))`);
+      assert.ok(menuTop >= gear.bottom - 1, `the menu hangs below the gear at ${width}px (menu top ${menuTop.toFixed(1)}px, gear bottom ${gear.bottom.toFixed(1)}px)`);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
