@@ -487,6 +487,18 @@ test("the starter prompt, dispatch template, CLAUDE.md and --help agree with the
   assert.match(help.join("\n"), /claim/);
 });
 
+// #204: the retired rules (the silence cap, the awake list, a run subtitle and the
+// "Last updated" label) must not come back in any copy the agent or the owner reads.
+test("no copy describes a retired rule: the silence cap, the awake list, a run subtitle or Last updated", async () => {
+  const retired = /ACTIVE_GAP|awake|--subtitle|Last updated|elapsed/i;
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const claude = await readFile(CLAUDE, "utf8");
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["CLAUDE.md", claude], ["the starter prompt", messages.starterPrompt()]] as const)
+    assert.doesNotMatch(text, retired, `${name} describes a retired rule`);
+});
+
 // #6: a real agent read Review as a stage like any other and finished a ticket
 // that no one had reviewed, and its first claim had no agent to record because a
 // terminal pane doesn't always export ORCA_AGENT_SESSION_ID. Both readings cost a
