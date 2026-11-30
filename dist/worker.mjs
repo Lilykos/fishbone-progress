@@ -25149,6 +25149,7 @@ var messages = {
   doneCount: (count) => `${count} done`,
   skippedCount: (count) => `${count} skipped`,
   toggleFinished: (shown2, label) => `${shown2 ? "Hide" : "Show"} ${label}`,
+  tookFor: (duration3) => `took ${duration3}`,
   details: (id) => `${id} details`,
   waitsFor: (title) => `Waits for ${title}`,
   hasDeliverables: (count) => count === 1 ? "Has a deliverable" : `Has ${count} deliverables`,

@@ -253,6 +253,7 @@ export interface ProgressMessages {
   doneCount: (count: number) => string;
   skippedCount: (count: number) => string;
   toggleFinished: (shown: boolean, label: string) => string;
+  tookFor: (duration: string) => string;
   details: (id: string) => string;
   waitsFor: (title: string) => string;
   hasDeliverables: (count: number) => string;
