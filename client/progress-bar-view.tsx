@@ -1,5 +1,5 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type ViewStyle } from "react-native";
 import { workedMinutes, type Dashboard, type Liveness, type ProgressSegment, type ReportingGap, type Ticket } from "../shared/dashboard";
 import { barTooltip, barTooltipLeft, segmentSpokenLabel } from "./bar-tooltip";
@@ -20,6 +20,7 @@ export function ProgressBar({
   now,
   liveness,
   reporting,
+  onTooltipOpen,
 }: {
   colors: Colors;
   progress: Dashboard["progress"];
@@ -27,6 +28,8 @@ export function ProgressBar({
   now: number;
   liveness: Liveness;
   reporting: ReportingGap[];
+  // Told when a segment's tooltip opens or closes, so the panel can raise this section above the header (#243).
+  onTooltipOpen?: (open: boolean) => void;
 }) {
   const quiet = new Set(reporting.map((gap) => gap.ticketId));
   const worked = progress.tookMin ?? workedMinutes(tickets, now);
@@ -46,6 +49,14 @@ export function ProgressBar({
   const hide = (id: string) => setHovered((current) => (current === id ? null : current));
   const tip = hovered ? barTooltip(byId.get(hovered), now) : null;
   const span = hovered ? spans[hovered] : undefined;
+  // Open means the tooltip is drawn, not that a segment is hovered: a refresh can drop the hovered
+  // segment with no pointer-leave, and the panel must not keep the bar raised for a tooltip that is gone.
+  // Reported when it opens and closes; closing also on unmount.
+  const tooltipOpen = Boolean(tip && span);
+  useEffect(() => {
+    onTooltipOpen?.(tooltipOpen);
+    return () => onTooltipOpen?.(false);
+  }, [tooltipOpen, onTooltipOpen]);
   const tipWidth = Math.min(BAR_TOOLTIP_WIDTH, barWidth || BAR_TOOLTIP_WIDTH);
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
