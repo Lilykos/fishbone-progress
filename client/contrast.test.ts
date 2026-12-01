@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { contrastRatio } from "../test-support/contrast.ts";
+import { orcaTheme } from "@getpaseo/plugin/client";
+import { contrastRatio, mixHex } from "../test-support/contrast.ts";
+import { INK_SHARE, TINT_SHARE, WASH_SHARE } from "./surfaces.ts";
 import { FACT_LABEL_SIZE } from "./type-sizes.ts";
 
 const fixture = readFileSync(fileURLToPath(new URL("../test-support/browser-hierarchy-fixture.tsx", import.meta.url)), "utf8");
@@ -36,6 +38,52 @@ for (const [name, colors] of [["light", light], ["dark", dark]] as const) {
         ratio >= 4.5,
         `the ${FACT_LABEL_SIZE}px fact labels (${name}) are ${ratio.toFixed(2)}:1 on --orca-${surface} (${colors[surface]}); need 4.5:1`,
       );
+    }
+  });
+}
+
+// #245: the livelier panel's marks. A points chip, a stage pill and a stat tile draw their
+// state's ink (the hue mixed with the foreground) on a tint of that hue over the surface
+// they rest on; the tint is a colour over a surface, so the pair checked is the composite.
+// Every hue the marks use, on every surface a row can paint (the panel, a working row's
+// card, a hovered row's muted), in the light and dark fixture palettes and the owner's own
+// Orca theme. The status hues are the adapter's fallbacks, which no fixture overrides.
+
+const headerFixture = readFileSync(fileURLToPath(new URL("../test-support/browser-header-fixture.tsx", import.meta.url)), "utf8");
+function headerPalette(selector: string): Record<string, string> {
+  const block = headerFixture.slice(headerFixture.indexOf(selector));
+  const body = block.slice(block.indexOf("{") + 1, block.indexOf("}"));
+  return Object.fromEntries([...body.matchAll(/--orca-([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map((match) => [match[1], match[2]]));
+}
+const fallback = (token: string) => /#[0-9a-f]{6}/i.exec(token)![0];
+const status = { success: fallback(orcaTheme.colors.statusSuccess), warning: fallback(orcaTheme.colors.statusWarning), danger: fallback(orcaTheme.colors.statusDanger) };
+const palettes = [
+  ["light", headerPalette("  :root {")],
+  ["dark", headerPalette(':root[data-theme="dark"] {')],
+  ["Orca dark", headerPalette(':root[data-theme="orca"] {')],
+  ["hierarchy light", light],
+  ["hierarchy dark", dark],
+] as const;
+
+for (const [name, colors] of palettes) {
+  test(`the ${name} palette's chips, stage pills and stat tiles keep their ink at 4.5:1 on their own tint, on every row surface`, () => {
+    assert.ok(colors.background && colors.card && colors.foreground && colors.primary && colors["muted-foreground"], `the ${name} palette has its colours`);
+    const hues = { accent: colors.primary, ...status, muted: colors["muted-foreground"] };
+    const surfaces = { background: colors.background, card: colors.card, muted: colors.muted ?? colors.card };
+    for (const [hueName, hue] of Object.entries(hues)) {
+      const ink = mixHex(hue, colors.foreground, INK_SHARE);
+      for (const [surfaceName, surface] of Object.entries(surfaces)) {
+        const ratio = contrastRatio(ink, mixHex(hue, surface, TINT_SHARE));
+        assert.ok(ratio >= 4.5, `${name}: ${hueName} ink ${ink} on its tint over --orca-${surfaceName} is ${ratio.toFixed(2)}:1; need 4.5:1`);
+      }
+    }
+  });
+
+  test(`the ${name} palette's header text keeps 4.5:1 on the accent wash`, () => {
+    const washed = mixHex(colors.primary, colors.background, WASH_SHARE);
+    for (const token of ["foreground", "muted-foreground"] as const) {
+      const ratio = contrastRatio(colors[token], washed);
+      assert.ok(ratio >= 4.5, `${name}: --orca-${token} on the header's wash (${washed}) is ${ratio.toFixed(2)}:1; need 4.5:1`);
     }
   });
 }

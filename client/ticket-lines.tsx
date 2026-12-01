@@ -14,6 +14,8 @@ import type { ProgressMessages } from "./messages";
 import { ClockBadge, ownerHasMark, ownerIndicator, ownerMark, useOwnerPresence, WorkingIndicator } from "./agent-mark";
 import { type Place, githubSource, pluginWorkspaceId, RowLink, showWorkspace, sourceName, sourceOpens } from "./ticket-origin";
 import { ticketStateColor } from "./ticket-colors";
+import { stageStyle } from "./state-marks";
+import { stateInk, stateTint } from "./surfaces";
 import { agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
 import { unbroken } from "./when";
 
@@ -40,34 +42,48 @@ function withSeparators(parts: React.ReactNode[], colors: Colors, style: object)
   );
 }
 
-const tint = (color: string) => `color-mix(in srgb, ${color} 16%, transparent)`;
-
-// A state as a pill: bold, fully rounded, its colour at a low tint over the surface.
-// The pill never shrinks; a long reason beside it gives way instead.
-function pill(text: string, color: string, style: object, shrinks = false) {
+// A state as a pill: bold, fully rounded, its colour as a soft wash with the ink of the
+// same hue pulled toward the foreground (#245, stateInk), so its words keep 4.5:1 in any
+// theme. A stage pill leads with its stage's icon (stageStyle). The pill never shrinks;
+// a long reason beside it gives way instead.
+function pill(text: string, hue: string, colors: Colors, style: object, { shrinks = false, icon, testID }: { shrinks?: boolean; icon?: string; testID: string }) {
+  const ink = stateInk(hue, colors);
   return (
-    <Text
-      numberOfLines={1}
+    <View
+      testID={testID}
       style={{
-        ...style,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
         // Only a stage pill gives way (to its own ellipsis); "Blocked" never does.
         flexShrink: shrinks ? 1 : 0,
-        fontSize: 11,
-        lineHeight: 16,
-        fontWeight: "700",
-        letterSpacing: 0.2,
-        paddingHorizontal: 7,
+        minWidth: 0,
+        paddingLeft: icon ? 6 : 7,
+        paddingRight: 7,
         paddingVertical: 1,
         borderRadius: 999,
         overflow: "hidden",
-        color,
         // react-native-web drops a backgroundColor holding color-mix(), so the tint is
         // a one-colour gradient layer, as the progress bar's fill is (#189 review).
-        ...({ backgroundImage: `linear-gradient(${tint(color)}, ${tint(color)})` } as object),
+        ...(stateTint(hue) as object),
       }}
     >
-      {text}
-    </Text>
+      {/* The icon keeps its 11px: only the word gives way to its ellipsis. */}
+      {/* Any other stage's "dot" is a 5px disc in the ink: Lucide's Dot draws a speck at this size. */}
+      {icon === "Dot" ? (
+        <View testID="stage-dot" aria-hidden style={{ flexShrink: 0, width: 5, height: 5, borderRadius: 2.5, marginHorizontal: 1, backgroundColor: ink }} />
+      ) : icon ? (
+        <View style={{ flexShrink: 0 }}>
+          <Icon name={icon} size={11} color={ink} strokeWidth={2.5} />
+        </View>
+      ) : null}
+      <Text
+        numberOfLines={1}
+        style={{ ...style, flexShrink: shrinks ? 1 : 0, minWidth: 0, fontSize: 11, lineHeight: 16, fontWeight: "700", letterSpacing: 0.2, color: ink }}
+      >
+        {text}
+      </Text>
+    </View>
   );
 }
 
@@ -117,14 +133,17 @@ export function ticketLines({
   // number at the end of the line always fits (#181 review).
   // The state's words keep their size and the chat title gives way; a long reason is
   // capped at half the line, so the issue still fits (#184 review).
-  const shrink = { flexShrink: 0, maxWidth: "50%" as const, minWidth: 0 };
+  // Alone on the line (no chat, permission wait or source after it), the state may use the whole
+  // line: the cap only keeps those in view, and the row's points chip already takes room (#245).
+  const alone = !chat && presence !== "unavailable" && presence !== "permission" && !(ticket.source && !omitSource);
+  const shrink = { flexShrink: 0, maxWidth: alone ? ("100%" as const) : ("50%" as const), minWidth: 0 };
   if (ticket.waitingFor) {
     line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, color: large ? colors.foreground : colors.foregroundMuted }}>{m.waitsFor(taskLabel(ticket.waitingFor.id))}</Text>);
   } else if (ticket.status === "blocked") {
     const blocked = ticketStateColor(colors, "blocked");
     line2.push(
       <View key="state" style={{ ...shrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }}>
-        {pill(m.status.blocked, blocked, style)}
+        {pill(m.status.blocked, blocked, colors, style, { testID: "state-pill-blocked" })}
         {ticket.note ? (
           <Text numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0, marginLeft: 6, color: blocked }}>
             {ticket.note}
@@ -138,7 +157,13 @@ export function ticketLines({
   } else if (working) {
     // A long stage name stays a pill: capped at 60% of the line, its text ending in "…".
     // A claimed task that has no stage yet is still Working, so every row says its state.
-    line2.push(<View key="state" style={{ flexShrink: 0, maxWidth: "60%", marginRight: 2 }}>{pill(ticket.stage || m.status.working, colors.accent, style, true)}</View>);
+    // Each stage has its icon and colour (#245): Build, Verify, Review and Fixes; any other is a dot on the accent.
+    const stage = stageStyle(ticket.stage, colors);
+    line2.push(
+      <View key="state" style={{ flexShrink: 0, maxWidth: "60%", marginRight: 2 }}>
+        {pill(ticket.stage || m.status.working, stage.hue, colors, style, { shrinks: true, icon: stage.icon, testID: `stage-pill-${stage.kind}` })}
+      </View>,
+    );
   } else if (ticket.status === "not_started") {
     // Added to the run and not started, and not waiting on anything.
     line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, color: large ? colors.foreground : colors.foregroundMuted }}>{m.added}</Text>);
@@ -226,7 +251,8 @@ export function ticketLines({
 }
 
 // The task's spoken facts (its row label): the same times as its third line, with
-// exact clock times, and the size in points (#85, #74, #231). Only a working or done task says them.
+// exact clock times, and the size in points (#85, #74, #231). Only a working or done task says the
+// times; every other task says its size alone, since its points chip is hidden from screen readers (#245).
 export function ticketSpokenParts({
   m,
   ticket,
@@ -242,7 +268,7 @@ export function ticketSpokenParts({
   const clock = (iso: string) => formatClientTimeOfDay(iso, now);
   const spoken: string[] = [];
   const working = ticket.status === "working";
-  if (!working && ticket.status !== "done") return spoken;
+  if (!working && ticket.status !== "done") return [m.sizePoints(formatClientPoints(ticket.points))];
   const time = ticketTime(ticket, now);
   if (working && ticket.stage && ticket.stageSince) spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
   // Active time beside the size in points (#230, #231), never wall-clock hours; a done task says took.

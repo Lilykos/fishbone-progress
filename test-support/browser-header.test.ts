@@ -1,5 +1,5 @@
 // #207: the run header in a real browser, on Orca's light palette and its dark one, at
-// 320, 360 and 430px, in a running run and a finished one. The header is the whole
+// 320, 360 and 430px, in a running run and a finished one, and on the owner's own Orca theme (#245). The header is the whole
 // mounted panel's top (logo, title, gear, workspace name, dated lines, Worked/Left or
 // Took, the Done fold row), so what the check measures is what the panel draws.
 // Set ORCA_HEADER_SHOTS to a folder to save a screenshot of each state, theme and width.
@@ -15,7 +15,8 @@ const fixture = fileURLToPath(new URL("./browser-header-fixture.tsx", import.met
 const TITLE = "Rebuild the signed-URL export flow with retries, an audit trail, a migration for the staging copies and the reviewers notes";
 const WORKSPACE_NAME = "a-very-long-worktree-name-for-the-header-visual-check-branch";
 const STATES = ["running", "early", "finished"] as const;
-const THEMES = ["light", "dark"] as const;
+// "orca" is the owner's own dark theme (#245; see the fixture).
+const THEMES = ["light", "dark", "orca"] as const;
 const WIDTHS = [320, 360, 430];
 
 type Measure = {
@@ -28,6 +29,8 @@ type Measure = {
   dates: Array<{ label: string; labelWidth: number; labelRight: number; valueLeft: number }>;
   pair: Array<{ label: string; left: number; right: number; scrollWidth: number; clientWidth: number }>;
   took: number;
+  chips: Array<{ id: string; left: number; right: number; top: number; width: number; height: number; scrollWidth: number; clientWidth: number; rowRight: number }>;
+  tiles: Array<{ id: string; left: number; right: number; scrollWidth: number; clientWidth: number }>;
 };
 
 // The deepest element whose own text is exactly `text`: a label or a value as it is drawn.
@@ -73,7 +76,19 @@ function measure(page: BrowserPage) {
       return { label: fact.textContent.trim(), left: box.left, right: box.right, scrollWidth: fact.scrollWidth, clientWidth: fact.clientWidth };
     }) : [];
     const took = [...document.querySelectorAll("*")].filter((node) => node.textContent.trim() === "Took" && ![...node.children].some((child) => child.textContent.trim() === "Took")).length;
+    // #245: each row's points chip, with the right edge of the row it sits in, and the stat tiles.
+    const chips = [...document.querySelectorAll('[data-testid^="points-chip-"]')].filter((chip) => !chip.closest('[role="dialog"]')).map((chip) => {
+      const box = rect(chip);
+      const row = chip.closest('[role="button"]');
+      return { id: chip.getAttribute("data-testid"), left: box.left, right: box.right, top: box.top, width: box.width, height: box.height, scrollWidth: chip.scrollWidth, clientWidth: chip.clientWidth, rowRight: row ? rect(row).right : -1 };
+    });
+    const tiles = [...document.querySelectorAll('[data-testid^="stat-tile-"]')].map((tile) => {
+      const box = rect(tile);
+      return { id: tile.getAttribute("data-testid"), left: box.left, right: box.right, scrollWidth: tile.scrollWidth, clientWidth: tile.clientWidth };
+    });
     return {
+      chips,
+      tiles,
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
       logo: { width: logoBox.width, height: logoBox.height, drawn: Boolean(svg && rect(svg).width > 0 && rect(svg).height > 0), visible: Boolean(logoCenter && logo.contains(logoCenter)) },
@@ -99,7 +114,7 @@ test("the run header holds on the light and dark palettes at 320, 360 and 430px,
       await page.waitFor(() => page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify(TITLE)}) && Boolean(document.querySelector('[aria-label="Progress menu"]'))`), Boolean, `the ${state} header to mount`, 10_000);
 
       for (const theme of THEMES) {
-        await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme === "dark" ? "dark" : "")}; true`);
+        await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme === "light" ? "" : theme)}; true`);
         for (const width of WIDTHS) {
           const tag = `${state} ${theme} ${width}px`;
           await page.setViewport(width, 900);
@@ -131,6 +146,26 @@ test("the run header holds on the light and dark palettes at 320, 360 and 430px,
           assert.deepEqual(header, expected, `${tag}: the header's time facts name what the run did (#231: Left only once the forecast exists)`);
           // The Done fold row keeps its Took total on a narrow pane too (#218; browser-done-row.test.ts).
           if (state !== "finished") assert.ok(m.took >= 1, `${tag}: the Done fold row shows Took at every width`);
+
+          // #245: a chip on every row (the Done fold row's too while it folds), all 22px tall, never
+          // clipped, and lined up: one right edge down the list, at the same distance from each row's edge.
+          const rows = state === "finished" ? 5 : 4;
+          assert.equal(m.chips.length, rows, `${tag}: a points chip on every row (${JSON.stringify(m.chips.map((chip) => chip.id))})`);
+          for (const chip of m.chips) {
+            assert.ok(Math.abs(chip.height - 22) < 0.5 && chip.width >= 21.5, `${tag}: ${chip.id} is at least 22px square (${chip.width}x${chip.height})`);
+            assert.ok(chip.scrollWidth <= chip.clientWidth + 1, `${tag}: ${chip.id} is not clipped`);
+            assert.ok(chip.right <= m.clientWidth + 0.5, `${tag}: ${chip.id} is inside the page`);
+          }
+          const rights = new Set(m.chips.map((chip) => Math.round(chip.right)));
+          assert.equal(rights.size, 1, `${tag}: the chips share one right edge (${JSON.stringify(m.chips.map((chip) => chip.right))})`);
+          const insets = new Set(m.chips.map((chip) => Math.round(chip.rowRight - chip.right)));
+          assert.equal(insets.size, 1, `${tag}: each chip sits the same distance from its row's edge`);
+          // The stat tiles: in the page and unclipped, whether they fit one row or wrap to two.
+          assert.deepEqual(m.tiles.map((tile) => tile.id), state === "finished" ? ["stat-tile-done", "stat-tile-took"] : state === "early" ? ["stat-tile-done", "stat-tile-worked"] : ["stat-tile-done", "stat-tile-worked", "stat-tile-left"], `${tag}: the tiles, in order`);
+          for (const tile of m.tiles) {
+            assert.ok(tile.left >= 11.5 && tile.right <= m.clientWidth - 11.5, `${tag}: ${tile.id} is inside the section's padding (${tile.left}..${tile.right})`);
+            assert.ok(tile.scrollWidth <= tile.clientWidth + 1, `${tag}: ${tile.id} is not clipped`);
+          }
 
           if (shots) {
             await mkdir(shots, { recursive: true });

@@ -18,7 +18,8 @@ import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
 import { Logo } from "./logo";
 import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
-import { raised } from "./surfaces";
+import { headerSurface, raised } from "./surfaces";
+import { chipTone, PointsChip, TintedIcon } from "./state-marks";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -367,7 +368,8 @@ function DashboardView({
           announced, and politely: a stall is a warning, not a failure (#59). */}
       <Announcer message={liveness === "stalled" && dashboard.updatedAt ? m.possiblyStalled : ""} />
       <Presence show order={0} raised>
-        <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        {/* A soft accent wash behind the header (#245), fading to nothing, over a slightly stronger divider. */}
+        <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, ...headerSurface(colors) }}>
           {/* The gear's menu hangs from this row, so the row is raised above the header's own content below it. */}
           {/* The mark at the left, with the title and the workspace's name beside it (owner request). */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, zIndex: 3 }}>
@@ -686,6 +688,7 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
   // How long the finished tickets took, in the whole minutes their rows show. A done ticket's
   // working periods are closed, so the clock they are read at does not matter.
   const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
+  const donePoints = tickets.reduce((sum, ticket) => (ticket.status === "done" ? sum + ticket.points : sum), 0);
   // The row's name says what its icon and total show: how many are done, and how long they took (#208).
   const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
   const named = done ? [label, m.tookFor(tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin))].join(m.listSeparator) : label;
@@ -708,8 +711,17 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
         borderTopColor: colors.border,
       }}
     >
-      <View style={{ width: 16, paddingTop: 2, alignItems: "center" }}>
-        <Icon name={done ? "Check" : "CircleSlash"} size={14} color={done ? ticketStateColor(colors, "finished") : colors.foregroundMuted} />
+      {/* A check in a success circle (#245), centred on the 18px line; skipped alone keeps its plain mark. */}
+      <View style={{ width: 16, alignItems: "center" }}>
+        {done ? (
+          <View style={{ paddingTop: 1 }}>
+            <TintedIcon testID="fold-check" colors={colors} icon="Check" hue={ticketStateColor(colors, "finished")} size={16} iconSize={10} round />
+          </View>
+        ) : (
+          <View style={{ paddingTop: 2 }}>
+            <Icon name="CircleSlash" size={14} color={colors.foregroundMuted} />
+          </View>
+        )}
       </View>
       {/* On a narrow panel the count may truncate; the Took figure keeps its width (#218). */}
       <Text
@@ -736,11 +748,16 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
           </>
         ) : null}
       </Text>
-      <View style={{ paddingTop: 2 }}>
-        <IconSwap swapKey={chevron} size={14}>
-          <Icon name={chevron} size={14} color={colors.foregroundMuted} />
-        </IconSwap>
-      </View>
+      {/* The points done, in the task rows' chip column (#245). */}
+      {done ? <PointsChip colors={colors} points={donePoints} tone="done" style={{ marginTop: -2 }} /> : null}
+      {/* Narrow: no chevron, as the task rows have none (#245), so every row ends in the chip column. */}
+      {narrow ? null : (
+        <View style={{ paddingTop: 2 }}>
+          <IconSwap swapKey={chevron} size={14}>
+            <Icon name={chevron} size={14} color={colors.foregroundMuted} />
+          </IconSwap>
+        </View>
+      )}
     </PressableRow>
   );
 }
@@ -869,6 +886,8 @@ export function TicketRow({
       <View accessibilityLabel={deliverables ? m.hasDeliverables(deliverables) : undefined} style={{ width: 12, height: 18, justifyContent: "center" }}>
         {deliverables ? <Icon name="Package" size={12} color={colors.foregroundMuted} /> : null}
       </View>
+      {/* The task's size (#245): a chip at the right edge, centred on the title's first line, tinted by its state. */}
+      <PointsChip colors={colors} points={ticket.points} tone={chipTone(ticket)} style={{ marginTop: -2 }} />
       {narrow ? null : (
         <View style={{ paddingTop: 2 }}>
           <Icon name="ChevronRight" size={14} color={colors.foregroundMuted} />

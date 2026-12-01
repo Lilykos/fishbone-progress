@@ -25128,6 +25128,7 @@ var messages = {
   workedPoints: (worked, points2) => `Active ${worked}, size ${points2}`,
   tookPoints: (took, points2) => `took ${took}, size ${points2}`,
   pointsCount: (points2) => points2 === 1 ? "1 point" : `${points2} points`,
+  sizePoints: (points2) => `size ${points2}`,
   workingIn: (workspace) => `Working in ${workspace}`,
   openWorkspace: "Open workspace",
   workspaceGone: "Not open in Orca",

@@ -183,6 +183,7 @@ export const messages: ProgressMessages = {
   workedPoints: (worked, points) => `Active ${worked}, size ${points}`,
   tookPoints: (took, points) => `took ${took}, size ${points}`,
   pointsCount: (points) => (points === 1 ? "1 point" : `${points} points`),
+  sizePoints: (points) => `size ${points}`,
   workingIn: (workspace) => `Working in ${workspace}`,
   openWorkspace: "Open workspace",
   workspaceGone: "Not open in Orca",
