@@ -1,10 +1,11 @@
 // A real browser page for the run header's visual checks (#207): the whole plugin
 // panel is mounted through the Orca host stand-in, so the logo, title, gear, identity
-// line, dated lines, Worked/Estimated pair, Done fold row and task rows are drawn
+// line, dated lines, Worked/Left pair, Done fold row and task rows are drawn
 // exactly as the panel draws them. The state comes from the fragment:
 //   #state=running  a run in progress: a working row with a stage, a Blocked row with a
-//                   long reason and a waiting row
-//   #state=finished a finished run: Started above Finished, Took/Estimated. Once every
+//                   long reason and a waiting row; Worked and Left (the forecast exists)
+//   #state=early    the same run with fewer than three tickets done: no forecast, Worked alone
+//   #state=finished a finished run: Started above Finished, Took alone. Once every
 //                   task is finished nothing folds (shared/dashboard.ts), so no Done row here
 // The palette is Orca's CSS variables (see test-support/orca-fakes.ts), light by
 // default and dark when the page's data-theme says so, so no hex reaches a component.
@@ -30,6 +31,7 @@ const workspace = {
 };
 
 const finished = location.hash.includes("state=finished");
+const early = location.hash.includes("state=early");
 const TITLE = "Rebuild the signed-URL export flow with retries, an audit trail, a migration for the staging copies and the reviewers notes";
 const BLOCKED_NOTE = "Needs the Apple ID password and the team's signing certificate before it can go on, from the release owner";
 // Times are relative to now, so the panel reads them as recent (its "ago" wording).
@@ -96,7 +98,7 @@ const running = {
     percent: 36,
     donePoints: 4,
     totalPoints: 11,
-    forecastLeftMin: null,
+    forecastLeftMin: 130,
     segments: [
       { id: "T01", points: 2, status: "done" },
       { id: "T02", points: 2, status: "done" },
@@ -129,7 +131,9 @@ const finishedRun = {
   },
 };
 
-const state = finished ? finishedRun : running;
+// Fewer than three finished tickets: the forecast is null, so the header has no LEFT (#231).
+const earlyRun = { ...running, progress: { ...running.progress, forecastLeftMin: null } };
+const state = finished ? finishedRun : early ? earlyRun : running;
 const dashboard = {
   configured: true,
   dashboard: {

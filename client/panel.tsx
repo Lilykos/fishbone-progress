@@ -224,7 +224,7 @@ function EmptyState({ colors, hostId, workspaceId, file, gear }: { colors: Color
         <View style={{ gap: 10 }}>
           <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
-              {`orca-progress start "Build the export feature"\norca-progress ticket add "Export button" --estimate 60`}
+              {`orca-progress start "Build the export feature"\norca-progress ticket add "Export button" --points 3`}
             </Text>
           </View>
           {/* The other way to start, next to the command it replaces. */}
@@ -638,8 +638,8 @@ export function TicketList({
   // The tabs name the list they switch, and the list names the chosen tab back (W3C APG).
   const idBase = `ticket-filters-${workspaceId}`;
   const { shown: matched, folded, rest } = ticketRows(dashboard.tickets, view.query, view.filter);
-  // Working tickets quiet for longer than their estimate: uncertainty about the
-  // reporting, kept apart from the stuck list and shown on their own row (#48).
+  // Working tickets with no Progress update for QUIET_AFTER_MIN (30m, #230): uncertainty about
+  // the reporting, kept apart from the stuck list and shown on their own row (#48).
   const reporting = new Map(dashboard.reporting.map((gap) => [gap.ticketId, gap]));
   const row = (ticket: Ticket) => (
     <TicketRow

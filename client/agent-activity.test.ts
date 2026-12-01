@@ -690,6 +690,36 @@ test("the run's time is labelled like a row's facts: a small TOOK or WORKED labe
   assert.doesNotMatch(text(running), /4h of 8h|4h 0m/, "not the done tickets' estimates");
 });
 
+// #231: the header's right side reads WORKED, and LEFT only once a forecast exists
+// (three finished tickets); a finished run reads TOOK alone.
+test("the header shows LEFT beside WORKED only when the forecast exists, and TOOK alone once done", () => {
+  const h = harness();
+  const { ProgressBar } = h.h.load("client/progress-bar-view.tsx");
+  const bar = (progress: Record<string, unknown>, tickets: unknown[] = []) => {
+    h.remount();
+    return expand(ProgressBar({ colors, progress: { percent: 40, donePoints: 4, totalPoints: 10, segments: [], ...progress } as never, tickets: tickets as never, now, liveness: "running", reporting: [] }));
+  };
+  const t = (id: string, status: string, workedFrom: string, statusSince = "2026-11-26T12:00:00.000Z") =>
+    ticket({ id, points: 2, status: status as never, workingSince: at(workedFrom), statusSince, history: [{ at: at(workedFrom), status: "working" as never }, ...(status === "done" ? [{ at: statusSince, status: "done" as never }] : [])] });
+  const tickets = [t("T01", "done", "09:00", "2026-11-26T10:00:00.000Z"), t("T02", "working", "11:00")];
+
+  const withForecast = bar({ forecastLeftMin: 130 }, tickets);
+  assert.match(text(withForecast), /Worked 2h/, "the time worked stays");
+  assert.match(text(withForecast), /Left ~2h 10m/, "LEFT, with a tilde: it is a forecast");
+  const labels = findAll(withForecast, (props) => props.style?.textTransform === "uppercase" && props.style?.fontSize === 9.5);
+  assert.deepEqual(labels.map((label) => String(label.props.children).trim()), ["Done", "Worked", "Left"], "the small uppercase label style, as the facts have it (the Done label leads, as before)");
+  const group = findAll(withForecast, (props) => props.accessibilityLabel === "worked 2h, about 2h 10m left");
+  assert.equal(group.length, 1, "the group reads as one sentence to a screen reader");
+
+  const noForecast = bar({ forecastLeftMin: null }, tickets);
+  assert.match(text(noForecast), /Worked 2h/);
+  assert.doesNotMatch(text(noForecast), /Left/, "no LEFT before three tickets are done");
+
+  const done = bar({ tookMin: 25, forecastLeftMin: 130, percent: 100, donePoints: 10, totalPoints: 10 }, tickets);
+  assert.match(text(done), /Took 25m/);
+  assert.doesNotMatch(text(done), /Left|Worked/, "a finished run reads TOOK alone");
+});
+
 test("the run header's left side reads DONE ~N%: the small uppercase label, the bold value, and a tilde until everything is done", () => {
   const left = (percent: number, narrow = false) => {
     const h = harness(narrow);
@@ -914,7 +944,7 @@ test("the estimate is gone from the row but still spoken, with the chat and the 
   const row = render(h, ticket({ stage: "Build", stageSince: at("11:00"), workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
   assert.doesNotMatch(row.text, /of est|1h/, "the row draws no estimate");
   const label = row.labels.find((value) => /^T01 details/.test(String(value)));
-  assert.match(String(label), /Active 18m, 3 points/, "the spoken label still states the size and the real time");
+  assert.match(String(label), /Active 18m, size 3 points/, "the spoken label still states the size and the real time");
   assert.match(String(label), /chat Mac E1 paging/, "and the chat title");
   const bare = render(harness(), ticket({ owner: { agentId: "agent-a", claimed: true }, note: "Long note" }));
   assert.match(String(bare.labels.find((value) => /^T01 details/.test(String(value)))), /Long note/, "and the note, while nothing else names the row");
