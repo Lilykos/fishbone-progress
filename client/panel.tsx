@@ -357,6 +357,9 @@ function DashboardView({
   // #55: the focused workspace's own name, stated under the run title. The Needs
   // you view names every other workspace, never this one.
   const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name }));
+  // A bar segment's tooltip is open (#243). The bar's section is raised only then: the header is a
+  // raised stacking context and the bar comes after it, so the tooltip would paint under the header's text.
+  const [barTooltipOpen, setBarTooltipOpen] = useState(false);
   return (
     <StaggerRoot>
       {/* Polling may change the elapsed time, but only a change of state is
@@ -449,8 +452,10 @@ function DashboardView({
       <Presence show={Boolean(dashboard.issues.length)} order={1}>
         {dashboard.issues.length ? <IssuesNotice colors={colors} issues={dashboard.issues} file={file} /> : null}
       </Presence>
-      <Presence show={Boolean(dashboard.progress.totalPoints > 0)} order={2}>
-        {dashboard.progress.totalPoints > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} tickets={dashboard.tickets} now={now} liveness={liveness} reporting={dashboard.reporting} /> : null}
+      <Presence show={Boolean(dashboard.progress.totalPoints > 0)} order={2} raised={barTooltipOpen}>
+        {dashboard.progress.totalPoints > 0 ? (
+          <ProgressBar colors={colors} progress={dashboard.progress} tickets={dashboard.tickets} now={now} liveness={liveness} reporting={dashboard.reporting} onTooltipOpen={setBarTooltipOpen} />
+        ) : null}
       </Presence>
       {/* Owner request: the sections always stack in one column, in this order: questions,
           then Tickets, and nothing below them. Activity, answered questions and deliverables
