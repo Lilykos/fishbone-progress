@@ -671,3 +671,21 @@ test("a malformed or refused Markdown link shows a toast", async () => {
   assert.match(view.container.textContent ?? "", /Couldn't open \/elsewhere\/x\.md/);
   await view.unmount();
 });
+
+// #241: a toast floats over the panel's text, so its card is opaque even when the card colour
+// is see-through. The card is the panel's surface0 with surface1 as a gradient layer on top
+// (opaqueSurface, client/surfaces.ts), not a bare surface1 that lets the text behind show.
+test("a toast's card is opaque: surface0 underneath, surface1 as the gradient layer", async () => {
+  function Shows() {
+    const toast = useToast();
+    return h("button", { onClick: () => toast.show("Copied the run recap", { variant: "success" }) }, "go");
+  }
+  const view = await render(h("div", null, h(Shows), h(ToastHost)));
+  await act(async () => void view.container.querySelector("button")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  const message = [...view.container.querySelectorAll("*")].find((node) => node.textContent === "Copied the run recap" && node.children.length === 0);
+  const card = message!.parentElement as HTMLElement;
+  assert.notEqual(card.style.backgroundColor, "var(--orca-card, var(--orca-background))", "the card is not a bare surface1");
+  assert.equal(card.style.backgroundColor, "var(--orca-background)", "the card's background is the opaque surface0");
+  assert.match(card.style.backgroundImage, /linear-gradient\(var\(--orca-card, var\(--orca-background\)\), var\(--orca-card, var\(--orca-background\)\)\)/, "surface1 is the gradient layer over it");
+  await view.unmount();
+});

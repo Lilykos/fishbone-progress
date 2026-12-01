@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { orcaTheme } from "./client.tsx";
 import { orcaFrame } from "./client-core.ts";
+import { opaqueSurface } from "../client/surfaces.ts";
 import { ICONS } from "./icons.ts";
 
 export { FlatList, ScrollView, TextInput };
@@ -416,7 +417,8 @@ export function ToastHost() {
             borderRadius: 8,
             borderWidth: 1,
             borderColor: toast.variant === "error" ? colors.statusDanger : colors.border,
-            backgroundColor: colors.surface1,
+            // #241: opaque, so text behind a toast does not show through a see-through card.
+            ...opaqueSurface(colors),
           }}
         >
           <Text style={{ color: toast.variant === "error" ? colors.statusDanger : colors.foreground, fontSize: 12, lineHeight: 17 }}>{toast.message}</Text>
