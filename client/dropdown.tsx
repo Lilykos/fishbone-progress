@@ -9,7 +9,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } f
 import { createPortal } from "react-dom";
 import { Platform, Text, View } from "react-native";
 import { PressScale } from "./motion";
-import { raised } from "./surfaces";
+import { opaqueSurface, raised } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -219,7 +219,7 @@ export function Dropdown<Value extends string>({ colors, role, items, selected, 
             minWidth: 232,
             padding: 4,
             borderRadius: 8,
-            backgroundColor: colors.surface1,
+            ...opaqueSurface(colors),
             ...raised(colors),
           }}
         >

@@ -2,12 +2,12 @@ import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import React from "react";
 import { Text, View } from "react-native";
 import type { BarTooltip as BarTooltipText } from "./bar-tooltip";
-import { raised } from "./surfaces";
+import { opaqueSurface, raised } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // The tooltip over a progress bar segment (#237): three lines in the panel's small type, a
-// 1px border and the popover surface. It floats above the bar (below it when there is no room)
+// 1px border and an opaque card (#239). It floats above the bar (below it when there is no room)
 // and never takes the pointer, so moving across the segments stays smooth. Its text is
 // read by the segment's own aria-label, so the tooltip itself is hidden from screen readers.
 export const BAR_TOOLTIP_WIDTH = 240;
@@ -37,7 +37,7 @@ export function BarTooltip({ colors, text, left, width, below }: { colors: Color
         borderRadius: 8,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surface1,
+        ...opaqueSurface(colors),
         ...raised(colors),
       }}
     >

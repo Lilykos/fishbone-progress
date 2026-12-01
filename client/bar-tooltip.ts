@@ -8,7 +8,7 @@ import { formatClientMinutes, formatClientPoints, formatClientTimeOfDay, message
 export type BarTooltip = {
   // Line 1: "Task 05: title", the title clipped to two lines by the view.
   title: string;
-  // Line 2: "3 points · Build", or the state's word when there is no stage yet.
+  // Line 2: "3 points · Build" while working, else the state: "Done", "Blocked", "Not started".
   meta: string;
   // Line 3: "Started 2:46 PM", with "· Took 21m" once the task is done. Absent when not started.
   time?: string;
@@ -16,10 +16,14 @@ export type BarTooltip = {
   spoken: string;
 };
 
-// A ticket's stage, else the word for its state. A task that waits names the one it waits for.
+// The word on line 2 for a ticket's state (#239). A finished task reads Done even when its
+// last stage was Review; a task that waits names the one it waits for; a working task shows
+// its stage, or Working when it has none. Blocked and not-started read as their state word,
+// so a stage from before the block does not show.
 function stateOf(ticket: Ticket): string {
-  if (ticket.stage) return ticket.stage;
+  if (ticket.status === "done") return m.status.done;
   if (ticket.waitingFor) return m.waitingForTicket(taskLabel(ticket.waitingFor.id));
+  if (ticket.status === "working") return ticket.stage || m.status.working;
   return m.status[ticket.status];
 }
 

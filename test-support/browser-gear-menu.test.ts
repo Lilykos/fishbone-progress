@@ -168,3 +168,34 @@ test("a long title beside the logo keeps the gear in view and its menu below the
   });
   if (!ran) return t.skip("no Chrome installed");
 });
+
+// #239: the gear menu floats over the panel's text, so its card is opaque even with a see-through
+// card colour: the menu's own background is the panel's surface0 and the card colour is a layer over it.
+test("the gear menu's card is opaque with a see-through card colour, in light and dark", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress gear menu opacity checks", signal: t.signal }, async (page) => {
+    await page.setViewport(430, 900);
+    await page.evaluate(`(() => {
+      const see = document.createElement("style");
+      see.textContent = ":root { --orca-card: rgba(0, 0, 0, 0.04); } :root[data-theme='dark'] { --orca-card: rgba(255, 255, 255, 0.06); }";
+      document.head.append(see);
+      return true;
+    })()`);
+    for (const theme of ["light", "dark"] as const) {
+      await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme === "dark" ? "dark" : "")}; true`);
+      await sleep(200);
+      await openGear(page);
+      const paint = await page.evaluate<{ background: string; image: string }>(`(() => {
+        const menu = document.querySelector('[role="menu"]');
+        const style = getComputedStyle(menu);
+        return { background: style.backgroundColor, image: style.backgroundImage };
+      })()`);
+      const alpha = paint.background.match(/^rgba\(([^)]*)\)$/) ? Number(paint.background.match(/^rgba\(([^)]*)\)$/)![1].split(/[\s,]+/).pop()) : 1;
+      assert.equal(alpha, 1, `${theme}: the menu's background is opaque (${paint.background})`);
+      const card = theme === "dark" ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.04)";
+      assert.ok(paint.image.includes(card), `${theme}: the card colour is the layer over the opaque background (${paint.image})`);
+      await page.evaluate(`document.querySelector('[role="menu"]') && document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+      await page.waitFor(() => page.evaluate<boolean>(`document.querySelectorAll('[role="menuitem"]').length === 0`), Boolean, `${theme}: the menu to close`, 5_000);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});

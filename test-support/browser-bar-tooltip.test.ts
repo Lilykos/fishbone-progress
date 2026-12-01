@@ -236,3 +236,46 @@ test("the tooltip does not take the pointer: it is pointer-events none, and the 
   });
   if (!ran) return t.skip("no Chrome installed");
 });
+
+// #239: the card is opaque. With a see-through card colour, the header's text behind an open
+// tooltip must not show through it: the card's own background is opaque (the panel's surface0)
+// and the card colour is a gradient layer over it, like the bar's fills. Set
+// ORCA_BAR_TOOLTIP_SHOTS to a folder to save the open tooltip over the DONE text.
+test("the card is opaque: a see-through card colour lets no text through the open tooltip", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const shots = process.env.ORCA_BAR_TOOLTIP_SHOTS;
+  const ran = await withBrowser({ fixture, title: "Progress bar tooltip opacity checks", signal: t.signal }, async (page) => {
+    const origin = await page.evaluate<string>("location.origin");
+    await load(page, origin, "spacer=240&card=translucent");
+    await page.setViewport(430, 700);
+    for (const theme of THEMES) {
+      await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme === "dark" ? "dark" : "")}; true`);
+      await sleep(300);
+      const tag = `${theme} 430px T01`;
+      const { x, y } = await centre(page, "T01");
+      await moveTo(page, x, y);
+      await page.waitFor(() => read(page, "T01"), (found) => found.rect !== null, `${tag}: the tooltip to open`, 4_000);
+      const paint = await page.evaluate<{ background: string; image: string }>(`(() => {
+        const tip = document.querySelector("[data-testid='bar-tooltip']");
+        const style = getComputedStyle(tip);
+        return { background: style.backgroundColor, image: style.backgroundImage };
+      })()`);
+      const alpha = (rgba: string) => {
+        const m = rgba.match(/^rgba?\(([^)]*)\)$/);
+        if (!m) return null;
+        const parts = m[1].split(/[\s,\/]+/).filter(Boolean);
+        return parts.length === 4 ? Number(parts[3]) : 1;
+      };
+      if (shots) {
+        await mkdir(shots, { recursive: true });
+        const { data } = (await page.cdp.send("Page.captureScreenshot", { format: "png" })) as { data: string };
+        await writeFile(join(shots, `translucent-${theme}-430-T01.png`), Buffer.from(data, "base64"));
+      }
+      assert.equal(alpha(paint.background), 1, `${tag}: the card's background is opaque (${paint.background})`);
+      const card = theme === "dark" ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.04)";
+      assert.ok(paint.image.includes(card), `${tag}: the card colour is the gradient layer over the opaque background (${paint.image})`);
+      await moveTo(page, 4, 690);
+      await page.waitFor(() => read(page, "T01"), (found) => found.rect === null, `${tag}: the tooltip to close`, 4_000);
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});

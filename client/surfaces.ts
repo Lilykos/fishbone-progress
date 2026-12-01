@@ -48,6 +48,15 @@ export function raised(colors: Colors): ViewStyle {
   };
 }
 
+// A floating surface's background (#239): the panel's opaque surface0, with surface1 as a
+// one-colour gradient layer on top. A floating surface sits over other text, so it must not
+// let that text show through a see-through card colour. The layer is a gradient, not a
+// backgroundColor, because react-native-web drops a backgroundColor that is a color-mix(),
+// the same trick the bar's fills use (progress-bar.ts).
+export function opaqueSurface(colors: Colors): ViewStyle & { backgroundImage: string } {
+  return { backgroundColor: colors.surface0, backgroundImage: `linear-gradient(${colors.surface1}, ${colors.surface1})` };
+}
+
 // A color at low opacity, for a tag's fill: the same hue as its text, never a
 // drifting second color. Paseo's own status badges use 12% in light themes and
 // 16% in dark ones, where the surface swallows more of it.
