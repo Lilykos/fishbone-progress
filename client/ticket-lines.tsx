@@ -8,7 +8,7 @@ import { type Liveness, type ReportingGap, ticketTime, type Ticket } from "../sh
 import type { TicketStatus } from "../shared/events";
 import { taskLabel } from "../shared/task.ts";
 import { DEFAULT_WORKING_INDICATOR, workingIndicatorSettings } from "../shared/settings";
-import { formatClientMinutes, formatClientTimeOfDay, messages as m } from "./i18n";
+import { formatClientMinutes, formatClientPoints, formatClientTimeOfDay, messages as m } from "./i18n";
 import { FACT_LABEL_SIZE } from "./type-sizes";
 import type { ProgressMessages } from "./messages";
 import { ClockBadge, ownerHasMark, ownerIndicator, ownerMark, useOwnerPresence, WorkingIndicator } from "./agent-mark";
@@ -245,10 +245,9 @@ export function ticketSpokenParts({
   if (!working && ticket.status !== "done") return spoken;
   const time = ticketTime(ticket, now);
   if (working && ticket.stage && ticket.stageSince) spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
-  // Active time and the estimate together, one number that can't be read as the
-  // estimate or as wall-clock hours. A done ticket says what it took against it (#85).
+  // Active time beside the size in points (#230), never wall-clock hours.
   const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
-  spoken.push(ticket.estimateMin > 0 ? m.workedEstimate(active, formatClientMinutes(ticket.estimateMin)) : m.actualOnly(active));
+  spoken.push(m.workedPoints(active, formatClientPoints(ticket.points)));
   if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
   if (!working) return spoken;
   if (reporting) spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));

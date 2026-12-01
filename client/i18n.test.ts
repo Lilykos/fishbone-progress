@@ -140,10 +140,10 @@ test("client duration boundaries stay English and match the shared CLI formatter
     assert.equal(formatClientMinutes(minutes), text);
     assert.equal(formatMinutes(minutes), text);
   }
-  assert.equal(formatClientWorkDone(90, 0), "worked 0m, estimated 1h 30m", "nothing worked yet reads 0m, never blank");
-  assert.equal(formatClientWorkDone(90, 45), "worked 45m, estimated 1h 30m", "while work remains: the time worked, beside the estimate");
-  assert.equal(formatClientWorkDone(90, 30, 62), "took 1h 2m, estimated 1h 30m", "the done summary keeps the estimate beside the time it took (#85)");
-  assert.equal(formatWorkDone(90, 0), "worked 0m, estimated 1h 30m");
+  assert.equal(formatClientWorkDone(0), "worked 0m", "nothing worked yet reads 0m, never blank");
+  assert.equal(formatClientWorkDone(45), "worked 45m", "while work remains: the time worked (#230: no estimate beside it)");
+  assert.equal(formatClientWorkDone(30, 62), "took 1h 2m", "the done summary is the time it took");
+  assert.equal(formatWorkDone(0, null), "worked 0m");
   const now = Date.parse("2026-10-21T12:00:00Z");
   assert.equal(formatClientAgo(new Date(now - 59_999).toISOString(), now), "just now");
   assert.equal(formatClientAgo(new Date(now - 60_000).toISOString(), now), "1m ago");
@@ -164,7 +164,7 @@ function ticket(status: Ticket["status"]): Ticket {
   return {
     id: "T01",
     title: "Authored title",
-    estimateMin: 10,
+    points: 1,
     status,
     statusSince: "2026-10-21T00:00:00Z",
     history: [],

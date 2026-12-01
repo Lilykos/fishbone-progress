@@ -35,10 +35,10 @@ const BLOCKED_NOTE = "Needs the Apple ID password and the team's signing certifi
 // Times are relative to now, so the panel reads them as recent (its "ago" wording).
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-const doneTicket = (id: string, title: string, estimateMin: number) => ({
+const doneTicket = (id: string, title: string, points: number) => ({
   id,
   title: `${id}: ${title}`,
-  estimateMin,
+  points,
   status: "done",
   statusSince: ago(80),
   workingSince: ago(90),
@@ -56,12 +56,12 @@ const running = {
     { kind: "blocked", key: "blocked:T04", ticketId: "T04", title: "T04: Notarize the app", since: ago(30), note: BLOCKED_NOTE },
   ],
   tickets: [
-    doneTicket("T01", "Export schema", 30),
-    doneTicket("T02", "Release notes draft", 30),
+    doneTicket("T01", "Export schema", 2),
+    doneTicket("T02", "Release notes draft", 2),
     {
       id: "T03",
       title: "T03: Signed URLs",
-      estimateMin: 60,
+      points: 3,
       status: "working",
       statusSince: ago(75),
       stage: "Verifying both regressions against a narrow panel, at 320 and 430",
@@ -74,7 +74,7 @@ const running = {
     {
       id: "T04",
       title: "T04: Notarize the app",
-      estimateMin: 45,
+      points: 2,
       status: "blocked",
       statusSince: ago(30),
       note: BLOCKED_NOTE,
@@ -84,7 +84,7 @@ const running = {
     {
       id: "T05",
       title: "T05: Publish the release",
-      estimateMin: 30,
+      points: 2,
       status: "not_started",
       statusSince: ago(90),
       waitingFor: { id: "T03", title: "T03: Signed URLs" },
@@ -93,15 +93,16 @@ const running = {
     },
   ],
   progress: {
-    percent: 25,
-    doneMin: 60,
-    totalMin: 195,
+    percent: 36,
+    donePoints: 4,
+    totalPoints: 11,
+    forecastLeftMin: null,
     segments: [
-      { id: "T01", estimateMin: 30, status: "done" },
-      { id: "T02", estimateMin: 30, status: "done" },
-      { id: "T03", estimateMin: 60, status: "working" },
-      { id: "T04", estimateMin: 45, status: "blocked" },
-      { id: "T05", estimateMin: 30, status: "not_started", waiting: true },
+      { id: "T01", points: 2, status: "done" },
+      { id: "T02", points: 2, status: "done" },
+      { id: "T03", points: 3, status: "working" },
+      { id: "T04", points: 2, status: "blocked" },
+      { id: "T05", points: 2, status: "not_started", waiting: true },
     ],
   },
 };
@@ -111,18 +112,19 @@ const finishedRun = {
   updatedAt: ago(20),
   ticker: null,
   stuck: [],
-  tickets: [doneTicket("T01", "Export schema", 30), doneTicket("T02", "Release notes draft", 30), doneTicket("T03", "Signed URLs", 60), doneTicket("T04", "Notarize the app", 45), doneTicket("T05", "Publish the release", 30)],
+  tickets: [doneTicket("T01", "Export schema", 2), doneTicket("T02", "Release notes draft", 2), doneTicket("T03", "Signed URLs", 3), doneTicket("T04", "Notarize the app", 2), doneTicket("T05", "Publish the release", 2)],
   progress: {
     percent: 100,
-    doneMin: 195,
-    totalMin: 195,
+    donePoints: 11,
+    totalPoints: 11,
+    forecastLeftMin: null,
     tookMin: 142,
     segments: [
-      { id: "T01", estimateMin: 30, status: "done" },
-      { id: "T02", estimateMin: 30, status: "done" },
-      { id: "T03", estimateMin: 60, status: "done" },
-      { id: "T04", estimateMin: 45, status: "done" },
-      { id: "T05", estimateMin: 30, status: "done" },
+      { id: "T01", points: 2, status: "done" },
+      { id: "T02", points: 2, status: "done" },
+      { id: "T03", points: 3, status: "done" },
+      { id: "T04", points: 2, status: "done" },
+      { id: "T05", points: 2, status: "done" },
     ],
   },
 };

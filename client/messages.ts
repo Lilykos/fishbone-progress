@@ -146,10 +146,11 @@ export interface ProgressMessages {
   stageClock: (stage: string, clock: string, duration: string) => string;
   workingClock: (clock: string, duration: string) => string;
   updateClock: (clock: string, duration: string) => string;
-  // A ticket's real time beside its estimate (#85), always labelled.
-  tookEstimate: (took: string, estimate: string) => string;
-  workedSoFar: (worked: string, estimate: string) => string;
-  actualOnly: (actual: string) => string;
+  // A ticket's real time, always labelled (#85, #230: no minute estimate any more).
+  tookTime: (took: string) => string;
+  workedTime: (worked: string) => string;
+  workedPoints: (worked: string, points: string) => string;
+  pointsCount: (points: number) => string;
   // Where a ticket is worked (#74).
   workingIn: (workspace: string) => string;
   openWorkspace: string;
@@ -162,10 +163,9 @@ export interface ProgressMessages {
   // The task dialog's folded details, and the chat that holds the current step.
   // The dialog's facts row under its quote, and the Issue button that opens the source.
   factStarted: string;
-  factEstimate: string;
+  factSize: string;
   factTook: string;
   factWorked: string;
-  factEstimated: string;
   issueButton: (number: string) => string;
   noteMore: string;
   noteLess: string;
@@ -289,7 +289,6 @@ export interface ProgressMessages {
   blockedAside: (note: string | undefined) => string;
   waitingForTicket: (id: string) => string;
   openItem: (title: string) => string;
-  workedEstimate: (worked: string, estimate: string) => string;
   byTimeHint: (id: string, label: string) => string;
   stageLabel: (stage: string) => string;
   opened: (title: string) => string;

@@ -54,12 +54,12 @@ const dashboard = {
     deliverables: [{ id: "D1", title: "Export notes", path: "notes.md", addedAt: "2026-11-27T10:00:00.000Z", kind: "file" }],
     activity: [{ id: "A1", text: "Started the export", ticketId: "T01", at: "2026-11-27T10:00:00.000Z" }],
     ticker: null,
-    progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+    progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
     tickets: [
       {
         id: "T01",
         title: "T01: Signed URLs",
-        estimateMin: 60,
+        points: 3,
         status: "working",
         statusSince: "2026-11-27T09:00:00.000Z",
         workingSince: "2026-11-27T09:00:00.000Z",

@@ -3,9 +3,10 @@ import test from "node:test";
 import { headlineText, livenessOf, parseProgress, reduceProgress } from "./dashboard.ts";
 import { dashboardText } from "./show.ts";
 
-// The dashboard's honest reporting (#48): a heartbeat is a sign of life, an
-// estimate that passes is uncertainty rather than a blocker, and an unrelated
-// agent can't keep a quiet run looking alive.
+// The dashboard's honest reporting (#48): a heartbeat is a sign of life, a quiet
+// stretch is uncertainty rather than a blocker, and an unrelated agent can't keep
+// a quiet run looking alive. Quiet is QUIET_AFTER_MIN (30 minutes) since the last
+// update, whatever the ticket's size (#230).
 
 const T0 = Date.parse("2026-11-26T09:00:00.000Z");
 const at = (minute: number) => new Date(T0 + minute * 60_000).toISOString();
@@ -23,15 +24,15 @@ const working = (id = "T01", estimateMin = 60): Line => ({ type: "ticket.add", t
 
 test("a same-value ticket update is a sign of life", () => {
   const events = [start, working(), { type: "ticket.update", ts: at(50), id: "T01", status: "working", stage: "Build" }];
-  const before = reduce(events, 109).dashboard;
-  assert.deepEqual(before.reporting, [], "the update at minute 50 restarted the clock: 59 minutes later is inside the 60 minute estimate");
+  const before = reduce(events, 79).dashboard;
+  assert.deepEqual(before.reporting, [], "the update at minute 50 restarted the clock: 29 minutes later is inside the 30 minute quiet window");
   assert.equal(before.tickets[0].lastUpdateAt, at(50));
 
-  const after = reduce(events, 111).dashboard;
+  const after = reduce(events, 81).dashboard;
   assert.deepEqual(
     after.reporting,
-    [{ ticketId: "T01", title: "Task 01: Work", since: at(50), estimateMin: 60 }],
-    "one minute past the estimate since the last update is a gap, not a blocker",
+    [{ ticketId: "T01", title: "Task 01: Work", since: at(50) }],
+    "one minute past the quiet window since the last update is a gap, not a blocker",
   );
   assert.deepEqual(after.stuck, [], "reporting gaps are never stuck");
 });
@@ -43,27 +44,27 @@ test("activity tagged to a ticket is a sign of life, untagged activity is not", 
     { type: "activity.add", ts: at(40), id: "A1", text: "Tests pass", ticket: "T01" },
     { type: "activity.add", ts: at(45), id: "A2", text: "Something else" },
   ];
-  assert.deepEqual(reduce(events, 100).dashboard.reporting, [], "tagged activity at minute 40 covers the rest of the estimate");
+  assert.deepEqual(reduce(events, 70).dashboard.reporting, [], "tagged activity at minute 40 covers the 30 minutes after it");
   assert.deepEqual(
-    reduce(events, 101).dashboard.reporting.map((gap) => gap.since),
+    reduce(events, 71).dashboard.reporting.map((gap) => gap.since),
     [at(40)],
     "an untagged activity entry does not report on any ticket",
   );
 });
 
-test("a reporting gap starts one millisecond past the estimate and ends the cached dashboard", () => {
+test("a reporting gap starts one millisecond past the quiet window and ends the cached dashboard", () => {
   const events = [start, working()];
-  const exact = reduce(events, 60);
-  assert.deepEqual(exact.dashboard.reporting, [], "exactly at the estimate is still inside it");
-  assert.equal(exact.validUntil, T0 + 60 * 60_000 + 1, "the dashboard changes one millisecond later");
+  const exact = reduce(events, 30);
+  assert.deepEqual(exact.dashboard.reporting, [], "exactly at the quiet window is still inside it");
+  assert.equal(exact.validUntil, T0 + 30 * 60_000 + 1, "the dashboard changes one millisecond later");
 
-  const past = reduce(events, 61).dashboard;
+  const past = reduce(events, 31).dashboard;
   assert.deepEqual(
     past.reporting.map((gap) => gap.ticketId),
     ["T01"],
   );
   assert.equal(past.reporting[0].since, at(0));
-  assert.equal(past.reporting[0].estimateMin, 60);
+  assert.equal("estimateMin" in past.reporting[0], false, "a gap carries no minute estimate any more (#230)");
 });
 
 test("finished work and a finished run never report a gap", () => {

@@ -1,9 +1,9 @@
 import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from "./dashboard.ts";
 import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { oneLine } from "./format.ts";
-import { headlineText, isSettled, suggestedEstimate, ticketTime, workedMinutes } from "./dashboard.ts";
+import { headlineText, isSettled, ticketTime, workedMinutes } from "./dashboard.ts";
 import { ITEM_LABEL, stripSelfNumber, taskLabel, taskTitle } from "./task.ts";
-import { formatActual, formatAgo, formatClock, formatMinutes, formatWorkDone, minutesSince } from "./format.ts";
+import { formatActual, formatAgo, formatClock, formatMinutes, formatPoints, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
 
 // A handoff recap is small on purpose: the next agent reads it as one prompt,
@@ -81,12 +81,11 @@ function ticketStatusLine(ticket: Ticket): string {
   return RECAP_STATUS[ticket.status] ?? ticket.status;
 }
 
-// What a ticket took is measured active time, so a handoff reads the real cost
-// beside the estimate instead of repeating the estimate as if it were a
-// measurement (#85).
+// What a ticket took is measured active time, beside its size in points (#230):
+// a handoff reads the real cost, and the size is never passed off as a measurement.
 function ticketRecapLine(ticket: Ticket, nowMs: number): string {
   const time = ticketTime(ticket, nowMs);
-  const took = ticket.status === "done" ? formatActual(time.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
+  const took = ticket.status === "done" ? formatActual(time.activeMin, ticket.points, true) : formatPoints(ticket.points);
   const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(stripSelfNumber(ticket.title), RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
@@ -183,20 +182,20 @@ export function recapText(options: RecapOptions): string {
     lines.push(`Status: finished ${formatClock(run.finished.at)} — ${run.finished.outcome}`);
   } else {
     const working = dashboard.tickets.some((ticket) => ticket.status === "working");
-    const progress = dashboard.progress.totalMin ? `, ${dashboard.progress.percent}% of estimated work` : "";
+    const progress = dashboard.progress.totalPoints ? `, ${dashboard.progress.percent}% of the points done` : "";
     lines.push(`Status: ${working ? "Working" : "Open"}, ${settled} of ${dashboard.tickets.length} ${label.toLowerCase()}${dashboard.tickets.length === 1 ? "" : "s"} done or skipped${progress}`);
   }
   if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
   lines.push(
     "",
-    `Everything below comes from the progress log only: no file contents, no environment, no AI. An estimate is the agent's own guess; a ticket's time is every minute it was working.`,
+    `Everything below comes from the progress log only: no file contents, no environment, no AI. A ticket's size is its story points, relative size, not hours; its time is every minute it was working.`,
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`,
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
   if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.reporting.length) {
-    const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (estimate ${formatMinutes(gap.estimateMin)}, last update ${formatAgo(gap.since, nowMs)})`);
+    const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (last update ${formatAgo(gap.since, nowMs)})`);
     lines.push(`No recent Progress update: ${gaps.join("; ")}`);
   }
 
@@ -303,7 +302,7 @@ export function recapText(options: RecapOptions): string {
       const waits = [...new Set(held.flatMap((ticket) => (ticket.waitingFor ? [ticket.waitingFor.id] : [])))];
       next.push(`- ${held.map((ticket) => ticket.id).join(", ")} ${held.length === 1 ? "starts" : "start"} after ${waits.join(", ")}.`);
     }
-    if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ticket add "<title>" --estimate <minutes>.`);
+    if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ticket add "<title>" --points <1, 2, 3, 5 or 8>.`);
     if (dashboard.tickets.length && settled === dashboard.tickets.length) next.push(`- Every ${label.toLowerCase()} is done or skipped: close the run with ${command} finish "<outcome>".`);
     next.push(`- Record updates as you work with ${command} ticket update <id> --stage <stage>; this recap is a snapshot of the log.`);
   }
@@ -325,9 +324,9 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.updatedAt) lines.push(`Last updated ${when(dashboard.updatedAt)}`);
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
-  if (dashboard.progress.totalMin) {
+  if (dashboard.progress.totalPoints) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.totalMin, workedMinutes(dashboard.tickets, nowMs), dashboard.progress.tookMin)}`,
+      `${dashboard.progress.percent}% of the points done, ${formatWorkDone(workedMinutes(dashboard.tickets, nowMs), dashboard.progress.forecastLeftMin, dashboard.progress.tookMin)}`,
     );
   }
   if (dashboard.issues.length) {
@@ -338,7 +337,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
     // heard about the ticket instead of claiming the work is stuck (#48).
     lines.push("", "No recent Progress update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
+      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {
@@ -352,20 +351,10 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
   for (const ticket of dashboard.tickets) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${taskLabel(ticket.waitingFor.id)}` : STATUS[ticket.status];
-    // The measured time beside the estimate, so the estimate is never the only number shown (#85).
+    // The measured time beside the size in points (#230).
     const time = ticketTime(ticket, nowMs);
-    const took = formatActual(time.activeMin, ticket.estimateMin, ticket.status === "done");
-    const line = ticket.status === "done" || time.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${stripSelfNumber(ticket.title)}`);
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${formatActual(time.activeMin, ticket.points, ticket.status === "done")}  ${stripSelfNumber(ticket.title)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
-  }
-  // An offer, never a rewrite: the estimate an agent types stays its own call.
-  const suggestion = suggestedEstimate(dashboard.tickets, nowMs);
-  if (suggestion) {
-    lines.push(
-      "",
-      `Suggested estimate: ${formatMinutes(suggestion.minutes)} (median active time of ${suggestion.sample} finished ${suggestion.sample === 1 ? "ticket" : "tickets"} here). It is only a suggestion: pass --estimate yourself, or re-estimate with ticket update --estimate; nothing is applied for you.`,
-    );
   }
   if (dashboard.questions.open.length) {
     lines.push("", "Questions waiting");

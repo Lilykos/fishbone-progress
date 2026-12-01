@@ -17,7 +17,7 @@ export function oneLine(value: string): string {
 }
 
 // Durations in the compact style the other plugins and most dashboards use:
-// "45m", "2h", "2h 15m". Minutes are whole, so estimates read exactly as set.
+// "45m", "2h", "2h 15m". Minutes are whole, so a measured time reads exactly as counted.
 export function formatMinutes(totalMin: number): string {
   const whole = Math.max(0, Math.floor(totalMin));
   if (whole < 1) return "<1m";
@@ -33,22 +33,26 @@ export function formatSpent(totalMin: number): string {
   return totalMin < 1 ? "0m" : formatMinutes(totalMin);
 }
 
-// A ticket's real time beside its estimate (#85): "35m of est 2h" while it is
-// worked, "took 35m, estimated 2h" once it is done. Without a usable estimate
-// (an old log with none) the real time stands alone rather than "est 0m".
-export function formatActual(actualMin: number, estimateMin: number, done: boolean): string {
-  const actual = formatSpent(actualMin);
-  if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
-  return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
+// A ticket's size in points, the way a row or a recap says it: "3 points", "1 point".
+export function formatPoints(points: number): string {
+  return `${points} ${points === 1 ? "point" : "points"}`;
 }
 
-// The run's time beside the estimate it is measured against. Once everything is done,
-// how long it took: "took 1h 20m, estimated 2h" (#85). While work remains, the time
-// worked so far when it is known: "worked 1h 20m, estimated 2h" (owner request: not the
-// estimates of the finished tickets).
-export function formatWorkDone(totalMin: number, workedMin: number, tookMin?: number): string {
-  if (tookMin !== undefined) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
-  return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
+// A ticket's real time beside its size (#230): "took 21m, 3 points" once it is done,
+// "12m, 3 points" while it is worked, and "3 points" alone before a minute is spent.
+export function formatActual(actualMin: number, points: number, done: boolean): string {
+  if (done) return `took ${formatSpent(actualMin)}, ${formatPoints(points)}`;
+  return actualMin >= 1 ? `${formatMinutes(actualMin)}, ${formatPoints(points)}` : formatPoints(points);
+}
+
+// The run's time in the headline (#230): once everything is done, how long it took:
+// "took 1h 20m". While work remains, the time worked so far, and when the forecast
+// exists, how much is left: "worked 1h 20m, about 2h left". The left time is work time,
+// not wall-clock: parallel workers finish sooner than it says.
+export function formatWorkDone(workedMin: number, leftMin: number | null, tookMin?: number): string {
+  if (tookMin !== undefined) return `took ${formatSpent(tookMin)}`;
+  const worked = `worked ${formatSpent(workedMin)}`;
+  return leftMin === null ? worked : `${worked}, about ${formatSpent(leftMin)} left`;
 }
 
 export function formatClock(iso: string): string {

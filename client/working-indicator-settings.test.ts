@@ -41,7 +41,7 @@ function stubOrca(options: { tickets: unknown[]; agent: unknown; run: unknown })
       deliverables: [],
       activity: [],
       ticker: null,
-      progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+      progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
       tickets: options.tickets,
       issues: [],
     },
@@ -125,7 +125,7 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
         {
           id: "T01",
           title: "T01: Signed URLs",
-          estimateMin: 60,
+          points: 3,
           status: "working",
           statusSince: "2026-11-27T09:00:00.000Z",
           workingSince: "2026-11-27T09:00:00.000Z",
@@ -204,7 +204,7 @@ test("a mounted panel's working ink follows Orca switching the theme's variables
       {
         id: "T01",
         title: "T01: Signed URLs",
-        estimateMin: 60,
+        points: 3,
         status: "working",
         statusSince: "2026-11-27T09:00:00.000Z",
         workingSince: "2026-11-27T09:00:00.000Z",

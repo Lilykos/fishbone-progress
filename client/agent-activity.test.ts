@@ -174,7 +174,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
   return {
     id: "T01",
     title: "T01: Signed URLs",
-    estimateMin: 60,
+    points: 3,
     status: "working",
     statusSince: "2026-11-26T09:00:00.000Z",
     workingSince: "2026-11-26T09:00:00.000Z",
@@ -189,7 +189,7 @@ const now = Date.parse("2026-11-26T12:00:00.000Z");
 function render(
   h: ReturnType<typeof harness>,
   value: Ticket,
-  reporting?: { ticketId: string; title: string; since: string; estimateMin: number },
+  reporting?: { ticketId: string; title: string; since: string },
   extra: { onOpen?(): void; onOpenSource?(): void; ownRoot?: string; deliverables?: number } = {},
 ) {
   const { TicketRow } = h.h.load("client/panel.tsx");
@@ -433,7 +433,7 @@ test("a ticket with no recorded agent falls back to the workspace and invents no
 test("a quiet ticket is phrased as uncertainty, next to the agent's own activity", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
-  const gap = { ticketId: "T01", title: "T01: Signed URLs", since: "2026-11-26T09:00:00.000Z", estimateMin: 60 };
+  const gap = { ticketId: "T01", title: "T01: Signed URLs", since: "2026-11-26T09:00:00.000Z" };
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }), gap);
   assert.match(row.text, /Quiet 3h/, "the quiet is on the third line, as a label and value");
   assert.doesNotMatch(row.text, /stuck|blocked|overdue/i);
@@ -578,13 +578,13 @@ test("the status column is centered against one-, two- and three-line rows", () 
 });
 
 // The estimate column is gone (owner request): the row draws no estimate, and the
-// spoken label keeps it.
-test("the row draws no estimate column, and the label still states the estimate", () => {
+// spoken label keeps the size in points (#230).
+test("the row draws no estimate column, and the label still states the size", () => {
   const h = harness();
   const row = render(h, ticket({ owner: undefined }));
   assert.equal(findAll(row.tree, (props) => props.style?.minWidth === 44).length, 0, "no estimate slot");
   assert.doesNotMatch(row.text, /of est|of a 1h|est /);
-  assert.match(row.labels.map(String).join(" | "), /of a 1h estimate/, "the spoken label keeps it");
+  assert.match(row.labels.map(String).join(" | "), /3 points/, "the spoken label keeps the size");
 });
 
 // The approved task row (owner request): line 2 reads the state, the owner's chat
@@ -663,30 +663,30 @@ test("a working task with no stage yet still says Working, and an added task say
   assert.doesNotMatch(done.text, /Added|Working/, "a done task has neither");
 });
 
-test("the run's time is labelled like a row's facts: small TOOK or WORKED and ESTIMATED labels, bold values", () => {
+test("the run's time is labelled like a row's facts: a small TOOK or WORKED label, bold value (#230: no estimate label)", () => {
   const h = harness();
   const { ProgressBar } = h.h.load("client/progress-bar-view.tsx");
   const bar = (progress: Record<string, unknown>, tickets: unknown[] = []) => {
     h.remount();
-    return expand(ProgressBar({ colors, progress: { percent: 100, doneMin: 60, totalMin: 60, segments: [], ...progress } as never, tickets: tickets as never, now, liveness: "paused", reporting: [] }));
+    return expand(ProgressBar({ colors, progress: { percent: 100, donePoints: 3, totalPoints: 3, forecastLeftMin: null, segments: [], ...progress } as never, tickets: tickets as never, now, liveness: "paused", reporting: [] }));
   };
   const done = bar({ tookMin: 25 });
   assert.match(text(done), /Took 25m/);
-  assert.match(text(done), /Estimated 1h/);
+  assert.doesNotMatch(text(done), /Estimated/, "no minute estimate on the run any more (#230)");
   assert.doesNotMatch(text(done), /took 25m, estimated/, "no longer one muted sentence");
   const labels = findAll(done, (props) => props.style?.textTransform === "uppercase" && props.style?.fontSize === 9.5);
-  assert.deepEqual(labels.map((label) => String(label.props.children).trim()), ["Done", "Took", "Estimated"], "the rows' small uppercase label style, the Done label on the left too");
-  const values = findAll(done, (props) => props.style?.fontWeight === "600" && ["25m", "1h"].includes(String(props.children)));
-  assert.equal(values.length, 2, "the values are semibold, as in a row");
+  assert.deepEqual(labels.map((label) => String(label.props.children).trim()), ["Done", "Took"], "the rows' small uppercase label style, the Done label on the left too");
+  const values = findAll(done, (props) => props.style?.fontWeight === "600" && ["25m"].includes(String(props.children)));
+  assert.equal(values.length, 1, "the value is semibold, as in a row");
 
   // A run still going: the time actually worked so far, from the tickets and the clock,
   // not the estimates of the finished ones (Verbatim read 9h 45m after about two hours).
-  const t = (id: string, estimateMin: number, status: string, workedFrom: string, statusSince = "2026-11-26T12:00:00.000Z") =>
-    ticket({ id, estimateMin, status: status as never, workingSince: at(workedFrom), statusSince, history: [{ at: at(workedFrom), status: "working" as never }, ...(status === "done" ? [{ at: statusSince, status: "done" as never }] : [])] });
-  const tickets = [t("T01", 240, "done", "09:00", "2026-11-26T10:00:00.000Z"), t("T02", 240, "working", "11:00")];
-  const running = bar({ tookMin: undefined, doneMin: 240, totalMin: 480 }, tickets);
+  const t = (id: string, status: string, workedFrom: string, statusSince = "2026-11-26T12:00:00.000Z") =>
+    ticket({ id, points: 8, status: status as never, workingSince: at(workedFrom), statusSince, history: [{ at: at(workedFrom), status: "working" as never }, ...(status === "done" ? [{ at: statusSince, status: "done" as never }] : [])] });
+  const tickets = [t("T01", "done", "09:00", "2026-11-26T10:00:00.000Z"), t("T02", "working", "11:00")];
+  const running = bar({ tookMin: undefined, donePoints: 8, totalPoints: 16, forecastLeftMin: null }, tickets);
   assert.match(text(running), /Worked 2h/, "1h done plus 1h running at 12:00");
-  assert.match(text(running), /Estimated 8h/);
+  assert.doesNotMatch(text(running), /Estimated/);
   assert.doesNotMatch(text(running), /4h of 8h|4h 0m/, "not the done tickets' estimates");
 });
 
@@ -695,8 +695,8 @@ test("the run header's left side reads DONE ~N%: the small uppercase label, the 
     const h = harness(narrow);
     const { ProgressBar } = h.h.load("client/progress-bar-view.tsx");
     const { FACT_LABEL_SIZE } = h.h.load("client/type-sizes.ts");
-    const tree = expand(ProgressBar({ colors, progress: { percent, doneMin: 0, totalMin: 120, segments: [] } as never, tickets: [] as never, now, liveness: "paused", reporting: [] }));
-    const [side] = findAll(tree, (props) => props.accessibilityLabel === `${percent}% of estimated work done`);
+    const tree = expand(ProgressBar({ colors, progress: { percent, donePoints: 0, totalPoints: 7, forecastLeftMin: null, segments: [] } as never, tickets: [] as never, now, liveness: "paused", reporting: [] }));
+    const [side] = findAll(tree, (props) => props.accessibilityLabel === `${percent}% of the points done`);
     assert.ok(side, "the left side is one sentence to a screen reader");
     const labels = findAll(side, (props) => props.style?.textTransform === "uppercase");
     const values = findAll(side, (props) => props.style?.fontWeight === "600");
@@ -706,9 +706,9 @@ test("the run header's left side reads DONE ~N%: the small uppercase label, the 
     const at57 = left(57, narrow);
     assert.deepEqual(at57.labels.map((label) => String(label.props.children).trim()), ["Done"], "the label is the word Done");
     assert.equal(at57.labels[0].props.style.fontSize, at57.FACT_LABEL_SIZE, "in the small label size, as the facts' labels are");
-    assert.deepEqual(at57.values.map((value) => String(value.props.children)), ["~57%"], "the bold value carries the tilde: it is an estimate");
+    assert.deepEqual(at57.values.map((value) => String(value.props.children)), ["~57%"], "the bold value carries the tilde: it is a share of the points, not finished");
     assert.match(text(at57.side), /Done ~57%/, `narrow ${narrow}: the header reads DONE ~57%`);
-    assert.equal(at57.side.props.accessibilityLabel, "57% of estimated work done", "one sentence for the group");
+    assert.equal(at57.side.props.accessibilityLabel, "57% of the points done", "one sentence for the group");
     assert.equal(left(100, narrow).values.map((value) => String(value.props.children))[0], "100%", "at 100 there is no tilde");
     assert.equal(left(0, narrow).values.map((value) => String(value.props.children))[0], "~0%", "a run that has started is still an estimate");
   }
@@ -717,17 +717,17 @@ test("the run header's left side reads DONE ~N%: the small uppercase label, the 
 test("the folded Done row says how long its tickets took, not the sum of their estimates (Verbatim read 9h 45m)", () => {
   const h = harness();
   const { FinishedRow } = h.h.load("client/panel.tsx");
-  const doneTicket = (id: string, from: string, to: string, estimateMin: number) =>
+  const doneTicket = (id: string, from: string, to: string) =>
     ticket({
       id,
-      estimateMin,
+      points: 8,
       status: "done",
       statusSince: at(to),
       workingSince: at(from),
       history: [{ at: at(from), status: "working" as never }, { at: at(to), status: "done" as never }],
     });
   h.remount();
-  const row = expand(FinishedRow({ colors, tickets: [doneTicket("T01", "09:00", "09:30", 240), doneTicket("T02", "09:30", "09:50", 240)], onPress() {} }));
+  const row = expand(FinishedRow({ colors, tickets: [doneTicket("T01", "09:00", "09:30"), doneTicket("T02", "09:30", "09:50")], onPress() {} }));
   assert.match(text(row), /2 done/);
   assert.match(text(row), /Took 50m/, "the time the two took");
   assert.doesNotMatch(text(row), /8h/, "not their 4h + 4h estimates");
@@ -737,7 +737,7 @@ test("on a narrow panel the folded Done row keeps its Took figure beside the cou
   const doneTicket = (id: string, from: string, to: string) =>
     ticket({
       id,
-      estimateMin: 240,
+      points: 8,
       status: "done",
       statusSince: at(to),
       workingSince: at(from),
@@ -828,7 +828,7 @@ test("a working task's third line is its elapsed time and when it was last heard
 test("a quiet working task says so in the warning colour, in place of its update", () => {
   const h = harness();
   h.setAgent(chat("Mac E1 paging"));
-  const reporting = { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20"), estimateMin: 60 };
+  const reporting = { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20") };
   const row = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), reporting);
   assert.match(row.text, /Running 3h/);
   assert.match(row.text, /Quiet 1h\s40m/, "the gap is named, with the no-break space unbroken durations use");
@@ -885,7 +885,7 @@ test("line 3 pairs a small muted label with a semibold value, and a quiet pair t
   assert.equal(labels[0].props.style.fontSize, 9.5, "small, one step below the 10.5 they were, so the numbers stand out");
   assert.equal(labels[0].props.style.color, colors.foregroundMuted, "muted");
   assert.deepEqual(factValues(working).map((value) => text(value)), ["18m", "2m ago"], "the values, semibold");
-  const quiet = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20"), estimateMin: 60 });
+  const quiet = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20") });
   assert.deepEqual(factLabels(quiet).map((label) => text(label)), ["Running ", "Quiet "], "a quiet task says quiet where updated was");
   assert.deepEqual(factLabels(quiet).map((label) => label.props.style.color), [colors.foregroundMuted, colors.statusWarning], "only the quiet pair is amber");
   assert.deepEqual(factValues(quiet).map((value) => value.props.style.color), [colors.foreground, colors.statusWarning], "the quiet value is amber too");
@@ -914,7 +914,7 @@ test("the estimate is gone from the row but still spoken, with the chat and the 
   const row = render(h, ticket({ stage: "Build", stageSince: at("11:00"), workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
   assert.doesNotMatch(row.text, /of est|1h/, "the row draws no estimate");
   const label = row.labels.find((value) => /^T01 details/.test(String(value)));
-  assert.match(String(label), /Active 18m of a 1h estimate/, "the spoken label still states the estimate and the real time");
+  assert.match(String(label), /Active 18m, 3 points/, "the spoken label still states the size and the real time");
   assert.match(String(label), /chat Mac E1 paging/, "and the chat title");
   const bare = render(harness(), ticket({ owner: { agentId: "agent-a", claimed: true }, note: "Long note" }));
   assert.match(String(bare.labels.find((value) => /^T01 details/.test(String(value)))), /Long note/, "and the note, while nothing else names the row");

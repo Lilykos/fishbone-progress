@@ -1,4 +1,4 @@
-import { EVENT_VERSION, eventSchema, type DELIVERABLE_KINDS, type FileLink, type ProgressEvent, type QuestionOption, type ReviewState, type TicketStatus } from "./events.ts";
+import { DEFAULT_POINTS, EVENT_VERSION, eventSchema, pointsForMinutes, type DELIVERABLE_KINDS, type FileLink, type PointSize, type ProgressEvent, type QuestionOption, type ReviewState, type TicketStatus } from "./events.ts";
 import { QUESTION_MODE_RULES, type QuestionState } from "./question-modes.ts";
 import { ITEM_LABEL, taskLabel, taskTitle } from "./task.ts";
 
@@ -34,7 +34,9 @@ export interface TicketOwner {
 export interface Ticket {
   id: string;
   title: string;
-  estimateMin: number;
+  // Story points (#230): the ticket's size, relative and not hours. Nothing computes
+  // from minutes any more; see `reduceProgress` for how an older log's minutes become points.
+  points: PointSize;
   status: TicketStatus;
   // When the ticket entered its current status.
   statusSince: string;
@@ -76,16 +78,19 @@ export type StuckItem =
   | { kind: "blocked"; key: string; ticketId: string; title: string; since: string; note?: string }
   | { kind: "manual"; key: string; id: string; ticketId?: string; title: string; reason: string; since: string };
 
-// A working ticket whose last recorded Progress update is older than its own
-// estimate. That is uncertainty, not a blocker: the agent may be working
-// without recording, or the work may be paused, so the panel says when it last
-// heard about the ticket instead of claiming it is stuck (#48).
+// #230: a working ticket with no Progress update for this long is quiet. Fixed, not
+// tied to the ticket's size: a 1-point ticket and an 8-point one are both quiet after 30m.
+export const QUIET_AFTER_MIN = 30;
+
+// A working ticket with no Progress update for QUIET_AFTER_MIN. That is uncertainty,
+// not a blocker: the agent may be working without recording, or the work may be
+// paused, so the panel says when it last heard about the ticket instead of claiming
+// it is stuck (#48).
 export interface ReportingGap {
   ticketId: string;
   title: string;
   // The last recorded Progress update about the ticket.
   since: string;
-  estimateMin: number;
 }
 
 export interface Question {
@@ -171,7 +176,7 @@ export interface FileIssue {
 
 export interface ProgressSegment {
   id: string;
-  estimateMin: number;
+  points: PointSize;
   status: TicketStatus;
   waiting?: boolean;
 }
@@ -189,7 +194,7 @@ export interface Dashboard {
   // Nothing recorded for STALE_AFTER_MIN while tickets remain: the work may have stopped.
   stale: boolean;
   headline: HeadlinePart[];
-  // Working tickets that went quiet for longer than their estimate. Uncertainty,
+  // Working tickets with no Progress update for QUIET_AFTER_MIN. Uncertainty,
   // not a blocker: `stuck` is only for real blockers.
   reporting: ReportingGap[];
   stuck: StuckItem[];
@@ -201,10 +206,13 @@ export interface Dashboard {
   activity: Activity[];
   // `by` is the Paseo agent that set it, when set from Paseo.
   ticker: { text: string; since: string; by?: string } | null;
-  // Share of estimated minutes in done tickets. Skipped tickets are left out.
+  // Share of story points in done tickets. Skipped tickets are left out.
   // `tookMin`: once every counted ticket is done, the active time they took,
   // summed from the whole minutes their rows show as Took.
-  progress: { percent: number; doneMin: number; totalMin: number; tookMin?: number; segments: ProgressSegment[] };
+  // `forecastLeftMin`: about how much work time is left, from this run's own pace (#230):
+  // null until three tickets are done. It is work time, not wall-clock: parallel workers
+  // finish sooner than it says.
+  progress: { percent: number; donePoints: number; totalPoints: number; tookMin?: number; forecastLeftMin: number | null; segments: ProgressSegment[] };
   tickets: Ticket[];
   issues: FileIssue[];
 }
@@ -361,26 +369,21 @@ function workingSpans(ticket: Ticket, nowMs: number): WorkingSpan[] {
   return spans;
 }
 
-export interface EstimateSuggestion {
-  minutes: number;
-  // How many finished tickets the median came from.
-  sample: number;
-}
+// #230: how many finished tickets make a forecast. Fewer, and the pace is one ticket's luck.
+export const FORECAST_MIN_DONE = 3;
 
-// What the run's finished tickets actually took, as a median: an estimate worth
-// offering for the next one (#85). Two finished tickets are the least that
-// makes a median, and nothing applies the answer: `show` prints it and the
-// agent decides, with `ticket add --estimate` or `ticket update --estimate`.
-// Every finished ticket counts at least a minute (#227), so none is left out.
-export function suggestedEstimate(tickets: Ticket[], nowMs: number): EstimateSuggestion | null {
-  const sample = tickets
-    .filter((ticket) => ticket.status === "done")
-    .map((ticket) => ticketTime(ticket, nowMs).activeMin)
-    .sort((a, b) => a - b);
-  if (sample.length < 2) return null;
-  const middle = Math.floor(sample.length / 2);
-  const median = sample.length % 2 ? sample[middle] : (sample[middle - 1] + sample[middle]) / 2;
-  return { minutes: Math.round(median), sample: sample.length };
+// About how much work time is left (#230): the points still to do, times the median
+// minutes per point of the finished tickets. A finished ticket's minutes are its
+// `ticketTime`, so the quiet-gap rule and the one-minute floor apply. Null until
+// FORECAST_MIN_DONE tickets are done. Skipped tickets are left out.
+export function forecastLeftMin(tickets: Ticket[], nowMs: number): number | null {
+  const done = tickets.filter((ticket) => ticket.status === "done");
+  if (done.length < FORECAST_MIN_DONE) return null;
+  const perPoint = done.map((ticket) => ticketTime(ticket, nowMs).activeMin / ticket.points).sort((a, b) => a - b);
+  const middle = Math.floor(perPoint.length / 2);
+  const median = perPoint.length % 2 ? perPoint[middle] : (perPoint[middle - 1] + perPoint[middle]) / 2;
+  const remaining = tickets.filter((ticket) => !isSettled(ticket)).reduce((sum, ticket) => sum + ticket.points, 0);
+  return Math.round(remaining * median);
 }
 
 // Every time-dependent rule asks `reached(at)` instead of comparing with `now`
@@ -448,6 +451,9 @@ export function reduceProgress(
   const issues = [...parsed.issues];
   let run: Dashboard["run"] = null;
   const tickets = new Map<string, Ticket>();
+  // The tickets sized in points by an event (#230). A later estimate can only size a
+  // ticket that was never given points, so the latest points always win.
+  const pointed = new Set<string>();
   const questions = new Map<string, Question>();
   const deliverables = new Map<string, Deliverable>();
   const activity = new Map<string, Activity>();
@@ -485,10 +491,11 @@ export function reduceProgress(
         break;
       case "ticket.add":
         movedOn(event.ts);
+        if (event.points !== undefined) pointed.add(event.id);
         tickets.set(event.id, {
           id: event.id,
           title: event.title,
-          estimateMin: event.estimateMin,
+          points: sizeOf(event.points, event.estimateMin),
           status: event.status ?? "not_started",
           statusSince: event.ts,
           workingSince: event.status === "working" ? event.ts : undefined,
@@ -513,7 +520,13 @@ export function reduceProgress(
         // the same status and stage again: agents resume with a heartbeat (#48).
         ticket.lastUpdateAt = event.ts;
         if (event.title !== undefined) ticket.title = event.title;
-        if (event.estimateMin !== undefined) ticket.estimateMin = event.estimateMin;
+        // #230: the latest points win. An estimate in minutes sizes a ticket only until it has points.
+        if (event.points !== undefined) {
+          ticket.points = event.points;
+          pointed.add(ticket.id);
+        } else if (event.estimateMin !== undefined && !pointed.has(ticket.id)) {
+          ticket.points = pointsForMinutes(event.estimateMin);
+        }
         const change: TicketChange = { at: event.ts };
         if (event.status !== undefined && event.status !== ticket.status) change.status = event.status;
         if (event.stage !== undefined && event.stage !== (ticket.stage ?? "")) change.stage = event.stage;
@@ -749,7 +762,7 @@ export function reduceProgress(
       const ticket = deliverable.ticketId ? tickets.get(deliverable.ticketId) : undefined;
       return ticket ? { ...deliverable, ticketLabel: taskLabel(ticket.id) } : deliverable;
     }),
-    progress: progress(list),
+    progress: progress(list, now.getTime()),
     tickets: list,
     issues: issues.sort((a, b) => a.line - b.line),
   };
@@ -777,21 +790,28 @@ function nextIds(all: ProgressEvent[], inRun: ProgressEvent[]): NextIds {
   };
 }
 
-function progress(tickets: Ticket[]): Dashboard["progress"] {
+// A ticket's size from its points, else from an old `--estimate` in minutes, else the default (#230).
+function sizeOf(points: PointSize | undefined, estimateMin: number | undefined): PointSize {
+  if (points !== undefined) return points;
+  return estimateMin === undefined ? DEFAULT_POINTS : pointsForMinutes(estimateMin);
+}
+
+function progress(tickets: Ticket[], nowMs: number): Dashboard["progress"] {
   const counted = tickets.filter((ticket) => ticket.status !== "skipped");
-  const totalMin = counted.reduce((sum, ticket) => sum + ticket.estimateMin, 0);
-  const doneMin = counted.filter((ticket) => ticket.status === "done").reduce((sum, ticket) => sum + ticket.estimateMin, 0);
+  const totalPoints = counted.reduce((sum, ticket) => sum + ticket.points, 0);
+  const donePoints = counted.filter((ticket) => ticket.status === "done").reduce((sum, ticket) => sum + ticket.points, 0);
   // All done: the last ticket to settle, done or skipped, ended the work.
   const allDone = counted.length > 0 && counted.every((ticket) => ticket.status === "done") && tickets.every(isSettled);
   const endedAt = Math.max(...tickets.map((ticket) => Date.parse(ticket.statusSince)));
   return {
-    percent: totalMin ? Math.round((doneMin / totalMin) * 100) : 0,
-    doneMin,
-    totalMin,
+    percent: totalPoints ? Math.round((donePoints / totalPoints) * 100) : 0,
+    donePoints,
+    totalPoints,
     // Done tickets' working periods are closed, so the clock they are read at does not matter.
     // Each ticket in the whole minutes its row says (rounded down), so the figure adds up what the rows read.
     tookMin: allDone ? workedMinutes(counted, endedAt) : undefined,
-    segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) })),
+    forecastLeftMin: forecastLeftMin(tickets, nowMs),
+    segments: counted.map(({ id, points, status, waitingFor }) => ({ id, points, status, waiting: Boolean(waitingFor) })),
   };
 }
 
@@ -818,16 +838,16 @@ function stuckItems(tickets: Ticket[], manual: Array<{ id: string; reason: strin
   return items;
 }
 
-// A working ticket goes quiet once more than its estimate has passed since the
+// A working ticket goes quiet once more than QUIET_AFTER_MIN has passed since the
 // last Progress event that reported on it, so a millisecond after it. That is
-// uncertainty about the reporting, not a claim that the work stopped (#48).
+// uncertainty about the reporting, not a claim that the work stopped (#48, #230).
 function reportingGaps(tickets: Ticket[], reached: (at: number) => boolean): ReportingGap[] {
   const gaps: ReportingGap[] = [];
   for (const ticket of tickets) {
     if (ticket.status !== "working") continue;
     const lastUpdate = Date.parse(ticket.lastUpdateAt ?? ticket.statusSince);
-    if (reached(lastUpdate + ticket.estimateMin * 60_000 + 1)) {
-      gaps.push({ ticketId: ticket.id, title: taskTitle(ticket), since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
+    if (reached(lastUpdate + QUIET_AFTER_MIN * 60_000 + 1)) {
+      gaps.push({ ticketId: ticket.id, title: taskTitle(ticket), since: new Date(lastUpdate).toISOString() });
     }
   }
   return gaps;
@@ -884,7 +904,7 @@ export const EMPTY_DASHBOARD: Dashboard = {
   deliverables: [],
   activity: [],
   ticker: null,
-  progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+  progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
   tickets: [],
   issues: [],
 };

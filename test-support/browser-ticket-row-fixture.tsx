@@ -64,7 +64,7 @@ const now = Date.parse("2026-11-26T12:00:00.000Z");
 const ticket: Ticket = {
   id: "T01",
   title: "T01: Signed URLs",
-  estimateMin: 60,
+  points: 3,
   status: "working",
   statusSince: "2026-11-26T10:20:00.000Z",
   stage: "Verifying both regressions against a narrow panel, at 320 and 430",

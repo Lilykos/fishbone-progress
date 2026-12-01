@@ -109,7 +109,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
   return {
     id: "T01",
     title: "Login screen",
-    estimateMin: 120,
+    points: 5,
     status: "not_started",
     statusSince: at(0),
     lastUpdateAt: at(0),

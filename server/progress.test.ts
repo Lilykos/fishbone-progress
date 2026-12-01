@@ -439,7 +439,7 @@ test("a worktree without a progress file reads as not configured", async (t) => 
 test("tickets added and updated by the agent show up with ids, statuses, and the headline", async (t) => {
   const w = await worktree(t);
   assert.deepEqual(await w.run("start", "Loan Options", "--subtitle", "Frozen links"), { code: 0, text: `Started run: Loan Options\n${WORK_AROUND_LINE}` });
-  assert.equal((await w.run("ticket", "add", "Ticket 01: Saved table", "--estimate", "120")).text, "Added T01: Saved table (2h)");
+  assert.equal((await w.run("ticket", "add", "Ticket 01: Saved table", "--estimate", "120")).text, "Added T01: Saved table (5 points). Note: --estimate is the old way; sized 5 points (from 120m)");
   await w.run("ticket", "add", "Ticket 02: Copy Link", "--estimate", "150");
   await w.run("ticket", "add", "Ticket 03: Frozen links", "--estimate", "120");
   await w.run("ticket", "add", "Ticket 04: Time zones", "--estimate", "75");
@@ -455,20 +455,21 @@ test("tickets added and updated by the agent show up with ids, statuses, and the
   assert.equal(headlineText(dashboard), "2 of 4 tasks done");
   assert.equal(dashboard.updatedAt, minutes(30).toISOString());
   assert.deepEqual(
-    dashboard.tickets.map(({ id, status, estimateMin }) => [id, status, estimateMin]),
+    dashboard.tickets.map(({ id, status, points }) => [id, status, points]),
     [
-      ["T01", "done", 120],
-      ["T02", "done", 150],
-      ["T03", "working", 120],
-      ["T04", "not_started", 75],
+      ["T01", "done", 5],
+      ["T02", "done", 5],
+      ["T03", "working", 5],
+      ["T04", "not_started", 3],
     ],
+    "--estimate converts to points (#230): 120m and 150m are 5, 75m is 3",
   );
   assert.equal(dashboard.tickets[2].note, "Fixes after review");
   assert.deepEqual(dashboard.issues, []);
 });
 
 function ticketsWith(...statuses: Ticket["status"][]) {
-  return statuses.map((status, index) => ({ id: `T0${index + 1}`, title: "", estimateMin: 10, status, statusSince: "", history: [] }));
+  return statuses.map((status, index) => ({ id: `T0${index + 1}`, title: "", points: 1 as const, status, statusSince: "", history: [] }));
 }
 
 function folded(...statuses: Ticket["status"][]) {
@@ -529,7 +530,8 @@ test("bad input fails with a clear message and writes nothing", async (t) => {
   const before = await readFile(join(w.store, "progress.jsonl"), "utf8");
   const cases: Array<[string[], RegExp]> = [
     [["ticket", "add", "--estimate", "10"], /Missing ticket title/],
-    [["ticket", "add", "Two"], /Missing --estimate/],
+    [["ticket", "add", "Two", "--points", "4"], /--points must be one of 1, 2, 3, 5, 8/],
+    [["ticket", "add", "Two", "--points", "3", "--estimate", "10"], /not both/],
     [["ticket", "add", "Two", "--estimate", "ninety"], /whole number of minutes/],
     [["ticket", "update", "T01", "--status", "finished"], /--status must be one of: not_started, working, blocked, done, skipped/],
     [["ticket", "update", "T09", "--status", "done"], /No ticket T09 in this run\. Tickets: T01/],
@@ -601,7 +603,7 @@ test("a ticket can start in a stage, and an empty ticker hides it", async (t) =>
   const w = await worktree(t);
   await w.run("start", "Run");
   const added = await w.run("ticket", "add", "Step 01: Reproduce it", "--estimate", "20", "--status", "working", "--stage", "Verify");
-  assert.equal(added.text, "Added T01: Step 01: Reproduce it (20m), stage Verify");
+  assert.equal(added.text, "Added T01: Step 01: Reproduce it (2 points). Note: --estimate is the old way; sized 2 points (from 20m), stage Verify");
   const [ticket] = (await w.dashboard()).dashboard.tickets;
   assert.deepEqual(
     { stage: ticket.stage, stageSince: ticket.stageSince, history: ticket.history },
@@ -798,8 +800,8 @@ test("unchanged dashboards are reused until exact stale and reporting boundaries
   assert.notStrictEqual(stale, first);
   assert.equal(stale.stale, true);
   assert.equal(first.stale, false, "cached snapshots are never mutated");
-  assert.strictEqual((await w.dashboard(20)).dashboard, stale, "exactly at the estimate is still inside it");
-  const quiet = (await readProgress(w.store, new Date(minutes(20).getTime() + 1))).dashboard;
+  assert.strictEqual((await w.dashboard(30)).dashboard, stale, "exactly at the 30 minute quiet window is still inside it");
+  const quiet = (await readProgress(w.store, new Date(minutes(30).getTime() + 1))).dashboard;
   assert.equal(quiet.reporting.length, 1);
   assert.equal(quiet.reporting[0].ticketId, "T01");
   assert.deepEqual(quiet.stuck, [], "a quiet working ticket is not stuck");
@@ -817,13 +819,16 @@ test("each working ticket's reporting gap ends the cached dashboard", async (t) 
   const after = (minute: number) => readProgress(w.store, new Date(minutes(minute).getTime() + 1));
   const first = (await w.dashboard(0)).dashboard;
   assert.strictEqual((await w.dashboard(5)).dashboard, first);
-  const one = (await after(5)).dashboard;
+  // Long gets a sign of life at minute 10, so its quiet window starts later (#230: a fixed 30 minutes).
+  w.at(10);
+  await w.run("ticket", "update", "T02", "--stage", "Build");
+  const one = (await after(30)).dashboard;
   assert.deepEqual(
     one.reporting.map((gap) => gap.ticketId),
     ["T01"],
   );
-  assert.strictEqual((await w.dashboard(10)).dashboard, one);
-  const both = (await after(10)).dashboard;
+  assert.strictEqual((await w.dashboard(35)).dashboard, one);
+  const both = (await after(40)).dashboard;
   assert.deepEqual(
     both.reporting.map((gap) => gap.ticketId),
     ["T01", "T02"],
@@ -983,7 +988,7 @@ test("a ticket links to where it's written up: a file in the worktree or a link,
   await w.run("start", "Run");
   assert.equal(
     (await w.run("ticket", "add", "Ticket 01: Login", "--estimate", "30", "--source", "specs/01-login.md")).text,
-    "Added T01: Login (30m), source specs/01-login.md",
+    "Added T01: Login (2 points). Note: --estimate is the old way; sized 2 points (from 30m), source specs/01-login.md",
   );
   await w.run("ticket", "add", "Ticket 02: Reset", "--estimate", "20", "--source", "https://linear.app/acme/issue/ENG-12=ENG-12");
   await w.run("ticket", "add", "Ticket 03: No write-up", "--estimate", "20");
@@ -1549,14 +1554,17 @@ async function screenshotRun(t: TestContext) {
   return w;
 }
 
-test("progress matches the reference dashboard: 58%, 4h 30m worked of 7h 45m", async (t) => {
+test("progress counts points: 56% of 18 points done (10 of them), 4h 30m worked, no forecast after two finished tickets", async (t) => {
   const w = await screenshotRun(t);
   const { progress } = (await w.dashboard()).dashboard;
-  assert.equal(progress.percent, 58);
-  assert.equal(formatWorkDone(progress.totalMin, progress.doneMin), "worked 4h 30m, estimated 7h 45m");
+  assert.equal(progress.percent, 56, "10 of the 18 points");
+  assert.equal(progress.donePoints, 10);
+  assert.equal(progress.totalPoints, 18);
+  assert.equal(progress.forecastLeftMin, null, "two finished tickets are not enough for a forecast");
+  assert.equal(formatWorkDone(270, progress.forecastLeftMin), "worked 4h 30m");
   assert.deepEqual(
-    progress.segments.map(({ id, estimateMin, status }) => `${id}:${estimateMin}:${status}`),
-    ["T01:120:done", "T02:150:done", "T03:120:working", "T04:75:not_started"],
+    progress.segments.map(({ id, points, status }) => `${id}:${points}:${status}`),
+    ["T01:5:done", "T02:5:done", "T03:5:working", "T04:3:not_started"],
   );
 });
 
@@ -1564,8 +1572,8 @@ test("skipped tickets leave the progress bar and the totals", async (t) => {
   const w = await screenshotRun(t);
   await w.run("ticket", "update", "T04", "--status", "skipped");
   const { progress } = (await w.dashboard()).dashboard;
-  assert.equal(progress.totalMin, 390);
-  assert.equal(progress.percent, 69);
+  assert.equal(progress.totalPoints, 15, "T04's 3 points are left out");
+  assert.equal(progress.percent, 67, "10 of 15 points");
   assert.deepEqual(
     progress.segments.map((segment) => segment.id),
     ["T01", "T02", "T03"],
@@ -1609,7 +1617,7 @@ test("once every ticket is done, the run's time is what its tickets took, summed
   assert.equal(dashboard.progress.tookMin, took.reduce((sum, minutes) => sum + Math.floor(minutes), 0), "the run's figure is the sum of the rows' Took figures as they read");
   assert.ok((dashboard.progress.tookMin ?? 0) < 140 - 1, "not the wall clock from the run's start to its last ticket");
   const shown = (await w.run("show")).text;
-  assert.match(shown, new RegExp(`100% of estimated work done, took ${formatMinutes(dashboard.progress.tookMin ?? 0).replace(/ /g, " ")}`));
+  assert.match(shown, new RegExp(`100% of the points done, took ${formatMinutes(dashboard.progress.tookMin ?? 0).replace(/ /g, " ")}`));
 });
 
 test("a run whose tickets are all done or skipped never turns stale", async (t) => {
@@ -1626,12 +1634,12 @@ test("display helpers format durations and hours the way the panel shows them", 
   assert.equal(formatMinutes(12), "12m");
   assert.equal(formatMinutes(602), "10h 2m");
   assert.equal(formatMinutes(120), "2h");
-  assert.equal(formatMinutes(66), "1h 6m", "estimates read exactly as set");
-  assert.equal(formatWorkDone(10, 10), "worked 10m, estimated 10m");
-  assert.equal(formatWorkDone(45, 0), "worked 0m, estimated 45m", "nothing worked yet reads 0m, never blank");
-  assert.equal(formatWorkDone(120, 30), "worked 30m, estimated 2h");
-  assert.equal(formatWorkDone(120, 90), "worked 1h 30m, estimated 2h");
-  assert.equal(formatWorkDone(120, 120, 95), "took 1h 35m, estimated 2h", "once done, the real time is shown beside the estimate (#85)");
+  assert.equal(formatMinutes(66), "1h 6m", "a measured time reads exactly as counted");
+  assert.equal(formatWorkDone(10, null), "worked 10m", "no forecast: the time worked alone (#230)");
+  assert.equal(formatWorkDone(0, null), "worked 0m", "nothing worked yet reads 0m, never blank");
+  assert.equal(formatWorkDone(120, 30), "worked 2h, about 30m left", "the forecast's work time, not wall-clock");
+  assert.equal(formatWorkDone(120, 90), "worked 2h, about 1h 30m left");
+  assert.equal(formatWorkDone(120, null, 95), "took 1h 35m", "once done, what it took");
 });
 
 test("a working ticket shows its stage and when that stage started", async (t) => {
@@ -1651,16 +1659,15 @@ test("a working ticket shows its stage and when that stage started", async (t) =
   assert.equal(cleared?.stage, undefined);
 });
 
-test("a working ticket reports no recent Progress update once it goes longer than its estimate without one", async (t) => {
+test("a working ticket reports no recent Progress update once it goes 30 minutes without one", async (t) => {
   const w = await screenshotRun(t);
-  assert.deepEqual((await w.dashboard(120)).dashboard.reporting, [], "exactly at the estimate is still inside it");
+  assert.deepEqual((await w.dashboard(30)).dashboard.reporting, [], "exactly at the 30 minute quiet window is still inside it (#230)");
   const { dashboard } = await w.dashboard(617);
   assert.deepEqual(dashboard.reporting, [
     {
       ticketId: "T03",
       title: "Task 03: Ticket 03",
       since: minutes(0).toISOString(),
-      estimateMin: 120,
     },
   ]);
   assert.deepEqual(dashboard.stuck, [], "inactivity is uncertainty, not a confirmed blocker");
@@ -1671,19 +1678,19 @@ test("a stage change, note, heartbeat or tagged activity restarts a working tick
   const w = await screenshotRun(t);
   w.at(100);
   await w.run("ticket", "update", "T03", "--stage", "Build");
-  assert.deepEqual((await w.dashboard(200)).dashboard.reporting, [], "past the estimate since starting, but updated 100 min ago");
-  w.at(205);
+  assert.deepEqual((await w.dashboard(120)).dashboard.reporting, [], "20 minutes since the update: inside the 30 minute quiet window");
+  w.at(125);
   // A resume that sets the same status and stage again still reports on it (#48).
   await w.run("ticket", "update", "T03", "--status", "working", "--stage", "Build");
-  assert.deepEqual((await w.dashboard(260)).dashboard.reporting, [], "a same-value update is a sign of life");
-  w.at(270);
+  assert.deepEqual((await w.dashboard(150)).dashboard.reporting, [], "a same-value update is a sign of life");
+  w.at(160);
   await w.run("activity", "add", "Tests pass", "--ticket", "T03");
-  w.at(275);
+  w.at(165);
   await w.run("activity", "add", "Untagged work");
   const { dashboard } = await w.dashboard(400);
   assert.deepEqual(
     dashboard.reporting.map((gap) => gap.since),
-    [minutes(270).toISOString()],
+    [minutes(160).toISOString()],
     "timed from the last update that belongs to the ticket",
   );
 });
@@ -2181,7 +2188,7 @@ test("bad lines are skipped and named while the rest of the dashboard renders", 
   const text = lines.join("\n") + JSON.stringify({ v: 1, ts: minutes(1).toISOString(), type: "ticket.update", id: "T09", status: "done" }) + "\n";
   await writeFile(file, `${text}{"v":1,"ts":"2026-09-27T20:00:00.000Z","type":"ticket.upd`);
   const { dashboard } = await w.dashboard();
-  assert.equal(dashboard.progress.percent, 58, "good lines still count");
+  assert.equal(dashboard.progress.percent, 56, "good lines still count");
   assert.deepEqual(
     dashboard.issues,
     [
@@ -2272,16 +2279,16 @@ test("show prints the dashboard as text for the agent", async (t) => {
   const { code, text } = await runShow(w, 617);
   assert.equal(code, 0);
   assert.ok(text.startsWith(`Worktree: ${w.directory}\n`), "show names the worktree it read");
-  assert.match(text, /58% of estimated work done, worked \S.*, estimated 7h 45m/, "the time actually worked beside the estimate, not the finished tickets' estimates");
+  assert.match(text, /56% of the points done, worked \S/, "the points done over every counted ticket, beside the time worked");
   for (const expected of [
     "Loan Options",
     "2 of 4 tasks done, 1 question waiting for you",
     "POSSIBLY STALE: no update for 10h 17m.",
     "No recent Progress update",
-    "Task 03: Ticket 03: no Progress update for 10h 17m (its estimate is 2h), since",
+    "Task 03: Ticket 03: no Progress update for 10h 17m, since",
     // #229: the run has recorded nothing for over an hour, so the working time since its
-    // last event is left out; it read "10h 17m of est 2h" before. Under a minute reads "est 2h".
-    "T03  Working, Fixes stage  est 2h  Ticket 03",
+    // last event is left out; it read "10h 17m of est 2h" before. Under a minute it reads its points alone.
+    "T03  Working, Fixes stage  5 points  Ticket 03",
     "Q1 (Row spacing): Even out the spacing? You recommended B",
     "      B) No",
     "D1  Screenshots: .scratch/shots/, Task 03",
@@ -3922,31 +3929,6 @@ test("every command and flag the skill teaches is one orca-progress accepts", as
     assert.equal(await runCli([...command, "--help"], { cwd: process.cwd(), out: (line) => output.push(line) }), 0, command.join(" "));
     for (const flag of flags) assert.match(output.join("\n"), new RegExp(`${flag}\\b`), `${command.join(" ")} ${flag}`);
   }
-});
-
-// #85: the time numbers a person acts on are honest. Active time is measured
-// from signs of life, the estimate is shown beside it, and a suggested estimate
-// is only ever printed: the log and the agent's own estimate are untouched.
-test("a suggested estimate is offered by show and never applied for the agent", async (t) => {
-  const w = await worktree(t);
-  await w.run("start", "Honest time");
-  for (const [id, title] of [["T01", "One"], ["T02", "Two"], ["T03", "Three"]] as const) await w.run("ticket", "add", title, "--estimate", "60", "--status", "working");
-  w.at(10);
-  await w.run("ticket", "update", "T01", "--status", "done");
-  w.at(30);
-  await w.run("ticket", "update", "T02", "--status", "done");
-  w.at(60);
-  await w.run("ticket", "update", "T03", "--status", "done");
-  const shown = (await w.run("show")).text;
-  assert.match(shown, /100% of estimated work done/, "the percent line names the estimates it is based on");
-  assert.match(shown, /T01 {2}Done {2}took 10m, estimated 1h {2}One/, "each ticket shows its active time beside its estimate");
-  assert.match(shown, /Suggested estimate: 30m \(median active time of 3 finished tickets here\)/, "the median active time of the finished tickets");
-  assert.match(shown, /nothing is applied for you/);
-  await w.run("ticket", "add", "Four", "--estimate", "45");
-  const { dashboard } = await w.dashboard(60);
-  const added = dashboard.tickets.find((ticket) => ticket.title === "Four")!;
-  assert.equal(added.estimateMin, 45, "a new ticket keeps the estimate its author gave it, not the suggestion");
-  assert.equal(dashboard.tickets[0].estimateMin, 60, "and no finished ticket's estimate was rewritten");
 });
 
 // Host-open hands a path to another program, which reads it later. What it gets

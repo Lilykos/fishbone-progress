@@ -449,8 +449,8 @@ function DashboardView({
       <Presence show={Boolean(dashboard.issues.length)} order={1}>
         {dashboard.issues.length ? <IssuesNotice colors={colors} issues={dashboard.issues} file={file} /> : null}
       </Presence>
-      <Presence show={Boolean(dashboard.progress.totalMin > 0)} order={2}>
-        {dashboard.progress.totalMin > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} tickets={dashboard.tickets} now={now} liveness={liveness} reporting={dashboard.reporting} /> : null}
+      <Presence show={Boolean(dashboard.progress.totalPoints > 0)} order={2}>
+        {dashboard.progress.totalPoints > 0 ? <ProgressBar colors={colors} progress={dashboard.progress} tickets={dashboard.tickets} now={now} liveness={liveness} reporting={dashboard.reporting} /> : null}
       </Presence>
       {/* Owner request: the sections always stack in one column, in this order: questions,
           then Tickets, and nothing below them. Activity, answered questions and deliverables

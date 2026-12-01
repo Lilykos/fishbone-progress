@@ -18,7 +18,7 @@ const colors = orcaTheme.colors;
 const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
   id: "T01",
   title: "T01: Signed URLs",
-  estimateMin: 60,
+  points: 3,
   status: "working",
   statusSince: "2026-11-26T09:00:00.000Z",
   workingSince: "2026-11-26T09:00:00.000Z",
@@ -390,7 +390,7 @@ function dashboardFor(value: Ticket): Dashboard {
     deliverables: [],
     activity: [],
     ticker: null,
-    progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+    progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
     tickets: [value],
     issues: [],
   };

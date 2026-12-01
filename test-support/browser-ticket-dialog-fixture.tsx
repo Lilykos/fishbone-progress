@@ -46,7 +46,7 @@ const now = Date.parse("2026-11-26T12:00:00.000Z");
 const ticket: Ticket = {
   id: "T02",
   title: "T02: Paging by visible range, with a title long enough to wrap in the dialog's frame",
-  estimateMin: 90,
+  points: 3,
   status: "working",
   statusSince: "2026-11-26T10:20:00.000Z",
   stage: "Build",
@@ -81,7 +81,7 @@ const dashboard: Dashboard = {
     },
   ],
   ticker: null,
-  progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+  progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
   tickets: [ticket],
   issues: [],
 };
