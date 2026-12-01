@@ -154,9 +154,10 @@ test("the open bar tooltip is on top of the header and the sections below it, ab
   if (!ran) return t.skip("no Chrome installed");
 });
 
-// The gear menu hangs from the header over the sections below it. With no tooltip open the bar's
-// section is not raised, so the menu must still paint over the bar wherever they overlap (#243).
-test("with no tooltip open, the gear menu is still on top of the bar it hangs over", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+// Regression guard for the gear menu's portal, not for the raise. On the web the menu is portaled to
+// document.body at zIndex 1000 (client/dropdown.tsx), so no section's stacking can cover it: this check
+// passes whether or not the bar's section is raised. The raise itself is checked by the zIndex tests below.
+test("the open gear menu is on top of the bar it hangs over", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress gear over bar checks", signal: t.signal }, async (page) => {
     const overlaps: string[] = [];
     for (const width of WIDTHS) {
@@ -190,9 +191,42 @@ test("with no tooltip open, the gear menu is still on top of the bar it hangs ov
       await page.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
       await sleep(200);
     }
-    // The guard only means something if the menu really hangs over the bar somewhere: at 430px its
-    // Settings item does (the bar sits under the menu's last rows).
+    // The guard only means something if the menu really hangs over the bar somewhere: its Settings
+    // item does at 360 and 430px (the bar sits under the menu's last rows).
     assert.ok(overlaps.length >= 1, `the menu hangs over the bar at some width, so the check applies (${overlaps.length})`);
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+// The bar's section is raised only while one of its tooltips is open (#243): the header is raised
+// above the sections below it, and the bar is raised with it only so its tooltip can paint over the
+// header's text. At rest it is not raised (z-index 0, RN-web's default for a View).
+const barSection = `(() => {
+  const logo = document.querySelector('[aria-label="Progress logo"]');
+  let header = logo;
+  while (header && getComputedStyle(header).zIndex !== "2") header = header.parentElement;
+  const segment = document.querySelector("[data-testid^='progress-segment-']");
+  let section = segment;
+  while (section && section.parentElement !== header.parentElement) section = section.parentElement;
+  return section;
+})()`;
+
+const zIndexOfBar = (page: BrowserPage) => page.evaluate<string>(`getComputedStyle(${barSection}).zIndex`);
+
+test("the bar's section is raised only while a tooltip is open", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress bar raise checks", signal: t.signal }, async (page) => {
+    await load(page, 430);
+    // RN-web gives every View z-index 0 by default, so "not raised" is 0, not auto; raised is 2.
+    assert.equal(await zIndexOfBar(page), "0", "at rest the bar's section is not raised");
+
+    const at = await page.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector("[data-testid^='progress-segment-T01-']").getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`);
+    await moveTo(page, at.x, at.y);
+    await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[data-testid='bar-tooltip']"))`), Boolean, "the tooltip to open", 4_000);
+    assert.equal(await zIndexOfBar(page), "2", "while a tooltip is open the bar's section is raised above the header");
+
+    await moveTo(page, 4, HEIGHT - 6);
+    await page.waitFor(() => page.evaluate<boolean>(`!document.querySelector("[data-testid='bar-tooltip']")`), Boolean, "the tooltip to close", 4_000);
+    assert.equal(await zIndexOfBar(page), "0", "after the pointer leaves, the bar's section is unraised again");
   });
   if (!ran) return t.skip("no Chrome installed");
 });

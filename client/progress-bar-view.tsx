@@ -47,14 +47,16 @@ export function ProgressBar({
     wrap.current?.measureInWindow((_x, y) => setBelow(y < BAR_TOOLTIP_ROOM));
   };
   const hide = (id: string) => setHovered((current) => (current === id ? null : current));
-  const tooltipOpen = hovered !== null;
-  // Reported when it opens and closes; closing also on unmount, so the panel never keeps a raised section for a bar that is gone.
+  const tip = hovered ? barTooltip(byId.get(hovered), now) : null;
+  const span = hovered ? spans[hovered] : undefined;
+  // Open means the tooltip is drawn, not that a segment is hovered: a refresh can drop the hovered
+  // segment with no pointer-leave, and the panel must not keep the bar raised for a tooltip that is gone.
+  // Reported when it opens and closes; closing also on unmount.
+  const tooltipOpen = Boolean(tip && span);
   useEffect(() => {
     onTooltipOpen?.(tooltipOpen);
     return () => onTooltipOpen?.(false);
   }, [tooltipOpen, onTooltipOpen]);
-  const tip = hovered ? barTooltip(byId.get(hovered), now) : null;
-  const span = hovered ? spans[hovered] : undefined;
   const tipWidth = Math.min(BAR_TOOLTIP_WIDTH, barWidth || BAR_TOOLTIP_WIDTH);
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>

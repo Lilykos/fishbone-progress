@@ -357,8 +357,9 @@ function DashboardView({
   // #55: the focused workspace's own name, stated under the run title. The Needs
   // you view names every other workspace, never this one.
   const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name }));
-  // A bar segment's tooltip is open (#243). The bar's section is raised only then: the header is a
-  // raised stacking context and the bar comes after it, so the tooltip would paint under the header's text.
+  // The bar's section is raised only while a segment's tooltip is drawn (#243): then the tooltip must paint
+  // above the header and the sections after it (the header is a raised stacking context that the bar comes
+  // after). The gear menu is portaled to document.body (client/dropdown.tsx), so this does not affect it.
   const [barTooltipOpen, setBarTooltipOpen] = useState(false);
   return (
     <StaggerRoot>
