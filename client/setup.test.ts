@@ -173,7 +173,8 @@ test("first use: one setup checklist, a starter prompt, and details behind a pre
   Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText: async (value: string) => void (copied = value) }, configurable: true });
   await view.press("Copy a starter prompt for an agent");
   assert.match(copied, /orca-progress start/);
-  assert.match(copied, /ticket add .*--estimate/);
+  // #232: the starter prompt sizes each step with --points (was --estimate in minutes).
+  assert.match(copied, /ticket add .*--points/);
   assert.match(copied, /ticket update <id> --stage Build/, "a claim starts the ticket, so no --status working");
   assert.match(copied, /question ask/);
   assert.match(copied, /deliverable add/);

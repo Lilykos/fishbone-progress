@@ -6,7 +6,7 @@ A port of Paseo Progress (Steve Castaneda, MIT, upstream commit `5929e52`, v1.14
 
 - 1.0.0 is built and on `main`; the repo is private. The polish pass before the next release is tracked in [Roadmap: polish before 1.0](https://github.com/Lilykos/orca-progress/issues/212).
 - What's next is on GitHub: the roadmap issue lists the open issues in the order to do them. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
-- Current behavior, in short: a ticket's time is every minute it is working; the run header shows the workspace's name, Started or Finished (or Updated while running); a run has no subtitle; the mark is the plugin's own `icon.svg`, drawn by `client/logo.tsx`. [UPSTREAM.md](UPSTREAM.md) records each change and marks the rows it superseded.
+- Current behavior, in short: a ticket is sized in story points (1, 2, 3, 5, 8) and its time is every minute it is working; a working ticket with no update for over 30 minutes is Quiet; the run header shows the workspace's name, Started or Finished (or Updated while running); a run has no subtitle; the mark is the plugin's own `icon.svg`, drawn by `client/logo.tsx`. [UPSTREAM.md](UPSTREAM.md) records each change and marks the rows it superseded.
 - The original plan and its decisions (D1–D8, spike findings) are in [docs/history/tasks/plan.md](docs/history/tasks/plan.md); the 15 build tasks, all done, in [docs/history/tasks/todo.md](docs/history/tasks/todo.md).
 
 Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick its entry on the roadmap after the reviewed change is integrated.

@@ -22528,7 +22528,7 @@ function sizeOptions(values) {
 function estimateNote(estimateMin) {
   if (estimateMin === void 0) return "";
   const points2 = pointsForMinutes(estimateMin);
-  return `. Note: --estimate is the old way; sized ${points2} points (from ${estimateMin}m)`;
+  return `. Note: --estimate is the old way; sized ${formatPoints(points2)} (from ${estimateMin}m)`;
 }
 function statusOption(value) {
   if (value === void 0) return void 0;
@@ -22755,7 +22755,7 @@ ${modeLine(mode)}`
       const title = stripSelfNumber(required2(positionals[0], "ticket title"));
       const { points: points2, estimateMin } = sizeOptions(values);
       const size = points2 ?? (estimateMin === void 0 ? DEFAULT_POINTS : pointsForMinutes(estimateMin));
-      const sized = points2 === void 0 && estimateMin === void 0 ? `${size} points, the default; pass --points to size it` : `${size} points`;
+      const sized = points2 === void 0 && estimateMin === void 0 ? `${formatPoints(size)}, the default; pass --points to size it` : formatPoints(size);
       const source = values.source === void 0 ? void 0 : parseFile(String(values.source), cwd, root);
       const stage = stringOption(values.stage)?.trim() || void 0;
       const id = state.nextIds.ticket;
@@ -23292,8 +23292,8 @@ function help() {
     `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Progress (docs/workflow.md):`,
-    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
-    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-estimate when you learn more. When a review sends work back, ticket claim <id> --stage Fixes.`,
+    `  Coordinator: one ticket per unit of work, sized with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start) and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
+    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-size with ticket update <id> --points <n> when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. When a review sends work back, ticket claim <id> --stage Fixes.`,
     `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),
@@ -25307,8 +25307,8 @@ var messages = {
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
   starterPrompt: () => `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.
 - orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Add each step with orca-progress ticket add "<step>" --estimate <minutes> --source <issue URL> when the step has an issue. Estimates are honest guesses: the run header sets the time worked against them. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
-- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-estimate with orca-progress ticket update <id> --estimate <minutes> --dashboard "<my worktree>" when you learn more.
+- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with orca-progress ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
+- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with orca-progress ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.
 - Always pass --ticket, and record on the step at least every 10 minutes: orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
 - Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
 - Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".`,

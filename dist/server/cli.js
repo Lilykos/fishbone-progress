@@ -21766,7 +21766,7 @@ function sizeOptions(values) {
 function estimateNote(estimateMin) {
   if (estimateMin === void 0) return "";
   const points2 = pointsForMinutes(estimateMin);
-  return `. Note: --estimate is the old way; sized ${points2} points (from ${estimateMin}m)`;
+  return `. Note: --estimate is the old way; sized ${formatPoints(points2)} (from ${estimateMin}m)`;
 }
 function statusOption(value) {
   if (value === void 0) return void 0;
@@ -21993,7 +21993,7 @@ ${modeLine(mode)}`
       const title = stripSelfNumber(required2(positionals[0], "ticket title"));
       const { points: points2, estimateMin } = sizeOptions(values);
       const size = points2 ?? (estimateMin === void 0 ? DEFAULT_POINTS : pointsForMinutes(estimateMin));
-      const sized = points2 === void 0 && estimateMin === void 0 ? `${size} points, the default; pass --points to size it` : `${size} points`;
+      const sized = points2 === void 0 && estimateMin === void 0 ? `${formatPoints(size)}, the default; pass --points to size it` : formatPoints(size);
       const source = values.source === void 0 ? void 0 : parseFile(String(values.source), cwd, root);
       const stage = stringOption(values.stage)?.trim() || void 0;
       const id = state.nextIds.ticket;
@@ -22530,8 +22530,8 @@ function help() {
     `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Progress (docs/workflow.md):`,
-    `  Coordinator: one ticket per unit of work, an honest --estimate and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
-    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-estimate when you learn more. When a review sends work back, ticket claim <id> --stage Fixes.`,
+    `  Coordinator: one ticket per unit of work, sized with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start) and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
+    `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-size with ticket update <id> --points <n> when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. When a review sends work back, ticket claim <id> --stage Fixes.`,
     `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,
     "",
     ...Object.values(commands).flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]),

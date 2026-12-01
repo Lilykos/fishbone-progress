@@ -55,8 +55,8 @@ orca-progress activity add "<what changed>" --ticket {TICKET} --dashboard "{DASH
 ```
 
 Stages: Build, then Verify while testing, then `--status done`. Don't set Review
-yourself: a reviewer's claim sets it while a review is open. Re-estimate with
-`--estimate <minutes>` when you learn more. When a review sends work back, run
+yourself: a reviewer's claim sets it while a review is open. Sizes are `--points` 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start). Re-size with
+`ticket update {TICKET} --points <n>` when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. When a review sends work back, run
 `ticket claim {TICKET} --stage Fixes --dashboard "{DASHBOARD}"`: that reopens
 the ticket; finish with `--status done` again.
 
