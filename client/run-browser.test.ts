@@ -560,3 +560,31 @@ test("an archived deliverable that is still there opens the preview for its own 
     0,
   );
 });
+
+// #241: a row shows a stage only while its task is working. A finished task keeps its last
+// stage in the dashboard, so the row reads its state word alone, as the bar's tooltip does.
+test("a row shows a stage only while its task is working, else its state word alone", () => {
+  const harness = runHarness();
+  const { RunDetail } = harness.h.load("client/run-browser.tsx");
+  const m = harness.messages;
+  const text = [
+    line(at(0), "run.start", { title: "Stages" }),
+    line(at(1), "ticket.add", { id: "T01", title: "Task 01: Finished", estimateMin: 30, points: 3, status: "working", stage: "Build" }),
+    line(at(2), "ticket.update", { id: "T01", status: "done", stage: "Review" }),
+    line(at(3), "ticket.add", { id: "T02", title: "Task 02: Blocked", estimateMin: 30, points: 3, status: "working", stage: "Build" }),
+    line(at(4), "ticket.update", { id: "T02", status: "blocked" }),
+    line(at(5), "ticket.add", { id: "T03", title: "Task 03: Working", estimateMin: 30, points: 3, status: "working", stage: "Build" }),
+    line(at(6), "ticket.add", { id: "T04", title: "Task 04: Waiting to start", estimateMin: 30, points: 3 }),
+  ].join("\n") + "\n";
+  const result = fixture(text, []);
+  const rows = texts(RunDetail({ colors: {}, directory: "/repo", historical: true, result, isPending: false, error: null, onBack: () => {} }));
+  const sep = m.listSeparator;
+  // A row's state line is drawn as separate strings: contiguous in the tree, in this order.
+  const flat = rows.filter((row) => row !== "");
+  const has = (...parts: string[]) => flat.some((_, i) => parts.every((part, j) => flat[i + j] === part));
+  assert.ok(has(m.status.done, sep, "3 points"), "a finished task reads its state and points alone");
+  assert.ok(has(m.status.blocked, sep, "3 points"), "a blocked task reads its state alone, not the stage before the block");
+  assert.ok(has(m.status.working, `${sep}${m.stageLabel("Build")}`, sep, "3 points"), "a working task shows its stage");
+  assert.ok(has(m.status.not_started, sep, "3 points"), "a task not started reads its state alone");
+  assert.ok(!flat.includes(m.stageLabel("Review")), "a finished task's last stage is not shown");
+});

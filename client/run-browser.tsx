@@ -333,7 +333,7 @@ export function RunDetail({
                   <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>{taskTitle(ticket)}</Text>
                   <Text style={muted(colors)}>
                     {m.status[ticket.status]}
-                    {ticket.stage ? `${m.listSeparator}${m.stageLabel(ticket.stage)}` : ""}
+                    {ticket.status === "working" && ticket.stage ? `${m.listSeparator}${m.stageLabel(ticket.stage)}` : ""}
                     {m.listSeparator}
                     {formatClientPoints(ticket.points)}
                   </Text>
