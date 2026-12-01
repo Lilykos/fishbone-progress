@@ -20005,14 +20005,35 @@ function describeInvalid(json2) {
   return type ? `invalid ${type} event` : "not a progress event";
 }
 var STALE_AFTER_MIN = 15;
+var QUIET_GAP_MIN = 60;
 function ticketTime(ticket, nowMs) {
   let elapsed = 0;
-  for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
+  for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from - quietOverlap(ticket, span, nowMs);
   const minutes2 = elapsed / 6e4;
   return { activeMin: ticket.status === "done" ? Math.max(1, minutes2) : minutes2 };
 }
 function workedMinutes(tickets, nowMs) {
   return tickets.filter((ticket) => ticket.status !== "skipped").reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, nowMs).activeMin), 0);
+}
+function quietOverlap(ticket, span, nowMs) {
+  let quiet = 0;
+  for (const [start, end] of ticket.quietGaps ?? []) quiet += overlapMs(span.from, span.to, Date.parse(start), Date.parse(end));
+  if (ticket.runLastEventAt !== void 0) {
+    const last = Date.parse(ticket.runLastEventAt);
+    if (nowMs - last > QUIET_GAP_MIN * 6e4) quiet += overlapMs(span.from, span.to, last, nowMs);
+  }
+  return quiet;
+}
+function overlapMs(from, to, otherFrom, otherTo) {
+  return Math.max(0, Math.min(to, otherTo) - Math.max(from, otherFrom));
+}
+function quietGapsOf(events) {
+  const times = events.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).sort((a, b) => a - b);
+  const gaps = [];
+  for (let index = 1; index < times.length; index++) {
+    if (times[index] - times[index - 1] > QUIET_GAP_MIN * 6e4) gaps.push([new Date(times[index - 1]).toISOString(), new Date(times[index]).toISOString()]);
+  }
+  return gaps;
 }
 function workingSpans(ticket, nowMs) {
   const spans = [];
@@ -20321,6 +20342,12 @@ function reduceProgress(parsed, now) {
   const itemLabel = ITEM_LABEL;
   const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
   const stuck = stuckItems(list, [...manualStuck.values()]);
+  const quietGaps = quietGapsOf(events);
+  const lastEventAt = events.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).reduce((max, at) => max === void 0 || at > max ? at : max, void 0);
+  for (const ticket of list) {
+    if (quietGaps.length) ticket.quietGaps = quietGaps;
+    if (!finished && lastEventAt !== void 0) ticket.runLastEventAt = new Date(lastEventAt).toISOString();
+  }
   const reporting = finished ? [] : reportingGaps(list, time3.reached);
   const allQuestions = [...questions.values()];
   const open4 = allQuestions.filter((question) => !question.answer);

@@ -56,12 +56,15 @@ test("time out of the working status is not counted: a block, or the time betwee
   assert.equal(ticketTime(dashboard.tickets[0], now(130)).activeMin, 20 + 20, "0-20 and 100-120, not the blocked hour");
 });
 
-test("a still-working ticket keeps counting for as long as it stays working", () => {
+test("a still-working ticket keeps counting for as long as it stays working, and an hour of nothing recorded anywhere stops the clock (#229)", () => {
   const { dashboard } = reduce([start, working("T01", 120)], 200);
   const ticket = dashboard.tickets[0];
   assert.equal(ticketTime(ticket, now(29)).activeMin, 29);
-  assert.equal(ticketTime(ticket, now(90)).activeMin, 90, "a long silence does not stop the clock");
-  assert.equal(ticketTime(ticket, now(200)).activeMin, 200);
+  // Changed by #229: nothing was recorded in the run since minute 0, so from the first
+  // minute over an hour (61) the open tail is left out. Exactly an hour still counts.
+  assert.equal(ticketTime(ticket, now(60)).activeMin, 60, "exactly 60 minutes of silence is not yet a pause");
+  assert.equal(ticketTime(ticket, now(90)).activeMin, 0, "was 90 before #229: the run has been silent over an hour, so the time since its last event is left out");
+  assert.equal(ticketTime(ticket, now(200)).activeMin, 0, "and it does not keep accruing");
 });
 
 test("a reopened ticket counts each working period, and only those", () => {
@@ -186,9 +189,12 @@ test("a quiet worker's time is everything it was working, with no elapsed aside 
     200,
   );
   const line = dashboardText(dashboard, now(200));
-  assert.match(line, /took 2h 10m, estimated 2h/, "the ticket took the whole 2h 10m it was working");
+  // Changed by #229: nothing at all was recorded in the run from minute 10 to 130, so that
+  // 2h silence is a run-wide pause and is left out. It was "took 2h 10m" before. A quiet
+  // worker while others keep recording still counts in full (see the 7-hour tests).
+  assert.match(line, /took 10m, estimated 2h/, "only the 10 minutes before the run went quiet");
   assert.doesNotMatch(line, /elapsed/, "nothing differs, so nothing is said twice");
-  assert.match(line, /100% of estimated work done, took 2h 10m, estimated 2h/, "and the run's figure is the sum of the tickets'");
+  assert.match(line, /100% of estimated work done, took 10m, estimated 2h/, "and the run's figure is the sum of the tickets'");
 });
 
 test("the recap no longer calls every number an estimate", () => {
@@ -291,4 +297,120 @@ test("the suggested estimate counts every finished task at least a minute (#227)
     10,
   );
   assert.deepEqual(suggestedEstimate(dashboard.tickets, now(10)), { minutes: 1, sample: 2 });
+});
+
+// #229: a pause that nothing was recorded through, anywhere in the run, is not work. A
+// quiet gap is more than 60 minutes with no event of any kind in the current run; the time
+// inside it is left out of every ticket that was working then, and so is the open tail
+// after the run's last event while the run is not finished.
+const claim = (id: string, minute: number): Line => add(id, 60, { ts: at(minute), status: "working" });
+const added = (id: string, minute: number): Line => add(id, 60, { ts: at(minute) });
+const work = (id: string, minute: number): Line => ({ type: "ticket.update", ts: at(minute), id, status: "working" });
+const done = (id: string, minute: number): Line => ({ type: "ticket.update", ts: at(minute), id, status: "done" });
+const stage = (id: string, minute: number, name = "Build"): Line => ({ type: "ticket.update", ts: at(minute), id, stage: name });
+const timeOf = (lines: Line[], id: string, nowMinute: number) => {
+  const { dashboard } = reduce(lines, nowMinute);
+  const ticket = dashboard.tickets.find((candidate: Ticket) => candidate.id === id)!;
+  return ticketTime(ticket, now(nowMinute)).activeMin;
+};
+
+test("a 7-hour silence that nothing else recorded is left out of the ticket working through it (Verbatim's Task 2)", () => {
+  // Working at 0, a stage at 10, then nothing at all until it is done at 430.
+  const lines = [start, claim("T01", 0), stage("T01", 10), done("T01", 430)];
+  assert.equal(timeOf(lines, "T01", 430), 10, "only the 10 minutes before the silence");
+});
+
+test("the same silence is counted when another ticket recorded every 30 minutes meanwhile", () => {
+  const lines: Line[] = [start, claim("T01", 0), added("T02", 0)];
+  for (let minute = 30; minute <= 420; minute += 30) lines.push(stage("T02", minute, "Build"));
+  lines.push(done("T01", 430));
+  assert.equal(timeOf(lines, "T01", 430), 430, "a quiet worker while others record is still working");
+});
+
+test("a gap of exactly 60 minutes is not quiet: it is counted", () => {
+  // Nothing recorded from 0 to 60 except the start; the ticket is still working at 60.
+  const lines = [start, claim("T01", 0), added("T02", 60)];
+  assert.equal(timeOf(lines, "T01", 60), 60);
+});
+
+test("a gap of 61 minutes is quiet: the ticket working through it counts nothing of it", () => {
+  const lines = [start, claim("T01", 0), added("T02", 61)];
+  assert.equal(timeOf(lines, "T01", 61), 0, "0 to 61 is left out entirely");
+});
+
+test("a gap that covers the start of a working span leaves that start out", () => {
+  // Claimed at 0, then nothing at all until a second ticket is added at 100, and done at 150.
+  const lines = [start, added("T02", 0), claim("T01", 0), added("T03", 100), done("T01", 150)];
+  assert.equal(timeOf(lines, "T01", 150), 50, "only 100 to 150 counts");
+});
+
+test("a gap in the middle of a working span is left out, and the time before and after it counts", () => {
+  // Working 0 to 10, quiet 10 to 100, working again 100 to 110.
+  const lines = [start, claim("T01", 0), stage("T01", 10), added("T02", 100), done("T01", 110)];
+  assert.equal(timeOf(lines, "T01", 110), 10 + 10, "0 to 10 and 100 to 110");
+});
+
+test("two quiet gaps are both left out", () => {
+  // Working 0 to 10, quiet 10 to 100, recorded at 100 and 105, quiet 105 to 200, done at 210.
+  const lines = [start, claim("T01", 0), stage("T01", 10), added("T02", 100), stage("T01", 105, "Verify"), stage("T02", 200), done("T01", 210)];
+  assert.equal(timeOf(lines, "T01", 210), 10 + 5 + 10, "0 to 10, 100 to 105 and 200 to 210");
+});
+
+test("out-of-order timestamps: gaps are found on the sorted times, not the file order", () => {
+  // The file lists 130 before 10, but the run was quiet only from 10 to 130.
+  const lines: Line[] = [start, claim("T01", 0), stage("T01", 130, "Verify"), { type: "activity.add", ts: at(10), id: "A1", text: "Note", ticket: "T01" }, done("T01", 140)];
+  assert.equal(timeOf(lines, "T01", 140), 10 + 10, "0 to 10 and 130 to 140");
+});
+
+test("a reopened ticket leaves out a quiet gap inside its second period", () => {
+  // Period one 0 to 10; reopened at 20, quiet from 20 to 100, done at 110.
+  const lines = [start, claim("T01", 0), done("T01", 10), work("T01", 20), added("T02", 100), done("T01", 110)];
+  assert.equal(timeOf(lines, "T01", 110), 10 + 10, "each period counts; the quiet part of the second does not");
+});
+
+test("an open tail: a running run that has recorded nothing for over an hour stops the clock at its last event", () => {
+  // Last event at 10, the run is still running; the time from 10 on is left out once it is over 60 minutes old.
+  const lines = [start, claim("T01", 0), stage("T01", 10)];
+  assert.equal(timeOf(lines, "T01", 70), 70, "at exactly 60 minutes since the last event, it still counts");
+  assert.equal(timeOf(lines, "T01", 71), 10, "one minute later the time from the last event is left out");
+  assert.equal(timeOf(lines, "T01", 500), 10, "and it does not keep accruing");
+});
+
+test("an open tail is not applied to a finished run: a run finished at 10 keeps its ticket's time as recorded", () => {
+  // The run finished at 10 with T01 still working; there is no open tail to subtract.
+  const lines = [start, claim("T01", 0), stage("T01", 10), { type: "run.finish", ts: at(10), outcome: "Stopped" }];
+  assert.equal(timeOf(lines, "T01", 500), 500, "no tail: the working span runs to now, as before");
+});
+
+test("a single-event stream has no closed gap, and its open tail applies only after an hour", () => {
+  // Only one event in the whole file: a ticket added as working at 0.
+  const lines = [claim("T01", 0)];
+  assert.equal(timeOf(lines, "T01", 30), 30);
+  assert.equal(timeOf(lines, "T01", 90), 0, "over an hour since the only event: the open tail takes all of it");
+});
+
+test("the 1-minute minimum for a done task still applies after the quiet gaps are subtracted", () => {
+  // Claimed at 0 and done at 100, with nothing recorded between: the whole span is a quiet gap.
+  const lines = [start, added("T02", 0), claim("T01", 0), done("T01", 100)];
+  assert.equal(timeOf(lines, "T01", 100), 1, "the gap wipes the time; the floor is applied after it");
+});
+
+test("a 59-minute silence is no quiet gap: the whole time counts", () => {
+  const lines = [start, claim("T01", 0), added("T02", 59), done("T01", 60)];
+  assert.equal(timeOf(lines, "T01", 60), 60);
+});
+
+test("the run's worked total follows the quiet gap for every started ticket", () => {
+  // Events at 0, 5 and 300: the silence from 5 to 300 is quiet for both working tickets.
+  const lines = [start, claim("T01", 0), added("T02", 0), claim("T02", 0), stage("T01", 5), done("T01", 300)];
+  const { dashboard } = reduce(lines, 300);
+  assert.equal(workedMinutes(dashboard.tickets, now(300)), 5 + 5, "T01 counts 0 to 5 and so does T02");
+});
+
+test("the stamp is small: closed gaps as pairs, and the run's last event while it is not finished", () => {
+  const lines = [start, claim("T01", 0), stage("T01", 10), added("T02", 100), done("T01", 110)];
+  const { dashboard } = reduce(lines, 110);
+  const ticket = dashboard.tickets.find((candidate: Ticket) => candidate.id === "T01")!;
+  assert.deepEqual(ticket.quietGaps, [[at(10), at(100)]]);
+  assert.equal(ticket.runLastEventAt, at(110));
 });

@@ -61,6 +61,15 @@ export interface Ticket {
   lastUpdateAt?: string;
   // Every status, stage and note change, starting with when it was added.
   history: TicketChange[];
+  // #229: the run's quiet gaps that the ticket's working time may cross: each one a
+  // stretch longer than QUIET_GAP_MIN in which no event of any kind was recorded in the
+  // run, as [start, end] ISO times. Time inside one is not the ticket's. Stamped by the
+  // reducer; a ticket built by hand has none.
+  quietGaps?: [string, string][];
+  // #229: the time of the run's last event, while the run is not finished. Once it is
+  // more than QUIET_GAP_MIN old, the time since then is left out of working time too
+  // (the open tail). Absent for a finished run and for a ticket built by hand.
+  runLastEventAt?: string;
 }
 
 export type StuckItem =
@@ -252,6 +261,10 @@ function describeInvalid(json: unknown): string {
 
 export const STALE_AFTER_MIN = 15;
 
+// #229: a pause longer than this, with no event of any kind recorded in the run, is
+// not work. Exactly this long is still counted.
+export const QUIET_GAP_MIN = 60;
+
 export interface TicketTime {
   // Every minute the ticket was in the working status: a quiet worker is still
   // working (owner request).
@@ -269,7 +282,9 @@ export interface TicketTime {
 // are not raised.
 export function ticketTime(ticket: Ticket, nowMs: number): TicketTime {
   let elapsed = 0;
-  for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from;
+  // #229: a run-wide pause (nothing recorded anywhere in the run for over QUIET_GAP_MIN)
+  // is left out of every working span that overlaps it, including the open tail.
+  for (const span of workingSpans(ticket, nowMs)) elapsed += span.to - span.from - quietOverlap(ticket, span, nowMs);
   const minutes = elapsed / 60_000;
   return { activeMin: ticket.status === "done" ? Math.max(1, minutes) : minutes };
 }
@@ -285,6 +300,36 @@ interface WorkingSpan {
   to: number;
   // Still going at `nowMs`, so an owner can keep it counting.
   open: boolean;
+}
+
+// The part of a working span that falls in the ticket's quiet gaps (#229): its closed
+// gaps, and the open tail from the run's last event to `nowMs` once that is over
+// QUIET_GAP_MIN old. The closed gaps end at or before the last event, so none overlaps
+// the tail and nothing is subtracted twice.
+function quietOverlap(ticket: Ticket, span: WorkingSpan, nowMs: number): number {
+  let quiet = 0;
+  for (const [start, end] of ticket.quietGaps ?? []) quiet += overlapMs(span.from, span.to, Date.parse(start), Date.parse(end));
+  if (ticket.runLastEventAt !== undefined) {
+    const last = Date.parse(ticket.runLastEventAt);
+    if (nowMs - last > QUIET_GAP_MIN * 60_000) quiet += overlapMs(span.from, span.to, last, nowMs);
+  }
+  return quiet;
+}
+
+function overlapMs(from: number, to: number, otherFrom: number, otherTo: number): number {
+  return Math.max(0, Math.min(to, otherTo) - Math.max(from, otherFrom));
+}
+
+// The closed quiet gaps of a run's events: each stretch between two consecutive event
+// times that is longer than QUIET_GAP_MIN. Times are sorted first, so the file's order
+// does not matter; events whose time doesn't parse are ignored.
+function quietGapsOf(events: ParsedLine[]): [string, string][] {
+  const times = events.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).sort((a, b) => a - b);
+  const gaps: [string, string][] = [];
+  for (let index = 1; index < times.length; index++) {
+    if (times[index] - times[index - 1] > QUIET_GAP_MIN * 60_000) gaps.push([new Date(times[index - 1]).toISOString(), new Date(times[index]).toISOString()]);
+  }
+  return gaps;
 }
 
 function workingSpans(ticket: Ticket, nowMs: number): WorkingSpan[] {
@@ -678,6 +723,14 @@ export function reduceProgress(
   // stale and never lists a reporting gap.
   const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
   const stuck = stuckItems(list, [...manualStuck.values()]);
+  // #229: each ticket carries the run's closed quiet gaps; the open tail needs the last
+  // event, and only while the run is not finished.
+  const quietGaps = quietGapsOf(events);
+  const lastEventAt = events.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).reduce<number | undefined>((max, at) => (max === undefined || at > max ? at : max), undefined);
+  for (const ticket of list) {
+    if (quietGaps.length) ticket.quietGaps = quietGaps;
+    if (!finished && lastEventAt !== undefined) ticket.runLastEventAt = new Date(lastEventAt).toISOString();
+  }
   const reporting = finished ? [] : reportingGaps(list, time.reached);
   const allQuestions = [...questions.values()];
   const open = allQuestions.filter((question) => !question.answer);

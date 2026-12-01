@@ -2279,7 +2279,9 @@ test("show prints the dashboard as text for the agent", async (t) => {
     "POSSIBLY STALE: no update for 10h 17m.",
     "No recent Progress update",
     "Task 03: Ticket 03: no Progress update for 10h 17m (its estimate is 2h), since",
-    "T03  Working, Fixes stage  10h 17m of est 2h  Ticket 03",
+    // #229: the run has recorded nothing for over an hour, so the working time since its
+    // last event is left out; it read "10h 17m of est 2h" before. Under a minute reads "est 2h".
+    "T03  Working, Fixes stage  est 2h  Ticket 03",
     "Q1 (Row spacing): Even out the spacing? You recommended B",
     "      B) No",
     "D1  Screenshots: .scratch/shots/, Task 03",
