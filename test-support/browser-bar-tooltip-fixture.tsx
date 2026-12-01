@@ -11,7 +11,10 @@ import { cssVariableTheme } from "./orca-fakes.ts";
 
 const colors = cssVariableTheme.colors;
 const NOW = "2026-11-26T12:00:00.000Z";
-const spacer = Number(new URLSearchParams(location.hash.slice(1)).get("spacer") ?? 0) || 0;
+const params = new URLSearchParams(location.hash.slice(1));
+const spacer = Number(params.get("spacer") ?? 0) || 0;
+// total=20 adds two tasks (5 and 1 points), so the 1-point task is a narrow segment in a 20-point bar (#237 review).
+const wide = params.get("total") === "20";
 
 // Orca's palette as CSS variables: light by default, dark under data-theme="dark".
 const palette = document.createElement("style");
@@ -56,12 +59,20 @@ const tickets: Ticket[] = [
   ticket({ id: "T06", title: "Ship it", points: 1, status: "not_started", waitingFor: { id: "T04", title: "T04: Notarize the app" } }),
 ];
 
+const all: Ticket[] = wide
+  ? [
+      ...tickets,
+      ticket({ id: "T07", title: "Wide task", points: 5, status: "not_started" }),
+      ticket({ id: "T08", title: "Another wide task", points: 1, status: "not_started" }),
+    ]
+  : tickets;
+
 const progress: Dashboard["progress"] = {
   percent: 7,
   donePoints: 1,
-  totalPoints: 13,
+  totalPoints: wide ? 20 : 14,
   forecastLeftMin: null,
-  segments: tickets.map((t) => ({ id: t.id, points: t.points, status: t.status, waiting: Boolean(t.waitingFor) })),
+  segments: all.map((t) => ({ id: t.id, points: t.points, status: t.status, waiting: Boolean(t.waitingFor) })),
 };
 
 function App() {
@@ -70,7 +81,7 @@ function App() {
       <View id="panel" style={{ backgroundColor: colors.surface0, width: "100%" }}>
         {spacer ? <View style={{ height: spacer }} /> : null}
         <View id="bar-host">
-          <ProgressBar colors={colors} progress={progress} tickets={tickets} now={Date.parse(NOW)} liveness="running" reporting={[]} />
+          <ProgressBar colors={colors} progress={progress} tickets={all} now={Date.parse(NOW)} liveness="running" reporting={[]} />
         </View>
       </View>
     </NarrowProvider>

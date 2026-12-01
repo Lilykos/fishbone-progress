@@ -3,6 +3,7 @@ import test from "node:test";
 import type { ProgressSegment, Ticket } from "../shared/dashboard.ts";
 import { barTooltip, barTooltipLeft, segmentSpokenLabel } from "./bar-tooltip.ts";
 import { formatClientTimeOfDay } from "./i18n.ts";
+import { startedAt } from "../shared/dashboard.ts";
 
 // #237: a segment's tooltip is its ticket's task, points, stage and start, read from the
 // same ticket the bar draws. The clock is the panel's own time-of-day format.
@@ -114,4 +115,63 @@ test("the tooltip is clamped inside the bar at its first and last segment", () =
   assert.equal(barTooltipLeft(280, 296, 240), 56, "over the last segment: flush right");
   assert.equal(barTooltipLeft(148, 296, 240), 28, "in the middle: centred");
   assert.equal(barTooltipLeft(40, 200, 240), 0, "a bar narrower than the tooltip: flush left");
+});
+
+// #237 review: a reopened ticket keeps its first start, and its time taken is every period
+// worked (the one-minute floor applies to the total). The task dialog reads the same start.
+const at = (hour: number, minute = 0) => new Date(Date.UTC(2026, 10, 26, hour, minute)).toISOString();
+const now = Date.parse(at(12));
+const dialogStarted = (t: Ticket) => formatClientTimeOfDay(startedAt(t) ?? "", now);
+
+test("a reopened done ticket: Started is its first start, Took is every period worked", () => {
+  const t = ticket({
+    id: "T10",
+    title: "Reopened",
+    points: 2,
+    status: "done",
+    workingSince: at(11),
+    history: [
+      { at: at(10), status: "working" },
+      { at: at(10, 20), status: "done" },
+      { at: at(11), status: "working" },
+      { at: at(11, 10), status: "done" },
+    ],
+  });
+  const tip = barTooltip(t, now);
+  assert.equal(tip?.time, `Started ${dialogStarted(t)} · Took 30m`, "the tooltip's start is the dialog's start");
+  assert.equal(dialogStarted(t), formatClientTimeOfDay(at(10), now), "and that is the first start, not the resume");
+});
+
+test("a reopened done ticket whose periods total under a minute still reads 1m", () => {
+  const t = ticket({
+    id: "T11",
+    title: "Quick reopen",
+    points: 1,
+    status: "done",
+    history: [
+      { at: at(10), status: "working" },
+      { at: new Date(Date.parse(at(10)) + 10_000).toISOString(), status: "done" },
+      { at: at(11), status: "working" },
+      { at: new Date(Date.parse(at(11)) + 10_000).toISOString(), status: "done" },
+    ],
+  });
+  assert.equal(barTooltip(t, now)?.time, `Started ${dialogStarted(t)} · Took 1m`, "20 seconds in all is one minute (#227)");
+});
+
+test("a working ticket that was blocked and resumed: Started is the first start", () => {
+  const t = ticket({
+    id: "T12",
+    title: "Blocked once",
+    points: 3,
+    status: "working",
+    workingSince: at(10, 30),
+    history: [
+      { at: at(10), status: "working" },
+      { at: at(10, 10), status: "blocked" },
+      { at: at(10, 30), status: "working" },
+    ],
+  });
+  const tip = barTooltip(t, now);
+  assert.equal(tip?.time, `Started ${dialogStarted(t)}`);
+  assert.equal(dialogStarted(t), formatClientTimeOfDay(at(10), now), "the first start, not the resume at 10:30");
 });

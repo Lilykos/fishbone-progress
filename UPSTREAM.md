@@ -248,6 +248,7 @@ Import and recap share run selection, import shares copy failure handling, and s
 | `client/progress-bar-view.tsx` | The bar sits in a box of its own, with a hover layer: one transparent target per segment, 4px taller than the bar at each edge, `tabIndex={-1}` so it is not a tab stop. Hovering a segment opens its tooltip (#237). Each segment is an image with its spoken label. The bar's own box, role, value and paint are unchanged | The tooltip the issue asks for; a screen reader hears each segment's task, points, stage and start |
 | `client/messages.ts`, `client/locales/en.ts` | Two strings for the tooltip's start and time taken: `tooltipStarted` and `tooltipTook` (#237) | English only, as the rest of the catalog |
 | `test-support/browser-header.test.ts` | The facts row is found one level higher (`parentElement.parentElement`), because the bar now sits in its own box. The expectation is unchanged (#237) | Only the lookup moved; the Worked and Left checks are the same |
+| `client/ticket-dialog.test.ts` | New test (#237 review): a reopened done ticket's Started is its first start, and its facts say Took, the sum of both periods. The tooltip asserts the same start in `client/bar-tooltip.test.ts` | The tooltip and the dialog must read one start |
 
 ## Upstream files left out
 

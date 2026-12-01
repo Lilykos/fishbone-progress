@@ -39,7 +39,7 @@ type Tip = {
 };
 
 // The open tooltip (if any), the bar and the target segment, as they are drawn now.
-function read(page: BrowserPage, target: Target) {
+function read(page: BrowserPage, target: string) {
   return page.evaluate<Tip>(`(() => {
     const tip = document.querySelector("[data-testid='bar-tooltip']");
     const text = (id) => {
@@ -71,7 +71,7 @@ function read(page: BrowserPage, target: Target) {
 }
 
 // The centre of a segment, where the pointer goes to hover it.
-async function centre(page: BrowserPage, target: Target) {
+async function centre(page: BrowserPage, target: string) {
   const seg = (await read(page, target)).segment;
   return { x: (seg.left + seg.right) / 2, y: (seg.top + seg.bottom) / 2 };
 }
@@ -159,6 +159,80 @@ test("moving across segments moves the tooltip with the segment, and the bar's t
     assert.ok(onLast.rect!.left > onFirst.rect!.left, "the tooltip moved right with the pointer");
     assert.equal(onFirst.tabStops, onLast.tabStops, "hovering adds no tab stop");
     assert.equal(onLast.tabStops, 0, "the bar on its own has no tab stop: " + onLast.stops.join(" | "));
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+// The hover target is 16px tall: 4px above and below the visible 8px bar (#237). A pointer 3px
+// above or below the bar's centre line is inside it; 6px beyond the visible edge is outside.
+// Checked on a normal segment and on the 1-point segment of a 20-point bar, where it is narrow.
+test("the 16px hover target: 3px either side of the bar's centre line opens the tooltip, 6px beyond its edge does not", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress bar hit area checks", signal: t.signal }, async (page) => {
+    const origin = await page.evaluate<string>("location.origin");
+    await load(page, origin, "spacer=240&total=20");
+    await page.setViewport(320, 700);
+    await sleep(300);
+    for (const target of ["T02", "T06"]) {
+      const seg = (await read(page, target)).segment;
+      const midX = (seg.left + seg.right) / 2;
+      const midY = (seg.top + seg.bottom) / 2;
+      const narrow = seg.right - seg.left;
+      const tag = `${target} (${narrow.toFixed(1)}px wide)`;
+      const probe = async (dy: number, expectOpen: boolean, where: string) => {
+        await moveTo(page, 4, 690);
+        await page.waitFor(() => read(page, target), (found) => found.rect === null, `${tag}: closed before ${where}`, 4_000);
+        await moveTo(page, midX, midY + dy);
+        if (expectOpen) {
+          await page.waitFor(() => read(page, target), (found) => found.rect !== null, `${tag}: the tooltip to open ${where}`, 4_000);
+        } else {
+          await sleep(300);
+          const found = await read(page, target);
+          assert.equal(found.rect, null, `${tag}: no tooltip ${where} (the target is only 16px tall)`);
+        }
+      };
+      if (target === "T06") assert.ok(narrow < 16, `${tag}: the 1-point segment is narrow`);
+      await probe(-3, true, "3px above the centre line, on the visible bar");
+      await probe(3, true, "3px below the centre line, on the visible bar");
+      // 6px from the centre line is 2px beyond the visible 8px bar and inside the 16px target: this is what
+      // tells a 16px target from an 8px one.
+      await probe(-6, true, "6px above the centre line, 2px beyond the visible bar, inside the 16px target");
+      await probe(6, true, "6px below the centre line, 2px beyond the visible bar, inside the 16px target");
+      await probe(-10, false, "6px above the visible bar");
+      await probe(10, false, "6px below the visible bar");
+    }
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+test("the tooltip does not take the pointer: it is pointer-events none, and the neighbour under its column still opens", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress bar pointer checks", signal: t.signal }, async (page) => {
+    const origin = await page.evaluate<string>("location.origin");
+    // spacer=240: room above the bar, so the tooltip sits over the bar, in the neighbour's column.
+    await load(page, origin, "spacer=240");
+    await page.setViewport(430, 700);
+    await sleep(300);
+    const first = await centre(page, "T01");
+    await moveTo(page, first.x, first.y);
+    const open = await page.waitFor(() => read(page, "T01"), (found) => found.rect !== null, "the tooltip over the first segment", 4_000);
+    const style = await page.evaluate<string>(`getComputedStyle(document.querySelector("[data-testid='bar-tooltip']")).pointerEvents`);
+    assert.equal(style, "none", "the tooltip is pointer-events none");
+
+    // The neighbour's centre is in the tooltip's columns (above the bar); a point inside the
+    // tooltip is hit by whatever is beneath it, not by the tooltip.
+    const second = await centre(page, "T02");
+    const rect = open.rect!;
+    assert.ok(second.x > rect.left && second.x < rect.right, "the tooltip is over the neighbour's column, so the check means something");
+    const through = await page.evaluate<boolean>(`(() => {
+      const tip = document.querySelector("[data-testid='bar-tooltip']");
+      const r = tip.getBoundingClientRect();
+      const hit = document.elementFromPoint(${second.x}, (r.top + r.bottom) / 2);
+      return Boolean(hit) && !tip.contains(hit);
+    })()`);
+    assert.equal(through, true, "a point inside the tooltip is hit by what is beneath it");
+
+    await moveTo(page, second.x, second.y);
+    const neighbour = await page.waitFor(() => read(page, "T02"), (found) => found.title === "Task 02: Build the parser", "the neighbour's tooltip to open under the other one", 4_000);
+    assert.equal(neighbour.meta, "3 points · Build", "the neighbour shows its own stage");
   });
   if (!ran) return t.skip("no Chrome installed");
 });

@@ -325,6 +325,24 @@ test("Started is the first time the task started working, not its latest resume"
   });
 });
 
+test("a reopened done ticket starts at its first start, and its facts say Took the sum", async () => {
+  const value = ticket({
+    status: "done",
+    workingSince: at(11),
+    history: [
+      { at: at(10), status: "working" },
+      { at: at(10, 20), status: "done" },
+      { at: at(11), status: "working" },
+      { at: at(11, 10), status: "done" },
+    ],
+  });
+  await withDialog(value, async (container) => {
+    const text = facts(container)?.textContent ?? "";
+    assert.ok(text.includes(formatClientTimeOfDay(at(10), NOW)), "Started is the first start");
+    assert.ok(text.includes("Took") && text.includes("30m"), "Took is the sum of both periods");
+  });
+});
+
 test("a GitHub source gets an Issue button that opens the source, and a file source gets none", async () => {
   const source = { url: "https://github.com/acme/app/issues/172" };
   const opened: Array<{ url?: string }> = [];
