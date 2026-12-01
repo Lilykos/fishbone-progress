@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { ProgressSegment, Ticket } from "../shared/dashboard.ts";
+import { barTooltip, barTooltipLeft, segmentSpokenLabel } from "./bar-tooltip.ts";
+import { formatClientTimeOfDay } from "./i18n.ts";
+
+// #237: a segment's tooltip is its ticket's task, points, stage and start, read from the
+// same ticket the bar draws. The clock is the panel's own time-of-day format.
+const STARTED = "2026-11-26T10:00:00.000Z";
+const NOW_ISO = "2026-11-26T10:21:00.000Z";
+const NOW = Date.parse(NOW_ISO);
+const clock = formatClientTimeOfDay(STARTED, NOW);
+
+function ticket(overrides: Partial<Ticket> & Pick<Ticket, "id" | "title" | "points" | "status">): Ticket {
+  return { statusSince: STARTED, history: [], ...overrides } as Ticket;
+}
+
+const segmentOf = (t: Ticket): ProgressSegment => ({ id: t.id, points: t.points, status: t.status, waiting: Boolean(t.waitingFor) });
+
+test("a working ticket with a stage shows its task, points and stage, and when it started", () => {
+  const t = ticket({
+    id: "T05",
+    title: "Export the audit trail",
+    points: 3,
+    status: "working",
+    stage: "Build",
+    workingSince: STARTED,
+    history: [{ at: STARTED, status: "working" }],
+  });
+  const tip = barTooltip(t, NOW);
+  assert.deepEqual(tip, {
+    title: "Task 05: Export the audit trail",
+    meta: "3 points · Build",
+    time: `Started ${clock}`,
+    spoken: `Task 05: Export the audit trail, 3 points, Build, Started ${clock}`,
+  });
+});
+
+test("a working ticket with no stage yet shows the word Working for its state", () => {
+  const t = ticket({ id: "T02", title: "Plan", points: 2, status: "working", workingSince: STARTED, history: [{ at: STARTED, status: "working" }] });
+  const tip = barTooltip(t, NOW);
+  assert.equal(tip?.meta, "2 points · Working");
+  assert.equal(tip?.time, `Started ${clock}`);
+});
+
+test("a task not started has no start line", () => {
+  const t = ticket({ id: "T04", title: "Notarize", points: 5, status: "not_started" });
+  const tip = barTooltip(t, NOW);
+  assert.equal(tip?.meta, "5 points · Not started");
+  assert.equal(tip?.time, undefined, "no third line");
+  assert.equal(tip?.spoken, "Task 04: Notarize, 5 points, Not started");
+});
+
+test("a task waiting on another reads Waiting for it, and is not started", () => {
+  const t = ticket({ id: "T06", title: "Ship", points: 2, status: "not_started", waitingFor: { id: "T01", title: "T01: Build" } });
+  const tip = barTooltip(t, NOW);
+  assert.equal(tip?.meta, "2 points · Waiting for Task 01");
+  assert.equal(tip?.time, undefined);
+});
+
+test("a blocked task reads Blocked when it has no stage", () => {
+  const t = ticket({ id: "T03", title: "Sign", points: 2, status: "blocked", workingSince: STARTED, history: [{ at: STARTED, status: "working" }, { at: NOW_ISO, status: "blocked" }] });
+  const tip = barTooltip(t, NOW);
+  assert.equal(tip?.meta, "2 points · Blocked");
+  assert.equal(tip?.time, `Started ${clock}`, "a blocked task keeps its start");
+});
+
+test("a done task with no stage reads Done, and says how long it took beside its start", () => {
+  const t = ticket({
+    id: "T01",
+    title: "Rebuild the export",
+    points: 1,
+    status: "done",
+    workingSince: STARTED,
+    history: [{ at: STARTED, status: "working" }, { at: NOW_ISO, status: "done" }],
+  });
+  const tip = barTooltip(t, NOW);
+  assert.equal(tip?.meta, "1 point · Done", "a single point is singular");
+  assert.equal(tip?.time, `Started ${clock} · Took 21m`);
+  assert.equal(tip?.spoken, `Task 01: Rebuild the export, 1 point, Done, Started ${clock}, Took 21m`);
+});
+
+test("a done task that never started still says what it took", () => {
+  const t = ticket({ id: "T07", title: "Decide", points: 1, status: "done" });
+  const tip = barTooltip(t, NOW);
+  assert.equal(tip?.time, "Took 1m", "a finished task counts at least one minute (#227)");
+});
+
+test("the title drops the number a title carries from before the panel numbered tasks", () => {
+  const t = ticket({ id: "T08", title: "Task 08: Export", points: 2, status: "not_started" });
+  assert.equal(barTooltip(t, NOW)?.title, "Task 08: Export");
+});
+
+test("a title with markup-like text stays as plain text", () => {
+  const t = ticket({ id: "T09", title: "<b>bold</b> & <img src=x>", points: 2, status: "not_started" });
+  assert.equal(barTooltip(t, NOW)?.title, "Task 09: <b>bold</b> & <img src=x>");
+});
+
+test("a segment whose ticket is missing has no tooltip and no crash, but still a spoken label", () => {
+  const segment: ProgressSegment = { id: "T07", points: 2, status: "working" };
+  assert.equal(barTooltip(undefined, NOW), null);
+  assert.equal(segmentSpokenLabel(segment, undefined, NOW), "Task 07, 2 points");
+});
+
+test("the spoken label is the tooltip's text as one sentence, without the middle dot", () => {
+  const t = ticket({ id: "T05", title: "Export", points: 3, status: "working", stage: "Build", workingSince: STARTED, history: [{ at: STARTED, status: "working" }] });
+  assert.equal(segmentSpokenLabel(segmentOf(t), t, NOW), `Task 05: Export, 3 points, Build, Started ${clock}`);
+});
+
+test("the tooltip is clamped inside the bar at its first and last segment", () => {
+  // A 240px tooltip over a 296px bar: centred on the first segment it would start at -100,
+  // on the last one it would end at 336. Both are pulled back inside.
+  assert.equal(barTooltipLeft(20, 296, 240), 0, "over the first segment: flush left");
+  assert.equal(barTooltipLeft(280, 296, 240), 56, "over the last segment: flush right");
+  assert.equal(barTooltipLeft(148, 296, 240), 28, "in the middle: centred");
+  assert.equal(barTooltipLeft(40, 200, 240), 0, "a bar narrower than the tooltip: flush left");
+});

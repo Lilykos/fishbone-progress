@@ -1,7 +1,9 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import React from "react";
-import { Text, View, type ViewStyle } from "react-native";
+import React, { useRef, useState } from "react";
+import { Pressable, Text, View, type ViewStyle } from "react-native";
 import { workedMinutes, type Dashboard, type Liveness, type ProgressSegment, type ReportingGap, type Ticket } from "../shared/dashboard";
+import { barTooltip, barTooltipLeft, segmentSpokenLabel } from "./bar-tooltip";
+import { BAR_TOOLTIP_ROOM, BAR_TOOLTIP_WIDTH, BarTooltip } from "./bar-tooltip-view";
 import { formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n";
 import { useReducedMotion } from "./motion";
 import { segmentPaint, segmentState } from "./progress-bar";
@@ -28,6 +30,23 @@ export function ProgressBar({
 }) {
   const quiet = new Set(reporting.map((gap) => gap.ticketId));
   const worked = progress.tookMin ?? workedMinutes(tickets, now);
+  const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
+  // The segment under the pointer (#237), where its tooltip sits, and where each segment is in
+  // the bar so the tooltip can be centred over it.
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [below, setBelow] = useState(false);
+  const [barWidth, setBarWidth] = useState(0);
+  const [spans, setSpans] = useState<Record<string, { x: number; width: number }>>({});
+  const wrap = useRef<View>(null);
+  const show = (id: string) => {
+    setHovered(id);
+    // Above the bar when there is room over it, below it when the bar sits near the top of the window.
+    wrap.current?.measureInWindow((_x, y) => setBelow(y < BAR_TOOLTIP_ROOM));
+  };
+  const hide = (id: string) => setHovered((current) => (current === id ? null : current));
+  const tip = hovered ? barTooltip(byId.get(hovered), now) : null;
+  const span = hovered ? spans[hovered] : undefined;
+  const tipWidth = Math.min(BAR_TOOLTIP_WIDTH, barWidth || BAR_TOOLTIP_WIDTH);
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
@@ -54,20 +73,49 @@ export function ProgressBar({
           ))}
         </View>
       </View>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: 100, now: progress.percent }}
-        style={{ flexDirection: "row", gap: 2, height: 8, borderRadius: 4, overflow: "hidden" }}
-      >
-        {progress.segments.map((segment) => (
-          <Segment key={segment.id} colors={colors} segment={segment} quiet={quiet.has(segment.id)} running={liveness === "running"} />
-        ))}
+      {/* The bar and its hover targets share one box, so the tooltip is placed against the bar. */}
+      <View ref={wrap} onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)} style={{ position: "relative" }}>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: 100, now: progress.percent }}
+          style={{ flexDirection: "row", gap: 2, height: 8, borderRadius: 4, overflow: "hidden" }}
+        >
+          {progress.segments.map((segment) => (
+            <Segment
+              key={segment.id}
+              colors={colors}
+              segment={segment}
+              quiet={quiet.has(segment.id)}
+              running={liveness === "running"}
+              label={segmentSpokenLabel(segment, byId.get(segment.id), now)}
+            />
+          ))}
+        </View>
+        {/* The hover targets (#237): a transparent row, 4px taller than the bar at each edge, one
+            per segment and as wide as it. They sit outside the bar, which clips its corners, so a
+            1-point segment is still easy to hit. They are not tab stops (tabIndex -1: react-native-web reads tabIndex, not focusable). */}
+        <View aria-hidden style={{ position: "absolute", top: -4, bottom: -4, left: 0, right: 0, flexDirection: "row", gap: 2 }}>
+          {progress.segments.map((segment) => (
+            <Pressable
+              key={segment.id}
+              tabIndex={-1}
+              onHoverIn={() => show(segment.id)}
+              onHoverOut={() => hide(segment.id)}
+              onLayout={(event) => {
+                const { x, width } = event.nativeEvent.layout;
+                setSpans((current) => (current[segment.id]?.x === x && current[segment.id]?.width === width ? current : { ...current, [segment.id]: { x, width } }));
+              }}
+              style={{ flex: segment.points }}
+            />
+          ))}
+        </View>
+        {tip && span ? <BarTooltip colors={colors} text={tip} width={tipWidth} left={barTooltipLeft(span.x + span.width / 2, barWidth, tipWidth)} below={below} /> : null}
       </View>
     </View>
   );
 }
 
-function Segment({ colors, segment, quiet, running }: { colors: Colors; segment: ProgressSegment; quiet: boolean; running: boolean }) {
+function Segment({ colors, segment, quiet, running, label }: { colors: Colors; segment: ProgressSegment; quiet: boolean; running: boolean; label: string }) {
   const reduced = useReducedMotion();
   const state = segmentState(segment, quiet);
   const paint = segmentPaint(state, colors, { reduced, running });
@@ -75,6 +123,9 @@ function Segment({ colors, segment, quiet, running }: { colors: Colors; segment:
   return (
     <View
       testID={`progress-segment-${segment.id}-${state}`}
+      // The segment's name for a screen reader: its task, points, stage and start (#237).
+      accessibilityRole="image"
+      accessibilityLabel={label}
       style={[
         { flex: segment.points, backgroundColor: paint.backgroundColor, overflow: "hidden", position: "relative" },
         paint.backgroundImage ? (({ backgroundImage: paint.backgroundImage }) as unknown as ViewStyle) : null,

@@ -2,7 +2,7 @@ import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { type Dashboard, type Liveness, type Ticket, ticketTime } from "../shared/dashboard";
+import { type Dashboard, type Liveness, startedAt, type Ticket, ticketTime } from "../shared/dashboard";
 import { formatClientMinutes, formatClientPoints, formatClientTimeOfDay, timelineLabel, messages as m } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
@@ -153,7 +153,7 @@ export function TicketStoryView({
   const chat = owner.snapshot?.title || null;
   // The facts under the header: when the task first started working, its estimate, and once done
   // what it took (the row's own active time). A cell with nothing to say is left out.
-  const started = ticket.history.find((change) => change.status === "working")?.at ?? ticket.workingSince;
+  const started = startedAt(ticket);
   const tookMin = ticket.status === "done" ? ticketTime(ticket, now).activeMin : null;
   const cells: Array<{ label: string; value: string }> = [
     ...(started ? [{ label: m.factStarted, value: formatClientTimeOfDay(started, now) }] : []),

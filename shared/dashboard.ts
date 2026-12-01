@@ -303,6 +303,13 @@ export function workedMinutes(tickets: Ticket[], nowMs: number): number {
   return tickets.filter((ticket) => ticket.status !== "skipped").reduce((sum, ticket) => sum + Math.floor(ticketTime(ticket, nowMs).activeMin), 0);
 }
 
+// When a ticket first started working: the first working change in its history, else the
+// clock it last started working. The task dialog's Started fact and the progress bar's
+// tooltip both read it, so they cannot disagree (#237).
+export function startedAt(ticket: Ticket): string | undefined {
+  return ticket.history.find((change) => change.status === "working")?.at ?? ticket.workingSince;
+}
+
 interface WorkingSpan {
   from: number;
   to: number;

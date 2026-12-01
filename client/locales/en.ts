@@ -318,6 +318,8 @@ export const messages: ProgressMessages = {
   copyChoiceForAgent: (id: string, letter: string) => `Copy ${id} ${letter} for your agent`,
   blockedAside: (note: string | undefined) => ` (blocked${note ? `: ${note}` : ""})`,
   waitingForTicket: (id: string) => `Waiting for ${id}`,
+  tooltipStarted: (clock) => `Started ${clock}`,
+  tooltipTook: (took) => `Took ${took}`,
   openItem: (title: string) => `Open ${title}`,
   byTimeHint: (id: string, label: string) =>
     `Items marked “by time” weren't tagged to ${id}; they happened while it was the ${label.toLowerCase()} being worked on.`,
