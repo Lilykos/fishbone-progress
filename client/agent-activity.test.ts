@@ -878,8 +878,11 @@ test("a working stage is an accent pill on line 2", () => {
   const row = render(h, ticket({ stage: "Build", workingSince: at("10:00"), lastUpdateAt: at("11:20"), owner: owned }));
   const pills = pillsOf(row);
   assert.deepEqual(pills.map((pill) => text(pill)), ["Build"], "the stage is the one pill");
-  assert.equal(pills[0].props.style.color, colors.accent, "its text is the accent");
-  assert.match(String(pills[0].props.style.backgroundImage), /color-mix\(in srgb, #2563eb 16%/, "the accent tinted over the surface, as a gradient layer");
+  // #245: the word is the accent's ink (the accent pulled halfway to the foreground, so it keeps
+  // 4.5:1 on its own tint in any theme), on a 14% tint (was the bare accent on 16%).
+  const word = findAll(pills[0], (props) => props.children === "Build")[0];
+  assert.equal(word.props.style.color, `var(--orca-progress-ink, color-mix(in srgb, ${colors.accent} 50%, ${colors.foreground}))`, "its text is the accent's ink");
+  assert.match(String(pills[0].props.style.backgroundImage), /color-mix\(in srgb, #2563eb 14%/, "the accent tinted over the surface, as a gradient layer");
   assert.equal(pills[0].props.style.flexShrink, 1, "a stage pill may shrink to its own ellipsis inside its 60% cap (#189 review)");
 });
 
@@ -889,7 +892,9 @@ test("a blocked task's pill is in the danger colour, and its reason follows in p
   const row = render(h, ticket({ status: "blocked", note: "needs the Apple ID password", workingSince: at("10:00"), lastUpdateAt: at("11:20"), owner: owned }));
   const pills = pillsOf(row);
   assert.deepEqual(pills.map((pill) => text(pill)), ["Blocked"]);
-  assert.equal(pills[0].props.style.color, colors.statusDanger, "the pill is the blocked colour");
+  // #245: the pill's word is the danger colour's ink (was the bare danger colour), the reason stays plain red.
+  const word = findAll(pills[0], (props) => props.children === "Blocked")[0];
+  assert.equal(word.props.style.color, `var(--orca-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "the pill is the blocked colour's ink");
   assert.equal(pills[0].props.style.flexShrink, 0, "the pill never shrinks; only the reason gives way");
   const reason = findAll(row.tree, (props) => props.children === "needs the Apple ID password");
   assert.equal(reason.length, 1, "the reason is its own text");

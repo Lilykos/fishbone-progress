@@ -9,6 +9,9 @@
 //                   task is finished nothing folds (shared/dashboard.ts), so no Done row here
 // The palette is Orca's CSS variables (see test-support/orca-fakes.ts), light by
 // default and dark when the page's data-theme says so, so no hex reaches a component.
+// data-theme="orca" is the owner's own dark theme (#245): its background, card, popover,
+// muted and border values, a purple primary, and a light foreground; the status colours are
+// the adapter's fallbacks, which this theme does not override.
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
 
@@ -191,7 +194,7 @@ const settings: Record<string, unknown> = { "questions.mode": "work-around", "no
   on: () => ({ dispose() {} }),
 };
 
-// Orca's palette as CSS variables: light by default, dark under data-theme="dark".
+// Orca's palette as CSS variables: light by default, dark under data-theme="dark", the owner's theme under "orca".
 const palette = document.createElement("style");
 palette.textContent = `
   :root {
@@ -203,6 +206,11 @@ palette.textContent = `
     --orca-background: #121216; --orca-card: #1a1a20; --orca-muted: #26262e;
     --orca-border: #35353f; --orca-foreground: #ededef; --orca-muted-foreground: #a6a6b0;
     --orca-primary: #7aa2ff; --orca-primary-foreground: #101014;
+  }
+  :root[data-theme="orca"] {
+    --orca-background: #282a36; --orca-card: #343746; --orca-popover: #282a36; --orca-muted: #343746;
+    --orca-border: #44475a; --orca-foreground: #f8f8f2; --orca-muted-foreground: #a9abc0;
+    --orca-primary: #bd93f9; --orca-primary-foreground: #282a36;
   }
 `;
 document.head.append(palette);

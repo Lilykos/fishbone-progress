@@ -121,7 +121,9 @@ test("the stage pill paints its tint and a dot separates it from the chat", { ti
           if (!leaf) return null;
           const leaves = [...host.querySelectorAll("*")].filter((node) => node.children.length === 0 && (node.textContent || "").trim());
           const after = leaves[leaves.indexOf(leaf) + 1];
-          return { image: getComputedStyle(leaf).backgroundImage, next: (after && after.textContent || "").trim() };
+          // #245: the pill is a box holding the stage's icon and its word, and the tint is the box's.
+          const box = leaf.closest('[data-testid^="stage-pill-"]');
+          return { image: box ? getComputedStyle(box).backgroundImage : "no pill box", next: (after && after.textContent || "").trim() };
         })()`),
       (found) => found !== null,
       "the stage pill",

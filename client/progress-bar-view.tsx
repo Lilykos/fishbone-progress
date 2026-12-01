@@ -8,6 +8,7 @@ import { formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n
 import { useReducedMotion } from "./motion";
 import { segmentPaint, segmentState } from "./progress-bar";
 import { FACT_LABEL_SIZE } from "./type-sizes";
+import { TintedIcon } from "./state-marks";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -59,29 +60,33 @@ export function ProgressBar({
   }, [tooltipOpen, onTooltipOpen]);
   const tipWidth = Math.min(BAR_TOOLTIP_WIDTH, barWidth || BAR_TOOLTIP_WIDTH);
   return (
-    <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-        {/* DONE ~57%: the same label and value style as the facts beside it. The tilde says the
-            figure is a share of the points, not finished; at 100 everything is done, so there is no tilde. The screen
-            reader hears the whole sentence. */}
-        <Text accessibilityLabel={m.workDoneSpoken(progress.percent)} style={{ flex: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-          <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${m.factDone} `}</Text>
-          <Text style={{ fontWeight: "600", color: colors.foreground }}>{progress.percent < 100 ? `~${progress.percent}%` : `${progress.percent}%`}</Text>
-        </Text>
-        {/* The time reads like a row's facts: a small label, a bold value, 12px apart. Finished:
-            what it took, alone. Still going: what has been worked so far, running tickets included,
-            and LEFT once the forecast exists (three finished tickets; work time, not wall-clock). */}
+    <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+      {/* The run's figures as stat tiles (#245): DONE ~57%, then WORKED and LEFT, or TOOK alone once the
+          run is finished. Each is a tinted square with its icon, the small uppercase label over the bold
+          value. One row that wraps on a narrow panel; the words and their order are the ones the flat
+          line had. The tilde says DONE is a share of the points, not finished; at 100 there is none. */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: TILE_GAP, rowGap: 8 }}>
         {/* A labelled plain view has no role, and a screen reader drops its name; a group keeps the sentence (#208). */}
-        <View role="group" accessibilityLabel={formatClientWorkDone(worked, progress.tookMin, progress.forecastLeftMin)} style={{ flexDirection: "row", gap: 12 }}>
+        {statTile({
+          colors,
+          id: "done",
+          icon: "CircleCheck",
+          hue: colors.statusSuccess,
+          label: m.factDone,
+          value: progress.percent < 100 ? `~${progress.percent}%` : `${progress.percent}%`,
+          spoken: m.workDoneSpoken(progress.percent),
+        })}
+        {/* The time: what has been worked so far, running tickets included, and LEFT once the forecast
+            exists (three finished tickets; work time, not wall-clock). Finished: what it took, alone. */}
+        <View role="group" accessibilityLabel={formatClientWorkDone(worked, progress.tookMin, progress.forecastLeftMin)} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: TILE_GAP, rowGap: 8 }}>
           {[
-            { label: progress.tookMin !== undefined ? m.factTook : m.factWorked, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) },
-            ...(progress.tookMin === undefined && progress.forecastLeftMin !== null ? [{ label: m.factLeft, value: `~${formatClientMinutes(progress.forecastLeftMin)}` }] : []),
-          ].map((fact) => (
-            <Text key={fact.label} numberOfLines={1} style={{ fontSize: 12, lineHeight: 18, flexShrink: 0 }}>
-              <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${fact.label} `}</Text>
-              <Text style={{ fontWeight: "600", color: colors.foreground }}>{fact.value}</Text>
-            </Text>
-          ))}
+            progress.tookMin !== undefined
+              ? { id: "took", icon: "Timer", hue: colors.accent, label: m.factTook, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) }
+              : { id: "worked", icon: "Timer", hue: colors.accent, label: m.factWorked, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) },
+            ...(progress.tookMin === undefined && progress.forecastLeftMin !== null
+              ? [{ id: "left", icon: "Hourglass", hue: colors.statusWarning, label: m.factLeft, value: `~${formatClientMinutes(progress.forecastLeftMin)}` }]
+              : []),
+          ].map((fact) => statTile({ colors, ...fact }))}
         </View>
       </View>
       {/* The bar and its hover targets share one box, so the tooltip is placed against the bar. */}
@@ -126,6 +131,30 @@ export function ProgressBar({
   );
 }
 
+const TILE_GAP = 20;
+
+// One stat tile: a 22px tinted square with its icon, then the small uppercase label over the
+// bold value. A plain function, not a component, so a test can read its text in the tree.
+// The label keeps its trailing space, so the tile's text reads "Worked 1h" as the line did.
+function statTile({ colors, id, icon, hue, label, value, spoken }: { colors: Colors; id: string; icon: string; hue: string; label: string; value: string; spoken?: string }) {
+  return (
+    <View
+      key={id}
+      testID={`stat-tile-${id}`}
+      {...(spoken ? { role: "group" as const, accessibilityLabel: spoken } : {})}
+      style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}
+    >
+      <TintedIcon colors={colors} icon={icon} hue={hue} />
+      <View>
+        <Text numberOfLines={1} style={{ fontSize: FACT_LABEL_SIZE, lineHeight: 12, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${label} `}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 16, fontWeight: "600", color: colors.foreground, fontVariant: ["tabular-nums"] }}>
+          {value}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function Segment({ colors, segment, quiet, running, label }: { colors: Colors; segment: ProgressSegment; quiet: boolean; running: boolean; label: string }) {
   const reduced = useReducedMotion();
   const state = segmentState(segment, quiet);
@@ -138,7 +167,7 @@ function Segment({ colors, segment, quiet, running, label }: { colors: Colors; s
       accessibilityRole="image"
       accessibilityLabel={label}
       style={[
-        { flex: segment.points, backgroundColor: paint.backgroundColor, overflow: "hidden", position: "relative" },
+        { flex: segment.points, backgroundColor: paint.backgroundColor, borderRadius: 2, overflow: "hidden", position: "relative" },
         paint.backgroundImage ? (({ backgroundImage: paint.backgroundImage }) as unknown as ViewStyle) : null,
       ]}
     >

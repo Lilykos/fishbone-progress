@@ -19,3 +19,15 @@ export function contrastRatio(a: string, b: string): number {
   const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
   return (light + 0.05) / (dark + 0.05);
 }
+
+// Two #rrggbb colours mixed in sRGB, `share` of the first: what CSS color-mix(in srgb, a share%, b)
+// paints, and what a colour at `share` opacity over an opaque surface composites to (#245).
+export function mixHex(a: string, b: string, share: number): string {
+  const rgb = (hex: string) => {
+    const match = hex.trim().match(/^#([0-9a-f]{6})$/i);
+    if (!match) throw new Error(`Not a #rrggbb colour: ${hex}`);
+    return [0, 2, 4].map((offset) => parseInt(match[1].slice(offset, offset + 2), 16));
+  };
+  const [one, two] = [rgb(a), rgb(b)];
+  return `#${one.map((channel, index) => Math.round(channel * share + two[index] * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
+}

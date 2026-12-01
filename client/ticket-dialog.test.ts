@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { TicketRow } from "./panel.tsx";
-import { TicketStoryView } from "./ticket-dialog.tsx";
+import { TicketDialogs, TicketStoryView } from "./ticket-dialog.tsx";
 import { formatClientMinutes, formatClientTimeOfDay } from "./i18n.ts";
 import { type Activity, type Dashboard, type Deliverable, type Ticket, ticketTime } from "../shared/dashboard.ts";
 import { taskTitle } from "../shared/task.ts";
@@ -135,7 +135,11 @@ async function compareWithRow(value: Ticket, label: string) {
     const row = mounted.container.querySelector("#row") as HTMLElement;
     const head = header(mounted.container);
     assert.ok(head, `${label}: the dialog has a header`);
-    const rowText = row.textContent ?? "";
+    // The row's points chip (#245) sits at its right edge, after the two lines; the dialog
+    // draws its chip in the title row instead, so the comparison leaves the row's chip out.
+    const chip = row.querySelector('[data-testid^="points-chip-"]');
+    assert.ok(chip, `${label}: the row draws its points chip`);
+    const rowText = (row.textContent ?? "").slice(0, -(chip.textContent ?? "").length);
     const title = taskTitle(value);
     assert.ok(rowText.startsWith(title), `${label}: the row starts with its title`);
     assert.equal(head.textContent, rowText.slice(title.length), `${label}: the header's lines are the row's lines, word for word`);
@@ -539,6 +543,46 @@ test("the Activity list groups notes under the stage they were logged in, newest
     // A stage with no notes is one line: the next heading comes straight after it.
     const verify = list!.querySelector('[data-testid="activity-step"]') as HTMLElement;
     assert.equal(verify.parentElement?.children.length, 1, "Verify's group is its heading alone: one line, no guide line");
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+// #245: the row's size as a chip, tinted by its state, and the same chip beside the dialog's title.
+test("a task row draws its points chip at the right edge, before the chevron, hidden from screen readers", async () => {
+  for (const [status, tone, points] of [["working", "working", 5], ["done", "done", 1], ["blocked", "blocked", 8], ["not_started", "muted", 2]] as const) {
+    const value = ticket({ status, points, ...(status === "working" ? {} : { stage: undefined, stageSince: undefined, owner: undefined }) });
+    const mounted = await mount(h(TicketRow, { colors, ticket: value, liveness: "running", now: NOW, onOpen() {}, deliverables: 0, ownRoot: "/repo/main" }));
+    try {
+      const row = mounted.container.querySelector("[role='button']") as HTMLElement;
+      const chip = row.querySelector(`[data-testid="points-chip-${tone}"]`) as HTMLElement | null;
+      assert.ok(chip, `${status}: the ${tone} chip is drawn`);
+      assert.equal(chip.textContent, String(points), `${status}: it reads the points`);
+      assert.equal(chip.getAttribute("aria-hidden"), "true", `${status}: the chip is decorative`);
+      assert.match(row.getAttribute("aria-label") ?? "", new RegExp(`size ${points} points?`), `${status}: the row's spoken label still says the size`);
+      const chevron = row.querySelector("svg.lucide-chevron-right");
+      assert.ok(chevron, `${status}: the chevron is drawn on a wide panel`);
+      assert.ok(chip.compareDocumentPosition(chevron) & Node.DOCUMENT_POSITION_FOLLOWING, `${status}: the chip comes before the chevron`);
+    } finally {
+      await mounted.unmount();
+    }
+  }
+});
+
+test("the task dialog's title row carries the points chip beside the title", async () => {
+  const value = ticket({ points: 5 });
+  const mounted = await mount(
+    h(TicketDialogs, { colors, dashboard: dashboardFor(value), openId: "T01", setOpenId() {}, now: NOW, liveness: "running", compact: false, context: { workspaceId: "w-here", workspaceDirectory: "/repo/main" } }),
+  );
+  try {
+    const dialog = document.querySelector("[role='dialog']") as HTMLElement | null;
+    assert.ok(dialog, "the dialog is open");
+    const chip = dialog.querySelector('[data-testid="points-chip-working"]') as HTMLElement | null;
+    assert.ok(chip, "the chip is in the dialog");
+    assert.equal(chip.textContent, "5");
+    const title = [...dialog.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === taskTitle(value));
+    assert.ok(title, "the title is drawn");
+    assert.equal(chip.parentElement, title.parentElement, "the chip shares the title's row");
   } finally {
     await mounted.unmount();
   }

@@ -10,6 +10,7 @@ import { BackButton, galleryFiles, PreviewContent } from "./preview";
 import { previewKind } from "../shared/attachments";
 import { QuestionView, useCopy } from "./questions";
 import { TicketStoryView } from "./ticket-dialog";
+import { chipTone, PointsChip } from "./state-marks";
 import { taskTitle } from "../shared/task.ts";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -106,7 +107,8 @@ export function StackedDialog({
   return (
     <Modal
       title={title}
-      icon={<Icon name={icon} size={16} color={colors.foregroundMuted} />}
+      // A task's size as its points chip beside the title (#245), in place of the generic list icon.
+      icon={ticket ? <PointsChip colors={colors} points={ticket.points} tone={chipTone(ticket)} /> : <Icon name={icon} size={16} color={colors.foregroundMuted} />}
       open={Boolean(root)}
       onOpenChange={(next) => {
         if (next) return;
