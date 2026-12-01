@@ -83,7 +83,10 @@ test("a review of a deliverable that isn't in the run is a file issue, and chang
 test("a review is not work: it leaves the ticket, the headline and the liveness alone", () => {
   const before = reduce(run());
   const after = reduce([...run(), review("D1", "changes_requested", "Show the marker")]);
-  assert.deepEqual(after.tickets, before.tickets, "no ticket status or stage moves");
+  // The review is an event, so it moves the run's last-event stamp (#229, runLastEventAt);
+  // what the test pins is that no ticket's status, stage or times move.
+  const withoutStamp = (tickets: typeof before.tickets) => tickets.map(({ runLastEventAt: _, ...ticket }) => ticket);
+  assert.deepEqual(withoutStamp(after.tickets), withoutStamp(before.tickets), "no ticket status or stage moves");
   assert.deepEqual(after.headline, before.headline);
   assert.deepEqual(after.progress, before.progress);
 });
