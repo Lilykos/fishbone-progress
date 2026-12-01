@@ -94,6 +94,19 @@ test("the Worked group reads as one sentence: worked 3h 53m (no estimate any mor
   }
 });
 
+test("the Worked group with a forecast reads as one sentence: worked 3h 53m, about 2h 10m left (#231)", async () => {
+  const progress = { percent: 40, donePoints: 6, totalPoints: 15, forecastLeftMin: 130, segments: [] };
+  const { container, stop } = await render(h(ProgressBar, { colors, progress, tickets: [ticket({ workingSince: minutesAgo(233), statusSince: minutesAgo(233) })], now: NOW, liveness: "running", reporting: [] }));
+  try {
+    const group = container.querySelector("[aria-label='worked 3h 53m, about 2h 10m left']") as HTMLElement | null;
+    assert.ok(group, "one labelled group holds the worked time and the left time");
+    assert.equal(group.getAttribute("role"), "group");
+    assert.match(group.textContent ?? "", /Left ~2h 10m/, "the left fact is drawn beside Worked");
+  } finally {
+    await stop();
+  }
+});
+
 test("the Took group, once the run is done, reads as: took 3h 53m (#230)", async () => {
   const progress = { percent: 100, donePoints: 15, totalPoints: 15, forecastLeftMin: null, tookMin: 233, segments: [] };
   const done = ticket({ status: "done", workingSince: undefined, statusSince: minutesAgo(5) });

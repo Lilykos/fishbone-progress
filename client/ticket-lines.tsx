@@ -226,7 +226,7 @@ export function ticketLines({
 }
 
 // The task's spoken facts (its row label): the same times as its third line, with
-// exact clock times, and the estimate (#85, #74). Only a working or done task says them.
+// exact clock times, and the size in points (#85, #74, #231). Only a working or done task says them.
 export function ticketSpokenParts({
   m,
   ticket,
@@ -245,9 +245,9 @@ export function ticketSpokenParts({
   if (!working && ticket.status !== "done") return spoken;
   const time = ticketTime(ticket, now);
   if (working && ticket.stage && ticket.stageSince) spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
-  // Active time beside the size in points (#230), never wall-clock hours.
+  // Active time beside the size in points (#230, #231), never wall-clock hours; a done task says took.
   const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
-  spoken.push(m.workedPoints(active, formatClientPoints(ticket.points)));
+  spoken.push(ticket.status === "done" ? m.tookPoints(active, formatClientPoints(ticket.points)) : m.workedPoints(active, formatClientPoints(ticket.points)));
   if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
   if (!working) return spoken;
   if (reporting) spoken.push(m.updateClock(clock(reporting.since), duration(reporting.since)));

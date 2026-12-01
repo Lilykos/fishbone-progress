@@ -1,8 +1,9 @@
 // #207: the run header in a real browser, on Orca's light palette and its dark one, at
 // 320, 360 and 430px, in a running run and a finished one. The header is the whole
-// mounted panel's top (logo, title, gear, workspace name, dated lines, Worked/Took and
-// Estimated, the Done fold row), so what the check measures is what the panel draws.
+// mounted panel's top (logo, title, gear, workspace name, dated lines, Worked/Left or
+// Took, the Done fold row), so what the check measures is what the panel draws.
 // Set ORCA_HEADER_SHOTS to a folder to save a screenshot of each state, theme and width.
+// The states: running (Worked and Left), early (Worked alone, no forecast yet), finished (Took alone).
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -13,7 +14,7 @@ import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./brow
 const fixture = fileURLToPath(new URL("./browser-header-fixture.tsx", import.meta.url));
 const TITLE = "Rebuild the signed-URL export flow with retries, an audit trail, a migration for the staging copies and the reviewers notes";
 const WORKSPACE_NAME = "a-very-long-worktree-name-for-the-header-visual-check-branch";
-const STATES = ["running", "finished"] as const;
+const STATES = ["running", "early", "finished"] as const;
 const THEMES = ["light", "dark"] as const;
 const WIDTHS = [320, 360, 430];
 
@@ -56,7 +57,7 @@ function measure(page: BrowserPage) {
     const gearBox = rect(gear);
     const overlap = !(titleBox.left >= gearBox.right || titleBox.right <= gearBox.left || titleBox.top >= gearBox.bottom || titleBox.bottom <= gearBox.top);
     // The header is the logo's row and its column (the dated lines sit under the title);
-    // the Worked or Took fact is the progress bar's row, beside its text (no estimate fact since #230).
+    // the Worked, Left or Took facts are the progress bar's row, beside its text.
     const header = logo.parentElement.parentElement;
     const dateLabels = [...header.querySelectorAll("*")].filter((node) => ["Started", "Finished", "Updated"].includes(node.textContent.trim()) && ![...node.children].some((child) => ["Started", "Finished", "Updated"].includes(child.textContent.trim())));
     const dateRows = dateLabels.map((label) => {
@@ -125,9 +126,10 @@ test("the run header holds on the light and dark palettes at 320, 360 and 430px,
             assert.ok(fact.scrollWidth <= fact.clientWidth + 1, `${tag}: ${fact.label} is not clipped (${fact.scrollWidth} > ${fact.clientWidth})`);
           }
           const header = m.pair.map((fact) => fact.label.split(" ")[0]);
-          assert.deepEqual(header, state === "finished" ? ["Took"] : ["Worked"], `${tag}: the header's time fact names what the run did (#230: no Estimated fact)`);
+          const expected = state === "finished" ? ["Took"] : state === "early" ? ["Worked"] : ["Worked", "Left"];
+          assert.deepEqual(header, expected, `${tag}: the header's time facts name what the run did (#231: Left only once the forecast exists)`);
           // The Done fold row keeps its Took total on a narrow pane too (#218; browser-done-row.test.ts).
-          if (state === "running") assert.ok(m.took >= 1, `${tag}: the Done fold row shows Took at every width`);
+          if (state !== "finished") assert.ok(m.took >= 1, `${tag}: the Done fold row shows Took at every width`);
 
           if (shots) {
             await mkdir(shots, { recursive: true });

@@ -149,7 +149,10 @@ export interface ProgressMessages {
   // A ticket's real time, always labelled (#85, #230: no minute estimate any more).
   tookTime: (took: string) => string;
   workedTime: (worked: string) => string;
+  // The forecast's left time, read aloud (#231): "about 2h 10m left".
+  leftAbout: (left: string) => string;
   workedPoints: (worked: string, points: string) => string;
+  tookPoints: (took: string, points: string) => string;
   pointsCount: (points: number) => string;
   // Where a ticket is worked (#74).
   workingIn: (workspace: string) => string;
@@ -166,6 +169,8 @@ export interface ProgressMessages {
   factSize: string;
   factTook: string;
   factWorked: string;
+  // The header's forecast fact, beside WORKED once three tickets are done (#231).
+  factLeft: string;
   issueButton: (number: string) => string;
   noteMore: string;
   noteLess: string;
