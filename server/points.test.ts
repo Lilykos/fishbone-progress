@@ -168,3 +168,17 @@ test("the help text documents --points and says --estimate is the old way", asyn
   assert.match(help.text, /--points <1\|2\|3\|5\|8>/, "the usage shows the sizes");
   assert.match(help.text, /--estimate[^\n]*old way/, "--estimate is named as the old way");
 });
+
+// Review of #234: the CLI said "1 points" where `show` said "1 point". One helper
+// now words every count the same way, so a 1-point ticket reads singular everywhere.
+test("a 1-point ticket reads '1 point' in every CLI message, never '1 points'", async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Run");
+  const added = await w.run("ticket", "add", "one", "--points", "1");
+  assert.equal(added.text, "Added T01: one (1 point)");
+  assert.equal((await w.run("ticket", "update", "T01", "--points", "1")).text, "Updated T01: points 1");
+  const converted = await w.run("ticket", "add", "small", "--estimate", "15");
+  assert.match(converted.text, /\(1 point\)\. Note: --estimate is the old way; sized 1 point \(from 15m\)$/, "the conversion note is singular too");
+  assert.doesNotMatch(added.text + converted.text, /1 points/, "no CLI message says 1 points");
+  assert.match((await w.run("ticket", "add", "two", "--points", "2")).text, /\(2 points\)$/, "plural stays for 2");
+});

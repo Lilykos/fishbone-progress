@@ -319,6 +319,7 @@ function substitute(command: string, dashboard: string): string {
     "<what changed>": "Changed the claim path",
     "<letter>": "A",
     "<minutes>": "30",
+    "<n>": "3",
     "<source>": "docs/workflow.md",
     "<path or http(s) URL>": "docs/workflow.md",
     "<issue URL>": "docs/workflow.md",
@@ -619,5 +620,26 @@ test("every copy asks only for what the panel uses, and agrees on who closes a t
     assert.match(text, /done if the review passes|review that passes: `ticket update <id> --status done`/i, `${name} says the reviewer closes a passing review`);
     assert.match(text, /leave workers' status and stage/i, `${name} says the coordinator leaves status and stage alone`);
     assert.match(text, /dispatch the worker again/i, `${name} says the coordinator relays work a review sends back`);
+  }
+});
+
+// Story points 3 (#232): the rubric is the same in every copy, sizes 1, 2, 3, 5 and 8,
+// and no copy still tells an agent to estimate minutes. Each copy is read for both.
+test("every copy states the points rubric identically and none asks for minute estimates", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const prompt = messages.starterPrompt();
+  const help: string[] = [];
+  assert.equal(await runCli(["--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+  const copies = [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["--help", help.join("\n")]] as const;
+  const rubric = /1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big/;
+  for (const [name, text] of copies) {
+    assert.match(text, rubric, `${name} states the rubric for sizes 1, 2, 3, 5 and 8`);
+    assert.match(text, /--points/, `${name} sizes tickets with --points`);
+    // `--estimate <minutes> is the old way` in --help is a compat note, not an instruction to estimate.
+    assert.doesNotMatch(text, /--estimate <minutes>(?! is the old way)|estimates? honest|honest guesses|honest `?--estimate|re-estimate|Suggested estimate|minute estimates?|estimate in minutes/i, `${name} asks for no minute estimate`);
+    assert.match(text, /for over 30 minutes/, `${name} says quiet is for over 30 minutes`);
+    assert.doesNotMatch(text, /longer than its estimate/, `${name} does not tie quiet to an estimate`);
   }
 });
