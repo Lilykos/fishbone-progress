@@ -186,7 +186,7 @@ test("first use: one setup checklist, a starter prompt, and details behind a pre
   assert.ok((await view.waitFor(new RegExp(copiedToast.replace(/[.]/g, "\\.")))).includes(copiedToast), copiedToast);
 
   await view.press("Commands and paths");
-  assert.match(view.text(), /--estimate/, "commands show once Details is open");
+  assert.match(view.text(), /--points 3/, "commands show once Details is open, with the size in points (#231)");
   assert.match(view.text(), new RegExp(PROGRESS_FILE.replace(/[/.]/g, "\\$&")), "the progress path shows once Details is open");
   await view.unmount();
 });

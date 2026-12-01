@@ -143,6 +143,9 @@ test("client duration boundaries stay English and match the shared CLI formatter
   assert.equal(formatClientWorkDone(0), "worked 0m", "nothing worked yet reads 0m, never blank");
   assert.equal(formatClientWorkDone(45), "worked 45m", "while work remains: the time worked (#230: no estimate beside it)");
   assert.equal(formatClientWorkDone(30, 62), "took 1h 2m", "the done summary is the time it took");
+  assert.equal(formatClientWorkDone(45, undefined, 130), "worked 45m, about 2h 10m left", "the forecast's left time follows the worked time (#231)");
+  assert.equal(formatClientWorkDone(45, undefined, null), "worked 45m", "no forecast, no left time");
+  assert.equal(formatClientWorkDone(30, 62, 130), "took 1h 2m", "a finished run never says left");
   assert.equal(formatWorkDone(0, null), "worked 0m");
   const now = Date.parse("2026-10-21T12:00:00Z");
   assert.equal(formatClientAgo(new Date(now - 59_999).toISOString(), now), "just now");

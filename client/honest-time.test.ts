@@ -145,7 +145,7 @@ test("a working row shows actual time beside its size in points, labelled (#230)
   assert.match(text(expand(row)), /Running 1h.*Updated 30m ago/, "line 3: the time since it started, and the last update");
   assert.doesNotMatch(text(expand(row)), /of est|estimate/, "no estimate on the row");
   assert.ok(
-    findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /Active 1h, 5 points/.test(element.props.accessibilityLabel)),
+    findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /Active 1h, size 5 points/.test(element.props.accessibilityLabel)),
     "the spoken label names the active time and the size",
   );
 });
@@ -159,7 +159,7 @@ test("a quiet worker's running ticket counts the whole hour", () => {
   const { TicketRow } = h.h.load("client/panel.tsx");
   const row = TicketRow({ colors, ticket: ticket({ owner: { agentId: "agent-a", claimed: false }, lastUpdateAt: at(0), history: [{ at: at(0), status: "working" }], stage: undefined, stageSince: undefined }), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   const spoken = findAll(row, (props) => typeof props.accessibilityLabel === "string").map((element) => String(element.props.accessibilityLabel));
-  assert.ok(spoken.some((label) => /Active 1h, 5 points/.test(label)), "the whole hour it has been working");
+  assert.ok(spoken.some((label) => /Active 1h, size 5 points/.test(label)), "the whole hour it has been working");
   assert.ok(!spoken.some((label) => /elapsed/.test(label)), "with no elapsed aside: nothing differs");
 });
 
@@ -177,6 +177,7 @@ test("a done row says how long it took, the whole time it was working", () => {
   });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   assert.match(text(expand(row)), /Took 1h.*Done /, "line 3 says what it took and when it was marked done");
+  assert.ok(findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /took 1h, size 5 points/.test(element.props.accessibilityLabel)), "the spoken label says took, and the size in points (#231)");
   assert.ok(!findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /elapsed/.test(element.props.accessibilityLabel)), "the label has no elapsed aside: took is the whole time");
 });
 

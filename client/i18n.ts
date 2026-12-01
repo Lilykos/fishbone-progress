@@ -26,10 +26,13 @@ export function formatClientPoints(points: number): string {
   return messages.pointsCount(points);
 }
 
-// The run's time: how long it took once every ticket is done, else the time worked so far (#85, #230).
-export function formatClientWorkDone(workedMin: number, tookMin?: number): string {
+// The run's time, read aloud: how long it took once every ticket is done; else the time
+// worked so far, and the forecast's left time once one exists (#85, #230, #231). The left
+// time is work time, not wall-clock.
+export function formatClientWorkDone(workedMin: number, tookMin?: number, leftMin?: number | null): string {
   if (tookMin !== undefined) return messages.tookTime(formatClientMinutes(tookMin));
-  return messages.workedTime(workedMin < 1 ? messages.zeroMinutes : formatClientMinutes(workedMin));
+  const worked = messages.workedTime(workedMin < 1 ? messages.zeroMinutes : formatClientMinutes(workedMin));
+  return leftMin === undefined || leftMin === null ? worked : `${worked}, ${messages.leftAbout(formatClientMinutes(leftMin))}`;
 }
 
 export function formatClientClock(iso: string): string {
