@@ -175,3 +175,47 @@ test("a working ticket that was blocked and resumed: Started is the first start"
   assert.equal(tip?.time, `Started ${dialogStarted(t)}`);
   assert.equal(dialogStarted(t), formatClientTimeOfDay(at(10), now), "the first start, not the resume at 10:30");
 });
+
+// #239: a finished task reads Done, not the stage it last had (a reviewer's claim sets
+// Review and the done update keeps it). Line 2 shows the stage only while the ticket works.
+test("a done task whose last stage was Review reads Done, not Review", () => {
+  const t = ticket({
+    id: "T13",
+    title: "Reviewed",
+    points: 1,
+    status: "done",
+    stage: "Review",
+    workingSince: STARTED,
+    history: [{ at: STARTED, status: "working" }, { at: NOW_ISO, status: "done" }],
+  });
+  const tip = barTooltip(t, NOW);
+  assert.equal(tip?.meta, "1 point · Done");
+  assert.equal(tip?.spoken, `Task 13: Reviewed, 1 point, Done, Started ${clock}, Took 21m`);
+});
+
+test("a blocked task reads Blocked, not the stage it had before it blocked", () => {
+  const t = ticket({ id: "T14", title: "Stuck", points: 2, status: "blocked", stage: "Build", workingSince: STARTED, history: [{ at: STARTED, status: "working" }, { at: NOW_ISO, status: "blocked" }] });
+  assert.equal(barTooltip(t, NOW)?.meta, "2 points · Blocked");
+});
+
+test("a waiting task names the task it waits for, even with a stage left over", () => {
+  const t = ticket({ id: "T15", title: "Ship", points: 2, status: "not_started", stage: "Build", waitingFor: { id: "T01", title: "T01: Build" } });
+  assert.equal(barTooltip(t, NOW)?.meta, "2 points · Waiting for Task 01");
+});
+
+test("a not-started task reads Not started, even with a stage left over", () => {
+  const t = ticket({ id: "T16", title: "Later", points: 3, status: "not_started", stage: "Plan" });
+  assert.equal(barTooltip(t, NOW)?.meta, "3 points · Not started");
+});
+
+test("a working task with a stage reads the stage, and one with no stage reads Working", () => {
+  const withStage = ticket({ id: "T17", title: "Staged", points: 2, status: "working", stage: "Verify", workingSince: STARTED, history: [{ at: STARTED, status: "working" }] });
+  const noStage = ticket({ id: "T18", title: "Bare", points: 2, status: "working", workingSince: STARTED, history: [{ at: STARTED, status: "working" }] });
+  assert.equal(barTooltip(withStage, NOW)?.meta, "2 points · Verify");
+  assert.equal(barTooltip(noStage, NOW)?.meta, "2 points · Working");
+});
+
+test("a quiet working task still reads its stage, and a waiting one names its task", () => {
+  const quiet = ticket({ id: "T19", title: "Quiet", points: 1, status: "working", stage: "Build", workingSince: STARTED, history: [{ at: STARTED, status: "working" }] });
+  assert.equal(barTooltip(quiet, NOW)?.meta, "1 point · Build");
+});

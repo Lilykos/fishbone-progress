@@ -3,7 +3,7 @@
 // times exact. The fragment's spacer=N adds N px of room above the bar, so the check can see
 // the tooltip above it (room) and below it (no room).
 import { createRoot } from "react-dom/client";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { ProgressBar } from "../client/progress-bar-view.tsx";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
@@ -15,6 +15,9 @@ const params = new URLSearchParams(location.hash.slice(1));
 const spacer = Number(params.get("spacer") ?? 0) || 0;
 // total=20 adds two tasks (5 and 1 points), so the 1-point task is a narrow segment in a 20-point bar (#237 review).
 const wide = params.get("total") === "20";
+// card=translucent: the card colour is see-through (the owner's palettes can be), and the text behind the
+// spacer is drawn so a card that lets text through shows it (#239).
+const translucent = params.get("card") === "translucent";
 
 // Orca's palette as CSS variables: light by default, dark under data-theme="dark".
 const palette = document.createElement("style");
@@ -33,6 +36,14 @@ palette.textContent = `
   }
 `;
 document.head.append(palette);
+if (translucent) {
+  const see = document.createElement("style");
+  see.textContent = `
+    :root { --orca-card: rgba(0, 0, 0, 0.04); }
+    :root[data-theme="dark"] { --orca-card: rgba(255, 255, 255, 0.06); }
+  `;
+  document.head.append(see);
+}
 
 const LONG = "Rebuild the signed-URL export flow with retries, an audit trail, a migration for the staging copies and the reviewers notes";
 
@@ -79,7 +90,15 @@ function App() {
   return (
     <NarrowProvider value={false}>
       <View id="panel" style={{ backgroundColor: colors.surface0, width: "100%" }}>
-        {spacer ? <View style={{ height: spacer }} /> : null}
+        {spacer ? (
+          <View style={{ height: spacer, justifyContent: "flex-end", paddingHorizontal: 10 }}>
+            {translucent ? (
+              <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, marginBottom: 8 }}>
+                DONE ~7% · DONE ~7% · DONE ~7% · DONE ~7%
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         <View id="bar-host">
           <ProgressBar colors={colors} progress={progress} tickets={all} now={Date.parse(NOW)} liveness="running" reporting={[]} />
         </View>
