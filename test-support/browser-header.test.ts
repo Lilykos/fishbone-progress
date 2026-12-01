@@ -66,7 +66,8 @@ function measure(page: BrowserPage) {
       return { label: label.textContent.trim(), labelWidth: labelBox.width, labelRight: labelBox.right, valueLeft: value ? rect(value).left : -1 };
     });
     const bar = document.querySelector('[role="progressbar"]:not([aria-valuemax])');
-    const pairBox = bar ? bar.parentElement.firstElementChild.lastElementChild : null;
+    // The bar sits in its own box, with its hover targets (#237), so the facts row is one level further up.
+    const pairBox = bar ? bar.parentElement.parentElement.firstElementChild.lastElementChild : null;
     const pairRows = pairBox ? [...pairBox.children].map((fact) => {
       const box = rect(fact);
       return { label: fact.textContent.trim(), left: box.left, right: box.right, scrollWidth: fact.scrollWidth, clientWidth: fact.clientWidth };

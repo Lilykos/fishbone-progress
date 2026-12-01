@@ -293,6 +293,9 @@ export interface ProgressMessages {
   copyChoiceForAgent: (id: string, letter: string) => string;
   blockedAside: (note: string | undefined) => string;
   waitingForTicket: (id: string) => string;
+  // #237: the progress bar's tooltip, a segment's start and its time taken.
+  tooltipStarted: (clock: string) => string;
+  tooltipTook: (took: string) => string;
   openItem: (title: string) => string;
   byTimeHint: (id: string, label: string) => string;
   stageLabel: (stage: string) => string;
