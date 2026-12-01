@@ -19765,6 +19765,16 @@ var TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"];
 var ticketStatusSchema = external_exports.enum(TICKET_STATUSES);
 var text = external_exports.string().trim().min(1);
 var minutes = external_exports.number().int().positive().max(1e5);
+var POINT_SIZES = [1, 2, 3, 5, 8];
+var points = external_exports.literal(POINT_SIZES);
+var DEFAULT_POINTS = 2;
+function pointsForMinutes(minutes2) {
+  if (minutes2 <= 15) return 1;
+  if (minutes2 <= 45) return 2;
+  if (minutes2 <= 90) return 3;
+  if (minutes2 <= 180) return 5;
+  return 8;
+}
 var base = { v: external_exports.literal(EVENT_VERSION), ts: external_exports.iso.datetime(), by: text.optional() };
 var questionOptionSchema = external_exports.object({
   letter: external_exports.string().regex(/^[A-Z]$/),
@@ -19798,7 +19808,9 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     type: external_exports.literal("ticket.add"),
     id: text,
     title: text,
-    estimateMin: minutes,
+    // Story points (#230). `estimateMin` is what older logs say and stays valid.
+    points: points.optional(),
+    estimateMin: minutes.optional(),
     status: ticketStatusSchema.optional(),
     stage: text.optional(),
     // Another ticket in the run this one can't start until it's done.
@@ -19811,6 +19823,7 @@ var eventSchema = external_exports.discriminatedUnion("type", [
     type: external_exports.literal("ticket.update"),
     id: text,
     title: text.optional(),
+    points: points.optional(),
     estimateMin: minutes.optional(),
     status: ticketStatusSchema.optional(),
     // The step inside the ticket, like "Build" or "Fixes". Empty clears it.
@@ -19979,6 +19992,7 @@ function taskTitle(ticket) {
 }
 
 // shared/dashboard.ts
+var QUIET_AFTER_MIN = 30;
 function parseProgress(text2) {
   const events = [];
   const issues = [];
@@ -20060,12 +20074,15 @@ function workingSpans(ticket, nowMs) {
   }
   return spans;
 }
-function suggestedEstimate(tickets, nowMs) {
-  const sample = tickets.filter((ticket) => ticket.status === "done").map((ticket) => ticketTime(ticket, nowMs).activeMin).sort((a, b) => a - b);
-  if (sample.length < 2) return null;
-  const middle = Math.floor(sample.length / 2);
-  const median = sample.length % 2 ? sample[middle] : (sample[middle - 1] + sample[middle]) / 2;
-  return { minutes: Math.round(median), sample: sample.length };
+var FORECAST_MIN_DONE = 3;
+function forecastLeftMin(tickets, nowMs) {
+  const done = tickets.filter((ticket) => ticket.status === "done");
+  if (done.length < FORECAST_MIN_DONE) return null;
+  const perPoint = done.map((ticket) => ticketTime(ticket, nowMs).activeMin / ticket.points).sort((a, b) => a - b);
+  const middle = Math.floor(perPoint.length / 2);
+  const median = perPoint.length % 2 ? perPoint[middle] : (perPoint[middle - 1] + perPoint[middle]) / 2;
+  const remaining = tickets.filter((ticket) => !isSettled(ticket)).reduce((sum, ticket) => sum + ticket.points, 0);
+  return Math.round(remaining * median);
 }
 function clock(now) {
   let validUntil = Infinity;
@@ -20096,6 +20113,7 @@ function reduceProgress(parsed, now) {
   const issues = [...parsed.issues];
   let run = null;
   const tickets = /* @__PURE__ */ new Map();
+  const pointed = /* @__PURE__ */ new Set();
   const questions = /* @__PURE__ */ new Map();
   const deliverables = /* @__PURE__ */ new Map();
   const activity = /* @__PURE__ */ new Map();
@@ -20125,10 +20143,11 @@ function reduceProgress(parsed, now) {
         break;
       case "ticket.add":
         movedOn(event.ts);
+        if (event.points !== void 0) pointed.add(event.id);
         tickets.set(event.id, {
           id: event.id,
           title: event.title,
-          estimateMin: event.estimateMin,
+          points: sizeOf(event.points, event.estimateMin),
           status: event.status ?? "not_started",
           statusSince: event.ts,
           workingSince: event.status === "working" ? event.ts : void 0,
@@ -20151,7 +20170,12 @@ function reduceProgress(parsed, now) {
         movedOn(event.ts);
         ticket.lastUpdateAt = event.ts;
         if (event.title !== void 0) ticket.title = event.title;
-        if (event.estimateMin !== void 0) ticket.estimateMin = event.estimateMin;
+        if (event.points !== void 0) {
+          ticket.points = event.points;
+          pointed.add(ticket.id);
+        } else if (event.estimateMin !== void 0 && !pointed.has(ticket.id)) {
+          ticket.points = pointsForMinutes(event.estimateMin);
+        }
         const change = { at: event.ts };
         if (event.status !== void 0 && event.status !== ticket.status) change.status = event.status;
         if (event.stage !== void 0 && event.stage !== (ticket.stage ?? "")) change.stage = event.stage;
@@ -20366,7 +20390,7 @@ function reduceProgress(parsed, now) {
       const ticket = deliverable.ticketId ? tickets.get(deliverable.ticketId) : void 0;
       return ticket ? { ...deliverable, ticketLabel: taskLabel(ticket.id) } : deliverable;
     }),
-    progress: progress(list),
+    progress: progress(list, now.getTime()),
     tickets: list,
     issues: issues.sort((a, b) => a.line - b.line)
   };
@@ -20391,20 +20415,25 @@ function nextIds(all, inRun) {
     stuck: nextId("S", idsOf(inRun, "stuck.set"), 1)
   };
 }
-function progress(tickets) {
+function sizeOf(points2, estimateMin) {
+  if (points2 !== void 0) return points2;
+  return estimateMin === void 0 ? DEFAULT_POINTS : pointsForMinutes(estimateMin);
+}
+function progress(tickets, nowMs) {
   const counted = tickets.filter((ticket) => ticket.status !== "skipped");
-  const totalMin = counted.reduce((sum, ticket) => sum + ticket.estimateMin, 0);
-  const doneMin = counted.filter((ticket) => ticket.status === "done").reduce((sum, ticket) => sum + ticket.estimateMin, 0);
+  const totalPoints = counted.reduce((sum, ticket) => sum + ticket.points, 0);
+  const donePoints = counted.filter((ticket) => ticket.status === "done").reduce((sum, ticket) => sum + ticket.points, 0);
   const allDone = counted.length > 0 && counted.every((ticket) => ticket.status === "done") && tickets.every(isSettled);
   const endedAt = Math.max(...tickets.map((ticket) => Date.parse(ticket.statusSince)));
   return {
-    percent: totalMin ? Math.round(doneMin / totalMin * 100) : 0,
-    doneMin,
-    totalMin,
+    percent: totalPoints ? Math.round(donePoints / totalPoints * 100) : 0,
+    donePoints,
+    totalPoints,
     // Done tickets' working periods are closed, so the clock they are read at does not matter.
     // Each ticket in the whole minutes its row says (rounded down), so the figure adds up what the rows read.
     tookMin: allDone ? workedMinutes(counted, endedAt) : void 0,
-    segments: counted.map(({ id, estimateMin, status, waitingFor }) => ({ id, estimateMin, status, waiting: Boolean(waitingFor) }))
+    forecastLeftMin: forecastLeftMin(tickets, nowMs),
+    segments: counted.map(({ id, points: points2, status, waitingFor }) => ({ id, points: points2, status, waiting: Boolean(waitingFor) }))
   };
 }
 function stuckItems(tickets, manual) {
@@ -20433,8 +20462,8 @@ function reportingGaps(tickets, reached) {
   for (const ticket of tickets) {
     if (ticket.status !== "working") continue;
     const lastUpdate = Date.parse(ticket.lastUpdateAt ?? ticket.statusSince);
-    if (reached(lastUpdate + ticket.estimateMin * 6e4 + 1)) {
-      gaps.push({ ticketId: ticket.id, title: taskTitle(ticket), since: new Date(lastUpdate).toISOString(), estimateMin: ticket.estimateMin });
+    if (reached(lastUpdate + QUIET_AFTER_MIN * 6e4 + 1)) {
+      gaps.push({ ticketId: ticket.id, title: taskTitle(ticket), since: new Date(lastUpdate).toISOString() });
     }
   }
   return gaps;
@@ -20472,7 +20501,7 @@ var EMPTY_DASHBOARD = {
   deliverables: [],
   activity: [],
   ticker: null,
-  progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+  progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
   tickets: [],
   issues: []
 };
@@ -21263,14 +21292,17 @@ function formatMinutes(totalMin) {
 function formatSpent(totalMin) {
   return totalMin < 1 ? "0m" : formatMinutes(totalMin);
 }
-function formatActual(actualMin, estimateMin, done) {
-  const actual = formatSpent(actualMin);
-  if (!estimateMin) return done ? `took ${actual}` : `${actual} active`;
-  return done ? `took ${actual}, estimated ${formatMinutes(estimateMin)}` : `${actual} of est ${formatMinutes(estimateMin)}`;
+function formatPoints(points2) {
+  return `${points2} ${points2 === 1 ? "point" : "points"}`;
 }
-function formatWorkDone(totalMin, workedMin, tookMin) {
-  if (tookMin !== void 0) return `took ${formatSpent(tookMin)}, estimated ${formatMinutes(totalMin)}`;
-  return `worked ${formatSpent(workedMin)}, estimated ${formatMinutes(totalMin)}`;
+function formatActual(actualMin, points2, done) {
+  if (done) return `took ${formatSpent(actualMin)}, ${formatPoints(points2)}`;
+  return actualMin >= 1 ? `${formatMinutes(actualMin)}, ${formatPoints(points2)}` : formatPoints(points2);
+}
+function formatWorkDone(workedMin, leftMin, tookMin) {
+  if (tookMin !== void 0) return `took ${formatSpent(tookMin)}`;
+  const worked = `worked ${formatSpent(workedMin)}`;
+  return leftMin === null ? worked : `${worked}, about ${formatSpent(leftMin)} left`;
 }
 function formatClock(iso) {
   const date5 = new Date(iso);
@@ -21327,7 +21359,7 @@ function ticketStatusLine(ticket) {
 }
 function ticketRecapLine(ticket, nowMs) {
   const time3 = ticketTime(ticket, nowMs);
-  const took = ticket.status === "done" ? formatActual(time3.activeMin, ticket.estimateMin, true) : `estimate ${formatMinutes(ticket.estimateMin)}`;
+  const took = ticket.status === "done" ? formatActual(time3.activeMin, ticket.points, true) : formatPoints(ticket.points);
   const parts = [`- ${ticket.id} ${ticketStatusLine(ticket)} (${took})`, clipped(stripSelfNumber(ticket.title), RECAP_TITLE_CHARS)];
   if (ticket.source) parts.push(`source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
   if (ticket.note) parts.push(`last note: ${clipped(ticket.note, RECAP_NOTE_CHARS)}`);
@@ -21396,20 +21428,20 @@ function recapText(options) {
     lines.push(`Status: finished ${formatClock(run.finished.at)} \u2014 ${run.finished.outcome}`);
   } else {
     const working = dashboard.tickets.some((ticket) => ticket.status === "working");
-    const progress2 = dashboard.progress.totalMin ? `, ${dashboard.progress.percent}% of estimated work` : "";
+    const progress2 = dashboard.progress.totalPoints ? `, ${dashboard.progress.percent}% of the points done` : "";
     lines.push(`Status: ${working ? "Working" : "Open"}, ${settled} of ${dashboard.tickets.length} ${label.toLowerCase()}${dashboard.tickets.length === 1 ? "" : "s"} done or skipped${progress2}`);
   }
   if (historical) lines.push("Archived run: this is a recorded run from the worktree's history, so it is read-only and nothing updates it.");
   lines.push(
     "",
-    `Everything below comes from the progress log only: no file contents, no environment, no AI. An estimate is the agent's own guess; a ticket's time is every minute it was working.`,
+    `Everything below comes from the progress log only: no file contents, no environment, no AI. A ticket's size is its story points, relative size, not hours; its time is every minute it was working.`,
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
   if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.reporting.length) {
-    const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (estimate ${formatMinutes(gap.estimateMin)}, last update ${formatAgo(gap.since, nowMs)})`);
+    const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (last update ${formatAgo(gap.since, nowMs)})`);
     lines.push(`No recent Progress update: ${gaps.join("; ")}`);
   }
   if (dashboard.tickets.length) {
@@ -21504,7 +21536,7 @@ function recapText(options) {
       const waits = [...new Set(held.flatMap((ticket) => ticket.waitingFor ? [ticket.waitingFor.id] : []))];
       next.push(`- ${held.map((ticket) => ticket.id).join(", ")} ${held.length === 1 ? "starts" : "start"} after ${waits.join(", ")}.`);
     }
-    if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ticket add "<title>" --estimate <minutes>.`);
+    if (!dashboard.tickets.length) next.push(`- Add the first ${label.toLowerCase()} with ${command} ticket add "<title>" --points <1, 2, 3, 5 or 8>.`);
     if (dashboard.tickets.length && settled === dashboard.tickets.length) next.push(`- Every ${label.toLowerCase()} is done or skipped: close the run with ${command} finish "<outcome>".`);
     next.push(`- Record updates as you work with ${command} ticket update <id> --stage <stage>; this recap is a snapshot of the log.`);
   }
@@ -21524,9 +21556,9 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.updatedAt) lines.push(`Last updated ${when(dashboard.updatedAt)}`);
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
-  if (dashboard.progress.totalMin) {
+  if (dashboard.progress.totalPoints) {
     lines.push(
-      `${dashboard.progress.percent}% of estimated work done, ${formatWorkDone(dashboard.progress.totalMin, workedMinutes(dashboard.tickets, nowMs), dashboard.progress.tookMin)}`
+      `${dashboard.progress.percent}% of the points done, ${formatWorkDone(workedMinutes(dashboard.tickets, nowMs), dashboard.progress.forecastLeftMin, dashboard.progress.tookMin)}`
     );
   }
   if (dashboard.issues.length) {
@@ -21535,7 +21567,7 @@ function dashboardText(dashboard, nowMs) {
   if (dashboard.reporting.length) {
     lines.push("", "No recent Progress update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))} (its estimate is ${formatMinutes(gap.estimateMin)}), since ${when(gap.since)}`);
+      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {
@@ -21550,17 +21582,8 @@ function dashboardText(dashboard, nowMs) {
     const stage = ticket.status === "working" && ticket.stage ? `, ${ticket.stage} stage` : "";
     const status = ticket.waitingFor ? `Waiting for ${taskLabel(ticket.waitingFor.id)}` : STATUS[ticket.status];
     const time3 = ticketTime(ticket, nowMs);
-    const took = formatActual(time3.activeMin, ticket.estimateMin, ticket.status === "done");
-    const line = ticket.status === "done" || time3.activeMin >= 1 ? took : `est ${formatMinutes(ticket.estimateMin)}`;
-    lines.push(`  ${ticket.id}  ${status}${stage}  ${line}  ${stripSelfNumber(ticket.title)}`);
+    lines.push(`  ${ticket.id}  ${status}${stage}  ${formatActual(time3.activeMin, ticket.points, ticket.status === "done")}  ${stripSelfNumber(ticket.title)}`);
     if (ticket.source) lines.push(`      Source: ${ticket.source.path ?? ticket.source.url}${ticket.source.label ? ` (${ticket.source.label})` : ""}`);
-  }
-  const suggestion = suggestedEstimate(dashboard.tickets, nowMs);
-  if (suggestion) {
-    lines.push(
-      "",
-      `Suggested estimate: ${formatMinutes(suggestion.minutes)} (median active time of ${suggestion.sample} finished ${suggestion.sample === 1 ? "ticket" : "tickets"} here). It is only a suggestion: pass --estimate yourself, or re-estimate with ticket update --estimate; nothing is applied for you.`
-    );
   }
   if (dashboard.questions.open.length) {
     lines.push("", "Questions waiting");
@@ -21725,6 +21748,25 @@ function minutesOption(value, name) {
   const number4 = Number(value);
   if (!Number.isInteger(number4) || number4 <= 0) throw new UsageError(`--${name} must be a whole number of minutes, like 90.`);
   return number4;
+}
+function pointsOption(value) {
+  if (value === void 0) return void 0;
+  const number4 = Number(value);
+  if (!POINT_SIZES.includes(number4)) {
+    throw new UsageError(`--points must be one of ${POINT_SIZES.join(", ")}, the story points for a ticket's size (got ${String(value)}).`);
+  }
+  return number4;
+}
+function sizeOptions(values) {
+  const points2 = pointsOption(values.points);
+  const estimateMin = minutesOption(values.estimate, "estimate");
+  if (points2 !== void 0 && estimateMin !== void 0) throw new UsageError("Pass --points or --estimate, not both.");
+  return { points: points2, estimateMin };
+}
+function estimateNote(estimateMin) {
+  if (estimateMin === void 0) return "";
+  const points2 = pointsForMinutes(estimateMin);
+  return `. Note: --estimate is the old way; sized ${points2} points (from ${estimateMin}m)`;
 }
 function statusOption(value) {
   if (value === void 0) return void 0;
@@ -21936,9 +21978,10 @@ ${modeLine(mode)}`
     }
   },
   "ticket add": {
-    usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: 'Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). --estimate is your own honest guess in whole minutes; the dashboard sets the time worked against it, and `show` prints a suggestion from this worktree\'s finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can\'t start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.',
+    usage: `ticket add "<title>" [--points <1|2|3|5|8>] [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
+    summary: `Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). --points sizes it in story points: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big, split it before you start. Points are relative size, not hours. Without --points the ticket is 2 points, and the output says so. --estimate <minutes> is the old way: it still works and converts to points (up to 15m is 1, 45m 2, 90m 3, 180m 5, more 8), with a note. The dashboard counts the time each ticket is worked. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link. The dashboard shows the time worked on each ticket: every minute it is working.`,
     options: {
+      points: { type: "string" },
       estimate: { type: "string" },
       status: { type: "string" },
       stage: { type: "string" },
@@ -21948,24 +21991,26 @@ ${modeLine(mode)}`
     run({ positionals, values, state, cwd, root }) {
       const waitsFor = values["waits-for"] === void 0 ? void 0 : existingTicket(state, stringOption(values["waits-for"])).id;
       const title = stripSelfNumber(required2(positionals[0], "ticket title"));
-      const estimateMin = minutesOption(values.estimate, "estimate");
-      if (estimateMin === void 0) throw new UsageError("Missing --estimate <minutes>.");
+      const { points: points2, estimateMin } = sizeOptions(values);
+      const size = points2 ?? (estimateMin === void 0 ? DEFAULT_POINTS : pointsForMinutes(estimateMin));
+      const sized = points2 === void 0 && estimateMin === void 0 ? `${size} points, the default; pass --points to size it` : `${size} points`;
       const source = values.source === void 0 ? void 0 : parseFile(String(values.source), cwd, root);
       const stage = stringOption(values.stage)?.trim() || void 0;
       const id = state.nextIds.ticket;
       return {
-        event: { type: "ticket.add", id, title, estimateMin, status: statusOption(values.status), stage, waitsFor, source },
-        message: `Added ${id}: ${title} (${formatMinutes(estimateMin)})${stage ? `, stage ${stage}` : ""}${waitsFor ? `, waits for ${waitsFor}` : ""}${source ? `, source ${source.path ?? source.url}` : ""}`
+        event: { type: "ticket.add", id, title, points: size, status: statusOption(values.status), stage, waitsFor, source },
+        message: `Added ${id}: ${title} (${sized})${estimateNote(estimateMin)}${stage ? `, stage ${stage}` : ""}${waitsFor ? `, waits for ${waitsFor}` : ""}${source ? `, source ${source.path ?? source.url}` : ""}`
       };
     }
   },
   "ticket update": {
-    usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard sets the time worked against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--points <1|2|3|5|8>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
+    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --points re-sizes it when you learn more (1, 2, 3, 5 or 8: the rubric is on ticket add); it is never rewritten for you. --estimate <minutes> is the old way and converts to points, with a note. The dashboard shows the time worked on each ticket: every minute it is working. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },
       title: { type: "string" },
+      points: { type: "string" },
       estimate: { type: "string" },
       note: { type: "string" },
       "waits-for": { type: "string" },
@@ -21981,11 +22026,12 @@ ${modeLine(mode)}`
           throw new UsageError(`${ticket.id} can't wait for ${waitsFor}: ${next.id} already waits for ${ticket.id}, so neither could start.`);
         next = state.dashboard.tickets.find((entry) => entry.id === next.waitsFor);
       }
+      const { points: points2, estimateMin } = sizeOptions(values);
       const event = {
         type: "ticket.update",
         id: ticket.id,
         title: titleOption(values.title),
-        estimateMin: minutesOption(values.estimate, "estimate"),
+        points: points2 ?? (estimateMin === void 0 ? void 0 : pointsForMinutes(estimateMin)),
         status: statusOption(values.status),
         stage: stringOption(values.stage),
         note: stringOption(values.note),
@@ -21993,8 +22039,8 @@ ${modeLine(mode)}`
         source: values.source === void 0 ? void 0 : String(values.source).trim() === "" ? "" : parseFile(String(values.source), cwd, root)
       };
       const changes = Object.entries(event).filter(([key, value]) => key !== "type" && key !== "id" && value !== void 0);
-      if (!changes.length) throw new UsageError("Nothing to change. Pass --status, --stage, --title, --estimate, --note, --waits-for, or --source.");
-      return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}` };
+      if (!changes.length) throw new UsageError("Nothing to change. Pass --status, --stage, --title, --points, --note, --waits-for, or --source.");
+      return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}${estimateNote(estimateMin)}` };
     }
   },
   // #74: the session that works a ticket says so, so the dashboard can show

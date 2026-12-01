@@ -41,11 +41,8 @@ export function ProgressBar({
         {/* The time reads like a row's facts: a small label, a bold value, 12px apart. Finished:
             what it took. Still going: what has been worked so far, running tickets included. */}
         {/* A labelled plain view has no role, and a screen reader drops its name; a group keeps the sentence (#208). */}
-        <View role="group" accessibilityLabel={formatClientWorkDone(progress.totalMin, worked, progress.tookMin)} style={{ flexDirection: "row", gap: 12 }}>
-          {[
-            { label: progress.tookMin !== undefined ? m.factTook : m.factWorked, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) },
-            { label: m.factEstimated, value: formatClientMinutes(progress.totalMin) },
-          ].map((fact) => (
+        <View role="group" accessibilityLabel={formatClientWorkDone(worked, progress.tookMin)} style={{ flexDirection: "row", gap: 12 }}>
+          {[{ label: progress.tookMin !== undefined ? m.factTook : m.factWorked, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) }].map((fact) => (
             <Text key={fact.label} numberOfLines={1} style={{ fontSize: 12, lineHeight: 18, flexShrink: 0 }}>
               <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: colors.foregroundMuted }}>{`${fact.label} `}</Text>
               <Text style={{ fontWeight: "600", color: colors.foreground }}>{fact.value}</Text>
@@ -75,7 +72,7 @@ function Segment({ colors, segment, quiet, running }: { colors: Colors; segment:
     <View
       testID={`progress-segment-${segment.id}-${state}`}
       style={[
-        { flex: segment.estimateMin, backgroundColor: paint.backgroundColor, overflow: "hidden", position: "relative" },
+        { flex: segment.points, backgroundColor: paint.backgroundColor, overflow: "hidden", position: "relative" },
         paint.backgroundImage ? (({ backgroundImage: paint.backgroundImage }) as unknown as ViewStyle) : null,
       ]}
     >

@@ -34,7 +34,7 @@ const ago = (minutes: number) => new Date(base - minutes * 60_000).toISOString()
 const finishedTicket = (id: string, workedMin: number, statusMinAgo: number, status: "done" | "skipped"): Ticket => ({
   id,
   title: `${id}: Finished work`,
-  estimateMin: 30,
+  points: 2,
   status,
   statusSince: ago(statusMinAgo),
   workingSince: ago(statusMinAgo + workedMin),

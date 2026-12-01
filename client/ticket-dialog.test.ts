@@ -24,7 +24,7 @@ const at = (hour: number, minute = 0) => `2026-11-26T${String(hour).padStart(2, 
 const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
   id: "T01",
   title: "T01: Signed URLs",
-  estimateMin: 60,
+  points: 3,
   status: "working",
   statusSince: at(10),
   workingSince: at(10),
@@ -64,7 +64,7 @@ function dashboardFor(value: Ticket, activity: Activity[] = [], deliverables: De
     deliverables,
     activity,
     ticker: null,
-    progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+    progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
     tickets: [value],
     issues: [],
   };
@@ -258,13 +258,14 @@ test("there is no Details disclosure: the worktree, its path and Open workspace 
   });
 });
 
-test("a working task's facts row shows Started and Estimate, and no Took", async () => {
+test("a working task's facts row shows Started and Size, and no Took (#230)", async () => {
   await withDialog(ticket(), async (container) => {
     const row = facts(container);
     assert.ok(row, "the facts row is drawn");
     const text = row!.textContent ?? "";
     assert.ok(text.includes("Started") && text.includes(formatClientTimeOfDay(at(10), NOW)), "Started is the time the task began working");
-    assert.ok(text.includes("Estimate") && text.includes(formatClientMinutes(60)), "Estimate is the formatted estimate");
+    assert.ok(text.includes("Size") && text.includes("3 points"), "Size is the ticket's points, not a minute estimate");
+    assert.doesNotMatch(text, /Estimate/, "no minute estimate in the row");
     assert.doesNotMatch(text, /Took/, "Took waits for a done task");
   });
 });
@@ -284,7 +285,7 @@ test("a done task's facts add Took, the same active time the row says", async ()
     const row = facts(container);
     assert.ok(row, "the facts row is drawn");
     const text = row!.textContent ?? "";
-    assert.ok(text.includes("Started") && text.includes("Estimate"), "Started and Estimate stay");
+    assert.ok(text.includes("Started") && text.includes("Size"), "Started and Size stay");
     assert.ok(text.includes("Took") && text.includes(took), "Took is the active time");
   });
   const mounted = await mount(both(value, dashboardFor(value)));
@@ -295,15 +296,15 @@ test("a done task's facts add Took, the same active time the row says", async ()
   }
 });
 
-test("a task that never started has no Started, and one with no estimate has no Estimate", async () => {
-  const waiting = ticket({ status: "not_started", stage: undefined, stageSince: undefined, owner: undefined, workingSince: undefined, lastUpdateAt: undefined, estimateMin: 0, history: [{ at: at(9), status: "not_started" }] });
+test("a task that never started has no Started, but its size always shows (#230)", async () => {
+  const waiting = ticket({ status: "not_started", stage: undefined, stageSince: undefined, owner: undefined, workingSince: undefined, lastUpdateAt: undefined, points: 2, history: [{ at: at(9), status: "not_started" }] });
   await withDialog(waiting, async (container) => {
-    assert.doesNotMatch(container.textContent ?? "", /Started|Estimate/, "neither label");
-    assert.ok(!facts(container), "with neither, no facts row at all");
+    assert.doesNotMatch(container.textContent ?? "", /Started/, "no Started before the task has begun");
+    assert.ok(facts(container)?.textContent?.includes("2 points"), "the size is always there");
   });
-  await withDialog(ticket({ estimateMin: 0 }), async (container) => {
-    assert.doesNotMatch(container.textContent ?? "", /Estimate/, "a started task with no estimate has no Estimate");
-    assert.ok(facts(container)?.textContent?.includes("Started"), "but it still has Started");
+  await withDialog(ticket({ points: 2 }), async (container) => {
+    assert.doesNotMatch(container.textContent ?? "", /Estimate/, "no minute estimate, started or not");
+    assert.ok(facts(container)?.textContent?.includes("Started"), "a started task has Started");
   });
 });
 

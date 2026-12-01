@@ -121,7 +121,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
   return {
     id: "T01",
     title: "T01: Signed URLs",
-    estimateMin: 120,
+    points: 5,
     status: "working",
     statusSince: at(0),
     workingSince: at(0),
@@ -136,17 +136,17 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
 // 30 minutes of work, then the 30-minute silent limit: the row says the active
 // time and the estimate together, and keeps #74's calm order (stage, time,
 // last update) on one line.
-test("a working row shows actual time against the estimate, labelled", () => {
+test("a working row shows actual time beside its size in points, labelled (#230)", () => {
   const h = harness();
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
   const row = TicketRow({ colors, ticket: ticket(), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   assert.match(text(expand(row)), /Build/, "line 2 names the stage");
   assert.match(text(expand(row)), /Running 1h.*Updated 30m ago/, "line 3: the time since it started, and the last update");
-  assert.doesNotMatch(text(expand(row)), /of est/, "no estimate on the row");
+  assert.doesNotMatch(text(expand(row)), /of est|estimate/, "no estimate on the row");
   assert.ok(
-    findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /Active 1h of a 2h estimate/.test(element.props.accessibilityLabel)),
-    "the spoken label names the active time and the estimate",
+    findAll(row, (props) => typeof props.accessibilityLabel === "string").some((element) => /Active 1h, 5 points/.test(element.props.accessibilityLabel)),
+    "the spoken label names the active time and the size",
   );
 });
 
@@ -159,7 +159,7 @@ test("a quiet worker's running ticket counts the whole hour", () => {
   const { TicketRow } = h.h.load("client/panel.tsx");
   const row = TicketRow({ colors, ticket: ticket({ owner: { agentId: "agent-a", claimed: false }, lastUpdateAt: at(0), history: [{ at: at(0), status: "working" }], stage: undefined, stageSince: undefined }), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   const spoken = findAll(row, (props) => typeof props.accessibilityLabel === "string").map((element) => String(element.props.accessibilityLabel));
-  assert.ok(spoken.some((label) => /Active 1h of a 2h estimate/.test(label)), "the whole hour it has been working");
+  assert.ok(spoken.some((label) => /Active 1h, 5 points/.test(label)), "the whole hour it has been working");
   assert.ok(!spoken.some((label) => /elapsed/.test(label)), "with no elapsed aside: nothing differs");
 });
 
@@ -192,7 +192,7 @@ function dashboardFor(value: Ticket): Dashboard {
     deliverables: [],
     activity: [],
     ticker: null,
-    progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+    progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
     tickets: [value],
     issues: [],
   };
@@ -243,20 +243,20 @@ test("the dialog's header says what a done task took, as the row does", () => {
 // The percent-done line must not look like a measurement it isn't: both the wide
 // and narrow wordings name estimates as their basis, and the run summary once
 // everything is done still says what it took against them.
-test("the percent-done line states that it is based on estimates", () => {
+test("the percent-done line states that it is a share of the points (#230)", () => {
   const h = harness();
   const { messages, formatClientWorkDone } = h.h.load("client/i18n.ts");
   const en = messages;
-  assert.equal(en.workDoneSpoken(57), "57% of estimated work done");
-  assert.equal(formatClientWorkDone(120, 120, 95), "took 1h 35m, estimated 2h");
-  assert.equal(formatClientWorkDone(120, 30), "worked 30m, estimated 2h");
+  assert.equal(en.workDoneSpoken(57), "57% of the points done");
+  assert.equal(formatClientWorkDone(120, 95), "took 1h 35m");
+  assert.equal(formatClientWorkDone(30), "worked 30m");
 });
 
 test("a done ticket with no usable estimate shows its time without inventing one", () => {
   const h = harness();
   h.remount();
   const { TicketRow } = h.h.load("client/panel.tsx");
-  const done = ticket({ estimateMin: 0, status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, lastUpdateAt: at(60), history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
+  const done = ticket({ points: 2, status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, lastUpdateAt: at(60), history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   assert.match(text(expand(row)), /Took 1h/);
   assert.doesNotMatch(text(expand(row)), /est 0m|estimated 0m/);

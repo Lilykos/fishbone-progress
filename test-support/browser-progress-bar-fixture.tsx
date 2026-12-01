@@ -25,19 +25,20 @@ document.head.append(palette);
 // its reporting gap, so it is quiet; T06 is blocked on T01, so it is waiting.
 const progress: Dashboard["progress"] = {
   percent: 30,
-  doneMin: 30,
-  totalMin: 225,
+  donePoints: 2,
+  totalPoints: 13,
+  forecastLeftMin: null,
   segments: [
-    { id: "T01", estimateMin: 30, status: "done" },
-    { id: "T02", estimateMin: 60, status: "working" },
-    { id: "T03", estimateMin: 40, status: "working" },
-    { id: "T04", estimateMin: 35, status: "blocked" },
-    { id: "T05", estimateMin: 30, status: "not_started" },
-    { id: "T06", estimateMin: 30, status: "blocked", waiting: true },
+    { id: "T01", points: 2, status: "done" },
+    { id: "T02", points: 3, status: "working" },
+    { id: "T03", points: 2, status: "working" },
+    { id: "T04", points: 2, status: "blocked" },
+    { id: "T05", points: 2, status: "not_started" },
+    { id: "T06", points: 2, status: "blocked", waiting: true },
   ],
 };
 
-const reporting: ReportingGap[] = [{ ticketId: "T03", title: "T03: Gap", since: "2026-11-26T10:00:00.000Z", estimateMin: 40 }];
+const reporting: ReportingGap[] = [{ ticketId: "T03", title: "T03: Gap", since: "2026-11-26T10:00:00.000Z" }];
 
 function App() {
   return (

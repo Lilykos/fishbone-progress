@@ -39,7 +39,7 @@ function stubOrca() {
       deliverables: [],
       activity: [],
       ticker: null,
-      progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+      progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
       tickets: [],
       issues: [],
     },

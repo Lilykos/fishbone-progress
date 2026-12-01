@@ -45,12 +45,12 @@ const dashboard = {
     deliverables: [],
     activity: [],
     ticker: null,
-    progress: { percent: 0, doneMin: 0, totalMin: 0, segments: [] },
+    progress: { percent: 0, donePoints: 0, totalPoints: 0, forecastLeftMin: null, segments: [] },
     tickets: [
       {
         id: "T01",
         title: "T01: Signed URLs",
-        estimateMin: 60,
+        points: 3,
         status: "working",
         statusSince: "2026-11-27T09:00:00.000Z",
         workingSince: "2026-11-27T09:00:00.000Z",

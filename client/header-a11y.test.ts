@@ -32,7 +32,7 @@ async function render(element: React.ReactElement) {
 const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
   id: "T01",
   title: "T01: Signed URLs",
-  estimateMin: 60,
+  points: 3,
   status: "working",
   statusSince: minutesAgo(10),
   workingSince: minutesAgo(10),
@@ -82,11 +82,11 @@ test("a dated line keeps its label before its value in the tree, so both are rea
   }
 });
 
-test("the Worked group reads as one sentence: worked 3h 53m, estimated 18h 45m", async () => {
-  const progress = { percent: 21, doneMin: 0, totalMin: 1125, segments: [] };
+test("the Worked group reads as one sentence: worked 3h 53m (no estimate any more, #230)", async () => {
+  const progress = { percent: 21, donePoints: 0, totalPoints: 15, forecastLeftMin: null, segments: [] };
   const { container, stop } = await render(h(ProgressBar, { colors, progress, tickets: [ticket({ workingSince: minutesAgo(233), statusSince: minutesAgo(233) })], now: NOW, liveness: "running", reporting: [] }));
   try {
-    const group = container.querySelector("[aria-label='worked 3h 53m, estimated 18h 45m']") as HTMLElement | null;
+    const group = container.querySelector("[aria-label='worked 3h 53m']") as HTMLElement | null;
     assert.ok(group, "one labelled group holds the sentence");
     assert.equal(group.getAttribute("role"), "group", "a labelled group must have a role, or a screen reader drops its name");
   } finally {
@@ -94,12 +94,12 @@ test("the Worked group reads as one sentence: worked 3h 53m, estimated 18h 45m",
   }
 });
 
-test("the Took group, once the run is done, reads as: took 3h 53m, estimated 18h 45m", async () => {
-  const progress = { percent: 100, doneMin: 1125, totalMin: 1125, tookMin: 233, segments: [] };
+test("the Took group, once the run is done, reads as: took 3h 53m (#230)", async () => {
+  const progress = { percent: 100, donePoints: 15, totalPoints: 15, forecastLeftMin: null, tookMin: 233, segments: [] };
   const done = ticket({ status: "done", workingSince: undefined, statusSince: minutesAgo(5) });
   const { container, stop } = await render(h(ProgressBar, { colors, progress, tickets: [done], now: NOW, liveness: "paused", reporting: [] }));
   try {
-    const group = container.querySelector("[aria-label='took 3h 53m, estimated 18h 45m']") as HTMLElement | null;
+    const group = container.querySelector("[aria-label='took 3h 53m']") as HTMLElement | null;
     assert.ok(group, "one labelled group holds the sentence");
     assert.equal(group.getAttribute("role"), "group");
   } finally {

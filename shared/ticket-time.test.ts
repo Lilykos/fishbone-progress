@@ -2,12 +2,12 @@
 // minute the ticket was in the working status, from the recorded status changes
 // (a reopened ticket counts each period, a block counts for nothing); a worker
 // that goes quiet while it works still counts (owner request: Verbatim's Task 01
-// ran an hour and read 35m under the old 30-minute silence cap). Estimates are
-// shown beside the real time, and a suggestion is only ever offered.
+// ran an hour and read 35m under the old 30-minute silence cap). The real time is
+// shown beside the ticket's size in points (#230).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseProgress, reduceProgress, suggestedEstimate, ticketTime, workedMinutes, type Ticket } from "./dashboard.ts";
-import { formatActual, formatMinutes, formatWorkDone } from "./format.ts";
+import { parseProgress, reduceProgress, ticketTime, workedMinutes, type Ticket } from "./dashboard.ts";
+import { formatMinutes, formatWorkDone } from "./format.ts";
 import { orcaReply } from "../test-support/orca-transport.ts";
 import { dashboardText, recapText } from "./show.ts";
 
@@ -86,7 +86,7 @@ test("a ticket with no history still counts from workingSince", () => {
   const ticket: Ticket = {
     id: "T01",
     title: "T01: Work",
-    estimateMin: 60,
+    points: 3,
     status: "done",
     statusSince: at(50),
     workingSince: at(5),
@@ -97,20 +97,11 @@ test("a ticket with no history still counts from workingSince", () => {
   assert.equal(time.activeMin, 45, "from workingSince to the status it ended in");
 });
 
-test("estimate and actual are shown together, labelled, and a missing estimate is never \"est 0m\"", () => {
-  assert.equal(formatActual(35, 120, false), "35m of est 2h");
-  assert.equal(formatActual(35, 120, true), "took 35m, estimated 2h");
-  assert.equal(formatActual(35, 0, false), "35m active", "no usable estimate: the real time alone");
-  assert.equal(formatActual(0, 120, false), "0m of est 2h");
-  assert.equal(formatActual(0, 0, true), "took 0m");
-  for (const line of [formatActual(35, 0, false), formatActual(35, 0, true)]) assert.doesNotMatch(line, /est 0m|estimated 0m|of 0m/);
-});
-
-test("the run's done summary says how long it took against the estimate", () => {
-  assert.equal(formatWorkDone(120, 120, 95), "took 1h 35m, estimated 2h");
-  assert.equal(formatWorkDone(120, 30), "worked 30m, estimated 2h", "while work remains, the time worked beside the estimate");
+test("the run's done summary says how long it took, and the time left once it is forecast", () => {
+  assert.equal(formatWorkDone(120, null, 95), "took 1h 35m", "once everything is done, what it took");
+  assert.equal(formatWorkDone(30, null), "worked 30m", "while work remains, the time worked; no forecast before three tickets are done");
   assert.equal(formatMinutes(30), "30m");
-  assert.equal(formatWorkDone(120, 100), "worked 1h 40m, estimated 2h", "while work remains, the time actually worked beside the estimate (owner request)");
+  assert.equal(formatWorkDone(100, 35), "worked 1h 40m, about 35m left", "while work remains, the time worked and the forecast");
 });
 
 test("the run's worked time is what every started ticket has taken so far, running ones included, skipped ones left out", () => {
@@ -129,40 +120,11 @@ test("the run's worked time is what every started ticket has taken so far, runni
   assert.equal(workedMinutes(dashboard.tickets, now(70)), 40 + 60);
   assert.equal(workedMinutes(dashboard.tickets, now(100)), 40 + 90, "and it grows with the clock while a ticket keeps working");
   const text = dashboardText(dashboard, now(70));
-  assert.match(text, /worked 1h 40m, estimated 9h/, "show says the same: not the estimates of the finished tickets");
-  assert.doesNotMatch(text, /of 9h/, "and no longer sets estimate against estimate");
+  assert.match(text, /42% of the points done, worked 1h 40m/, "show says the same: the points of the finished ticket over every counted ticket");
+  assert.doesNotMatch(text, /estimat/i, "and no minute estimate anywhere");
 });
 
-test("the suggestion is the median active time of finished tickets, and nothing applies it", () => {
-  const lines: Line[] = [start];
-  // Each finished ticket really took the minutes it names.
-  const finish = (id: string, minutes: number): Line[] => [
-    working(id, 60),
-    { type: "ticket.update", ts: at(minutes / 2), id, stage: "Build" },
-    { type: "ticket.update", ts: at(minutes), id, status: "done" },
-  ];
-  lines.push(...finish("T01", 20), ...finish("T02", 40), ...finish("T03", 60));
-  const { dashboard } = reduce(lines, 200);
-  assert.deepEqual(suggestedEstimate(dashboard.tickets, now(200)), { minutes: 40, sample: 3 }, "the median of 20, 40 and 60");
-  assert.equal(dashboard.tickets[0].estimateMin, 60, "a finished ticket keeps the estimate it was given");
-
-  const text = dashboardText(dashboard, now(200));
-  assert.match(text, /Suggested estimate: 40m \(median active time of 3 finished tickets here\)/);
-  assert.match(text, /nothing is applied for you/, "it is an offer, not a rewrite");
-  // A suggestion is not written anywhere: it is recomputed from the log each time.
-  assert.doesNotMatch(JSON.stringify(dashboard.tickets.map((ticket) => ticket.estimateMin)), /40/);
-});
-
-test("one finished ticket is not a median, so there is no suggestion yet", () => {
-  const { dashboard } = reduce(
-    [start, working("T01", 60), { type: "ticket.update", ts: at(30), id: "T01", status: "done" }, working("T02", 60)],
-    120,
-  );
-  assert.equal(suggestedEstimate(dashboard.tickets, now(120)), null);
-  assert.doesNotMatch(dashboardText(dashboard, now(120)), /Suggested estimate/);
-});
-
-test("show prints each ticket's real time beside its estimate, and the percent says its basis", () => {
+test("show prints each ticket's real time beside its size in points, and the percent is by points", () => {
   const { dashboard } = reduce(
     [
       start,
@@ -173,9 +135,9 @@ test("show prints each ticket's real time beside its estimate, and the percent s
     30,
   );
   const text = dashboardText(dashboard, now(30));
-  assert.match(text, /33% of estimated work done/, "the percent-done line names the estimates it is based on");
-  assert.match(text, /T01 {2}Done {2}took 30m, estimated 1h {2}Work/);
-  assert.match(text, /T02 {2}Working {2}30m of est 2h {2}Work/);
+  assert.match(text, /38% of the points done/, "3 of 8 points");
+  assert.match(text, /T01 {2}Done {2}took 30m, 3 points {2}Work/);
+  assert.match(text, /T02 {2}Working {2}30m, 5 points {2}Work/);
 });
 
 test("a quiet worker's time is everything it was working, with no elapsed aside to explain a gap", () => {
@@ -192,9 +154,9 @@ test("a quiet worker's time is everything it was working, with no elapsed aside 
   // Changed by #229: nothing at all was recorded in the run from minute 10 to 130, so that
   // 2h silence is a run-wide pause and is left out. It was "took 2h 10m" before. A quiet
   // worker while others keep recording still counts in full (see the 7-hour tests).
-  assert.match(line, /took 10m, estimated 2h/, "only the 10 minutes before the run went quiet");
+  assert.match(line, /took 10m, 5 points/, "only the 10 minutes before the run went quiet");
   assert.doesNotMatch(line, /elapsed/, "nothing differs, so nothing is said twice");
-  assert.match(line, /100% of estimated work done, took 10m, estimated 2h/, "and the run's figure is the sum of the tickets'");
+  assert.match(line, /100% of the points done, took 10m/, "and the run's figure is the sum of the tickets'");
 });
 
 test("the recap no longer calls every number an estimate", () => {
@@ -205,7 +167,7 @@ test("the recap no longer calls every number an estimate", () => {
   const recap = recapText({ dashboard, nowMs: now(60), workspace: "/repo/worktree" });
   assert.doesNotMatch(recap, /Minutes are estimates, not measurements/);
   assert.match(recap, /every minute it was working/i);
-  assert.match(recap, /T01 done \(took 30m, estimated 1h\)/);
+  assert.match(recap, /T01 done \(took 30m, 3 points\)/);
 });
 
 test("the event format is unchanged: no new event type carries the time", () => {
@@ -289,14 +251,6 @@ test("two finished tasks under a minute make the run's worked total 2 and the to
   );
   assert.equal(workedMinutes(dashboard.tickets, now(10)), 2);
   assert.equal(dashboard.progress.tookMin, 2);
-});
-
-test("the suggested estimate counts every finished task at least a minute (#227): two 20-second tasks make a median of 1m", () => {
-  const { dashboard } = reduce(
-    [start, addAt("T01", 0, 30), addAt("T02", 0, 30), workingAt("T01", 0), workingAt("T02", 0), doneAt("T01", 20), doneAt("T02", 40)],
-    10,
-  );
-  assert.deepEqual(suggestedEstimate(dashboard.tickets, now(10)), { minutes: 1, sample: 2 });
 });
 
 // #229: a pause that nothing was recorded through, anywhere in the run, is not work. A

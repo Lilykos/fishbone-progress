@@ -56,7 +56,7 @@ function measure(page: BrowserPage) {
     const gearBox = rect(gear);
     const overlap = !(titleBox.left >= gearBox.right || titleBox.right <= gearBox.left || titleBox.top >= gearBox.bottom || titleBox.bottom <= gearBox.top);
     // The header is the logo's row and its column (the dated lines sit under the title);
-    // the Worked/Took and Estimated pair is the progress bar's row, beside its text.
+    // the Worked or Took fact is the progress bar's row, beside its text (no estimate fact since #230).
     const header = logo.parentElement.parentElement;
     const dateLabels = [...header.querySelectorAll("*")].filter((node) => ["Started", "Finished", "Updated"].includes(node.textContent.trim()) && ![...node.children].some((child) => ["Started", "Finished", "Updated"].includes(child.textContent.trim())));
     const dateRows = dateLabels.map((label) => {
@@ -119,13 +119,13 @@ test("the run header holds on the light and dark palettes at 320, 360 and 430px,
           const lefts = new Set(m.dates.map((row) => Math.round(row.valueLeft)));
           assert.equal(lefts.size, 1, `${tag}: Started, Finished and Updated start their dates at one x (${JSON.stringify(m.dates)})`);
           for (const row of m.dates) assert.ok(Math.abs(row.labelWidth - 60) < 1, `${tag}: the ${row.label} label keeps the 60px column (${row.labelWidth})`);
-          assert.ok(m.pair.length >= 2, `${tag}: Worked or Took and Estimated are drawn`);
+          assert.ok(m.pair.length >= 1, `${tag}: Worked or Took is drawn`);
           for (const fact of m.pair) {
             assert.ok(fact.left >= -0.5 && fact.right <= m.clientWidth + 0.5, `${tag}: ${fact.label} is inside the page (${fact.left}..${fact.right} of ${m.clientWidth})`);
             assert.ok(fact.scrollWidth <= fact.clientWidth + 1, `${tag}: ${fact.label} is not clipped (${fact.scrollWidth} > ${fact.clientWidth})`);
           }
           const header = m.pair.map((fact) => fact.label.split(" ")[0]);
-          assert.deepEqual(header, state === "finished" ? ["Took", "Estimated"] : ["Worked", "Estimated"], `${tag}: the header's time pair names what the run did`);
+          assert.deepEqual(header, state === "finished" ? ["Took"] : ["Worked"], `${tag}: the header's time fact names what the run did (#230: no Estimated fact)`);
           // The Done fold row keeps its Took total on a narrow pane too (#218; browser-done-row.test.ts).
           if (state === "running") assert.ok(m.took >= 1, `${tag}: the Done fold row shows Took at every width`);
 

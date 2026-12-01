@@ -154,7 +154,7 @@ function ticket(id: string, title: string, status: Ticket["status"], waitsFor?: 
   return {
     id,
     title,
-    estimateMin: 30,
+    points: 2,
     status,
     statusSince: "2026-11-26T10:00:00Z",
     ...(waitsFor ? { waitsFor, waitingFor: { id: waitsFor, title: `${waitsFor}: something` } } : {}),

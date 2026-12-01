@@ -59,9 +59,9 @@ test("recap prints the handoff text for the current run and writes nothing", asy
   for (const expected of [
     `Workspace: ${w.directory}`,
     "# Handoff recap: Recap run",
-    "An estimate is the agent's own guess; a ticket's time is every minute it was working",
+    "A ticket's size is its story points, relative size, not hours; its time is every minute it was working",
     "Tasks (2)",
-    "T01 working, Build stage (estimate 30m)",
+    "T01 working, Build stage (2 points)",
     "source: docs/spec.md (Spec)",
     "Open questions (1)",
     "Q1 (Format) [T01]: CSV or JSON?",

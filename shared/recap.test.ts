@@ -67,15 +67,15 @@ const run = (): Line[] => [
   event("ticker.set", at(119), { text: "Writing the formatter" }),
 ];
 
-test("the recap names its workspace and run, and marks what is fact against what is estimate", () => {
+test("the recap names its workspace and run, and marks what is measured against the points", () => {
   const text = recap(run());
   assert.match(text, /^# Handoff recap: Recap handoff$/m);
   assert.match(text, /^Workspace: \/repo\/worktree-a$/m);
   assert.match(text, /^Run: Recap handoff \(Tasks\) — started /m, "no subtitle after the title");
   assert.match(text, /started .*Nov 26.*\(2h ago\)/i, "the run's start, absolutely and relatively");
   assert.match(text, /1 of 5 tasks done or skipped/, "where it stands counts what is settled");
-  assert.match(text, /40% of estimated work/, "the share of estimated minutes done");
-  assert.match(text, /An estimate is the agent's own guess; a ticket's time is every minute it was working/i, "the recap separates an estimate from measured time (#85)");
+  assert.match(text, /33% of the points done/, "3 of the 9 points not skipped");
+  assert.match(text, /A ticket's size is its story points, relative size, not hours; its time is every minute it was working/i, "the recap separates a size from measured time (#85, #230)");
   assert.match(text, /no file contents, no environment/i, "it says what it does not read");
   assert.match(text, /^Now: Writing the formatter$/m);
   assert.match(text, /No recent Progress update: T02/, "a quiet ticket is uncertainty, not a blocker");
@@ -86,11 +86,11 @@ test("the recap names its workspace and run, and marks what is fact against what
 test("each ticket carries its status or stage, its source and its last note", () => {
   const text = recap(run());
   assert.match(text, /^Tasks \(5\)$/m);
-  assert.match(text, /^- T01 done \(took 40m, estimated 1h\) .*Schema.*source: docs\/spec\.md \(Spec\).*last note: Schema landed$/m);
-  assert.match(text, /^- T02 working, Build stage \(estimate 30m\) .*last note: Half done$/m);
-  assert.match(text, /^- T03 blocked \(estimate 30m\) .*last note: Needs the owner's approval$/m);
-  assert.match(text, /^- T04 waiting for T03 \(estimate 15m\)/m, "waiting is the order of work, not a blocker");
-  assert.match(text, /^- T05 not started \(estimate 15m\)/m);
+  assert.match(text, /^- T01 done \(took 40m, 3 points\) .*Schema.*source: docs\/spec\.md \(Spec\).*last note: Schema landed$/m);
+  assert.match(text, /^- T02 working, Build stage \(2 points\) .*last note: Half done$/m);
+  assert.match(text, /^- T03 blocked \(2 points\) .*last note: Needs the owner's approval$/m);
+  assert.match(text, /^- T04 waiting for T03 \(1 point\)/m, "waiting is the order of work, not a blocker");
+  assert.match(text, /^- T05 not started \(1 point\)/m);
 });
 
 test("open questions carry their options, the recommendation and any recorded answer", () => {
@@ -185,7 +185,7 @@ test("a long run is summarized and the recap stays small enough to paste", () =>
   const text = recap(lines);
   assert.match(text, /^Tasks \(20\)$/m);
   assert.match(text, /^Remaining \(20\)$/m, "a long run leads with the work still ahead");
-  assert.match(text, /^- T08 working \(estimate 30m\)/m, "the first remaining tickets are described");
+  assert.match(text, /^- T08 working \(2 points\)/m, "the first remaining tickets are described");
   assert.match(text, /\(\+\d+ more/, "the sections say what they left out");
   assert.ok(Buffer.byteLength(text, "utf8") < 4096, `the recap is ${Buffer.byteLength(text, "utf8")} bytes, under 4 KiB`);
 });
@@ -199,7 +199,7 @@ test("a long run summarizes the tickets already finished instead of listing them
   }
   const text = recap(lines);
   assert.match(text, /^Remaining \(3\)$/m);
-  assert.match(text, /^- T10 working, Verify stage \(estimate 10m\) .*last note: Note for T10$/m);
+  assert.match(text, /^- T10 working, Verify stage \(1 point\) .*last note: Note for T10$/m);
   assert.match(text, /^- T12 working, Verify stage /m);
   assert.match(
     text,

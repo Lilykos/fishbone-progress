@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isSettled, type Dashboard, type Deliverable, type NextIds, type Question, type Ticket } from "../shared/dashboard.ts";
-import { DELIVERABLE_KINDS, MAX_ANSWER_CHARS, TICKET_STATUSES, type FileLink, type ProgressEvent } from "../shared/events.ts";
+import { DEFAULT_POINTS, DELIVERABLE_KINDS, MAX_ANSWER_CHARS, POINT_SIZES, pointsForMinutes, TICKET_STATUSES, type FileLink, type PointSize, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
 import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot, subagentCheckoutOf } from "./paths.ts";
@@ -18,7 +18,7 @@ import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecord
 import { type ExpectedFile } from "./safe-open.ts";
 import { readQuestionMode } from "./question-mode.ts";
 import { dashboardText, recapText } from "../shared/show.ts";
-import { formatClock, formatMinutes } from "../shared/format.ts";
+import { formatClock } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
@@ -272,6 +272,32 @@ function minutesOption(value: unknown, name: string): number | undefined {
   const number = Number(value);
   if (!Number.isInteger(number) || number <= 0) throw new UsageError(`--${name} must be a whole number of minutes, like 90.`);
   return number;
+}
+
+// A ticket's size in story points (#230). Anything else is refused with the sizes listed.
+function pointsOption(value: unknown): PointSize | undefined {
+  if (value === undefined) return undefined;
+  const number = Number(value);
+  if (!(POINT_SIZES as readonly number[]).includes(number)) {
+    throw new UsageError(`--points must be one of ${POINT_SIZES.join(", ")}, the story points for a ticket's size (got ${String(value)}).`);
+  }
+  return number as PointSize;
+}
+
+// The size a ticket gets from the flags of `ticket add` or `ticket update` (#230):
+// `--points` as given, `--estimate` in minutes by the buckets, or nothing. Both at once is refused.
+function sizeOptions(values: { points?: unknown; estimate?: unknown }): { points?: PointSize; estimateMin?: number } {
+  const points = pointsOption(values.points);
+  const estimateMin = minutesOption(values.estimate, "estimate");
+  if (points !== undefined && estimateMin !== undefined) throw new UsageError("Pass --points or --estimate, not both.");
+  return { points, estimateMin };
+}
+
+// What `--estimate` said and what it became, so the user sees the conversion (#230).
+function estimateNote(estimateMin: number | undefined): string {
+  if (estimateMin === undefined) return "";
+  const points = pointsForMinutes(estimateMin);
+  return `. Note: --estimate is the old way; sized ${points} points (from ${estimateMin}m)`;
 }
 
 function statusOption(value: unknown) {
@@ -547,10 +573,11 @@ const commands: Record<string, RecordCommand> = {
     },
   },
   "ticket add": {
-    usage: `ticket add "<title>" --estimate <minutes> [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
+    usage: `ticket add "<title>" [--points <1|2|3|5|8>] [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
     summary:
-      "Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so \"Login screen\", not \"Ticket 03: Login screen\" (a leading self-number is dropped). --estimate is your own honest guess in whole minutes; the dashboard sets the time worked against it, and `show` prints a suggestion from this worktree's finished tickets without ever applying it. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link.",
+      "Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so \"Login screen\", not \"Ticket 03: Login screen\" (a leading self-number is dropped). --points sizes it in story points: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big, split it before you start. Points are relative size, not hours. Without --points the ticket is 2 points, and the output says so. --estimate <minutes> is the old way: it still works and converts to points (up to 15m is 1, 45m 2, 90m 3, 180m 5, more 8), with a note. The dashboard counts the time each ticket is worked. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link. The dashboard shows the time worked on each ticket: every minute it is working.",
     options: {
+      points: { type: "string" },
       estimate: { type: "string" },
       status: { type: "string" },
       stage: { type: "string" },
@@ -560,24 +587,26 @@ const commands: Record<string, RecordCommand> = {
     run({ positionals, values, state, cwd, root }) {
       const waitsFor = values["waits-for"] === undefined ? undefined : existingTicket(state, stringOption(values["waits-for"])).id;
       const title = stripSelfNumber(required(positionals[0], "ticket title"));
-      const estimateMin = minutesOption(values.estimate, "estimate");
-      if (estimateMin === undefined) throw new UsageError("Missing --estimate <minutes>.");
+      const { points, estimateMin } = sizeOptions(values);
+      const size = points ?? (estimateMin === undefined ? DEFAULT_POINTS : pointsForMinutes(estimateMin));
+      const sized = points === undefined && estimateMin === undefined ? `${size} points, the default; pass --points to size it` : `${size} points`;
       const source = values.source === undefined ? undefined : parseFile(String(values.source), cwd, root);
       const stage = stringOption(values.stage)?.trim() || undefined;
       const id = state.nextIds.ticket;
       return {
-        event: { type: "ticket.add", id, title, estimateMin, status: statusOption(values.status), stage, waitsFor, source },
-        message: `Added ${id}: ${title} (${formatMinutes(estimateMin)})${stage ? `, stage ${stage}` : ""}${waitsFor ? `, waits for ${waitsFor}` : ""}${source ? `, source ${source.path ?? source.url}` : ""}`,
+        event: { type: "ticket.add", id, title, points: size, status: statusOption(values.status), stage, waitsFor, source },
+        message: `Added ${id}: ${title} (${sized})${estimateNote(estimateMin)}${stage ? `, stage ${stage}` : ""}${waitsFor ? `, waits for ${waitsFor}` : ""}${source ? `, source ${source.path ?? source.url}` : ""}`,
       };
     },
   },
   "ticket update": {
-    usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
-    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --estimate re-estimates it when you learn more (it is never rewritten for you); the dashboard sets the time worked against it. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
+    usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--points <1|2|3|5|8>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
+    summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --points re-sizes it when you learn more (1, 2, 3, 5 or 8: the rubric is on ticket add); it is never rewritten for you. --estimate <minutes> is the old way and converts to points, with a note. The dashboard shows the time worked on each ticket: every minute it is working. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
       stage: { type: "string" },
       title: { type: "string" },
+      points: { type: "string" },
       estimate: { type: "string" },
       note: { type: "string" },
       "waits-for": { type: "string" },
@@ -594,11 +623,12 @@ const commands: Record<string, RecordCommand> = {
           throw new UsageError(`${ticket.id} can't wait for ${waitsFor}: ${next.id} already waits for ${ticket.id}, so neither could start.`);
         next = state.dashboard.tickets.find((entry) => entry.id === next!.waitsFor);
       }
+      const { points, estimateMin } = sizeOptions(values);
       const event = {
         type: "ticket.update" as const,
         id: ticket.id,
         title: titleOption(values.title),
-        estimateMin: minutesOption(values.estimate, "estimate"),
+        points: points ?? (estimateMin === undefined ? undefined : pointsForMinutes(estimateMin)),
         status: statusOption(values.status),
         stage: stringOption(values.stage),
         note: stringOption(values.note),
@@ -606,8 +636,8 @@ const commands: Record<string, RecordCommand> = {
         source: values.source === undefined ? undefined : String(values.source).trim() === "" ? ("" as const) : parseFile(String(values.source), cwd, root),
       };
       const changes = Object.entries(event).filter(([key, value]) => key !== "type" && key !== "id" && value !== undefined);
-      if (!changes.length) throw new UsageError("Nothing to change. Pass --status, --stage, --title, --estimate, --note, --waits-for, or --source.");
-      return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}` };
+      if (!changes.length) throw new UsageError("Nothing to change. Pass --status, --stage, --title, --points, --note, --waits-for, or --source.");
+      return { event, message: `Updated ${ticket.id}: ${changes.map(([key, value]) => `${key} ${shown(value)}`).join(", ")}${estimateNote(estimateMin)}` };
     },
   },
   // #74: the session that works a ticket says so, so the dashboard can show

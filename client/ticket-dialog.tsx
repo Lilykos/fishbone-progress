@@ -3,7 +3,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { type Dashboard, type Liveness, type Ticket, ticketTime } from "../shared/dashboard";
-import { formatClientMinutes, formatClientTimeOfDay, timelineLabel, messages as m } from "./i18n";
+import { formatClientMinutes, formatClientPoints, formatClientTimeOfDay, timelineLabel, messages as m } from "./i18n";
 import { type Link, ticketStory, type TimelineStep } from "../shared/ticket-story";
 import { type Attachment, AttachmentList, deliverableAttachment, ticketSourceAttachment } from "./attachments";
 import type { AgentOwnerLookup } from "../adapter/client-core";
@@ -157,7 +157,7 @@ export function TicketStoryView({
   const tookMin = ticket.status === "done" ? ticketTime(ticket, now).activeMin : null;
   const cells: Array<{ label: string; value: string }> = [
     ...(started ? [{ label: m.factStarted, value: formatClientTimeOfDay(started, now) }] : []),
-    ...(ticket.estimateMin > 0 ? [{ label: m.factEstimate, value: formatClientMinutes(ticket.estimateMin) }] : []),
+    { label: m.factSize, value: formatClientPoints(ticket.points) },
     ...(tookMin !== null ? [{ label: m.factTook, value: tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin) }] : []),
   ];
   const github = source ? githubSource(source) : null;

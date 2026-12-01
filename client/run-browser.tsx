@@ -25,7 +25,7 @@ import { galleryFiles } from "./preview";
 import { ReviewState } from "./review";
 import { getRun, listRuns, type RunFileState, type RunResult, type RunSummary } from "../shared/rpc";
 import { errorText } from "./errors";
-import { formatClientClock, formatClientMinutes, messages as m } from "./i18n";
+import { formatClientClock, formatClientPoints, messages as m } from "./i18n";
 import type { ProgressMessages } from "./messages";
 import { LoadingMark, PressScale } from "./motion";
 import { CopyRecapButton } from "./recap";
@@ -335,7 +335,7 @@ export function RunDetail({
                     {m.status[ticket.status]}
                     {ticket.stage ? `${m.listSeparator}${m.stageLabel(ticket.stage)}` : ""}
                     {m.listSeparator}
-                    {formatClientMinutes(ticket.estimateMin)}
+                    {formatClientPoints(ticket.points)}
                   </Text>
                   {ticket.note ? <Text style={muted(colors)}>{ticket.note}</Text> : null}
                 </View>

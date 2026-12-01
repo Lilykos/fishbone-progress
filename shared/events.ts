@@ -30,6 +30,24 @@ export type TicketStatus = z.infer<typeof ticketStatusSchema>;
 
 const text = z.string().trim().min(1);
 const minutes = z.number().int().positive().max(100_000);
+
+// A ticket's size in story points (#230): relative size, not hours. The rubric is
+// in docs/workflow.md. Minutes that older agents typed convert by the buckets below.
+export const POINT_SIZES = [1, 2, 3, 5, 8] as const;
+export type PointSize = (typeof POINT_SIZES)[number];
+const points = z.literal(POINT_SIZES);
+// The default size of a ticket that has none, and of a ticket whose minutes are unknown.
+export const DEFAULT_POINTS: PointSize = 2;
+
+// An old `--estimate` in minutes, sized by the buckets: at most 15m is 1 point, 45m 2,
+// 90m 3, 180m 5, more is 8. An edge belongs to the smaller size.
+export function pointsForMinutes(minutes: number): PointSize {
+  if (minutes <= 15) return 1;
+  if (minutes <= 45) return 2;
+  if (minutes <= 90) return 3;
+  if (minutes <= 180) return 5;
+  return 8;
+}
 // `by` is the Orca agent that wrote the event, absent when run outside Orca.
 const base = { v: z.literal(EVENT_VERSION), ts: z.iso.datetime(), by: text.optional() };
 
@@ -74,7 +92,9 @@ export const eventSchema = z.discriminatedUnion("type", [
     type: z.literal("ticket.add"),
     id: text,
     title: text,
-    estimateMin: minutes,
+    // Story points (#230). `estimateMin` is what older logs say and stays valid.
+    points: points.optional(),
+    estimateMin: minutes.optional(),
     status: ticketStatusSchema.optional(),
     stage: text.optional(),
     // Another ticket in the run this one can't start until it's done.
@@ -87,6 +107,7 @@ export const eventSchema = z.discriminatedUnion("type", [
     type: z.literal("ticket.update"),
     id: text,
     title: text.optional(),
+    points: points.optional(),
     estimateMin: minutes.optional(),
     status: ticketStatusSchema.optional(),
     // The step inside the ticket, like "Build" or "Fixes". Empty clears it.
