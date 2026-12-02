@@ -1,16 +1,91 @@
-<img src="icon.png" alt="" width="64" height="64">
+<p align="center">
+  <img src="icon.png" alt="" width="128" height="128">
+</p>
 
-# Progress for Orca
+<h1 align="center">Progress for Orca</h1>
 
-**A port of [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda) to [Orca](https://github.com/stablyai/orca).** The dashboard, the command and the agent skill are upstream's own code and words, MIT licensed, running in Orca through a small adapter. [UPSTREAM.md](UPSTREAM.md) names the exact upstream commit and every change made to it.
+<p align="center"><strong>A live dashboard for long agent jobs: what each agent is doing, what is stuck, and what it needs from you.</strong></p>
 
-Progress gives each worktree a live dashboard for long agent jobs. Agents record their tickets or steps, along with what's stuck, questions for you and finished work, with the `orca-progress` command. Each change adds one line to the worktree's progress file. That file lives outside the repo, so git never sees it. The **Progress** panel draws the dashboard from that file and updates by itself.
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f6f62"></a>
+  <img alt="Platform: macOS" src="https://img.shields.io/badge/platform-macOS-2f6f62">
+  <img alt="Orca 1.4.274 or later" src="https://img.shields.io/badge/Orca-%E2%89%A5%201.4.274-2f6f62">
+</p>
 
-## Screenshots
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/panel-light.png">
+    <img src="docs/screenshots/panel-light.png" width="500" alt="The Progress panel for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its story points.">
+  </picture>
+</p>
 
-<img src="docs/screenshots/panel-running.png" alt="The Progress panel for the run Polish before 1.0 on the main workspace: 13 of 14 tasks done, DONE about 93%, Worked 5h 30m against Estimated 9h 40m, a collapsed row of 13 done tasks that took 5h 30m, and Task 11 with its Working pill and its issue, #21." width="420">
+Long agent jobs go quiet. Progress gives each worktree a dashboard that agents keep current with the `orca-progress` command: their tickets, what's stuck, questions for you and finished work. Each change adds one line to the worktree's progress file, which lives outside the repo, so git never sees it. The **Progress** panel draws the dashboard from that file and updates by itself.
 
-The Progress panel in Orca's dark theme, with a live run: the header with its done percentage, Worked and Estimated, the collapsed Done row with its Took total, and one working ticket with its state pill.
+## What it does
+
+- **One dashboard per worktree.** Each ticket is sized in story points (1, 2, 3, 5, 8), and the bar has one segment per ticket, as wide as its points. Hover a segment for its task, size, stage and start.
+- **Stages you can read at a glance.** A row shows its stage (Build, Verify, Review, Fixes), the agent that claimed it, its issue and its points. A blocked ticket says why; a working ticket that has recorded nothing for 30 minutes is marked Quiet.
+- **Honest time.** A ticket's time is every minute it is working. The header adds those up as Worked, and forecasts LEFT only once three tickets are done, from this run's own pace.
+- **Questions for you.** An agent asks with lettered options and a recommendation. **Record answer** saves your pick and types it into the terminal of the agent that asked, when that agent is running.
+- **Deliverables and reviews.** Images, videos, Markdown and HTML reports preview in the panel and PDFs open in an Orca tab. You mark each one Reviewed or ask for changes.
+- **The status bar and notifications.** Orca's status bar shows the focused run's questions and stuck tickets, and a new question anywhere raises a desktop notification.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/question-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/question-light.png">
+        <img src="docs/screenshots/question-light.png" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Three lettered options, A a range like 3 to 5 working days (recommended), B no date at all and C the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
+      </picture>
+      <p><sub>A question with lettered options and the agent's recommendation.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ticket-dialog-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/ticket-dialog-light.png">
+        <img src="docs/screenshots/ticket-dialog-light.png" alt="Task 05, Shipping options and dates, sized 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
+      </picture>
+      <p><sub>A ticket's story: its stage, agent, size, issue and activity.</sub></p>
+    </td>
+  </tr>
+</table>
+
+## Install
+
+Progress is **macOS only** and needs Orca 1.4.274 or later. In Orca, install it from GitHub:
+
+```sh
+orca plugin install https://github.com/Lilykos/orca-progress
+```
+
+Orca lists what Progress asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `orca-progress` command. Then open the Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
+
+- **Install command** writes `~/.local/bin/orca-progress`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates.
+- **Install skill** links the plugin's `orca-progress` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. New agent sessions pick it up.
+- **With [skillshare](https://github.com/runkids/skillshare)** on your computer, Install skill adds the skill to skillshare's source instead (`skillshare install` from the plugin's folder, then `skillshare sync`), so every agent skillshare manages gets it. When the plugin updates, Progress refreshes it and syncs again. An `orca-progress` skill in skillshare that Progress didn't install is left alone.
+
+Neither one replaces a file you made.
+
+To work on Progress itself, load a clone as a development copy instead:
+
+```sh
+git clone https://github.com/Lilykos/orca-progress && cd orca-progress
+npm install && orca plugin dev load .
+```
+
+## How it works
+
+1. The coordinating agent runs `orca-progress start "<title>"` and adds one ticket per unit of work, sized in points.
+2. It dispatches each worker with the ticket id and the dashboard's path, and never claims a ticket itself.
+3. The worker runs `orca-progress ticket claim <id>` first, then records Build, Verify and done, with `--ticket` on everything.
+4. A reviewer claims with `--stage Review` and marks the ticket done if it passes; work sent back is claimed again with `--stage Fixes`.
+5. You answer questions and review deliverables in the panel, and the coordinator runs `finish "<outcome>"` when every ticket is done.
+
+[docs/workflow.md](docs/workflow.md) is the full statement of the workflow, and the agent skill teaches it.
+
+## The dashboard
 
 The dashboard shows, from the top down:
 
@@ -44,23 +119,7 @@ A working ticket is **Quiet** once it has gone over 30 minutes without a recorde
 - **Notifications:** a desktop notification when an agent asks a new question in any workspace on this computer. Turn it off in Settings → Plugins → Progress. Orca has refused these timer-driven calls from a development copy, so check notifications with an installed copy. The status bar is kept current from the panel while it is open.
 - **Deliverables:** images, videos, Markdown and text preview in the panel. HTML reports open as static pages: inline styles and data images work, but scripts, links and network access do not. PDFs open in an Orca tab; other files open in their local app. Files from outside the dashboard worktree are copied into its attachments when recorded. See [report compatibility](docs/workflow.md#report-compatibility) for older reports and PDFs.
 
-## Install
-
-Progress is **macOS only**. In Orca, install it from GitHub:
-
-```sh
-orca plugin install https://github.com/Lilykos/orca-progress
-```
-
-Orca lists what Progress asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `orca-progress` command. Then open the Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
-
-- **Install command** writes `~/.local/bin/orca-progress`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates.
-- **Install skill** links the plugin's `orca-progress` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. New agent sessions pick it up.
-- **With [skillshare](https://github.com/runkids/skillshare)** on your computer, Install skill adds the skill to skillshare's source instead (`skillshare install` from the plugin's folder, then `skillshare sync`), so every agent skillshare manages gets it. When the plugin updates, Progress refreshes it and syncs again. An `orca-progress` skill in skillshare that Progress didn't install is left alone.
-
-Neither one replaces a file you made.
-
-### What Progress asks Orca for
+## What Progress asks Orca for
 
 Orca shows each permission in its own words before you approve Progress. Orca has no narrower version of any of these permissions, so each approval text is wider than what Progress does with it. The table says what Progress uses each one for, and what the approval text covers beyond that.
 
@@ -79,7 +138,7 @@ Orca shows each permission in its own words before you approve Progress. Orca ha
 
 Progress also updates its status bar item and opens web links in your browser. Orca needs no permission for either.
 
-### Recording progress
+## Recording progress
 
 Agents record with the `orca-progress` command, and the agent skill teaches them how. `orca-progress --help` lists the commands, and [docs/workflow.md](docs/workflow.md) describes the workflow.
 
@@ -107,13 +166,13 @@ orca plugin dev load .
 
 ## Credits
 
-Progress was designed and written by [Steve Castaneda](https://github.com/stevecastaneda) for [Paseo](https://paseo.sh). This port keeps his code and copy as far as Orca allows; mistakes in the port are its own. MIT licensed, see [LICENSE](LICENSE). Bundled third-party code is listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md), and the agent marks in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
+**Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda)**, for [Paseo](https://paseo.sh). Orca Progress began from its MIT-licensed code, has since changed a great deal, and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records the exact lineage: the upstream commit it began from and every change made since. Bundled third-party code is listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md), and the agent marks in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
 
 ## Changelog
 
 ### 1.0.0
 
-- [New] **Progress for Orca.** Paseo Progress 1.14.7 ported to Orca: the panel, the `orca-progress` command and the `orca-progress` skill, with each worktree's progress kept under `~/.local/state/orca-progress/`.
+- [New] **Progress for Orca.** Inspired by Paseo Progress 1.14.7, rebuilt for Orca: the panel, the `orca-progress` command and the `orca-progress` skill, with each worktree's progress kept under `~/.local/state/orca-progress/`.
 - [New] **Run header and time.** The Progress mark, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket's time is every minute it is working.
 - [New] **Tickets.** Stage pills, Blocked and Quiet states, and a story for each ticket with its activity, questions and deliverables.
 - [New] **Questions.** Lettered options with a recommendation, a choice of what the agent does while you decide, and Record answer, which types the answer into the asking agent's terminal when it is running.

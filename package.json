@@ -1,7 +1,7 @@
 {
   "name": "orca-progress",
   "version": "1.0.0",
-  "description": "A live progress dashboard per worktree for Orca: a port of Paseo Progress by Steve Castaneda.",
+  "description": "A live progress dashboard per worktree for Orca, inspired by Paseo Progress by Steve Castaneda.",
   "keywords": [
     "orca",
     "orca-plugin",
@@ -11,7 +11,10 @@
   ],
   "homepage": "https://github.com/Lilykos/orca-progress#readme",
   "license": "MIT",
-  "author": "Steve Castaneda (Paseo Progress); Lilykos (Orca port)",
+  "author": "Lilykos",
+  "contributors": [
+    "Steve Castaneda (Paseo Progress, which Orca Progress began from) (https://github.com/stevecastaneda)"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lilykos/orca-progress.git"
@@ -22,7 +25,8 @@
     "test": "node --import ./test-support/register-tsx.mjs --test --test-force-exit \"*/*.test.ts\"",
     "build": "node scripts/build.mjs",
     "verify": "node scripts/verify.mjs",
-    "pretest": "node scripts/build.mjs"
+    "pretest": "node scripts/build.mjs",
+    "screenshots": "node --import ./test-support/register-tsx.mjs scripts/screenshots.ts"
   },
   "devDependencies": {
     "@getpaseo/plugin": "file:adapter",
