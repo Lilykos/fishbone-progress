@@ -9,10 +9,16 @@
 // The fragment picks the theme: #theme=dark is the owner's own dark Orca theme
 // (the values test-support/browser-header-fixture.tsx records for #245), anything
 // else is a believable light theme. Both arrive as Orca's CSS variables.
+// #249: `scene=` in the fragment (or the script's sessionStorage), read once at load, picks what the worker answers:
+// `setup` is a worktree with no run yet whose command and skill aren't installed
+// (the empty state and the setup card with its Install buttons); `pill` is the run
+// with Orca's composer pill strip on, counting its question and stuck ticket.
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { parseProgress, reduceProgress } from "../shared/dashboard.ts";
+import { EMPTY_DASHBOARD, parseProgress, reduceProgress } from "../shared/dashboard.ts";
 
+// A reload drops the fragment, so the script leaves the scene in sessionStorage.
+const scene = new URLSearchParams(location.hash.slice(1)).get("scene") ?? sessionStorage.getItem("scene");
 const WORKSPACE = "checkout-redesign:local";
 const DIRECTORY = "/work/shop/checkout-redesign";
 const NAME = "checkout-redesign";
@@ -165,18 +171,66 @@ const reply = {
   version: "v1",
 };
 
+// #249: earlier runs for Browse runs. The current run is the one above; the two
+// before it are summaries, as the worker lists them, newest first.
+const runs = {
+  configured: true,
+  truncated: false,
+  runs: [
+    { id: 41, title: "Checkout redesign", itemLabel: "Ticket", startedAt: dashboard.run?.startedAt ?? ago(184), finishedAt: null, outcome: null, tickets: 9, unfinished: 6, questions: 1 },
+    { id: 17, title: "Faster cart page", itemLabel: "Ticket", startedAt: "2026-11-12T09:05:00.000Z", finishedAt: "2026-11-12T15:40:00.000Z", outcome: "Cart loads in under a second on a slow phone", tickets: 6, unfinished: 0, questions: 0 },
+    { id: 1, title: "Payment provider spike", itemLabel: "Ticket", startedAt: "2026-11-04T13:30:00.000Z", finishedAt: null, outcome: null, tickets: 4, unfinished: 2, questions: 0 },
+  ],
+};
+
+// #249: D1's report, as the worker reads a Markdown deliverable for the preview.
+const auditReport = `# Checkout audit
+
+Fourteen steps from cart to confirmation. Six of them lose people.
+
+## Where people leave
+
+| Step | Drop-off | Why |
+| --- | --- | --- |
+| Address | 18% | No postcode lookup; long form on phones |
+| Shipping | 12% | No delivery date shown |
+| Payment | 9% | Saved cards ask for the full number again |
+
+## Recommendations
+
+1. Look up the address from the postcode.
+2. Show a delivery range when the carrier gives no date.
+3. Keep saved cards, and ask only for the CVC.
+`;
+
 const replies: Record<string, unknown> = {
   "adapter.workspace": workspace,
   "adapter.workspaces": [{ id: WORKSPACE, projectId: "shop", projectRootPath: DIRECTORY, directory: DIRECTORY, projectDisplayName: "shop", name: NAME, status: "active" }],
-  "progress.get": reply,
-  // The composer pill is Orca's, not the panel's: left out so the shot is the panel alone.
-  "progress.attention": { configured: false, questions: 0, stuck: 0, run: "closed", panelOpened: true },
+  "progress.get": scene === "setup" ? { ...reply, configured: false, dashboard: EMPTY_DASHBOARD, runId: null, file: "~/.local/state/orca-progress/checkout-redesign-3f9c2a1e/progress.jsonl" } : reply,
+  // The composer pill is Orca's, not the panel's: left out so the shot is the panel
+  // alone, except in the pill scene, where it counts the run's question and stuck ticket.
+  "progress.attention":
+    scene === "pill"
+      ? { configured: true, questions: 1, stuck: 1, run: "ticketsLeft", panelOpened: true }
+      : { configured: false, questions: 0, stuck: 0, run: "closed", panelOpened: true },
+  "progress.runs": runs,
+  "progress.host.can-open": { canOpen: true },
+  "progress.deliverable.preview": { kind: "markdown", path: "docs/checkout-audit.md", markdown: auditReport, bytes: auditReport.length, truncated: false },
   // The worker has looked at the other workspaces, and nothing there needs the owner.
   "progress.needs-you": { at: new Date(now).toISOString(), count: 0, remote: 0, workspaces: [] },
   "progress.whats-new.get": null,
-  "progress.launcher.status": { path: "/home/dev/.local/bin/orca-progress", state: "current", onPath: true },
+  "progress.launcher.status":
+    scene === "setup"
+      ? { path: "/Users/you/.local/bin/orca-progress", state: "missing", onPath: true }
+      : { path: "/Users/you/.local/bin/orca-progress", state: "current", onPath: true },
   "progress.tools.status": { state: "unsupported" },
-  "progress.skill.status": { state: "current", targets: [{ path: "/home/dev/.claude/skills/orca-progress", state: "current" }] },
+  "progress.skill.status":
+    scene === "setup"
+      ? {
+          state: "missing",
+          targets: [".agents", ".claude", ".codex"].map((folder) => ({ path: `/Users/you/${folder}/skills/orca-progress`, state: "missing" })),
+        }
+      : { state: "current", targets: [{ path: "/Users/you/.claude/skills/orca-progress", state: "current" }] },
   "progress.skill.read": { markdown: "# orca-progress", description: "Record progress" },
 };
 
