@@ -1,7 +1,8 @@
 // `npm run screenshots` (#247): photographs the real panel client in headless Chrome
 // for the README and the Pages site. It mounts scripts/screenshots-fixture.tsx (the
 // whole panel, a generic run folded by the real reducer) through the same harness the
-// browser checks use, so no Orca window is touched, and writes PNGs to docs/screenshots/.
+// browser checks use, so no Orca window is touched, and writes PNGs to docs/screenshots/,
+// then the Pages site's Open Graph card from docs/index.html.
 // Needs Chrome or Chromium (CHROME_PATH overrides where to find it).
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -118,5 +119,37 @@ async function shootTheme(theme: "dark" | "light") {
   if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
 }
 
+// The Open Graph card for the Pages site: docs/index.html's hero, dark, at 1200x630.
+// The page loads its fonts from Google Fonts, so this step needs the network.
+async function shootOgCard() {
+  const page = fileURLToPath(new URL("../docs/index.html", import.meta.url));
+  const ran = await withBrowser({ fixture, title: "Progress screenshots" }, async (browser) => {
+    await browser.setViewport(1200, 630, 1);
+    await browser.cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }],
+    });
+    const loaded = browser.cdp.once("Page.loadEventFired");
+    await browser.cdp.send("Page.navigate", { url: `file://${page}` });
+    await loaded;
+    // The card is the hero alone: no navigation, no button, the mark beside the headline.
+    await browser.evaluate(`(() => {
+      const style = document.createElement("style");
+      style.textContent = ".top, .lede, .hero-actions, .run-head, .legend { display: none !important; }" +
+        " .hero { grid-template-columns: 1fr auto !important; align-items: center !important; padding-top: 64px !important; column-gap: 40px !important; }" +
+        " .hero-mark { grid-column: 2 !important; grid-row: 1 !important; width: 300px !important; margin: 0 !important; }" +
+        " .hero-copy { grid-column: 1 !important; grid-row: 1 !important; }" +
+        " .hero h1 { font-size: 84px !important; max-width: 13ch !important; }" +
+        " .run { margin-top: 48px !important; }";
+      document.head.append(style);
+      return true;
+    })()`);
+    await browser.evaluate("document.fonts.ready.then(() => true)");
+    await sleep(800);
+    await shoot(browser, "og.png", { x: 0, y: 0, width: 1200, height: 630 });
+  });
+  if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
+}
+
 await mkdir(OUT, { recursive: true });
 for (const theme of ["dark", "light"] as const) await shootTheme(theme);
+await shootOgCard();
