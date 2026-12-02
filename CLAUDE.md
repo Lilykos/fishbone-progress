@@ -1,6 +1,6 @@
 # Orca Progress: how to continue
 
-A port of Paseo Progress (Steve Castaneda, MIT, upstream commit `5929e52`, v1.14.7) to Orca. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
+Inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
 
 ## Where things stand
 

@@ -1,6 +1,6 @@
 # Upstream
 
-Orca Progress is a port of **Paseo Progress** by Steve Castaneda, MIT licensed.
+Orca Progress began as a port of **Paseo Progress** by Steve Castaneda, MIT licensed, and has since diverged: this file lists the code it began from and every change made to it.
 
 **Summary**
 
