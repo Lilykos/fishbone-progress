@@ -12,6 +12,8 @@
   <img alt="Orca 1.4.274 or later" src="https://img.shields.io/badge/Orca-%E2%89%A5%201.4.274-2f6f62">
 </p>
 
+<p align="center"><a href="https://lilykos.github.io/orca-progress/"><strong>Website</strong></a> · <a href="https://lilykos.github.io/orca-progress/guide.html"><strong>Guide</strong></a></p>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">

@@ -8,7 +8,9 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfcfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1a20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://lilykos.github.io/orca-progress/">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Progress for Orca">
 <meta property="og:title" content="Progress for Orca">
 <meta property="og:description" content="Long agent jobs go quiet. Progress gives every worktree a live dashboard of what each agent is doing, what is stuck and what it needs from you.">
 <meta property="og:image" content="https://lilykos.github.io/orca-progress/screenshots/og.png">
@@ -18,287 +20,12 @@
 <meta property="og:url" content="https://lilykos.github.io/orca-progress/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=JetBrains+Mono:wght@400;500&family=Schibsted+Grotesk:ital,wght@0,400..700;1,400&display=swap">
-<script>
-  // The theme toggle's choice, applied before the first paint. Storage can be refused; then the system decides.
-  try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
-</script>
-<style>
-  :root {
-    --ground: #fbfcfc;
-    --ground-2: #eef3f2;
-    --ink: #0e1a20;
-    --ink-2: #44565c;
-    --rule: #d3dedb;
-    --accent: #2f6f62;
-    --accent-soft: #cfe5df;
-    --on-accent: #ffffff;
-    --hatch: #8a9a9e;
-    --code-ground: #0e1a20;
-    --code-ink: #e8f1ef;
-    --code-dim: #8fd3c1;
-    --shot-shadow: 0 18px 40px -18px rgba(14, 26, 32, 0.35), 0 2px 6px rgba(14, 26, 32, 0.08);
-    --display: "Bricolage Grotesque", "Schibsted Grotesk", system-ui, sans-serif;
-    --body: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-    --gutter: 16px;
-    --measure: 64ch;
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --ground: #0e1a20;
-      --ground-2: #13232a;
-      --ink: #f3f7f6;
-      --ink-2: #a7babe;
-      --rule: #23373f;
-      --accent: #8fd3c1;
-      --accent-soft: #1d3a37;
-      --on-accent: #0e1a20;
-      --hatch: #5d7379;
-      --code-ground: #081014;
-      --code-ink: #e8f1ef;
-      --code-dim: #8fd3c1;
-      --shot-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px #23373f;
-      color-scheme: dark;
-    }
-  }
-  :root[data-theme="dark"] {
-    --ground: #0e1a20;
-    --ground-2: #13232a;
-    --ink: #f3f7f6;
-    --ink-2: #a7babe;
-    --rule: #23373f;
-    --accent: #8fd3c1;
-    --accent-soft: #1d3a37;
-    --on-accent: #0e1a20;
-    --hatch: #5d7379;
-    --code-ground: #081014;
-    --code-ink: #e8f1ef;
-    --code-dim: #8fd3c1;
-    --shot-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px #23373f;
-    color-scheme: dark;
-  }
-
-  *, *::before, *::after { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    background: var(--ground);
-    color: var(--ink);
-    font-family: var(--body);
-    font-size: 1.0625rem;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-  ::selection { background: var(--accent); color: var(--on-accent); }
-  html { scrollbar-color: var(--hatch) var(--ground); }
-  a { color: inherit; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
-  a:hover { color: var(--accent); }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-  img { max-width: 100%; height: auto; display: block; }
-  code { font-family: var(--mono); font-size: 0.88em; }
-  p code, li code { background: var(--ground-2); padding: 0.1em 0.35em; border-radius: 5px; }
-
-  .wrap { width: 100%; max-width: 1160px; margin: 0 auto; padding: 0 var(--gutter); }
-  @media (min-width: 720px) { :root { --gutter: 40px; } }
-
-  /* Header */
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; padding-bottom: 20px; }
-  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--display); font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; }
-  .brand svg { width: 34px; height: 34px; }
-  .top nav { display: flex; align-items: center; gap: 4px; }
-  .top nav a { text-decoration: none; padding: 8px 10px; border-radius: 8px; font-weight: 500; }
-  .top nav a:hover { background: var(--ground-2); color: var(--ink); }
-  .toggle {
-    appearance: none; border: 1px solid var(--rule); background: transparent; color: var(--ink);
-    width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; cursor: pointer;
-  }
-  .toggle:hover { background: var(--ground-2); }
-  .toggle svg { width: 20px; height: 20px; }
-  .toggle .moon { display: none; }
-  :root[data-theme="dark"] .toggle .sun { display: none; }
-  :root[data-theme="dark"] .toggle .moon { display: block; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .toggle .sun { display: none; }
-    :root:not([data-theme="light"]) .toggle .moon { display: block; }
-  }
-  @media (max-width: 420px) { .top nav .hide-narrow { display: none; } }
-
-  /* Hero */
-  .hero { padding-top: 24px; padding-bottom: 8px; display: grid; gap: 8px; }
-  .hero-mark { width: clamp(150px, 42vw, 220px); height: auto; margin-left: -8px; }
-  .hero h1 {
-    font-family: var(--display);
-    font-variation-settings: "opsz" 96;
-    font-weight: 800;
-    font-size: clamp(2.6rem, 9.5vw, 5.6rem);
-    line-height: 0.98;
-    letter-spacing: -0.035em;
-    margin: 0;
-    text-wrap: balance;
-    max-width: 12ch;
-  }
-  .hero h1 .then { display: block; color: var(--ink-2); font-weight: 600; }
-  .lede { font-size: clamp(1.1rem, 2.6vw, 1.3rem); line-height: 1.5; max-width: 40ch; color: var(--ink); margin: 18px 0 0; }
-  .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 26px; }
-  .button {
-    display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-weight: 600;
-    background: var(--ink); color: var(--ground); padding: 12px 18px; border-radius: 10px;
-  }
-  .button:hover { color: var(--ground); background: var(--accent); }
-  .meta { color: var(--ink-2); font-size: 0.95rem; }
-  @media (min-width: 860px) {
-    .hero { grid-template-columns: 1fr auto; align-items: end; column-gap: 48px; padding-top: 56px; }
-    .hero-mark { grid-column: 2; grid-row: 1 / span 2; width: clamp(240px, 26vw, 330px); align-self: center; margin: 0; }
-    .hero-copy { grid-column: 1; grid-row: 1; }
-  }
-
-  /* The bar: one segment per ticket, as wide as its points, as the panel draws it. */
-  .run { margin-top: 44px; padding-bottom: 8px; }
-  .run-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-  .run-title { font-family: var(--display); font-weight: 700; font-size: 1.05rem; margin: 0; }
-  .run-stats { display: flex; gap: 18px; color: var(--ink-2); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
-  .run-stats b { color: var(--ink); font-weight: 650; }
-  .bar { display: flex; gap: 4px; height: 22px; }
-  .seg { flex: var(--pts) 1 0; min-width: 0; border-radius: 5px; position: relative; overflow: hidden; background: var(--ground-2); box-shadow: inset 0 0 0 1px var(--rule); }
-  .seg::before { content: ""; position: absolute; inset: 0; transform-origin: left center; }
-  .seg.done::before { background: var(--accent); }
-  .seg.working::before { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); border-radius: 5px; }
-  .seg.working::after {
-    content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -40%;
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 55%, transparent), transparent);
-    animation: sweep 2.6s cubic-bezier(0.45, 0, 0.25, 1) 1.6s infinite;
-  }
-  .seg.quiet::before { background: repeating-linear-gradient(-45deg, var(--hatch) 0 3px, transparent 3px 8px); }
-  .seg.blocked::before { background: var(--ink); }
-  .seg.blocked { box-shadow: none; }
-  .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0; margin: 14px 0 0; color: var(--ink-2); font-size: 0.9rem; }
-  .legend li { display: inline-flex; align-items: center; gap: 8px; }
-  .legend i { display: inline-block; width: 18px; height: 10px; border-radius: 3px; position: relative; overflow: hidden; }
-  .legend .done { background: var(--accent); }
-  .legend .working { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-  .legend .quiet { background: repeating-linear-gradient(-45deg, var(--hatch) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--rule); }
-  .legend .blocked { background: var(--ink); }
-  .legend .todo { background: var(--ground-2); box-shadow: inset 0 0 0 1px var(--rule); }
-
-  @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-  @keyframes sweep { from { left: -40%; } to { left: 100%; } }
-  @media (prefers-reduced-motion: no-preference) {
-    .seg::before { animation: fill 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i) * 90ms + 200ms); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .seg.working::after { animation: none; display: none; }
-  }
-
-  /* Sections */
-  /* On the section itself: .wrap's padding shorthand would otherwise reset it. */
-  section.wrap { padding-top: clamp(72px, 12vw, 136px); }
-  h2 {
-    font-family: var(--display);
-    font-variation-settings: "opsz" 72;
-    font-weight: 750;
-    font-size: clamp(2rem, 5.6vw, 3.3rem);
-    line-height: 1.04;
-    letter-spacing: -0.03em;
-    margin: 0 0 20px;
-    max-width: 18ch;
-    text-wrap: balance;
-  }
-  h3 {
-    font-family: var(--display);
-    font-variation-settings: "opsz" 36;
-    font-weight: 700;
-    font-size: clamp(1.4rem, 3.4vw, 1.8rem);
-    line-height: 1.15;
-    letter-spacing: -0.02em;
-    margin: 0 0 12px;
-    text-wrap: balance;
-  }
-  .prose p { max-width: var(--measure); margin: 0 0 1em; }
-  .prose p:last-child { margin-bottom: 0; }
-  .big { font-size: clamp(1.15rem, 2.4vw, 1.35rem); line-height: 1.55; max-width: 46ch; }
-
-  .problem { display: grid; gap: 40px; }
-  @media (min-width: 900px) {
-    .problem { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); align-items: start; column-gap: 72px; }
-    .problem .shot { margin-top: 8px; }
-  }
-
-  .shot { margin: 0; }
-  .shot img { width: 100%; max-width: 500px; border-radius: 14px; box-shadow: var(--shot-shadow); }
-  /* The tooltip shot repeats the panel: show its top, where the bar and tooltip are. */
-  .shot.top img { aspect-ratio: 1000 / 900; object-fit: cover; object-position: top; }
-  .shot figcaption { color: var(--ink-2); font-size: 0.9rem; margin-top: 14px; max-width: 46ch; }
-  /* Each screenshot comes in both themes; the page's theme picks one. */
-  .for-dark { display: none; }
-  :root[data-theme="dark"] .for-dark { display: block; }
-  :root[data-theme="dark"] .for-light { display: none; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .for-dark { display: block; }
-    :root:not([data-theme="light"]) .for-light { display: none; }
-  }
-
-  .feature { display: grid; gap: 28px; padding-top: 56px; margin-top: 56px; border-top: 1px solid var(--rule); }
-  .feature:first-of-type { border-top: 0; margin-top: 8px; }
-  @media (min-width: 900px) {
-    .feature { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); column-gap: 72px; align-items: start; }
-    .feature.flip .shot { order: -1; }
-  }
-
-  /* The time model, drawn: a ticket's statuses along a clock, and which spans count. */
-  .clock { margin: 0; }
-  .clock-row { display: flex; height: 44px; gap: 3px; }
-  .span { flex: var(--m) 1 0; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 0.82rem; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; }
-  .span.work { background: var(--accent); color: var(--on-accent); }
-  .span.block { background: var(--ground-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule); }
-  .span.hush { background: repeating-linear-gradient(-45deg, var(--rule) 0 3px, transparent 3px 8px); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule); }
-  .clock-sum { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; color: var(--ink-2); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
-  .clock-sum b { color: var(--ink); }
-  .clock figcaption { color: var(--ink-2); font-size: 0.9rem; margin-top: 16px; max-width: 52ch; }
-
-  /* Orca's status bar, drawn as text: what it says while a run is open. */
-  .statusbar {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    background: var(--ground-2); border: 1px solid var(--rule); border-radius: 10px;
-    padding: 10px 14px; font-size: 0.92rem; color: var(--ink-2); max-width: 500px;
-  }
-  .statusbar .item { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); background: var(--ground); border: 1px solid var(--rule); border-radius: 6px; padding: 3px 10px; font-weight: 500; }
-  .statusbar svg { width: 16px; height: 16px; }
-  .notice {
-    margin-top: 14px; max-width: 500px; display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start;
-    background: var(--ground); border: 1px solid var(--rule); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shot-shadow);
-  }
-  .notice svg { width: 36px; height: 36px; }
-  .notice strong { display: block; font-weight: 650; }
-  .notice span { color: var(--ink-2); font-size: 0.95rem; }
-
-  /* Install */
-  .steps { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 28px; max-width: 760px; counter-reset: step; }
-  .steps li { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); column-gap: 12px; counter-increment: step; }
-  .steps li::before {
-    content: counter(step); font-family: var(--display); font-weight: 800; font-size: 1.6rem; line-height: 1.2; color: var(--accent);
-  }
-  .steps p { margin: 0 0 10px; }
-  pre {
-    margin: 0; background: var(--code-ground); color: var(--code-ink); border-radius: 12px;
-    padding: 16px 18px; overflow-x: auto; font-family: var(--mono); font-size: 0.9rem; line-height: 1.55;
-    -webkit-overflow-scrolling: touch;
-  }
-  pre code { background: none; padding: 0; border-radius: 0; font-size: inherit; }
-  pre .prompt { color: var(--code-dim); user-select: none; }
-  .small { color: var(--ink-2); font-size: 0.95rem; max-width: var(--measure); margin-top: 28px; }
-
-  /* Footer */
-  footer { margin-top: clamp(96px, 14vw, 160px); border-top: 1px solid var(--rule); padding: 36px 0 56px; color: var(--ink-2); font-size: 0.95rem; }
-  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 32px; align-items: center; }
-  footer .brand { color: var(--ink); }
-  footer p { margin: 0; max-width: 60ch; }
-  footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
-</style>
+<link rel="stylesheet" href="style.css">
+<script src="site.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -323,20 +50,30 @@
     </symbol>
   </defs>
 </svg>
+<a class="skip" href="#main">Skip to content</a>
 
-<header class="wrap top">
-  <a class="brand" href="#top" aria-label="Progress for Orca, top of the page"><svg aria-hidden="true"><use href="#orca"/></svg><span>Progress</span></a>
-  <nav aria-label="Site">
-    <a href="#install">Install</a>
-    <a class="hide-narrow" href="https://github.com/Lilykos/orca-progress">GitHub</a>
-    <button class="toggle" type="button" aria-label="Switch between light and dark" title="Switch between light and dark">
+<header class="wrap site-head">
+  <a class="brand" href="./" aria-label="Progress for Orca, home"><svg aria-hidden="true"><use href="#orca"/></svg><span>Progress</span></a>
+  <nav class="site-nav" id="site-nav" aria-label="Site">
+    <ul>
+      <li><a href="#features">Features</a></li>
+      <li><a href="guide.html">Guide</a></li>
+      <li><a href="#install">Install</a></li>
+      <li><a href="https://github.com/Lilykos/orca-progress">GitHub</a></li>
+    </ul>
+  </nav>
+  <div class="head-tools">
+    <button class="icon-button toggle" type="button" aria-label="Switch between light and dark" title="Switch between light and dark">
       <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
       <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
     </button>
-  </nav>
+    <button class="icon-button menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu
+    </button>
+  </div>
 </header>
 
-<main id="top">
+<main id="main">
   <div class="wrap hero">
     <svg class="hero-mark" aria-hidden="true" viewBox="-1 40 460 460"><use href="#orca"/></svg>
     <div class="hero-copy">
@@ -344,6 +81,7 @@
       <p class="lede">A live dashboard for every worktree in Orca: what each agent is doing, what is stuck, and what it needs from you.</p>
       <div class="hero-actions">
         <a class="button" href="#install">Install Progress</a>
+        <a class="button ghost" href="guide.html">Read the guide</a>
         <span class="meta">Free and MIT licensed. macOS, Orca 1.4.274 or later.</span>
       </div>
     </div>
@@ -352,7 +90,7 @@
   <div class="wrap run" aria-labelledby="run-title">
     <div class="run-head">
       <p class="run-title" id="run-title">Checkout redesign</p>
-      <p class="run-stats" style="margin:0"><span>Done <b>~36%</b></span><span>Worked <b>8h 4m</b></span><span>Left <b>~4h 21m</b></span></p>
+      <p class="run-stats"><span>Done <b>~36%</b></span><span>Worked <b>8h 4m</b></span><span>Left <b>~4h 21m</b></span></p>
     </div>
     <div class="bar" role="img" aria-label="Nine tickets, each as wide as its story points: three done (2, 3 and 5 points), two working (5 and 3), one quiet (3), one blocked (3) and two not started (2 and 2).">
       <span class="seg done" style="--pts:2;--i:0"></span>
@@ -389,6 +127,76 @@
     </div>
   </section>
 
+  <section class="wrap" id="features" aria-labelledby="features-title">
+    <h2 id="features-title">Everything it does</h2>
+    <p class="section-intro">Every feature in one line, grouped by where you meet it. Each name opens its part of the guide.</p>
+    <div class="everything">
+      <div>
+        <h3>The dashboard</h3>
+        <ul>
+          <li><a href="guide.html#panel">One dashboard per worktree</a> <span>in Orca's sidebar, for the workspace you have focused, updating by itself.</span></li>
+          <li><a href="guide.html#header">The run header</a> <span>with the run's title, its workspace, Started and Updated or Finished, and what an agent is doing now.</span></li>
+          <li><a href="guide.html#tickets">Tickets with stages</a> <span>Build, Verify, Review and Fixes, each row naming its agent and issue.</span></li>
+          <li><a href="guide.html#points">Story points and the bar</a> <span>sized 1, 2, 3, 5 or 8, one segment per ticket as wide as its points.</span></li>
+          <li><a href="guide.html#bar">Hover tooltips</a> <span>on the bar: the task, its size, its stage or state, and when it started.</span></li>
+          <li><a href="guide.html#filters">Filter tabs and search</a> <span>All, Working, Waiting, Blocked and Done, narrowed by title or id.</span></li>
+          <li><a href="guide.html#ticket-dialog">The ticket dialog</a> <span>with the latest note, its facts, activity by stage, questions and deliverables.</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Time and warnings</h3>
+        <ul>
+          <li><a href="guide.html#time">Honest time</a> <span>every minute a ticket is working, and nothing for a blocked hour.</span></li>
+          <li><a href="guide.html#forecast">The LEFT forecast</a> <span>once three tickets are done, from this run's own minutes per point.</span></li>
+          <li><a href="guide.html#quiet">Quiet</a> <span>on a working ticket with no update for over 30 minutes.</span></li>
+          <li><a href="guide.html#stale">Possibly stale</a> <span>when the whole run has recorded nothing for 15 minutes.</span></li>
+          <li><a href="guide.html#stuck">Stuck</a> <span>blocked tickets and flagged blockers, with the reason and since when.</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Questions</h3>
+        <ul>
+          <li><a href="guide.html#questions">Questions for you</a> <span>with lettered options and the one the agent recommends.</span></li>
+          <li><a href="guide.html#question-modes">Three modes</a> <span>Stop, Work around or Keep building while you decide.</span></li>
+          <li><a href="guide.html#copy">Copy</a> <span>puts a ready reply such as <code>Q1 (Delivery dates): A</code> on the clipboard.</span></li>
+          <li><a href="guide.html#record-answer">Record answer</a> <span>saves it, and types it into the asking agent's terminal when it can.</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Work to review</h3>
+        <ul>
+          <li><a href="guide.html#deliverables">Deliverables</a> <span>images, video, Markdown, text and HTML reports preview in the panel; PDFs open in an Orca tab.</span></li>
+          <li><a href="guide.html#reviews">Reviews</a> <span>Reviewed or Changes requested with a comment, which messages no one.</span></li>
+          <li><a href="guide.html#runs">Browse runs</a> <span>every earlier run of the worktree, opened read-only.</span></li>
+          <li><a href="guide.html#save-to-repo">Save to repo</a> <span>each run as its own file in a folder you pick.</span></li>
+          <li><a href="guide.html#recap">Copy recap</a> <span>a plain-text handoff of the run for another agent.</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Around Orca</h3>
+        <ul>
+          <li><a href="guide.html#status-bar">The status bar</a> <span>the focused run's questions and stuck tickets; press it to open the panel.</span></li>
+          <li><a href="guide.html#notifications">Desktop notifications</a> <span>one for each new question, in any workspace on this computer.</span></li>
+          <li><a href="guide.html#pill">The pill and its popover</a> <span>above the panel when something waits, with the question's options to copy.</span></li>
+          <li><a href="guide.html#needs-you">Needs you</a> <span>questions and blockers waiting in your other local workspaces.</span></li>
+          <li><a href="guide.html#open-progress">Open Progress</a> <span>from Orca's command palette.</span></li>
+          <li><a href="guide.html#themes">Light and dark</a> <span>the panel takes Orca's own theme, and you pick its working indicator.</span></li>
+          <li><a href="guide.html#whats-new">What's new</a> <span>a version's notes, once, after an update.</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>For agents</h3>
+        <ul>
+          <li><a href="guide.html#command">The <code>orca-progress</code> command</a> <span>how agents record: tickets, stages, questions, deliverables, recaps.</span></li>
+          <li><a href="guide.html#skill">The agent skill</a> <span>teaches the workflow, including a record at least every 10 minutes.</span></li>
+          <li><a href="guide.html#starter-prompt">The starter prompt</a> <span>one press in the empty panel copies it for an agent.</span></li>
+          <li><a href="guide.html#install-buttons">Install buttons</a> <span>for the command and the skill, each naming where it will write.</span></li>
+          <li><a href="guide.html#launch-hook">The launch hook</a> <span>lets a subagent in its own checkout record on its agent's dashboard.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <section class="wrap" aria-labelledby="dashboard">
     <h2 id="dashboard">What the dashboard tells you</h2>
 
@@ -396,31 +204,39 @@
       <div class="prose">
         <h3>Tickets sized in story points</h3>
         <p>Each unit of work is a ticket sized 1, 2, 3, 5 or 8. The bar gives every ticket a segment as wide as its points, so a big job looks big, and Done counts points rather than tickets.</p>
-        <p>Hover a segment to see its task, its size, its stage while it works and when it started.</p>
+        <p>Hover a segment to see its task, its size, its stage while it works and when it started. <a class="more" href="guide.html#points">Points and the bar</a></p>
       </div>
-      <figure class="shot top">
-        <img class="for-light" src="screenshots/panel-tooltip-light.png" width="1000" height="2082" loading="lazy" alt="The panel with the bar's tooltip open over Task 04, Payment step with saved cards: 5 points, Review, started 2:16 PM.">
-        <img class="for-dark" src="screenshots/panel-tooltip-dark.png" width="1000" height="2082" loading="lazy" alt="The panel in a dark theme with the bar's tooltip open over Task 04, Payment step with saved cards: 5 points, Review, started 2:16 PM.">
-      </figure>
+      <div class="shots">
+        <figure class="shot top">
+          <img class="for-light" src="screenshots/panel-tooltip-light.png" width="1000" height="2082" loading="lazy" alt="The panel with the bar's tooltip open over Task 04, Payment step with saved cards: 5 points, Review, started 2:16 PM.">
+          <img class="for-dark" src="screenshots/panel-tooltip-dark.png" width="1000" height="2082" loading="lazy" alt="The panel in a dark theme with the bar's tooltip open over Task 04, Payment step with saved cards: 5 points, Review, started 2:16 PM.">
+        </figure>
+      </div>
     </div>
 
     <div class="feature flip">
       <div class="prose">
         <h3>Stages, and the honest in-between</h3>
         <p>A ticket moves through Build, Verify and Review, and back to Fixes when a review sends it back. Its row names the agent that claimed it, its issue and its points; press it for the whole story, with its activity grouped by stage.</p>
-        <p>A blocked ticket says what it is waiting for. A working ticket that has recorded nothing for 30 minutes is marked Quiet: not stuck, just unheard from, so you know where to look.</p>
+        <p>A blocked ticket says what it is waiting for. A working ticket that has recorded nothing for over 30 minutes is marked Quiet: not stuck, just unheard from, so you know where to look. <a class="more" href="guide.html#tickets">Tickets and their rows</a></p>
       </div>
-      <figure class="shot">
-        <img class="for-light" src="screenshots/ticket-dialog-light.png" width="1000" height="828" loading="lazy" alt="Task 05, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
-        <img class="for-dark" src="screenshots/ticket-dialog-dark.png" width="1000" height="828" loading="lazy" alt="Task 05 in a dark theme, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
-      </figure>
+      <div class="shots">
+        <figure class="shot">
+          <img class="for-light" src="screenshots/rows-light.png" width="1000" height="810" loading="lazy" alt="The Tasks card: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m and 10 points, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its agent, issue, running time and points.">
+          <img class="for-dark" src="screenshots/rows-dark.png" width="1000" height="810" loading="lazy" alt="The Tasks card in a dark theme: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m and 10 points, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its agent, issue, running time and points.">
+        </figure>
+        <figure class="shot">
+          <img class="for-light" src="screenshots/ticket-dialog-light.png" width="1000" height="768" loading="lazy" alt="Task 05, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
+          <img class="for-dark" src="screenshots/ticket-dialog-dark.png" width="1000" height="768" loading="lazy" alt="Task 05 in a dark theme, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
+        </figure>
+      </div>
     </div>
 
     <div class="feature">
       <div class="prose">
         <h3>Time you can trust</h3>
         <p>A ticket's time is every minute it spends working, taken from its recorded status changes. A blocked hour counts for nothing, and a reopened ticket counts each working stretch. Worked adds those minutes up across the run.</p>
-        <p>LEFT appears only once three tickets are done, forecast from this run's own minutes per point. It is work time, not a clock: agents working in parallel finish sooner than it says.</p>
+        <p>LEFT appears only once three tickets are done, forecast from this run's own minutes per point. It is work time, not a clock: agents working in parallel finish sooner than it says. <a class="more" href="guide.html#time">How time is counted</a></p>
       </div>
       <figure class="clock">
         <div class="clock-row" role="img" aria-label="One ticket's afternoon: 50 minutes working, 40 minutes blocked, 35 minutes working. Its time is 85 minutes.">
@@ -437,75 +253,130 @@
       <div class="prose">
         <h3>Questions, answered where you are</h3>
         <p>When an agent needs a decision it asks with lettered options and says which it recommends. You choose what it does meanwhile: stop, work around the question, or keep building its recommendation.</p>
-        <p>Pick an option or write a sentence of your own, and <strong>Record answer</strong> saves it and types it into the terminal of the agent that asked, when that agent is running.</p>
+        <p>Pick an option or write a sentence of your own, and <strong>Record answer</strong> saves it and types it into the terminal of the agent that asked, when that agent is running. When it can't, the panel says why and offers the answer to copy. <a class="more" href="guide.html#questions">Questions</a></p>
       </div>
-      <figure class="shot">
-        <img class="for-light" src="screenshots/question-light.png" width="1000" height="1120" loading="lazy" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
-        <img class="for-dark" src="screenshots/question-dark.png" width="1000" height="1120" loading="lazy" alt="Question Q1 in a dark theme, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
-      </figure>
+      <div class="shots">
+        <figure class="shot">
+          <img class="for-light" src="screenshots/question-light.png" width="1000" height="1062" loading="lazy" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
+          <img class="for-dark" src="screenshots/question-dark.png" width="1000" height="1062" loading="lazy" alt="Question Q1 in a dark theme, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
+        </figure>
+      </div>
     </div>
 
     <div class="feature">
       <div class="prose">
         <h3>Deliverables and reviews</h3>
-        <p>Agents attach what they make to their ticket: reports, screenshots, videos, files. Images, video, Markdown and HTML reports preview right in the panel, and PDFs open in an Orca tab.</p>
-        <p>Each deliverable is Ready to review until you mark it Reviewed or ask for Changes requested with a short comment the agent reads. A reviewing agent claims the ticket in its own Review stage and closes it when the work passes.</p>
+        <p>Agents attach what they make to their ticket: reports, screenshots, videos, files. Images, video, Markdown, text and HTML reports preview right in the panel, and PDFs open in an Orca tab.</p>
+        <p>Each deliverable is Ready to review until you mark it Reviewed or ask for Changes requested with a short comment the agent reads. Recording a review only records it: no agent is messaged and no ticket moves. <a class="more" href="guide.html#deliverables">Deliverables and reviews</a></p>
       </div>
+      <div class="shots">
+        <figure class="shot">
+          <img class="for-light" src="screenshots/preview-light.png" width="1000" height="940" loading="lazy" alt="The preview of a Markdown report, Checkout audit: 14 steps, 6 drop-off points, drawn in the panel with its headings, a table of where people leave the checkout and a numbered list of recommendations, its path docs/checkout-audit.md, and Back and Open buttons.">
+          <img class="for-dark" src="screenshots/preview-dark.png" width="1000" height="940" loading="lazy" alt="The preview of a Markdown report in a dark theme, Checkout audit: 14 steps, 6 drop-off points, drawn in the panel with its headings, a table of where people leave the checkout and a numbered list of recommendations, its path docs/checkout-audit.md, and Back and Open buttons.">
+        </figure>
+      </div>
+    </div>
+
+    <div class="feature flip">
       <div class="prose">
-        <h3>The status bar and notifications</h3>
-        <p>While a run is open, Orca's status bar says what needs you, and pressing it opens the panel. A new question in any workspace on your computer raises a desktop notification.</p>
-        <div class="statusbar" aria-label="Orca's status bar">
-          <span class="item"><svg viewBox="-1 40 460 460" aria-hidden="true"><use href="#orca"/></svg>Progress · 1 question · 1 stuck</span>
-        </div>
-        <div class="notice" role="img" aria-label="A desktop notification from Progress: Q1 Delivery dates, in checkout-redesign.">
-          <svg viewBox="-1 40 460 460" aria-hidden="true"><use href="#orca"/></svg>
-          <div><strong>Progress</strong><span>Q1 Delivery dates, in checkout-redesign</span></div>
-        </div>
+        <h3>Every run, kept</h3>
+        <p>Each <code>start</code> begins a new run in the same file. <strong>Browse runs</strong>, in the panel's gear menu, lists every run the worktree recorded with its date, outcome and unfinished work, and opens one read-only while the dashboard keeps showing the current run.</p>
+        <p><strong>Save to repo…</strong> keeps each run as its own file in a folder you pick, and <strong>Copy recap</strong> puts a plain-text handoff of the run on the clipboard for another agent. <a class="more" href="guide.html#runs">Earlier runs</a></p>
+      </div>
+      <div class="shots">
+        <figure class="shot">
+          <img class="for-light" src="screenshots/runs-light.png" width="1000" height="706" loading="lazy" alt="The Runs dialog: past runs open read-only. Checkout redesign, marked Current, 6 of 9 tickets unfinished with 1 question; Faster cart page, finished with the outcome Cart loads in under a second on a slow phone; and Payment provider spike, unfinished.">
+          <img class="for-dark" src="screenshots/runs-dark.png" width="1000" height="706" loading="lazy" alt="The Runs dialog in a dark theme: past runs open read-only. Checkout redesign, marked Current, 6 of 9 tickets unfinished with 1 question; Faster cart page, finished with the outcome Cart loads in under a second on a slow phone; and Payment provider spike, unfinished.">
+        </figure>
+      </div>
+    </div>
+
+    <div class="feature">
+      <div class="prose">
+        <h3>It finds you</h3>
+        <p>While a run is open, Orca's status bar shows the focused workspace's questions and stuck tickets, and pressing it opens the panel. A new question in any workspace on your computer raises a desktop notification, and a pill above the panel opens the question's options without scrolling.</p>
+        <dl class="words" aria-label="The exact words Progress uses outside the panel">
+          <div><dt>Orca's status bar</dt><dd>Progress · 1 question · 1 stuck</dd></div>
+          <div><dt>A desktop notification</dt><dd>Question for you in checkout-redesign</dd><dd>Q1: When a carrier gives no delivery date, what should the shipping step show?</dd></div>
+        </dl>
+        <p class="small">These are the words, set as text: the status bar and the notification are Orca's own to draw. <a class="more" href="guide.html#status-bar">Status bar and notifications</a></p>
+      </div>
+      <div class="shots">
+        <figure class="shot">
+          <img class="for-light" src="screenshots/pill-light.png" width="1000" height="300" loading="lazy" alt="Above the panel's header, a pill reading 1Q · 1 stuck with a stop-sign icon, over the run Checkout redesign, 3 of 9 tasks done, 1 stuck.">
+          <img class="for-dark" src="screenshots/pill-dark.png" width="1000" height="300" loading="lazy" alt="In a dark theme, above the panel's header, a pill reading 1Q · 1 stuck with a stop-sign icon, over the run Checkout redesign, 3 of 9 tasks done, 1 stuck.">
+        </figure>
       </div>
     </div>
   </section>
 
+  <section class="wrap" id="asks" aria-labelledby="asks-title">
+    <h2 id="asks-title">What it asks for, and when each is used</h2>
+    <p class="section-intro">Orca shows each permission in its own words before you approve Progress. Orca has no narrower version of any of them, so several approval texts are wider than what Progress does with them. The guide says <a href="guide.html#access">what each one covers beyond that</a>.</p>
+    <ul class="facts">
+      <li><b>Read workspaces</b><span>Finds the workspace the panel shows, its folder, branch and status, and lists the others for Needs you and notifications.</span></li>
+      <li><b>Agent status</b><span>Reads the agents in a workspace to name each ticket's agent and to tell whether it is still running.</span></li>
+      <li><b>Past agent sessions</b><span>Reads the titles of the newest 200 sessions, to name a recorded agent that has stopped.</span></li>
+      <li><b>Storage and Settings</b><span>Its own: which questions it already notified you about, and its three settings.</span></li>
+      <li><b>Notifications</b><span>A desktop notification for each new question.</span></li>
+      <li><b>Open and focus</b><span>Only when you press for it: another workspace, an agent's terminal, or a file in an Orca tab.</span></li>
+      <li><b>Type into terminals</b><span>Only when you press Record answer: your answer, into the terminal of the agent that asked.</span></li>
+      <li><b>Run its own code</b><span>The worker runs as your account: it reads progress files and writes under <code>~/.local/state/orca-progress/</code>.</span></li>
+      <li><b>Agent launches</b><span>Adds one environment variable, <code>PROGRESS_AGENT_CWD</code>, to agents Orca starts. It never blocks a launch.</span></li>
+    </ul>
+  </section>
+
+  <section class="wrap" id="limits" aria-labelledby="limits-title">
+    <h2 id="limits-title">What it cannot do</h2>
+    <ul class="facts">
+      <li><b>macOS only</b><span>Progress is built and checked on macOS. It does not claim Linux or Windows.</span></li>
+      <li><b>No remote workspaces</b><span>SSH and paired Orca servers don't show progress yet: the progress file lives on the other machine.</span></li>
+      <li><b>Agents record by command</b><span>Orca plugins can't give agents tools yet, so agents record with <code>orca-progress</code>, and only as well as they keep to it.</span></li>
+      <li><b>The forecast is work time</b><span>LEFT adds up working minutes, not the clock. Agents in parallel finish sooner than it says.</span></li>
+      <li><b>Quiet is not a verdict</b><span>It means no update for over 30 minutes: uncertainty about the reporting, not a claim the work stopped.</span></li>
+      <li><b>Answers can be undeliverable</b><span>Record answer types only into a running terminal agent in the open workspace. A chat, a stopped agent or another workspace gets a reason and a copy button instead.</span></li>
+    </ul>
+    <p class="small">The rest is in the guide: <a href="guide.html#limits">What it cannot do</a> and <a href="guide.html#troubleshooting">Troubleshooting</a>.</p>
+  </section>
+
   <section class="wrap" id="install" aria-labelledby="install-title">
-    <h2 id="install-title">Install in two commands</h2>
+    <h2 id="install-title">Install in two steps</h2>
     <ol class="steps">
       <li>
         <div>
-          <p>Install the plugin in Orca. Orca lists what Progress asks for before you approve it.</p>
+          <p>Install the plugin in Orca. Orca lists what Progress asks for and prints the command to re-run with your approval.</p>
           <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/orca-progress</code></pre>
         </div>
       </li>
       <li>
         <div>
-          <p>Open <strong>Progress</strong> from the command palette and press its two setup buttons, <strong>Install command</strong> and <strong>Install skill</strong>. Each shows where it will write first. Then ask your coordinating agent to start a run:</p>
+          <p>Open <strong>Progress</strong> from the command palette and press its two setup buttons, <strong>Install command</strong> and <strong>Install skill</strong>. Each says where it will write first. Then ask your coordinating agent to start a run:</p>
           <pre><code><span class="prompt">$ </span>orca-progress start "Checkout redesign"</code></pre>
         </div>
       </li>
     </ol>
-    <p class="small">The skill teaches agents the rest: one ticket per unit of work, a claim before anything else, Build, Verify and done on their own ticket, and a question instead of a guess. Progress needs Node.js 22.18 or later for the command. Remote workspaces are not supported yet.</p>
+    <figure class="shot" style="margin-top:36px">
+      <img class="for-light" src="screenshots/setup-light.png" width="1000" height="850" loading="lazy" alt="The panel before any run: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/orca-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
+      <img class="for-dark" src="screenshots/setup-dark.png" width="1000" height="850" loading="lazy" alt="The panel before any run, in a dark theme: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/orca-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
+      <figcaption>A new worktree: the setup card names every path before you press a button.</figcaption>
+    </figure>
+    <p class="small">The skill teaches agents the rest: one ticket per unit of work, a claim before anything else, Build, Verify and done on their own ticket, and a question instead of a guess. The command needs Node.js 22.18 or later in the 22 line, or 23.6 or later. <a href="guide.html#install">The full install</a></p>
   </section>
 </main>
 
-<footer>
+<footer class="site-foot">
   <div class="wrap">
-    <a class="brand" href="#top"><svg aria-hidden="true"><use href="#orca"/></svg><span>Progress for Orca</span></a>
-    <p>Inspired by <a href="https://github.com/stevecastaneda/paseo-plugins/tree/main/progress">Paseo Progress</a> by <a href="https://github.com/stevecastaneda">Steve Castaneda</a>. MIT licensed.</p>
+    <a class="brand" href="./"><svg aria-hidden="true"><use href="#orca"/></svg><span>Progress for Orca</span></a>
+    <p>Inspired by <a href="https://github.com/stevecastaneda/paseo-plugins/tree/main/progress">Paseo Progress</a> by <a href="https://github.com/stevecastaneda">Steve Castaneda</a>. MIT licensed. No analytics or trackers on this site; the only third-party request is the fonts, from Google Fonts.</p>
     <nav aria-label="Project">
-      <a href="https://github.com/Lilykos/orca-progress">GitHub</a>
-      <a href="https://github.com/Lilykos/orca-progress/blob/main/LICENSE">License</a>
-      <a href="https://github.com/Lilykos/orca-progress/blob/main/docs/workflow.md">Workflow</a>
+      <ul>
+        <li><a href="guide.html">Guide</a></li>
+        <li><a href="https://github.com/Lilykos/orca-progress">GitHub</a></li>
+        <li><a href="https://github.com/Lilykos/orca-progress/blob/main/LICENSE">License</a></li>
+        <li><a href="https://github.com/Lilykos/orca-progress/blob/main/docs/workflow.md">Workflow</a></li>
+      </ul>
     </nav>
   </div>
 </footer>
-
-<script>
-  // The theme toggle: flips between light and dark and remembers the choice when storage allows.
-  document.querySelector(".toggle").addEventListener("click", function () {
-    var root = document.documentElement;
-    var current = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    var next = current === "dark" ? "light" : "dark";
-    root.dataset.theme = next;
-    try { localStorage.setItem("theme", next); } catch (e) {}
-  });
-</script>
 </body>
 </html>
