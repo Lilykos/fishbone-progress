@@ -316,7 +316,7 @@
     <ul class="facts">
       <li><b>Read workspaces</b><span>Finds the workspace the panel shows, its folder, branch and status, and lists the others for Needs you and notifications.</span></li>
       <li><b>Agent status</b><span>Reads the agents in a workspace to name each ticket's agent and to tell whether it is still running.</span></li>
-      <li><b>Past agent sessions</b><span>Reads the titles of the newest 200 sessions, to name a recorded agent that has stopped.</span></li>
+      <li><b>Past agent sessions</b><span>Reads the titles of the newest 200 sessions in a ticket owner's workspace, to name a recorded agent that has stopped or a chat with no title.</span></li>
       <li><b>Storage and Settings</b><span>Its own: which questions it already notified you about, and its three settings.</span></li>
       <li><b>Notifications</b><span>A desktop notification for each new question.</span></li>
       <li><b>Open and focus</b><span>Only when you press for it: another workspace, an agent's terminal, or a file in an Orca tab.</span></li>
@@ -334,6 +334,7 @@
       <li><b>Agents record by command</b><span>Orca plugins can't give agents tools yet, so agents record with <code>tidemark</code>, and only as well as they keep to it.</span></li>
       <li><b>The forecast is work time</b><span>LEFT adds up working minutes, not the clock. Agents in parallel finish sooner than it says.</span></li>
       <li><b>Quiet is not a verdict</b><span>It means no update for over 30 minutes: uncertainty about the reporting, not a claim the work stopped.</span></li>
+      <li><b>Some owners have no chat name</b><span>An agent whose workspace has been deleted, and a ticket claimed before workspaces were recorded, show without a chat name.</span></li>
       <li><b>Answers can be undeliverable</b><span>Record answer types only into a running terminal agent in the open workspace. A chat, a stopped agent or another workspace gets a reason and a copy button instead.</span></li>
     </ul>
     <p class="small">The rest is in the guide: <a href="guide.html#limits">What it cannot do</a> and <a href="guide.html#troubleshooting">Troubleshooting</a>.</p>

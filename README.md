@@ -138,7 +138,7 @@ Orca shows each permission in its own words before you approve Tidemark. Orca ha
 | --- | --- | --- |
 | **Read workspaces** | Lists workspaces to find the one the panel shows, its folder, branch and status. Refreshes when the focused workspace or its terminals change. | Project lists and the terminal lists of each workspace. Tidemark doesn't use either. |
 | **Agent status** | Reads the agents in a workspace when it draws a run: the agent on each ticket, and whether it is still running, which holds back the "possibly stale" warning. It asks when it needs to; it does not subscribe to change notifications, though the approval text says "get notified". | Nothing: the approval text says notified, and Tidemark only reads. |
-| **Past agent sessions** | Reads the titles of the newest 200 past agent sessions, to name a recorded session whose agent has stopped. | Each session's agent, workspace, branch, times, and message and token counts. Tidemark reads only the session id and title. |
+| **Past agent sessions** | Reads the titles of the newest 200 past sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. Tidemark asks only for that workspace. A workspace Orca no longer lists has no title to read. | Every workspace's past sessions, with each session's agent, branch, times, and message and token counts. Tidemark reads only the session id and title. |
 | **Storage** | Remembers which questions it already told you about, so each one notifies once. | Nothing: it is the plugin's own storage. |
 | **Settings** | Reads and saves its three settings: the question mode, notifications and the working indicator. | Nothing: it is the plugin's own settings. |
 | **Notifications** | A desktop notification when an agent asks a new question. | Nothing: the notification carries the plugin's name. |
@@ -164,6 +164,7 @@ Every run you start is kept in that file, and the next `start` begins a new one.
 - Agents record progress only through the `tidemark` command: Orca plugins can't give agents tools yet.
 - The progress shows in the panel, the status bar and notifications, not in an agent's chat, because Orca agents run in terminals.
 - Remote workspaces (SSH or a paired Orca server) don't show progress yet: the progress file lives on the other machine.
+- An agent whose workspace has been deleted, and a ticket claimed before workspaces were recorded, show without a chat name.
 
 ## Development
 
