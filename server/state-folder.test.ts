@@ -11,6 +11,7 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { migrateStateFolder, migrateStateOnStart, resolveStateRoot, stateFolders } from "./state-folder.ts";
+import { renameSync } from "node:fs";
 import { stateRoot } from "./store.ts";
 
 async function home(t: TestContext): Promise<string> {
@@ -169,4 +170,103 @@ test("agents recording while the folder moves lose nothing: every ticket lands i
   assert.match(shown, /Before the rename/);
   for (let index = 1; index <= 6; index++) assert.match(shown, new RegExp(`Step ${index}\\b`));
   assert.ok(lstatSync(legacy).isSymbolicLink());
+});
+
+// Review of #263: a user who keeps the state elsewhere links the old path to it.
+async function elsewhereLink(where: string, t: TestContext) {
+  const elsewhere = await realpath(await mkdtemp(join(tmpdir(), "tidemark-elsewhere-")));
+  t.after(() => rm(elsewhere, { recursive: true, force: true }));
+  await mkdir(join(elsewhere, "app-9"));
+  await writeFile(join(elsewhere, "app-9", "progress.jsonl"), '{"type":"run.started"}\n');
+  const { base, legacy } = stateFolders(where);
+  await mkdir(base, { recursive: true });
+  await symlink(elsewhere, legacy);
+  return elsewhere;
+}
+
+test("a link the user put at the old path to a folder elsewhere stays in use and is never moved", async (t) => {
+  const where = await home(t);
+  const elsewhere = await elsewhereLink(where, t);
+  const { current, legacy } = stateFolders(where);
+  assert.equal(resolveStateRoot(where), legacy, "the runs behind the link stay visible");
+  assert.equal(migrateStateFolder(where).state, "done");
+  assert.equal(existsSync(current), false, "no new, empty folder takes over");
+  assert.equal(readlinkSync(legacy), elsewhere, "the link is left as the user made it");
+  assert.ok(existsSync(join(stateRoot(where), "app-9", "progress.jsonl")));
+});
+
+test("a link to a link to a folder elsewhere is followed the same way", async (t) => {
+  const where = await home(t);
+  const elsewhere = await elsewhereLink(where, t);
+  const { base, legacy } = stateFolders(where);
+  await rm(legacy);
+  await symlink(elsewhere, join(base, "hop"));
+  await symlink(join(base, "hop"), legacy);
+  assert.equal(resolveStateRoot(where), legacy);
+  assert.equal(migrateStateFolder(where).state, "done");
+  assert.equal(existsSync(stateFolders(where).current), false);
+});
+
+test("a dangling link at the old path is not used, and nothing is moved", async (t) => {
+  const where = await home(t);
+  const { base, current, legacy } = stateFolders(where);
+  await mkdir(base, { recursive: true });
+  await symlink(join(where, "gone"), legacy);
+  assert.equal(resolveStateRoot(where), current);
+  assert.equal(migrateStateFolder(where).state, "done");
+  assert.equal(readlinkSync(legacy), join(where, "gone"));
+});
+
+test("the move's own link still resolves to the new folder", async (t) => {
+  const where = await home(t);
+  await oldRun(where);
+  migrateStateFolder(where);
+  const { current, legacy } = stateFolders(where);
+  assert.equal(readlinkSync(legacy), "tidemark");
+  assert.equal(resolveStateRoot(where), current);
+  assert.equal(migrateStateFolder(where).state, "done");
+});
+
+test("a user's link elsewhere beside a new folder is reported as both, and nothing is written behind it", async (t) => {
+  const where = await home(t);
+  const elsewhere = await elsewhereLink(where, t);
+  await mkdir(stateFolders(where).current, { recursive: true });
+  assert.equal(migrateStateFolder(where).state, "both");
+  assert.equal(existsSync(join(elsewhere, "TIDEMARK-README.txt")), false);
+});
+
+test("losing the race to another process's rename still leaves the link (the retry)", async (t) => {
+  const where = await home(t);
+  await oldRun(where);
+  const { current, legacy } = stateFolders(where);
+  let raced = false;
+  // Another process renames first and has not linked yet; this one's rename then fails.
+  const result = migrateStateFolder(where, {
+    rename: (from, to) => {
+      if (!raced) {
+        raced = true;
+        renameSync(from, to);
+        throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+      }
+      renameSync(from, to);
+    },
+  });
+  assert.equal(result.state, "moved");
+  assert.ok(lstatSync(legacy).isSymbolicLink(), "the loser finishes the link the winner hadn't made yet");
+  assert.ok(existsSync(join(current, "app-1234abcd", "progress.jsonl")));
+});
+
+test("the command says once on stderr when both folders exist, and stdout is unchanged", async (t) => {
+  const where = await home(t);
+  await oldRun(where);
+  await mkdir(stateFolders(where).current, { recursive: true });
+  const cli = fileURLToPath(new URL("../dist/server/cli.js", import.meta.url));
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: where };
+  delete env.NODE_TEST_CONTEXT;
+  const ran = await promisify(execFile)(process.execPath, [cli, "--help"], { env, cwd: where });
+  const lines = ran.stderr.split("\n").filter((line) => line.includes("Both "));
+  assert.equal(lines.length, 1, ran.stderr);
+  assert.match(lines[0], /^tidemark: Both .* Tidemark uses /);
+  assert.doesNotMatch(ran.stdout, /Both /);
+  assert.match(ran.stdout, /^Usage: tidemark/);
 });

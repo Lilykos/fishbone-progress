@@ -7,7 +7,7 @@ var __export = (target, all) => {
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
+import { existsSync as existsSync3, realpathSync as realpathSync5, statSync as statSync3 } from "node:fs";
 import { basename as basename5, dirname as dirname5, join as join10, relative as relative4, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
@@ -20930,13 +20930,13 @@ async function installLaunchers(path, platform = process.platform) {
 
 // server/store.ts
 import { createHash } from "node:crypto";
-import { realpathSync as realpathSync2 } from "node:fs";
+import { realpathSync as realpathSync3 } from "node:fs";
 import { readFile as readFile3, readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
 import { basename as basename3, join as join7, normalize, resolve as resolve2 } from "node:path";
 
 // server/state-folder.ts
-import { lstatSync, readdirSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync as realpathSync2, renameSync, rmdirSync, statSync as statSync2, symlinkSync, writeFileSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { join as join6 } from "node:path";
 var STATE_NAME = "tidemark";
@@ -20953,10 +20953,25 @@ function kind(path) {
   if (info.isSymbolicLink()) return "link";
   return info.isDirectory() ? "folder" : "other";
 }
+function leadsToFolder(path) {
+  try {
+    return statSync2(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function sameFolder(a, b) {
+  try {
+    return realpathSync2(a) === realpathSync2(b);
+  } catch {
+    return false;
+  }
+}
 function resolveStateRoot(home = homedir2()) {
   const { current, legacy } = stateFolders(home);
   if (kind(current) !== "missing") return current;
-  return kind(legacy) === "folder" ? legacy : current;
+  const old = kind(legacy);
+  return old === "folder" || old === "link" && leadsToFolder(legacy) ? legacy : current;
 }
 function code(error62) {
   return error62?.code;
@@ -20979,16 +20994,23 @@ function linkLegacy(current, legacy) {
   }
   return { state: "moved" };
 }
-function both(current, legacy) {
+function both(current, legacy, note = true) {
   const message = `Both ${legacy} and ${current} exist. Tidemark uses ${current} and leaves ${legacy} as it is: move any runs you still need from it, then delete it.`;
-  try {
-    writeFileSync(join6(legacy, BOTH_NOTE), `${message}
-`, { flag: "wx" });
-  } catch {
+  if (note) {
+    try {
+      writeFileSync(
+        join6(legacy, BOTH_NOTE),
+        `${message}
+A write made by a copy from before the rename in the instant of the move can land here: copy any run folder you find here into ${current}.
+`,
+        { flag: "wx" }
+      );
+    } catch {
+    }
   }
   return { state: "both", message };
 }
-function migrateStateFolder(home = homedir2()) {
+function migrateStateFolder(home = homedir2(), ops = { rename: renameSync }) {
   const { current, legacy } = stateFolders(home);
   for (let attempt = 0; attempt < 3; attempt++) {
     const now = kind(current);
@@ -20996,6 +21018,11 @@ function migrateStateFolder(home = homedir2()) {
     if (old === "missing") {
       if (now === "folder" && kind(join6(current, MARKER2)) !== "missing") return linkLegacy(current, legacy);
       return { state: now === "missing" ? "fresh" : "done" };
+    }
+    if (old === "link") {
+      if (!leadsToFolder(legacy) || sameFolder(legacy, current)) return { state: "done" };
+      if (now === "missing") return { state: "done", message: `${legacy} is a link to a folder elsewhere, so Tidemark keeps using it and moves nothing.` };
+      return both(current, legacy, false);
     }
     if (old !== "folder") return { state: "done" };
     if (now !== "missing") {
@@ -21011,7 +21038,7 @@ function migrateStateFolder(home = homedir2()) {
     try {
       writeFileSync(join6(legacy, MARKER2), `Moved to ~/.local/state/${STATE_NAME} by Tidemark.
 `);
-      renameSync(legacy, current);
+      ops.rename(legacy, current);
     } catch (error62) {
       if (["ENOENT", "EEXIST", "ENOTEMPTY", "EISDIR", "ENOTDIR"].includes(code(error62) ?? "")) continue;
       return { state: "failed", message: `Could not move ${legacy} to ${current}: ${error62.message}. Tidemark keeps using ${legacy}.` };
@@ -21047,7 +21074,7 @@ function stateRoot(home = homedir3()) {
 function outsideDirectory(root, home = homedir3()) {
   let real = root;
   try {
-    real = realpathSync2(root);
+    real = realpathSync3(root);
   } catch {
   }
   const hash2 = createHash("sha1").update(real).digest("hex").slice(0, 8);
@@ -21131,7 +21158,7 @@ async function recordSave(root, status) {
 // server/snapshot.ts
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { constants as constants2, lstatSync as lstatSync2, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
+import { constants as constants2, lstatSync as lstatSync2, mkdirSync, realpathSync as realpathSync4 } from "node:fs";
 import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
 import { basename as basename4, dirname as dirname4, extname, join as join8, relative as relative3, resolve as resolve3 } from "node:path";
 
@@ -21220,7 +21247,7 @@ function ownedFolder(worktree, name) {
   const root = stateRoot();
   let realRoot;
   try {
-    realRoot = realpathSync3(root);
+    realRoot = realpathSync4(root);
   } catch {
     realRoot = root;
   }
@@ -21229,7 +21256,7 @@ function ownedFolder(worktree, name) {
   let realStore = join8(realRoot, basename4(store));
   if (storeEntry) {
     try {
-      realStore = realpathSync3(store);
+      realStore = realpathSync4(store);
     } catch {
       return null;
     }
@@ -21242,7 +21269,7 @@ function ownedFolder(worktree, name) {
   if (entry) {
     let resolved;
     try {
-      resolved = realpathSync3(lexical);
+      resolved = realpathSync4(lexical);
     } catch {
       return null;
     }
@@ -21298,13 +21325,13 @@ async function copyIntoAttachments(worktree, source, options = {}) {
 function resolveRecordedFile(worktree, recorded, scope) {
   let realWorktree;
   try {
-    realWorktree = realpathSync3(worktree);
+    realWorktree = realpathSync4(worktree);
   } catch {
     return { state: "missing" };
   }
   let realTarget = null;
   try {
-    realTarget = realpathSync3(resolve3(worktree, recorded));
+    realTarget = realpathSync4(resolve3(worktree, recorded));
   } catch {
     realTarget = null;
   }
@@ -21317,7 +21344,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
     for (const name of copyNames(recorded, scope)) {
       let repaired = null;
       try {
-        repaired = realpathSync3(join8(folder, name));
+        repaired = realpathSync4(join8(folder, name));
       } catch {
         repaired = null;
       }
@@ -22425,7 +22452,7 @@ ${modeLine(mode)}`
         );
       };
       if (!canonical) return missing();
-      const confirmed = statSync2(canonical, { throwIfNoEntry: false });
+      const confirmed = statSync3(canonical, { throwIfNoEntry: false });
       if (!confirmed) return missing();
       if (!confirmed.isFile())
         throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
@@ -22538,25 +22565,25 @@ function importHint(id, source, runId) {
 function rootRelative(target, cwd, root) {
   const absolute = resolve4(cwd, target);
   const inside = relative4(root, absolute);
-  const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  const suffix = target.endsWith("/") || statSync3(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
 async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve4(cwd, target);
-  const canonicalRoot = realpathSync4(root);
-  const canonicalCwd = realpathSync4(cwd);
+  const canonicalRoot = realpathSync5(root);
+  const canonicalCwd = realpathSync5(cwd);
   let lexicalRoot = resolve4(cwd);
-  while (realpathSync4(lexicalRoot) !== canonicalRoot) {
+  while (realpathSync5(lexicalRoot) !== canonicalRoot) {
     const parent = dirname5(lexicalRoot);
     if (parent === lexicalRoot) break;
     lexicalRoot = parent;
   }
   const fromRoot = relative4(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve4(canonicalRoot, fromRoot) : resolve4(canonicalCwd, target);
+  const rooted = !outside(fromRoot) && realpathSync5(lexicalRoot) === canonicalRoot ? resolve4(canonicalRoot, fromRoot) : resolve4(canonicalCwd, target);
   let canonical = rooted;
   try {
-    canonical = realpathSync4(absolute);
+    canonical = realpathSync5(absolute);
   } catch {
   }
   if (!outside(relative4(canonicalRoot, rooted)) && !outside(relative4(canonicalRoot, canonical)))
@@ -22577,7 +22604,7 @@ async function recordPath(target, cwd, root, id, scope) {
     );
   let willBe = absolute;
   try {
-    willBe = join10(realpathSync4(dirname5(absolute)), basename5(absolute));
+    willBe = join10(realpathSync5(dirname5(absolute)), basename5(absolute));
   } catch {
     willBe = absolute;
   }
@@ -22625,7 +22652,7 @@ function sourceOf(root, recorded) {
 }
 function sourceOfOrNull(absolute) {
   try {
-    return realpathSync4(absolute);
+    return realpathSync5(absolute);
   } catch {
     return null;
   }
@@ -22635,7 +22662,7 @@ function mib(bytes) {
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync2(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync3(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -22860,13 +22887,14 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync4(process.argv[1]) === realpathSync4(fileURLToPath2(import.meta.url));
+    return realpathSync5(process.argv[1]) === realpathSync5(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }
 }
 if (isMain()) {
-  migrateStateOnStart();
+  const migration = migrateStateOnStart();
+  if (migration?.state === "both" && migration.message) console.error(`tidemark: ${migration.message}`);
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
     program: programName(),

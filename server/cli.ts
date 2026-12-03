@@ -1498,7 +1498,10 @@ function isMain(): boolean {
 if (isMain()) {
   // #252: move ~/.local/state/orca-progress to ~/.local/state/tidemark once,
   // before anything reads the state. A failed move leaves the old folder in use.
-  migrateStateOnStart();
+  // When both folders exist, say once, on stderr, which one is used: stdout
+  // stays what scripts and agents read.
+  const migration = migrateStateOnStart();
+  if (migration?.state === "both" && migration.message) console.error(`tidemark: ${migration.message}`);
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
     program: programName(),

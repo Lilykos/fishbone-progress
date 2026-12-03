@@ -8,7 +8,7 @@
 // agent's launcher that has not been updated) writes into the new folder. A
 // marker written into the folder just before the rename lets a later call
 // finish the link if a process stopped between the two steps.
-import { lstatSync, readdirSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -31,13 +31,33 @@ function kind(path: string): Kind {
   return info.isDirectory() ? "folder" : "other";
 }
 
+// Whether a path, links followed, is a folder.
+function leadsToFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function sameFolder(a: string, b: string): boolean {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+}
+
 // Read only, so it is safe anywhere: the new folder once it exists; until then
-// an old folder that hasn't moved yet (the move failed, or hasn't run), so no
-// run disappears from the panel.
+// an old folder that hasn't moved yet (the move failed, or hasn't run), or a
+// link the user put at the old path to keep the state elsewhere, so no run
+// disappears from the panel. A link the move made leads to the new folder, so
+// it is never chosen over it.
 export function resolveStateRoot(home = homedir()): string {
   const { current, legacy } = stateFolders(home);
   if (kind(current) !== "missing") return current;
-  return kind(legacy) === "folder" ? legacy : current;
+  const old = kind(legacy);
+  return old === "folder" || (old === "link" && leadsToFolder(legacy)) ? legacy : current;
 }
 
 export type MigrationState = "fresh" | "moved" | "done" | "both" | "failed";
@@ -69,11 +89,20 @@ function linkLegacy(current: string, legacy: string): Migration {
   return { state: "moved" };
 }
 
-function both(current: string, legacy: string): Migration {
+// The note also covers the one case the move can't prevent: a copy of the
+// plugin from before the rename writing in the instant between the rename and
+// the link recreates the old folder with only that write in it.
+function both(current: string, legacy: string, note = true): Migration {
   const message = `Both ${legacy} and ${current} exist. Tidemark uses ${current} and leaves ${legacy} as it is: move any runs you still need from it, then delete it.`;
-  try {
-    writeFileSync(join(legacy, BOTH_NOTE), `${message}\n`, { flag: "wx" });
-  } catch {}
+  if (note) {
+    try {
+      writeFileSync(
+        join(legacy, BOTH_NOTE),
+        `${message}\nA write made by a copy from before the rename in the instant of the move can land here: copy any run folder you find here into ${current}.\n`,
+        { flag: "wx" },
+      );
+    } catch {}
+  }
   return { state: "both", message };
 }
 
@@ -81,7 +110,10 @@ function both(current: string, legacy: string): Migration {
 // processes at once and on every start: each step either finds the work done
 // or does it. Never deletes a run; a folder it cannot move stays where it is
 // and stays in use (resolveStateRoot).
-export function migrateStateFolder(home = homedir()): Migration {
+// A seam for tests: the rename another process may race.
+export type MigrationOps = { rename: (from: string, to: string) => void };
+
+export function migrateStateFolder(home = homedir(), ops: MigrationOps = { rename: renameSync }): Migration {
   const { current, legacy } = stateFolders(home);
   for (let attempt = 0; attempt < 3; attempt++) {
     const now = kind(current);
@@ -90,6 +122,14 @@ export function migrateStateFolder(home = homedir()): Migration {
       // A process stopped between the rename and the link: finish the link.
       if (now === "folder" && kind(join(current, MARKER)) !== "missing") return linkLegacy(current, legacy);
       return { state: now === "missing" ? "fresh" : "done" };
+    }
+    if (old === "link") {
+      // The move's own link, or nothing behind it: done. A link the user made
+      // to a folder elsewhere is their choice of where the state lives: it is
+      // never moved, and stays in use while the new folder doesn't exist.
+      if (!leadsToFolder(legacy) || sameFolder(legacy, current)) return { state: "done" };
+      if (now === "missing") return { state: "done", message: `${legacy} is a link to a folder elsewhere, so Tidemark keeps using it and moves nothing.` };
+      return both(current, legacy, false);
     }
     if (old !== "folder") return { state: "done" };
     if (now !== "missing") {
@@ -104,7 +144,7 @@ export function migrateStateFolder(home = homedir()): Migration {
     }
     try {
       writeFileSync(join(legacy, MARKER), `Moved to ~/.local/state/${STATE_NAME} by Tidemark.\n`);
-      renameSync(legacy, current);
+      ops.rename(legacy, current);
     } catch (error) {
       // Another process moved it first, or made the new folder: look again.
       if (["ENOENT", "EEXIST", "ENOTEMPTY", "EISDIR", "ENOTDIR"].includes(code(error) ?? "")) continue;
