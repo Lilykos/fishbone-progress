@@ -97,7 +97,7 @@ strong { font-weight: 650; }
    fold behind a Menu button once site.js runs; without it they wrap under the brand. */
 .site-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-top: 16px; padding-bottom: 16px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--display); font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; margin-right: auto; }
-.brand svg { width: 50px; height: 32px; flex: none; }
+.brand svg { width: 46px; height: 34px; flex: none; }
 .brand:hover { color: var(--ink); }
 .site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px; }
 .site-nav a { display: block; text-decoration: none; padding: 8px 10px; border-radius: 8px; font-weight: 500; }
@@ -133,7 +133,7 @@ strong { font-weight: 650; }
 
 /* Hero */
 .hero { padding-top: 24px; padding-bottom: 8px; display: grid; gap: 8px; }
-.hero-mark { width: clamp(190px, 54vw, 280px); height: auto; }
+.hero-mark { width: clamp(170px, 48vw, 250px); height: auto; }
 .hero h1 {
   font-family: var(--display);
   font-variation-settings: "opsz" 96;
@@ -160,7 +160,7 @@ strong { font-weight: 650; }
 .meta { color: var(--ink-2); font-size: 0.95rem; }
 @media (min-width: 860px) {
   .hero { grid-template-columns: 1fr auto; align-items: end; column-gap: 48px; padding-top: 56px; }
-  .hero-mark { grid-column: 2; grid-row: 1 / span 2; width: clamp(300px, 32vw, 420px); align-self: center; margin: 0; }
+  .hero-mark { grid-column: 2; grid-row: 1 / span 2; width: clamp(260px, 28vw, 370px); align-self: center; margin: 0; }
   .hero-copy { grid-column: 1; grid-row: 1; }
 }
 

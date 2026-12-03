@@ -52,6 +52,32 @@ test("the waterline is the orca's own black/white edge, and it runs on past the 
   assert.ok(end[1] < waterline, "the tick ends above the waterline: the level the work reached");
 });
 
+test("it reads as an orca, not a shark: a fin that curves back, a pectoral fin, the eye patch and a mark up the flank", async () => {
+  const { paths, above, line } = shapes(await read("icon.svg"));
+  const top = points(above.d);
+  const waterline = top[0][1];
+  // The outline's anchors (the end point of each segment): the fin's tip is the highest.
+  const anchors = [...above.d.matchAll(/[MLC]((?: ?-?\d+(?:\.\d+)?)+)/g)].map((match) => match[1].trim().split(" ").map(Number).slice(-2) as Point);
+  const tip = anchors.reduce((best, p, i) => (p[1] < anchors[best][1] ? i : best), 0);
+  const fin = anchors[tip];
+  // A falcate fin: its tip leans back (toward the tail) behind both ends of its base.
+  assert.ok(fin[0] < Math.min(anchors[tip - 1][0], anchors[tip + 1][0]), "the dorsal fin's tip curves back past its base");
+  // A black pectoral fin hangs below the water, over the white belly.
+  const pectoral = paths.filter((path) => path.fill === INK && path !== above);
+  assert.equal(pectoral.length, 1, "one pectoral fin");
+  assert.ok(points(pectoral[0].d).every(([, y]) => y > waterline), "the pectoral fin is under the water");
+  // White markings above the water: the eye patch by the head and a lobe up the flank toward the tail.
+  const marks = paths.filter((path) => path.fill === WHITE && !path.stroke).map((path) => points(path.d));
+  const nose = Math.max(...top.map(([x]) => x));
+  assert.ok(marks.some((m) => m.every(([x, y]) => y < waterline && x > nose - 12)), "an eye patch on the head");
+  assert.ok(marks.some((m) => m.some(([, y]) => y < waterline - 4) && Math.min(...m.map(([x]) => x)) < points(line.d)[0][0]), "a white lobe up the flank, behind where the line starts");
+  // Compact enough to fill a small slot: no wider than 3:2 including the tick.
+  const all = [...top, ...points(line.d)];
+  const width = Math.max(...all.map(([x]) => x)) - Math.min(...all.map(([x]) => x));
+  const height = Math.max(...points(paths[0].d).map(([, y]) => y), ...points(pectoral[0].d).map(([, y]) => y)) - fin[1];
+  assert.ok(width / height <= 1.5, `close to 4:3 (${(width / height).toFixed(2)})`);
+});
+
 test("the mark holds on light and dark themes: keylines, no gradients, one accent", async () => {
   const svg = await read("icon.svg");
   const { above, below } = shapes(svg);
@@ -74,9 +100,9 @@ test("the sidebar icon is one path of the same idea, drawn by Orca in the theme 
   assert.match(icon.path, /^[MLCAZ0-9. ]+$/, "commands and numbers separated only by spaces");
   const numbers = [...icon.path.matchAll(/-?\d+(?:\.\d+)?/g)].map((match) => Number(match[0]));
   assert.ok(numbers.every((n) => n >= 0 && n <= 24), "drawn inside the 24 grid");
-  // Three pieces: the orca above the water, its belly below, and the tick, with the
-  // waterline left as the gap between the halves.
-  assert.equal(icon.path.match(/M/g)?.length, 3);
+  // Five pieces: the orca above the water, its eye patch cut out of it, the belly and
+  // the pectoral fin below, and the tick; the waterline is the gap between the halves.
+  assert.equal(icon.path.match(/M/g)?.length, 5);
   assert.match(manifest.engines.orca, />=1\.4\.(27[4-9]|2[89]\d|[3-9]\d\d)/, "path icons need Orca 1.4.274");
 });
 

@@ -16,7 +16,7 @@ test("the logo is the plugin's own mark, drawn as an inline SVG (an image from a
   assert.equal(drawn.props.role, "img");
   assert.equal(drawn.props["aria-label"], "Progress logo");
   const svg = drawn.props.dangerouslySetInnerHTML.__html as string;
-  assert.match(svg, /^<svg[^>]*viewBox="3 -6 50.4 50.4"/, "a real svg document");
+  assert.match(svg, /^<svg[^>]*viewBox="3 -5.47 49 49"/, "a real svg document");
   assert.match(svg, /width="40" height="40"/, "drawn at the asked size");
   assert.doesNotMatch(svg, /<script|<image|href=/, "nothing that loads or runs");
   assert.doesNotMatch(svg, /<rect/, "no tile behind the mark: it floats on the panel");
