@@ -44,6 +44,8 @@ npm run build       # regenerates dist/ and panel/app.js: commit them with the s
 
 `npm run verify` runs typecheck, build plus committed-bundle freshness (hashes before and after the build), tests, `git diff --check` and `git diff --cached --check`, and `orca plugin validate . --json` / `orca plugin check . --json`; it skips manifest validation with a message when the `orca` CLI is absent, and the browser checks skip without Chrome/Chromium. `--only=<step>` runs a subset. CI was dropped at the owner's request because GitHub Actions credits are unavailable (#20, PR #35); do not add a workflow unless asked.
 
+`npm test` runs the suite in two passes (`scripts/test.mjs`, #268): the headless-browser checks (`test-support/browser-*.test.ts`, each starting its own Chrome) with a concurrency cap of 2, and the rest with a cap of 4.
+
 In Orca (dev copy, key `local.tidemark`):
 
 ```sh
