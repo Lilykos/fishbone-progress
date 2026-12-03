@@ -37,3 +37,25 @@ test("the committed bundles name no module path above the checkout", async () =>
     assert.doesNotMatch(text, /^\/\/ \.\.\//m, `${path} would differ when built from another checkout`);
   }
 });
+
+// #256: the bundles are built unminified, so every file in the tree reads as code
+// (the listing policy refuses "minified-to-hide code"), and zod is imported as a
+// namespace so only the schemas the code uses are bundled, not its 40 locales,
+// JSON Schema import or JIT compiler.
+const BUNDLES = ["dist/worker.mjs", "dist/server/cli.js", "panel/app.js"];
+
+test("the committed bundles are not minified: no line is longer than 10,000 characters", async () => {
+  for (const path of BUNDLES) {
+    const text = await readFile(join(ROOT, path), "utf8");
+    const longest = Math.max(...text.split("\n").map((line) => line.length));
+    assert.ok(longest <= 10_000, `${path} has a line of ${longest} characters`);
+  }
+});
+
+test("the committed bundles carry only the zod they use", async () => {
+  for (const path of BUNDLES) {
+    const text = await readFile(join(ROOT, path), "utf8");
+    assert.doesNotMatch(text, /node_modules\/zod\/v4\/locales\/(?!en\.js)/, `${path} bundles zod's locales`);
+    assert.doesNotMatch(text, /node_modules\/zod\/v4\/classic\/from-json-schema\.js/, `${path} bundles zod's JSON Schema import`);
+  }
+});

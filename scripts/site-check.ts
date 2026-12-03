@@ -16,7 +16,7 @@ import { sleep, withBrowser, type BrowserPage } from "../test-support/browser.ts
 
 const DOCS = fileURLToPath(new URL("../docs/", import.meta.url));
 const BASE = "/orca-tidemark/";
-const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml" };
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
 
 // Like Pages: a folder serves its index.html, and anything missing serves 404.html with a 404.
 const server = createServer(async (request, response) => {

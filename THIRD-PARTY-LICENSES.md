@@ -20,7 +20,6 @@ Progress bundles the packages below into `panel/app.js` (the panel) and `dist/wo
 | hyphenate-style-name | 1.1.0 | BSD-3-Clause | panel |
 | inline-style-prefixer | 7.0.1 | MIT | panel |
 | nullthrows | 1.1.1 | MIT | panel |
-| postcss-value-parser | 4.2.0 | MIT | panel |
 | styleq | 0.1.3 | MIT | panel |
 | memoize-one | 6.0.0 | MIT | panel |
 | @react-native/normalize-colors | 0.74.89 | MIT | panel |
@@ -60,8 +59,6 @@ The components below are MIT licensed. Each copyright notice listed here, with t
   - Copyright (c) 2015 Robin Frischmann
 - `nullthrows`
   - Copyright (c) 2016 Andres Suarez
-- `postcss-value-parser`
-  - Copyright (c) Bogdan Chadkin <trysound@yandex.ru>
 - `styleq`
   - Copyright (c) Nicolas Gallagher
 - `memoize-one`

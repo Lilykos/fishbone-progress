@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { QUESTION_MODES } from "./question-modes.ts";
 
 // One line of `progress.jsonl`. The command-line tool writes these; the

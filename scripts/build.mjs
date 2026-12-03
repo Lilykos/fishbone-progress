@@ -37,14 +37,15 @@ async function buildAll() {
 
   // The panel: upstream's React Native client on react-native-web, in one module
   // beside panel/index.html. Orca loads prebuilt files as they are; only files it
-  // transpiles itself have a 1 MiB limit.
+  // transpiles itself have a 1 MiB limit. Not minified, like the worker and the
+  // command (#256): the directory's listing policy refuses "minified-to-hide code",
+  // so every bundle stays readable, with each module's source path above its code.
   await build({
     ...common,
     entryPoints: ["panel/main.tsx"],
     platform: "browser",
     format: "esm",
     target: "es2022",
-    minify: true,
     jsx: "automatic",
     jsxImportSource: "react",
     alias: { "react-native": "react-native-web" },
