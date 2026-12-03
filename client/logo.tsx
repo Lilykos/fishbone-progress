@@ -7,5 +7,5 @@ import { LOGO_SVG } from "./logo-svg";
 
 export function Logo({ size }: { size: number }) {
   const svg = LOGO_SVG.replace('width="512" height="512"', `width="${size}" height="${size}"`);
-  return <div role="img" aria-label="Progress logo" style={{ width: size, height: size, flex: "none", display: "block" }} dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <div role="img" aria-label="Tidemark logo" style={{ width: size, height: size, flex: "none", display: "block" }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }

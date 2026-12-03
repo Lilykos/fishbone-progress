@@ -1,4 +1,4 @@
-// The Progress mark, drawn at the left of the run header, with the title and the
+// The Tidemark mark, drawn at the left of the run header, with the title and the
 // workspace's name beside it (owner request).
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -14,7 +14,7 @@ test("the logo is the plugin's own mark, drawn as an inline SVG (an image from a
   const drawn = Logo({ size: 40 }) as { type: string; props: Record<string, any> };
   assert.equal(drawn.type, "div", "a plain element holding the svg, as the agent marks are");
   assert.equal(drawn.props.role, "img");
-  assert.equal(drawn.props["aria-label"], "Progress logo");
+  assert.equal(drawn.props["aria-label"], "Tidemark logo");
   const svg = drawn.props.dangerouslySetInnerHTML.__html as string;
   assert.match(svg, /^<svg[^>]*viewBox="-192.25 -207 448.5 448.5"/, "a real svg document");
   assert.match(svg, /width="40" height="40"/, "drawn at the asked size");

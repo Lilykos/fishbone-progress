@@ -50643,7 +50643,7 @@ var LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-192.25 -207 44
 var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
 function Logo({ size }) {
   const svg2 = LOGO_SVG.replace('width="512" height="512"', `width="${size}" height="${size}"`);
-  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { role: "img", "aria-label": "Progress logo", style: { width: size, height: size, flex: "none", display: "block" }, dangerouslySetInnerHTML: { __html: svg2 } });
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { role: "img", "aria-label": "Tidemark logo", style: { width: size, height: size, flex: "none", display: "block" }, dangerouslySetInnerHTML: { __html: svg2 } });
 }
 
 // client/run-identity.tsx
