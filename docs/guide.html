@@ -150,8 +150,8 @@
   </ul>
   <p>Neither button replaces a file you made: when something else is already at the path, the card says so and leaves it alone. The command needs Node.js 22.18 or later in the 22 line, or 23.6 or later. The same checks, with the same buttons, are under <strong>Setup</strong> in the panel's Settings.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/setup-light.png" width="1000" height="850" loading="lazy" alt="The panel before any run: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/tidemark; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
-    <img class="for-dark" src="screenshots/setup-dark.png" width="1000" height="850" loading="lazy" alt="The panel before any run, in a dark theme: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/tidemark; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
+    <img class="for-light" src="screenshots/setup-light.webp" width="1000" height="850" loading="lazy" alt="The panel before any run: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/tidemark; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
+    <img class="for-dark" src="screenshots/setup-dark.webp" width="1000" height="850" loading="lazy" alt="The panel before any run, in a dark theme: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/tidemark; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
   </figure>
   <p>Uninstalling the plugin leaves both in place. Delete <code>~/.local/bin/tidemark</code> (and <code>~/.local/bin/orca-progress</code>, if an earlier version wrote it) and the <code>tidemark</code> links in those skills folders yourself if you want them gone.</p>
 
@@ -195,8 +195,8 @@
   <h3 id="panel"><a href="#panel">One dashboard per worktree</a></h3>
   <p>The <strong>Tidemark</strong> panel in Orca's right sidebar shows the workspace you have focused, and follows you when you switch. It reads that worktree's progress file and redraws by itself as agents record; there is nothing to refresh. The gear at its top right opens a menu: <strong>Copy recap</strong>, <strong>Browse runs</strong>, <strong>Save to repo…</strong> (in a git repo) and <strong>Settings</strong>.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/gear-light.png" width="1000" height="562" loading="lazy" alt="The gear menu open over the run header: Copy recap, paste a handoff recap of this run into another agent; Browse runs, every run this worktree recorded; Save to repo, run history stays on this computer until you save it; and Settings.">
-    <img class="for-dark" src="screenshots/gear-dark.png" width="1000" height="562" loading="lazy" alt="The gear menu open over the run header, in a dark theme: Copy recap, paste a handoff recap of this run into another agent; Browse runs, every run this worktree recorded; Save to repo, run history stays on this computer until you save it; and Settings.">
+    <img class="for-light" src="screenshots/gear-light.webp" width="1000" height="562" loading="lazy" alt="The gear menu open over the run header: Copy recap, paste a handoff recap of this run into another agent; Browse runs, every run this worktree recorded; Save to repo, run history stays on this computer until you save it; and Settings.">
+    <img class="for-dark" src="screenshots/gear-dark.webp" width="1000" height="562" loading="lazy" alt="The gear menu open over the run header, in a dark theme: Copy recap, paste a handoff recap of this run into another agent; Browse runs, every run this worktree recorded; Save to repo, run history stays on this computer until you save it; and Settings.">
   </figure>
 
   <h3 id="header"><a href="#header">The run header</a></h3>
@@ -218,22 +218,22 @@
   </ul>
   <p>While Orca reports the ticket's agent at work, a small working indicator turns on the agent's mark. <a href="#settings">Settings</a> picks its style.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/rows-light.png" width="1000" height="810" loading="lazy" alt="The Tasks card: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m and 10 points, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its agent, issue, running time and points.">
-    <img class="for-dark" src="screenshots/rows-dark.png" width="1000" height="810" loading="lazy" alt="The Tasks card in a dark theme: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m and 10 points, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its agent, issue, running time and points.">
+    <img class="for-light" src="screenshots/rows-light.webp" width="1000" height="810" loading="lazy" alt="The Tasks card: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m and 10 points, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its agent, issue, running time and points.">
+    <img class="for-dark" src="screenshots/rows-dark.webp" width="1000" height="810" loading="lazy" alt="The Tasks card in a dark theme: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m and 10 points, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its agent, issue, running time and points.">
   </figure>
 
   <h3 id="filters"><a href="#filters">Filter tabs and search</a></h3>
   <p>The Tasks card has five tabs, each with a count: <strong>All</strong>, <strong>Working</strong>, <strong>Waiting</strong> (not started, or held behind another ticket: the order of work, not a problem), <strong>Blocked</strong> and <strong>Done</strong>. All folds the finished tickets into the one row; Done lists them in full. The search field beside the title narrows whichever tab is chosen by title or id, however the id is typed: <em>Task 03</em>, <em>03</em> and <em>3</em> all find Task 03. The tab counts follow the search, so a tab that would show nothing says so before you choose it.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/filters-light.png" width="1000" height="502" loading="lazy" alt="The Tasks card with pay typed in its search: the tabs now count All 2, Working 1, Waiting, Blocked 1 and Done, and the list shows Task 04, Payment step with saved cards, in Review, and Task 07, Apple Pay and Google Pay buttons, Blocked.">
-    <img class="for-dark" src="screenshots/filters-dark.png" width="1000" height="502" loading="lazy" alt="The Tasks card in a dark theme with pay typed in its search: the tabs now count All 2, Working 1, Waiting, Blocked 1 and Done, and the list shows Task 04, Payment step with saved cards, in Review, and Task 07, Apple Pay and Google Pay buttons, Blocked.">
+    <img class="for-light" src="screenshots/filters-light.webp" width="1000" height="502" loading="lazy" alt="The Tasks card with pay typed in its search: the tabs now count All 2, Working 1, Waiting, Blocked 1 and Done, and the list shows Task 04, Payment step with saved cards, in Review, and Task 07, Apple Pay and Google Pay buttons, Blocked.">
+    <img class="for-dark" src="screenshots/filters-dark.webp" width="1000" height="502" loading="lazy" alt="The Tasks card in a dark theme with pay typed in its search: the tabs now count All 2, Working 1, Waiting, Blocked 1 and Done, and the list shows Task 04, Payment step with saved cards, in Review, and Task 07, Apple Pay and Google Pay buttons, Blocked.">
   </figure>
 
   <h3 id="ticket-dialog"><a href="#ticket-dialog">The ticket dialog</a></h3>
   <p>Press a ticket for its story: its agent and its row's lines, its latest note (long notes fold behind <strong>More</strong>), its facts (when it started, its size in points, and what it took once done), then tabs for its <strong>Activity</strong> grouped by stage, its <strong>Deliverables</strong> and its <strong>Questions</strong>, each only when it has some. A note recorded without <code>--ticket</code> shows under whichever ticket was working then, marked <em>by time</em>.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/ticket-dialog-light.png" width="1000" height="768" loading="lazy" alt="Task 05, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
-    <img class="for-dark" src="screenshots/ticket-dialog-dark.png" width="1000" height="768" loading="lazy" alt="Task 05 in a dark theme, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
+    <img class="for-light" src="screenshots/ticket-dialog-light.webp" width="1000" height="768" loading="lazy" alt="Task 05, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
+    <img class="for-dark" src="screenshots/ticket-dialog-dark.webp" width="1000" height="768" loading="lazy" alt="Task 05 in a dark theme, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
   </figure>
 
   <h3 id="stuck"><a href="#stuck">Stuck</a></h3>
@@ -280,8 +280,8 @@
   <h2 id="h-questions"><a href="#questions">Questions</a></h2>
   <p>When a decision belongs to you, an agent asks with <code>question ask</code>: a short title, the question, lettered options with what each means, and the one it recommends. Each question keeps a permanent reference (Q1, Q2, …). The Questions card lists the waiting ones; press one for its dialog.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/question-light.png" width="1000" height="1062" loading="lazy" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
-    <img class="for-dark" src="screenshots/question-dark.png" width="1000" height="1062" loading="lazy" alt="Question Q1 in a dark theme, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
+    <img class="for-light" src="screenshots/question-light.webp" width="1000" height="1062" loading="lazy" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
+    <img class="for-dark" src="screenshots/question-dark.webp" width="1000" height="1062" loading="lazy" alt="Question Q1 in a dark theme, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
   </figure>
 
   <h3 id="question-modes"><a href="#question-modes">What the agent does while you decide</a></h3>
@@ -326,8 +326,8 @@
   </ul>
   <p>A file from outside the dashboard's worktree is copied into its attachments when it is recorded, so the preview works and the copy outlives the agent's checkout. Tidemark only opens files inside the worktree or that copy.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/preview-light.png" width="1000" height="940" loading="lazy" alt="The preview of a Markdown report, Checkout audit: 14 steps, 6 drop-off points, drawn in the panel with its headings, a table of where people leave the checkout and a numbered list of recommendations, its path docs/checkout-audit.md, and Back and Open buttons.">
-    <img class="for-dark" src="screenshots/preview-dark.png" width="1000" height="940" loading="lazy" alt="The preview of a Markdown report in a dark theme, Checkout audit: 14 steps, 6 drop-off points, drawn in the panel with its headings, a table of where people leave the checkout and a numbered list of recommendations, its path docs/checkout-audit.md, and Back and Open buttons.">
+    <img class="for-light" src="screenshots/preview-light.webp" width="1000" height="940" loading="lazy" alt="The preview of a Markdown report, Checkout audit: 14 steps, 6 drop-off points, drawn in the panel with its headings, a table of where people leave the checkout and a numbered list of recommendations, its path docs/checkout-audit.md, and Back and Open buttons.">
+    <img class="for-dark" src="screenshots/preview-dark.webp" width="1000" height="940" loading="lazy" alt="The preview of a Markdown report in a dark theme, Checkout audit: 14 steps, 6 drop-off points, drawn in the panel with its headings, a table of where people leave the checkout and a numbered list of recommendations, its path docs/checkout-audit.md, and Back and Open buttons.">
   </figure>
 
   <h3 id="reviews"><a href="#reviews">Reviews</a></h3>
@@ -339,8 +339,8 @@
   <h2 id="h-runs"><a href="#runs">Earlier runs and Save to repo</a></h2>
   <p>Every run you start stays in the worktree's progress file; the next <code>start</code> begins a new one and the dashboard shows the newest. <strong>Browse runs</strong>, in the gear menu, lists every run the worktree recorded, newest first, with its date, outcome and unfinished work. Opening one shows its own tickets, questions and deliverables read-only: nothing there reopens it or changes the current run. A deliverable whose file was moved or deleted says so instead of failing, and one still there opens in the same preview.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/runs-light.png" width="1000" height="706" loading="lazy" alt="The Runs dialog: past runs open read-only. Checkout redesign, marked Current, 6 of 9 tickets unfinished with 1 question; Faster cart page, finished with the outcome Cart loads in under a second on a slow phone; and Payment provider spike, unfinished.">
-    <img class="for-dark" src="screenshots/runs-dark.png" width="1000" height="706" loading="lazy" alt="The Runs dialog in a dark theme: past runs open read-only. Checkout redesign, marked Current, 6 of 9 tickets unfinished with 1 question; Faster cart page, finished with the outcome Cart loads in under a second on a slow phone; and Payment provider spike, unfinished.">
+    <img class="for-light" src="screenshots/runs-light.webp" width="1000" height="706" loading="lazy" alt="The Runs dialog: past runs open read-only. Checkout redesign, marked Current, 6 of 9 tickets unfinished with 1 question; Faster cart page, finished with the outcome Cart loads in under a second on a slow phone; and Payment provider spike, unfinished.">
+    <img class="for-dark" src="screenshots/runs-dark.webp" width="1000" height="706" loading="lazy" alt="The Runs dialog in a dark theme: past runs open read-only. Checkout redesign, marked Current, 6 of 9 tickets unfinished with 1 question; Faster cart page, finished with the outcome Cart loads in under a second on a slow phone; and Payment provider spike, unfinished.">
   </figure>
 
   <h3 id="save-to-repo"><a href="#save-to-repo">Save to repo</a></h3>
@@ -362,8 +362,8 @@
   <h3 id="pill"><a href="#pill">The pill and its popover</a></h3>
   <p>When questions wait or something is stuck, a pill above the panel says so, such as <code>3 questions</code> or <code>3Q · 1 stuck</code>. Pressing it opens <strong>Tidemark needs you</strong>, with each waiting question, its options and their Copy buttons.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/pill-popover-light.png" width="1000" height="978" loading="lazy" alt="The Tidemark needs you popover over the panel: Q1, when a carrier gives no delivery date, what should the shipping step show, waiting for you, with options A (recommended), B and C, each with its consequence and a Copy button, Or write your own answer, and an Open Tidemark button.">
-    <img class="for-dark" src="screenshots/pill-popover-dark.png" width="1000" height="978" loading="lazy" alt="The Tidemark needs you popover over the panel in a dark theme: Q1, when a carrier gives no delivery date, what should the shipping step show, waiting for you, with options A (recommended), B and C, each with its consequence and a Copy button, Or write your own answer, and an Open Tidemark button.">
+    <img class="for-light" src="screenshots/pill-popover-light.webp" width="1000" height="978" loading="lazy" alt="The Tidemark needs you popover over the panel: Q1, when a carrier gives no delivery date, what should the shipping step show, waiting for you, with options A (recommended), B and C, each with its consequence and a Copy button, Or write your own answer, and an Open Tidemark button.">
+    <img class="for-dark" src="screenshots/pill-popover-dark.webp" width="1000" height="978" loading="lazy" alt="The Tidemark needs you popover over the panel in a dark theme: Q1, when a carrier gives no delivery date, what should the shipping step show, waiting for you, with options A (recommended), B and C, each with its consequence and a Copy button, Or write your own answer, and an Open Tidemark button.">
   </figure>
 
   <h3 id="needs-you"><a href="#needs-you">Needs you</a></h3>
@@ -671,8 +671,8 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
   </div>
   <div class="perm">
     <h3 id="perm-history-read"><a href="#perm-history-read">Past agent sessions</a> <code>history:read</code></h3>
-    <dl><dt>Used for</dt><dd>Reads the newest 200 past agent sessions to name a recorded session whose agent has stopped. It keeps only each session's id and title.</dd>
-    <dt>Wider than needed</dt><dd>Each session's agent, workspace, branch, times, and message and token counts.</dd></dl>
+    <dl><dt>Used for</dt><dd>Reads the newest 200 past agent sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. It asks only for that workspace, and keeps only each session's id and title. A workspace Orca no longer lists has no title to read.</dd>
+    <dt>Wider than needed</dt><dd>The approval covers every workspace's past sessions, and each session's agent, branch, times, and message and token counts. Tidemark asks for one workspace and reads only the id and title.</dd></dl>
   </div>
   <div class="perm">
     <h3 id="perm-storage"><a href="#perm-storage">Storage</a> <code>storage:own</code></h3>
@@ -729,6 +729,7 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
     <li><strong>The forecast is work time, not wall-clock.</strong> Agents in parallel finish sooner than LEFT says, and it waits for three done tickets.</li>
     <li><strong>Quiet is uncertainty, not a claim.</strong> It means no update for over 30 minutes, not that the work stopped. A ticket silent in an otherwise silent run for over an hour loses that time.</li>
     <li><strong>Answers can be undeliverable.</strong> Record answer types only into the terminal of a running agent it can identify, in the workspace that's open. A native chat, a stopped agent or an ambiguous one gets a reason and the answer to copy; the answer stays saved.</li>
+    <li><strong>Some owners have no chat name.</strong> An agent whose workspace has been deleted, and a ticket claimed before workspaces were recorded, show without a chat name.</li>
     <li><strong>Reviews message no one.</strong> Marking a deliverable or requesting changes is recorded for agents to read; it doesn't start or notify an agent.</li>
     <li><strong>It opens only safe kinds.</strong> Open hands images, video, audio, PDFs and text to their apps; HTML, SVG, scripts and apps are never opened that way.</li>
   </ul>
@@ -801,7 +802,7 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
 <span class="prompt">$ </span>npm run verify          <span class="out"># typecheck, build, committed bundles, tests, whitespace, the Orca manifest</span>
 <span class="prompt">$ </span>orca plugin dev load .  <span class="out"># load this checkout as a development copy</span>
 <span class="prompt">$ </span>orca plugin dev reload  <span class="out"># after npm run build</span></code></pre>
-  <p><code>npm run verify</code> is the one local check. It skips the Orca manifest checks when the <code>orca</code> command is not on your PATH, and the headless browser checks use Chrome or Chromium when installed and skip with a message otherwise. <code>npm run screenshots</code> regenerates the pictures on this site from the real panel in headless Chrome.</p>
+  <p><code>npm run verify</code> is the one local check. It skips the Orca manifest checks when the <code>orca</code> command is not on your PATH, and the headless browser checks use Chrome or Chromium when installed and skip with a message otherwise. <code>npm run screenshots</code> regenerates the pictures on this site from the real panel in headless Chrome, as lossless WebP (it needs libwebp's <code>cwebp</code>).</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">Path</th><th scope="col">What</th></tr></thead>
     <tbody>

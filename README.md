@@ -16,9 +16,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/panel-light.png">
-    <img src="docs/screenshots/panel-light.png" width="500" alt="The Tidemark panel for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its story points.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/panel-light.webp">
+    <img src="docs/screenshots/panel-light.webp" width="500" alt="The Tidemark panel for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its story points.">
   </picture>
 </p>
 
@@ -37,17 +37,17 @@ Long agent jobs go quiet. Tidemark gives each worktree a dashboard that agents k
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/question-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/question-light.png">
-        <img src="docs/screenshots/question-light.png" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Three lettered options, A a range like 3 to 5 working days (recommended), B no date at all and C the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/question-dark.webp">
+        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/question-light.webp">
+        <img src="docs/screenshots/question-light.webp" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Three lettered options, A a range like 3 to 5 working days (recommended), B no date at all and C the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
       </picture>
       <p><sub>A question with lettered options and the agent's recommendation.</sub></p>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ticket-dialog-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/ticket-dialog-light.png">
-        <img src="docs/screenshots/ticket-dialog-light.png" alt="Task 05, Shipping options and dates, sized 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ticket-dialog-dark.webp">
+        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/ticket-dialog-light.webp">
+        <img src="docs/screenshots/ticket-dialog-light.webp" alt="Task 05, Shipping options and dates, sized 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
       </picture>
       <p><sub>A ticket's story: its stage, agent, size, issue and activity.</sub></p>
     </td>
@@ -138,7 +138,7 @@ Orca shows each permission in its own words before you approve Tidemark. Orca ha
 | --- | --- | --- |
 | **Read workspaces** | Lists workspaces to find the one the panel shows, its folder, branch and status. Refreshes when the focused workspace or its terminals change. | Project lists and the terminal lists of each workspace. Tidemark doesn't use either. |
 | **Agent status** | Reads the agents in a workspace when it draws a run: the agent on each ticket, and whether it is still running, which holds back the "possibly stale" warning. It asks when it needs to; it does not subscribe to change notifications, though the approval text says "get notified". | Nothing: the approval text says notified, and Tidemark only reads. |
-| **Past agent sessions** | Reads the titles of the newest 200 past agent sessions, to name a recorded session whose agent has stopped. | Each session's agent, workspace, branch, times, and message and token counts. Tidemark reads only the session id and title. |
+| **Past agent sessions** | Reads the titles of the newest 200 past sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. Tidemark asks only for that workspace. A workspace Orca no longer lists has no title to read. | Every workspace's past sessions, with each session's agent, branch, times, and message and token counts. Tidemark reads only the session id and title. |
 | **Storage** | Remembers which questions it already told you about, so each one notifies once. | Nothing: it is the plugin's own storage. |
 | **Settings** | Reads and saves its three settings: the question mode, notifications and the working indicator. | Nothing: it is the plugin's own settings. |
 | **Notifications** | A desktop notification when an agent asks a new question. | Nothing: the notification carries the plugin's name. |
@@ -164,6 +164,7 @@ Every run you start is kept in that file, and the next `start` begins a new one.
 - Agents record progress only through the `tidemark` command: Orca plugins can't give agents tools yet.
 - The progress shows in the panel, the status bar and notifications, not in an agent's chat, because Orca agents run in terminals.
 - Remote workspaces (SSH or a paired Orca server) don't show progress yet: the progress file lives on the other machine.
+- An agent whose workspace has been deleted, and a ticket claimed before workspaces were recorded, show without a chat name.
 
 ## Development
 

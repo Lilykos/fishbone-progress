@@ -39,6 +39,27 @@ test("agents.list is scoped by workspaceId and publishes the native session id",
   assert.deepEqual(fake.calls, ["agents.list", "agents.list", "agents.list"]);
 });
 
+test("agent.listSessions is scoped by workspaceId, as Orca's history is (#262)", async () => {
+  const fake = fakeOrcaHost({
+    workspaces: [
+      { id: "w1", kind: "worktree", name: "main", path: "/repo/main" },
+      { id: "w2", kind: "worktree", name: "worker", path: "/repo/worker" },
+    ],
+    sessions: [
+      { sessionId: "in-w1", title: "Main chat", workspaceId: "w1" },
+      { sessionId: "in-w2", title: "Worker chat", workspaceId: "w2" },
+    ],
+  });
+  await fake.request(async () => {
+    const scoped = (await fake.host.call("agent.listSessions", { workspaceId: "w2", limit: 200 })) as { sessions: { sessionId: string }[] };
+    assert.deepEqual(scoped.sessions.map((row) => row.sessionId), ["in-w2"], "only the workspace the call names");
+    const everything = (await fake.host.call("agent.listSessions")) as { sessions: { sessionId: string }[] };
+    assert.deepEqual(everything.sessions.map((row) => row.sessionId), ["in-w1", "in-w2"], "without a workspace, the whole history");
+    // Orca refuses a workspace it doesn't list, rather than answering no sessions (#262 review).
+    await assert.rejects(fake.host.call("agent.listSessions", { workspaceId: "gone" }), (error: { code?: string }) => error.code === "action_failed");
+  });
+});
+
 test("a worker-initiated host call is refused outside a panel request", async () => {
   const fake = fakeOrcaHost({ workspaces: [{ id: "w1", kind: "worktree", name: "main", path: "/repo/main" }] });
   await assert.rejects(fake.host.call("workspace.list"), (error: unknown) => {
