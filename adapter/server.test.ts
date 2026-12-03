@@ -294,6 +294,8 @@ function scopedOrca(options: {
       "agent.listSessions": (params: { workspaceId?: string } | undefined) => {
         const id = params?.workspaceId;
         calls.push(id ? `agent.listSessions:${id}` : "agent.listSessions");
+        // Orca refuses a workspace it does not list, as action_failed (#262).
+        if (id !== undefined && !options.workspaces.some((workspace) => workspace.id === id)) throw new Error("action_failed: no workspace has this id");
         const rows = (options.sessions ?? []).filter((row) => id === undefined || row.workspaceId === id);
         return { sessions: rows, truncated: false };
       },
@@ -488,6 +490,45 @@ test("a workspace's history is read once per refresh window, then again (#262)",
   advance(6_000);
   await request("adapter.agent", claim);
   assert.equal(calls.filter((call) => call === "agent.listSessions:w-ticket").length, 2, "after the window, the history is read again");
+});
+
+// #262 review: real Orca refuses a workspace it doesn't list, so an owner whose
+// worktree was removed has no history to name it from. The refusal is no title,
+// no throw, and it is not asked again inside the refresh window.
+test("an owner whose workspace was removed gets no history title, and the refusal is not repeated in the window (#262)", async (t) => {
+  fakeClock(t);
+  const { request, calls } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout")],
+    agents: {},
+    // The removed workspace's rows are unreachable: Orca refuses the id, so nothing names the owner.
+    sessions: [{ sessionId: "pi-archived-orca", title: "Borrowed title", workspaceId: "w-main" }],
+  });
+  const claim = { agentId: "51c9abe0-orca", nativeAgentId: "pi-archived-orca", workspaceId: "w-removed", agentKind: "pi" };
+  assert.equal(await request("adapter.agent", claim), null, "no title, and no throw");
+  assert.equal(await request("adapter.agent", claim), null);
+  assert.equal(calls.filter((call) => call === "agent.listSessions:w-removed").length, 1, "the refusal is kept for the window, not asked again");
+  assert.equal(calls.filter((call) => call === "agent.listSessions:w-main").length, 0, "another workspace's history is never asked for it");
+});
+
+// #262 review: the cache is per workspace. The same session id has a different title
+// in each workspace, so a cache that ignored the workspace would name B with A's title.
+test("each workspace's history is cached on its own, so two workspaces never share a title (#262)", async (t) => {
+  fakeClock(t);
+  const { request, calls } = scopedOrca({
+    workspaces: [fakeWorkspace("w-a", "a"), fakeWorkspace("w-b", "b")],
+    agents: {},
+    sessions: [
+      { sessionId: "shared-session", title: "Title in A", workspaceId: "w-a" },
+      { sessionId: "shared-session", title: "Title in B", workspaceId: "w-b" },
+    ],
+  });
+  const claimIn = (workspaceId: string) => ({ agentId: "51c9abe0-orca", nativeAgentId: "shared-session", workspaceId, agentKind: "pi" });
+  const titleOf = async (workspaceId: string) => ((await request("adapter.agent", claimIn(workspaceId))) as { title: string }).title;
+  assert.equal(await titleOf("w-a"), "Title in A");
+  assert.equal(await titleOf("w-b"), "Title in B", "B is read from B's history, not A's cached answer");
+  assert.equal(await titleOf("w-a"), "Title in A", "A again, inside the window");
+  assert.equal(calls.filter((call) => call === "agent.listSessions:w-a").length, 1, "A's history is read once in the window");
+  assert.equal(calls.filter((call) => call === "agent.listSessions:w-b").length, 1, "B's history is read once in the window");
 });
 
 test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (t) => {

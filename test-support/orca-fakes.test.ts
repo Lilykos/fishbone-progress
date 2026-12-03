@@ -55,6 +55,8 @@ test("agent.listSessions is scoped by workspaceId, as Orca's history is (#262)",
     assert.deepEqual(scoped.sessions.map((row) => row.sessionId), ["in-w2"], "only the workspace the call names");
     const everything = (await fake.host.call("agent.listSessions")) as { sessions: { sessionId: string }[] };
     assert.deepEqual(everything.sessions.map((row) => row.sessionId), ["in-w1", "in-w2"], "without a workspace, the whole history");
+    // Orca refuses a workspace it doesn't list, rather than answering no sessions (#262 review).
+    await assert.rejects(fake.host.call("agent.listSessions", { workspaceId: "gone" }), (error: { code?: string }) => error.code === "action_failed");
   });
 });
 

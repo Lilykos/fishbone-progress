@@ -671,7 +671,7 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
   </div>
   <div class="perm">
     <h3 id="perm-history-read"><a href="#perm-history-read">Past agent sessions</a> <code>history:read</code></h3>
-    <dl><dt>Used for</dt><dd>Reads the newest 200 past agent sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. It asks only for that workspace, and keeps only each session's id and title.</dd>
+    <dl><dt>Used for</dt><dd>Reads the newest 200 past agent sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. It asks only for that workspace, and keeps only each session's id and title. A workspace Orca no longer lists has no title to read.</dd>
     <dt>Wider than needed</dt><dd>The approval covers every workspace's past sessions, and each session's agent, branch, times, and message and token counts. Tidemark asks for one workspace and reads only the id and title.</dd></dl>
   </div>
   <div class="perm">
@@ -729,6 +729,7 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
     <li><strong>The forecast is work time, not wall-clock.</strong> Agents in parallel finish sooner than LEFT says, and it waits for three done tickets.</li>
     <li><strong>Quiet is uncertainty, not a claim.</strong> It means no update for over 30 minutes, not that the work stopped. A ticket silent in an otherwise silent run for over an hour loses that time.</li>
     <li><strong>Answers can be undeliverable.</strong> Record answer types only into the terminal of a running agent it can identify, in the workspace that's open. A native chat, a stopped agent or an ambiguous one gets a reason and the answer to copy; the answer stays saved.</li>
+    <li><strong>Some owners have no chat name.</strong> An agent whose workspace has been deleted, and a ticket claimed before workspaces were recorded, show without a chat name.</li>
     <li><strong>Reviews message no one.</strong> Marking a deliverable or requesting changes is recorded for agents to read; it doesn't start or notify an agent.</li>
     <li><strong>It opens only safe kinds.</strong> Open hands images, video, audio, PDFs and text to their apps; HTML, SVG, scripts and apps are never opened that way.</li>
   </ul>

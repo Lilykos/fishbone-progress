@@ -90,6 +90,11 @@ export function fakeOrcaHost(options: FakeOrcaHostOptions) {
       // Real Orca's params are optional: `workspaceId` scopes the history to
       // that workspace, and without it the whole history is answered (#262).
       const workspaceId = (params as { workspaceId?: string } | undefined)?.workspaceId;
+      // Orca's binding refuses a workspace it does not list (action_failed), it does not
+      // answer an empty history for one: a removed worktree is an error, not no sessions.
+      if (workspaceId !== undefined && !options.workspaces.some((row) => row.id === workspaceId)) {
+        throw hostCallError("action_failed", "no workspace has this id");
+      }
       const sessions = (options.sessions ?? []).filter((row) => workspaceId === undefined || row.workspaceId === workspaceId);
       return { sessions, truncated: false };
     }

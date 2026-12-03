@@ -724,7 +724,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
 
   // The titles Orca's history holds for one workspace's sessions, by session id.
   // Asked for only the workspace a claim or a live row names, never the whole
-  // install (#262): a refused or unanswered call names no titles and is not kept.
+  // install (#262). A refused or unanswered call gives no titles, and that empty
+  // answer is cached for the window like any other, so it is not asked again on each poll.
   const historyTitles = async (workspaceId: string | null): Promise<Map<string, string>> => {
     if (!workspaceId) return new Map();
     const cached = historyCache.get(workspaceId);
@@ -734,7 +735,6 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
         orca.host.call("agent.listSessions", { workspaceId, limit: 200 }) as Promise<{ sessions?: { sessionId: string; title: string }[] } | null>,
       ),
     );
-    // A failed or unanswered call is kept too, so a refused workspace is not asked again each poll.
     const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
     historyCache.set(workspaceId, { at: Date.now(), past });
     return past;
