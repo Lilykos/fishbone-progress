@@ -54,6 +54,9 @@ export function hostCallError(code: string, message: string): HostCallError {
   return Object.assign(new Error(message), { code, retryable: false });
 }
 
+// A row of Orca's Agent Session History, as `agent.listSessions` returns it.
+export type FakeSession = { sessionId: string; title: string; workspaceId: string | null; running?: boolean };
+
 export type FakeOrcaHostOptions = {
   workspaces: FakeWorkspaceRow[];
   // One entry per workspace id. An agent is listed only in its own workspace.
@@ -63,8 +66,9 @@ export type FakeOrcaHostOptions = {
   // #97: real Orca refuses a worker's timer calls. A test wraps the panel
   // request it is testing in `request`, as Orca does.
   allowWorkerCalls?: boolean;
-  // `agent.listSessions` rows, for the archived-title fallback (#96).
-  sessions?: unknown[];
+  // `agent.listSessions` rows, for the archived-title fallback (#96). Each names
+  // its workspace, and the call answers only for the workspace it names (#262).
+  sessions?: FakeSession[];
 };
 
 export function fakeOrcaHost(options: FakeOrcaHostOptions) {
@@ -83,7 +87,11 @@ export function fakeOrcaHost(options: FakeOrcaHostOptions) {
       return workspace ? { workspaceId: workspace.id, branch: workspace.branch ?? "main", displayName: workspace.name, terminals: [] } : null;
     }
     if (method === "agent.listSessions") {
-      return { sessions: options.sessions ?? [], truncated: false };
+      // Real Orca's params are optional: `workspaceId` scopes the history to
+      // that workspace, and without it the whole history is answered (#262).
+      const workspaceId = (params as { workspaceId?: string } | undefined)?.workspaceId;
+      const sessions = (options.sessions ?? []).filter((row) => workspaceId === undefined || row.workspaceId === workspaceId);
+      return { sessions, truncated: false };
     }
     if (method === "agents.list") {
       const workspaceId = (params as { workspaceId?: string } | undefined)?.workspaceId ?? options.focused ?? undefined;

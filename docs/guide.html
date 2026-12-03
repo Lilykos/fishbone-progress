@@ -671,8 +671,8 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
   </div>
   <div class="perm">
     <h3 id="perm-history-read"><a href="#perm-history-read">Past agent sessions</a> <code>history:read</code></h3>
-    <dl><dt>Used for</dt><dd>Reads the newest 200 past agent sessions to name a recorded session whose agent has stopped. It keeps only each session's id and title.</dd>
-    <dt>Wider than needed</dt><dd>Each session's agent, workspace, branch, times, and message and token counts.</dd></dl>
+    <dl><dt>Used for</dt><dd>Reads the newest 200 past agent sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. It asks only for that workspace, and keeps only each session's id and title.</dd>
+    <dt>Wider than needed</dt><dd>The approval covers every workspace's past sessions, and each session's agent, branch, times, and message and token counts. Tidemark asks for one workspace and reads only the id and title.</dd></dl>
   </div>
   <div class="perm">
     <h3 id="perm-storage"><a href="#perm-storage">Storage</a> <code>storage:own</code></h3>

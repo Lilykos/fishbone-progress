@@ -257,7 +257,8 @@ function fakeClock(t: test.TestContext) {
 function scopedOrca(options: {
   workspaces: FakeWorkspaceRow[];
   agents: Record<string, unknown[] | null | "hang">;
-  sessions?: unknown[];
+  // Orca's Agent Session History, each row naming its workspace (#262).
+  sessions?: { sessionId: string; title: string; workspaceId: string | null }[];
   truncated?: boolean;
   // How long an `agents.list` takes, and a hook on each one, so a test can see
   // how many run at once and move the clock while a scan is running.
@@ -289,7 +290,13 @@ function scopedOrca(options: {
           }, options.agentsDelayMs ?? 0);
         });
       },
-      "agent.listSessions": () => (calls.push("agent.listSessions"), { sessions: options.sessions ?? [], truncated: false }),
+      // Orca answers for the workspace the call names, and only that one (#262).
+      "agent.listSessions": (params: { workspaceId?: string } | undefined) => {
+        const id = params?.workspaceId;
+        calls.push(id ? `agent.listSessions:${id}` : "agent.listSessions");
+        const rows = (options.sessions ?? []).filter((row) => id === undefined || row.workspaceId === id);
+        return { sessions: rows, truncated: false };
+      },
     },
     logs,
   );
@@ -421,7 +428,7 @@ test("an archived session is found by either id the claim recorded (#96 F6)", as
     agents: {},
     // Orca's history may key a session by the Orca id or the native one; the claim
     // has both, so either has to find the archived title.
-    sessions: [{ sessionId: "pi-archived-orca", title: "Archived owner" }],
+    sessions: [{ sessionId: "pi-archived-orca", title: "Archived owner", workspaceId: "w-ticket" }],
   });
   assert.deepEqual(await request("adapter.agent", { agentId: "pi-archived-orca", nativeAgentId: "native-miss", workspaceId: "w-ticket", agentKind: "pi" }), {
     title: "Archived owner",
@@ -431,6 +438,56 @@ test("an archived session is found by either id the claim recorded (#96 F6)", as
     status: "idle",
     terminalId: null,
   });
+});
+
+// #262: `agent.listSessions` takes a workspaceId, so an owner is named from its
+// own workspace's history and never from the whole install's.
+test("an owner in another workspace is named from that workspace's history (#262)", async () => {
+  const { request, calls } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs"), fakeWorkspace("w-third", "third")],
+    agents: {},
+    // The unrelated workspace's row comes first: an unscoped answer would name it.
+    sessions: [
+      { sessionId: "pi-archived-orca", title: "Wrong workspace", workspaceId: "w-third" },
+      { sessionId: "pi-archived-orca", title: "Archived owner", workspaceId: "w-ticket" },
+    ],
+  });
+  assert.equal(
+    ((await request("adapter.agent", { agentId: "51c9abe0-orca", nativeAgentId: "pi-archived-orca", workspaceId: "w-ticket", agentKind: "pi" })) as { title: string }).title,
+    "Archived owner",
+  );
+  assert.deepEqual(calls.filter((call) => call.startsWith("agent.listSessions")), ["agent.listSessions:w-ticket"], "only the owner's workspace is asked");
+});
+
+test("a live chat with no title takes it from its own workspace's history (#262)", async () => {
+  const { request, calls } = scopedOrca({
+    workspaces: [fakeWorkspace("w-main", "main-checkout"), fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: { "w-ticket": [{ terminalId: null, title: null, agent: "claude", state: "working", stateStartedAt: 0, sessionId: "chat-native" }] },
+    sessions: [
+      { sessionId: "chat-native", title: "Wrong workspace", workspaceId: "w-main" },
+      { sessionId: "chat-native", title: "Chat title", workspaceId: "w-ticket" },
+    ],
+  });
+  const shown = (await request("adapter.agent", { workspaceId: "w-ticket", agentId: "orca-chat", nativeAgentId: "chat-native" })) as { title: string; status: string };
+  assert.equal(shown.title, "Chat title");
+  assert.equal(shown.status, "running");
+  assert.deepEqual(calls.filter((call) => call.startsWith("agent.listSessions")), ["agent.listSessions:w-ticket"]);
+});
+
+test("a workspace's history is read once per refresh window, then again (#262)", async (t) => {
+  const advance = fakeClock(t);
+  const { request, calls } = scopedOrca({
+    workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
+    agents: {},
+    sessions: [{ sessionId: "pi-archived-orca", title: "Archived owner", workspaceId: "w-ticket" }],
+  });
+  const claim = { agentId: "51c9abe0-orca", nativeAgentId: "pi-archived-orca", workspaceId: "w-ticket", agentKind: "pi" };
+  await request("adapter.agent", claim);
+  await request("adapter.agent", claim);
+  assert.equal(calls.filter((call) => call === "agent.listSessions:w-ticket").length, 1, "a poll inside the window asks Orca nothing more");
+  advance(6_000);
+  await request("adapter.agent", claim);
+  assert.equal(calls.filter((call) => call === "agent.listSessions:w-ticket").length, 2, "after the window, the history is read again");
 });
 
 test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (t) => {
@@ -487,7 +544,7 @@ test("an owner in another worktree is found there, from one shared scan (#89)", 
     workspace: { id: "w-ticket", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" },
   });
   // One scan: the workspace list, then every workspace's agents.
-  assert.deepEqual(calls, ["workspace.list", "agents.list:w-main", "agents.list:w-ticket", "agents.list:w-third", "agent.listSessions"]);
+  assert.deepEqual(calls, ["workspace.list", "agents.list:w-main", "agents.list:w-ticket", "agents.list:w-third"], "a live owner with a title needs no history");
   // A poll inside the refresh window is answered from the same snapshot, with no call at all.
   calls.length = 0;
   await request("adapter.agent", piClaim);
@@ -512,7 +569,8 @@ test("a panel's tickets poll one shared scan, not one scan per ticket (#89)", as
   const counts = calls.reduce<Record<string, number>>((all, call) => ({ ...all, [call]: (all[call] ?? 0) + 1 }), {});
   assert.deepEqual(
     counts,
-    { "workspace.list": 1, "agents.list:w-main": 1, "agents.list:w-a": 1, "agents.list:w-b": 1, "agent.listSessions": 1 },
+    // The unknown owner's own workspace (w-main) is asked for its history, once; nothing else is (#262).
+    { "workspace.list": 1, "agents.list:w-main": 1, "agents.list:w-a": 1, "agents.list:w-b": 1, "agent.listSessions:w-main": 1 },
     "four rows asking at once share one scan",
   );
 });
@@ -523,7 +581,8 @@ test("remote workspaces are not searched, and an owner that is nowhere live stay
     agents: { "w-remote": [liveOwner] },
   });
   assert.equal(await request("adapter.agent", piClaim), null);
-  assert.deepEqual(calls, ["workspace.list", "agents.list:w-main", "agent.listSessions"], "another host's workspace is not this computer's business");
+  // The claim's own workspace is the one history is asked about, and no other (#262).
+  assert.deepEqual(calls, ["workspace.list", "agents.list:w-main", `agent.listSessions:${piClaim.workspaceId}`], "another host's workspace is not this computer's business");
 });
 
 test("a scan is bounded, and says so when a limit leaves workspaces out (#89)", async () => {
