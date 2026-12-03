@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { contrastRatio, mixHex } from "../test-support/contrast.ts";
 import { INK_SHARE, TINT_SHARE, WASH_SHARE } from "./surfaces.ts";
+import { labelColor, LABEL_INK } from "./ticket-colors.ts";
 import { FACT_LABEL_SIZE } from "./type-sizes.ts";
 
 const fixture = readFileSync(fileURLToPath(new URL("../test-support/browser-hierarchy-fixture.tsx", import.meta.url)), "utf8");
@@ -42,7 +43,7 @@ for (const [name, colors] of [["light", light], ["dark", dark]] as const) {
   });
 }
 
-// #245: the livelier panel's marks. A points chip, a stage pill and a stat tile draw their
+// #245: the livelier panel's marks. A stage pill and a stat tile draw their
 // state's ink (the hue mixed with the foreground) on a tint of that hue over the surface
 // they rest on; the tint is a colour over a surface, so the pair checked is the composite.
 // Every hue the marks use, on every surface a row can paint (the panel, a working row's
@@ -87,3 +88,32 @@ for (const [name, colors] of palettes) {
     }
   });
 }
+
+// #255: QUIET (amber) and FINISHED (green) are small text. On a light panel the theme's own
+// amber and green measured 2.20:1 and 3.16:1, so a light panel takes the deeper shades in
+// labelColor, which clear 4.5:1 on every surface a label can sit on: the panel, a card and a
+// hovered row. The light fixtures' surfaces are the ones the browser checks paint with.
+const lightSurfaces = [
+  ["hierarchy light", light],
+  ["header light", headerPalette("  :root {")],
+] as const;
+
+for (const [name, colors] of lightSurfaces) {
+  test(`the ${name} palette's QUIET and FINISHED labels reach 4.5:1 on the panel, a card and a hovered row`, () => {
+    for (const ink of [LABEL_INK.finished, LABEL_INK.waiting]) {
+      for (const surface of ["background", "card", "muted"] as const) {
+        const ratio = contrastRatio(ink, colors[surface]!);
+        assert.ok(ratio >= 4.5, `${name}: the label ${ink} on --orca-${surface} (${colors[surface]}) is ${ratio.toFixed(2)}:1; need 4.5:1`);
+      }
+    }
+  });
+}
+
+test("a light panel draws QUIET and FINISHED in the deeper shades, and a dark panel keeps the theme's own colours", () => {
+  const themed = { surface0: "#ffffff", surface1: "#f6f6f6", surface2: "#ececec", border: "#d4d4d4", foreground: "#18181b", foregroundMuted: "#666666", accent: "#2563eb", accentForeground: "#ffffff", statusSuccess: "#30a46c", statusWarning: "#e2a336", statusDanger: "#e5484d" };
+  assert.equal(labelColor(themed, "finished", null), LABEL_INK.finished);
+  assert.equal(labelColor(themed, "waiting", null), LABEL_INK.waiting);
+  const dark = { ...themed, surface0: "#111113", surface1: "#1b1b1f", surface2: "#26262b", foreground: "#f4f4f5", foregroundMuted: "#a1a1aa" };
+  assert.equal(labelColor(dark, "finished", null), themed.statusSuccess, "the dark panel keeps the green");
+  assert.equal(labelColor(dark, "waiting", null), themed.statusWarning, "the dark panel keeps the amber");
+});

@@ -1,20 +1,21 @@
-# Working with Progress
+# Working with Tidemark
 
 This is the one statement of the workflow. The agent skill
-(`skills/orca-progress/SKILL.md`), the panel's starter prompt, the
-[dispatch template](dispatch-template.md) and `orca-progress --help` quote it;
-change it here first.
+(`skills/tidemark/SKILL.md`), the panel's starter prompt, the
+[dispatch template](dispatch-template.md) and `tidemark --help` quote it;
+change it here first. `orca-progress`, the command's earlier name, runs the
+same command: everything below works with either name.
 
 ## What the panel shows from you
 
 Each task row shows its title, its state (the stage, Blocked or a wait), the chat that claimed it, its `--source` (a GitHub issue or PR gets an Issue button), and its time: how long it has been working and how long ago it was updated, or what it took once done. The ticket's size in points sits in its dialog. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the live panel, and a note without one only under whichever tasks were working then: always pass `--ticket`.
 
-Record on your ticket (`ticket update` or `activity add --ticket`) at least every 10 minutes. After 15 minutes with nothing recorded the panel can show the run as possibly stale, and a working ticket with no update for over 30 minutes shows as Quiet (`show` says "No Progress update for …"). A ticket's time is every minute it is working, whether or not it recorded anything. Deliverables and `ticker set` don't count as updates.
+Record on your ticket (`ticket update` or `activity add --ticket`) at least every 10 minutes. After 15 minutes with nothing recorded the panel can show the run as possibly stale, and a working ticket with no update for over 30 minutes shows as Quiet (`show` says "No Tidemark update for …"). A ticket's time is every minute it is working, whether or not it recorded anything. Deliverables and `ticker set` don't count as updates.
 
 ## Coordinator
 
-- `orca-progress show` first: continue an open run, or `start "<title>"` a new one.
-- One ticket per unit of work: `orca-progress ticket add "<title>" --points <1|2|3|5|8> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Size every ticket with `--points` 1, 2, 3, 5 or 8: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start. Points are relative size, not hours. The dashboard shows the percent done by points and the time worked on each ticket.
+- `tidemark show` first: continue an open run, or `start "<title>"` a new one.
+- One ticket per unit of work: `tidemark ticket add "<title>" --points <1|2|3|5|8> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Size every ticket with `--points` 1, 2, 3, 5 or 8: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start. Points are relative size, not hours. The dashboard shows the percent done by points and the time worked on each ticket.
 - Dispatch each worker with the ticket id and the dashboard to record on (your own worktree path), and tell it to claim first.
 - Never claim a ticket yourself, and leave workers' status and stage alone: their claims and updates set them.
 - When a review sends work back, dispatch the worker again with the findings: it claims with `--stage Fixes`, which reopens its ticket. A reviewer's note alone never reaches a worker that has finished.
@@ -22,8 +23,8 @@ Record on your ticket (`ticket update` or `activity add --ticket`) at least ever
 
 ## Worker
 
-- `orca-progress ticket claim <id> --dashboard "<the dashboard's path>"` first. It records your agent and worktree and starts the ticket; work recorded before it shows as 0m. A claim names your Orca session, or in a terminal it records the terminal it runs in; only a claim refused for lacking both needs `ORCA_PROGRESS_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
-- Record from your own worktree, always with the same `--dashboard` (or `ORCA_PROGRESS_DASHBOARD`). Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
+- `tidemark ticket claim <id> --dashboard "<the dashboard's path>"` first. It records your agent and worktree and starts the ticket; work recorded before it shows as 0m. A claim names your Orca session, or in a terminal it records the terminal it runs in; only a claim refused for lacking both needs `TIDEMARK_AGENT_ID` (or its earlier name `ORCA_PROGRESS_AGENT_ID`) set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
+- Record from your own worktree, always with the same `--dashboard` (or `TIDEMARK_DASHBOARD`; `ORCA_PROGRESS_DASHBOARD` still works). Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
 - `ticket update <id> --stage Build`, then `--stage Verify`, then `--status done`. Don't set Review yourself: a reviewer's claim sets it while a review is open.
 - `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable; `ticket update <id> --points <n>` when you learn more (nothing re-sizes a ticket for you; the rubric is the one above).
 - When a review sends work back, `ticket claim <id> --stage Fixes`: it reopens a done ticket. Finish with `--status done` again.
@@ -41,12 +42,12 @@ Each deliverable is Ready to review until the owner marks it Reviewed or Changes
 
 ## Dashboard targeting
 
-`--dashboard <path>` (or `ORCA_PROGRESS_DASHBOARD`) changes the log a command
+`--dashboard <path>` (or `TIDEMARK_DASHBOARD`; `ORCA_PROGRESS_DASHBOARD` still works) changes the log a command
 writes to, never where the command runs. A claim therefore still records the
 worker's real workspace, and the coordinator's dashboard shows the work.
 
 The path must already exist as a folder that is a git worktree or already has a
-Progress log; a typo is refused with the log path it would have used, so it can
+Tidemark log; a typo is refused with the log path it would have used, so it can
 never create a dashboard nobody sees. Paseo's own state
 (`~/.local/state/paseo-progress`) is refused.
 

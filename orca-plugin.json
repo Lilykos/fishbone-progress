@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
-  "id": "progress",
-  "name": "Progress",
+  "id": "tidemark",
+  "name": "Tidemark",
   "version": "1.0.0",
   "description": "A live progress dashboard per worktree for long agent jobs: tickets, stages, questions for you and finished work. Inspired by Paseo Progress by Steve Castaneda.",
   "author": {
@@ -9,8 +9,8 @@
     "url": "https://github.com/Lilykos"
   },
   "license": "MIT",
-  "repository": "https://github.com/Lilykos/orca-progress",
-  "homepage": "https://github.com/Lilykos/orca-progress#readme",
+  "repository": "https://github.com/Lilykos/orca-tidemark",
+  "homepage": "https://lilykos.github.io/orca-tidemark/",
   "icon": "icon.png",
   "engines": {
     "orca": ">=1.4.274"
@@ -54,8 +54,8 @@
     ],
     "panels": [
       {
-        "id": "progress",
-        "title": "Progress",
+        "id": "tidemark",
+        "title": "Tidemark",
         "icon": {
           "path": "M 5.24 15.46 C 4.65 14.77 4.12 14 3.63 13.17 C 2.99 13.35 2.17 13.26 1.35 12.9 C 1.99 12.26 2.54 11.53 2.9 10.79 C 2.45 9.88 2.08 8.97 1.9 7.96 C 2.81 8.97 3.63 9.97 4.18 10.89 C 5.46 10.61 6.92 10.43 8.3 10.34 C 8.11 8.14 7.47 6.04 6.29 4.21 C 8.75 5.4 10.86 7.6 11.95 9.97 C 13.6 9.61 15.24 9.97 16.34 10.89 C 17.53 11.89 18.17 13.54 18.08 15 C 18.08 15.16 18.06 15.32 18.04 15.46 Z M 17.69 16.74 C 17.12 18.09 15.74 19.16 13.6 19.48 C 11.1 19.81 8.46 18.78 6.42 16.74 Z M 13.41 13.63 C 14.33 14.09 15.7 13.63 16.16 12.71 C 15.24 12.26 13.87 12.62 13.41 13.63 Z M 12.96 17.1 C 12.5 17.74 11.68 18.56 10.76 19.2 C 9.85 19.84 8.84 20.03 8.84 19.39 C 8.84 18.66 10.22 17.65 11.49 17.01 Z M 18.09 16.7 L 20.12 19.4 L 23.07 14.12 A 1.01 1.01 0 0 0 21.31 13.14 L 19.87 15.72 L 19.7 15.49 A 1.01 1.01 0 0 0 18.09 16.7 Z",
           "viewBox": "0 0 24 24",
@@ -67,17 +67,17 @@
     ],
     "commands": [
       {
-        "id": "progress.open",
-        "title": "Open Progress"
+        "id": "tidemark.open",
+        "title": "Open Tidemark"
       }
     ],
     "statusBarItems": [
       {
-        "id": "progress",
+        "id": "tidemark",
         "icon": "check",
-        "text": "Progress",
-        "tooltip": "Open Progress",
-        "command": "progress.open"
+        "text": "Tidemark",
+        "tooltip": "Open Tidemark",
+        "command": "tidemark.open"
       }
     ],
     "events": [

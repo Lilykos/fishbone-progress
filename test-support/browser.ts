@@ -208,8 +208,10 @@ async function launchChrome(chromePath: string, work: string): Promise<Launch> {
   }
 }
 
-async function launchOnce(chromePath: string, profile: string): Promise<Launch> {
-  const chrome = spawn(chromePath, [
+// The flags every headless launch gets. The keychain flags keep Chrome away from the
+// owner's login keychain: without them macOS shows "Chrome Safe Storage" prompts (#266).
+export function chromeLaunchArgs(profile: string): string[] {
+  return [
     "--headless=new",
     "--disable-gpu",
     "--disable-extensions",
@@ -219,10 +221,16 @@ async function launchOnce(chromePath: string, profile: string): Promise<Launch> 
     "--mute-audio",
     "--no-first-run",
     "--no-default-browser-check",
+    "--use-mock-keychain",
+    "--password-store=basic",
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     "about:blank",
-  ], { stdio: "ignore" });
+  ];
+}
+
+async function launchOnce(chromePath: string, profile: string): Promise<Launch> {
+  const chrome = spawn(chromePath, chromeLaunchArgs(profile), { stdio: "ignore" });
   // Registered before the wait: a check cancelled at its timeout runs no teardown.
   trackChild(chrome);
 

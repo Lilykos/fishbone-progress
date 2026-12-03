@@ -1,12 +1,17 @@
 // `npm run screenshots` (#247): photographs the real panel client in headless Chrome
 // for the README and the Pages site. It mounts scripts/screenshots-fixture.tsx (the
 // whole panel, a generic run folded by the real reducer) through the same harness the
-// browser checks use, so no Orca window is touched, and writes PNGs to docs/screenshots/,
-// then the Pages site's Open Graph card from docs/index.html. #249 adds the guide's
+// browser checks use, so no Orca window is touched, and writes them to docs/screenshots/,
+// then the Pages site's Open Graph card from docs/index.html. The shots are lossless
+// WebP (#256: a third of the PNG bytes, the same pixels), encoded by libwebp's `cwebp`;
+// the card stays PNG, which every link preview reads. #249 adds the guide's
 // shots: the gear menu, Browse runs, the rows close up, a deliverable preview, the
 // search, the setup card and the composer pill.
-// Needs Chrome or Chromium (CHROME_PATH overrides where to find it).
-import { mkdir, writeFile } from "node:fs/promises";
+// Needs Chrome or Chromium (CHROME_PATH overrides where to find it) and `cwebp`
+// (CWEBP_PATH overrides it; `brew install webp` or `apt install webp`).
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sleep, withBrowser, type BrowserPage } from "../test-support/browser.ts";
@@ -27,8 +32,22 @@ async function shoot(page: BrowserPage, name: string, clip: Box) {
     clip: { ...clip, scale: 1 },
   })) as { data: string };
   const path = join(OUT, name);
-  await writeFile(path, Buffer.from(result.data, "base64"));
+  const png = Buffer.from(result.data, "base64");
+  if (name.endsWith(".webp")) await writeWebp(png, path);
+  else await writeFile(path, png);
   console.log(`wrote ${path}`);
+}
+
+// Lossless and exact: the WebP decodes to the very pixels Chrome captured.
+async function writeWebp(png: Buffer, path: string) {
+  const work = await mkdtemp(join(tmpdir(), "tidemark-shot-"));
+  try {
+    const source = join(work, "shot.png");
+    await writeFile(source, png);
+    execFileSync(process.env.CWEBP_PATH || "cwebp", ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", source, "-o", path], { stdio: "inherit" });
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 }
 
 // The box of the first element a script finds, in page coordinates.
@@ -129,13 +148,13 @@ function topDialog(page: BrowserPage) {
 // #249: the shots the guide needs beyond the panel and its dialogs.
 async function shootGuide(page: BrowserPage, theme: "dark" | "light") {
   // The gear menu, open over the header.
-  await clickOn(page, `() => document.querySelector("[aria-label='Progress menu']")`, "the gear");
+  await clickOn(page, `() => document.querySelector("[aria-label='Tidemark menu']")`, "the gear");
   await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[role='menu']"))`), Boolean, "the gear menu");
   await sleep(500);
   const menuBottom = await bottomOf(page, `() => document.querySelector("[role='menu']")`);
-  await shoot(page, `gear-${theme}.png`, { x: 0, y: 0, width: WIDTH, height: menuBottom + 16 });
+  await shoot(page, `gear-${theme}.webp`, { x: 0, y: 0, width: WIDTH, height: menuBottom + 16 });
   // Browse runs, from the same menu: the list of this worktree's runs.
-  await shootDialog(page, byText("Browse runs"), `runs-${theme}.png`);
+  await shootDialog(page, byText("Browse runs"), `runs-${theme}.webp`);
 
   // A close-up of the ticket rows: the done fold, the review, the build, Quiet and Blocked.
   const tasks = await box(page, byText("Tasks"));
@@ -144,7 +163,7 @@ async function shootGuide(page: BrowserPage, theme: "dark" | "light") {
   if (!tasks || !next) throw new Error("No Tasks card to photograph");
   const rowsTop = Math.floor(tasks.y) - 10;
   const rowsBottom = Math.floor(next.y) - 13;
-  await shoot(page, `rows-${theme}.png`, { x: 0, y: rowsTop, width: WIDTH, height: rowsBottom - rowsTop });
+  await shoot(page, `rows-${theme}.webp`, { x: 0, y: rowsTop, width: WIDTH, height: rowsBottom - rowsTop });
 
   // A finished ticket's report, previewed: the Done tab, Task 01, its Deliverables, D1.
   await clickOn(page, `() => document.querySelector("[role='tab'][aria-label^='Done'], [role='tab'][id$='-done']") ?? (${byText("Done")})()`, "the Done tab");
@@ -159,7 +178,7 @@ async function shootGuide(page: BrowserPage, theme: "dark" | "light") {
   await sleep(1200);
   const preview = await topDialog(page);
   // From the dialog's own top edge: above it is the ticket's dialog it stacks over.
-  await shoot(page, `preview-${theme}.png`, { x: 0, y: Math.floor(preview.y), width: WIDTH, height: Math.ceil(preview.height) + 10 });
+  await shoot(page, `preview-${theme}.webp`, { x: 0, y: Math.floor(preview.y), width: WIDTH, height: Math.ceil(preview.height) + 10 });
   await page.reload();
   await page.evaluate(`location.hash = "theme=${theme}"`);
   await settle(page);
@@ -172,7 +191,7 @@ async function shootGuide(page: BrowserPage, theme: "dark" | "light") {
   await sleep(700);
   const card = await box(page, byText("Tasks"));
   const listBottom = await panelHeight(page);
-  await shoot(page, `filters-${theme}.png`, { x: 0, y: Math.floor(card!.y) - 10, width: WIDTH, height: listBottom - Math.floor(card!.y) + 22 });
+  await shoot(page, `filters-${theme}.webp`, { x: 0, y: Math.floor(card!.y) - 10, width: WIDTH, height: listBottom - Math.floor(card!.y) + 22 });
 }
 
 // #249: a scene is a different worker answer, read once at load, so it reloads the
@@ -184,7 +203,7 @@ async function openScene(page: BrowserPage, theme: "dark" | "light", scene: stri
 }
 
 async function shootTheme(theme: "dark" | "light") {
-  const ran = await withBrowser({ fixture, title: "Progress screenshots", width: WIDTH, height: 1400 }, async (page) => {
+  const ran = await withBrowser({ fixture, title: "Tidemark screenshots", width: WIDTH, height: 1400 }, async (page) => {
     await page.setViewport(WIDTH, 1400, SCALE);
     // A fixed zone, so the fixture's fixed clock reads the same times on every machine.
     await page.cdp.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
@@ -194,23 +213,23 @@ async function shootTheme(theme: "dark" | "light") {
     const panel = { x: 0, y: 0, width: WIDTH, height: height + 12 };
 
     // The panel mid-run, and once more with the bar's tooltip open over the task in review.
-    await shoot(page, `panel-${theme}.png`, panel);
+    await shoot(page, `panel-${theme}.webp`, panel);
     await hoverSegment(page, "T04");
-    await shoot(page, `panel-tooltip-${theme}.png`, panel);
+    await shoot(page, `panel-tooltip-${theme}.webp`, panel);
     await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: WIDTH - 4, y: height + 6 });
     await sleep(300);
 
     // The question's own dialog, with its lettered options and the recommendation.
-    await shootDialog(page, byText("When a carrier gives no delivery date, what should the shipping step show?"), `question-${theme}.png`);
+    await shootDialog(page, byText("When a carrier gives no delivery date, what should the shipping step show?"), `question-${theme}.webp`);
     // A ticket's dialog: the one building, with its question, activity and agent.
-    await shootDialog(page, byText("Task 05: Shipping options and dates"), `ticket-dialog-${theme}.png`);
+    await shootDialog(page, byText("Task 05: Shipping options and dates"), `ticket-dialog-${theme}.webp`);
     await shootGuide(page, theme);
 
     // A worktree with no run yet, and the setup card with its Install buttons.
     await openScene(page, theme, "setup");
     await page.waitFor(() => page.evaluate<boolean>(`Boolean(${byText("Install skill")}())`), Boolean, "the setup card", 15_000);
     await sleep(1200);
-    await shoot(page, `setup-${theme}.png`, { x: 0, y: 0, width: WIDTH, height: (await panelHeight(page)) + 12 });
+    await shoot(page, `setup-${theme}.webp`, { x: 0, y: 0, width: WIDTH, height: (await panelHeight(page)) + 12 });
 
     // The composer pill strip above the panel, and its popover once pressed.
     await openScene(page, theme, "pill");
@@ -218,16 +237,16 @@ async function shootTheme(theme: "dark" | "light") {
     const pill = await box(page, byTextStart("1Q"));
     if (!pill) throw new Error("No composer pill");
     // The strip and the run's title under it, so the pill reads as part of the panel.
-    await shoot(page, `pill-${theme}.png`, { x: 0, y: 0, width: WIDTH, height: Math.ceil(pill.y + pill.height) + 120 });
+    await shoot(page, `pill-${theme}.webp`, { x: 0, y: 0, width: WIDTH, height: Math.ceil(pill.y + pill.height) + 120 });
     await clickOn(page, byTextStart("1Q"), "the pill");
-    await page.waitFor(() => page.evaluate<boolean>(`Boolean(${byText("Progress needs you")}())`), Boolean, "the pill's popover");
+    await page.waitFor(() => page.evaluate<boolean>(`Boolean(${byText("Tidemark needs you")}())`), Boolean, "the pill's popover");
     await sleep(900);
-    // The popover's card, from its title to its Open Progress button.
-    const title = await box(page, byText("Progress needs you"));
-    const open = await box(page, `() => [...document.querySelectorAll("[role='dialog'] *")].reverse().find((node) => node.textContent.trim() === "Open Progress" && node.getBoundingClientRect().height > 30)`);
+    // The popover's card, from its title to its Open Tidemark button.
+    const title = await box(page, byText("Tidemark needs you"));
+    const open = await box(page, `() => [...document.querySelectorAll("[role='dialog'] *")].reverse().find((node) => node.textContent.trim() === "Open Tidemark" && node.getBoundingClientRect().height > 30)`);
     if (!title || !open) throw new Error("No popover to photograph");
     const top = Math.floor(title.y) - 30;
-    await shoot(page, `pill-popover-${theme}.png`, { x: 0, y: top, width: WIDTH, height: Math.ceil(open.y + open.height) + 22 - top });
+    await shoot(page, `pill-popover-${theme}.webp`, { x: 0, y: top, width: WIDTH, height: Math.ceil(open.y + open.height) + 22 - top });
   });
   if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
 }
@@ -236,7 +255,7 @@ async function shootTheme(theme: "dark" | "light") {
 // The page loads its fonts from Google Fonts, so this step needs the network.
 async function shootOgCard() {
   const page = fileURLToPath(new URL("../docs/index.html", import.meta.url));
-  const ran = await withBrowser({ fixture, title: "Progress screenshots" }, async (browser) => {
+  const ran = await withBrowser({ fixture, title: "Tidemark screenshots" }, async (browser) => {
     await browser.setViewport(1200, 630, 1);
     await browser.cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }],

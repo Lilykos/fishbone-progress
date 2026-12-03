@@ -1,28 +1,33 @@
 {
-  "name": "orca-progress",
+  "name": "tidemark",
   "version": "1.0.0",
-  "description": "A live progress dashboard per worktree for Orca, inspired by Paseo Progress by Steve Castaneda.",
+  "description": "Tidemark: a live progress dashboard per worktree for Orca, inspired by Paseo Progress by Steve Castaneda.",
   "keywords": [
     "orca",
     "orca-plugin",
     "coding-agents",
     "dashboard",
-    "progress"
+    "progress",
+    "tidemark"
   ],
-  "homepage": "https://github.com/Lilykos/orca-progress#readme",
+  "homepage": "https://lilykos.github.io/orca-tidemark/",
   "license": "MIT",
   "author": "Lilykos",
   "contributors": [
-    "Steve Castaneda (Paseo Progress, which Orca Progress began from) (https://github.com/stevecastaneda)"
+    "Steve Castaneda (Paseo Progress, which Tidemark began from) (https://github.com/stevecastaneda)"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Lilykos/orca-progress.git"
+    "url": "git+https://github.com/Lilykos/orca-tidemark.git"
   },
   "type": "module",
+  "bin": {
+    "tidemark": "dist/server/cli.js",
+    "orca-progress": "dist/server/cli.js"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./test-support/register-tsx.mjs --test --test-force-exit \"*/*.test.ts\"",
+    "test": "node scripts/test.mjs",
     "build": "node scripts/build.mjs",
     "verify": "node scripts/verify.mjs",
     "pretest": "node scripts/build.mjs",

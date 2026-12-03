@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and how-to
+    url: https://lilykos.github.io/orca-tidemark/guide.html
+    about: Read the guide first; it covers install, the panel, every command and troubleshooting.
+  - name: Security report
+    url: https://github.com/Lilykos/orca-tidemark/blob/main/SECURITY.md
+    about: Please report security issues privately, following SECURITY.md, not in a public issue.

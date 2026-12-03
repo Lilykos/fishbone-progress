@@ -8,7 +8,7 @@ Read FIRST, in your checkout:
   criteria. These are your requirements; meet every checkbox.
 - The approved design and plan the issue names, plus `CLAUDE.md` and
   `UPSTREAM.md` for the repo rules.
-- `docs/workflow.md`: the one statement of the Progress workflow.
+- `docs/workflow.md`: the one statement of the Tidemark workflow.
 
 Work only in the Orca-managed worktree supplied to you. BASE is `main`.
 
@@ -30,28 +30,28 @@ changes in `UPSTREAM.md` and commit regenerated `dist/` and `panel/app.js` with
 the source. Commit on your branch with `Fixes #{N}` and the agent's
 `Co-Authored-By` line.
 
-## Progress: claim first, then record
+## Tidemark: claim first, then record
 
 This dashboard lives in the coordinator's worktree. From your own worktree,
 claim the ticket first (it also starts it):
 
 ```sh
-orca-progress ticket claim {TICKET} --dashboard "{DASHBOARD}"
+tidemark ticket claim {TICKET} --dashboard "{DASHBOARD}"
 ```
 
 In a terminal, the claim records the terminal it runs in. Only a claim refused
-for lacking a session and a terminal needs `ORCA_PROGRESS_AGENT_ID` set to your
+for lacking a session and a terminal needs `TIDEMARK_AGENT_ID` (or its earlier name `ORCA_PROGRESS_AGENT_ID`) set to your
 `orcaSessionId` from `orca agent list --json`, on the claim itself.
 
 `{DASHBOARD}` is the coordinator's existing worktree path: it must be a git
-worktree or already have a Progress log, or the command refuses it.
+worktree or already have a Tidemark log, or the command refuses it.
 
 Then record as you work, always with the same `--dashboard`, at least every 10
 minutes:
 
 ```sh
-orca-progress ticket update {TICKET} --stage Build --dashboard "{DASHBOARD}"
-orca-progress activity add "<what changed>" --ticket {TICKET} --dashboard "{DASHBOARD}"
+tidemark ticket update {TICKET} --stage Build --dashboard "{DASHBOARD}"
+tidemark activity add "<what changed>" --ticket {TICKET} --dashboard "{DASHBOARD}"
 ```
 
 Stages: Build, then Verify while testing, then `--status done`. Don't set Review

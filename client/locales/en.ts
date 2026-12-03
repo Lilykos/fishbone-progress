@@ -134,7 +134,7 @@ export const messages: ProgressMessages = {
   answerNoTarget: {
     unknown: "This workspace isn't available on this computer.",
     not_open: "This question isn't open in this run.",
-    no_session: "Progress doesn't know which agent asked, so there's no terminal to type it into.",
+    no_session: "Tidemark doesn't know which agent asked, so there's no terminal to type it into.",
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
     not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
@@ -142,7 +142,7 @@ export const messages: ProgressMessages = {
     // line says what Orca lists rather than asserting a fact it cannot prove.
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
-    ambiguous: "Several live agents of the kind that asked are in its workspace, so Progress can't tell which one asked.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Tidemark can't tell which one asked.",
     unconfirmed: "Can't confirm this is the agent that asked.",
     // #164: Orca refused the text because that terminal is in another workspace.
     outside_focus: "Orca only types into the workspace that's open.",
@@ -150,8 +150,8 @@ export const messages: ProgressMessages = {
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
   asked: "Asked ",
-  openProgress: "Open Progress",
-  needsYou: "Progress needs you",
+  openProgress: "Open Tidemark",
+  needsYou: "Tidemark needs you",
   nothingNeedsYou: "Nothing needs you right now.",
   questionPosition: (total: number) => ["Question ", ` of ${total}`],
   previousQuestion: "Previous question",
@@ -176,7 +176,7 @@ export const messages: ProgressMessages = {
   factAgo: (duration) => `${duration} ago`,
   stageClock: (stage, clock, duration) => `${stage} stage since ${clock}, ${duration} so far`,
   workingClock: (clock, duration) => `working since ${clock}, ${duration} so far`,
-  updateClock: (clock, duration) => `last Progress update ${clock}, ${duration} ago`,
+  updateClock: (clock, duration) => `last Tidemark update ${clock}, ${duration} ago`,
   tookTime: (took) => `took ${took}`,
   workedTime: (worked) => `worked ${worked}`,
   leftAbout: (left) => `about ${left} left`,
@@ -207,12 +207,12 @@ export const messages: ProgressMessages = {
   copyPathDone: "Copied path",
   copyPathFailure: "Could not copy. Select the path and use Copy.",
   openFailure: "Could not open it",
-  openRefused: "Progress opens only images, video, audio, PDFs and text files",
+  openRefused: "Tidemark opens only images, video, audio, PDFs and text files",
   linkFailure: "Could not open this link.",
   showFewer: "Show fewer",
   seeWhatsNew: "See what’s new",
   dismissWhatsNew: "Dismiss what's new",
-  whatsNewAll: "What’s new in Progress",
+  whatsNewAll: "What’s new in Tidemark",
   gotIt: "Got it",
   loadingPreview: "Loading preview",
   truncatedText: "Showing the first 256 KB.",
@@ -254,11 +254,11 @@ export const messages: ProgressMessages = {
   installCommandFailure: "Could not install the command.",
   installSkill: "Install skill",
   updateSkill: "Update skill",
-  skillForeign: "Something else already exists at every orca-progress skill path, so the plugin won't install the skill.",
-  skillInstalled: "Installed the orca-progress skill. New agent sessions will use it.",
+  skillForeign: "Something else already exists at every tidemark skill path, so the plugin won't install the skill.",
+  skillInstalled: "Installed the tidemark skill. New agent sessions will use it.",
   installSkillFailure: "Could not install the skill.",
   agentSkill: "Agent Skills",
-  skillName: "orca-progress skill",
+  skillName: "tidemark skill",
   viewSkill: "View skill",
   installing: "Installing…",
   loadingSettings: "Loading settings…",
@@ -332,7 +332,7 @@ export const messages: ProgressMessages = {
   showOlder: (count: number) => `Show ${count} older`,
   newVersion: (version: string) => `New in ${version}:`,
   updatedTo: (version: string) => `Updated to ${version}:`,
-  whatsNewTitle: (version: string) => `What’s new in Progress ${version}`,
+  whatsNewTitle: (version: string) => `What’s new in Tidemark ${version}`,
   loadingPieces: (kind, percent: number) => `Loading ${kind === "pdf" ? "PDF" : "video"}, ${percent}%`,
   previewError: (error: string) => `Could not preview it: ${error}`,
   emptyFolder: (title: string) => `Nothing in ${title} yet.`,
@@ -341,44 +341,47 @@ export const messages: ProgressMessages = {
   historySaved: (path: string) => `Each run will be saved to ${path}.`,
   historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name: string) => `Use ${name}`,
-  launcherMissing: (path: string) => `Agents record progress with the orca-progress command, which isn't installed yet. Installing adds it at ${path}`,
-  launcherOutdated: (path: string) => `An older orca-progress command is installed at ${path}.`,
+  launcherMissing: (path: string) => `Agents record progress with the tidemark command, which isn't installed yet. Installing adds it at ${path}`,
+  launcherOutdated: (path: string) =>
+    `The tidemark command at ${path} is missing or out of date, or the orca-progress launcher beside it (the command's earlier name) still runs an earlier copy of the plugin.`,
   launcherForeign: (path: string) =>
     `Something else already exists at ${path}, so the plugin won't install there. The README shows how to install it elsewhere.`,
-  launcherOffPath: (path: string) => `orca-progress is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
-  launcherInstalled: (path: string) => `Installed orca-progress at ${path}`,
+  launcherOffPath: (path: string) => `tidemark is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
+  launcherInstalled: (path: string) => `Installed tidemark at ${path}`,
   skillSkipped: (paths: string) => ` Something else is already at ${paths}, so the plugin leaves it alone.`,
   skillMissing: (paths: string, skipped: string) =>
-    `Agents learn when to record progress from the orca-progress skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
-  skillOutdated: (paths: string, skipped: string) => `The orca-progress skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
+    `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
+  skillOutdated: (paths: string, skipped: string) => `The tidemark skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
+  skillLegacy: (paths: string, skipped: string) =>
+    `The skill in ${paths} still has its earlier name, orca-progress. Updating links it as tidemark and removes the old link.${skipped}`,
   questionForYouIn: (workspace: string) => `Question for you in ${workspace}`,
   skillshareMissing: (source: string) =>
-    `Agents learn when to record progress from the orca-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
-  skillshareOutdated: (source: string) => `The orca-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
-  skillshareForeign: (source: string) => `skillshare already has an orca-progress skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
+    `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
+  skillshareOutdated: (source: string) => `The tidemark skill in skillshare (${source}) needs an update or its target links need syncing.`,
+  skillshareForeign: (source: string) => `skillshare already has a tidemark skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: "Setup",
-  setupHealthy: "The orca-progress command, the agent skill and its sync are up to date.",
+  setupHealthy: "The tidemark command, the agent skill and its sync are up to date.",
   setupUnreachable: "Couldn't check setup",
   setupUnreadable: (error) => `Could not read setup health: ${error}`,
   commandRow: "Agent command",
   skillRow: "Agent skill",
   syncRow: "Skill sync",
-  skillshareUnsynced: (source, targets) => `The orca-progress skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
+  skillshareUnsynced: (source, targets) => `The tidemark skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
   syncSkill: "Sync skill",
-  skillSynced: "Synced the orca-progress skill to its agent folders.",
+  skillSynced: "Synced the tidemark skill to its agent folders.",
   // The empty state's starter prompt and the raw commands/paths behind it.
   starterCopy: "Copy a starter prompt for an agent",
   starterCopied: "Copied the starter prompt. Paste it to your agent.",
   starterCopyFailed: "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.",
   starterPrompt: () =>
-    `Record this work with the orca-progress skill (or the orca-progress command) in this worktree. The one workflow is in docs/workflow.md.\n` +
-    `- orca-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
-    `- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with orca-progress ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".\n` +
-    `- Claim the step you are on: orca-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then orca-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with orca-progress ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.\n` +
-    `- Always pass --ticket, and record on the step at least every 10 minutes: orca-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and orca-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.\n` +
-    `- Ask me instead of guessing: orca-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".\n` +
-    `- Close it with orca-progress finish "<outcome>" --dashboard "<my worktree>".`,
+    `Record this work with the tidemark skill (or the tidemark command) in this worktree. The one workflow is in docs/workflow.md.\n` +
+    `- tidemark start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
+    `- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with tidemark ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".\n` +
+    `- Claim the step you are on: tidemark ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then tidemark ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with tidemark ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.\n` +
+    `- Always pass --ticket, and record on the step at least every 10 minutes: tidemark activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and tidemark deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.\n` +
+    `- Ask me instead of guessing: tidemark question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".\n` +
+    `- Close it with tidemark finish "<outcome>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifyQuestions: "Notify me when an agent asks a question",
@@ -416,7 +419,7 @@ export const messages: ProgressMessages = {
   browseRuns: "Browse runs",
   // Orca (#52): copying a handoff recap for another agent.
   copyRecap: "Copy recap",
-  progressMenu: "Progress menu",
+  progressMenu: "Tidemark menu",
   settingsItem: "Settings",
   gearRecapHint: "Paste a handoff recap of this run into another agent",
   gearRunsHint: "Every run this worktree recorded",

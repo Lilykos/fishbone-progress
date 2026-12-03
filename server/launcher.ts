@@ -5,7 +5,11 @@ import { basename, dirname, join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFileIn } from "./system.ts";
 
-export const PLUGIN_ID = "progress";
+export const PLUGIN_ID = "tidemark";
+// Tidemark (#252): the command's name, and its earlier name, which stays a
+// permanent second name for agents and launchers that already call it.
+export const COMMAND_NAME = "tidemark";
+export const LEGACY_COMMAND_NAME = "orca-progress";
 
 // The plugin folder this code runs from: the nearest folder above it with an
 // orca-plugin.json. The worker runs from dist/worker.mjs, the bundled command
@@ -31,13 +35,15 @@ export function launcherPluginDirectory(root: string): string {
 // one names the plugin folder, from when it was installed. If the folder moves
 // (a development folder, or an install from another source), the panel shows
 // the launcher as out of date and Install writes it again.
-export function launcherScript(directory = launcherPluginDirectory(pluginRoot())): string {
+// `name` is the command it is installed as: tidemark, or orca-progress, which
+// runs the same command and only names itself in usage lines.
+export function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME): string {
   return `#!/usr/bin/env node
-// Written by the ${PLUGIN_ID} Orca plugin. Runs the progress command from the
+// Written by the ${PLUGIN_ID} Orca plugin. Runs the ${name} command from the
 // copy of the plugin Orca runs.
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) {
-  console.error("orca-progress needs Node.js 22.18 or later; this is " + process.version + ".");
+  console.error("${name} needs Node.js 22.18 or later; this is " + process.version + ".");
   process.exit(1);
 }
 // Not require: a package.json with "type": "module" above this folder makes Node load it as ESM.
@@ -45,22 +51,30 @@ const { spawnSync } = process.getBuiltinModule("node:child_process");
 const { existsSync } = process.getBuiltinModule("node:fs");
 const { join } = process.getBuiltinModule("node:path");
 
-const directory = process.env.ORCA_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
+const directory = process.env.TIDEMARK_PLUGIN_DIR || process.env.ORCA_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
 // Orca installs plugins from Git with the command already built in dist/.
 const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
-  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Progress panel in Orca.");
+  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Tidemark panel in Orca.");
   process.exit(1);
 }
-const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });
+const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit", env: { ...process.env, TIDEMARK_PROGRAM: ${JSON.stringify(name)} } });
 process.exit(run.status === null ? 1 : run.status);
 `;
 }
 
 const MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
+// What a launcher written before #252 says, when the plugin's id was
+// "progress": still this plugin's, so Update command rewrites it.
+const MARKERS = [MARKER, "Written by the progress Orca plugin"];
 
 export function defaultLauncherPath(home = homedir()): string {
-  return join(home, ".local", "bin", "orca-progress");
+  return join(home, ".local", "bin", COMMAND_NAME);
+}
+
+// The launcher under the command's earlier name, beside the new one.
+export function legacyLauncherPath(path: string): string {
+  return join(dirname(path), LEGACY_COMMAND_NAME);
 }
 
 export type LauncherState = "missing" | "current" | "outdated" | "foreign";
@@ -74,7 +88,7 @@ type LauncherFile = { path: string; content: string };
 // workers on its own app in Node mode, which the variable turns on. A % in the
 // path is doubled so cmd.exe reads it as written.
 function launcherFiles(path: string, platform: NodeJS.Platform): LauncherFile[] {
-  const files = [{ path, content: launcherScript() }];
+  const files = [{ path, content: launcherScript(undefined, basename(path)) }];
   if (platform === "win32") {
     const node = process.execPath.replaceAll("%", "%%");
     const asNode = process.versions.electron ? `set "ELECTRON_RUN_AS_NODE=1"\r\n` : "";
@@ -90,7 +104,7 @@ async function fileState(file: LauncherFile): Promise<LauncherState> {
   const current = await readFile(file.path, "utf8").catch(() => null);
   if (current === null) return "missing";
   if (current === file.content) return "current";
-  return current.includes(MARKER) ? "outdated" : "foreign";
+  return MARKERS.some((marker) => current.includes(marker)) ? "outdated" : "foreign";
 }
 
 async function fileStates(path: string, platform: NodeJS.Platform) {
@@ -114,10 +128,32 @@ export async function installLauncher(path: string, platform: NodeJS.Platform = 
   return wrote;
 }
 
-// For the panel: whether agents on this computer can run `orca-progress`.
-// When something else is in the way, path names that file.
+// #252: the orca-progress launcher beside the tidemark one is kept as the
+// command's second name. Install leaves it out when it isn't there, refreshes it
+// when this plugin wrote it (an earlier version's, which names the plugin's old
+// folder, included), and never touches one something else wrote.
+async function legacyStates(path: string, platform: NodeJS.Platform) {
+  if (basename(path) !== COMMAND_NAME) return [];
+  const files = await fileStates(legacyLauncherPath(path), platform);
+  return files.some((file) => file.state === "foreign") ? [] : files.filter((file) => file.state !== "missing");
+}
+
+export async function installLaunchers(path: string, platform: NodeJS.Platform = process.platform): Promise<boolean> {
+  const wrote = await installLauncher(path, platform);
+  let alias = false;
+  for (const file of await legacyStates(path, platform)) {
+    if (file.state === "current") continue;
+    await writeFileIn(dirname(file.path), basename(file.path), file.content, { executable: true });
+    alias = true;
+  }
+  return wrote || alias;
+}
+
+// For the panel: whether agents on this computer can run `tidemark`, and its
+// second name `orca-progress` when that launcher is there. When something else
+// is in the way, path names that file.
 export async function launcherStatus(path = defaultLauncherPath(), pathEnv = process.env.PATH ?? "", platform: NodeJS.Platform = process.platform) {
-  const files = await fileStates(path, platform);
+  const files = [...(await fileStates(path, platform)), ...(await legacyStates(path, platform))];
   const states = files.map((file) => file.state);
   const foreign = files.find((file) => file.state === "foreign");
   const state: LauncherState = foreign
@@ -144,6 +180,6 @@ export async function handleLauncherStatus() {
 // Runs only when the user presses Install in the panel.
 export async function handleInstallLauncher() {
   const path = defaultLauncherPath();
-  await installLauncher(path);
+  await installLaunchers(path);
   return launcherStatus(path);
 }

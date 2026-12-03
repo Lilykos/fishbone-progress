@@ -154,7 +154,7 @@ export interface ProgressMessages {
   workedPoints: (worked: string, points: string) => string;
   tookPoints: (took: string, points: string) => string;
   pointsCount: (points: number) => string;
-  // A task's size alone, for a row with no time to say (#245: its points chip is decorative).
+  // A task's size alone, for a row with no time to say.
   sizePoints: (points: string) => string;
   // Where a ticket is worked (#74).
   workingIn: (workspace: string) => string;
@@ -325,6 +325,8 @@ export interface ProgressMessages {
   skillSkipped: (paths: string) => string;
   skillMissing: (paths: string, skipped: string) => string;
   skillOutdated: (paths: string, skipped: string) => string;
+  // #252: a link under the skill's earlier name, orca-progress, that Install skill replaces.
+  skillLegacy: (paths: string, skipped: string) => string;
   // Orca (#1): the skill through skillshare.
   // Orca: the desktop notification for a new question.
   questionForYouIn: (workspace: string) => string;

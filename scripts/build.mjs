@@ -1,4 +1,4 @@
-// Builds what Orca runs, from source: the worker and the orca-progress command.
+// Builds what Orca runs, from source: the worker and the tidemark command.
 // Orca installs plugins from Git with no build step, so dist/ is committed.
 import { realpathSync } from "node:fs";
 import { ownsPackages } from "./own-packages.mjs";
@@ -32,18 +32,20 @@ async function buildAll() {
   requireOwnPackages();
   await build({ ...common, entryPoints: ["src/worker.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/worker.mjs" });
   // Upstream's own command build (its build:cli script), at the path its launcher runs.
-  await build({ ...common, entryPoints: ["server/cli.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/server/cli.js" });
+  // #252: a shebang, so the package's two bin names (tidemark, orca-progress) run it.
+  await build({ ...common, entryPoints: ["server/cli.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/server/cli.js", banner: { js: "#!/usr/bin/env node" } });
 
   // The panel: upstream's React Native client on react-native-web, in one module
   // beside panel/index.html. Orca loads prebuilt files as they are; only files it
-  // transpiles itself have a 1 MiB limit.
+  // transpiles itself have a 1 MiB limit. Not minified, like the worker and the
+  // command (#256): the directory's listing policy refuses "minified-to-hide code",
+  // so every bundle stays readable, with each module's source path above its code.
   await build({
     ...common,
     entryPoints: ["panel/main.tsx"],
     platform: "browser",
     format: "esm",
     target: "es2022",
-    minify: true,
     jsx: "automatic",
     jsxImportSource: "react",
     alias: { "react-native": "react-native-web" },

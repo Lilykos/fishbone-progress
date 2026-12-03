@@ -208,7 +208,7 @@ export const MAX_EVENT_TEXT_CHARS = 64_000;
 // clamped in the reply instead of being dropped.
 function assertBoundedText(value: unknown, path = "event"): void {
   if (typeof value === "string") {
-    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Progress field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
+    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Tidemark field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
     return;
   }
   if (Array.isArray(value)) {

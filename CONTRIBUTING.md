@@ -1,6 +1,6 @@
 # Contributing
 
-Progress supports macOS only. Linux and Windows are not supported.
+Tidemark supports macOS only. Linux and Windows are not supported.
 
 ## Setup
 
@@ -12,6 +12,8 @@ npm run verify
 ```
 
 `npm run verify` is the single local check (CI was dropped, see #20). It must exit 0 before you open a pull request. It runs typecheck, the build with a check that the committed `dist/` and `panel/app.js` are current, the tests, diff checks and the Orca manifest checks. If the build changes `dist/` or `panel/app.js`, commit the regenerated files with your source.
+
+`npm test` runs the suite in two passes (`scripts/test.mjs`, #268): the headless-browser checks (`test-support/browser-*.test.ts`, each starting its own Chrome) with a concurrency cap of 2, and the rest with a cap of 4.
 
 ## Workflow
 

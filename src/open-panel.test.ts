@@ -3,28 +3,28 @@ import test from "node:test";
 import { openPanel, pluginKey } from "./open-panel.ts";
 
 test("the plugin key comes from Orca's install folder, else it's a development folder", () => {
-  assert.equal(pluginKey(`/Users/j/Library/Application Support/orca/plugins/lilykos.progress/${"a".repeat(64)}`), "lilykos.progress");
-  assert.equal(pluginKey("/Users/j/Library/Application Support/orca/plugins/lilykos.progress/current"), "lilykos.progress");
-  assert.equal(pluginKey("/Users/j/code/orca-progress"), "local.progress");
+  assert.equal(pluginKey(`/Users/j/Library/Application Support/orca/plugins/lilykos.tidemark/${"a".repeat(64)}`), "lilykos.tidemark");
+  assert.equal(pluginKey("/Users/j/Library/Application Support/orca/plugins/lilykos.tidemark/current"), "lilykos.tidemark");
+  assert.equal(pluginKey("/Users/j/code/orca-tidemark"), "local.tidemark");
 });
 
-test("Open Progress asks Orca's CLI to show the panel, trying PATH and then the app's own copy", async () => {
+test("Open Tidemark asks Orca's CLI to show the panel, trying PATH and then the app's own copy", async () => {
   const runs: [string, string[]][] = [];
-  const result = await openPanel("/x/orca-progress", async (command, args) => {
+  const result = await openPanel("/x/orca-tidemark", async (command, args) => {
     runs.push([command, args]);
     if (command === "orca") throw new Error("ENOENT");
     return '{"ok":true}';
   }, "darwin", {});
-  assert.equal(result, "Opened Progress.");
+  assert.equal(result, "Opened Tidemark.");
   assert.deepEqual(runs, [
-    ["orca", ["plugin", "open", "local.progress", "--panel", "progress", "--json"]],
-    ["/Applications/Orca.app/Contents/Resources/bin/orca", ["plugin", "open", "local.progress", "--panel", "progress", "--json"]],
+    ["orca", ["plugin", "open", "local.tidemark", "--panel", "tidemark", "--json"]],
+    ["/Applications/Orca.app/Contents/Resources/bin/orca", ["plugin", "open", "local.tidemark", "--panel", "tidemark", "--json"]],
   ]);
-  assert.match(await openPanel("/x", async () => Promise.reject(new Error("no")), "darwin", {}), /Open Progress from the sidebar/);
+  assert.match(await openPanel("/x", async () => Promise.reject(new Error("no")), "darwin", {}), /Open Tidemark from the sidebar/);
 });
 
 // Windows tries PATH, then the per-user install; macOS tries PATH, then the app's copy.
-test("Open Progress knows where Orca's CLI is on macOS and Windows, and Orca's own pointer goes first", async () => {
+test("Open Tidemark knows where Orca's CLI is on macOS and Windows, and Orca's own pointer goes first", async () => {
   const tried = async (platform: NodeJS.Platform, env: Record<string, string | undefined> = {}) => {
     const commands: string[] = [];
     await openPanel("/x", async (command) => (commands.push(command), Promise.reject(new Error("no"))), platform, env);

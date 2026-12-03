@@ -129,7 +129,7 @@ async function syncOnly(run: SkillshareRun): Promise<void> {
 export async function installWithSkillshare(pluginDirectory: string, run: SkillshareRun = runSkillshare): Promise<SkillshareStatus> {
   const status = await skillshareStatus(pluginDirectory, run);
   if (!status) throw new Error("skillshare isn't available.");
-  if (status.state === "foreign") throw new Error(`skillshare already has an orca-progress skill that this plugin didn't install (${status.targets[0].path}).`);
+  if (status.state === "foreign") throw new Error(`skillshare already has a tidemark skill that this plugin didn't install (${status.targets[0].path}).`);
   if (status.state !== "current") {
     if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
     else await installAndSync(pluginDirectory, run);

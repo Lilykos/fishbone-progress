@@ -60,11 +60,11 @@ export function useToolsState(hostId: string): ToolsState | null {
 
 // What the skill banner says, or null when every agent folder has the skill.
 export function skillNotice(status: SkillStatus, m: ProgressMessages = messages): { text: string; action?: string } | null {
-  const folders = (state: string) => status.targets.filter((target) => target.state === state).map((target) => target.path.replace(/[\\/]orca-progress$/, ""));
+  const folders = (state: string) => [...new Set(status.targets.filter((target) => target.state === state).map((target) => folderOf(target.path)))];
   const skipped = folders("foreign").length ? m.skillSkipped(folders("foreign").join(m.listSeparator)) : "";
   // Orca (#1): skillshare installs it for every agent it manages.
   if (status.manager === "skillshare") {
-    const source = status.targets[0]?.path.replace(/[\\/]orca-progress$/, "") ?? "";
+    const source = folderOf(status.targets[0]?.path ?? "");
     if (status.state === "missing") return { text: m.skillshareMissing(source), action: m.installSkill };
     if (status.state === "outdated") return { text: m.skillshareOutdated(source), action: m.updateSkill };
     if (status.state === "foreign") return { text: m.skillshareForeign(source) };
@@ -73,8 +73,11 @@ export function skillNotice(status: SkillStatus, m: ProgressMessages = messages)
   switch (status.state) {
     case "missing":
       return { text: m.skillMissing(folders("missing").join(m.listSeparator), skipped), action: m.installSkill };
-    case "outdated":
-      return { text: m.skillOutdated(folders("outdated").join(m.listSeparator), skipped), action: m.updateSkill };
+    case "outdated": {
+      // #252: only links under the skill's earlier name are left to replace.
+      const legacy = status.targets.filter((target) => target.state === "outdated").every((target) => /[\\/]orca-progress$/.test(target.path));
+      return { text: (legacy ? m.skillLegacy : m.skillOutdated)(folders("outdated").join(m.listSeparator), skipped), action: m.updateSkill };
+    }
     case "foreign":
       return { text: m.skillForeign };
     case "current":
@@ -88,8 +91,10 @@ export type SetupRowKind = "command" | "skill" | "sync" | "read";
 // A row without an action (a foreign file) is reported but never replaced.
 export type SetupRow = { id: SetupRowKind; icon: string; title: string; text: string; action?: string; repair?: "command" | "skill" | "reload" };
 
+// The agent folder a skill path is in: the skill is named tidemark, or
+// orca-progress before #252.
 function folderOf(path: string) {
-  return path.replace(/[\\/]orca-progress$/, "");
+  return path.replace(/[\\/](?:tidemark|orca-progress)$/, "");
 }
 
 // #57: the one place that decides what setup needs attention. Empty when the

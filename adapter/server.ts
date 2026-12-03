@@ -2,7 +2,7 @@
 // inside an Orca plugin worker. RPC handlers become `orca.panels.handle`
 // handlers, and registered settings read Orca's plugin settings.
 //
-// Orca agents use the `orca-progress` command; it has no agent tool API.
+// Orca agents use the `tidemark` command; it has no agent tool API.
 import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
@@ -119,7 +119,7 @@ export async function resolveWorkspace(
 
 const UNAVAILABLE = {
   unknown: "This isn't a workspace Orca knows on this computer.",
-  remote: "Progress isn't available for remote workspaces yet.",
+  remote: "Tidemark isn't available for remote workspaces yet.",
 };
 
 export function createServerContext(orca: OrcaServerApi): PluginServerContext {
@@ -684,8 +684,6 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // path: Orca's CLI names a worktree `<id>::<path>` while the plugin lists it
     // as `identity:…`, so a claim's recorded id is not always this one (#96).
     paths: Map<string, string>;
-    // The sessions Orca's history still remembers, by id, for their titles.
-    past: Map<string, string>;
   };
   const AGENT_SCAN_TTL_MS = 5_000;
   // How old a shared scan a person's press may act on (#54 F4): a click is worth
@@ -720,6 +718,27 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   const lastSeen = new Map<string, LiveAgentRow>();
   let scan: AgentScan | null = null;
   let scanInFlight: Promise<AgentScan> | null = null;
+  // Orca's history titles, read one workspace at a time and kept for the scan's
+  // refresh window (#262): a session is named from its own workspace's history.
+  const historyCache = new Map<string, { at: number; past: Map<string, string> }>();
+
+  // The titles Orca's history holds for one workspace's sessions, by session id.
+  // Asked for only the workspace a claim or a live row names, never the whole
+  // install (#262). A refused or unanswered call gives no titles, and that empty
+  // answer is cached for the window like any other, so it is not asked again on each poll.
+  const historyTitles = async (workspaceId: string | null): Promise<Map<string, string>> => {
+    if (!workspaceId) return new Map();
+    const cached = historyCache.get(workspaceId);
+    if (cached && Date.now() - cached.at < AGENT_SCAN_TTL_MS) return cached.past;
+    const history = answered(
+      await answerInTime(
+        orca.host.call("agent.listSessions", { workspaceId, limit: 200 }) as Promise<{ sessions?: { sessionId: string; title: string }[] } | null>,
+      ),
+    );
+    const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
+    historyCache.set(workspaceId, { at: Date.now(), past });
+    return past;
+  };
 
   // A host call that doesn't answer in time, so the caller can treat the
   // workspace as one that didn't answer rather than waiting on it.
@@ -773,7 +792,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       if (key !== capLog.key || Date.now() - capLog.at >= CAP_LOG_INTERVAL_MS) {
         capLog = { key, at: Date.now() };
         orca.log(
-          `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
+          `Tidemark: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
         );
       }
     }
@@ -804,12 +823,9 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
         if (agent.sessionId) live.set(agent.sessionId, row);
       }
     }
-    // Past sessions, for a recorded session with no live agent any more.
-    const history = answered(await answerInTime(orca.host.call("agent.listSessions", { limit: 200 }) as Promise<{ sessions?: { sessionId: string; title: string }[] } | null>));
-    const past = new Map((history?.sessions ?? []).map((session) => [session.sessionId, session.title]));
     // Only a complete list proves a workspace gone: with Orca's list truncated, a
     // workspace missing from it is one that was cut off, not a closed one (#150 review).
-    return { at, live, every, listed, known: list && !list.truncated ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])), past };
+    return { at, live, every, listed, known: list && !list.truncated ? new Set(rows.map((row) => row.id)) : null, paths: new Map(rows.map((row) => [row.id, row.path])) };
   };
 
   // The scan to answer from: the last one while it is fresh, else the one in
@@ -922,14 +938,22 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const { agentId, workspaceId, agentKind, nativeAgentId, terminalId } = (input ?? {}) as OwnerLookup;
     if (!agentId && !terminalId) return null;
     const snapshot = await currentScan();
+    // The claim's workspace as this computer lists it, else as the claim named it: the
+    // only workspace an archived owner's title is asked of (#262).
+    const claimed = workspaceId ? claimedWorkspace(snapshot, workspaceId) ?? workspaceId : null;
     // An archived session, for an id Orca remembers but no longer runs. Orca's
     // history may key it either way, so the claim's two ids are both tried (#96 F6).
     // A live agent Orca lists without a title (a chat, say) takes its session's title
     // from Orca's history: the chat's name the row shows (owner report).
-    const titled = <A extends { title: string | null; sessionId?: string | null }>(agent: A): A =>
-      agent.title ? agent : { ...agent, title: (agent.sessionId ? snapshot.past.get(agent.sessionId) : undefined) ?? (nativeAgentId ? snapshot.past.get(nativeAgentId) : undefined) ?? agent.title };
-    const archived = () => {
-      const title = (nativeAgentId ? snapshot.past.get(nativeAgentId) : undefined) ?? (agentId ? snapshot.past.get(agentId) : undefined);
+    // The live row's own workspace is the one its title is read from (#262).
+    const titled = async <A extends { title: string | null; sessionId?: string | null }>(agent: A, workspace: string): Promise<A> => {
+      if (agent.title) return agent;
+      const past = await historyTitles(workspace);
+      return { ...agent, title: (agent.sessionId ? past.get(agent.sessionId) : undefined) ?? (nativeAgentId ? past.get(nativeAgentId) : undefined) ?? agent.title };
+    };
+    const archived = async () => {
+      const past = await historyTitles(claimed);
+      const title = (nativeAgentId ? past.get(nativeAgentId) : undefined) ?? (agentId ? past.get(agentId) : undefined);
       return title ? { ...agentSnapshot({ title, state: null }), terminalId: null } : null;
     };
     // Orca's plugin API names an agent by its own session id, so that is the one
@@ -938,7 +962,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // never a substitute (#96 F1).
     if (nativeAgentId) {
       const found = liveAgent(snapshot, nativeAgentId);
-      return found ? { ...agentSnapshot(titled(found.agent)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
+      return found ? { ...agentSnapshot(await titled(found.agent, found.place.id)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
     }
     // #168: a terminal claim has no session id, so its terminal names the row, as
     // a question's asker is named (#155): exactly one live row must carry it.
@@ -946,7 +970,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       // Orca reuses a terminal id after its agent exits (#150): a row of another
       // kind than the claim recorded is not the claimant (#169 review).
       const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId && (!agentKind || sameKind(row.agent.agent, agentKind)));
-      if (rows.length === 1) return { ...agentSnapshot(titled(rows[0].agent)), terminalId, workspace: rows[0].place };
+      if (rows.length === 1) return { ...agentSnapshot(await titled(rows[0].agent, rows[0].place.id)), terminalId, workspace: rows[0].place };
       // No row carries it. That is gone only when every workspace answered: a
       // workspace that didn't is where the terminal may still be.
       const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
@@ -959,11 +983,11 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // null would be read as a session that has gone (#96 N1).
     if (workspaceId && agentKind) {
       const placed = placedAgent(snapshot, agentId, workspaceId, agentKind);
-      if (placed && "row" in placed) return { ...agentSnapshot(titled(placed.row.agent)), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
+      if (placed && "row" in placed) return { ...agentSnapshot(await titled(placed.row.agent, placed.row.place.id)), terminalId: placed.row.agent.terminalId, workspace: placed.row.place };
       return placed ? AMBIGUOUS : archived();
     }
     // A claim or a caller that knows only Orca's session id.
     const found = liveAgent(snapshot, agentId);
-    return found ? { ...agentSnapshot(titled(found.agent)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
+    return found ? { ...agentSnapshot(await titled(found.agent, found.place.id)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   });
 }
