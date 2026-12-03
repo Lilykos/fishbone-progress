@@ -132,7 +132,7 @@ export function ticketLines({
   // The state gives way too (a long blocked reason), after the chat title, so the issue
   // number at the end of the line always fits (#181 review).
   // The state's words keep their size and the chat title gives way; a long reason is
-  // capped at half the line, so the issue still fits (#184 review).
+  // capped at 65% of the line when an issue or chat follows it (half before #255), so the issue still fits (#184 review).
   // Alone on the line (no chat, permission wait or source after it), the state may use the whole
   // line: the cap only keeps those in view.
   const alone = !chat && presence !== "unavailable" && presence !== "permission" && !(ticket.source && !omitSource);
