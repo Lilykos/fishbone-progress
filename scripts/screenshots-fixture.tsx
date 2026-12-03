@@ -10,6 +10,7 @@
 // (the values test-support/browser-header-fixture.tsx records for #245), anything
 // else is a believable light theme. Both arrive as Orca's CSS variables.
 // #249: `scene=` in the fragment (or the script's sessionStorage), read once at load, picks what the worker answers:
+// `reviews` gives T03 a reviewed report and a screenshot with changes requested (#258);
 // `setup` is a worktree with no run yet whose command and skill aren't installed
 // (the empty state and the setup card with its Install buttons); `pill` is the run
 // with Orca's composer pill strip on, counting its question and stuck ticket.
@@ -86,7 +87,13 @@ at(118, { type: "ticket.update", id: "T02", stage: "Verify", by: "s-cart" });
 at(108, { type: "ticket.update", id: "T02", status: "done", by: "s-cart" });
 at(112, { type: "ticket.update", id: "T03", stage: "Verify", note: "Lookup works offline with the cached postcode table", by: "s-ship" });
 at(97, { type: "deliverable.add", id: "D2", title: "Address form at 360 px", path: "shots/address-form-360.png", kind: "screenshot", ticket: "T03", by: "s-ship" });
+// `reviews` (the catalog images, #258): T03's deliverables carry both review states.
+if (scene === "reviews") at(97, { type: "deliverable.add", id: "D3", title: "Postcode lookup test notes", path: "docs/postcode-tests.md", kind: "report", ticket: "T03", by: "s-ship" });
 at(96, { type: "ticket.update", id: "T03", status: "done", by: "s-ship" });
+if (scene === "reviews") {
+  at(80, { type: "deliverable.review", id: "D2", state: "changes_requested", comment: "The Find address button wraps at 320 px; keep it on one line" });
+  at(79, { type: "deliverable.review", id: "D3", state: "reviewed" });
+}
 
 // T04: built, verified, and now in review by a second agent.
 claim(124, "T04", "s-pay");
