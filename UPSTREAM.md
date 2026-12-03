@@ -1,10 +1,10 @@
 # Upstream
 
-Orca Progress began as a port of **Paseo Progress** by Steve Castaneda, MIT licensed, and has since diverged: this file lists the code it began from and every change made to it. It was renamed **Tidemark** in #252; the rows below keep the names each change was made under.
+Progress for Orca (now Tidemark) began as a port of **Paseo Progress** by Steve Castaneda, MIT licensed, and has since diverged: this file lists the code it began from and every change made to it. It was renamed **Tidemark** in #252; the rows below keep the names each change was made under.
 
 **Summary**
 
-- This file lists every change Orca Progress makes to Paseo Progress's files, and why.
+- This file lists every change Progress for Orca (now Tidemark) makes to Paseo Progress's files, and why.
 - [Changed upstream files](#changed-upstream-files): each edited upstream file, with one line per change.
 - [Upstream files left out](#upstream-files-left-out): upstream files not ported, and the reason for each.
 - [Added for Orca](#added-for-orca): files that exist only in this port (the Orca manifest, `adapter/`, `src/`, `panel/`).

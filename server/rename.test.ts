@@ -166,3 +166,23 @@ test("an orca-progress skill that isn't this plugin's, and Paseo's links, are ne
   assert.equal(await readlink(claude), elsewhere);
   assert.ok(lstatSync(paseo).isSymbolicLink());
 });
+
+// Review of #263: only a dangling link into this plugin's own Orca folder is
+// taken as ours; another plugin's folder, or another skill's name, is not.
+test("a dangling orca-progress link into another plugin's folder, or to another skill, is left alone", async (t) => {
+  const where = await home(t);
+  const [agents, claude, codex] = legacySkillPaths(where);
+  await mkdir(dirname(agents), { recursive: true });
+  await mkdir(dirname(claude), { recursive: true });
+  await mkdir(dirname(codex), { recursive: true });
+  const plugins = join(where, "orca", "plugins");
+  await symlink(join(plugins, "someone.else", "current", "skills", "orca-progress"), agents);
+  await symlink(join(plugins, "local.progress", "current", "skills", "paseo-progress"), claude);
+  await symlink(join(plugins, "lilykos.progress", "current", "skills", "orca-progress"), codex);
+  assert.equal(await isLegacyLink(agents, PLUGIN), false, "another plugin's folder");
+  assert.equal(await isLegacyLink(claude, PLUGIN), false, "another skill's name");
+  assert.equal(await isLegacyLink(codex, PLUGIN), true, "this plugin's installed folder, by its old id");
+  await removeLegacyLinks([agents, claude, codex], PLUGIN);
+  assert.ok(lstatSync(agents).isSymbolicLink() && lstatSync(claude).isSymbolicLink());
+  assert.equal(lstatSync(codex, { throwIfNoEntry: false }), undefined);
+});

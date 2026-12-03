@@ -91,7 +91,7 @@ async function link(path: string, pluginDirectory: string) {
 
 // #252: whether a link at a legacy path (skills/orca-progress) is one this
 // plugin made before the rename. It leads into a copy of this plugin, or, once
-// Orca has removed that copy, into where Orca keeps plugins. A link elsewhere
+// Orca has removed that copy, into this plugin's folder where Orca keeps plugins. A link elsewhere
 // or a real folder is someone else's and is never removed.
 export async function isLegacyLink(path: string, pluginDirectory: string): Promise<boolean> {
   const stats = await lstat(path).catch(() => null);
@@ -100,8 +100,12 @@ export async function isLegacyLink(path: string, pluginDirectory: string): Promi
   if (basename(target) !== LEGACY_SKILL_NAME || basename(dirname(target)) !== "skills") return false;
   const root = dirname(dirname(target));
   if (await isCopyOfThisPlugin(root, pluginDirectory)) return true;
+  // Once Orca has removed that copy, only its folder name is left to go by:
+  // Orca keys a plugin folder by its id (`progress` before #252, `tidemark`
+  // now), alone or after a source (`local.`, a catalog owner's `<owner>.`).
   const gone = !(await lstat(target).catch(() => null));
-  return gone && /[\\/]plugins[\\/][^\\/]+[\\/](?:[0-9a-f]{64}|current)$/.test(root);
+  const folder = /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root);
+  return gone && Boolean(folder && PLUGIN_IDS.includes(folder[1].split(".").at(-1)!));
 }
 
 // "current" once every folder that can take the link has it, and no link by

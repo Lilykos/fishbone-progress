@@ -24861,7 +24861,8 @@ async function isLegacyLink(path, pluginDirectory) {
   const root = dirname8(dirname8(target));
   if (await isCopyOfThisPlugin(root, pluginDirectory)) return true;
   const gone = !await lstat2(target).catch(() => null);
-  return gone && /[\\/]plugins[\\/][^\\/]+[\\/](?:[0-9a-f]{64}|current)$/.test(root);
+  const folder = /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root);
+  return gone && Boolean(folder && PLUGIN_IDS.includes(folder[1].split(".").at(-1)));
 }
 async function skillStatus2(paths, pluginDirectory, legacy = []) {
   const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState2(path, pluginDirectory) })));
@@ -25477,7 +25478,7 @@ var messages = {
   questionForYouIn: (workspace) => `Question for you in ${workspace}`,
   skillshareMissing: (source) => `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
   skillshareOutdated: (source) => `The tidemark skill in skillshare (${source}) needs an update or its target links need syncing.`,
-  skillshareForeign: (source) => `skillshare already has an tidemark skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
+  skillshareForeign: (source) => `skillshare already has a tidemark skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: "Setup",
   setupHealthy: "The tidemark command, the agent skill and its sync are up to date.",

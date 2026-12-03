@@ -358,7 +358,7 @@ export const messages: ProgressMessages = {
   skillshareMissing: (source: string) =>
     `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
   skillshareOutdated: (source: string) => `The tidemark skill in skillshare (${source}) needs an update or its target links need syncing.`,
-  skillshareForeign: (source: string) => `skillshare already has an tidemark skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
+  skillshareForeign: (source: string) => `skillshare already has a tidemark skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: "Setup",
   setupHealthy: "The tidemark command, the agent skill and its sync are up to date.",
