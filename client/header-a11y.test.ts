@@ -48,12 +48,12 @@ function tabStops(root: ParentNode): Element[] {
   );
 }
 
-test("the logo is one image with the name Progress logo, and takes no tab stop", async () => {
+test("the logo is one image with the name Tidemark logo, and takes no tab stop", async () => {
   const { container, stop } = await render(h(Logo, { size: 48 }));
   try {
     const image = container.querySelector("[role='img']") as HTMLElement;
     assert.ok(image, "the logo is an image role");
-    assert.equal(image.getAttribute("aria-label"), "Progress logo");
+    assert.equal(image.getAttribute("aria-label"), "Tidemark logo");
     assert.equal(image.hasAttribute("tabindex"), false, "no tabindex");
     assert.deepEqual(tabStops(container), [], "the logo and what it holds are not tab stops");
   } finally {
