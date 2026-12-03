@@ -21,3 +21,4 @@ npm run verify
 - Write the failing test first, then the fix.
 - Upstream's code (`client/`, `server/`, `shared/`, `skills/`, `index.*.ts`) changes as little as possible. Every change to an upstream file goes in [UPSTREAM.md](UPSTREAM.md) in the same commit.
 - Read [CLAUDE.md](CLAUDE.md) for the layout and the rules that matter.
+- Catalog listing and the release checklist are in [docs/LISTING.md](docs/LISTING.md).
