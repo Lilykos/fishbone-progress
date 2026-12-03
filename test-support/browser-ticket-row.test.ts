@@ -165,17 +165,24 @@ test("a long blocked reason never pushes the issue off a narrow row", { timeout:
       await viewport(page, width);
       const drawn = await page.waitFor(
         () =>
-          page.evaluate<{ row: number; issue: number | null }>(`(() => {
+          page.evaluate<{ row: number; issue: number | null; reason: number | null }>(`(() => {
             const host = document.querySelector("#blocked-host > *");
             const issue = host && [...host.querySelectorAll("[role=link]")].find((node) => /^Open issue/.test(node.getAttribute("aria-label") || ""));
             const leaf = issue && [...issue.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "#829");
-            return { row: host ? host.getBoundingClientRect().right : 0, issue: leaf ? leaf.getBoundingClientRect().right : null };
+            const reason = host && [...host.querySelectorAll("*")].find((node) => node.children.length === 0 && /^Needs the Apple ID/.test(node.textContent || ""));
+            return {
+              row: host ? host.getBoundingClientRect().right : 0,
+              issue: leaf ? leaf.getBoundingClientRect().right : null,
+              reason: reason ? reason.getBoundingClientRect().width : null,
+            };
           })()`),
-        (found) => found.issue !== null,
+        (found) => found.issue !== null && found.reason !== null,
         `the blocked row's issue at ${width}px`,
         8_000,
       );
       assert.ok((drawn.issue as number) <= drawn.row + 1, `the issue stays inside the row at ${width}px (issue ${drawn.issue}px, row ${drawn.row}px)`);
+      // #255: the reason gets more room than the old half-line cap left it (48px at 320px, "Nee…"): at least 70px, a couple of words.
+      assert.ok((drawn.reason as number) >= 70, `the reason has room at ${width}px (${drawn.reason}px)`);
     }
   });
   if (!ran) return t.skip("no Chrome installed");

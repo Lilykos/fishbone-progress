@@ -135,11 +135,9 @@ async function compareWithRow(value: Ticket, label: string) {
     const row = mounted.container.querySelector("#row") as HTMLElement;
     const head = header(mounted.container);
     assert.ok(head, `${label}: the dialog has a header`);
-    // The row's points chip (#245) sits at its right edge, after the two lines; the dialog
-    // draws its chip in the title row instead, so the comparison leaves the row's chip out.
-    const chip = row.querySelector('[data-testid^="points-chip-"]');
-    assert.ok(chip, `${label}: the row draws its points chip`);
-    const rowText = (row.textContent ?? "").slice(0, -(chip.textContent ?? "").length);
+    // The row draws no size of its own (its points chip is gone, #255), so its text is the title and the two lines.
+    assert.equal(row.querySelector('[data-testid^="points-chip-"]'), null, `${label}: the row draws no points chip`);
+    const rowText = row.textContent ?? "";
     const title = taskTitle(value);
     assert.ok(rowText.startsWith(title), `${label}: the row starts with its title`);
     assert.equal(head.textContent, rowText.slice(title.length), `${label}: the header's lines are the row's lines, word for word`);
@@ -548,21 +546,18 @@ test("the Activity list groups notes under the stage they were logged in, newest
   }
 });
 
-// #245: the row's size as a chip, tinted by its state, and the same chip beside the dialog's title.
-test("a task row draws its points chip at the right edge, before the chevron, hidden from screen readers", async () => {
-  for (const [status, tone, points] of [["working", "working", 5], ["done", "done", 1], ["blocked", "blocked", 8], ["not_started", "muted", 2]] as const) {
+// #255: a task row no longer draws its size as a chip; the size stays in its spoken label, and the chevron ends the row.
+test("a task row draws no points chip, keeps its size in the spoken label, and ends with the chevron", async () => {
+  for (const [status, points] of [["working", 5], ["done", 1], ["blocked", 8], ["not_started", 2]] as const) {
     const value = ticket({ status, points, ...(status === "working" ? {} : { stage: undefined, stageSince: undefined, owner: undefined }) });
     const mounted = await mount(h(TicketRow, { colors, ticket: value, liveness: "running", now: NOW, onOpen() {}, deliverables: 0, ownRoot: "/repo/main" }));
     try {
       const row = mounted.container.querySelector("[role='button']") as HTMLElement;
-      const chip = row.querySelector(`[data-testid="points-chip-${tone}"]`) as HTMLElement | null;
-      assert.ok(chip, `${status}: the ${tone} chip is drawn`);
-      assert.equal(chip.textContent, String(points), `${status}: it reads the points`);
-      assert.equal(chip.getAttribute("aria-hidden"), "true", `${status}: the chip is decorative`);
+      assert.equal(row.querySelector('[data-testid^="points-chip-"]'), null, `${status}: no points chip is drawn`);
       assert.match(row.getAttribute("aria-label") ?? "", new RegExp(`size ${points} points?`), `${status}: the row's spoken label still says the size`);
       const chevron = row.querySelector("svg.lucide-chevron-right");
       assert.ok(chevron, `${status}: the chevron is drawn on a wide panel`);
-      assert.ok(chip.compareDocumentPosition(chevron) & Node.DOCUMENT_POSITION_FOLLOWING, `${status}: the chip comes before the chevron`);
+      assert.equal(row.lastElementChild?.contains(chevron), true, `${status}: the chevron is the row's last mark`);
     } finally {
       await mounted.unmount();
     }

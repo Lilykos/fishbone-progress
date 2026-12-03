@@ -44251,6 +44251,12 @@ function ticketStateColor(colors3, category, page2 = livePanel()) {
       return infoColor(colors3, page2);
   }
 }
+var LABEL_INK = { finished: "#166534", waiting: "#9a5b00" };
+function labelColor(colors3, category, page2 = livePanel()) {
+  const background = panelBackground(colors3, page2);
+  const light = background === null ? null : isLight({ ...colors3, surface0: background });
+  return light === false ? ticketStateColor(colors3, category, page2) : LABEL_INK[category];
+}
 function ticketFilterColor(colors3, filter, page2 = livePanel()) {
   return filter === "all" ? colors3.accent : ticketStateColor(colors3, filter === "done" ? "finished" : filter, page2);
 }
@@ -47147,8 +47153,9 @@ function ticketLines({
     line2.push(/* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { numberOfLines: 1, style: { ...style, ...shrink, color: large ? colors3.foreground : colors3.foregroundMuted }, children: messages.waitsFor(taskLabel(ticket.waitingFor.id)) }, "state"));
   } else if (ticket.status === "blocked") {
     const blocked = ticketStateColor(colors3, "blocked");
+    const reasonShrink = { ...shrink, maxWidth: alone ? "100%" : "65%" };
     line2.push(
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(View_default, { style: { ...shrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(View_default, { style: { ...reasonShrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }, children: [
         pill(messages.status.blocked, blocked, colors3, style, { testID: "state-pill-blocked" }),
         ticket.note ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { numberOfLines: 1, style: { ...style, flexShrink: 1, minWidth: 0, marginLeft: 6, color: blocked }, children: ticket.note }) : null
       ] }, "state")
@@ -47218,8 +47225,8 @@ function ticketLines({
     // The state (a pill or plain words), then a dot, then the chat and the issue (owner request).
     line2: line2.length ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(View_default, { style: rowLineStyle, children: withSeparators(line2, colors3, style) }) : null,
     line3: facts.length ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(View_default, { style: { ...rowLineStyle, gap: 12 }, children: facts.map((fact, index) => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(Text_default, { numberOfLines: 1, style: { ...lineStyle, flexShrink: 0 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? colors3.statusWarning : colors3.foregroundMuted }, children: `${fact.label} ` }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { fontWeight: "600", color: fact.warn ? colors3.statusWarning : colors3.foreground }, children: fact.value })
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? labelColor(colors3, "waiting") : colors3.foregroundMuted }, children: `${fact.label} ` }),
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { fontWeight: "600", color: fact.warn ? labelColor(colors3, "waiting") : colors3.foreground }, children: fact.value })
     ] }, `fact-${index}`)) }) : null
   };
 }
@@ -51133,7 +51140,7 @@ function DashboardView({
         {
           icon: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(IconSwap, { swapKey: statusLine, size: 12, children: statusLine === "finished" || statusLine === "settled" ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "CircleCheck", size: 12, color: colors3.statusSuccess }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(WorkingIcon, { liveness: statusLine, colors: colors3, surface: "surface0" }) }),
           children: dashboard.run?.finished ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(DatedLine, { colors: colors3, label: messages.finished, labelStyle: { color: colors3.statusSuccess, fontWeight: "600" }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(When, { colors: colors3, iso: dashboard.run.finished.at, now }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(DatedLine, { colors: colors3, label: messages.finished, labelStyle: { color: labelColor(colors3, "finished"), fontWeight: "600" }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(When, { colors: colors3, iso: dashboard.run.finished.at, now }) }),
             /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 18 }, children: dashboard.run.finished.outcome })
           ] }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityLiveRegion: "polite", style: { color: colors3.foreground, fontSize: 12, lineHeight: 18 }, children: dashboard.ticker.text })
         }
@@ -51335,7 +51342,6 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
   const done = tickets.filter((ticket) => ticket.status === "done").length;
   const skipped = tickets.length - done;
   const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
-  const donePoints = tickets.reduce((sum, ticket) => ticket.status === "done" ? sum + ticket.points : sum, 0);
   const label = [done ? messages.doneCount(done) : "", skipped ? messages.skippedCount(skipped) : ""].filter(Boolean).join(messages.listSeparator);
   const named = done ? [label, messages.tookFor(tookMin < 1 ? messages.zeroMinutes : formatClientMinutes(tookMin))].join(messages.listSeparator) : label;
   const chevron = "ChevronRight";
@@ -51384,8 +51390,7 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
             ] }) : null
           }
         ),
-        done ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(PointsChip, { colors: colors3, points: donePoints, tone: "done", style: { marginTop: -2 } }) : null,
-        narrow ? null : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(IconSwap, { swapKey: chevron, size: 14, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: chevron, size: 14, color: colors3.foregroundMuted }) }) })
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(IconSwap, { swapKey: chevron, size: 14, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: chevron, size: 14, color: colors3.foregroundMuted }) }) })
       ]
     }
   );
@@ -51476,7 +51481,6 @@ function TicketRow({
           lines.line3
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { accessibilityLabel: deliverables ? messages.hasDeliverables(deliverables) : void 0, style: { width: 12, height: 18, justifyContent: "center" }, children: deliverables ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "Package", size: 12, color: colors3.foregroundMuted }) : null }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(PointsChip, { colors: colors3, points: ticket.points, tone: chipTone(ticket), style: { marginTop: -2 } }),
         narrow ? null : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "ChevronRight", size: 14, color: colors3.foregroundMuted }) })
       ]
     }

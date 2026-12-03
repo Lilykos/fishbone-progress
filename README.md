@@ -27,7 +27,7 @@ Long agent jobs go quiet. Tidemark gives each worktree a dashboard that agents k
 ## What it does
 
 - **One dashboard per worktree.** Each ticket is sized in story points (1, 2, 3, 5, 8), and the bar has one segment per ticket, as wide as its points. Hover a segment for its task, size, stage and start.
-- **Stages you can read at a glance.** A row shows its stage (Build, Verify, Review, Fixes), the agent that claimed it, its issue and its points. A blocked ticket says why; a working ticket that has recorded nothing for 30 minutes is marked Quiet.
+- **Stages you can read at a glance.** A row shows its stage (Build, Verify, Review, Fixes), the agent that claimed it and its issue. A blocked ticket says why; a working ticket that has recorded nothing for 30 minutes is marked Quiet.
 - **Honest time.** A ticket's time is every minute it is working. The header adds those up as Worked, and forecasts LEFT only once three tickets are done, from this run's own pace.
 - **Questions for you.** An agent asks with lettered options and a recommendation. **Record answer** saves your pick and types it into the terminal of the agent that asked, when that agent is running.
 - **Deliverables and reviews.** Images, videos, Markdown and HTML reports preview in the panel and PDFs open in an Orca tab. You mark each one Reviewed or ask for changes.

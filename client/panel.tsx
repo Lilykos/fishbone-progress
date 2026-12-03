@@ -19,7 +19,7 @@ import { NeedsYouSection } from "./needs-you";
 import { Logo } from "./logo";
 import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
 import { headerSurface, raised } from "./surfaces";
-import { chipTone, PointsChip, TintedIcon } from "./state-marks";
+import { TintedIcon } from "./state-marks";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -43,7 +43,7 @@ import { FACT_LABEL_SIZE } from "./type-sizes";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
 import { ticketLines, ticketMarkKey, ticketSpokenParts, TicketStatusIcon } from "./ticket-lines";
-import { ticketStateColor } from "./ticket-colors";
+import { labelColor, ticketStateColor } from "./ticket-colors";
 import { filterCounts, ticketRows, useTicketView, type TicketViewState } from "./ticket-filter";
 import { FilterEmpty, TicketFilters, TicketSearch } from "./ticket-filters";
 import { PressableRow } from "./row";
@@ -406,7 +406,7 @@ function DashboardView({
             >
               {dashboard.run?.finished ? (
                 <>
-                  <DatedLine colors={colors} label={m.finished} labelStyle={{ color: colors.statusSuccess, fontWeight: "600" }}>
+                  <DatedLine colors={colors} label={m.finished} labelStyle={{ color: labelColor(colors, "finished"), fontWeight: "600" }}>
                     <When colors={colors} iso={dashboard.run.finished.at} now={now} />
                   </DatedLine>
                   <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 18 }}>{dashboard.run.finished.outcome}</Text>
@@ -680,7 +680,7 @@ export function TicketList({
   );
 }
 
-// Sits on the ticket rows' columns: status icon, label, estimate, then the
+// Sits on the ticket rows' columns: status icon, label, the Took figure, then the
 // chevron, which points the way the list will move, like "Show 10 older".
 export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
   const done = tickets.filter((ticket) => ticket.status === "done").length;
@@ -688,7 +688,6 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
   // How long the finished tickets took, in the whole minutes their rows show. A done ticket's
   // working periods are closed, so the clock they are read at does not matter.
   const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
-  const donePoints = tickets.reduce((sum, ticket) => (ticket.status === "done" ? sum + ticket.points : sum), 0);
   // The row's name says what its icon and total show: how many are done, and how long they took (#208).
   const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
   const named = done ? [label, m.tookFor(tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin))].join(m.listSeparator) : label;
@@ -748,16 +747,12 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
           </>
         ) : null}
       </Text>
-      {/* The points done, in the task rows' chip column (#245). */}
-      {done ? <PointsChip colors={colors} points={donePoints} tone="done" style={{ marginTop: -2 }} /> : null}
-      {/* Narrow: no chevron, as the task rows have none (#245), so every row ends in the chip column. */}
-      {narrow ? null : (
-        <View style={{ paddingTop: 2 }}>
-          <IconSwap swapKey={chevron} size={14}>
-            <Icon name={chevron} size={14} color={colors.foregroundMuted} />
-          </IconSwap>
-        </View>
-      )}
+      {/* The chevron stays on every width, so the fold row keeps its way-out on a narrow panel too. */}
+      <View style={{ paddingTop: 2 }}>
+        <IconSwap swapKey={chevron} size={14}>
+          <Icon name={chevron} size={14} color={colors.foregroundMuted} />
+        </IconSwap>
+      </View>
     </PressableRow>
   );
 }
@@ -886,8 +881,6 @@ export function TicketRow({
       <View accessibilityLabel={deliverables ? m.hasDeliverables(deliverables) : undefined} style={{ width: 12, height: 18, justifyContent: "center" }}>
         {deliverables ? <Icon name="Package" size={12} color={colors.foregroundMuted} /> : null}
       </View>
-      {/* The task's size (#245): a chip at the right edge, centred on the title's first line, tinted by its state. */}
-      <PointsChip colors={colors} points={ticket.points} tone={chipTone(ticket)} style={{ marginTop: -2 }} />
       {narrow ? null : (
         <View style={{ paddingTop: 2 }}>
           <Icon name="ChevronRight" size={14} color={colors.foregroundMuted} />

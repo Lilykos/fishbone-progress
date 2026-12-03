@@ -13,7 +13,7 @@ import { FACT_LABEL_SIZE } from "./type-sizes";
 import type { ProgressMessages } from "./messages";
 import { ClockBadge, ownerHasMark, ownerIndicator, ownerMark, useOwnerPresence, WorkingIndicator } from "./agent-mark";
 import { type Place, githubSource, pluginWorkspaceId, RowLink, showWorkspace, sourceName, sourceOpens } from "./ticket-origin";
-import { ticketStateColor } from "./ticket-colors";
+import { labelColor, ticketStateColor } from "./ticket-colors";
 import { stageStyle } from "./state-marks";
 import { stateInk, stateTint } from "./surfaces";
 import { agentActivityLabel, StillDot, WorkingIcon } from "./spinner";
@@ -132,17 +132,20 @@ export function ticketLines({
   // The state gives way too (a long blocked reason), after the chat title, so the issue
   // number at the end of the line always fits (#181 review).
   // The state's words keep their size and the chat title gives way; a long reason is
-  // capped at half the line, so the issue still fits (#184 review).
+  // capped at 65% of the line when an issue or chat follows it (half before #255), so the issue still fits (#184 review).
   // Alone on the line (no chat, permission wait or source after it), the state may use the whole
-  // line: the cap only keeps those in view, and the row's points chip already takes room (#245).
+  // line: the cap only keeps those in view.
   const alone = !chat && presence !== "unavailable" && presence !== "permission" && !(ticket.source && !omitSource);
   const shrink = { flexShrink: 0, maxWidth: alone ? ("100%" as const) : ("50%" as const), minWidth: 0 };
   if (ticket.waitingFor) {
     line2.push(<Text key="state" numberOfLines={1} style={{ ...style, ...shrink, color: large ? colors.foreground : colors.foregroundMuted }}>{m.waitsFor(taskLabel(ticket.waitingFor.id))}</Text>);
   } else if (ticket.status === "blocked") {
     const blocked = ticketStateColor(colors, "blocked");
+    // A reason gets a little more than half the line when an issue or chat follows it, so
+    // at 320px it reads past a few words (the pill keeps its width; the issue stays in view).
+    const reasonShrink = { ...shrink, maxWidth: alone ? ("100%" as const) : ("65%" as const) };
     line2.push(
-      <View key="state" style={{ ...shrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }}>
+      <View key="state" style={{ ...reasonShrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }}>
         {pill(m.status.blocked, blocked, colors, style, { testID: "state-pill-blocked" })}
         {ticket.note ? (
           <Text numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0, marginLeft: 6, color: blocked }}>
@@ -239,10 +242,10 @@ export function ticketLines({
       <View style={{ ...rowLineStyle, gap: 12 }}>
         {facts.map((fact, index) => (
           <Text key={`fact-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0 }}>
-            <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? colors.statusWarning : colors.foregroundMuted }}>
+            <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? labelColor(colors, "waiting") : colors.foregroundMuted }}>
               {`${fact.label} `}
             </Text>
-            <Text style={{ fontWeight: "600", color: fact.warn ? colors.statusWarning : colors.foreground }}>{fact.value}</Text>
+            <Text style={{ fontWeight: "600", color: fact.warn ? labelColor(colors, "waiting") : colors.foreground }}>{fact.value}</Text>
           </Text>
         ))}
       </View>
@@ -252,7 +255,7 @@ export function ticketLines({
 
 // The task's spoken facts (its row label): the same times as its third line, with
 // exact clock times, and the size in points (#85, #74, #231). Only a working or done task says the
-// times; every other task says its size alone, since its points chip is hidden from screen readers (#245).
+// times; every other task says its size alone.
 export function ticketSpokenParts({
   m,
   ticket,

@@ -5,6 +5,7 @@ import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
 import type { AgentSnapshot } from "../adapter/client-core.ts";
 import type { Ticket } from "../shared/dashboard.ts";
+import { LABEL_INK } from "./ticket-colors.ts";
 
 // Agent activity and Progress reporting are different facts (#48): the row says
 // what the ticket's own agent is doing and, separately, when Progress last heard
@@ -863,7 +864,7 @@ test("a quiet working task says so in the warning colour, in place of its update
   assert.match(row.text, /Running 3h/);
   assert.match(row.text, /Quiet 1h\s40m/, "the gap is named, with the no-break space unbroken durations use");
   assert.doesNotMatch(row.text, /Updated/);
-  assert.deepEqual(colorOf(row, "Quiet"), [colors.statusWarning]);
+  assert.deepEqual(colorOf(row, "Quiet"), [LABEL_INK.waiting], "on a light panel, QUIET takes the deeper amber (#255)");
 });
 
 const pillsOf = (row: { tree: unknown }) => findAll(row.tree, (props) => props.style?.borderRadius === 999);
@@ -922,8 +923,8 @@ test("line 3 pairs a small muted label with a semibold value, and a quiet pair t
   assert.deepEqual(factValues(working).map((value) => text(value)), ["18m", "2m ago"], "the values, semibold");
   const quiet = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20") });
   assert.deepEqual(factLabels(quiet).map((label) => text(label)), ["Running ", "Quiet "], "a quiet task says quiet where updated was");
-  assert.deepEqual(factLabels(quiet).map((label) => label.props.style.color), [colors.foregroundMuted, colors.statusWarning], "only the quiet pair is amber");
-  assert.deepEqual(factValues(quiet).map((value) => value.props.style.color), [colors.foreground, colors.statusWarning], "the quiet value is amber too");
+  assert.deepEqual(factLabels(quiet).map((label) => label.props.style.color), [colors.foregroundMuted, LABEL_INK.waiting], "only the quiet pair is amber");
+  assert.deepEqual(factValues(quiet).map((value) => value.props.style.color), [colors.foreground, LABEL_INK.waiting], "the quiet value is amber too");
 });
 
 test("a done task's line 3 is TOOK and DONE, the same pairs", () => {
