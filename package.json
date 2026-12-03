@@ -27,7 +27,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./test-support/register-tsx.mjs --test --test-force-exit \"*/*.test.ts\"",
+    "test": "node scripts/test.mjs",
     "build": "node scripts/build.mjs",
     "verify": "node scripts/verify.mjs",
     "pretest": "node scripts/build.mjs",
