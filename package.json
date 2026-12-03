@@ -32,6 +32,7 @@
     "verify": "node scripts/verify.mjs",
     "pretest": "node scripts/build.mjs",
     "screenshots": "node --import ./test-support/register-tsx.mjs scripts/screenshots.ts",
+    "catalog-images": "node --import ./test-support/register-tsx.mjs scripts/catalog-images.ts",
     "site:check": "node --import ./test-support/register-tsx.mjs scripts/site-check.ts"
   },
   "devDependencies": {

@@ -221,8 +221,8 @@
   </ul>
   <p>While Orca reports the ticket's agent at work, a small working indicator turns on the agent's mark. <a href="#settings">Settings</a> picks its style.</p>
   <figure class="shot">
-    <img class="for-light" src="screenshots/rows-light.webp" width="1000" height="810" loading="lazy" alt="The Tasks card: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m and 10 points, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its agent, issue, running time and points.">
-    <img class="for-dark" src="screenshots/rows-dark.webp" width="1000" height="810" loading="lazy" alt="The Tasks card in a dark theme: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m and 10 points, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its agent, issue, running time and points.">
+    <img class="for-light" src="screenshots/rows-light.webp" width="1000" height="808" loading="lazy" alt="The Tasks card: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its stage, agent, issue and running time.">
+    <img class="for-dark" src="screenshots/rows-dark.webp" width="1000" height="808" loading="lazy" alt="The Tasks card in a dark theme: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its stage, agent, issue and running time.">
   </figure>
 
   <h3 id="filters"><a href="#filters">Filter tabs and search</a></h3>
@@ -805,7 +805,7 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
 <span class="prompt">$ </span>npm run verify          <span class="out"># typecheck, build, committed bundles, tests, whitespace, the Orca manifest</span>
 <span class="prompt">$ </span>orca plugin dev load .  <span class="out"># load this checkout as a development copy</span>
 <span class="prompt">$ </span>orca plugin dev reload  <span class="out"># after npm run build</span></code></pre>
-  <p><code>npm run verify</code> is the one local check. It skips the Orca manifest checks when the <code>orca</code> command is not on your PATH, and the headless browser checks use Chrome or Chromium when installed and skip with a message otherwise. <code>npm run screenshots</code> regenerates the pictures on this site from the real panel in headless Chrome, as lossless WebP (it needs libwebp's <code>cwebp</code>).</p>
+  <p><code>npm run verify</code> is the one local check. It skips the Orca manifest checks when the <code>orca</code> command is not on your PATH, and the headless browser checks use Chrome or Chromium when installed and skip with a message otherwise. <code>npm run screenshots</code> regenerates the pictures on this site from the real panel in headless Chrome, as lossless WebP (it needs libwebp's <code>cwebp</code>), and <code>npm run catalog-images</code> composes the cover and screenshots Orca's plugin catalog shows from them.</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">Path</th><th scope="col">What</th></tr></thead>
     <tbody>
