@@ -26,6 +26,82 @@ function inkLayer(svg: string) {
   return elements(group);
 }
 
+// A 2D affine matrix [a b c d e f] (x' = a x + c y + e, y' = b x + d y + f) and the
+// SVG transform list it stands for (translate, rotate, scale), applied left to right.
+type Matrix = [number, number, number, number, number, number];
+const multiply = (m: Matrix, n: Matrix): Matrix => [
+  m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+];
+function matrix(transform = ""): Matrix {
+  let m: Matrix = [1, 0, 0, 1, 0, 0];
+  for (const [, name, args] of transform.matchAll(/(translate|rotate|scale)\(([^)]*)\)/g)) {
+    const v = args.trim().split(/[\s,]+/).map(Number);
+    if (name === "translate") m = multiply(m, [1, 0, 0, 1, v[0], v[1] ?? 0]);
+    if (name === "scale") m = multiply(m, [v[0], 0, 0, v[1] ?? v[0], 0, 0]);
+    if (name === "rotate") {
+      const r = (v[0] * Math.PI) / 180, [cx, cy] = [v[1] ?? 0, v[2] ?? 0];
+      m = multiply(m, [1, 0, 0, 1, cx, cy]);
+      m = multiply(m, [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]);
+      m = multiply(m, [1, 0, 0, 1, -cx, -cy]);
+    }
+  }
+  return m;
+}
+const apply = (m: Matrix, [x, y]: number[]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const pairs = (d: string) => [...d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+const centroid = (ps: number[][]) => [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+// Distance from a point to the segment a-b.
+function toSegment(p: number[], a: number[], b: number[]) {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+test("the eye patch sits on the head clear of the tick, and the small fin is below, outward and smaller", async () => {
+  // Everything here is in the orca's own frame (inside its rotate(-60) group), where the
+  // body lies along x with the head at the right and the top fin on the negative-y side.
+  const svg = await read("icon.svg");
+  const [body, fin, small] = inkLayer(svg);
+  const all = elements(svg);
+  const eye = all.find((path) => path.fill === WHITE && !path.stroke && /A/.test(path.d))!;
+  const tick = all.find((path) => path.fill === "none" && path.stroke === WHITE)!;
+  // The eye patch: an ellipse drawn as two arcs; its centre is between the arcs' ends.
+  const [rx, ry] = eye.d.match(/A(-?[\d.]+) (-?[\d.]+)/)!.slice(1).map(Number);
+  const [p0, p1] = pairs(eye.d.replace(/A-?[\d.]+ -?[\d.]+ [\d.]+ [01] [01] /g, "L"));
+  const local: number[] = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+  const eyeMatrix = matrix(eye.transform);
+  const centre = apply(eyeMatrix, local);
+  // The head: the front of the body, as the chosen design draws it (body x from -240 to 214).
+  assert.ok(centre[0] > 120 && centre[0] < 170 && centre[1] > -60 && centre[1] < -20, `the eye patch is on the head (centre ${centre.map((v) => v.toFixed(1))})`);
+  const bodyPoints = pairs(body.d);
+  assert.ok(centre[0] > Math.max(...bodyPoints.map((p) => p[0])) - 90, "towards the front of the body");
+  // Clear of the tick: every point of the eye patch's outline is farther from the tick's
+  // centre line than half the tick's stroke.
+  const tickMatrix = matrix(tick.transform);
+  const tickPoints = pairs(tick.d).map((p) => apply(tickMatrix, p));
+  const half = (Number(tick["stroke-width"]) / 2) * Math.hypot(tickMatrix[0], tickMatrix[1]);
+  const outline = Array.from({ length: 48 }, (_, i) => {
+    const a = (i / 48) * 2 * Math.PI;
+    return apply(eyeMatrix, [local[0] + rx * Math.cos(a), local[1] + ry * Math.sin(a)]);
+  });
+  const gap = Math.min(...outline.map((p) => Math.min(toSegment(p, tickPoints[0], tickPoints[1]), toSegment(p, tickPoints[1], tickPoints[2])))) - half;
+  assert.ok(gap > 8, `the eye patch stays clear of the tick (gap ${gap.toFixed(1)})`);
+  // The fins: the top fin on the back (negative y), the small one on the belly (positive y),
+  // its tip pointing outward past its own base, and smaller.
+  const topPoints = pairs(fin.d);
+  const smallMatrix = matrix(small.transform);
+  const smallPoints = pairs(small.d).map((p) => apply(smallMatrix, p));
+  assert.ok(centroid(topPoints)[1] < -60, "the big fin is on the back");
+  assert.ok(centroid(smallPoints)[1] > 40, "the small fin is on the belly, below the body's line");
+  const [base1, base2, tip] = [[112, -78], [24, -80], [4, -150]].map((p) => apply(smallMatrix, p));
+  assert.ok(tip[1] > Math.max(base1[1], base2[1]) + 20, "the small fin points outward, away from the body");
+  const length = (a: number[], b: number[], c: number[]) => Math.hypot(c[0] - (a[0] + b[0]) / 2, c[1] - (a[1] + b[1]) / 2);
+  const ratio = length(base1, base2, tip) / length([112, -78], [24, -80], [4, -150]);
+  assert.ok(ratio > 0.5 && ratio < 0.8, `the small fin is about two thirds of the big one (${ratio.toFixed(2)})`);
+});
+
 test("the drawing: one body, two matched fins, the eye patch, a tick on the throat and a wave band", async () => {
   const svg = await read("icon.svg");
   const ink = inkLayer(svg);
