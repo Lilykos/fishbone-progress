@@ -1,14 +1,13 @@
 // #218: the folded Done row's Took figure on a narrow panel, in a real browser, on
 // Orca's light palette and its dark one, at 320, 360 and 430px. The count and the
 // Took figure are both drawn in full and do not overlap, nothing overflows the page,
-// and the points chip follows the figure (#245): the chevron after it stays at the row's right
-// edge on a wide panel, and a narrow one drops the chevron as the task rows do. The figure is one line at its natural
+// and the chevron stays at the row's right edge on every width (#255: a narrow panel keeps it,
+// as the Done row has no points chip any more). The figure is one line at its natural
 // width, and with a long count the count truncates while the figure keeps its width.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
-import { NARROW_MAX } from "../client/narrow.tsx";
 
 const fixture = fileURLToPath(new URL("./browser-done-row-fixture.tsx", import.meta.url));
 const THEMES = ["light", "dark"] as const;
@@ -72,7 +71,6 @@ function measure(page: BrowserPage) {
     const figure = tookLabel ? tookLabel.parentElement : null;
     // #245: the row also draws a check in a circle, so the chevron is found by its own icon.
     const chevron = row ? row.querySelector("svg.lucide-chevron-right") : null;
-    const chip = row ? row.querySelector('[data-testid="points-chip-done"]') : null;
     const value = figure ? [...figure.children].find((child) => child !== tookLabel) : null;
     return {
       scrollWidth: document.documentElement.scrollWidth,
@@ -81,7 +79,6 @@ function measure(page: BrowserPage) {
       label: countNode ? { ...rect(countNode), text: countNode.textContent.trim(), scrollWidth: countNode.scrollWidth, clientWidth: countNode.clientWidth, color: getComputedStyle(countNode).color } : null,
       took: figure ? { ...rect(figure), text: figure.textContent.trim(), scrollWidth: figure.scrollWidth, clientWidth: figure.clientWidth, color: getComputedStyle(figure).color, valueColor: value ? getComputedStyle(value).color : "", natural: naturalWidth(figure) } : null,
       chevron: chevron ? rect(chevron) : null,
-      chip: chip ? rect(chip) : null,
       expected: { muted: probe("--orca-muted-foreground"), foreground: probe("--orca-foreground") },
     };
   })()`);
@@ -107,10 +104,10 @@ test("the folded Done row shows its count and Took figure in full at 320, 360 an
         for (const width of WIDTHS) {
           const tag = `${testCase.name} ${theme} ${width}px`;
           await viewport(page, width);
-          const m = await page.waitFor(() => measure(page), (drawn) => drawn.row !== null && drawn.label !== null && drawn.took !== null && drawn.chip !== null && (width <= NARROW_MAX) === (drawn.chevron === null), `${tag} Done row to draw`, 10_000);
+          const m = await page.waitFor(() => measure(page), (drawn) => drawn.row !== null && drawn.label !== null && drawn.took !== null && drawn.chevron !== null, `${tag} Done row to draw`, 10_000);
 
           assert.ok(m.scrollWidth <= m.clientWidth, `${tag}: nothing overflows the page (${m.scrollWidth} > ${m.clientWidth})`);
-          const { row, label, took, chevron } = m as Measure & { row: Box; label: NonNullable<Measure["label"]>; took: NonNullable<Measure["took"]>; chevron: Box | null };
+          const { row, label, took, chevron } = m as Measure & { row: Box; label: NonNullable<Measure["label"]>; took: NonNullable<Measure["took"]>; chevron: Box };
           assert.equal(label.text, testCase.count, `${tag}: the count reads as the panel words it`);
           if (testCase.name === "short") assert.equal(took.text, "Took 1h 58m", `${tag}: the figure is the time the three took (${took.text})`);
           else assert.match(took.text, /^Took /, `${tag}: the figure is still drawn beside the long count (${took.text})`);
@@ -129,17 +126,9 @@ test("the folded Done row shows its count and Took figure in full at 320, 360 an
             assert.ok(label.scrollWidth > label.clientWidth + 1, `${tag}: the long count is cut short (${label.scrollWidth} > ${label.clientWidth})`);
           }
 
-          // #245: the points chip follows the figure. A narrow panel drops the chevron, as the task rows
-          // do, so the chip ends the row there; a wide one keeps the chevron at the row's right edge.
-          const chip = m.chip!;
-          assert.ok(chip.left >= took.right - 0.5, `${tag}: the chip sits after the figure, not over it`);
-          if (width <= NARROW_MAX) {
-            assert.equal(chevron, null, `${tag}: no chevron on a narrow panel, as the task rows have none`);
-            assert.ok(chip.right <= row.right + 0.5 && row.right - chip.right < 24, `${tag}: the chip ends the row (${chip.right.toFixed(1)} of ${row.right.toFixed(1)})`);
-          } else {
-            assert.ok(chevron && chevron.right <= row.right + 0.5 && row.right - chevron.right < 24, `${tag}: the chevron stays at the row's right edge (${chevron?.right.toFixed(1)} of ${row.right.toFixed(1)})`);
-            assert.ok(chevron && chevron.left >= chip.right - 0.5, `${tag}: the chevron sits after the chip and the figure, not over them`);
-          }
+          // #255: the chevron stays at the row's right edge on a narrow panel too, after the figure.
+          assert.ok(chevron.right <= row.right + 0.5 && row.right - chevron.right < 24, `${tag}: the chevron stays at the row's right edge (${chevron.right.toFixed(1)} of ${row.right.toFixed(1)})`);
+          assert.ok(chevron.left >= took.right - 0.5, `${tag}: the chevron sits after the figure, not over it`);
           assert.equal(label.color, m.expected.muted, `${tag}: the count is the palette's muted colour`);
           assert.equal(took.valueColor, m.expected.foreground, `${tag}: the figure's value is the palette's foreground`);
         }

@@ -187,6 +187,17 @@ export function ticketStateColor(colors: Colors, category: TicketCategory, page:
   }
 }
 
+// The label colours of QUIET and FINISHED, drawn as small text: on a light panel the theme's
+// amber and green measured 2.20:1 and 3.16:1 (#255), so a light panel takes these deeper shades,
+// which clear 4.5:1 on the panel, a card and a hovered row. A dark panel keeps the theme's own.
+export const LABEL_INK = { finished: "#166534", waiting: "#9a5b00" };
+
+export function labelColor(colors: Colors, category: "finished" | "waiting", page: PanelPage | null = livePanel()): string {
+  const background = panelBackground(colors, page);
+  const light = background === null ? null : isLight({ ...colors, surface0: background });
+  return light === false ? ticketStateColor(colors, category, page) : LABEL_INK[category];
+}
+
 // A filter tab: All keeps the theme accent, and the status tabs take their
 // state's color (Done is the finished tickets' green).
 export function ticketFilterColor(colors: Colors, filter: TicketFilter, page: PanelPage | null = livePanel()): string {

@@ -76,12 +76,8 @@ function measure(page: BrowserPage) {
       return { label: fact.textContent.trim(), left: box.left, right: box.right, scrollWidth: fact.scrollWidth, clientWidth: fact.clientWidth };
     }) : [];
     const took = [...document.querySelectorAll("*")].filter((node) => node.textContent.trim() === "Took" && ![...node.children].some((child) => child.textContent.trim() === "Took")).length;
-    // #245: each row's points chip, with the right edge of the row it sits in, and the stat tiles.
-    const chips = [...document.querySelectorAll('[data-testid^="points-chip-"]')].filter((chip) => !chip.closest('[role="dialog"]')).map((chip) => {
-      const box = rect(chip);
-      const row = chip.closest('[role="button"]');
-      return { id: chip.getAttribute("data-testid"), left: box.left, right: box.right, top: box.top, width: box.width, height: box.height, scrollWidth: chip.scrollWidth, clientWidth: chip.clientWidth, rowRight: row ? rect(row).right : -1 };
-    });
+    // #255: the rows draw no points chip any more, so any left on the panel (outside a dialog) is a regression; the stat tiles.
+    const chips = [...document.querySelectorAll('[data-testid^="points-chip-"]')].filter((chip) => !chip.closest('[role="dialog"]')).map((chip) => ({ id: chip.getAttribute("data-testid") }));
     const tiles = [...document.querySelectorAll('[data-testid^="stat-tile-"]')].map((tile) => {
       const box = rect(tile);
       return { id: tile.getAttribute("data-testid"), left: box.left, right: box.right, scrollWidth: tile.scrollWidth, clientWidth: tile.clientWidth };
@@ -147,19 +143,8 @@ test("the run header holds on the light and dark palettes at 320, 360 and 430px,
           // The Done fold row keeps its Took total on a narrow pane too (#218; browser-done-row.test.ts).
           if (state !== "finished") assert.ok(m.took >= 1, `${tag}: the Done fold row shows Took at every width`);
 
-          // #245: a chip on every row (the Done fold row's too while it folds), all 22px tall, never
-          // clipped, and lined up: one right edge down the list, at the same distance from each row's edge.
-          const rows = state === "finished" ? 5 : 4;
-          assert.equal(m.chips.length, rows, `${tag}: a points chip on every row (${JSON.stringify(m.chips.map((chip) => chip.id))})`);
-          for (const chip of m.chips) {
-            assert.ok(Math.abs(chip.height - 22) < 0.5 && chip.width >= 21.5, `${tag}: ${chip.id} is at least 22px square (${chip.width}x${chip.height})`);
-            assert.ok(chip.scrollWidth <= chip.clientWidth + 1, `${tag}: ${chip.id} is not clipped`);
-            assert.ok(chip.right <= m.clientWidth + 0.5, `${tag}: ${chip.id} is inside the page`);
-          }
-          const rights = new Set(m.chips.map((chip) => Math.round(chip.right)));
-          assert.equal(rights.size, 1, `${tag}: the chips share one right edge (${JSON.stringify(m.chips.map((chip) => chip.right))})`);
-          const insets = new Set(m.chips.map((chip) => Math.round(chip.rowRight - chip.right)));
-          assert.equal(insets.size, 1, `${tag}: each chip sits the same distance from its row's edge`);
+          // #255: no points chip on any row, nor on the Done fold row.
+          assert.deepEqual(m.chips, [], `${tag}: no points chip is drawn on the panel (${JSON.stringify(m.chips)})`);
           // The stat tiles: in the page and unclipped, whether they fit one row or wrap to two.
           assert.deepEqual(m.tiles.map((tile) => tile.id), state === "finished" ? ["stat-tile-done", "stat-tile-took"] : state === "early" ? ["stat-tile-done", "stat-tile-worked"] : ["stat-tile-done", "stat-tile-worked", "stat-tile-left"], `${tag}: the tiles, in order`);
           for (const tile of m.tiles) {

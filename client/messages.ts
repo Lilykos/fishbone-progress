@@ -154,7 +154,7 @@ export interface ProgressMessages {
   workedPoints: (worked: string, points: string) => string;
   tookPoints: (took: string, points: string) => string;
   pointsCount: (points: number) => string;
-  // A task's size alone, for a row with no time to say (#245: its points chip is decorative).
+  // A task's size alone, for a row with no time to say.
   sizePoints: (points: string) => string;
   // Where a ticket is worked (#74).
   workingIn: (workspace: string) => string;

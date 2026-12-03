@@ -1,6 +1,6 @@
-// #245: the livelier panel's marks. A task's size as a points chip tinted by its state,
-// a stage pill with an icon and a stage colour, the header's stat tiles, and the Done
-// fold row's check, chip and Took. Mounted in jsdom, so what is checked is the tree the
+// #245: the livelier panel's marks. A stage pill with an icon and a stage colour, the
+// header's stat tiles, and the Done fold row's check, count, Took and chevron. (The task
+// rows' and the Done row's points chips are gone, #255; the dialog keeps its title chip.) Mounted in jsdom, so what is checked is the tree the
 // browser builds; the colours are read from each mark's test id and from the pure maps.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { ICONS } from "../adapter/icons.ts";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 import { FinishedRow } from "./panel.tsx";
+import { NarrowProvider } from "./narrow.tsx";
 import { ProgressBar } from "./progress-bar-view.tsx";
 import { chipTone, PointsChip, stageStyle, toneHue } from "./state-marks.tsx";
 import { ticketLines } from "./ticket-lines.tsx";
@@ -192,7 +193,7 @@ test("a finished run's tiles are Done and Took, with the timer", async () => {
   }
 });
 
-test("the Done fold row: a check in a success circle, the count, Took, and a chip with the points done", async () => {
+test("the Done fold row: a check in a success circle, the count, Took, and the chevron, with no points chip (#255)", async () => {
   const done = [
     ticket({ id: "T01", points: 2, status: "done", workingSince: minutesAgo(90), statusSince: minutesAgo(80), history: [{ at: minutesAgo(90), status: "working" }, { at: minutesAgo(80), status: "done" }] }),
     ticket({ id: "T02", points: 3, status: "done", workingSince: minutesAgo(80), statusSince: minutesAgo(70), history: [{ at: minutesAgo(80), status: "working" }, { at: minutesAgo(70), status: "done" }] }),
@@ -205,29 +206,43 @@ test("the Done fold row: a check in a success circle, the count, Took, and a chi
     const check = row.querySelector('[data-testid="fold-check"]');
     assert.ok(check, "the success circle is drawn");
     assert.match(check.querySelector("svg")?.getAttribute("class") ?? "", /lucide-check\b/, "with a check in it");
-    const chip = row.querySelector('[data-testid="points-chip-done"]');
-    assert.ok(chip, "the points chip, tinted done");
-    assert.equal(chip.textContent, "5", "the points of the done tasks only, not the skipped one");
+    assert.equal(row.querySelector('[data-testid^="points-chip-"]'), null, "no points chip: the fold row draws no size");
+    assert.doesNotMatch(row.textContent ?? "", /\b5\b/, "the done points are not drawn");
     assert.match(row.textContent ?? "", /2 done, 1 skipped.*Took 20m/, "the count, then Took");
-    const order = [...row.querySelectorAll('[data-testid="points-chip-done"], svg.lucide-chevron-right')];
-    assert.equal(order.length, 2, "the chip and the chevron");
-    assert.equal(order[0], chip, "the chip sits before the chevron, in the rows' chip column");
+    const chevron = row.querySelector("svg.lucide-chevron-right");
+    assert.ok(chevron, "the chevron ends the row");
   } finally {
     await stop();
   }
 });
 
-test("a fold row of skipped tasks only has no chip: nothing was done", async () => {
+test("a fold row of skipped tasks has its chevron and no check, the count, and no chip", async () => {
   const { container, stop } = await render(h(FinishedRow, { colors: colors as never, tickets: [ticket({ status: "skipped" }), ticket({ id: "T02", status: "skipped" })], onPress() {} }));
   try {
+    const row = container.querySelector("[role='button']") as HTMLElement;
     assert.equal(container.querySelector('[data-testid^="points-chip-"]'), null);
+    assert.equal(row.querySelector('[data-testid="fold-check"]'), null, "nothing was done, so no check");
+    assert.ok(row.querySelector("svg.lucide-chevron-right"), "the chevron is drawn");
   } finally {
     await stop();
   }
 });
 
-// #245: the chip takes room from line 2, so a blocked reason with nothing after it may use
-// the whole line; the half-line cap is there to keep an issue or a chat in view (#184 review).
+// #255: the Done fold row keeps its chevron on a narrow panel, as the one way out of the folded list.
+test("the Done fold row keeps its chevron on a narrow panel (#255)", async () => {
+  const done = [ticket({ id: "T01", status: "done", workingSince: minutesAgo(90), statusSince: minutesAgo(80), history: [{ at: minutesAgo(90), status: "working" }, { at: minutesAgo(80), status: "done" }] })];
+  const { container, stop } = await render(h(NarrowProvider, { value: true }, h(FinishedRow, { colors: colors as never, tickets: done, onPress() {} })));
+  try {
+    const row = container.querySelector("[role='button']") as HTMLElement;
+    assert.ok(row.querySelector("svg.lucide-chevron-right"), "the chevron is drawn at 320px too");
+  } finally {
+    await stop();
+  }
+});
+
+// A blocked reason with nothing after it may use the whole line; with an issue or chat after
+// it, it gets 65% of the line, so a long reason reads past a few words at 320px (#255), and
+// the issue or chat still fits (#184 review).
 test("a blocked state alone on line 2 is not capped at half the line; with an issue after it, it still is", () => {
   const stateOf = (value: Ticket) => {
     const line2 = ticketLines({ colors: colors as never, ticket: value, now: NOW, presence: null, snapshot: null as never, place: null }).line2 as React.ReactElement<{ children: React.ReactElement<{ style: { maxWidth?: string } }>[] }>;
@@ -236,5 +251,5 @@ test("a blocked state alone on line 2 is not capped at half the line; with an is
   const blocked = ticket({ status: "blocked", note: "Needs the Apple ID password and the signing certificate" });
   assert.equal(stateOf(blocked).props.style.maxWidth, "100%", "alone, the reason may use the line");
   const withIssue = ticket({ ...blocked, source: { url: "https://github.com/Lilykos/orca-progress/issues/245" } });
-  assert.equal(stateOf(withIssue).props.style.maxWidth, "50%", "with the issue after it, half the line, as before");
+  assert.equal(stateOf(withIssue).props.style.maxWidth, "65%", "with the issue after it, 65% of the line (#255)");
 });
