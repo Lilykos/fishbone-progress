@@ -50,6 +50,48 @@ async function clickOn(page: BrowserPage, find: string, label: string) {
   await page.click(target.x + Math.min(40, target.width / 2), target.y + target.height / 2);
 }
 
+// The bar's real tooltip over Task 04, photographed on its own: its card and the bar
+// under it. The tooltip floats over the header's lines, so anything of the panel that
+// overlaps its box (and would show at its rounded corners) is hidden for this one
+// photograph; the tooltip, the bar and their place in the panel are untouched.
+// The panel's own section borders stay.
+async function captureTooltip(page: BrowserPage, work: string) {
+  // Still frames: the working segments' moving light and the agent marks would differ per run.
+  await page.emulateReducedMotion(true);
+  await page.setViewport(500, 1400, 2);
+  await page.cdp.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
+  await page.evaluate(`location.hash = "theme=light"`);
+  await page.waitFor(() => page.evaluate<boolean>(`Boolean(${byText("Tasks")}())`), Boolean, "the Tasks card", 15_000);
+  await sleep(1500);
+  const seg = await box(page, `() => document.querySelector("[data-testid^='progress-segment-T04-']")`);
+  if (!seg) throw new Error("No bar segment for T04");
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: seg.x + seg.width / 2, y: seg.y + seg.height / 2 });
+  await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[data-testid='bar-tooltip']"))`), Boolean, "the bar tooltip");
+  await sleep(400);
+  const clip = await page.evaluate<Box>(`(() => {
+    const tip = document.querySelector("[data-testid='bar-tooltip']");
+    const t = tip.getBoundingClientRect();
+    let barBottom = 0;
+    for (const node of document.querySelectorAll("[data-testid^='progress-segment-']")) barBottom = Math.max(barBottom, node.getBoundingClientRect().bottom);
+    // A margin round the card, so it sits inside the frame with the bar running under it.
+    const c = { left: t.left - 14, right: t.right + 14, top: t.top - 12, bottom: barBottom + 8 };
+    const bar = "[data-testid^='progress-segment-']";
+    for (const node of document.querySelectorAll("#root *")) {
+      if (tip.contains(node) || node.contains(tip) || node.closest(bar) || node.querySelector(bar)) continue;
+      const r = node.getBoundingClientRect();
+      // Only what starts above the card's bottom: the bar's own hover targets sit below it,
+      // and hiding the one under the pointer would close the tooltip.
+      if (r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < t.bottom) node.style.visibility = "hidden";
+    }
+    return { x: c.left + scrollX, y: c.top + scrollY, width: c.right - c.left, height: c.bottom - c.top };
+  })()`);
+  const result = (await page.cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...clip, scale: 1 } })) as { data: string };
+  const path = join(work, "tooltip-light.png");
+  await writeFile(path, Buffer.from(result.data, "base64"));
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 496, y: 1390 });
+  return { path, x: Math.round(clip.x * 2), width: Math.round(clip.width * 2), height: Math.round(clip.height * 2) };
+}
+
 async function captureDeliverables(page: BrowserPage, work: string) {
   const width = 500;
   await page.setViewport(width, 1400, 2);
@@ -85,13 +127,19 @@ async function captureDeliverables(page: BrowserPage, work: string) {
 // ---- The posters.
 
 // A shot, cropped to a box of its own pixels and drawn `width` CSS pixels wide.
-type Shot = { src: string; crop: Box; left: number; top: number; width: number; z?: number; radius?: number };
+// `sourceWidth` is the source image's own width (the panel shots are 1000 px); `fill` and
+// `height` extend a shot past its crop in the panel's own background, so the water can
+// cut through blank panel instead of through a card.
+type Shot = { src: string; crop: Box; left: number; top: number; width: number; z?: number; radius?: number; sourceWidth?: number; fill?: string; height?: number };
 
 function shotHtml(shot: Shot) {
   const scale = shot.width / shot.crop.width;
-  const height = Math.round(shot.crop.height * scale);
-  return `<div class="shot" style="left:${shot.left}px;top:${shot.top}px;width:${shot.width}px;height:${height}px;z-index:${shot.z ?? 1};border-radius:${shot.radius ?? 18}px">
-    <img src="${shot.src}" style="width:${Math.round(1000 * scale)}px;left:${-Math.round(shot.crop.x * scale)}px;top:${-Math.round(shot.crop.y * scale)}px" alt="">
+  const height = Math.max(Math.round(shot.crop.height * scale), shot.height ?? 0);
+  // The crop's own height, so a filled shot shows nothing of the source below its crop.
+  const cropped = Math.round(shot.crop.height * scale);
+  return `<div class="shot" style="left:${shot.left}px;top:${shot.top}px;width:${shot.width}px;height:${height}px;z-index:${shot.z ?? 1};border-radius:${shot.radius ?? 18}px${shot.fill ? `;background:${shot.fill}` : ""}">
+    <div style="position:absolute;left:0;top:0;width:100%;height:${cropped}px;overflow:hidden">
+    <img src="${shot.src}" style="width:${Math.round((shot.sourceWidth ?? 1000) * scale)}px;left:${-Math.round(shot.crop.x * scale)}px;top:${-Math.round(shot.crop.y * scale)}px" alt=""></div>
   </div>`;
 }
 
@@ -157,7 +205,7 @@ const PANEL = { x: 0, y: 0, width: 1000, height: 2080 };
 
 // Each screenshot pairs the panel element you see with what it opens or explains:
 // the element sits under the headline, the larger view rises out of the water.
-function posters(deliverables: string): Poster[] {
+function posters(deliverables: string, tooltip: { path: string; x: number; width: number; height: number }): Poster[] {
   const s = (name: string) => `file://${join(SHOTS, name)}`;
   // Dialog shots carry a sliver of the panel behind them; each crop keeps the dialog alone.
   return [
@@ -165,8 +213,10 @@ function posters(deliverables: string): Poster[] {
       name: "cover",
       kind: "cover",
       headline: "A live progress dashboard for every worktree",
-      waterline: 655,
-      html: shotHtml({ src: s("panel-light.webp"), crop: PANEL, left: 940, top: 96, width: 560 }),
+      waterline: 660,
+      // Cut between the Stuck card (ends at 963) and the Tasks card (starts at 988), then
+      // white: the wave crosses blank panel, never a card's edge.
+      html: shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 976 }, left: 940, top: 96, width: 560, fill: "#ffffff", height: 700 }),
     },
     {
       name: "1-dashboard",
@@ -183,7 +233,7 @@ function posters(deliverables: string): Poster[] {
       headline: "Agents ask. You answer.",
       waterline: 862,
       html:
-        shotHtml({ src: s("question-dark.webp"), crop: { x: 26, y: 6, width: 948, height: 1038 }, left: 740, top: 70, width: 720, z: 1 }) +
+        shotHtml({ src: s("question-dark.webp"), crop: { x: 26, y: 6, width: 948, height: 1038 }, left: 740, top: 72, width: 700, z: 1 }) +
         shotHtml({ src: s("panel-light.webp"), crop: QUESTIONS, left: 96, top: 470, width: 660, z: 2, radius: 14 }),
     },
     {
@@ -192,9 +242,12 @@ function posters(deliverables: string): Poster[] {
       headline: "Sized in points. Timed in minutes.",
       waterline: 862,
       html:
-        shotHtml({ src: s("panel-tooltip-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 458 }, left: 760, top: 96, width: 760, z: 2 }) +
+        // The header whole, and under it, at the same scale and right under where it opens,
+        // the real tooltip over Task 04's segment.
+        shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 458 }, left: 760, top: 96, width: 760, z: 2 }) +
+        shotHtml({ src: `file://${tooltip.path}`, crop: { x: 0, y: 0, width: tooltip.width, height: tooltip.height }, sourceWidth: tooltip.width, left: Math.round(760 + tooltip.x * 0.76), top: 476, width: Math.round(tooltip.width * 0.76), z: 2, radius: 14 }) +
         shotHtml({ src: s("rows-light.webp"), crop: { x: 26, y: 156, width: 948, height: 511 }, left: 96, top: 470, width: 664, z: 1 }) +
-        shotHtml({ src: s("ticket-dialog-light.webp"), crop: { x: 26, y: 128, width: 948, height: 216 }, left: 840, top: 548, width: 640, z: 1, radius: 14 }),
+        shotHtml({ src: s("ticket-dialog-light.webp"), crop: { x: 26, y: 128, width: 948, height: 216 }, left: 860, top: 700, width: 560, z: 1, radius: 14 }),
     },
     {
       name: "4-story",
@@ -220,9 +273,10 @@ function posters(deliverables: string): Poster[] {
       headline: "Light or dark. Every run kept.",
       waterline: 862,
       html:
-        shotHtml({ src: s("panel-light.webp"), crop: PANEL, left: 760, top: 84, width: 440, z: 1 }) +
-        shotHtml({ src: s("panel-dark.webp"), crop: PANEL, left: 1090, top: 170, width: 440, z: 2 }) +
-        shotHtml({ src: s("runs-dark.webp"), crop: { x: 26, y: 6, width: 948, height: 694 }, left: 96, top: 420, width: 600, z: 3 }),
+        // Side by side and whole, both clear of the water.
+        shotHtml({ src: s("panel-light.webp"), crop: PANEL, left: 740, top: 56, width: 372, z: 1 }) +
+        shotHtml({ src: s("panel-dark.webp"), crop: PANEL, left: 1160, top: 56, width: 372, z: 1 }) +
+        shotHtml({ src: s("runs-dark.webp"), crop: { x: 26, y: 6, width: 948, height: 682 }, left: 96, top: 404, width: 600, z: 3 }),
     },
   ];
 }
@@ -253,10 +307,11 @@ try {
   const wordmark = `file://${join(ROOT, "docs/wordmark.svg")}`;
   const wordmarkDark = `file://${join(ROOT, "docs/wordmark-dark.svg")}`;
   const ran = await withBrowser({ fixture, title: "Tidemark catalog" }, async (browser) => {
+    const tooltip = await captureTooltip(browser, work);
     const deliverables = await captureDeliverables(browser, work);
     await browser.setViewport(W, H, 1);
     await browser.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    for (const poster of posters(deliverables)) {
+    for (const poster of posters(deliverables, tooltip)) {
       const html = join(work, `${poster.name}.html`);
       await writeFile(html, page(poster, wordmark, wordmarkDark));
       const loaded = browser.cdp.once("Page.loadEventFired");
