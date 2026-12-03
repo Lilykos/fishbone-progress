@@ -1,5 +1,5 @@
-// The Tidemark mark: an orca whose black/white edge is the waterline, running on past
-// its head as the tick; keylines on both halves hold it on any theme. Drawn as an inline SVG, like the
+// The Tidemark mark: an orca rising out of a sea-glass wave, the done tick on its throat;
+// white keylines hold it on any theme. Drawn as an inline SVG, like the
 // agent marks: the panel needs no network and no file beside it, and an image from a
 // data URI never painted inside Orca's panel.
 import React from "react";
