@@ -3,7 +3,7 @@
 // believable run of a generic project. The run is not hand-built JSON: it is a
 // progress log, written as the command would write it, folded by the real reducer
 // (shared/dashboard.ts), so every number, fold, Quiet mark and forecast on the page
-// is the one Progress would draw. Times are relative to now, so the panel reads
+// is the one Tidemark would draw. Times are relative to now, so the panel reads
 // them as recent. No real names, paths or accounts appear anywhere.
 //
 // The fragment picks the theme: #theme=dark is the owner's own dark Orca theme
@@ -206,7 +206,7 @@ Fourteen steps from cart to confirmation. Six of them lose people.
 const replies: Record<string, unknown> = {
   "adapter.workspace": workspace,
   "adapter.workspaces": [{ id: WORKSPACE, projectId: "shop", projectRootPath: DIRECTORY, directory: DIRECTORY, projectDisplayName: "shop", name: NAME, status: "active" }],
-  "progress.get": scene === "setup" ? { ...reply, configured: false, dashboard: EMPTY_DASHBOARD, runId: null, file: "~/.local/state/orca-progress/checkout-redesign-3f9c2a1e/progress.jsonl" } : reply,
+  "progress.get": scene === "setup" ? { ...reply, configured: false, dashboard: EMPTY_DASHBOARD, runId: null, file: "~/.local/state/tidemark/checkout-redesign-3f9c2a1e/progress.jsonl" } : reply,
   // The composer pill is Orca's, not the panel's: left out so the shot is the panel
   // alone, except in the pill scene, where it counts the run's question and stuck ticket.
   "progress.attention":
@@ -221,17 +221,17 @@ const replies: Record<string, unknown> = {
   "progress.whats-new.get": null,
   "progress.launcher.status":
     scene === "setup"
-      ? { path: "/Users/you/.local/bin/orca-progress", state: "missing", onPath: true }
-      : { path: "/Users/you/.local/bin/orca-progress", state: "current", onPath: true },
+      ? { path: "/Users/you/.local/bin/tidemark", state: "missing", onPath: true }
+      : { path: "/Users/you/.local/bin/tidemark", state: "current", onPath: true },
   "progress.tools.status": { state: "unsupported" },
   "progress.skill.status":
     scene === "setup"
       ? {
           state: "missing",
-          targets: [".agents", ".claude", ".codex"].map((folder) => ({ path: `/Users/you/${folder}/skills/orca-progress`, state: "missing" })),
+          targets: [".agents", ".claude", ".codex"].map((folder) => ({ path: `/Users/you/${folder}/skills/tidemark`, state: "missing" })),
         }
-      : { state: "current", targets: [{ path: "/Users/you/.claude/skills/orca-progress", state: "current" }] },
-  "progress.skill.read": { markdown: "# orca-progress", description: "Record progress" },
+      : { state: "current", targets: [{ path: "/Users/you/.claude/skills/tidemark", state: "current" }] },
+  "progress.skill.read": { markdown: "# tidemark", description: "Record progress" },
 };
 
 // Each ticket's agent, as the worker answers for it: live and working, in its own worktree.

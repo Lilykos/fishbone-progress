@@ -24,7 +24,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     log: () => {},
   });
   await deactivate();
-  assert.deepEqual(commands, ["progress.open"], "Open Progress in the command palette");
+  assert.deepEqual(commands, ["tidemark.open"], "Open Tidemark in the command palette");
   assert.deepEqual(handled.sort(), [
     "adapter.agent",
     "adapter.answer-target",
@@ -166,7 +166,7 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
   await deactivate();
   assert.deepEqual(calls.filter(([method]) => method === "statusBar.update").at(-1), [
     "statusBar.update",
-    { id: "progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Progress needs you" },
+    { id: "tidemark", visible: true, text: "Tidemark · 1 question", tone: "warning", tooltip: "Tidemark needs you" },
   ]);
 });
 
@@ -309,7 +309,7 @@ test("deactivate disposes what the worker registered and waits for a look in fli
     storage: { get: async () => null, set: async () => void (stopped && late.push("storage.set")) },
     events: { on: () => disposable("workspace.changed") },
     hooks: { on: () => disposable("agent.launch.before") },
-    commands: { register: () => disposable("progress.open") },
+    commands: { register: () => disposable("tidemark.open") },
     log: () => {},
   } as never);
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -318,7 +318,7 @@ test("deactivate disposes what the worker registered and waits for a look in fli
   await stopping;
   stopped = true;
   await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.deepEqual(disposed.toSorted(), ["agent.launch.before", "progress.open", "workspace.changed"]);
+  assert.deepEqual(disposed.toSorted(), ["agent.launch.before", "tidemark.open", "workspace.changed"]);
   assert.deepEqual(late, [], "nothing after deactivate resolved");
 });
 
@@ -366,7 +366,7 @@ test("the panel's request keeps the status bar current, throttled to one update"
   const { request, calls } = await needsPanel(t, root, { truncated: false });
   await request();
   assert.deepEqual(calls.filter(([method]) => method === "statusBar.update"), [
-    ["statusBar.update", { id: "progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Progress needs you" }],
+    ["statusBar.update", { id: "tidemark", visible: true, text: "Tidemark · 1 question", tone: "warning", tooltip: "Tidemark needs you" }],
   ]);
   await request();
   assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 1, "the cached request does not update the status bar again");

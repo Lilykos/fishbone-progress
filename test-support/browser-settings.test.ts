@@ -128,7 +128,7 @@ const openList = (page: BrowserPage) =>
 // check drives the presses itself, because a background window throttles the page's own
 // timers. The gear is pressed again only after a pause, so the menu can draw first.
 async function openSettingsFromGear(page: BrowserPage) {
-  await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector('[aria-label="Progress menu"]'))`), Boolean, "the panel's gear", 10_000);
+  await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector('[aria-label="Tidemark menu"]'))`), Boolean, "the panel's gear", 10_000);
   await page.waitFor(
     () =>
       page.evaluate<boolean>(`(() => {
@@ -137,7 +137,7 @@ async function openSettingsFromGear(page: BrowserPage) {
           item.click();
           return true;
         }
-        const gear = document.querySelector('[aria-label="Progress menu"]');
+        const gear = document.querySelector('[aria-label="Tidemark menu"]');
         if (gear && Date.now() - (window.__gearPressedAt || 0) > 800) {
           window.__gearPressedAt = Date.now();
           gear.click();

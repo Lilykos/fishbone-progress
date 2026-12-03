@@ -2,7 +2,7 @@
 // inside an Orca plugin worker. RPC handlers become `orca.panels.handle`
 // handlers, and registered settings read Orca's plugin settings.
 //
-// Orca agents use the `orca-progress` command; it has no agent tool API.
+// Orca agents use the `tidemark` command; it has no agent tool API.
 import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
@@ -119,7 +119,7 @@ export async function resolveWorkspace(
 
 const UNAVAILABLE = {
   unknown: "This isn't a workspace Orca knows on this computer.",
-  remote: "Progress isn't available for remote workspaces yet.",
+  remote: "Tidemark isn't available for remote workspaces yet.",
 };
 
 export function createServerContext(orca: OrcaServerApi): PluginServerContext {
@@ -773,7 +773,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       if (key !== capLog.key || Date.now() - capLog.at >= CAP_LOG_INTERVAL_MS) {
         capLog = { key, at: Date.now() };
         orca.log(
-          `Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
+          `Tidemark: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
         );
       }
     }

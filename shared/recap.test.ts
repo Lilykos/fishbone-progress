@@ -78,7 +78,7 @@ test("the recap names its workspace and run, and marks what is measured against 
   assert.match(text, /A ticket's size is its story points, relative size, not hours; its time is every minute it was working/i, "the recap separates a size from measured time (#85, #230)");
   assert.match(text, /no file contents, no environment/i, "it says what it does not read");
   assert.match(text, /^Now: Writing the formatter$/m);
-  assert.match(text, /No recent Progress update: T02/, "a quiet ticket is uncertainty, not a blocker");
+  assert.match(text, /No recent Tidemark update: T02/, "a quiet ticket is uncertainty, not a blocker");
   // Same input, same bytes: the recap is deterministic.
   assert.equal(recap(run()), text);
 });
@@ -120,7 +120,7 @@ test("what to do next follows the recorded state, and never invents work", () =>
   assert.match(text, /^What to do next$/m);
   assert.match(text, /Ask the owner to answer Q1/, "the open question comes first");
   assert.match(text, /Continue T02 \(Build stage\)/, "the working ticket is what to continue");
-  assert.match(text, /Clear S1 with orca-progress stuck clear S1/, "a flagged blocker says how to clear it");
+  assert.match(text, /Clear S1 with tidemark stuck clear S1/, "a flagged blocker says how to clear it");
   assert.match(text, /^- T04 starts after T03\.$/m, "the held ticket's line ends cleanly, with no stray quote");
 });
 
@@ -132,7 +132,7 @@ test("a settled run says how to close it; a finished run says how to start new w
     event("question.ask", at(6), { id: "Q1", title: "Ask", question: "Yes?", options: [{ letter: "A", label: "Yes" }], recommend: "A" }),
     event("question.answer", at(7), { id: "Q1", choice: "A" }),
   ]);
-  assert.match(settled, /Every task is done or skipped: close the run with orca-progress finish/);
+  assert.match(settled, /Every task is done or skipped: close the run with tidemark finish/);
 
   const finished = recap([
     event("run.start", at(0), { title: "Closed run" }),
@@ -141,7 +141,7 @@ test("a settled run says how to close it; a finished run says how to start new w
     event("run.finish", at(9), { outcome: "Shipped it" }),
   ]);
   assert.match(finished, /^Status: finished .*Shipped it$/m);
-  assert.match(finished, /[Ss]tart new work with: orca-progress start/);
+  assert.match(finished, /[Ss]tart new work with: tidemark start/);
   assert.doesNotMatch(finished, /Continue T01/, "a closed run has nothing to continue");
 });
 
@@ -279,5 +279,5 @@ test("no run yet says so instead of inventing one", () => {
   const text = recap([]);
   assert.match(text, /^Workspace: \/repo\/worktree-a$/m);
   assert.match(text, /No run recorded in this workspace yet/);
-  assert.match(text, /orca-progress start/);
+  assert.match(text, /tidemark start/);
 });

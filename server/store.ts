@@ -10,6 +10,7 @@ import { basename, join, normalize, resolve } from "node:path";
 import { latestRun, parseProgress } from "../shared/dashboard.ts";
 import type { SaveStatus } from "../shared/rpc.ts";
 import { hasGitEntry, inGitFolder, outside } from "./paths.ts";
+import { resolveStateRoot } from "./state-folder.ts";
 import { makeFolder, makeFoldersIn, removeIn, runProgram, writeFileIn } from "./system.ts";
 
 const SAVE_RUNS_KEY = "orca-progress.saveRuns";
@@ -31,9 +32,11 @@ export async function git(root: string, args: string[]): Promise<{ code: number;
   }
 }
 
-// The plugin's per-user folder on this computer.
+// The plugin's per-user folder on this computer. Tidemark (#252): it moved
+// from ~/.local/state/orca-progress to ~/.local/state/tidemark; until the move
+// has happened, the old folder is the one in use.
 export function stateRoot(home = homedir()): string {
-  return join(home, ".local", "state", "orca-progress");
+  return resolveStateRoot(home);
 }
 
 // One folder per worktree on this computer, named so a person can tell which

@@ -1,5 +1,5 @@
 // `npm run site:check` (#249): checks the Pages site in docs/ the way GitHub Pages
-// serves it, under /orca-progress/, in headless Chrome. For every page, at 360 and
+// serves it, under /orca-tidemark/, in headless Chrome. For every page, at 360 and
 // 1280 px wide, light and dark, it checks: no sideways scroll, one h1 and headings in
 // order, every image with alt text and width/height matching the real file, every
 // local link, image and stylesheet answering, every #anchor existing on its page, and
@@ -15,7 +15,7 @@ import type { AddressInfo } from "node:net";
 import { sleep, withBrowser, type BrowserPage } from "../test-support/browser.ts";
 
 const DOCS = fileURLToPath(new URL("../docs/", import.meta.url));
-const BASE = "/orca-progress/";
+const BASE = "/orca-tidemark/";
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml" };
 
 // Like Pages: a folder serves its index.html, and anything missing serves 404.html with a 404.
@@ -41,7 +41,7 @@ const server = createServer(async (request, response) => {
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
 const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-const out = process.argv[2] ?? (await mkdtemp(join(tmpdir(), "orca-progress-site-")));
+const out = process.argv[2] ?? (await mkdtemp(join(tmpdir(), "tidemark-site-")));
 const PAGES = [
   { name: "index", path: `${BASE}` },
   { name: "guide", path: `${BASE}guide.html` },

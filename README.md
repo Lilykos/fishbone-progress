@@ -2,9 +2,9 @@
   <img src="icon.png" alt="" width="128" height="128">
 </p>
 
-<h1 align="center">Progress for Orca</h1>
+<h1 align="center">Tidemark</h1>
 
-<p align="center"><strong>A live dashboard for long agent jobs: what each agent is doing, what is stuck, and what it needs from you.</strong></p>
+<p align="center"><strong>A live progress dashboard per worktree for Orca: what each agent is doing, what is stuck, and what it needs from you.</strong></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f6f62"></a>
@@ -12,17 +12,17 @@
   <img alt="Orca 1.4.274 or later" src="https://img.shields.io/badge/Orca-%E2%89%A5%201.4.274-2f6f62">
 </p>
 
-<p align="center"><a href="https://lilykos.github.io/orca-progress/"><strong>Website</strong></a> · <a href="https://lilykos.github.io/orca-progress/guide.html"><strong>Guide</strong></a></p>
+<p align="center"><a href="https://lilykos.github.io/orca-tidemark/"><strong>Website</strong></a> · <a href="https://lilykos.github.io/orca-tidemark/guide.html"><strong>Guide</strong></a></p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/panel-light.png">
-    <img src="docs/screenshots/panel-light.png" width="500" alt="The Progress panel for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its story points.">
+    <img src="docs/screenshots/panel-light.png" width="500" alt="The Tidemark panel for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its story points.">
   </picture>
 </p>
 
-Long agent jobs go quiet. Progress gives each worktree a dashboard that agents keep current with the `orca-progress` command: their tickets, what's stuck, questions for you and finished work. Each change adds one line to the worktree's progress file, which lives outside the repo, so git never sees it. The **Progress** panel draws the dashboard from that file and updates by itself.
+Long agent jobs go quiet. Tidemark gives each worktree a dashboard that agents keep current with the `tidemark` command: their tickets, what's stuck, questions for you and finished work. Each change adds one line to the worktree's progress file, which lives outside the repo, so git never sees it. The **Tidemark** panel draws the dashboard from that file and updates by itself.
 
 ## What it does
 
@@ -56,32 +56,41 @@ Long agent jobs go quiet. Progress gives each worktree a dashboard that agents k
 
 ## Install
 
-Progress is **macOS only** and needs Orca 1.4.274 or later. In Orca, install it from GitHub:
+Tidemark is **macOS only** and needs Orca 1.4.274 or later. In Orca, install it from GitHub:
 
 ```sh
-orca plugin install https://github.com/Lilykos/orca-progress
+orca plugin install https://github.com/Lilykos/orca-tidemark
 ```
 
-Orca lists what Progress asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `orca-progress` command. Then open the Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
+Orca lists what Tidemark asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `tidemark` command. Then open the Tidemark panel. It has two setup buttons, and each one shows where it will write before you press it:
 
-- **Install command** writes `~/.local/bin/orca-progress`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates.
-- **Install skill** links the plugin's `orca-progress` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. New agent sessions pick it up.
-- **With [skillshare](https://github.com/runkids/skillshare)** on your computer, Install skill adds the skill to skillshare's source instead (`skillshare install` from the plugin's folder, then `skillshare sync`), so every agent skillshare manages gets it. When the plugin updates, Progress refreshes it and syncs again. An `orca-progress` skill in skillshare that Progress didn't install is left alone.
+- **Install command** writes `~/.local/bin/tidemark`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates. An `orca-progress` launcher an earlier version wrote beside it is kept up to date as the command's second name.
+- **Install skill** links the plugin's `tidemark` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. New agent sessions pick it up.
+- **With [skillshare](https://github.com/runkids/skillshare)** on your computer, Install skill adds the skill to skillshare's source instead (`skillshare install` from the plugin's folder, then `skillshare sync`), so every agent skillshare manages gets it. When the plugin updates, Tidemark refreshes it and syncs again. A `tidemark` skill in skillshare that Tidemark didn't install is left alone.
 
 Neither one replaces a file you made.
 
-To work on Progress itself, load a clone as a development copy instead:
+To work on Tidemark itself, load a clone as a development copy instead:
 
 ```sh
-git clone https://github.com/Lilykos/orca-progress && cd orca-progress
+git clone https://github.com/Lilykos/orca-tidemark && cd orca-tidemark
 npm install && orca plugin dev load .
 ```
 
+### Upgrading from Progress for Orca
+
+Tidemark was called Progress for Orca, with the plugin id `progress`, the command `orca-progress` and the skill `orca-progress`. To move an existing setup across:
+
+1. In Orca, install Tidemark (`orca plugin install https://github.com/Lilykos/orca-tidemark`) and approve its access, then uninstall the old Progress plugin. Orca treats them as two plugins because the id changed, so set the question mode, notifications and working indicator again in Settings → Plugins → Tidemark.
+2. Open the Tidemark panel. The first time it or the command runs, it moves `~/.local/state/orca-progress/` to `~/.local/state/tidemark/` in one step and leaves a link at the old path, so every run stays and anything still writing to the old path keeps working. If both folders already exist, it leaves both and uses the new one; the plugin log and a note in the old folder say so.
+3. The Setup card shows what is stale. Press **Update command**: it writes `~/.local/bin/tidemark` and repoints the old `~/.local/bin/orca-progress` launcher at Tidemark's copy, so agents that call `orca-progress` keep working. Press **Install skill**: it links the `tidemark` skill and removes the `orca-progress` skill links the old version made. With skillshare, remove the old `orca-progress` skill there yourself (`skillshare uninstall orca-progress -g`, then `skillshare sync -g`).
+4. Start new agent sessions so they read the `tidemark` skill. Sessions already running can keep calling `orca-progress`: it is the same command, permanently.
+
 ## How it works
 
-1. The coordinating agent runs `orca-progress start "<title>"` and adds one ticket per unit of work, sized in points.
+1. The coordinating agent runs `tidemark start "<title>"` and adds one ticket per unit of work, sized in points.
 2. It dispatches each worker with the ticket id and the dashboard's path, and never claims a ticket itself.
-3. The worker runs `orca-progress ticket claim <id>` first, then records Build, Verify and done, with `--ticket` on everything.
+3. The worker runs `tidemark ticket claim <id>` first, then records Build, Verify and done, with `--ticket` on everything.
 4. A reviewer claims with `--stage Review` and marks the ticket done if it passes; work sent back is claimed again with `--stage Fixes`.
 5. You answer questions and review deliverables in the panel, and the coordinator runs `finish "<outcome>"` when every ticket is done.
 
@@ -91,7 +100,7 @@ npm install && orca plugin dev load .
 
 The dashboard shows, from the top down:
 
-- **The header:** the Progress mark at the left, the run's title, and under it the workspace's name in a faded line. Then a headline pill, such as "4 of 7 tickets done", with the questions and stuck tickets beside it when there are any.
+- **The header:** the Tidemark mark at the left, the run's title, and under it the workspace's name in a faded line. Then a headline pill, such as "4 of 7 tickets done", with the questions and stuck tickets beside it when there are any.
 - **Dates:** **Started** (with a flag icon) sits directly above either **Finished**, with the run's outcome, or, while the run is going, the now line and **Updated**. The dates start in the same column.
 - **Time:** the header reads **DONE ~N%**: the percent of the points done, meaning the points of finished tickets against the points of all the tickets (the tilde stays until everything is done, when it reads 100%). On the right, **Worked** (the time the started tickets have taken so far, running ones counting up) sits beside **LEFT ~Xh Ym** once the run has three finished tickets to forecast from: the remaining points times the median minutes per point of those finished tickets. Before that, Worked stands alone. Once the run is finished, **TOOK** stands alone. The forecast is work time, not wall-clock: tickets can run in parallel, so the run can finish sooner than it says. Because tickets can run in parallel, Worked can be more than the clock time since the run started.
 - **The bar:** one segment per ticket, as wide as its points. A waiting or not-started segment is empty, a done one is filled, a working one has a moving light, a quiet one has amber stripes and a blocked one has red stripes. Hover a segment to see its task, its points, its stage while it works (otherwise its state, such as Done or Blocked), and when it started (and how long it took, once done).
@@ -103,7 +112,7 @@ The dashboard shows, from the top down:
   - the facts: **Running** and **Updated** for a working ticket, **Quiet** in the warning colour once a working ticket has recorded nothing for over 30 minutes, and **Took** and **Done** for a finished ticket.
 
   Press a ticket for its story: its header, its latest note, its facts (when it started, its size in points, and what it took once done), its activity grouped by stage, and its questions and deliverables. Long notes fold behind More.
-- **Questions:** each with a permanent reference (Q1, Q2, ...), lettered options, and the option the agent recommends. You pick what the agent does while you decide in Orca's Settings (Settings → Plugins → Progress). **Stop**: it stops all work until you answer. **Work around**, the default: it holds what your answer affects and keeps working on the rest. **Keep building**: it builds its recommendation and changes course if you pick another, except for big questions, which wait. Each option has **Copy**, which copies `Q2 (title): B` for you to paste to the agent. **Record answer** saves what you picked, then types it into the terminal of the agent that asked, when the log names that agent and it is running. When it can't be delivered the panel says why, and where the answer can still be used elsewhere it offers the saved answer to copy.
+- **Questions:** each with a permanent reference (Q1, Q2, ...), lettered options, and the option the agent recommends. You pick what the agent does while you decide in Orca's Settings (Settings → Plugins → Tidemark). **Stop**: it stops all work until you answer. **Work around**, the default: it holds what your answer affects and keeps working on the rest. **Keep building**: it builds its recommendation and changes course if you pick another, except for big questions, which wait. Each option has **Copy**, which copies `Q2 (title): B` for you to paste to the agent. **Record answer** saves what you picked, then types it into the terminal of the agent that asked, when the log names that agent and it is running. When it can't be delivered the panel says why, and where the answer can still be used elsewhere it offers the saved answer to copy.
 - **Reviews:** a deliverable is **Ready to review** until you say otherwise. Mark it **Reviewed**, or ask for **Changes requested** with a short comment the agent reads. These states live under the **Deliverables** tab of the ticket's dialog. Recording a review only records it: no agent is messaged or started, and no ticket moves.
 - **Earlier runs:** **Browse runs** in the gear menu (top right of the panel) lists every run this worktree recorded, with its date, outcome and unfinished work. One opens read-only with its own tickets, questions and deliverables; the current run stays the dashboard's main view. A deliverable whose file was moved or deleted says so instead of failing, and one whose file is still there opens in the same preview the live run uses.
 
@@ -115,44 +124,44 @@ A working ticket is **Quiet** once it has gone over 30 minutes without a recorde
 
 ## In Orca
 
-- **The Progress panel** in the right sidebar shows the workspace you have focused, and follows you when you switch. **Open Progress** in the command palette opens it. The cog at its top right opens the plugin's settings.
+- **The Tidemark panel** in the right sidebar shows the workspace you have focused, and follows you when you switch. **Open Tidemark** in the command palette opens it. The cog at its top right opens the plugin's settings.
 - **The pill strip** at the top of the panel: when questions wait or something is stuck, a pill says so (`3 questions`, `3Q · 1 stuck`), and pressing it shows the questions with their Record answer and Copy buttons.
-- **The status bar** shows the focused workspace's run while it's open, like `Progress · 2 questions · 1 stuck`. Pressing it opens the panel.
-- **Notifications:** a desktop notification when an agent asks a new question in any workspace on this computer. Turn it off in Settings → Plugins → Progress. Orca has refused these timer-driven calls from a development copy, so check notifications with an installed copy. The status bar is kept current from the panel while it is open.
+- **The status bar** shows the focused workspace's run while it's open, like `Tidemark · 2 questions · 1 stuck`. Pressing it opens the panel.
+- **Notifications:** a desktop notification when an agent asks a new question in any workspace on this computer. Turn it off in Settings → Plugins → Tidemark. Orca has refused these timer-driven calls from a development copy, so check notifications with an installed copy. The status bar is kept current from the panel while it is open.
 - **Deliverables:** images, videos, Markdown and text preview in the panel. HTML reports open as static pages: inline styles and data images work, but scripts, links and network access do not. PDFs open in an Orca tab; other files open in their local app. Files from outside the dashboard worktree are copied into its attachments when recorded. See [report compatibility](docs/workflow.md#report-compatibility) for older reports and PDFs.
 
-## What Progress asks Orca for
+## What Tidemark asks Orca for
 
-Orca shows each permission in its own words before you approve Progress. Orca has no narrower version of any of these permissions, so each approval text is wider than what Progress does with it. The table says what Progress uses each one for, and what the approval text covers beyond that.
+Orca shows each permission in its own words before you approve Tidemark. Orca has no narrower version of any of these permissions, so each approval text is wider than what Tidemark does with it. The table says what Tidemark uses each one for, and what the approval text covers beyond that.
 
-| Permission | What Progress uses it for | What the approval text covers beyond that |
+| Permission | What Tidemark uses it for | What the approval text covers beyond that |
 | --- | --- | --- |
-| **Read workspaces** | Lists workspaces to find the one the panel shows, its folder, branch and status. Refreshes when the focused workspace or its terminals change. | Project lists and the terminal lists of each workspace. Progress doesn't use either. |
-| **Agent status** | Reads the agents in a workspace when it draws a run: the agent on each ticket, and whether it is still running, which holds back the "possibly stale" warning. It asks when it needs to; it does not subscribe to change notifications, though the approval text says "get notified". | Nothing: the approval text says notified, and Progress only reads. |
-| **Past agent sessions** | Reads the titles of the newest 200 past agent sessions, to name a recorded session whose agent has stopped. | Each session's agent, workspace, branch, times, and message and token counts. Progress reads only the session id and title. |
+| **Read workspaces** | Lists workspaces to find the one the panel shows, its folder, branch and status. Refreshes when the focused workspace or its terminals change. | Project lists and the terminal lists of each workspace. Tidemark doesn't use either. |
+| **Agent status** | Reads the agents in a workspace when it draws a run: the agent on each ticket, and whether it is still running, which holds back the "possibly stale" warning. It asks when it needs to; it does not subscribe to change notifications, though the approval text says "get notified". | Nothing: the approval text says notified, and Tidemark only reads. |
+| **Past agent sessions** | Reads the titles of the newest 200 past agent sessions, to name a recorded session whose agent has stopped. | Each session's agent, workspace, branch, times, and message and token counts. Tidemark reads only the session id and title. |
 | **Storage** | Remembers which questions it already told you about, so each one notifies once. | Nothing: it is the plugin's own storage. |
 | **Settings** | Reads and saves its three settings: the question mode, notifications and the working indicator. | Nothing: it is the plugin's own settings. |
 | **Notifications** | A desktop notification when an agent asks a new question. | Nothing: the notification carries the plugin's name. |
-| **Open and focus** (`workspace:write`) | When you press for one: shows another workspace, focuses an agent's terminal, or opens a file, Markdown link or PDF in an Orca editor tab. | Renaming workspaces, hiding projects from the sidebar, and running Orca's built-in commands. Progress does none of these. |
-| **Type into terminals** | **Record answer** saves your answer and types it into the terminal of the agent that asked, only when you press it. | Opening and closing terminals, and typing or running any other command in any terminal. Progress does none of these. |
-| **Run its own code** | The worker runs as your account. It reads each worktree's progress file, writes under `~/.local/state/orca-progress/` (copies of deliverables from outside the worktree included), and runs Orca's `orca` command for **Open Progress** (and, when an agent claims a ticket, to look up which agent it is). The Install buttons write only the files they name, and **Save to repo…** writes runs only to the folder you pick. | The worker has your account's access to this computer, which is wider than those paths. |
-| **Agent launches** (hook) | When Orca starts an agent in a workspace, Progress adds one environment variable, `PROGRESS_AGENT_CWD`, naming that workspace, so an agent working in its own checkout still records on the right dashboard. It changes nothing else and never blocks a launch. | Nothing: it is a hook on agent launches, which Orca lists with the plugin. |
+| **Open and focus** (`workspace:write`) | When you press for one: shows another workspace, focuses an agent's terminal, or opens a file, Markdown link or PDF in an Orca editor tab. | Renaming workspaces, hiding projects from the sidebar, and running Orca's built-in commands. Tidemark does none of these. |
+| **Type into terminals** | **Record answer** saves your answer and types it into the terminal of the agent that asked, only when you press it. | Opening and closing terminals, and typing or running any other command in any terminal. Tidemark does none of these. |
+| **Run its own code** | The worker runs as your account. It reads each worktree's progress file, writes under `~/.local/state/tidemark/` (copies of deliverables from outside the worktree included), and runs Orca's `orca` command for **Open Tidemark** (and, when an agent claims a ticket, to look up which agent it is). The Install buttons write only the files they name, and **Save to repo…** writes runs only to the folder you pick. | The worker has your account's access to this computer, which is wider than those paths. |
+| **Agent launches** (hook) | When Orca starts an agent in a workspace, Tidemark adds one environment variable, `PROGRESS_AGENT_CWD`, naming that workspace, so an agent working in its own checkout still records on the right dashboard. It changes nothing else and never blocks a launch. | Nothing: it is a hook on agent launches, which Orca lists with the plugin. |
 
-Progress also updates its status bar item and opens web links in your browser. Orca needs no permission for either.
+Tidemark also updates its status bar item and opens web links in your browser. Orca needs no permission for either.
 
 ## Recording progress
 
-Agents record with the `orca-progress` command, and the agent skill teaches them how. `orca-progress --help` lists the commands, and [docs/workflow.md](docs/workflow.md) describes the workflow.
+Agents record with the `tidemark` command, and the agent skill teaches them how. `tidemark --help` lists the commands. `orca-progress` is the same command under its earlier name, kept for agents and launchers that already call it, and [docs/workflow.md](docs/workflow.md) describes the workflow.
 
 ## Where progress is kept
 
-Each worktree's progress lives outside the repo, in its own folder under `~/.local/state/orca-progress/`. Git never sees these files. The panel's empty state shows the exact path.
+Each worktree's progress lives outside the repo, in its own folder under `~/.local/state/tidemark/` (`~/.local/state/orca-progress/` before the rename, which now links there). Git never sees these files. The panel's empty state shows the exact path.
 
-Every run you start is kept in that file, and the next `start` begins a new one. To keep runs in the repo too, choose **Save to repo…** from the gear menu (top right of the panel) and pick a folder. Each run is then saved there as its own `.jsonl` file, named for when it started and its title, like `20261001-064512-export-feature.jsonl`. The choice is kept in the repo's local git config (`orca-progress.saveRuns`).
+Every run you start is kept in that file, and the next `start` begins a new one. To keep runs in the repo too, choose **Save to repo…** from the gear menu (top right of the panel) and pick a folder. Each run is then saved there as its own `.jsonl` file, named for when it started and its title, like `20261001-064512-export-feature.jsonl`. The choice is kept in the repo's local git config (`orca-progress.saveRuns`, a key kept from before the rename so existing choices stay).
 
 ## Limits
 
-- Agents record progress only through the `orca-progress` command: Orca plugins can't give agents tools yet.
+- Agents record progress only through the `tidemark` command: Orca plugins can't give agents tools yet.
 - The progress shows in the panel, the status bar and notifications, not in an agent's chat, because Orca agents run in terminals.
 - Remote workspaces (SSH or a paired Orca server) don't show progress yet: the progress file lives on the other machine.
 
@@ -168,14 +177,14 @@ orca plugin dev load .
 
 ## Credits
 
-**Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda)**, for [Paseo](https://paseo.sh). Orca Progress began from its MIT-licensed code, has since changed a great deal, and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records the exact lineage: the upstream commit it began from and every change made since. Bundled third-party code is listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md), and the agent marks in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
+**Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda)**, for [Paseo](https://paseo.sh). Tidemark began from its MIT-licensed code, has since changed a great deal, and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records the exact lineage: the upstream commit it began from and every change made since. Bundled third-party code is listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md), and the agent marks in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
 
 ## Changelog
 
 ### 1.0.0
 
-- [New] **Progress for Orca.** Inspired by Paseo Progress 1.14.7, rebuilt for Orca: the panel, the `orca-progress` command and the `orca-progress` skill, with each worktree's progress kept under `~/.local/state/orca-progress/`.
-- [New] **Run header and time.** The Progress mark, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket's time is every minute it is working.
+- [New] **Tidemark.** Inspired by Paseo Progress 1.14.7, rebuilt for Orca: the panel, the `tidemark` command and the `tidemark` skill, with each worktree's progress kept under `~/.local/state/tidemark/`. It was called Progress for Orca: `orca-progress` stays the command's permanent second name, and an earlier copy's state folder, launcher and skill links are moved or repaired from the panel.
+- [New] **Run header and time.** The Tidemark mark, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket's time is every minute it is working.
 - [New] **Tickets.** Stage pills, Blocked and Quiet states, and a story for each ticket with its activity, questions and deliverables.
 - [New] **Questions.** Lettered options with a recommendation, a choice of what the agent does while you decide, and Record answer, which types the answer into the asking agent's terminal when it is running.
 - [New] **Reviews and earlier runs.** Deliverables can be marked Reviewed or sent back with Changes requested. Browse runs lists earlier runs of the worktree, and Save to repo keeps runs in the repo.
