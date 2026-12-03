@@ -16,9 +16,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/panel-light.png">
-    <img src="docs/screenshots/panel-light.png" width="500" alt="The Tidemark panel for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its story points.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/panel-light.webp">
+    <img src="docs/screenshots/panel-light.webp" width="500" alt="The Tidemark panel for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its story points.">
   </picture>
 </p>
 
@@ -37,17 +37,17 @@ Long agent jobs go quiet. Tidemark gives each worktree a dashboard that agents k
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/question-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/question-light.png">
-        <img src="docs/screenshots/question-light.png" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Three lettered options, A a range like 3 to 5 working days (recommended), B no date at all and C the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/question-dark.webp">
+        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/question-light.webp">
+        <img src="docs/screenshots/question-light.webp" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Three lettered options, A a range like 3 to 5 working days (recommended), B no date at all and C the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
       </picture>
       <p><sub>A question with lettered options and the agent's recommendation.</sub></p>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ticket-dialog-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/ticket-dialog-light.png">
-        <img src="docs/screenshots/ticket-dialog-light.png" alt="Task 05, Shipping options and dates, sized 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ticket-dialog-dark.webp">
+        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/ticket-dialog-light.webp">
+        <img src="docs/screenshots/ticket-dialog-light.webp" alt="Task 05, Shipping options and dates, sized 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
       </picture>
       <p><sub>A ticket's story: its stage, agent, size, issue and activity.</sub></p>
     </td>

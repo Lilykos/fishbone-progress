@@ -1,5 +1,5 @@
 import { defineRpc } from "@getpaseo/plugin";
-import { z } from "zod";
+import * as z from "zod";
 import { MAX_REVIEW_COMMENT_CHARS, REVIEW_STATES, type ReviewState } from "./events.ts";
 import { oneLine } from "./format.ts";
 import type { Dashboard, Deliverable } from "./dashboard.ts";

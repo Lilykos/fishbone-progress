@@ -1,5 +1,5 @@
 import { defineSettings } from "@getpaseo/plugin";
-import { z } from "zod";
+import * as z from "zod";
 import { DEFAULT_QUESTION_MODE, QUESTION_MODES } from "./question-modes.ts";
 
 export const questionSettings = defineSettings({
