@@ -164,7 +164,7 @@ export function recapText(options: RecapOptions): string {
   const { dashboard, nowMs, workspace, historical = false } = options;
   // `files` present means the run browser checked each deliverable's path.
   const files = options.files;
-  const command = options.command ?? "orca-progress";
+  const command = options.command ?? "tidemark";
   const lines: string[] = [];
   const run = dashboard.run;
   if (!run) {
@@ -192,11 +192,11 @@ export function recapText(options: RecapOptions): string {
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`,
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
-  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Tidemark update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.reporting.length) {
     const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (last update ${formatAgo(gap.since, nowMs)})`);
-    lines.push(`No recent Progress update: ${gaps.join("; ")}`);
+    lines.push(`No recent Tidemark update: ${gaps.join("; ")}`);
   }
 
   if (dashboard.tickets.length) {
@@ -311,15 +311,15 @@ export function recapText(options: RecapOptions): string {
 }
 
 // The dashboard as plain text, so an agent can check what the user sees.
-export function dashboardText(dashboard: Dashboard, nowMs: number): string {
-  if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
+export function dashboardText(dashboard: Dashboard, nowMs: number, command = "tidemark"): string {
+  if (!dashboard.run && !dashboard.tickets.length) return `No run yet. Start one with: ${command} start "<title>"`;
   const lines: string[] = [];
   const when = (iso: string) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
-  lines.push(dashboard.run?.title ?? "Progress");
+  lines.push(dashboard.run?.title ?? "Tidemark");
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
-    lines.push(`This run is closed. Start new work with: orca-progress start "<title>"`);
+    lines.push(`This run is closed. Start new work with: ${command} start "<title>"`);
   }
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.updatedAt) lines.push(`Last updated ${when(dashboard.updatedAt)}`);
@@ -333,11 +333,11 @@ export function dashboardText(dashboard: Dashboard, nowMs: number): string {
     lines.push("", `Skipped lines: ${dashboard.issues.map((issue) => `line ${issue.line} (${issue.reason})`).join(", ")}`);
   }
   if (dashboard.reporting.length) {
-    // Uncertainty about the reporting, not a blocker: say when Progress last
+    // Uncertainty about the reporting, not a blocker: say when Tidemark last
     // heard about the ticket instead of claiming the work is stuck (#48).
-    lines.push("", "No recent Progress update");
+    lines.push("", "No recent Tidemark update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
+      lines.push(`  ${gap.title}: no Tidemark update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local verification for orca-progress, the replacement for CI (dropped in #20).
+// Local verification for Tidemark, the replacement for CI (dropped in #20).
 // It runs on the machine you are on: typecheck, build, committed-bundle freshness,
 // the test suite, a whitespace check, and the Orca manifest when the CLI is present.
 // Nothing here touches a live Orca window or installs anything.
@@ -146,7 +146,7 @@ function npmCommand() {
 }
 
 function printHelp() {
-  console.log(`Local verification for orca-progress. This replaces CI, which was dropped (#20).
+  console.log(`Local verification for Tidemark. This replaces CI, which was dropped (#20).
 
 Usage:
   npm run verify                  every step, in the order below
@@ -160,7 +160,7 @@ Steps:
   diff       git diff --check and git diff --cached --check
   manifest   orca plugin validate and check, skipped when the orca CLI is absent
 
-It runs on this machine only, and Progress is macOS only. The browser checks use
+It runs on this machine only, and Tidemark is macOS only. The browser checks use
 headless Chrome/Chromium and skip with a message when it is not installed.`);
 }
 

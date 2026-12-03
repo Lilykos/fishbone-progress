@@ -1,11 +1,11 @@
-# Agents, chats and the routes Progress may use (#54)
+# Agents, chats and the routes Tidemark may use (#54)
 
 Written against **Orca 1.4.277 on 2026-11-26**: plugin host API 1.10
 (`/Applications/Orca.app/Contents/Resources/plugins/types/orca-host.d.ts`) and the
 `orca` CLI shipped with it (`orca --version` → `1.4.277`).
 
 Most agents in Orca are **native chats**. This note records what Orca actually lets
-a plugin do with each surface, so Progress only offers what exists and says plainly
+a plugin do with each surface, so Tidemark only offers what exists and says plainly
 where it doesn't.
 
 ## What is supported
@@ -15,14 +15,14 @@ where it doesn't.
 | Identity | `agents.list` row: `sessionId`, `terminalId`, `agent` (kind), `state`, `task`. One workspace per call (`workspaceId`, host API 1.10) | Same row, with `terminalId: null`. `orca agent show <orca session id> --json` also reports `kind: "chat"` (read-only, CLI side) |
 | Navigation | `terminal.focus { terminalId }` (host API 1.7, worker, desktop) | **No host method focuses a chat.** The nearest supported route is `workspace.open { workspaceId }` (1.3), which shows the workspace whose tab the chat lives in |
 | Sending text | `terminal.sendText { terminalId, text, enter }` → `{ accepted }` (1.0, worker only). For a person in a shell, `orca terminal send` | **No plugin method puts text in a chat** at any minor ≤ 1.10. A person (or an agent with a shell) can use `orca orchestration send --to orca_session_id:<id> --type status --subject … --body …`, which needs a caller identity of its own |
-| Receipt | `terminal.sendText`'s `accepted` means Orca took the text (Progress's *Delivered*); the agent's own `orca-progress question answer` is the acknowledgment | Only the agent's own `question answer` (acknowledgment). No delivery can be claimed |
+| Receipt | `terminal.sendText`'s `accepted` means Orca took the text (Tidemark's *Delivered*); the agent's own `tidemark question answer` is the acknowledgment | Only the agent's own `question answer` (acknowledgment). No delivery can be claimed |
 | Feature detection | `orca.host.has(method)` (synchronous, host API 1.2) and `orca.api.{major, minor}`; without `has`, the call is the only answer | The row itself: `terminalId === null` (an inference — see below) |
 
 ## `terminalId: null` is read as "native chat" — an inference, not a contract
 
 `orca-host.d.ts` types `agents.list`'s `terminalId` as `string | null` and never says
 what `null` means; the neighbouring `agent.status.changed` only talks about "an agent
-in a terminal pane". Progress therefore **infers** a native chat from a live row with
+in a terminal pane". Tidemark therefore **infers** a native chat from a live row with
 no terminal, and both the panel and this note say what Orca lists rather than
 asserting a fact Orca does not promise.
 
@@ -36,7 +36,7 @@ behavior is safe either way, because the terminal path is taken **only** when a
 never typed into, whatever the reason for the missing terminal, and the worst case
 is a chat-shaped explanation for an agent that has no terminal yet.
 
-## What Progress does with that
+## What Tidemark does with that
 
 - **Answering a question** (`adapter.answer-target`, `adapter.deliver-answer`,
   `client/send-answer.tsx`): the `question.ask` event records who asked the way
@@ -91,9 +91,9 @@ note — `send --to orca_session_id:<a made-up id>` — and it was refused with
 sent.` That was **observed once and not reproduced** (a reviewer cannot send, and
 this note makes no claim about how a successful send behaves).
 
-Either way a plugin worker has no Orca session of its own, so Progress does not use
+Either way a plugin worker has no Orca session of its own, so Tidemark does not use
 this route; a GUI-launched worker also cannot rely on `orca` being on its `PATH`.
-Progress leaves the CLI to the person, and says so in the panel instead of hiding the
+Tidemark leaves the CLI to the person, and says so in the panel instead of hiding the
 action.
 
 ## Not verified live

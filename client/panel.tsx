@@ -225,7 +225,7 @@ function EmptyState({ colors, hostId, workspaceId, file, gear }: { colors: Color
         <View style={{ gap: 10 }}>
           <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
-              {`orca-progress start "Build the export feature"\norca-progress ticket add "Export button" --points 3`}
+              {`tidemark start "Build the export feature"\ntidemark ticket add "Export button" --points 3`}
             </Text>
           </View>
           {/* The other way to start, next to the command it replaces. */}
@@ -377,7 +377,7 @@ function DashboardView({
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
-                  {dashboard.run?.title ?? "Progress"}
+                  {dashboard.run?.title ?? "Tidemark"}
                 </Text>
                 {gear}
               </View>

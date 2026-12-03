@@ -98,7 +98,7 @@ const dashboard = {
     },
   },
   panelOpened: true,
-  file: "/tmp/home/.local/state/orca-progress/workspaces/x.jsonl",
+  file: "/tmp/home/.local/state/tidemark/workspaces/x.jsonl",
   savedTo: null,
   inRepo: true,
   lastSave: null,
@@ -114,10 +114,10 @@ const replies: Record<string, unknown> = {
   "progress.get": dashboard,
   "progress.attention": { configured: false, questions: 0, stuck: 0, run: "closed", panelOpened: true },
   "progress.whats-new.get": null,
-  "progress.launcher.status": { path: "/tmp/home/.local/bin/orca-progress", state: "current", onPath: true },
+  "progress.launcher.status": { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true },
   "progress.tools.status": { state: "unsupported" },
-  "progress.skill.status": { state: "current", targets: [{ path: "/tmp/home/.claude/skills/orca-progress", state: "current" }] },
-  "progress.skill.read": { markdown: "# orca-progress", description: "Record progress" },
+  "progress.skill.status": { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] },
+  "progress.skill.read": { markdown: "# tidemark", description: "Record progress" },
 };
 
 const settings: Record<string, unknown> = { "questions.mode": "work-around", "notifications.questions": true, "display.workingIndicator": "spinner" };

@@ -12,8 +12,9 @@ import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, re
 import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot, subagentCheckoutOf } from "./paths.ts";
 
 export { dashboardRoot } from "./paths.ts";
-import { installLauncher } from "./launcher.ts";
+import { installLaunchers } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
+import { migrateStateOnStart } from "./state-folder.ts";
 import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName, snapshotNameFor } from "./snapshot.ts";
 import { type ExpectedFile } from "./safe-open.ts";
 import { readQuestionMode } from "./question-mode.ts";
@@ -102,7 +103,7 @@ function ownerOf(input: {
 export function placementOf(shown: unknown): AgentPlacement | null {
   const places = (shown as { result?: { places?: unknown[] } } | null)?.result?.places;
   if (!Array.isArray(places) || !places.length) return null;
-  // This computer's place is the one a Progress workspace runs on; a session only
+  // This computer's place is the one a Tidemark workspace runs on; a session only
   // on another host names a workspace id this plugin can't read, so it is no
   // answer at all (#96 F4).
   const local = places.filter((place) => {
@@ -150,7 +151,7 @@ export interface CliOptions {
   terminalHandle?: string;
   agentCwd?: string;
   // The dashboard to record on (#90), from --dashboard or
-  // ORCA_PROGRESS_DASHBOARD: a worker can record on the coordinator's
+  // TIDEMARK_DASHBOARD: a worker can record on the coordinator's
   // dashboard from its own worktree, and its claim still records its own path.
   dashboard?: string;
   // The Orca workspace that session works in, for `ticket claim` (#74): its id
@@ -159,6 +160,9 @@ export interface CliOptions {
   // Where Orca says the session is, for `ticket claim` (#96). Left out, nothing
   // is looked up; the command's own entry point passes Orca's CLI.
   agentShow?: (sessionId: string) => Promise<AgentPlacement | null>;
+  // The name the command was started under (#252): tidemark, or its earlier
+  // name orca-progress. Only usage lines show it.
+  program?: ProgramName;
   // Who is answering, for the panel's worker (#47). An agent's command leaves
   // this out, and its answer is the agent's.
   answerFrom?: AnswerFrom;
@@ -203,11 +207,24 @@ interface RecordCommand extends Command {
   allowedWhenFinished?: boolean;
 }
 
-const USAGE_NAME = "orca-progress";
+// Tidemark (#252): the command is `tidemark`; `orca-progress` is its permanent
+// second name, for agents and launchers that already call it. Both run this
+// file and behave the same; only the name in usage lines follows the one used.
+export const PROGRAM_NAMES = ["tidemark", "orca-progress"] as const;
+export type ProgramName = (typeof PROGRAM_NAMES)[number];
+let USAGE_NAME: ProgramName = "tidemark";
+
+// The name the command was started under: the launcher says which one, and a
+// direct link or package bin is named by its file.
+export function programName(env: NodeJS.ProcessEnv = process.env, script = process.argv[1] ?? ""): ProgramName {
+  const named = (value: string | undefined) => PROGRAM_NAMES.find((name) => name === value);
+  return named(env.TIDEMARK_PROGRAM?.trim()) ?? named(basename(script).replace(/\.(c?js|cmd)$/i, "")) ?? "tidemark";
+}
 
 // The dashboard the coordinator passed in the environment (#90), when it did.
+// TIDEMARK_DASHBOARD, or ORCA_PROGRESS_DASHBOARD, its name before #252.
 export function dashboardFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return env.ORCA_PROGRESS_DASHBOARD?.trim() || undefined;
+  return env.TIDEMARK_DASHBOARD?.trim() || env.ORCA_PROGRESS_DASHBOARD?.trim() || undefined;
 }
 
 // The one global flag: --dashboard <path>, before or after the command. It is
@@ -219,11 +236,11 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
     const argument = argv[index];
     if (argument === "--dashboard") {
       const value = argv[++index];
-      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use TIDEMARK_DASHBOARD).");
       dashboard = value;
     } else if (argument.startsWith("--dashboard=")) {
       dashboard = argument.slice("--dashboard=".length);
-      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use TIDEMARK_DASHBOARD).");
     } else if (argument === "--") {
       // After --, nothing is a flag; the command's own parser decides.
       rest.push(...argv.slice(index));
@@ -235,13 +252,13 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
   return { argv: rest, dashboard };
 }
 
-// The named dashboard has to be somewhere the Progress panel could ever look:
-// an existing folder with a git root or a Progress log already. A typo is a
+// The named dashboard has to be somewhere the Tidemark panel could ever look:
+// an existing folder with a git root or a Tidemark log already. A typo is a
 // refused command, not a brand-new dashboard nobody sees (#90 fix round 1).
 function dashboardTarget(options: CliOptions, dashboard: string, fromEnv: boolean): string {
-  const source = fromEnv ? "ORCA_PROGRESS_DASHBOARD" : "--dashboard";
+  const source = fromEnv ? "TIDEMARK_DASHBOARD" : "--dashboard";
   const hint = fromEnv
-    ? " Unset ORCA_PROGRESS_DASHBOARD or pass --dashboard to choose another."
+    ? " Unset TIDEMARK_DASHBOARD (or ORCA_PROGRESS_DASHBOARD) or pass --dashboard to choose another."
     : ' Pass the coordinator\'s worktree path as --dashboard "<path>".';
   let root: string;
   try {
@@ -252,7 +269,7 @@ function dashboardTarget(options: CliOptions, dashboard: string, fromEnv: boolea
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync(store.directory)) {
     throw new UsageError(
-      `Refusing ${source} "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`,
+      `Refusing ${source} "${dashboard}": there is no worktree or Tidemark dashboard at "${root}". A log there would be written to ${store.shown}, where the Tidemark panel never looks. Give the coordinator's Orca worktree path.${hint}`,
     );
   }
   return root;
@@ -554,7 +571,7 @@ const commands: Record<string, RecordCommand> = {
     summary: "Fix the run's title without replacing it. An empty --title is refused. The run, its tickets and their history stay exactly as they were.",
     options: { title: { type: "string" } },
     run({ values, state }) {
-      if (!state.dashboard.run) throw new UsageError("No run to update. Start one with: orca-progress start \"<title>\"");
+      if (!state.dashboard.run) throw new UsageError(`No run to update. Start one with: ${USAGE_NAME} start "<title>"`);
       if (values.title === undefined) throw new UsageError("Nothing to change. Pass --title.");
       const title = required(stringOption(values.title), "run title");
       return { event: { type: "run.update", title }, message: `Updated the run: title ${title}` };
@@ -654,7 +671,7 @@ const commands: Record<string, RecordCommand> = {
       // its terminal a handle from the start, which names the agent just as #155's
       // questions do. Only a claim with neither is refused.
       if (!session && !terminalHandle)
-        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as TIDEMARK_AGENT_ID.");
       // A skipped ticket is not work to pick up again; a done one is when a review
       // sends it back, so claiming it reopens it below.
       const reopened = ticket.status === "done";
@@ -827,7 +844,7 @@ const commands: Record<string, RecordCommand> = {
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web — a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
+    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Tidemark panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web — a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
       const title = required(positionals[0], "deliverable title");
@@ -867,7 +884,7 @@ const commands: Record<string, RecordCommand> = {
   "deliverable import": {
     usage: `deliverable import <id> --source <the path it recorded> [--run <title, number, latest or #id>]`,
     summary:
-      "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> — never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
+      "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Tidemark copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> — never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -1179,7 +1196,7 @@ async function recordPath(
 
 function copyFailure(copied: CopyResult, source: string): asserts copied is Exclude<CopyResult, { state: "changed" | "unavailable" }> {
   if (copied.state === "changed")
-    throw new UsageError(`${source} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+    throw new UsageError(`${source} changed into a link or another file while Tidemark read it, so nothing was copied. Run the command again.`);
   if (copied.state === "unavailable")
     throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
 }
@@ -1250,23 +1267,23 @@ function guessKind(target: string, isUrl: boolean, cwd: string): (typeof DELIVER
   return "file";
 }
 
-const SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
+const SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Tidemark panel.";
 const RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 const RECAP_SUMMARY =
   `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 const INSTALL_SUMMARY =
-  "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
-const DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
+  "Write the tidemark launcher (default ~/.local/bin/tidemark). It runs this command from the copy of the plugin Orca runs. A launcher named orca-progress, the command's earlier name, runs the same command.";
+const DEFAULT_LAUNCHER = "~/.local/bin/tidemark";
 
 function help(): string {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
     "",
-    `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
+    `Records progress for this worktree, shown by the Tidemark panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or TIDEMARK_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Tidemark log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
-    `Working with Progress (docs/workflow.md):`,
+    `Working with Tidemark (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, sized with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start) and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
     `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-size with ticket update <id> --points <n> when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. When a review sends work back, ticket claim <id> --stage Fixes.`,
     `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,
@@ -1284,6 +1301,7 @@ function help(): string {
 export async function runCli(argv: string[], options: CliOptions): Promise<number> {
   const out = options.out ?? ((line: string) => console.log(line));
   const now = options.now ?? (() => new Date());
+  USAGE_NAME = options.program ?? "tidemark";
   let args = argv;
   let flag: string | undefined;
   try {
@@ -1341,7 +1359,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       const title = wanted?.trim();
       if (!title) {
         const { dashboard } = await readProgress(store.directory, recapAt);
-        out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root }));
+        out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root, command: USAGE_NAME }));
         return 0;
       }
       // `latest` and a number counting back from the newest disambiguate runs
@@ -1378,7 +1396,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         out(`The run "${match.title}" is no longer in this worktree's progress file.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
-      out(recapText({ dashboard: run.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id }));
+      out(recapText({ dashboard: run.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id, command: USAGE_NAME }));
       return 0;
     }
     if (first === "show") {
@@ -1387,11 +1405,11 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
-      out(`Worktree: ${root}\n${modeLine(await readQuestionMode())}\n\n${dashboardText(dashboard, now().getTime())}${added}`);
+      out(`Worktree: ${root}\n${modeLine(await readQuestionMode())}\n\n${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
     const target = resolve(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
-    out((await installLauncher(target)) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
+    out((await installLaunchers(target)) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
   const twoWord = commands[`${first} ${second}`];
@@ -1478,11 +1496,18 @@ function isMain(): boolean {
 }
 
 if (isMain()) {
+  // #252: move ~/.local/state/orca-progress to ~/.local/state/tidemark once,
+  // before anything reads the state. A failed move leaves the old folder in use.
+  // When both folders exist, say once, on stderr, which one is used: stdout
+  // stays what scripts and agents read.
+  const migration = migrateStateOnStart();
+  if (migration?.state === "both" && migration.message) console.error(`tidemark: ${migration.message}`);
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
+    program: programName(),
     // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
     // agent-launch hook sets the workspace for subagents in their own checkouts.
-    agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
+    agentId: process.env.TIDEMARK_AGENT_ID || process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
     terminalHandle: process.env.ORCA_TERMINAL_HANDLE || undefined,
     // PROGRESS_AGENT_CWD is what the launch hook sets (#162). The ORCA_ name is
     // still read: the first version of the hook sent it, and Orca refused it.

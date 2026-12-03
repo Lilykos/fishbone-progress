@@ -48,7 +48,7 @@ function stubOrca(stored: Record<string, unknown> = {}) {
       issues: [],
     },
     panelOpened: false,
-    file: "/tmp/home/.local/state/orca-progress/workspaces/x.jsonl",
+    file: "/tmp/home/.local/state/tidemark/workspaces/x.jsonl",
     savedTo: null,
     inRepo: true,
     lastSave: null,
@@ -70,13 +70,13 @@ function stubOrca(stored: Record<string, unknown> = {}) {
           case "progress.whats-new.get":
             return null;
           case "progress.launcher.status":
-            return { path: "/tmp/home/.local/bin/orca-progress", state: "current", onPath: true };
+            return { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true };
           case "progress.tools.status":
             return { state: "unsupported" };
           case "progress.skill.status":
-            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/orca-progress", state: "current" }] };
+            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] };
           case "progress.skill.read":
-            return { markdown: "# orca-progress\n\nRecord progress for this worktree.", description: "Record progress" };
+            return { markdown: "# tidemark\n\nRecord progress for this worktree.", description: "Record progress" };
           default:
             throw new Error(`Unexpected RPC ${name}`);
         }

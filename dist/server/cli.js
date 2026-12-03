@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -6,8 +7,8 @@ var __export = (target, all) => {
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
-import { basename as basename5, dirname as dirname5, join as join9, relative as relative4, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync3, realpathSync as realpathSync5, statSync as statSync3 } from "node:fs";
+import { basename as basename5, dirname as dirname5, join as join10, relative as relative4, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -3112,12 +3113,12 @@ function isIso7064Mod97(iban3) {
   let remainder = 0;
   const len = iban3.length;
   for (let i = 4; i < len; i++) {
-    const code = iban3.charCodeAt(i);
-    remainder = (code >= 65 ? remainder * 100 + (code - 55) : remainder * 10 + (code - 48)) % 97;
+    const code2 = iban3.charCodeAt(i);
+    remainder = (code2 >= 65 ? remainder * 100 + (code2 - 55) : remainder * 10 + (code2 - 48)) % 97;
   }
   for (let i = 0; i < 4; i++) {
-    const code = iban3.charCodeAt(i);
-    remainder = (code >= 65 ? remainder * 100 + (code - 55) : remainder * 10 + (code - 48)) % 97;
+    const code2 = iban3.charCodeAt(i);
+    remainder = (code2 >= 65 ? remainder * 100 + (code2 - 55) : remainder * 10 + (code2 - 48)) % 97;
   }
   return remainder === 1;
 }
@@ -5110,8 +5111,8 @@ function isRecursive(inst, stack, resolve5) {
       result = answer;
   };
   const def = inst._zod.def;
-  const kind = def.type;
-  switch (kind) {
+  const kind2 = def.type;
+  switch (kind2) {
     case "object": {
       const raw = rawShape(def);
       merge2(raw ? shape(raw, true) : ASSUMED);
@@ -5191,7 +5192,7 @@ function isRecursive(inst, stack, resolve5) {
     case "custom":
       break;
     default: {
-      kind;
+      kind2;
       for (const key in def) {
         const desc = Object.getOwnPropertyDescriptor(def, key);
         if (!desc || desc.get)
@@ -13063,12 +13064,12 @@ function compileFn(schema, options) {
   doc.write(outputAccessor === null ? `return true;` : `return ${outputAccessor};`);
   const constantNames = ["INVALID", ...ctx.constants.keys()];
   const constantValues = [INVALID, ...ctx.constants.values()];
-  const code = doc.content.join("\n");
+  const code2 = doc.content.join("\n");
   const fullCode = options?.debug ? constantNames.length > 0 ? `// Constants: ${constantNames.join(", ")}
-${code}` : code : "";
+${code2}` : code2 : "";
   const F = Function;
   const factoryCode = `return (input) => {
-${code}
+${code2}
 }`;
   let fn;
   try {
@@ -19532,8 +19533,8 @@ function visit(schema, fnOrHandlers) {
   }
   function mapInner(s) {
     const def = s._zod.def;
-    const kind = def.type;
-    switch (kind) {
+    const kind2 = def.type;
+    switch (kind2) {
       case "object": {
         const oldShape = def.shape;
         const keys = Object.keys(oldShape);
@@ -19653,7 +19654,7 @@ function visit(schema, fnOrHandlers) {
       case "custom":
         return s;
       default: {
-        kind;
+        kind2;
         return s;
       }
     }
@@ -20716,7 +20717,7 @@ async function appendProgress(directory, now, write, after) {
 var MAX_EVENT_TEXT_CHARS = 64e3;
 function assertBoundedText(value, path = "event") {
   if (typeof value === "string") {
-    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Progress field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
+    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Tidemark field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
     return;
   }
   if (Array.isArray(value)) {
@@ -20825,7 +20826,9 @@ import { existsSync as existsSync2 } from "node:fs";
 import { readFile as readFile2 } from "node:fs/promises";
 import { basename as basename2, dirname as dirname3, join as join5, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-var PLUGIN_ID = "progress";
+var PLUGIN_ID = "tidemark";
+var COMMAND_NAME = "tidemark";
+var LEGACY_COMMAND_NAME = "orca-progress";
 function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join5(directory, "orca-plugin.json"))) {
@@ -20838,13 +20841,13 @@ function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
 function launcherPluginDirectory(root) {
   return root.replace(/([\\/]plugins[\\/][^\\/]+[\\/])[0-9a-f]{64}$/, "$1current");
 }
-function launcherScript(directory = launcherPluginDirectory(pluginRoot())) {
+function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME) {
   return `#!/usr/bin/env node
-// Written by the ${PLUGIN_ID} Orca plugin. Runs the progress command from the
+// Written by the ${PLUGIN_ID} Orca plugin. Runs the ${name} command from the
 // copy of the plugin Orca runs.
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) {
-  console.error("orca-progress needs Node.js 22.18 or later; this is " + process.version + ".");
+  console.error("${name} needs Node.js 22.18 or later; this is " + process.version + ".");
   process.exit(1);
 }
 // Not require: a package.json with "type": "module" above this folder makes Node load it as ESM.
@@ -20852,20 +20855,24 @@ const { spawnSync } = process.getBuiltinModule("node:child_process");
 const { existsSync } = process.getBuiltinModule("node:fs");
 const { join } = process.getBuiltinModule("node:path");
 
-const directory = process.env.ORCA_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
+const directory = process.env.TIDEMARK_PLUGIN_DIR || process.env.ORCA_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
 // Orca installs plugins from Git with the command already built in dist/.
 const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
-  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Progress panel in Orca.");
+  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Tidemark panel in Orca.");
   process.exit(1);
 }
-const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });
+const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit", env: { ...process.env, TIDEMARK_PROGRAM: ${JSON.stringify(name)} } });
 process.exit(run.status === null ? 1 : run.status);
 `;
 }
 var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
+var MARKERS = [MARKER, "Written by the progress Orca plugin"];
+function legacyLauncherPath(path) {
+  return join5(dirname3(path), LEGACY_COMMAND_NAME);
+}
 function launcherFiles(path, platform) {
-  const files = [{ path, content: launcherScript() }];
+  const files = [{ path, content: launcherScript(void 0, basename2(path)) }];
   if (platform === "win32") {
     const node2 = process.execPath.replaceAll("%", "%%");
     const asNode = process.versions.electron ? `set "ELECTRON_RUN_AS_NODE=1"\r
@@ -20886,7 +20893,7 @@ async function fileState(file2) {
   const current = await readFile2(file2.path, "utf8").catch(() => null);
   if (current === null) return "missing";
   if (current === file2.content) return "current";
-  return current.includes(MARKER) ? "outdated" : "foreign";
+  return MARKERS.some((marker) => current.includes(marker)) ? "outdated" : "foreign";
 }
 async function fileStates(path, platform) {
   const files = launcherFiles(path, platform);
@@ -20905,13 +20912,151 @@ async function installLauncher(path, platform = process.platform) {
   }
   return wrote;
 }
+async function legacyStates(path, platform) {
+  if (basename2(path) !== COMMAND_NAME) return [];
+  const files = await fileStates(legacyLauncherPath(path), platform);
+  return files.some((file2) => file2.state === "foreign") ? [] : files.filter((file2) => file2.state !== "missing");
+}
+async function installLaunchers(path, platform = process.platform) {
+  const wrote = await installLauncher(path, platform);
+  let alias = false;
+  for (const file2 of await legacyStates(path, platform)) {
+    if (file2.state === "current") continue;
+    await writeFileIn(dirname3(file2.path), basename2(file2.path), file2.content, { executable: true });
+    alias = true;
+  }
+  return wrote || alias;
+}
 
 // server/store.ts
 import { createHash } from "node:crypto";
-import { realpathSync as realpathSync2 } from "node:fs";
+import { realpathSync as realpathSync3 } from "node:fs";
 import { readFile as readFile3, readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { homedir as homedir3 } from "node:os";
+import { basename as basename3, join as join7, normalize, resolve as resolve2 } from "node:path";
+
+// server/state-folder.ts
+import { lstatSync, readdirSync, realpathSync as realpathSync2, renameSync, rmdirSync, statSync as statSync2, symlinkSync, writeFileSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { basename as basename3, join as join6, normalize, resolve as resolve2 } from "node:path";
+import { join as join6 } from "node:path";
+var STATE_NAME = "tidemark";
+var LEGACY_STATE_NAME = "orca-progress";
+var MARKER2 = ".moved-from-orca-progress";
+var BOTH_NOTE = "TIDEMARK-README.txt";
+function stateFolders(home = homedir2()) {
+  const base2 = join6(home, ".local", "state");
+  return { base: base2, current: join6(base2, STATE_NAME), legacy: join6(base2, LEGACY_STATE_NAME) };
+}
+function kind(path) {
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (!info) return "missing";
+  if (info.isSymbolicLink()) return "link";
+  return info.isDirectory() ? "folder" : "other";
+}
+function leadsToFolder(path) {
+  try {
+    return statSync2(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function sameFolder(a, b) {
+  try {
+    return realpathSync2(a) === realpathSync2(b);
+  } catch {
+    return false;
+  }
+}
+function resolveStateRoot(home = homedir2()) {
+  const { current, legacy } = stateFolders(home);
+  if (kind(current) !== "missing") return current;
+  const old = kind(legacy);
+  return old === "folder" || old === "link" && leadsToFolder(legacy) ? legacy : current;
+}
+function code(error62) {
+  return error62?.code;
+}
+function linkLegacy(current, legacy) {
+  try {
+    symlinkSync(process.platform === "win32" ? current : STATE_NAME, legacy, "junction");
+  } catch (error62) {
+    if (code(error62) !== "EEXIST") return { state: "failed", message: `Moved the state to ${current}, but could not link ${legacy} to it: ${error62.message}` };
+    const now = kind(legacy);
+    if (now === "link") return { state: "moved" };
+    if (now === "folder" && readdirSync(legacy).length === 0) {
+      try {
+        rmdirSync(legacy);
+        return linkLegacy(current, legacy);
+      } catch {
+      }
+    }
+    return both(current, legacy);
+  }
+  return { state: "moved" };
+}
+function both(current, legacy, note = true) {
+  const message = `Both ${legacy} and ${current} exist. Tidemark uses ${current} and leaves ${legacy} as it is: move any runs you still need from it, then delete it.`;
+  if (note) {
+    try {
+      writeFileSync(
+        join6(legacy, BOTH_NOTE),
+        `${message}
+A write made by a copy from before the rename in the instant of the move can land here: copy any run folder you find here into ${current}.
+`,
+        { flag: "wx" }
+      );
+    } catch {
+    }
+  }
+  return { state: "both", message };
+}
+function migrateStateFolder(home = homedir2(), ops = { rename: renameSync }) {
+  const { current, legacy } = stateFolders(home);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const now = kind(current);
+    const old = kind(legacy);
+    if (old === "missing") {
+      if (now === "folder" && kind(join6(current, MARKER2)) !== "missing") return linkLegacy(current, legacy);
+      return { state: now === "missing" ? "fresh" : "done" };
+    }
+    if (old === "link") {
+      if (!leadsToFolder(legacy) || sameFolder(legacy, current)) return { state: "done" };
+      if (now === "missing") return { state: "done", message: `${legacy} is a link to a folder elsewhere, so Tidemark keeps using it and moves nothing.` };
+      return both(current, legacy, false);
+    }
+    if (old !== "folder") return { state: "done" };
+    if (now !== "missing") {
+      if (now === "folder" && kind(join6(current, MARKER2)) !== "missing" && readdirSync(legacy).length === 0) {
+        try {
+          rmdirSync(legacy);
+        } catch {
+        }
+        continue;
+      }
+      return both(current, legacy);
+    }
+    try {
+      writeFileSync(join6(legacy, MARKER2), `Moved to ~/.local/state/${STATE_NAME} by Tidemark.
+`);
+      ops.rename(legacy, current);
+    } catch (error62) {
+      if (["ENOENT", "EEXIST", "ENOTEMPTY", "EISDIR", "ENOTDIR"].includes(code(error62) ?? "")) continue;
+      return { state: "failed", message: `Could not move ${legacy} to ${current}: ${error62.message}. Tidemark keeps using ${legacy}.` };
+    }
+    return linkLegacy(current, legacy);
+  }
+  return { state: "done" };
+}
+function migrateStateOnStart(home, env = process.env) {
+  if (home === void 0 && env.NODE_TEST_CONTEXT) return null;
+  try {
+    return migrateStateFolder(home ?? homedir2());
+  } catch (error62) {
+    return { state: "failed", message: error62.message };
+  }
+}
+
+// server/store.ts
 var SAVE_RUNS_KEY = "orca-progress.saveRuns";
 var SAVE_STATUS_NAME = "history-save.json";
 async function git(root, args) {
@@ -20923,19 +21068,19 @@ async function git(root, args) {
     return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "" };
   }
 }
-function stateRoot(home = homedir2()) {
-  return join6(home, ".local", "state", "orca-progress");
+function stateRoot(home = homedir3()) {
+  return resolveStateRoot(home);
 }
-function outsideDirectory(root, home = homedir2()) {
+function outsideDirectory(root, home = homedir3()) {
   let real = root;
   try {
-    real = realpathSync2(root);
+    real = realpathSync3(root);
   } catch {
   }
   const hash2 = createHash("sha1").update(real).digest("hex").slice(0, 8);
-  return join6(stateRoot(home), `${basename3(real)}-${hash2}`);
+  return join7(stateRoot(home), `${basename3(real)}-${hash2}`);
 }
-function findStore(root, home = homedir2()) {
+function findStore(root, home = homedir3()) {
   const directory = outsideDirectory(root, home);
   return { directory, shown: directory.startsWith(home) ? `~${directory.slice(home.length)}` : directory };
 }
@@ -20944,9 +21089,9 @@ var savedFolders = /* @__PURE__ */ new Map();
 async function configFile(root) {
   if (!hasGitEntry(root)) return null;
   if (!configFiles.has(root)) {
-    const { code, stdout } = await git(root, ["rev-parse", "--git-common-dir"]);
-    if (code !== 0) return null;
-    configFiles.set(root, join6(resolve2(root, stdout.trim()), "config"));
+    const { code: code2, stdout } = await git(root, ["rev-parse", "--git-common-dir"]);
+    if (code2 !== 0) return null;
+    configFiles.set(root, join7(resolve2(root, stdout.trim()), "config"));
   }
   return configFiles.get(root);
 }
@@ -20998,8 +21143,8 @@ async function saveRunCopy(root, text2) {
   await recordSave(root, { folder, ok: true, at });
 }
 function saveProblem(error62) {
-  const code = error62?.code;
-  return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
+  const code2 = error62?.code;
+  return code2 === "ENOTDIR" || code2 === "EEXIST" ? "folderUnusable" : "writeFailed";
 }
 async function recordSave(root, status) {
   const { directory } = findStore(root);
@@ -21013,9 +21158,9 @@ async function recordSave(root, status) {
 // server/snapshot.ts
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
+import { constants as constants2, lstatSync as lstatSync2, mkdirSync, realpathSync as realpathSync4 } from "node:fs";
 import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
-import { basename as basename4, dirname as dirname4, extname, join as join7, relative as relative3, resolve as resolve3 } from "node:path";
+import { basename as basename4, dirname as dirname4, extname, join as join8, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/safe-open.ts
 import { constants } from "node:fs";
@@ -21033,9 +21178,9 @@ async function openVerified(path, options = {}) {
   try {
     handle = await open2(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error62) {
-    const code = error62.code;
-    if (code === "ELOOP" || code === "EMLINK") return { state: "outside" };
-    if (code === "EISDIR") return directoryAt(real, root);
+    const code2 = error62.code;
+    if (code2 === "ELOOP" || code2 === "EMLINK") return { state: "outside" };
+    if (code2 === "EISDIR") return directoryAt(real, root);
     return { state: "missing" };
   }
   const close = () => handle.close().catch(() => {
@@ -21102,29 +21247,29 @@ function ownedFolder(worktree, name) {
   const root = stateRoot();
   let realRoot;
   try {
-    realRoot = realpathSync3(root);
+    realRoot = realpathSync4(root);
   } catch {
     realRoot = root;
   }
-  const storeEntry = lstatSync(store, { throwIfNoEntry: false });
+  const storeEntry = lstatSync2(store, { throwIfNoEntry: false });
   if (storeEntry?.isSymbolicLink() || storeEntry && !storeEntry.isDirectory()) return null;
-  let realStore = join7(realRoot, basename4(store));
+  let realStore = join8(realRoot, basename4(store));
   if (storeEntry) {
     try {
-      realStore = realpathSync3(store);
+      realStore = realpathSync4(store);
     } catch {
       return null;
     }
     if (dirname4(realStore) !== realRoot || basename4(realStore) !== basename4(store)) return null;
   }
-  const lexical = join7(store, name);
-  const entry = lstatSync(lexical, { throwIfNoEntry: false });
+  const lexical = join8(store, name);
+  const entry = lstatSync2(lexical, { throwIfNoEntry: false });
   if (entry?.isSymbolicLink() || entry && !entry.isDirectory()) return null;
-  const real = join7(realStore, name);
+  const real = join8(realStore, name);
   if (entry) {
     let resolved;
     try {
-      resolved = realpathSync3(lexical);
+      resolved = realpathSync4(lexical);
     } catch {
       return null;
     }
@@ -21180,13 +21325,13 @@ async function copyIntoAttachments(worktree, source, options = {}) {
 function resolveRecordedFile(worktree, recorded, scope) {
   let realWorktree;
   try {
-    realWorktree = realpathSync3(worktree);
+    realWorktree = realpathSync4(worktree);
   } catch {
     return { state: "missing" };
   }
   let realTarget = null;
   try {
-    realTarget = realpathSync3(resolve3(worktree, recorded));
+    realTarget = realpathSync4(resolve3(worktree, recorded));
   } catch {
     realTarget = null;
   }
@@ -21199,7 +21344,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
     for (const name of copyNames(recorded, scope)) {
       let repaired = null;
       try {
-        repaired = realpathSync3(join7(folder, name));
+        repaired = realpathSync4(join8(folder, name));
       } catch {
         repaired = null;
       }
@@ -21212,7 +21357,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
 async function writeOwnedFile(folder, name, content, trace) {
   const directory = await open3(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
   if (!directory) return null;
-  const temporary = join7(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
+  const temporary = join8(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
   let file2 = null;
   let placed = false;
   try {
@@ -21231,7 +21376,7 @@ async function writeOwnedFile(folder, name, content, trace) {
     file2 = null;
     const still = await realpath3(temporary).catch(() => null);
     if (!still || outside(relative3(folder.real, still))) return null;
-    const target = join7(folder.lexical, name);
+    const target = join8(folder.lexical, name);
     const took = await link(temporary, target).then(
       () => true,
       (error62) => {
@@ -21261,14 +21406,14 @@ async function writeOwnedFile(folder, name, content, trace) {
 
 // server/question-mode.ts
 import { readFile as readFile4 } from "node:fs/promises";
-import { homedir as homedir3 } from "node:os";
-import { join as join8 } from "node:path";
+import { homedir as homedir4 } from "node:os";
+import { join as join9 } from "node:path";
 var mirrorSchema = external_exports.object({ questionMode: external_exports.enum(QUESTION_MODES) });
 var SETTINGS_NAME = "settings.json";
-function questionModePath(home = homedir3()) {
-  return join8(stateRoot(home), SETTINGS_NAME);
+function questionModePath(home = homedir4()) {
+  return join9(stateRoot(home), SETTINGS_NAME);
 }
-async function readQuestionMode(home = homedir3()) {
+async function readQuestionMode(home = homedir4()) {
   try {
     return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
   } catch {
@@ -21410,7 +21555,7 @@ function moreLine(shown2, total, noun) {
 function recapText(options) {
   const { dashboard, nowMs, workspace, historical = false } = options;
   const files = options.files;
-  const command = options.command ?? "orca-progress";
+  const command = options.command ?? "tidemark";
   const lines = [];
   const run = dashboard.run;
   if (!run) {
@@ -21438,11 +21583,11 @@ function recapText(options) {
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
-  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Tidemark update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.reporting.length) {
     const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (last update ${formatAgo(gap.since, nowMs)})`);
-    lines.push(`No recent Progress update: ${gaps.join("; ")}`);
+    lines.push(`No recent Tidemark update: ${gaps.join("; ")}`);
   }
   if (dashboard.tickets.length) {
     lines.push("", `${label}s (${dashboard.tickets.length})`);
@@ -21543,15 +21688,15 @@ function recapText(options) {
   lines.push(...next);
   return lines.join("\n");
 }
-function dashboardText(dashboard, nowMs) {
-  if (!dashboard.run && !dashboard.tickets.length) return 'No run yet. Start one with: orca-progress start "<title>"';
+function dashboardText(dashboard, nowMs, command = "tidemark") {
+  if (!dashboard.run && !dashboard.tickets.length) return `No run yet. Start one with: ${command} start "<title>"`;
   const lines = [];
   const when = (iso) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
-  lines.push(dashboard.run?.title ?? "Progress");
+  lines.push(dashboard.run?.title ?? "Tidemark");
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
-    lines.push(`This run is closed. Start new work with: orca-progress start "<title>"`);
+    lines.push(`This run is closed. Start new work with: ${command} start "<title>"`);
   }
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.updatedAt) lines.push(`Last updated ${when(dashboard.updatedAt)}`);
@@ -21565,9 +21710,9 @@ function dashboardText(dashboard, nowMs) {
     lines.push("", `Skipped lines: ${dashboard.issues.map((issue2) => `line ${issue2.line} (${issue2.reason})`).join(", ")}`);
   }
   if (dashboard.reporting.length) {
-    lines.push("", "No recent Progress update");
+    lines.push("", "No recent Tidemark update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${gap.title}: no Progress update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
+      lines.push(`  ${gap.title}: no Tidemark update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {
@@ -21640,7 +21785,7 @@ function imageMimeType(path) {
 }
 
 // server/cli.ts
-import { homedir as homedir4 } from "node:os";
+import { homedir as homedir5 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 2e3;
 var NATIVE_SESSION_ENV = {
@@ -21694,9 +21839,14 @@ async function lookupAgentPlacement(sessionId) {
 }
 var UsageError = class extends Error {
 };
-var USAGE_NAME = "orca-progress";
+var PROGRAM_NAMES = ["tidemark", "orca-progress"];
+var USAGE_NAME = "tidemark";
+function programName(env = process.env, script = process.argv[1] ?? "") {
+  const named = (value) => PROGRAM_NAMES.find((name) => name === value);
+  return named(env.TIDEMARK_PROGRAM?.trim()) ?? named(basename5(script).replace(/\.(c?js|cmd)$/i, "")) ?? "tidemark";
+}
 function dashboardFromEnv(env = process.env) {
-  return env.ORCA_PROGRESS_DASHBOARD?.trim() || void 0;
+  return env.TIDEMARK_DASHBOARD?.trim() || env.ORCA_PROGRESS_DASHBOARD?.trim() || void 0;
 }
 function takeDashboard(argv) {
   const rest = [];
@@ -21705,11 +21855,11 @@ function takeDashboard(argv) {
     const argument = argv[index];
     if (argument === "--dashboard") {
       const value = argv[++index];
-      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use TIDEMARK_DASHBOARD).");
       dashboard = value;
     } else if (argument.startsWith("--dashboard=")) {
       dashboard = argument.slice("--dashboard=".length);
-      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use ORCA_PROGRESS_DASHBOARD).");
+      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use TIDEMARK_DASHBOARD).");
     } else if (argument === "--") {
       rest.push(...argv.slice(index));
       break;
@@ -21720,8 +21870,8 @@ function takeDashboard(argv) {
   return { argv: rest, dashboard };
 }
 function dashboardTarget(options, dashboard, fromEnv) {
-  const source = fromEnv ? "ORCA_PROGRESS_DASHBOARD" : "--dashboard";
-  const hint = fromEnv ? " Unset ORCA_PROGRESS_DASHBOARD or pass --dashboard to choose another." : ` Pass the coordinator's worktree path as --dashboard "<path>".`;
+  const source = fromEnv ? "TIDEMARK_DASHBOARD" : "--dashboard";
+  const hint = fromEnv ? " Unset TIDEMARK_DASHBOARD (or ORCA_PROGRESS_DASHBOARD) or pass --dashboard to choose another." : ` Pass the coordinator's worktree path as --dashboard "<path>".`;
   let root;
   try {
     root = dashboardRoot(options.cwd, dashboard);
@@ -21731,7 +21881,7 @@ function dashboardTarget(options, dashboard, fromEnv) {
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync3(store.directory)) {
     throw new UsageError(
-      `Refusing ${source} "${dashboard}": there is no worktree or Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`
+      `Refusing ${source} "${dashboard}": there is no worktree or Tidemark dashboard at "${root}". A log there would be written to ${store.shown}, where the Tidemark panel never looks. Give the coordinator's Orca worktree path.${hint}`
     );
   }
   return root;
@@ -21960,7 +22110,7 @@ ${modeLine(mode)}`
     summary: "Fix the run's title without replacing it. An empty --title is refused. The run, its tickets and their history stay exactly as they were.",
     options: { title: { type: "string" } },
     run({ values, state }) {
-      if (!state.dashboard.run) throw new UsageError('No run to update. Start one with: orca-progress start "<title>"');
+      if (!state.dashboard.run) throw new UsageError(`No run to update. Start one with: ${USAGE_NAME} start "<title>"`);
       if (values.title === void 0) throw new UsageError("Nothing to change. Pass --title.");
       const title = required2(stringOption(values.title), "run title");
       return { event: { type: "run.update", title }, message: `Updated the run: title ${title}` };
@@ -22053,7 +22203,7 @@ ${modeLine(mode)}`
     run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session && !terminalHandle)
-        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as ORCA_PROGRESS_AGENT_ID.");
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as TIDEMARK_AGENT_ID.");
       const reopened = ticket.status === "done";
       if (isSettled(ticket) && !reopened) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
@@ -22197,14 +22347,14 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
+    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Tidemark panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
       const target = required2(positionals[1], "path or URL");
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
-      const kind = stringOption(values.kind);
-      if (kind !== void 0 && !DELIVERABLE_KINDS.includes(kind)) {
+      const kind2 = stringOption(values.kind);
+      if (kind2 !== void 0 && !DELIVERABLE_KINDS.includes(kind2)) {
         throw new UsageError(`--kind must be one of: ${DELIVERABLE_KINDS.join(", ")}.`);
       }
       const isUrl = URL_PATTERN.test(target);
@@ -22220,7 +22370,7 @@ ${modeLine(mode)}`
           title,
           ...isUrl ? { url: target } : { path: recorded.path },
           ticket: ticket?.id,
-          kind: kind ?? guessKind(target, isUrl, cwd)
+          kind: kind2 ?? guessKind(target, isUrl, cwd)
         },
         message: `Added ${id}: ${title}${recorded.note}`
       };
@@ -22234,7 +22384,7 @@ ${modeLine(mode)}`
   // untouched.
   "deliverable import": {
     usage: `deliverable import <id> --source <the path it recorded> [--run <title, number, latest or #id>]`,
-    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Tidemark copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -22302,7 +22452,7 @@ ${modeLine(mode)}`
         );
       };
       if (!canonical) return missing();
-      const confirmed = statSync2(canonical, { throwIfNoEntry: false });
+      const confirmed = statSync3(canonical, { throwIfNoEntry: false });
       if (!confirmed) return missing();
       if (!confirmed.isFile())
         throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
@@ -22415,25 +22565,25 @@ function importHint(id, source, runId) {
 function rootRelative(target, cwd, root) {
   const absolute = resolve4(cwd, target);
   const inside = relative4(root, absolute);
-  const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  const suffix = target.endsWith("/") || statSync3(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
 async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve4(cwd, target);
-  const canonicalRoot = realpathSync4(root);
-  const canonicalCwd = realpathSync4(cwd);
+  const canonicalRoot = realpathSync5(root);
+  const canonicalCwd = realpathSync5(cwd);
   let lexicalRoot = resolve4(cwd);
-  while (realpathSync4(lexicalRoot) !== canonicalRoot) {
+  while (realpathSync5(lexicalRoot) !== canonicalRoot) {
     const parent = dirname5(lexicalRoot);
     if (parent === lexicalRoot) break;
     lexicalRoot = parent;
   }
   const fromRoot = relative4(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve4(canonicalRoot, fromRoot) : resolve4(canonicalCwd, target);
+  const rooted = !outside(fromRoot) && realpathSync5(lexicalRoot) === canonicalRoot ? resolve4(canonicalRoot, fromRoot) : resolve4(canonicalCwd, target);
   let canonical = rooted;
   try {
-    canonical = realpathSync4(absolute);
+    canonical = realpathSync5(absolute);
   } catch {
   }
   if (!outside(relative4(canonicalRoot, rooted)) && !outside(relative4(canonicalRoot, canonical)))
@@ -22454,7 +22604,7 @@ async function recordPath(target, cwd, root, id, scope) {
     );
   let willBe = absolute;
   try {
-    willBe = join9(realpathSync4(dirname5(absolute)), basename5(absolute));
+    willBe = join10(realpathSync5(dirname5(absolute)), basename5(absolute));
   } catch {
     willBe = absolute;
   }
@@ -22473,7 +22623,7 @@ async function recordPath(target, cwd, root, id, scope) {
 }
 function copyFailure(copied, source) {
   if (copied.state === "changed")
-    throw new UsageError(`${source} changed into a link or another file while Progress read it, so nothing was copied. Run the command again.`);
+    throw new UsageError(`${source} changed into a link or another file while Tidemark read it, so nothing was copied. Run the command again.`);
   if (copied.state === "unavailable")
     throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
 }
@@ -22502,7 +22652,7 @@ function sourceOf(root, recorded) {
 }
 function sourceOfOrNull(absolute) {
   try {
-    return realpathSync4(absolute);
+    return realpathSync5(absolute);
   } catch {
     return null;
   }
@@ -22512,24 +22662,24 @@ function mib(bytes) {
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync2(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync3(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
-var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Progress panel.";
+var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Tidemark panel.";
 var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
-var INSTALL_SUMMARY = "Write the orca-progress launcher (default ~/.local/bin/orca-progress). It runs this command from the copy of the plugin Orca runs.";
-var DEFAULT_LAUNCHER = "~/.local/bin/orca-progress";
+var INSTALL_SUMMARY = "Write the tidemark launcher (default ~/.local/bin/tidemark). It runs this command from the copy of the plugin Orca runs. A launcher named orca-progress, the command's earlier name, runs the same command.";
+var DEFAULT_LAUNCHER = "~/.local/bin/tidemark";
 function help() {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
     "",
-    `Records progress for this worktree, shown by the Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
+    `Records progress for this worktree, shown by the Tidemark panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or ORCA_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or TIDEMARK_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Tidemark log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
-    `Working with Progress (docs/workflow.md):`,
+    `Working with Tidemark (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, sized with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start) and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
     `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-size with ticket update <id> --points <n> when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. When a review sends work back, ticket claim <id> --stage Fixes.`,
     `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,
@@ -22546,6 +22696,7 @@ function help() {
 async function runCli(argv, options) {
   const out = options.out ?? ((line) => console.log(line));
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
+  USAGE_NAME = options.program ?? "tidemark";
   let args = argv;
   let flag;
   try {
@@ -22608,7 +22759,7 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       const title = wanted?.trim();
       if (!title) {
         const { dashboard } = await readProgress(store.directory, recapAt);
-        out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root }));
+        out(recapText({ dashboard, nowMs: recapAt.getTime(), workspace: root, command: USAGE_NAME }));
         return 0;
       }
       const listed = (run2) => `"${run2.title}" (started ${formatClock(run2.startedAt)})`;
@@ -22640,7 +22791,7 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
 Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
-      out(recapText({ dashboard: run.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id }));
+      out(recapText({ dashboard: run.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id, command: USAGE_NAME }));
       return 0;
     }
     if (first === "show") {
@@ -22652,11 +22803,11 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       out(`Worktree: ${root}
 ${modeLine(await readQuestionMode())}
 
-${dashboardText(dashboard, now().getTime())}${added}`);
+${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
-    const target = resolve4(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir4()));
-    out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
+    const target = resolve4(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir5()));
+    out(await installLaunchers(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
   const twoWord = commands[`${first} ${second}`];
@@ -22736,17 +22887,20 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync4(process.argv[1]) === realpathSync4(fileURLToPath2(import.meta.url));
+    return realpathSync5(process.argv[1]) === realpathSync5(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }
 }
 if (isMain()) {
+  const migration = migrateStateOnStart();
+  if (migration?.state === "both" && migration.message) console.error(`tidemark: ${migration.message}`);
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
+    program: programName(),
     // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
     // agent-launch hook sets the workspace for subagents in their own checkouts.
-    agentId: process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
+    agentId: process.env.TIDEMARK_AGENT_ID || process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
     terminalHandle: process.env.ORCA_TERMINAL_HANDLE || void 0,
     // PROGRESS_AGENT_CWD is what the launch hook sets (#162). The ORCA_ name is
     // still read: the first version of the hook sent it, and Orca refused it.
@@ -22763,8 +22917,8 @@ if (isMain()) {
       path: process.env.ORCA_WORKSPACE_ROOT || process.env.ORCA_WORKTREE_PATH || void 0
     }
   }).then(
-    (code) => {
-      process.exitCode = code;
+    (code2) => {
+      process.exitCode = code2;
     },
     (error62) => {
       console.error(error62 instanceof Error ? error62.message : error62);
@@ -22773,9 +22927,11 @@ if (isMain()) {
   );
 }
 export {
+  PROGRAM_NAMES,
   dashboardFromEnv,
   dashboardRoot,
   placementOf,
   planAnswer,
+  programName,
   runCli
 };

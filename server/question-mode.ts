@@ -1,5 +1,5 @@
 // The question mode lives in Orca's plugin settings, which only the worker can
-// read. It mirrors the mode into a file the orca-progress command can read on its
+// read. It mirrors the mode into a file the tidemark command can read on its
 // own.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";

@@ -1,6 +1,6 @@
 # Contributing
 
-Progress supports macOS only. Linux and Windows are not supported.
+Tidemark supports macOS only. Linux and Windows are not supported.
 
 ## Setup
 

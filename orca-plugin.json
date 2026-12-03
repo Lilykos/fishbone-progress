@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
-  "id": "progress",
-  "name": "Progress",
+  "id": "tidemark",
+  "name": "Tidemark",
   "version": "1.0.0",
   "description": "A live progress dashboard per worktree for long agent jobs: tickets, stages, questions for you and finished work. Inspired by Paseo Progress by Steve Castaneda.",
   "author": {
@@ -9,8 +9,8 @@
     "url": "https://github.com/Lilykos"
   },
   "license": "MIT",
-  "repository": "https://github.com/Lilykos/orca-progress",
-  "homepage": "https://github.com/Lilykos/orca-progress#readme",
+  "repository": "https://github.com/Lilykos/orca-tidemark",
+  "homepage": "https://lilykos.github.io/orca-tidemark/",
   "icon": "icon.png",
   "engines": {
     "orca": ">=1.4.274"
@@ -54,8 +54,8 @@
     ],
     "panels": [
       {
-        "id": "progress",
-        "title": "Progress",
+        "id": "tidemark",
+        "title": "Tidemark",
         "icon": "check",
         "entry": "panel/index.html",
         "ui": "html"
@@ -63,17 +63,17 @@
     ],
     "commands": [
       {
-        "id": "progress.open",
-        "title": "Open Progress"
+        "id": "tidemark.open",
+        "title": "Open Tidemark"
       }
     ],
     "statusBarItems": [
       {
-        "id": "progress",
+        "id": "tidemark",
         "icon": "check",
-        "text": "Progress",
-        "tooltip": "Open Progress",
-        "command": "progress.open"
+        "text": "Tidemark",
+        "tooltip": "Open Tidemark",
+        "command": "tidemark.open"
       }
     ],
     "events": [

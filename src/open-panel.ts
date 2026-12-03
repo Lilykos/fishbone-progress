@@ -1,4 +1,4 @@
-// "Open Progress" in Orca's command palette. A worker can't open a panel
+// "Open Tidemark" in Orca's command palette. A worker can't open a panel
 // through the host API, so it asks Orca's CLI, as a person would.
 import { execFile } from "node:child_process";
 
@@ -10,7 +10,7 @@ const runProgram: Run = (command, args) =>
 // Orca installs a plugin under plugins/<key>/<content hash>, with `current`
 // naming the one it runs; a development folder loads as local.<id>.
 export function pluginKey(root: string): string {
-  return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.progress";
+  return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.tidemark";
 }
 
 // Where Orca's CLI may be, in order. Orca names it in ORCA_CLI_COMMAND when it
@@ -27,15 +27,15 @@ export async function openPanel(
   platform: NodeJS.Platform = process.platform,
   env: Record<string, string | undefined> = process.env,
 ): Promise<string> {
-  const args = ["plugin", "open", pluginKey(root), "--panel", "progress", "--json"];
+  const args = ["plugin", "open", pluginKey(root), "--panel", "tidemark", "--json"];
   const commands = cliCandidates(platform, env);
   for (const command of commands) {
     try {
       await run(command, args);
-      return "Opened Progress.";
+      return "Opened Tidemark.";
     } catch {
       // Try the next place Orca's CLI may be.
     }
   }
-  return "Couldn't reach Orca's command line. Open Progress from the sidebar instead.";
+  return "Couldn't reach Orca's command line. Open Tidemark from the sidebar instead.";
 }

@@ -185,8 +185,8 @@ test("a stale run holds its state neutral while a ticket agent's first poll is p
 
 test("the text output calls inactivity uncertain instead of stuck", () => {
   const text = dashboardText(reduce([start, working()], 180).dashboard, T0 + 180 * 60_000);
-  assert.match(text, /No recent Progress update/);
-  assert.match(text, /no Progress update for 3h/);
+  assert.match(text, /No recent Tidemark update/);
+  assert.match(text, /no Tidemark update for 3h/);
   assert.doesNotMatch(text, /stuck/i);
   assert.doesNotMatch(text, /blocked/i);
 });

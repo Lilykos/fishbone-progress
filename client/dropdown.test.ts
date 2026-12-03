@@ -49,7 +49,7 @@ function gearMenu(chosen: string[] = []) {
     items: gearItems,
     onSelect: (value) => chosen.push(value),
     trigger: () => null,
-    triggerLabel: "Progress menu",
+    triggerLabel: "Tidemark menu",
   });
 }
 
@@ -177,7 +177,7 @@ test("a disabled item does not run its action and reads as busy", async () => {
       items: gearItems.map((item) => (item.value === "save" ? { ...item, label: "Saving…", disabled: true } : item)),
       onSelect: (value) => chosen.push(value),
       trigger: () => null,
-      triggerLabel: "Progress menu",
+      triggerLabel: "Tidemark menu",
     }),
   );
   await act(async () => void trigger().click());

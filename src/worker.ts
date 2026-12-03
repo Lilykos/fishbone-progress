@@ -9,6 +9,7 @@ import { handleGetAttention } from "../server/dashboard.ts";
 import { readProgress } from "../server/progress-file.ts";
 import { findRoot } from "../server/paths.ts";
 import { findStore } from "../server/store.ts";
+import { migrateStateOnStart } from "../server/state-folder.ts";
 
 type LaunchEvent = { workspaceId: string | null; env: Record<string, string> };
 type Hooks = { on(name: "agent.launch.before", handler: (event: LaunchEvent, next: (event?: LaunchEvent) => unknown) => unknown): { dispose(): void } };
@@ -91,7 +92,7 @@ async function updateStatus(orca: OrcaServerApi, result: Look): Promise<void> {
   if (now - statusAt < STATUS_UPDATE_MS) return;
   statusAt = now;
   try {
-    await orca.host.call("statusBar.update", { id: "progress", ...statusFor(result) });
+    await orca.host.call("statusBar.update", { id: "tidemark", ...statusFor(result) });
     // #97 round 4: a success resets the dedupe, so a later refusal logs again.
     statusRefused.clear();
   } catch (error) {
@@ -126,6 +127,10 @@ export default function activate(
   statusAt = 0;
   statusRefused.clear();
   attentionRetryAt = 0;
+  // #252: move ~/.local/state/orca-progress to ~/.local/state/tidemark once,
+  // before anything reads the state; say in the plugin log when it couldn't.
+  const migration = migrateStateOnStart();
+  if (migration?.message) orca.log(`state folder: ${migration.message}`);
   const server = createServerContext(orca);
   stop = contribute(server);
   registerOrcaRequests(orca);
@@ -167,8 +172,8 @@ export default function activate(
     }
     return needsYouLook;
   });
-  // Upstream's Command Center item, "Open Progress".
-  keep(orca.commands?.register("progress.open", () => openPanel(pluginRoot())));
+  // Upstream's Command Center item, "Open Tidemark".
+  keep(orca.commands?.register("tidemark.open", () => openPanel(pluginRoot())));
   // Paseo's composer pills, outside the panel: the status bar and notifications.
   if (orca.storage) {
     const looked = createAttentionWatcher({
@@ -176,7 +181,7 @@ export default function activate(
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void (await orca.host.call("notifications.show", notification)),
-      status: async (item) => void (await orca.host.call("statusBar.update", { id: "progress", ...item })),
+      status: async (item) => void (await orca.host.call("statusBar.update", { id: "tidemark", ...item })),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
       log: (message) => orca.log(message),

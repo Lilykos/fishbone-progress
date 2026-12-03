@@ -87,7 +87,7 @@ export function statusItem(report: WorkspaceAttention | null, m: ProgressMessage
   const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed || truncated);
   if (!report?.configured && !waiting) return { visible: false };
   if (!waiting && report?.run === "closed") return { visible: false };
-  const parts = ["Progress"];
+  const parts = ["Tidemark"];
   if (questions) parts.push(m.questionCount(questions));
   if (stuck) parts.push(m.stuckCount(stuck));
   if (permission) parts.push(m.permissionCount(permission));

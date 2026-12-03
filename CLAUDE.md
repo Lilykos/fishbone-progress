@@ -1,10 +1,10 @@
-# Orca Progress: how to continue
+# Tidemark: how to continue
 
-Inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
+Tidemark (called Progress for Orca until #252) is inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
 
 ## Where things stand
 
-- 1.0.0 is built and on `main`; the repo is private. The polish pass before the next release is tracked in [Roadmap: polish before 1.0](https://github.com/Lilykos/orca-progress/issues/212).
+- 1.0.0 is built and on `main`; the repo is private. The polish pass before the next release is tracked in [Roadmap: polish before 1.0](https://github.com/Lilykos/orca-tidemark/issues/212).
 - What's next is on GitHub: the roadmap issue lists the open issues in the order to do them. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
 - Current behavior, in short: a ticket is sized in story points (1, 2, 3, 5, 8) and its time is every minute it is working; a working ticket with no update for over 30 minutes is Quiet; the run header shows the workspace's name, Started or Finished (or Updated while running); a run has no subtitle; the mark is the plugin's own `icon.svg`, drawn by `client/logo.tsx`. [UPSTREAM.md](UPSTREAM.md) records each change and marks the rows it superseded.
 - The original plan and its decisions (D1–D8, spike findings) are in [docs/history/tasks/plan.md](docs/history/tasks/plan.md); the 15 build tasks, all done, in [docs/history/tasks/todo.md](docs/history/tasks/todo.md).
@@ -16,9 +16,9 @@ Work one issue at a time, on a branch, and close it from the commit or PR (`Fixe
 - **Implementation** is done by Orca workers `claude` / `claude-haiku-5-5`: at effort `low` for mechanical work (docs, cleanup, README, screenshots), or `medium` for judgement or test design (flaky-test hardening, visual and accessibility checks, review fixes).
 - **Independent review** is done by `claude` / `claude-sonnet-5-5` at effort `low`, on narrow slices.
 
-## Working with Progress
+## Working with Tidemark
 
-The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `orca-progress --help` quote it, and `server/workflow.test.ts` keeps them in agreement. In short: the coordinator adds one ticket per unit of work and dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first, records Build, Verify and done with `--ticket` on everything, and claims again with `--stage Fixes` when a review sends work back (that reopens a done ticket); the reviewer claims with `--stage Review` and marks the ticket done if it passes.
+The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `tidemark --help` quote it, and `server/workflow.test.ts` keeps them in agreement. In short: the coordinator adds one ticket per unit of work and dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first, records Build, Verify and done with `--ticket` on everything, and claims again with `--stage Fixes` when a review sends work back (that reopens a done ticket); the reviewer claims with `--stage Review` and marks the ticket done if it passes.
 
 ## Layout
 
@@ -26,10 +26,10 @@ The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, 
 | --- | --- |
 | `client/`, `server/`, `shared/`, `index.client.tsx`, `index.server.ts` | Upstream's code. Change as little as possible, and list every change in UPSTREAM.md |
 | `adapter/` | Local package named `@getpaseo/plugin`: Orca stand-ins for the Paseo SDK members upstream imports (`plugin.ts`, `server.ts`, `client.tsx`, `client-core.ts`, `ui.tsx`, `host.tsx`, `icons.ts`) |
-| `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Open Progress (`open-panel.ts`) |
+| `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Open Tidemark (`open-panel.ts`) |
 | `panel/` | The HTML panel; `app.js` is a committed bundle |
 | `dist/` | Committed worker and CLI bundles (Orca installs from Git with no build step) |
-| `skills/orca-progress/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
+| `skills/tidemark/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
 | `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture, and realistic Orca fakes: workspace-scoped `agents.list` with native session ids, CSS-variable theme colors, refused worker-initiated host calls. Temp folders and browsers a check starts are removed when the test process exits (`test-support/cleanup.ts`), because node:test cancels a check that times out |
 
 ## Commands
@@ -44,24 +44,24 @@ npm run build       # regenerates dist/ and panel/app.js: commit them with the s
 
 `npm run verify` runs typecheck, build plus committed-bundle freshness (hashes before and after the build), tests, `git diff --check` and `git diff --cached --check`, and `orca plugin validate . --json` / `orca plugin check . --json`; it skips manifest validation with a message when the `orca` CLI is absent, and the browser checks skip without Chrome/Chromium. `--only=<step>` runs a subset. CI was dropped at the owner's request because GitHub Actions credits are unavailable (#20, PR #35); do not add a workflow unless asked.
 
-In Orca (dev copy, key `local.progress`):
+In Orca (dev copy, key `local.tidemark`):
 
 ```sh
 orca plugin dev load .            # first time; prints the access it asks for
 orca plugin dev reload            # after a build
-orca plugin dev request local.progress progress.get --data '{"workspaceId":"<id>","workspaceDirectory":"x"}'
-orca plugin logs local.progress --json
-orca plugin shot local.progress --panel progress --out /tmp/p.png   # needs a workspace showing; shoot twice, the first catches the load
+orca plugin dev request local.tidemark progress.get --data '{"workspaceId":"<id>","workspaceDirectory":"x"}'
+orca plugin logs local.tidemark --json
+orca plugin shot local.tidemark --panel tidemark --out /tmp/p.png   # needs a workspace showing; shoot twice, the first catches the load
 orca plugin validate . --json && orca plugin check . --json
 ```
 
-`node dist/server/cli.js <command>` runs the `orca-progress` command from this checkout.
+`node dist/server/cli.js <command>` runs the `tidemark` command (also `orca-progress`, its permanent earlier name) from this checkout.
 
 ## Rules that matter
 
 - **Approval:** loading or enabling the plugin with new access needs an approval fingerprint. Show the owner the access list; approve only this repo's own plugin.
 - **Don't take over the owner's Orca window** (switching workspaces, opening tabs) to verify something; use headless tests (`adapter/e2e.test.ts` runs the command, the bundled worker and upstream's client together) or ask.
-- **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. This plugin uses `orca-progress` everywhere. Upstream's skill relinking once repointed Paseo's links during development (fixed by the rename; see #9 for the remaining risk).
+- **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. This plugin uses `tidemark` everywhere; `orca-progress` survives only as the command's second name, the link left at `~/.local/state/orca-progress` by the one-time state move (`server/state-folder.ts`), and the `orca-progress.saveRuns` git config key (#252). Upstream's skill relinking once repointed Paseo's links during development (fixed by the rename; see #9 for the remaining risk).
 - **Don't install into global folders** (`~/.local/bin`, `~/.claude/skills`, …) without asking; the panel's Install buttons are the owner's call.
 - **Test first:** write the failing test, watch it fail, then fix. Keep upstream's tests green; adjust them when necessary for behavior changes the owner approved, preserving unrelated contracts and documenting those changes in UPSTREAM.md. **Make fakes behave like real Orca** (#90): `agents.list` is scoped by `workspaceId` and publishes native session ids, theme fixtures use CSS variables rather than hex, and a worker-initiated host call outside a panel request is refused. A test that needs a kinder fake must configure it deliberately and say why.
 - **The worker trusts nothing the panel sends:** it resolves workspaces itself (`resolveWorkspace`), checks paths stay inside the focused workspace (`insideFocused`), and builds anything it types into a terminal from the log.

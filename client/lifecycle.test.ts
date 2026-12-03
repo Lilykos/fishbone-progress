@@ -10,16 +10,16 @@ const directory = fileURLToPath(new URL("..", import.meta.url));
 // The harness runs plugin code in its own realm; compare plain copies.
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 
-test("registers the Progress panel and a Command Center item that opens it as a tab", async () => {
+test("registers the Tidemark panel and a Command Center item that opens it as a tab", async () => {
   const h = clientHarness(directory);
   const stop = h.load("index.client.tsx").default(h.client);
   assert.deepEqual(plain(h.panels.map(({ id, title, locations }) => ({ id, title, locations }))), [
-    { id: "progress", title: "Progress", locations: ["explorer"] },
+    { id: "tidemark", title: "Tidemark", locations: ["explorer"] },
   ]);
   const [item] = h.commandItems;
-  assert.equal(item.title, "Open Progress");
+  assert.equal(item.title, "Open Tidemark");
   item.onSelect({ openPanel: (id: string, options?: object) => h.client.openPanel(id, { workspaceId: "w", ...options }) });
-  assert.deepEqual(plain(h.openedPanels), [{ id: "progress", workspaceId: "w", location: "explorer" }], "Command Center opens the panel in Explorer");
+  assert.deepEqual(plain(h.openedPanels), [{ id: "tidemark", workspaceId: "w", location: "explorer" }], "Command Center opens the panel in Explorer");
   assert.deepEqual(
     plain(h.settingsScreens.map(({ id, title }) => ({ id, title }))),
     [{ id: "settings", title: "Settings" }],
@@ -43,12 +43,12 @@ test("on Android, PDFs opened in a tab keep Paseo's own panel", () => {
   assert.equal(h.filePanels.length, 0);
 });
 
-test("on a phone, Progress opens in Explorer", () => {
+test("on a phone, Tidemark opens in Explorer", () => {
   const h = clientHarness(directory, { "react-native": { Platform: { OS: "ios" } } });
   const stop = h.load("index.client.tsx").default(h.client);
-  assert.deepEqual(JSON.parse(JSON.stringify(h.panels.map(({ id, locations }) => ({ id, locations })))), [{ id: "progress", locations: ["explorer"] }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.panels.map(({ id, locations }) => ({ id, locations })))), [{ id: "tidemark", locations: ["explorer"] }]);
   h.commandItems[0].onSelect({ openPanel: (id: string, options?: object) => h.client.openPanel(id, { workspaceId: "w", ...options }) });
-  assert.deepEqual(JSON.parse(JSON.stringify(h.openedPanels)), [{ id: "progress", workspaceId: "w", location: "explorer" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.openedPanels)), [{ id: "tidemark", workspaceId: "w", location: "explorer" }]);
   stop();
 });
 
@@ -121,19 +121,19 @@ test("one rule decides what the pill shows, its icon, and whether pressing it op
     ["questions only keep the full word", report(12, 0, "ticketsLeft", true), desktop, { mode: "attention", label: "12 questions", icon: "questions" }],
     ["stuck only", report(0, 2, "ticketsLeft", true), desktop, { mode: "attention", label: "2 stuck", icon: "stuck" }],
     ["one question, even after the run closed", report(1, 0, "closed", true), desktop, { mode: "attention", label: "1 question", icon: "questions" }],
-    ["a new run's panel never opened, agent working", report(0, 0, "ticketsLeft", false), desktop, { mode: "started", label: "Progress", icon: "working" }],
+    ["a new run's panel never opened, agent working", report(0, 0, "ticketsLeft", false), desktop, { mode: "started", label: "Tidemark", icon: "working" }],
     [
       "a new run's panel never opened, agent stopped",
       report(0, 0, "ticketsLeft", false),
       desktopQuiet,
-      { mode: "started", label: "Progress", icon: "checklist" },
+      { mode: "started", label: "Tidemark", icon: "checklist" },
     ],
-    ["every ticket settled, agent still running", report(0, 0, "ticketsSettled", false), desktop, { mode: "started", label: "Progress", icon: "checklist" }],
+    ["every ticket settled, agent still running", report(0, 0, "ticketsSettled", false), desktop, { mode: "started", label: "Tidemark", icon: "checklist" }],
     ["a finished run never nudges", report(0, 0, "closed", false), desktop, null],
     ["panel opened, desktop has Explorer", report(0, 0, "ticketsLeft", true), desktop, null],
-    ["panel opened, a phone needs the way in", report(0, 0, "ticketsLeft", true), phone, { mode: "open", label: "Progress", icon: "working" }],
-    ["a phone while the agent is stopped", report(0, 0, "ticketsLeft", true), phoneQuiet, { mode: "open", label: "Progress", icon: "checklist" }],
-    ["a phone once every ticket is settled", report(0, 0, "ticketsSettled", true), phone, { mode: "open", label: "Progress", icon: "checklist" }],
+    ["panel opened, a phone needs the way in", report(0, 0, "ticketsLeft", true), phone, { mode: "open", label: "Tidemark", icon: "working" }],
+    ["a phone while the agent is stopped", report(0, 0, "ticketsLeft", true), phoneQuiet, { mode: "open", label: "Tidemark", icon: "checklist" }],
+    ["a phone once every ticket is settled", report(0, 0, "ticketsSettled", true), phone, { mode: "open", label: "Tidemark", icon: "checklist" }],
     ["a phone after the run finished", report(0, 0, "closed", true), phone, null],
   ];
   for (const [name, input, workspace, expected] of cases) {
@@ -181,7 +181,7 @@ test("the install banner shows until the command is installed and reachable", ()
 test("the skill banner names the agent folders, without the skill's own folder name", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
   const { skillNotice } = h.load("client/launcher.tsx");
-  const notice = skillNotice({ state: "missing", targets: [{ path: "/h/.claude/skills/orca-progress", state: "missing" }] });
+  const notice = skillNotice({ state: "missing", targets: [{ path: "/h/.claude/skills/tidemark", state: "missing" }] });
   assert.match(notice.text, /\/h\/\.claude\/skills/);
   assert.doesNotMatch(notice.text, /skills\/orca-progress/);
 });
@@ -190,7 +190,7 @@ test("the skill banner names the agent folders, without the skill's own folder n
 test("with skillshare, the skill banner offers to add it to skillshare", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
   const { skillNotice } = h.load("client/launcher.tsx");
-  const path = "/h/.config/skillshare/skills/orca-progress";
+  const path = "/h/.config/skillshare/skills/tidemark";
   const status = (state: string) => ({ state, targets: [{ path, state }], manager: "skillshare" });
   const missing = skillNotice(status("missing"));
   assert.match(missing.text, /skillshare/);

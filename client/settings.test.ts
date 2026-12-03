@@ -44,7 +44,7 @@ function stubOrca() {
       issues: [],
     },
     panelOpened: false,
-    file: "/tmp/home/.local/state/orca-progress/workspaces/x.jsonl",
+    file: "/tmp/home/.local/state/tidemark/workspaces/x.jsonl",
     savedTo: null,
     inRepo: true,
     lastSave: null,
@@ -66,13 +66,13 @@ function stubOrca() {
           case "progress.whats-new.get":
             return null;
           case "progress.launcher.status":
-            return { path: "/tmp/home/.local/bin/orca-progress", state: "current", onPath: true };
+            return { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true };
           case "progress.tools.status":
             return { state: "unsupported" };
           case "progress.skill.status":
-            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/orca-progress", state: "current" }] };
+            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] };
           case "progress.skill.read":
-            return { markdown: "# orca-progress\n\nRecord progress for this worktree.", description: "Record progress" };
+            return { markdown: "# tidemark\n\nRecord progress for this worktree.", description: "Record progress" };
           default:
             throw new Error(`Unexpected RPC ${name}`);
         }
@@ -109,7 +109,7 @@ test("the cog's Settings keeps a healthy setup quiet and toggles notifications o
   assert.match(settingsText(), /Keep building/, "the cog opens Progress's Settings");
 
   // A healthy setup says so once, quietly: no warning copy, no repair buttons.
-  assert.match(settingsText(), /The orca-progress command, the agent skill and its sync are up to date\./);
+  assert.match(settingsText(), /The tidemark command, the agent skill and its sync are up to date\./);
   assert.equal(
     [...document.body.querySelectorAll<HTMLElement>("[role=button]")].filter((button) => /^(Install|Update|Sync) (command|skill)$/.test(button.textContent ?? "")).length,
     0,
