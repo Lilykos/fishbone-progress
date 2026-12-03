@@ -1,20 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 40 460 460" width="512" height="512">
-  <title>Orca Progress</title>
-  <!-- Progress: a black orca with a white keyline, so it holds on any theme, and its white belly marking drawn as the check. No tile: the mark floats. Cropped to its bounds. icon.png is this file at 512 px; client/logo.tsx embeds it. -->
-  <g transform="translate(262 270) rotate(-32) scale(0.8)">
-    <g fill="#ffffff" stroke="#ffffff" stroke-width="35" stroke-linejoin="round">
-      <path  d="M242 6 C244 -26 218 -60 172 -76 C122 -92 82 -90 40 -90 C-40 -90 -100 -72 -150 -48 C-190 -30 -214 -20 -232 -15 L-232 15 C-210 22 -180 36 -140 52 C-80 78 -20 96 40 98 C112 100 172 84 208 60 C230 46 240 28 242 6 Z"/>
-      <path  d="M74 -86 C66 -148 44 -208 0 -266 C-8 -206 -16 -146 -42 -88 Z"/>
-      <path  d="M-224 -16 C-246 -40 -272 -62 -306 -74 C-312 -48 -294 -18 -272 0 C-294 18 -312 48 -306 74 C-272 62 -246 40 -224 16 Z"/>
-      <path  d="M152 74 C152 118 120 158 88 174 C70 182 56 168 64 150 C78 120 96 94 110 78 Z"/>
-    </g>
-    <g fill="#0e1a20">
-      <path  d="M242 6 C244 -26 218 -60 172 -76 C122 -92 82 -90 40 -90 C-40 -90 -100 -72 -150 -48 C-190 -30 -214 -20 -232 -15 L-232 15 C-210 22 -180 36 -140 52 C-80 78 -20 96 40 98 C112 100 172 84 208 60 C230 46 240 28 242 6 Z"/>
-      <path  d="M74 -86 C66 -148 44 -208 0 -266 C-8 -206 -16 -146 -42 -88 Z"/>
-      <path  d="M-224 -16 C-246 -40 -272 -62 -306 -74 C-312 -48 -294 -18 -272 0 C-294 18 -312 48 -306 74 C-272 62 -246 40 -224 16 Z"/>
-      <path  d="M152 74 C152 118 120 158 88 174 C70 182 56 168 64 150 C78 120 96 94 110 78 Z"/>
-    </g>
-    <path fill="#ffffff" d="M120 -40 C138 -62 188 -68 212 -54 C194 -34 146 -28 120 -40 Z"/>
-    <path fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" d="M30 -20 L44 44 L164 10"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 -6 50.4 50.4" width="512" height="512">
+  <title>Tidemark</title>
+  <!-- Tidemark: an orca whose own black/white edge is the waterline, and that line runs on past its head as the tick, the level the work reached. The black half has a white keyline and the white belly an ink one, so it holds on light and dark themes; one sea-glass accent. No tile: the mark floats. icon.png is this file at 512 px; client/logo.tsx embeds it. -->
+  <g stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+    <path fill="#ffffff" stroke="#0e1a20" d="M41 28 C39.6 31.8 34.6 34 28 34 C22 34 18 31.4 15.4 28 Z"/>
+    <path fill="#0e1a20" stroke="#ffffff" d="M15.4 28 C13.4 27 11.4 26 9.6 24.8 C7.8 25.6 6 26 4.2 26 C5.4 24.8 6.4 23.8 7.2 22.8 C6.4 21.2 5.8 19.6 5.6 17.8 C7.6 19.6 9.4 21.2 11 22.4 C14.6 21.6 18 20.8 21.4 20.4 C21.6 15 21.8 9.6 22.6 4.6 C24.4 9 26.6 14.6 28.6 19.8 C34.6 19.6 39.4 22.4 41 28 Z"/>
+    <path fill="#ffffff" d="M33.4 24.6 C34.6 23.7 36.8 23.7 38 24.5 C36.8 25.3 34.8 25.4 33.4 24.6 Z"/>
   </g>
+  <path fill="none" stroke="#3d8f7d" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" d="M17.6 28 L42.6 28 L45.6 31.6 L51.6 21.4"/>
 </svg>

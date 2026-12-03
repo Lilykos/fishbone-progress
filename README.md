@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="icon.png" alt="" width="128" height="128">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
+    <img src="docs/wordmark.svg" alt="Tidemark" width="360">
+  </picture>
 </p>
 
 <h1 align="center">Progress for Orca</h1>
