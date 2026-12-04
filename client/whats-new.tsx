@@ -4,10 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
 import { dismissWhatsNew, getWhatsNew } from "../shared/rpc";
-import { NOTE_KINDS, type NoteKind, type NoteTone, type WhatsNew, type WhatsNewNote, type WhatsNewRelease } from "../shared/whats-new";
+import { type NoteKind, type WhatsNew, type WhatsNewNote, type WhatsNewRelease } from "../shared/whats-new";
 import { spans } from "../shared/blocks";
 import { PressScale, Presence } from "./motion";
-import { isLight, raised, tint } from "./surfaces";
+import { raised } from "./surfaces";
 import { BlockView, Spans } from "./blocks";
 import { messages as m } from "./i18n";
 
@@ -174,21 +174,14 @@ function Notes({ colors, notes }: { colors: Colors; notes: WhatsNewNote[] }) {
   );
 }
 
-// Paseo has no violet for plugins, so it's Paseo's own "merged" purple, which
-// shares the status colors' lightness and chroma.
-const TONE_COLOR: Record<NoteTone, (colors: Colors) => string> = {
-  violet: (colors) => (isLight(colors) ? "#7347af" : "#a890d5"),
-  green: (colors) => colors.statusSuccess,
-  amber: (colors) => colors.statusWarning,
-};
-
 // Sits on the title's first line: 18px tall, 1px down in its 20px line. As wide
 // as "Improved" at least, so the titles beside the tags start at one edge.
+// Fishbone (guide §1, §3.2): colour means state, and a change's kind is not a state, so the
+// tag is neutral, the panel's foreground on its muted surface, and the word says the kind.
 function KindTag({ colors, kind }: { colors: Colors; kind: NoteKind }) {
-  const color = TONE_COLOR[NOTE_KINDS[kind].tone](colors);
   return (
-    <View style={{ marginTop: 1, minWidth: 64, borderRadius: 4, paddingHorizontal: 7, backgroundColor: tint(color, colors) }}>
-      <Text numberOfLines={1} style={{ textAlign: "center", color, fontSize: 11, lineHeight: 18, fontWeight: "500" }}>
+    <View style={{ marginTop: 1, minWidth: 64, borderRadius: 4, paddingHorizontal: 7, backgroundColor: colors.surface2 }}>
+      <Text numberOfLines={1} style={{ textAlign: "center", color: colors.foreground, fontSize: 11, lineHeight: 18, fontWeight: "500" }}>
         {m.noteKinds[kind]}
       </Text>
     </View>

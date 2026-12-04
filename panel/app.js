@@ -48864,13 +48864,6 @@ function SetupRowView({ colors: colors3, row, pending, onPress }) {
 // client/whats-new.tsx
 var import_react40 = __toESM(require_react(), 1);
 
-// shared/whats-new.ts
-var NOTE_KINDS = {
-  new: { label: "New", tone: "green" },
-  improved: { label: "Improved", tone: "violet" },
-  fixed: { label: "Fixed", tone: "amber" }
-};
-
 // shared/blocks.ts
 function spans(text3) {
   const result = [];
@@ -49090,14 +49083,8 @@ function Notes({ colors: colors3, notes }) {
     note.body ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { selectable: true, style: { color: note.title ? colors3.foregroundMuted : colors3.foreground, fontSize: 13, lineHeight: 19 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Spans, { colors: colors3, spans: spans(note.body) }) }) : null
   ] }, index)) });
 }
-var TONE_COLOR = {
-  violet: (colors3) => isLight(colors3) ? "#7347af" : "#a890d5",
-  green: (colors3) => colors3.statusSuccess,
-  amber: (colors3) => colors3.statusWarning
-};
 function KindTag({ colors: colors3, kind }) {
-  const color = TONE_COLOR[NOTE_KINDS[kind].tone](colors3);
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { marginTop: 1, minWidth: 64, borderRadius: 4, paddingHorizontal: 7, backgroundColor: tint(color, colors3) }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { numberOfLines: 1, style: { textAlign: "center", color, fontSize: 11, lineHeight: 18, fontWeight: "500" }, children: messages.noteKinds[kind] }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { marginTop: 1, minWidth: 64, borderRadius: 4, paddingHorizontal: 7, backgroundColor: colors3.surface2 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { numberOfLines: 1, style: { textAlign: "center", color: colors3.foreground, fontSize: 11, lineHeight: 18, fontWeight: "500" }, children: messages.noteKinds[kind] }) });
 }
 
 // client/history.tsx
