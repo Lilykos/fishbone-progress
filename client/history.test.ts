@@ -152,7 +152,7 @@ test("a failed save says what went wrong and Retry asks for the same folder", as
   assert.match(alerts[0], /The last save failed: progress-history is a file or a link/);
   assert.deepEqual(plain(requests), [], "showing a failure writes nothing");
 
-  button(dialog, "Retry").props.onPress();
+  button(dialog, "Try again").props.onPress();
   await settle();
   assert.deepEqual(plain(requests), [
     { name: "progress.history.set", input: { workspaceId: "ws-1", workspaceDirectory: "/repo", folder: "progress-history" } },
@@ -236,5 +236,5 @@ test("a failed save keeps the dialog open with the error and Retry", async () =>
   const dialog = renderRow({ savedTo: "progress-history", lastSave: { folder: "progress-history", ok: false, at: savedAt(0), problem: "folderUnusable" }, save });
   const alerts = elements(dialog).filter((element) => element.props?.accessibilityRole === "alert").map((element) => texts(element).join(""));
   assert.ok(alerts.some((text) => /is a file or a link/.test(text)), "the error stays on the dialog");
-  assert.ok(button(dialog, "Retry"), "and Retry is offered");
+  assert.ok(button(dialog, "Try again"), "and Try again is offered");
 });

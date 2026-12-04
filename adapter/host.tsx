@@ -241,15 +241,15 @@ const PAGE_PROBLEM: Record<string, PageProblem> = {
     message: "This page is too large to preview here, and a copy outside the workspace has no Orca tab to open in.",
     actions: [{ label: "Copy path", kind: "copy" }],
   },
-  missing: { message: "This page couldn't be read.", actions: [{ label: "Retry", kind: "retry" }] },
-  outside: { message: "This page isn't in the focused workspace, so it can't be previewed.", actions: [{ label: "Retry", kind: "retry" }] },
+  missing: { message: "This page couldn't be read.", actions: [{ label: "Try again", kind: "retry" }] },
+  outside: { message: "This page isn't in the focused workspace, so it can't be previewed.", actions: [{ label: "Try again", kind: "retry" }] },
   not_page: { message: "This file isn't a web page.", actions: [{ label: "Open in Orca", kind: "open" }] },
   // Ids restart with every run: a row the panel drew before the run changed is
   // refused rather than reading the new run's telling of the same id.
   // Nothing to retry: the row itself is out of date, so the reader reopens it.
   stale: { message: "This run has changed; reopen the deliverable.", actions: [] },
-  unreadable: { message: "Couldn't read this page.", actions: [{ label: "Retry", kind: "retry" }] },
-  open_failed: { message: "Orca couldn't open this page.", actions: [{ label: "Retry", kind: "open" }] },
+  unreadable: { message: "Couldn't read this page.", actions: [{ label: "Try again", kind: "retry" }] },
+  open_failed: { message: "Orca couldn't open this page.", actions: [{ label: "Try again", kind: "open" }] },
   copy_failed: { message: "Couldn't copy this page's path.", actions: [{ label: "Copy path", kind: "copy" }] },
 };
 

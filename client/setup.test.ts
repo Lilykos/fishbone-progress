@@ -281,8 +281,8 @@ test("a failed copy explains how to get the prompt", async () => {
   Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText: async () => Promise.reject(new Error("Document is not focused")) }, configurable: true });
   (document as unknown as { execCommand: () => boolean }).execCommand = () => false;
   await view.press("Copy a starter prompt for an agent");
-  const copyFailed = "Could not copy the starter prompt. Open Commands and paths and copy the commands instead.";
-  assert.match(await view.waitFor(/Could not copy the starter prompt/), new RegExp(copyFailed.replace(/[.]/g, "\\.")));
+  const copyFailed = "Couldn't copy the starter prompt. Open Commands and paths and copy the commands instead.";
+  assert.match(await view.waitFor(/Couldn't copy the starter prompt/), new RegExp(copyFailed.replace(/[.]/g, "\\.")));
   assert.ok(view.button("Commands and paths"), "the details row still lets the owner copy the commands");
   await view.unmount();
 });
@@ -294,14 +294,14 @@ test("a setup health read that fails in Settings says so and offers Reload", asy
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
   await openSettingsFromGear(view.element);
   const body = () => document.body.textContent ?? "";
-  for (let wait = 0; wait < 160 && !/Could not read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
-  assert.match(body(), /Could not read setup health: Connection unavailable/, "a failed read is not reported as healthy");
+  for (let wait = 0; wait < 160 && !/Couldn't read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  assert.match(body(), /Couldn't read setup health: Connection unavailable/, "a failed read is not reported as healthy");
   const reload = [...document.body.querySelectorAll<HTMLElement>("[role=button]")].find((button) => button.textContent === "Reload");
   assert.ok(reload, "the failed read is recoverable");
   failing = false;
   await act(async () => void reload.click());
-  for (let wait = 0; wait < 160 && /Could not read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
-  assert.doesNotMatch(body(), /Could not read setup health/);
+  for (let wait = 0; wait < 160 && /Couldn't read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  assert.doesNotMatch(body(), /Couldn't read setup health/);
   assert.match(body(), /The tidemark command, the agent skill and its sync are up to date/, "the reloaded read shows the healthy setup");
   await view.unmount();
 });
@@ -316,7 +316,7 @@ test("the panel says when setup couldn't be checked, and Reload recovers", async
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
   for (let wait = 0; wait < 160 && !/Couldn't check setup/.test(view.text()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   assert.match(view.text(), /Couldn't check setup/, "a failed status read is not silent in the panel");
-  assert.match(view.text(), /Could not read setup health: Connection unavailable/);
+  assert.match(view.text(), /Couldn't read setup health: Connection unavailable/);
   assert.equal(view.button("Install command"), undefined, "no repair is offered before the read succeeds");
   failing = false;
   await view.press("Reload");

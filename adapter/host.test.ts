@@ -182,7 +182,7 @@ test("HTML line links don't claim the file opened while reading is pending or af
     await act(async () => (answer({ error: "outside" }), new Promise((resolve) => setTimeout(resolve, 10))));
     assert.doesNotMatch(document.body.textContent ?? "", /file opened/i);
     assert.match(document.body.textContent ?? "", /isn't in the focused workspace/i);
-    assert.ok(button(document.body, /Retry/), "a brief focus mismatch can be retried");
+    assert.ok(button(document.body, /Try again/), "a brief focus mismatch can be retried");
   } finally {
     answer({ error: "outside" });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
@@ -324,7 +324,7 @@ test("an Orca open that doesn't confirm shows a failure, and Retry only tries ag
     await settle();
     assert.match(document.body.textContent ?? "", /Orca couldn't open this page/);
     assert.doesNotMatch(document.body.textContent ?? "", /Opened failed-page\.html in an Orca tab/);
-    const retry = button(document.body, /Retry/);
+    const retry = button(document.body, /Try again/);
     assert.ok(retry, "a refused open is retryable");
     await act(async () => void retry.click());
     await settle();
@@ -349,7 +349,7 @@ test("a fallback open that rejects shows a failure instead of silence", async ()
     await act(async () => void button(document.body, /Open in Orca/)!.click());
     await settle();
     assert.match(document.body.textContent ?? "", /Orca couldn't open this page/);
-    assert.ok(button(document.body, /Retry/));
+    assert.ok(button(document.body, /Try again/));
     assert.doesNotMatch(document.body.textContent ?? "", /Opened failed-page\.html in an Orca tab/);
   } finally {
     await view.unmount();
@@ -371,8 +371,8 @@ test("a rejected read shows why, and Retry reads the page again", async () => {
     const alert = [...document.body.querySelectorAll("[role=alert]")].find((node) => /Couldn't read/.test(node.textContent ?? ""));
     assert.ok(alert, "a failure is announced to screen readers");
     assert.equal(alert.getAttribute("aria-live"), "assertive");
-    assert.ok(button(document.body, /Retry/));
-    await act(async () => void button(document.body, /Retry/)!.click());
+    assert.ok(button(document.body, /Try again/));
+    await act(async () => void button(document.body, /Try again/)!.click());
     await settle();
     assert.equal(reads, 2);
     const recovered = document.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
@@ -623,7 +623,7 @@ test("a failed archived page retries the same reference, and its preview copies 
     const reads = () => requests.filter(([name]) => name === "adapter.read-page").map(([, input]) => input);
     assert.deepEqual(reads()[0], { ...ARCHIVED_TARGET, workspaceId: "w-1" });
     assert.match(document.body.textContent ?? "", /This page couldn't be read\./);
-    await act(async () => void button(document.body, /Retry/)!.click());
+    await act(async () => void button(document.body, /Try again/)!.click());
     await settle();
     assert.equal(calls, 2, "the retry read the page again");
     assert.deepEqual(reads()[1], { ...ARCHIVED_TARGET, workspaceId: "w-1" }, "with the same reference, run and add time");
@@ -666,7 +666,7 @@ test("a stale page says the run has changed and offers no Retry", async () => {
     await act(async () => openPage({ path: "/old/review.html", ref: "D1", runId: 3, addedAt: "2026-11-27T00:00:00.000Z" }));
     await settle();
     assert.match(document.body.textContent ?? "", /This run has changed; reopen the deliverable\./);
-    assert.equal(button(document.body, /Retry/), undefined, "retrying the same stale reference would fail again");
+    assert.equal(button(document.body, /Try again/), undefined, "retrying the same stale reference would fail again");
     assert.equal(button(document.body, /Copy path/), undefined, "and there is no file to name");
   } finally {
     await view.unmount();

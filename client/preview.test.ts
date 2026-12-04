@@ -303,7 +303,7 @@ test("a failed preview says why and offers Refresh, which re-reads only when pre
     { error: new Error("There is no file at that path any more."), refetch: () => refetches.push(1) },
     { path: "shot.png" },
   );
-  assert.match(textOf(preview), /Could not preview it: There is no file at that path any more\./);
+  assert.match(textOf(preview), /Couldn't preview it: There is no file at that path any more\./);
   const refresh = findElement(preview, (props) => props.accessibilityLabel === "Read the file again");
   assert.ok(refresh, "the failure state offers Refresh");
   assert.deepEqual(refetches, [], "nothing is re-read before the press");
