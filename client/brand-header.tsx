@@ -1,15 +1,15 @@
 // Fishbone (guide §5.1, §6): the panel's header and its states before a run is shown. Every
-// state of the panel opens with the same header (the logo, the plugin's name, the gear and
-// the workspace), so loading, an error and the first run look like one plugin; the run's own
+// state of the panel opens with the same header (the logo, the fishbone wordmark, the gear and,
+// below them, the workspace), so loading, an error and the first run look like one plugin; the run's own
 // header (client/panel.tsx) takes its place once a run is drawn.
 import { useWorkspace, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { messages as m } from "./i18n";
-import { Logo } from "./logo";
 import { PressScale } from "./motion";
 import { RunIdentity } from "./run-identity";
+import { BrandLockup } from "./wordmark";
 import { headerSurface, raised, stateInk, stateRing, stateTint } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
@@ -18,17 +18,9 @@ export function BrandHeader({ colors, workspaceId, gear }: { colors: Colors; wor
   const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name }));
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, ...headerSurface(colors), zIndex: 3 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Logo size={48} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-            <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
-              {m.productName}
-            </Text>
-            {gear}
-          </View>
-          <RunIdentity colors={colors} workspace={place} />
-        </View>
+      <View style={{ gap: 6 }}>
+        <BrandLockup colors={colors} gear={gear} heading />
+        <RunIdentity colors={colors} workspace={place} />
       </View>
     </View>
   );

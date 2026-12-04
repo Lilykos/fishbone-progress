@@ -94,7 +94,7 @@ npm install && orca plugin dev load .
 
 The dashboard shows, from the top down:
 
-- **The header:** the fishbone Progress logo at the left, the run's title, and under it the workspace's name in a faded line. Then a headline pill, such as "4 of 7 tickets done", with the questions and stuck tickets beside it when there are any.
+- **The header:** the fishbone Progress logo with the wordmark beside it and the cog at the right; under them the run's title, then the workspace's name, faded. Then a headline pill, such as "4 of 7 tickets done", with the questions and stuck tickets beside it when there are any.
 - **Dates:** **Started** (with a flag icon) sits directly above either **Finished**, with the run's outcome, or, while the run is going, the now line and **Updated**. The dates start in the same column.
 - **Time:** the header reads **DONE ~N%**: the percent of the points done, meaning the points of finished tickets against the points of all the tickets (the tilde stays until everything is done, when it reads 100%). On the right, **Worked** (the time the started tickets have taken so far, running ones counting up) sits beside **LEFT ~Xh Ym** once the run has three finished tickets to forecast from: the remaining points times the median minutes per point of those finished tickets. Before that, Worked stands alone. Once the run is finished, **TOOK** stands alone. The forecast is work time, not wall-clock: tickets can run in parallel, so the run can finish sooner than it says. Because tickets can run in parallel, Worked can be more than the clock time since the run started.
 - **The bar:** one segment per ticket, as wide as its points. A waiting or not-started segment is empty, a done one is filled, a working one has a moving light, a quiet one has amber stripes and a blocked one has red stripes. Hover a segment to see its task, its points, its stage while it works (otherwise its state, such as Done or Blocked), and when it started (and how long it took, once done).
@@ -179,7 +179,7 @@ orca plugin dev load .
 ### 1.0.0
 
 - [New] **fishbone Progress.** A live progress dashboard for every Orca worktree, inspired by Paseo Progress 1.14.7: the panel, the `fishbone-progress` command and the `fishbone-progress` skill, with each worktree's progress kept under `~/.local/state/fishbone-progress/`.
-- [New] **Run header and time.** The fishbone Progress logo, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket is sized in story points, and its time is every minute it is working.
+- [New] **Run header and time.** The fishbone Progress logo and wordmark, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket is sized in story points, and its time is every minute it is working.
 - [New] **Tickets.** Stage pills, Blocked and Quiet states, and a story for each ticket with its stage, agent, size, issue, activity, questions and deliverables.
 - [New] **Questions.** Lettered options with a recommendation, a choice of what the agent does while you decide, and Record answer, which types the answer into the asking agent's terminal when it is running.
 - [New] **Reviews and earlier runs.** Deliverables can be marked Reviewed or sent back with Changes requested. Browse runs lists earlier runs of the worktree, and Save to repo keeps runs in the repo.

@@ -1,5 +1,5 @@
-// The fishbone Progress logo, drawn at the left of the run header, with the title and the
-// workspace's name beside it.
+// The fishbone Progress logo, drawn at the left of every header, with the fishbone wordmark
+// beside it (client/wordmark.tsx).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";

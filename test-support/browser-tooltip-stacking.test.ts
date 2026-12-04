@@ -157,7 +157,7 @@ test("the open bar tooltip is on top of the header and the sections below it, ab
 // Regression guard for the gear menu's portal, not for the raise. On the web the menu is portaled to
 // document.body at zIndex 1000 (client/dropdown.tsx), so no section's stacking can cover it: this check
 // passes whether or not the bar's section is raised. The raise itself is checked by the zIndex tests below.
-test("the open gear menu is on top of the bar it hangs over", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+test("the open gear menu is on top of the bar's section it hangs over", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress gear over bar checks", signal: t.signal }, async (page) => {
     const overlaps: string[] = [];
     for (const width of WIDTHS) {
@@ -174,8 +174,10 @@ test("the open gear menu is on top of the bar it hangs over", { timeout: OVERALL
         10_000,
       );
       await sleep(400);
+      // The bar's section (the stat tiles and the bar): since the header's lockup (the fishbone
+      // wordmark) the menu ends just above the bar itself, over the tiles of its section.
       const items = await page.evaluate<Array<{ text: string; overlapsBar: boolean; top: boolean }>>(`(() => {
-        const bar = document.querySelector("[role='progressbar']:not([aria-valuemax])").getBoundingClientRect();
+        const bar = ${barSection}.getBoundingClientRect();
         return [...document.querySelectorAll('[role="menuitem"]')].map((item) => {
           const r = item.getBoundingClientRect();
           const overlapsBar = r.left < bar.right && r.right > bar.left && r.top < bar.bottom && r.bottom > bar.top;
@@ -191,8 +193,8 @@ test("the open gear menu is on top of the bar it hangs over", { timeout: OVERALL
       await page.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
       await sleep(200);
     }
-    // The guard only means something if the menu really hangs over the bar somewhere: its Settings
-    // item does at 360 and 430px (the bar sits under the menu's last rows).
+    // The guard only means something if the menu really hangs over the bar's section somewhere: its
+    // last items do (the section's tiles sit under the menu's last rows).
     assert.ok(overlaps.length >= 1, `the menu hangs over the bar at some width, so the check applies (${overlaps.length})`);
   });
   if (!ran) return t.skip("no Chrome installed");

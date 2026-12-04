@@ -12,14 +12,24 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // Orca's own row, reduced to the worktree's name.
 export type RunWorkspace = { name: string | null };
 
-// The workspace's name, one faded line that truncates rather than widening a
-// narrow panel.
-export function RunIdentity({ colors, workspace }: { colors: Colors; workspace: RunWorkspace | null }) {
+// The line under the header's lockup (fishbone wordmark): the run's title (foreground,
+// 13/18 semibold, the panel's heading), " · ", then the workspace's name (muted, 12/18).
+// One flow of text, so a long title or name wraps onto the next line at a narrow panel
+// rather than widening it. Without a run it is the workspace's name alone, or nothing.
+export function RunIdentity({ colors, title = null, workspace }: { colors: Colors; title?: string | null; workspace: RunWorkspace | null }) {
   const name = workspace?.name?.trim() || null;
-  if (!name) return null;
+  const heading = title?.trim() || null;
+  if (!name && !heading) return null;
   return (
-    <Text numberOfLines={1} style={{ maxWidth: "100%", color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-      {name}
+    <Text style={{ maxWidth: "100%", color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
+      {heading ? (
+        <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>
+          {heading}
+        </Text>
+      ) : null}
+      {/* A no-break space before the dot keeps it with the title's last word when the line wraps. */}
+      {heading && name ? <Text aria-hidden>{m.metaSeparator.replace(/^ /, "\u00a0")}</Text> : null}
+      {name ? <Text>{name}</Text> : null}
     </Text>
   );
 }

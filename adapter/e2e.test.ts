@@ -170,14 +170,17 @@ test("a finished run's header reads the title, the workspace, the headline, Star
 
   const shown = await panelWait(element).textWhen((text) => /Exports ship as CSV/.test(text), "the finished run to draw");
   assert.doesNotMatch(shown, /e2e · main/, "the identity line is the workspace alone: no branch");
-  // The logo sits at the left of the header, before the title and the workspace's name (owner request).
+  // The lockup leads the header: the 37px logo and the fishbone wordmark beside it, then the title and
+  // the workspace's name on the line below (owner-approved wordmark).
   const logo = element.querySelector('[aria-label="fishbone Progress logo"]');
   assert.ok(logo, "the header draws the logo");
-  assert.equal((logo as HTMLElement).style.width, "48px", "big enough not to look pixelated (owner request)");
+  assert.equal((logo as HTMLElement).style.width, "37px", "15% smaller than the 48px it was, to sit beside the wordmark");
+  const wordmark = element.querySelector('[role="img"][aria-label="fishbone Progress"]');
+  assert.ok(wordmark && logo.compareDocumentPosition(wordmark) & Node.DOCUMENT_POSITION_FOLLOWING, "the wordmark follows the logo");
   const title = [...element.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "Ship the export");
   const workspaceName = [...element.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "e2e");
   assert.ok(title && workspaceName, "the title and the workspace name are drawn");
-  assert.ok(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING, "the logo comes before the title");
+  assert.ok(wordmark.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING, "the lockup comes before the title");
   assert.ok(title.compareDocumentPosition(workspaceName) & Node.DOCUMENT_POSITION_FOLLOWING, "and the workspace name follows the title");
   assert.match(shown, /1 of 1 tasks? done[^]*Started[^]*Finished[^]*Exports ship as CSV/, "Started sits right above Finished, then the outcome");
 });

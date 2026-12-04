@@ -1,5 +1,5 @@
 // Fishbone (guide §5.1, §6): every state of the panel opens with the plugin's header (the
-// logo, fishbone Progress and the gear), a read that fails is a danger callout that says
+// logo, the fishbone wordmark and the gear), a read that fails is a danger callout that says
 // what to do and offers Try again, loading shows nothing for its first second and then
 // blocks in the dashboard's shape, and no workspace at all still shows the header.
 import "../test-support/dom.ts";
@@ -52,7 +52,10 @@ async function mount(t: test.TestContext) {
 }
 
 const logo = (root: ParentNode) => root.querySelector('[aria-label="fishbone Progress logo"]');
-const heading = (root: ParentNode, name: string) => [...root.querySelectorAll('[role="heading"]')].find((node) => node.textContent === name);
+// A heading's name: its text, or the name of the image it holds (the fishbone wordmark is one
+// image named fishbone Progress, the panel's heading until a run's title takes over).
+const headingName = (node: Element) => node.textContent || [...node.querySelectorAll('[role="img"][aria-label]')].map((image) => image.getAttribute("aria-label")).join(" ");
+const heading = (root: ParentNode, name: string) => [...root.querySelectorAll('[role="heading"], h1, h2, h3')].find((node) => headingName(node) === name);
 
 test("a worktree with no run opens with the header: the logo, fishbone Progress, the gear and the workspace", async (t) => {
   stubOrca({ focused: WORKSPACE, progress: () => notConfigured });

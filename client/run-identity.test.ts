@@ -58,10 +58,10 @@ const startedAt = "2026-11-26T10:00:00.000Z";
 // The clock is the reader's own, exactly as formatClientClock draws it elsewhere.
 const clock = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(startedAt));
 
-function identity(workspace: { name: string; branch: string | null } | null, narrow = false) {
+function identity(workspace: { name: string; branch: string | null } | null, narrow = false, title: string | null = null) {
   const h = harness(narrow);
   const { RunIdentity } = h.load("client/run-identity");
-  const tree = expand(RunIdentity({ colors, workspace, narrow }) as unknown);
+  const tree = expand(RunIdentity({ colors, workspace, narrow, title }) as unknown);
   return {
     tree,
     text: text(tree),
@@ -94,9 +94,26 @@ test("Started and every dated line share one label column, so their dates start 
   assert.equal(RunStarted({ colors, startedAt: null }), null, "no start, no line");
 });
 
-test("a long workspace name truncates on one line instead of running off a narrow panel", () => {
-  const long = identity({ name: "a-very-long-worktree-name-for-a-feature", branch: "Lilykos/a-very-long-branch-name" });
-  const name = findAll(long.tree, (element) => element.type === "Text")[0];
-  assert.equal(name.props.numberOfLines, 1, "one line, ending in an ellipsis");
-  assert.equal(name.props.style.maxWidth, "100%", "never wider than the panel");
+// The fishbone wordmark's header: the run's title is no longer beside the logo but leads the
+// line under the lockup, then " · " and the workspace's name (owner-approved design).
+test("with a run, the line under the lockup is the title (the panel's heading), a dot, then the faded workspace name", () => {
+  const drawn = identity({ name: "panel-hierarchy", branch: null }, false, "Checkout redesign");
+  assert.equal(drawn.text, "Checkout redesign\u00a0· panel-hierarchy", "a no-break space keeps the dot with the title");
+  const [line, title, , name] = findAll(drawn.tree, (element) => element.type === "Text");
+  assert.equal(title.props.accessibilityRole, "header", "the run's title is still the panel's heading");
+  assert.deepEqual(
+    { color: title.props.style.color, fontSize: title.props.style.fontSize, lineHeight: title.props.style.lineHeight, fontWeight: title.props.style.fontWeight },
+    { color: colors.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" },
+    "the title is foreground, 13/18, semibold",
+  );
+  assert.deepEqual({ color: line.props.style.color, fontSize: line.props.style.fontSize, lineHeight: line.props.style.lineHeight }, { color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }, "the workspace name is muted, 12/18");
+  assert.equal(text(name), "panel-hierarchy");
+  assert.equal(identity(null, false, "Checkout redesign").text, "Checkout redesign", "no workspace: the title alone, no dangling dot");
+});
+
+test("a long title or workspace name wraps within the panel instead of widening it", () => {
+  const long = identity({ name: "a-very-long-worktree-name-for-a-feature", branch: "Lilykos/a-very-long-branch-name" }, false, "A long run title that will not fit beside anything");
+  const line = findAll(long.tree, (element) => element.type === "Text")[0];
+  assert.equal(line.props.numberOfLines, undefined, "one flow of text that wraps, not one clipped line");
+  assert.equal(line.props.style.maxWidth, "100%", "never wider than the panel");
 });

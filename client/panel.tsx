@@ -16,9 +16,9 @@ import { IconSwap, PressScale, Presence, StaggerRoot } from "./motion";
 import { ProgressBar } from "./progress-bar-view";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
-import { Logo } from "./logo";
 import { BrandHeader, ErrorCallout, LoadingSkeleton } from "./brand-header";
 import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
+import { BrandLockup } from "./wordmark";
 import { headerSurface, raised, stateInk, stateRing, stateTint } from "./surfaces";
 import { TintedIcon } from "./state-marks";
 import { unbroken, When } from "./when";
@@ -382,19 +382,12 @@ function DashboardView({
         {/* A soft accent wash behind the header (#245), fading to nothing, over a slightly stronger divider. */}
         <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, ...headerSurface(colors) }}>
           {/* The gear's menu hangs from this row, so the row is raised above the header's own content below it. */}
-          {/* The mark at the left, with the title and the workspace's name beside it (owner request). */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, zIndex: 3 }}>
-            <Logo size={48} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-                <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
-                  {dashboard.run?.title ?? m.productName}
-                </Text>
-                {gear}
-              </View>
-              {/* #55: where this run is worked, once. */}
-              <RunIdentity colors={colors} workspace={place} />
-            </View>
+          {/* The lockup (the logo, the fishbone wordmark and the gear), then the run's title and the
+              workspace's name on the line below it (owner-approved wordmark). */}
+          <View style={{ gap: 6, zIndex: 3 }}>
+            <BrandLockup colors={colors} gear={gear} heading={!dashboard.run?.title?.trim()} />
+            {/* #55: where this run is worked, once, after its title. */}
+            <RunIdentity colors={colors} title={dashboard.run?.title ?? null} workspace={place} />
           </View>
           {headline.length ? <RunHeadline colors={colors} parts={headline} separator={m.listSeparator} /> : null}
           {/* When it started, directly above the finished, now or last-updated line (owner request). */}

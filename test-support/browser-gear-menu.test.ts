@@ -91,10 +91,10 @@ test("the working indicator list is on top of what is below it, even at a short 
   if (!ran) return t.skip("no Chrome installed");
 });
 
-// The header's run title is long (#title=long, a 123-character title beside the 48px
-// logo and the workspace's name). At 320 and 430px the gear stays in view and is what a
-// press lands on, the title wraps or ends in an ellipsis clear of it, and the gear's
-// menu still opens and hangs below the header. The title's first words, to find it.
+// The header's run title is long (#title=long, a 123-character title on the line under the
+// lockup of the 37px logo, the fishbone wordmark and the gear, before the workspace's name). At
+// 220, 320 and 430px the gear stays in view and is what a press lands on, the title wraps clear
+// of it, nothing runs off the page, and the gear's menu still opens and hangs below the header. The title's first words, to find it.
 const LONG_TITLE_START = "Rebuild the signed-URL export flow";
 
 type Box = { left: number; right: number; top: number; bottom: number };
@@ -103,6 +103,7 @@ type HeaderBoxes = {
   height: number;
   gear: Box | null;
   gearOnTop: boolean;
+  overflows: boolean;
   title: (Box & { text: string; wraps: boolean; ellipsis: boolean }) | null;
 };
 
@@ -111,7 +112,7 @@ function headerBoxes(page: BrowserPage) {
     const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
     const gear = document.querySelector('[aria-label="fishbone Progress menu"]');
     const title = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')].find((n) => (n.textContent || '').startsWith(${JSON.stringify(LONG_TITLE_START)}));
-    const result = { width: window.innerWidth, height: window.innerHeight, gear: null, gearOnTop: false, title: null };
+    const result = { width: window.innerWidth, height: window.innerHeight, gear: null, gearOnTop: false, overflows: document.documentElement.scrollWidth > document.documentElement.clientWidth, title: null };
     if (!gear || !title) return result;
     const g = gear.getBoundingClientRect();
     const hit = document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2);
@@ -139,9 +140,9 @@ async function loadLongTitle(page: BrowserPage) {
   await page.cdp.send("Page.reload", { ignoreCache: true });
 }
 
-test("a long title beside the logo keeps the gear in view and its menu below the header at 320 and 430px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+test("a long title under the lockup keeps the gear in view and its menu below the header at 220, 320 and 430px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress gear title checks", signal: t.signal }, async (page) => {
-    for (const width of [320, 430]) {
+    for (const width of [220, 320, 430]) {
       await page.setViewport(width, 900);
       await loadLongTitle(page);
       const header = await page.waitFor(
@@ -157,6 +158,8 @@ test("a long title beside the logo keeps the gear in view and its menu below the
       const overlaps = title.left < gear.right && title.right > gear.left && title.top < gear.bottom && title.bottom > gear.top;
       assert.ok(!overlaps, `the title does not overlap the gear at ${width}px`);
       assert.ok(title.wraps || title.ellipsis, `the title wraps or ends in an ellipsis at ${width}px (height ${(title.bottom - title.top).toFixed(1)}px)`);
+      assert.ok(title.top >= gear.bottom, `the title sits under the lockup's row, below the gear, at ${width}px`);
+      assert.ok(!header.overflows, `nothing runs off the page at ${width}px`);
 
       await openGear(page);
       const items = await onTop(page, '[role="menuitem"]');
