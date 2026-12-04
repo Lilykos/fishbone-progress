@@ -191,6 +191,10 @@ orca plugin dev load .
 - [Improved] **New logo and sidebar icon.** The Fishbone Progress logo heads the panel, and the sidebar and plugin icons are its glyph.
 - [Improved] **Easier to read.** Warnings, failures and other small text in a status colour now use a darker or lighter shade that keeps 4.5:1 contrast, and the status colours come from the family's shared palette. Failures read "Couldn't …" with Try again.
 - [Improved] **Room at the bottom.** The panel keeps the last row clear of Orca's floating button.
+- [Improved] **Every state has the header.** Loading, an error, a worktree with no run and no workspace at all open with the logo, the name and the gear. Loading shows the dashboard's shape after a second, and an error says what to do and offers Try again.
+- [Improved] **Quieter callouts.** Stuck work and a possibly stale run are tinted callouts instead of coloured outlines.
+- [Improved] **Fits Orca's narrowest sidebar.** At 220px a row's times wrap instead of being cut, the issue number stays in view and the search field fits its card.
+- [Improved] **Quiet status bar.** The status bar item shows only when something needs you.
 
 ### 1.0.0
 
