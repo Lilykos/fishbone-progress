@@ -9,14 +9,14 @@
 // The fragment picks the theme: #theme=dark is the owner's own dark Orca theme
 // (the values test-support/browser-header-fixture.tsx records for #245), anything
 // else is a believable light theme. Both arrive as Orca's CSS variables.
-// #249: `scene=` in the fragment (or the script's sessionStorage), read once at load, picks what the worker answers:
-// `reviews` gives T03 a reviewed report and a screenshot with changes requested (#258);
-// `setup` is a worktree with no run yet whose command and skill aren't installed
-// (the empty state and the setup card with its Install buttons); `pill` is the run
-// with Orca's composer pill strip on, counting its question and stuck ticket.
+// The default is an ordinary, healthy run: three tasks done, three working (Build,
+// Verify, Review), one quiet, one waiting on another and one not started, with no
+// question and nothing stuck, so the Tasks card sits right under the header. It is
+// the hero shot. `scene=question` in the fragment (or the script's sessionStorage),
+// read once at load, adds an open question on Task 05 for the question shots.
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { EMPTY_DASHBOARD, parseProgress, reduceProgress } from "../shared/dashboard.ts";
+import { parseProgress, reduceProgress } from "../shared/dashboard.ts";
 
 // A reload drops the fragment, so the script leaves the scene in sessionStorage.
 const scene = new URLSearchParams(location.hash.slice(1)).get("scene") ?? sessionStorage.getItem("scene");
@@ -87,13 +87,7 @@ at(118, { type: "ticket.update", id: "T02", stage: "Verify", by: "s-cart" });
 at(108, { type: "ticket.update", id: "T02", status: "done", by: "s-cart" });
 at(112, { type: "ticket.update", id: "T03", stage: "Verify", note: "Lookup works offline with the cached postcode table", by: "s-ship" });
 at(97, { type: "deliverable.add", id: "D2", title: "Address form at 360 px", path: "shots/address-form-360.png", kind: "screenshot", ticket: "T03", by: "s-ship" });
-// `reviews` (the catalog images, #258): T03's deliverables carry both review states.
-if (scene === "reviews") at(97, { type: "deliverable.add", id: "D3", title: "Postcode lookup test notes", path: "docs/postcode-tests.md", kind: "report", ticket: "T03", by: "s-ship" });
 at(96, { type: "ticket.update", id: "T03", status: "done", by: "s-ship" });
-if (scene === "reviews") {
-  at(80, { type: "deliverable.review", id: "D2", state: "changes_requested", comment: "The Find address button wraps at 320 px; keep it on one line" });
-  at(79, { type: "deliverable.review", id: "D3", state: "reviewed" });
-}
 
 // T04: built, verified, and now in review by a second agent.
 claim(124, "T04", "s-pay");
@@ -104,11 +98,11 @@ claim(38, "T04", "s-review");
 at(38, { type: "ticket.update", id: "T04", stage: "Review", by: "s-review" });
 at(6, { type: "ticket.update", id: "T04", note: "Checking card removal and the expired-card message against the spec", by: "s-review" });
 
-// T05: the live one, building, with a question for the owner.
+// T05: the live one, building. In the question scene it has a question for the owner.
 claim(94, "T05", "s-ship");
 at(94, { type: "ticket.update", id: "T05", status: "working", stage: "Build", by: "s-ship" });
 at(52, { type: "activity.add", id: "A3", text: "Carrier rates come back in one call for all three carriers", ticket: "T05", by: "s-ship" });
-at(24, {
+if (scene === "question") at(24, {
   type: "question.ask",
   id: "Q1",
   title: "Delivery dates",
@@ -126,23 +120,18 @@ at(24, {
   byAgentKind: "claude",
   byNativeAgentId: "native-s-ship",
 });
-at(3, { type: "ticket.update", id: "T05", note: "Building the date picker around the range, while the question is open", by: "s-ship" });
+at(3, { type: "ticket.update", id: "T05", note: scene === "question" ? "Building the date picker around the range, while the question is open" : "Building the date picker around the carriers' delivery ranges", by: "s-ship" });
 
 // T06: claimed and working, but nothing recorded for 47 minutes: Quiet.
 claim(110, "T06", "s-cart");
 at(105, { type: "ticket.update", id: "T06", status: "working", stage: "Build", by: "s-cart" });
 at(47, { type: "ticket.update", id: "T06", note: "Gift cards and promo codes share one input", by: "s-cart" });
 
-// T07: blocked on something only a person can give.
+// T07: built, and now being checked on real devices.
 claim(92, "T07", "s-pay");
 at(92, { type: "ticket.update", id: "T07", status: "working", stage: "Build", by: "s-pay" });
-at(58, {
-  type: "ticket.update",
-  id: "T07",
-  status: "blocked",
-  note: "Needs the merchant ID from the payments team before the wallet buttons can be tested",
-  by: "s-pay",
-});
+at(31, { type: "ticket.update", id: "T07", stage: "Verify", by: "s-pay" });
+at(9, { type: "ticket.update", id: "T07", note: "Wallet buttons show in Safari and Chrome; checking the Android fallback", by: "s-pay" });
 
 at(2, { type: "ticker.set", text: "Building the delivery-date picker for T05", by: "s-ship" });
 
@@ -184,60 +173,26 @@ const runs = {
   configured: true,
   truncated: false,
   runs: [
-    { id: 41, title: "Checkout redesign", itemLabel: "Ticket", startedAt: dashboard.run?.startedAt ?? ago(184), finishedAt: null, outcome: null, tickets: 9, unfinished: 6, questions: 1 },
+    { id: 41, title: "Checkout redesign", itemLabel: "Ticket", startedAt: dashboard.run?.startedAt ?? ago(184), finishedAt: null, outcome: null, tickets: 9, unfinished: 6, questions: scene === "question" ? 1 : 0 },
     { id: 17, title: "Faster cart page", itemLabel: "Ticket", startedAt: "2026-11-12T09:05:00.000Z", finishedAt: "2026-11-12T15:40:00.000Z", outcome: "Cart loads in under a second on a slow phone", tickets: 6, unfinished: 0, questions: 0 },
     { id: 1, title: "Payment provider spike", itemLabel: "Ticket", startedAt: "2026-11-04T13:30:00.000Z", finishedAt: null, outcome: null, tickets: 4, unfinished: 2, questions: 0 },
   ],
 };
 
-// #249: D1's report, as the worker reads a Markdown deliverable for the preview.
-const auditReport = `# Checkout audit
-
-Fourteen steps from cart to confirmation. Six of them lose people.
-
-## Where people leave
-
-| Step | Drop-off | Why |
-| --- | --- | --- |
-| Address | 18% | No postcode lookup; long form on phones |
-| Shipping | 12% | No delivery date shown |
-| Payment | 9% | Saved cards ask for the full number again |
-
-## Recommendations
-
-1. Look up the address from the postcode.
-2. Show a delivery range when the carrier gives no date.
-3. Keep saved cards, and ask only for the CVC.
-`;
-
 const replies: Record<string, unknown> = {
   "adapter.workspace": workspace,
   "adapter.workspaces": [{ id: WORKSPACE, projectId: "shop", projectRootPath: DIRECTORY, directory: DIRECTORY, projectDisplayName: "shop", name: NAME, status: "active" }],
-  "progress.get": scene === "setup" ? { ...reply, configured: false, dashboard: EMPTY_DASHBOARD, runId: null, file: "~/.local/state/fishbone-progress/checkout-redesign-3f9c2a1e/progress.jsonl" } : reply,
-  // The composer pill is Orca's, not the panel's: left out so the shot is the panel
-  // alone, except in the pill scene, where it counts the run's question and stuck ticket.
-  "progress.attention":
-    scene === "pill"
-      ? { configured: true, questions: 1, stuck: 1, run: "ticketsLeft", panelOpened: true }
-      : { configured: false, questions: 0, stuck: 0, run: "closed", panelOpened: true },
+  "progress.get": reply,
+  // The composer pill is Orca's, not the panel's: left out so the shot is the panel alone.
+  "progress.attention": { configured: false, questions: 0, stuck: 0, run: "closed", panelOpened: true },
   "progress.runs": runs,
   "progress.host.can-open": { canOpen: true },
-  "progress.deliverable.preview": { kind: "markdown", path: "docs/checkout-audit.md", markdown: auditReport, bytes: auditReport.length, truncated: false },
   // The worker has looked at the other workspaces, and nothing there needs the owner.
   "progress.needs-you": { at: new Date(now).toISOString(), count: 0, remote: 0, workspaces: [] },
   "progress.whats-new.get": null,
-  "progress.launcher.status":
-    scene === "setup"
-      ? { path: "/Users/you/.local/bin/fishbone-progress", state: "missing", onPath: true }
-      : { path: "/Users/you/.local/bin/fishbone-progress", state: "current", onPath: true },
+  "progress.launcher.status": { path: "/Users/you/.local/bin/fishbone-progress", state: "current", onPath: true },
   "progress.tools.status": { state: "unsupported" },
-  "progress.skill.status":
-    scene === "setup"
-      ? {
-          state: "missing",
-          targets: [".agents", ".claude", ".codex"].map((folder) => ({ path: `/Users/you/${folder}/skills/fishbone-progress`, state: "missing" })),
-        }
-      : { state: "current", targets: [{ path: "/Users/you/.claude/skills/fishbone-progress", state: "current" }] },
+  "progress.skill.status": { state: "current", targets: [{ path: "/Users/you/.claude/skills/fishbone-progress", state: "current" }] },
   "progress.skill.read": { markdown: "# fishbone-progress", description: "Record progress" },
 };
 
