@@ -101,13 +101,12 @@ function page(poster: Poster, wordmark: string, wordmarkDark: string) {
   </body></html>`;
 }
 
-// Where things sit in the 1000 px wide shots, in their own pixels: the run's numbers
-// and bar, Task 05's row, the recommended option of the question.
-const NUMBERS = { x: 0, y: 370, width: 1000, height: 126 };
+// Where things sit in the 1000 px wide shots, in their own pixels: Task 05's row and the
+// recommended option of the question.
 const TASK_05 = { x: 26, y: 898, width: 949, height: 149 };
 const OPTION_A = { x: 72, y: 290, width: 856, height: 150 };
 // Down to the end of Task 06's row: below it the shot is blank panel, so the wave crosses no text.
-const PANEL = { x: 0, y: 0, width: 1000, height: 1197 };
+const PANEL = { x: 0, y: 0, width: 1000, height: 1565 };
 
 // Each screenshot pairs a larger view rising out of the water with a detail under the headline.
 function posters(): Poster[] {
@@ -119,7 +118,8 @@ function posters(): Poster[] {
       headline: "A live progress dashboard for every worktree",
       waterline: 660,
       // The header, the numbers and the first task rows; the wave cuts through the list.
-      html: shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 1047 }, left: 940, top: 96, width: 560, fill: "#ffffff", height: 700 }),
+      // From the progress bar down: the lockup beside it already names the plugin, so the list gets the room.
+      html: shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 356, width: 1000, height: 1209 }, left: 940, top: 96, width: 540, fill: "#ffffff", height: 700 }),
     },
     {
       name: "1-tasks",
@@ -127,8 +127,7 @@ function posters(): Poster[] {
       headline: "Every task at a glance",
       waterline: 862,
       html:
-        shotHtml({ src: s("panel-light.webp"), crop: PANEL, left: 820, top: 96, width: 620, z: 1, fill: "#ffffff", height: 940 }) +
-        shotHtml({ src: s("panel-dark.webp"), crop: NUMBERS, left: 96, top: 470, width: 640, z: 2, radius: 14 }),
+        shotHtml({ src: s("panel-light.webp"), crop: PANEL, left: 860, top: 96, width: 540, z: 1, fill: "#ffffff", height: 940 }),
     },
     {
       name: "2-question",
