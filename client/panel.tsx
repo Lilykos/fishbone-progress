@@ -98,7 +98,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
       <ScrollView
         onLayout={(event) => setNarrow(event.nativeEvent.layout.width <= NARROW_MAX)}
         style={{ flex: 1, backgroundColor: colors.surface0 }}
-        contentContainerStyle={{ paddingBottom: 16 }}
+        contentContainerStyle={{ paddingBottom: 56 }}
       >
         {query.isPending ? <LoadingMark color={colors.foregroundMuted} label={m.loadingProgress} style={{ padding: 12 }} /> : null}
         {query.error ? (

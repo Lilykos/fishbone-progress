@@ -343,7 +343,7 @@ export function TicketStoryView({
               accessibilityLabel={github.kind === "pull" ? m.openPullOnGitHub(github.number) : m.openIssueOnGitHub(github.number)}
               hitSlop={4}
               onPress={() => onOpenAttachment(source, [source])}
-              style={{ marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 7 }}
+              style={{ marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 6 }}
             >
               <Icon name="Github" size={13} color={colors.foreground} />
               <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>{github.kind === "pull" ? m.pullButton(github.number) : m.issueButton(github.number)}</Text>

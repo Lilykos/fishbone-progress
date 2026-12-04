@@ -65,7 +65,7 @@ export function TicketSearch({ colors, label, view }: { colors: Colors; label: s
             accessibilityRole="button"
             accessibilityLabel={m.clearFilters}
             onPress={view.clear}
-            style={{ paddingHorizontal: 3, paddingVertical: 2, borderRadius: 3 }}
+            style={{ paddingHorizontal: 3, paddingVertical: 2, borderRadius: 4 }}
           >
             <Icon name="X" size={11} color={colors.foregroundMuted} />
           </PressableRow>

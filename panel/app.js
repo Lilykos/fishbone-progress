@@ -47775,7 +47775,7 @@ function TicketStoryView({
             accessibilityLabel: github.kind === "pull" ? messages.openPullOnGitHub(github.number) : messages.openIssueOnGitHub(github.number),
             hitSlop: 4,
             onPress: () => onOpenAttachment(source, [source]),
-            style: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: colors3.border, borderRadius: 7 },
+            style: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: colors3.border, borderRadius: 6 },
             children: [
               /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Icon2, { name: "Github", size: 13, color: colors3.foreground }),
               /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 17 }, children: github.kind === "pull" ? messages.pullButton(github.number) : messages.issueButton(github.number) })
@@ -50813,7 +50813,7 @@ function TicketSearch({ colors: colors3, label, view }) {
         accessibilityRole: "button",
         accessibilityLabel: messages.clearFilters,
         onPress: view.clear,
-        style: { paddingHorizontal: 3, paddingVertical: 2, borderRadius: 3 },
+        style: { paddingHorizontal: 3, paddingVertical: 2, borderRadius: 4 },
         children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Icon2, { name: "X", size: 11, color: colors3.foregroundMuted })
       }
     ) }) : null
@@ -50938,7 +50938,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
     {
       onLayout: (event3) => setNarrow(event3.nativeEvent.layout.width <= NARROW_MAX),
       style: { flex: 1, backgroundColor: colors3.surface0 },
-      contentContainerStyle: { paddingBottom: 16 },
+      contentContainerStyle: { paddingBottom: 56 },
       children: [
         query.isPending ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loadingProgress, style: { padding: 12 } }) : null,
         query.error ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 18, padding: 12 }, children: messages.readProgressError(errorText(query.error, messages.unknownError)) }) : null,
