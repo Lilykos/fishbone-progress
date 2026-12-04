@@ -41,7 +41,7 @@ const server = createServer(async (request, response) => {
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
 const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-const out = process.argv[2] ?? (await mkdtemp(join(tmpdir(), "tidemark-site-")));
+const out = process.argv[2] ?? (await mkdtemp(join(tmpdir(), "fishbone-progress-site-")));
 const PAGES = [
   { name: "index", path: `${BASE}` },
   { name: "guide", path: `${BASE}guide.html` },

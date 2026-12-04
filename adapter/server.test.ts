@@ -45,8 +45,8 @@ function fakeOrca(workspaces: Row[], settings: Record<string, unknown> = {}) {
 }
 
 async function gitDir(t: test.TestContext) {
-  const home = await tempFolder("orca-progress-home-");
-  const root = await realpath(await tempFolder("orca-progress-wt-"));
+  const home = await tempFolder("fishbone-progress-home-");
+  const root = await realpath(await tempFolder("fishbone-progress-wt-"));
   await mkdir(join(root, ".git"));
   const previous = process.env.HOME;
   process.env.HOME = home;
@@ -148,7 +148,7 @@ import { registerOrcaRequests } from "@getpaseo/plugin/server";
 
 // One throwaway HOME for the whole file: a test that restores the real one in t.after
 // could otherwise let a late write by the worker land in ~/.local/state (#187 review).
-process.env.HOME = await tempFolder("orca-progress-server-home-");
+process.env.HOME = await tempFolder("fishbone-progress-server-home-");
 
 function fakeHost(calls: Record<string, (params: any) => unknown>, logs: string[] = [], has?: (method: string) => boolean) {
   const handlers = new Map<string, (input: unknown) => unknown>();
@@ -1488,7 +1488,7 @@ test("adapter.open-file opens a deliverable's own copy in this dashboard", async
   assert.deepEqual(await request("adapter.open-file", { path: copy }), { opened: true });
   assert.deepEqual(opened, [{ path: copy }], "the copy opens by its real path, not as a workspace-relative one");
   // And by its reference, the way the panel asks: the log says where the copy is.
-  const outside = await tempFolder("orca-progress-outside-");
+  const outside = await tempFolder("fishbone-progress-outside-");
   const original = join(outside, "report.pdf");
   const { writeFile: writeOutside } = await import("node:fs/promises");
   await writeOutside(original, "%PDF-1.4\n");
@@ -1569,7 +1569,7 @@ test("adapter.read-page reads a page copied into the workspace's Progress attach
   await write(join(copies, "review-1a2b3c4d.html"), "<h1>Review</h1>");
   await write(join(store, "progress.jsonl"), "{}\n");
   await link("/etc/hosts", join(copies, "escape.html"));
-  const other = await realpath(await tempFolder("orca-progress-other-"));
+  const other = await realpath(await tempFolder("fishbone-progress-other-"));
   await makeDir(join(other, ".git"));
   const otherCopies = join(findStore(other).directory, "attachments");
   await makeDir(otherCopies, { recursive: true });
@@ -1615,7 +1615,7 @@ test("adapter.read-page reads a page copied into the workspace's Progress attach
 test("adapter.read-page and adapter.open-file refuse a workspace whose focus moved on", async (t) => {
   const { root } = await gitDir(t);
   const { realpath: resolveReal, writeFile: write } = await import("node:fs/promises");
-  const other = await resolveReal(await tempFolder("orca-progress-other-"));
+  const other = await resolveReal(await tempFolder("fishbone-progress-other-"));
   await write(join(root, "one.html"), "<p>one</p>");
   await write(join(other, "two.html"), "<p>two</p>");
   let focused = "w1";
@@ -2024,7 +2024,7 @@ test("a changes request made only of control characters is refused as empty", as
 // attachments opens there — including when the live run reuses its id.
 test("adapter.read-page reads an archived run's report by reference and run", async (t) => {
   const { root } = await gitDir(t);
-  const scratch = await realpath(await tempFolder("orca-progress-scratch-"));
+  const scratch = await realpath(await tempFolder("fishbone-progress-scratch-"));
   t.after(() => import("node:fs/promises").then(({ rm }) => rm(scratch, { recursive: true, force: true })));
   const report = join(scratch, "report.html");
   await (await import("node:fs/promises")).writeFile(report, "<h1>Archived review</h1>");

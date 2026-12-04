@@ -16,14 +16,13 @@ import { previewDeliverable } from "./open.ts";
 import { findStore, stateRoot } from "./store.ts";
 
 // Every dashboard these tests create lives under a throwaway HOME, so the real
-// state folder (~/.local/state/tidemark, ~/.local/state/orca-progress before #252) is
-// never touched.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "progress-workflow-home-")));
+// state folder (~/.local/state/fishbone-progress) is never touched.
+const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-workflow-home-")));
 process.env.HOME = HOME;
 test.after(() => rm(HOME, { recursive: true, force: true }));
 
 // Before this throwaway HOME (150f759), every run of this file left a
-// progress-workflow-* dashboard in the owner's real ~/.local/state/orca-progress:
+// workflow dashboard in the owner's real state folder:
 // 242 of them were found there. The store must resolve under the throwaway HOME.
 test("these tests keep their dashboards out of the real state folder", () => {
   assert.ok(stateRoot().startsWith(`${HOME}/`), `the state root ${stateRoot()} is under the throwaway HOME`);
@@ -35,7 +34,7 @@ const DISPATCH = fileURLToPath(new URL("../docs/dispatch-template.md", import.me
 const CLAUDE = fileURLToPath(new URL("../CLAUDE.md", import.meta.url));
 
 async function temp(t: TestContext): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "progress-workflow-"));
+  const directory = await mkdtemp(join(tmpdir(), "fishbone-progress-workflow-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
@@ -105,13 +104,10 @@ test("a report a worker records from its own worktree is copied into the dashboa
   assert.match(((await previewDeliverable(coordinator, "D1")) as { markdown: string }).markdown, /Ship it\./);
 });
 
-test("FISHBONE_PROGRESS_DASHBOARD is the second way to name the dashboard, and the retired names are not read", () => {
+test("FISHBONE_PROGRESS_DASHBOARD is the second way to name the dashboard", () => {
   assert.equal(dashboardFromEnv({ FISHBONE_PROGRESS_DASHBOARD: "/planner" }), "/planner");
   assert.equal(dashboardFromEnv({ FISHBONE_PROGRESS_DASHBOARD: "  " }), undefined);
   assert.equal(dashboardFromEnv({}), undefined);
-  // The command's retired names (tidemark, orca-progress) took their variables with them.
-  assert.equal(dashboardFromEnv({ TIDEMARK_DASHBOARD: "/planner" }), undefined, "TIDEMARK_DASHBOARD is retired");
-  assert.equal(dashboardFromEnv({ ORCA_PROGRESS_DASHBOARD: "/planner" }), undefined, "ORCA_PROGRESS_DASHBOARD is retired");
 });
 
 test("--dashboard refuses a typo, a plain folder, a file and Paseo's state", async (t) => {
@@ -450,7 +446,7 @@ test("every command the skill shows also runs against the built CLI", async (t) 
         cwd: directory,
         env: {
           ...process.env,
-          ORCA_PROGRESS_AGENT_ID: "session-workflow",
+          FISHBONE_PROGRESS_AGENT_ID: "session-workflow",
           ORCA_WORKSPACE_ID: "w-workflow",
           ORCA_WORKSPACE_ROOT: directory,
           // A failing lookup is what a machine without Orca's CLI answers.
@@ -464,8 +460,8 @@ test("every command the skill shows also runs against the built CLI", async (t) 
   }
 });
 
-// The command's retired names (tidemark, orca-progress) are gone: no copy an agent reads may
-// still tell it to run one, since nothing answers to them any more.
+// The plugin's working names from development never shipped as commands: no copy an agent
+// reads may tell it to run one, since nothing answers to them.
 test("no copy tells an agent to run a retired command name", async () => {
   const skill = await readFile(new URL("../skills/fishbone-progress/SKILL.md", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../docs/workflow.md", import.meta.url), "utf8");

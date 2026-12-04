@@ -21,7 +21,7 @@ import { orcaReply } from "../test-support/orca-transport.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "progress-runs-home-")));
+const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-runs-home-")));
 process.env.HOME = HOME;
 test.after(() => rm(HOME, { recursive: true, force: true }));
 
@@ -30,7 +30,7 @@ const minutes = (count: number) => new Date(T0 + count * 60_000);
 const context = { paseo: {} as PluginHandlerContext["paseo"] };
 
 async function worktree(t: TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), "progress-runs-"));
+  const directory = await mkdtemp(join(tmpdir(), "fishbone-progress-runs-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", "init", "-q"], { cwd: directory });
   const store = outsideDirectory(directory);
@@ -193,7 +193,7 @@ test("a deliverable whose file was removed or moved says so instead of failing",
   assert.equal(missing.dashboard.deliverables.find((deliverable) => deliverable.id === "D1")?.path, reportPath, "the recorded path is kept for the explanation");
 
   // Moved out of the worktree: the link still exists, but it leads outside.
-  const elsewhere = await mkdtemp(join(tmpdir(), "progress-outside-"));
+  const elsewhere = await mkdtemp(join(tmpdir(), "fishbone-progress-outside-"));
   t.after(() => rm(elsewhere, { recursive: true, force: true }));
   await writeFile(join(elsewhere, "a.md"), "# A\n");
   await symlink(join(elsewhere, "a.md"), join(w.directory, reportPath));
@@ -203,7 +203,7 @@ test("a deliverable whose file was removed or moved says so instead of failing",
 
 test("local sibling and pending paths under a symlinked worktree stay local", async (t) => {
   const w = await worktree(t);
-  const parent = await mkdtemp(join(tmpdir(), "progress-alias-"));
+  const parent = await mkdtemp(join(tmpdir(), "fishbone-progress-alias-"));
   t.after(() => rm(parent, { recursive: true, force: true }));
   const alias = join(parent, "linked-parent");
   await symlink(w.directory, alias);

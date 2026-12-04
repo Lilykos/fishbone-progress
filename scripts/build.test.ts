@@ -10,12 +10,12 @@ import { removeFolder, tempFolder } from "../test-support/cleanup.ts";
 import { ROOT, requireOwnPackages } from "./build.mjs";
 
 test("a checkout without node_modules of its own is refused, and the fix is named", async (t) => {
-  const root = await tempFolder("orca-progress-build-");
+  const root = await tempFolder("fishbone-progress-build-");
   t.after(() => removeFolder(root));
   assert.throws(() => requireOwnPackages(root), /Run npm install in this worktree/);
   await mkdir(join(root, "node_modules", "@getpaseo"), { recursive: true });
   assert.throws(() => requireOwnPackages(root), /Run npm install in this worktree/, "an empty or partial install is not this checkout's");
-  const elsewhere = await tempFolder("orca-progress-build-other-");
+  const elsewhere = await tempFolder("fishbone-progress-build-other-");
   t.after(() => removeFolder(elsewhere));
   await mkdir(join(elsewhere, "adapter"));
   await symlink(join(elsewhere, "adapter"), join(root, "node_modules", "@getpaseo", "plugin"));
@@ -23,7 +23,7 @@ test("a checkout without node_modules of its own is refused, and the fix is name
 });
 
 test("a checkout whose @getpaseo/plugin is its own adapter builds", async (t) => {
-  const root = await tempFolder("orca-progress-build-");
+  const root = await tempFolder("fishbone-progress-build-");
   t.after(() => removeFolder(root));
   await mkdir(join(root, "adapter"));
   await mkdir(join(root, "node_modules", "@getpaseo"), { recursive: true });

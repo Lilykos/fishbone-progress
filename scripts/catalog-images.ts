@@ -302,7 +302,7 @@ function encode(png: string, out: string) {
   execFileSync(process.env.CWEBP_PATH || "cwebp", ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", png, "-o", out], { stdio: "inherit" });
 }
 
-const work = await mkdtemp(join(tmpdir(), "tidemark-catalog-"));
+const work = await mkdtemp(join(tmpdir(), "fishbone-progress-catalog-"));
 try {
   await mkdir(OUT, { recursive: true });
   const wordmark = `file://${join(ROOT, "docs/wordmark.svg")}`;

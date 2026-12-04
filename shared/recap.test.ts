@@ -63,7 +63,7 @@ const run = (): Line[] => [
   event("question.answer", at(4), { id: "Q2", choice: "B", words: "Later is fine", changedCourse: true }),
   event("stuck.set", at(5), { id: "S1", reason: "Missing write access", ticket: "T03" }),
   event("deliverable.add", at(6), { id: "D1", title: "Recap draft", path: "drafts/recap.md", ticket: "T02" }),
-  event("deliverable.add", at(6), { id: "D2", title: "Issue 52", url: "https://github.com/Lilykos/orca-progress/issues/52", kind: "link" }),
+  event("deliverable.add", at(6), { id: "D2", title: "Issue 52", url: "https://github.com/Lilykos/fishbone-progress/issues/52", kind: "link" }),
   event("ticker.set", at(119), { text: "Writing the formatter" }),
 ];
 
@@ -111,7 +111,7 @@ test("blockers, deliverables and sources are listed with what was recorded", () 
   assert.match(text, /^- S1 Missing write access \(T03\)/m);
   assert.match(text, /^Deliverables \(2\)$/m);
   // Newest first, as the dashboard and this recap's own deliverable list order them.
-  assert.match(text, /^- D2 Issue 52: https:\/\/github\.com\/Lilykos\/orca-progress\/issues\/52$/m);
+  assert.match(text, /^- D2 Issue 52: https:\/\/github\.com\/Lilykos\/fishbone-progress\/issues\/52$/m);
   assert.match(text, /^- D1 Recap draft: drafts\/recap\.md \(T02\)$/m);
 });
 

@@ -52,7 +52,7 @@ const dashboard = {
     issues: [],
   },
   panelOpened: true,
-  file: "/tmp/home/.local/state/tidemark/workspaces/x.jsonl",
+  file: "/tmp/home/.local/state/fishbone-progress/workspaces/x.jsonl",
   savedTo: null,
   inRepo: true,
   lastSave: null,
@@ -67,10 +67,10 @@ const replies: Record<string, unknown> = {
   "progress.get": dashboard,
   "progress.attention": { configured: false, questions: 0, stuck: 0, run: "closed", panelOpened: true },
   "progress.whats-new.get": null,
-  "progress.launcher.status": { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true },
+  "progress.launcher.status": { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true },
   "progress.tools.status": { state: "unsupported" },
-  "progress.skill.status": { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] },
-  "progress.skill.read": { markdown: "# tidemark\n\nRecord progress for this worktree.", description: "Record progress" },
+  "progress.skill.status": { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] },
+  "progress.skill.read": { markdown: "# fishbone-progress\n\nRecord progress for this worktree.", description: "Record progress" },
 };
 
 const settings: Record<string, unknown> = {

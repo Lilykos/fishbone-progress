@@ -346,8 +346,7 @@ export const messages: ProgressMessages = {
   historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name: string) => `Use ${name}`,
   launcherMissing: (path: string) => `Agents record progress with the fishbone-progress command, which isn't installed yet. Installing adds it at ${path}`,
-  launcherOutdated: (path: string) =>
-    `The fishbone-progress command at ${path} is missing or out of date, or a launcher under its retired names (tidemark, orca-progress) is still beside it. Updating writes fishbone-progress and removes those.`,
+  launcherOutdated: (path: string) => `The fishbone-progress command at ${path} is missing or out of date.`,
   launcherForeign: (path: string) =>
     `Something else already exists at ${path}, so the plugin won't install there. The README shows how to install it elsewhere.`,
   launcherOffPath: (path: string) => `fishbone-progress is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
@@ -356,8 +355,6 @@ export const messages: ProgressMessages = {
   skillMissing: (paths: string, skipped: string) =>
     `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
   skillOutdated: (paths: string, skipped: string) => `The fishbone-progress skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
-  skillLegacy: (paths: string, skipped: string) =>
-    `The skill in ${paths} still has a retired name (tidemark or orca-progress). Updating links it as fishbone-progress and removes the old link.${skipped}`,
   questionForYouIn: (workspace: string) => `Question for you in ${workspace}`,
   skillshareMissing: (source: string) =>
     `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,

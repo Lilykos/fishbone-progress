@@ -7,8 +7,8 @@ var __export = (target, all) => {
 
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync3, realpathSync as realpathSync5, statSync as statSync3 } from "node:fs";
-import { basename as basename5, dirname as dirname5, join as join10, relative as relative4, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
+import { basename as basename5, dirname as dirname5, join as join9, relative as relative4, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -3217,8 +3217,8 @@ function isRecursive(inst, stack, resolve5) {
       result = answer;
   };
   const def = inst._zod.def;
-  const kind2 = def.type;
-  switch (kind2) {
+  const kind = def.type;
+  switch (kind) {
     case "object": {
       const raw = rawShape(def);
       merge2(raw ? shape(raw, true) : ASSUMED);
@@ -3298,7 +3298,7 @@ function isRecursive(inst, stack, resolve5) {
     case "custom":
       break;
     default: {
-      kind2;
+      kind;
       for (const key in def) {
         const desc = Object.getOwnPropertyDescriptor(def, key);
         if (!desc || desc.get)
@@ -7145,12 +7145,11 @@ function progressRoot(cwd, agentCwd) {
 
 // server/launcher.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { readFile as readFile2, unlink as unlink2 } from "node:fs/promises";
+import { readFile as readFile2 } from "node:fs/promises";
 import { basename as basename2, dirname as dirname3, join as join5, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-var PLUGIN_ID = "tidemark";
+var PLUGIN_ID = "fishbone-progress";
 var COMMAND_NAME = "fishbone-progress";
-var RETIRED_COMMAND_NAMES = ["tidemark", "orca-progress"];
 function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join5(directory, "orca-plugin.json"))) {
@@ -7189,10 +7188,6 @@ process.exit(run.status === null ? 1 : run.status);
 `;
 }
 var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
-var MARKERS = [MARKER, "Written by the progress Orca plugin"];
-function retiredLauncherPaths(path) {
-  return RETIRED_COMMAND_NAMES.map((name) => join5(dirname3(path), name));
-}
 function launcherFiles(path, platform) {
   const files = [{ path, content: launcherScript(void 0, basename2(path)) }];
   if (platform === "win32") {
@@ -7215,7 +7210,7 @@ async function fileState(file) {
   const current = await readFile2(file.path, "utf8").catch(() => null);
   if (current === null) return "missing";
   if (current === file.content) return "current";
-  return MARKERS.some((marker) => current.includes(marker)) ? "outdated" : "foreign";
+  return current.includes(MARKER) ? "outdated" : "foreign";
 }
 async function fileStates(path, platform) {
   const files = launcherFiles(path, platform);
@@ -7234,157 +7229,14 @@ async function installLauncher(path, platform = process.platform) {
   }
   return wrote;
 }
-async function retiredFiles(path, platform) {
-  if (basename2(path) !== COMMAND_NAME) return [];
-  const found = [];
-  for (const retired of retiredLauncherPaths(path)) {
-    for (const file of platform === "win32" ? [retired, `${retired}.cmd`] : [retired]) {
-      const text2 = await readFile2(file, "utf8").catch(() => null);
-      if (text2 !== null && MARKERS.some((marker) => text2.includes(marker))) found.push(file);
-    }
-  }
-  return found;
-}
-async function installLaunchers(path, platform = process.platform) {
-  const wrote = await installLauncher(path, platform);
-  let removed = false;
-  for (const file of await retiredFiles(path, platform)) {
-    await unlink2(file);
-    removed = true;
-  }
-  return wrote || removed;
-}
 
 // server/store.ts
 import { createHash } from "node:crypto";
-import { realpathSync as realpathSync3 } from "node:fs";
+import { realpathSync as realpathSync2 } from "node:fs";
 import { readFile as readFile3, readdir, realpath, stat as stat3 } from "node:fs/promises";
-import { homedir as homedir3 } from "node:os";
-import { basename as basename3, join as join7, normalize, resolve as resolve2 } from "node:path";
-
-// server/state-folder.ts
-import { lstatSync, readdirSync, realpathSync as realpathSync2, renameSync, rmdirSync, statSync as statSync2, symlinkSync, writeFileSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { join as join6 } from "node:path";
-var STATE_NAME = "tidemark";
-var LEGACY_STATE_NAME = "orca-progress";
-var MARKER2 = ".moved-from-orca-progress";
-var BOTH_NOTE = "TIDEMARK-README.txt";
-function stateFolders(home = homedir2()) {
-  const base2 = join6(home, ".local", "state");
-  return { base: base2, current: join6(base2, STATE_NAME), legacy: join6(base2, LEGACY_STATE_NAME) };
-}
-function kind(path) {
-  const info = lstatSync(path, { throwIfNoEntry: false });
-  if (!info) return "missing";
-  if (info.isSymbolicLink()) return "link";
-  return info.isDirectory() ? "folder" : "other";
-}
-function leadsToFolder(path) {
-  try {
-    return statSync2(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
-function sameFolder(a, b) {
-  try {
-    return realpathSync2(a) === realpathSync2(b);
-  } catch {
-    return false;
-  }
-}
-function resolveStateRoot(home = homedir2()) {
-  const { current, legacy } = stateFolders(home);
-  if (kind(current) !== "missing") return current;
-  const old = kind(legacy);
-  return old === "folder" || old === "link" && leadsToFolder(legacy) ? legacy : current;
-}
-function code(error2) {
-  return error2?.code;
-}
-function linkLegacy(current, legacy) {
-  try {
-    symlinkSync(process.platform === "win32" ? current : STATE_NAME, legacy, "junction");
-  } catch (error2) {
-    if (code(error2) !== "EEXIST") return { state: "failed", message: `Moved the state to ${current}, but could not link ${legacy} to it: ${error2.message}` };
-    const now = kind(legacy);
-    if (now === "link") return { state: "moved" };
-    if (now === "folder" && readdirSync(legacy).length === 0) {
-      try {
-        rmdirSync(legacy);
-        return linkLegacy(current, legacy);
-      } catch {
-      }
-    }
-    return both(current, legacy);
-  }
-  return { state: "moved" };
-}
-function both(current, legacy, note = true) {
-  const message = `Both ${legacy} and ${current} exist. Tidemark uses ${current} and leaves ${legacy} as it is: move any runs you still need from it, then delete it.`;
-  if (note) {
-    try {
-      writeFileSync(
-        join6(legacy, BOTH_NOTE),
-        `${message}
-A write made by a copy from before the rename in the instant of the move can land here: copy any run folder you find here into ${current}.
-`,
-        { flag: "wx" }
-      );
-    } catch {
-    }
-  }
-  return { state: "both", message };
-}
-function migrateStateFolder(home = homedir2(), ops = { rename: renameSync }) {
-  const { current, legacy } = stateFolders(home);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const now = kind(current);
-    const old = kind(legacy);
-    if (old === "missing") {
-      if (now === "folder" && kind(join6(current, MARKER2)) !== "missing") return linkLegacy(current, legacy);
-      return { state: now === "missing" ? "fresh" : "done" };
-    }
-    if (old === "link") {
-      if (!leadsToFolder(legacy) || sameFolder(legacy, current)) return { state: "done" };
-      if (now === "missing") return { state: "done", message: `${legacy} is a link to a folder elsewhere, so Tidemark keeps using it and moves nothing.` };
-      return both(current, legacy, false);
-    }
-    if (old !== "folder") return { state: "done" };
-    if (now !== "missing") {
-      if (now === "folder" && kind(join6(current, MARKER2)) !== "missing" && readdirSync(legacy).length === 0) {
-        try {
-          rmdirSync(legacy);
-        } catch {
-        }
-        continue;
-      }
-      return both(current, legacy);
-    }
-    try {
-      writeFileSync(join6(legacy, MARKER2), `Moved to ~/.local/state/${STATE_NAME} by Tidemark.
-`);
-      ops.rename(legacy, current);
-    } catch (error2) {
-      if (["ENOENT", "EEXIST", "ENOTEMPTY", "EISDIR", "ENOTDIR"].includes(code(error2) ?? "")) continue;
-      return { state: "failed", message: `Could not move ${legacy} to ${current}: ${error2.message}. Tidemark keeps using ${legacy}.` };
-    }
-    return linkLegacy(current, legacy);
-  }
-  return { state: "done" };
-}
-function migrateStateOnStart(home, env = process.env) {
-  if (home === void 0 && env.NODE_TEST_CONTEXT) return null;
-  try {
-    return migrateStateFolder(home ?? homedir2());
-  } catch (error2) {
-    return { state: "failed", message: error2.message };
-  }
-}
-
-// server/store.ts
-var SAVE_RUNS_KEY = "orca-progress.saveRuns";
+import { basename as basename3, join as join6, normalize, resolve as resolve2 } from "node:path";
+var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
 var SAVE_STATUS_NAME = "history-save.json";
 async function git(root, args) {
   try {
@@ -7395,19 +7247,19 @@ async function git(root, args) {
     return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "" };
   }
 }
-function stateRoot(home = homedir3()) {
-  return resolveStateRoot(home);
+function stateRoot(home = homedir2()) {
+  return join6(home, ".local", "state", "fishbone-progress");
 }
-function outsideDirectory(root, home = homedir3()) {
+function outsideDirectory(root, home = homedir2()) {
   let real = root;
   try {
-    real = realpathSync3(root);
+    real = realpathSync2(root);
   } catch {
   }
   const hash = createHash("sha1").update(real).digest("hex").slice(0, 8);
-  return join7(stateRoot(home), `${basename3(real)}-${hash}`);
+  return join6(stateRoot(home), `${basename3(real)}-${hash}`);
 }
-function findStore(root, home = homedir3()) {
+function findStore(root, home = homedir2()) {
   const directory = outsideDirectory(root, home);
   return { directory, shown: directory.startsWith(home) ? `~${directory.slice(home.length)}` : directory };
 }
@@ -7416,9 +7268,9 @@ var savedFolders = /* @__PURE__ */ new Map();
 async function configFile(root) {
   if (!hasGitEntry(root)) return null;
   if (!configFiles.has(root)) {
-    const { code: code2, stdout } = await git(root, ["rev-parse", "--git-common-dir"]);
-    if (code2 !== 0) return null;
-    configFiles.set(root, join7(resolve2(root, stdout.trim()), "config"));
+    const { code, stdout } = await git(root, ["rev-parse", "--git-common-dir"]);
+    if (code !== 0) return null;
+    configFiles.set(root, join6(resolve2(root, stdout.trim()), "config"));
   }
   return configFiles.get(root);
 }
@@ -7470,8 +7322,8 @@ async function saveRunCopy(root, text2) {
   await recordSave(root, { folder, ok: true, at });
 }
 function saveProblem(error2) {
-  const code2 = error2?.code;
-  return code2 === "ENOTDIR" || code2 === "EEXIST" ? "folderUnusable" : "writeFailed";
+  const code = error2?.code;
+  return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
 }
 async function recordSave(root, status) {
   const { directory } = findStore(root);
@@ -7485,9 +7337,9 @@ async function recordSave(root, status) {
 // server/snapshot.ts
 import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { constants as constants2, lstatSync as lstatSync2, mkdirSync, realpathSync as realpathSync4 } from "node:fs";
-import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink3 } from "node:fs/promises";
-import { basename as basename4, dirname as dirname4, extname, join as join8, relative as relative3, resolve as resolve3 } from "node:path";
+import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
+import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
+import { basename as basename4, dirname as dirname4, extname, join as join7, relative as relative3, resolve as resolve3 } from "node:path";
 
 // server/safe-open.ts
 import { constants } from "node:fs";
@@ -7505,9 +7357,9 @@ async function openVerified(path, options = {}) {
   try {
     handle = await open2(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error2) {
-    const code2 = error2.code;
-    if (code2 === "ELOOP" || code2 === "EMLINK") return { state: "outside" };
-    if (code2 === "EISDIR") return directoryAt(real, root);
+    const code = error2.code;
+    if (code === "ELOOP" || code === "EMLINK") return { state: "outside" };
+    if (code === "EISDIR") return directoryAt(real, root);
     return { state: "missing" };
   }
   const close = () => handle.close().catch(() => {
@@ -7574,29 +7426,29 @@ function ownedFolder(worktree, name) {
   const root = stateRoot();
   let realRoot;
   try {
-    realRoot = realpathSync4(root);
+    realRoot = realpathSync3(root);
   } catch {
     realRoot = root;
   }
-  const storeEntry = lstatSync2(store, { throwIfNoEntry: false });
+  const storeEntry = lstatSync(store, { throwIfNoEntry: false });
   if (storeEntry?.isSymbolicLink() || storeEntry && !storeEntry.isDirectory()) return null;
-  let realStore = join8(realRoot, basename4(store));
+  let realStore = join7(realRoot, basename4(store));
   if (storeEntry) {
     try {
-      realStore = realpathSync4(store);
+      realStore = realpathSync3(store);
     } catch {
       return null;
     }
     if (dirname4(realStore) !== realRoot || basename4(realStore) !== basename4(store)) return null;
   }
-  const lexical = join8(store, name);
-  const entry = lstatSync2(lexical, { throwIfNoEntry: false });
+  const lexical = join7(store, name);
+  const entry = lstatSync(lexical, { throwIfNoEntry: false });
   if (entry?.isSymbolicLink() || entry && !entry.isDirectory()) return null;
-  const real = join8(realStore, name);
+  const real = join7(realStore, name);
   if (entry) {
     let resolved;
     try {
-      resolved = realpathSync4(lexical);
+      resolved = realpathSync3(lexical);
     } catch {
       return null;
     }
@@ -7652,13 +7504,13 @@ async function copyIntoAttachments(worktree, source, options = {}) {
 function resolveRecordedFile(worktree, recorded, scope) {
   let realWorktree;
   try {
-    realWorktree = realpathSync4(worktree);
+    realWorktree = realpathSync3(worktree);
   } catch {
     return { state: "missing" };
   }
   let realTarget = null;
   try {
-    realTarget = realpathSync4(resolve3(worktree, recorded));
+    realTarget = realpathSync3(resolve3(worktree, recorded));
   } catch {
     realTarget = null;
   }
@@ -7671,7 +7523,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
     for (const name of copyNames(recorded, scope)) {
       let repaired = null;
       try {
-        repaired = realpathSync4(join8(folder, name));
+        repaired = realpathSync3(join7(folder, name));
       } catch {
         repaired = null;
       }
@@ -7684,7 +7536,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
 async function writeOwnedFile(folder, name, content, trace) {
   const directory = await open3(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
   if (!directory) return null;
-  const temporary = join8(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
+  const temporary = join7(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
   let file = null;
   let placed = false;
   try {
@@ -7703,7 +7555,7 @@ async function writeOwnedFile(folder, name, content, trace) {
     file = null;
     const still = await realpath3(temporary).catch(() => null);
     if (!still || outside(relative3(folder.real, still))) return null;
-    const target = join8(folder.lexical, name);
+    const target = join7(folder.lexical, name);
     const took = await link(temporary, target).then(
       () => true,
       (error2) => {
@@ -7711,7 +7563,7 @@ async function writeOwnedFile(folder, name, content, trace) {
         return false;
       }
     );
-    await unlink3(temporary).catch(() => {
+    await unlink2(temporary).catch(() => {
     });
     placed = true;
     const final = await realpath3(target).catch(() => null);
@@ -7733,14 +7585,14 @@ async function writeOwnedFile(folder, name, content, trace) {
 
 // server/question-mode.ts
 import { readFile as readFile4 } from "node:fs/promises";
-import { homedir as homedir4 } from "node:os";
-import { join as join9 } from "node:path";
+import { homedir as homedir3 } from "node:os";
+import { join as join8 } from "node:path";
 var mirrorSchema = object({ questionMode: _enum(QUESTION_MODES) });
 var SETTINGS_NAME = "settings.json";
-function questionModePath(home = homedir4()) {
-  return join9(stateRoot(home), SETTINGS_NAME);
+function questionModePath(home = homedir3()) {
+  return join8(stateRoot(home), SETTINGS_NAME);
 }
-async function readQuestionMode(home = homedir4()) {
+async function readQuestionMode(home = homedir3()) {
   try {
     return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
   } catch {
@@ -8112,7 +7964,7 @@ function imageMimeType(path) {
 }
 
 // server/cli.ts
-import { homedir as homedir5 } from "node:os";
+import { homedir as homedir4 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 2e3;
 var NATIVE_SESSION_ENV = {
@@ -8679,8 +8531,8 @@ ${modeLine(mode)}`
       const title = required2(positionals[0], "deliverable title");
       const target = required2(positionals[1], "path or URL");
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
-      const kind2 = stringOption(values.kind);
-      if (kind2 !== void 0 && !DELIVERABLE_KINDS.includes(kind2)) {
+      const kind = stringOption(values.kind);
+      if (kind !== void 0 && !DELIVERABLE_KINDS.includes(kind)) {
         throw new UsageError(`--kind must be one of: ${DELIVERABLE_KINDS.join(", ")}.`);
       }
       const isUrl = URL_PATTERN.test(target);
@@ -8696,7 +8548,7 @@ ${modeLine(mode)}`
           title,
           ...isUrl ? { url: target } : { path: recorded.path },
           ticket: ticket?.id,
-          kind: kind2 ?? guessKind(target, isUrl, cwd)
+          kind: kind ?? guessKind(target, isUrl, cwd)
         },
         message: `Added ${id}: ${title}${recorded.note}`
       };
@@ -8778,7 +8630,7 @@ ${modeLine(mode)}`
         );
       };
       if (!canonical) return missing();
-      const confirmed = statSync3(canonical, { throwIfNoEntry: false });
+      const confirmed = statSync2(canonical, { throwIfNoEntry: false });
       if (!confirmed) return missing();
       if (!confirmed.isFile())
         throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
@@ -8891,25 +8743,25 @@ function importHint(id, source, runId) {
 function rootRelative(target, cwd, root) {
   const absolute = resolve4(cwd, target);
   const inside = relative4(root, absolute);
-  const suffix = target.endsWith("/") || statSync3(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
+  const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
 async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve4(cwd, target);
-  const canonicalRoot = realpathSync5(root);
-  const canonicalCwd = realpathSync5(cwd);
+  const canonicalRoot = realpathSync4(root);
+  const canonicalCwd = realpathSync4(cwd);
   let lexicalRoot = resolve4(cwd);
-  while (realpathSync5(lexicalRoot) !== canonicalRoot) {
+  while (realpathSync4(lexicalRoot) !== canonicalRoot) {
     const parent = dirname5(lexicalRoot);
     if (parent === lexicalRoot) break;
     lexicalRoot = parent;
   }
   const fromRoot = relative4(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync5(lexicalRoot) === canonicalRoot ? resolve4(canonicalRoot, fromRoot) : resolve4(canonicalCwd, target);
+  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve4(canonicalRoot, fromRoot) : resolve4(canonicalCwd, target);
   let canonical = rooted;
   try {
-    canonical = realpathSync5(absolute);
+    canonical = realpathSync4(absolute);
   } catch {
   }
   if (!outside(relative4(canonicalRoot, rooted)) && !outside(relative4(canonicalRoot, canonical)))
@@ -8930,7 +8782,7 @@ async function recordPath(target, cwd, root, id, scope) {
     );
   let willBe = absolute;
   try {
-    willBe = join10(realpathSync5(dirname5(absolute)), basename5(absolute));
+    willBe = join9(realpathSync4(dirname5(absolute)), basename5(absolute));
   } catch {
     willBe = absolute;
   }
@@ -8978,7 +8830,7 @@ function sourceOf(root, recorded) {
 }
 function sourceOfOrNull(absolute) {
   try {
-    return realpathSync5(absolute);
+    return realpathSync4(absolute);
   } catch {
     return null;
   }
@@ -8988,14 +8840,14 @@ function mib(bytes) {
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync3(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync2(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
 var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Fishbone Progress panel.";
 var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
-var INSTALL_SUMMARY = "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs. Launchers this plugin wrote under the command's retired names (tidemark, orca-progress) in the same folder are removed.";
+var INSTALL_SUMMARY = "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs.";
 var DEFAULT_LAUNCHER = "~/.local/bin/fishbone-progress";
 function help() {
   return [
@@ -9132,8 +8984,8 @@ ${modeLine(await readQuestionMode())}
 ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
-    const target = resolve4(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir5()));
-    out(await installLaunchers(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
+    const target = resolve4(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir4()));
+    out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
   const twoWord = commands[`${first} ${second}`];
@@ -9213,14 +9065,12 @@ Usage: ${USAGE_NAME} ${command.usage}`);
 function isMain() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync5(process.argv[1]) === realpathSync5(fileURLToPath2(import.meta.url));
+    return realpathSync4(process.argv[1]) === realpathSync4(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }
 }
 if (isMain()) {
-  const migration = migrateStateOnStart();
-  if (migration?.state === "both" && migration.message) console.error(`fishbone-progress: ${migration.message}`);
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
     program: programName(),
@@ -9242,8 +9092,8 @@ if (isMain()) {
       path: process.env.ORCA_WORKSPACE_ROOT || process.env.ORCA_WORKTREE_PATH || void 0
     }
   }).then(
-    (code2) => {
-      process.exitCode = code2;
+    (code) => {
+      process.exitCode = code;
     },
     (error2) => {
       console.error(error2 instanceof Error ? error2.message : error2);

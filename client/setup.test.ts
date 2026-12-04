@@ -10,7 +10,7 @@ import { openSettingsFromGear } from "./gear-test-support.ts";
 
 const WORKSPACE = "identity:setup:local";
 const DIRECTORY = "/tmp/setup-checkout";
-const PROGRESS_FILE = "/tmp/home/.local/state/tidemark/workspaces/x.jsonl";
+const PROGRESS_FILE = "/tmp/home/.local/state/fishbone-progress/workspaces/x.jsonl";
 const SKILLSHARE_SOURCE = "/tmp/home/.config/skillshare/skills/fishbone-progress";
 const SKILL_TARGET = "/tmp/home/.claude/skills";
 
@@ -79,7 +79,7 @@ function stubOrca(stub: Stub) {
       case "progress.skill.status":
         return stub.skill ?? { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] };
       case "progress.skill.read":
-        return { markdown: "# tidemark\n\nRecord progress for this worktree.", description: "Record progress" };
+        return { markdown: "# fishbone-progress\n\nRecord progress for this worktree.", description: "Record progress" };
       case "progress.launcher.install":
         return stub.installLauncher ? stub.installLauncher() : stub.launcher;
       case "progress.skill.install":

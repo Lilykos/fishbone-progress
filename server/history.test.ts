@@ -17,7 +17,7 @@ import { findStore, historyFolder, lastSaveStatus } from "./store.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "progress-home-")));
+const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-home-")));
 process.env.HOME = HOME;
 test.after(() => rm(HOME, { recursive: true, force: true }));
 const git = async (cwd: string, ...args: string[]) =>
@@ -32,7 +32,7 @@ const SAVED_NAME = "20260901-100000-first-run.jsonl";
 // A fresh repo whose run is recorded through the real command, as an agent
 // would, with a folder picked in the panel.
 async function newRepo(t: TestContext) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "progress-history-")));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-history-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
   await git(directory, "init", "-q");
   return {
@@ -100,7 +100,7 @@ test("the chosen folder is the repository's, so every worktree saves there", asy
 });
 
 test("a blocked folder writes nothing, reports it, and a retry after the fix saves the run", async (t) => {
-  const outsideDir = await realpath(await mkdtemp(join(tmpdir(), "progress-outside-")));
+  const outsideDir = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-outside-")));
   t.after(() => rm(outsideDir, { recursive: true, force: true }));
   const repo = await newRepo(t);
   await repo.start();

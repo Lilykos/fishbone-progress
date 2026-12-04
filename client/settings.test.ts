@@ -44,7 +44,7 @@ function stubOrca() {
       issues: [],
     },
     panelOpened: false,
-    file: "/tmp/home/.local/state/tidemark/workspaces/x.jsonl",
+    file: "/tmp/home/.local/state/fishbone-progress/workspaces/x.jsonl",
     savedTo: null,
     inRepo: true,
     lastSave: null,
@@ -72,7 +72,7 @@ function stubOrca() {
           case "progress.skill.status":
             return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] };
           case "progress.skill.read":
-            return { markdown: "# tidemark\n\nRecord progress for this worktree.", description: "Record progress" };
+            return { markdown: "# fishbone-progress\n\nRecord progress for this worktree.", description: "Record progress" };
           default:
             throw new Error(`Unexpected RPC ${name}`);
         }

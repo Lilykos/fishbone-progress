@@ -9,7 +9,6 @@ import { handleGetAttention } from "../server/dashboard.ts";
 import { readProgress } from "../server/progress-file.ts";
 import { findRoot } from "../server/paths.ts";
 import { findStore } from "../server/store.ts";
-import { migrateStateOnStart } from "../server/state-folder.ts";
 
 type LaunchEvent = { workspaceId: string | null; env: Record<string, string> };
 type Hooks = { on(name: "agent.launch.before", handler: (event: LaunchEvent, next: (event?: LaunchEvent) => unknown) => unknown): { dispose(): void } };
@@ -92,7 +91,7 @@ async function updateStatus(orca: OrcaServerApi, result: Look): Promise<void> {
   if (now - statusAt < STATUS_UPDATE_MS) return;
   statusAt = now;
   try {
-    await orca.host.call("statusBar.update", { id: "tidemark", ...statusFor(result) });
+    await orca.host.call("statusBar.update", { id: "fishbone-progress", ...statusFor(result) });
     // #97 round 4: a success resets the dedupe, so a later refusal logs again.
     statusRefused.clear();
   } catch (error) {
@@ -127,10 +126,6 @@ export default function activate(
   statusAt = 0;
   statusRefused.clear();
   attentionRetryAt = 0;
-  // #252: move ~/.local/state/orca-progress to ~/.local/state/tidemark once,
-  // before anything reads the state; say in the plugin log when it couldn't.
-  const migration = migrateStateOnStart();
-  if (migration?.message) orca.log(`state folder: ${migration.message}`);
   const server = createServerContext(orca);
   stop = contribute(server);
   registerOrcaRequests(orca);
@@ -172,8 +167,8 @@ export default function activate(
     }
     return needsYouLook;
   });
-  // Upstream's Command Center item, "Open Tidemark".
-  keep(orca.commands?.register("tidemark.open", () => openPanel(pluginRoot())));
+  // Upstream's Command Center item, "Progress: Open panel".
+  keep(orca.commands?.register("fishbone-progress.open", () => openPanel(pluginRoot())));
   // Paseo's composer pills, outside the panel: the status bar and notifications.
   if (orca.storage) {
     const looked = createAttentionWatcher({
@@ -181,7 +176,7 @@ export default function activate(
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void (await orca.host.call("notifications.show", notification)),
-      status: async (item) => void (await orca.host.call("statusBar.update", { id: "tidemark", ...item })),
+      status: async (item) => void (await orca.host.call("statusBar.update", { id: "fishbone-progress", ...item })),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
       log: (message) => orca.log(message),
@@ -213,7 +208,7 @@ export default function activate(
   // agent's dashboard (server/paths.ts, progressRoot). It is named
   // PROGRESS_AGENT_CWD, not ORCA_-prefixed: the ORCA_ name was the only key in
   // the change Orca ignored (`Invalid key in record`, #162). It deliberately does not choose a
-  // dashboard (#90 fix round 1): ORCA_PROGRESS_DASHBOARD is the coordinator's
+  // dashboard (#90 fix round 1): FISHBONE_PROGRESS_DASHBOARD is the coordinator's
   // own choice and is passed in the worker's brief with `--dashboard`, so
   // inheriting a value here could silently send a worker to the coordinator's
   // log. Whatever env Orca already gives the launch is left exactly as it is.

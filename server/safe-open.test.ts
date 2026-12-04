@@ -15,14 +15,14 @@ import { openVerified } from "./safe-open.ts";
 import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile, snapshotName, snapshotNameFor, writeOwnedFile } from "./snapshot.ts";
 
 // Working files live under the home folder, so each test run gets its own and
-// the real ~/.local/state/orca-progress is never touched.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "progress-safe-open-home-")));
+// the real ~/.local/state/fishbone-progress is never touched.
+const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-safe-open-home-")));
 process.env.HOME = HOME;
 test.after(() => rm(HOME, { recursive: true, force: true }));
 
 async function roots(t: TestContext) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "progress-root-")));
-  const outside = await realpath(await mkdtemp(join(tmpdir(), "progress-outside-")));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-root-")));
+  const outside = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-outside-")));
   t.after(() => Promise.all([rm(directory, { recursive: true, force: true }), rm(outside, { recursive: true, force: true })]));
   return { directory, outside };
 }
@@ -158,7 +158,7 @@ test("a folder child verified against its folder refuses a sibling swapped in", 
 test("a copy that comes up short is refused instead of published", async (t) => {
   const { directory } = await roots(t);
   // A dashboard worktree with its own store under the test's HOME.
-  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));
   const report = join(directory, "review.md");
@@ -187,7 +187,7 @@ test("a copy that comes up short is refused instead of published", async (t) => 
 
 test("a link where the dashboard's attachments folder should be is no folder at all", async (t) => {
   const { outside } = await roots(t);
-  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));
   const store = findStore(worktree).directory;
@@ -207,7 +207,7 @@ test("a link where the dashboard's attachments folder should be is no folder at 
 // and replaced by a link after that capture must not become the root.
 test("an anchored root does not follow a folder swapped after it was captured", async (t) => {
   const { outside } = await roots(t);
-  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));
   const store = findStore(worktree).directory;
@@ -227,7 +227,7 @@ test("an anchored root does not follow a folder swapped after it was captured", 
 
 test("a copy into a folder swapped while it is written leaves nothing outside", async (t) => {
   const { outside } = await roots(t);
-  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));
   const store = findStore(worktree).directory;
@@ -252,7 +252,7 @@ test("a copy into a folder swapped while it is written leaves nothing outside", 
 // at the open, before anything looked at what kind of object it was.
 test("a pipe is never opened for reading, and nothing is copied from it", { skip: process.platform === "win32" }, async (t) => {
   const { directory } = await roots(t);
-  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));
   const pipe = join(directory, "report.md");
@@ -269,7 +269,7 @@ test("a pipe is never opened for reading, and nothing is copied from it", { skip
 // be read as that source.
 test("a confirmed source whose name is redirected before the copy is refused", async (t) => {
   const { directory, outside } = await roots(t);
-  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));
   const source = join(outside, "review.md");
@@ -296,7 +296,7 @@ test("a confirmed source whose name is redirected before the copy is refused", a
 // recording the same source path must not share (or overwrite) one copy.
 test("copies are named for their run and deliverable, and a name already taken is not rewritten", async (t) => {
   const { outside } = await roots(t);
-  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));
   const source = join(outside, "report.md");
@@ -324,7 +324,7 @@ test("copies are named for their run and deliverable, and a name already taken i
 
 test("a repaired copy is found for its own run, and a copy made before that scoping still reads", async (t) => {
   const { outside } = await roots(t);
-  const worktree = await realpath(await mkdtemp(join(tmpdir(), "progress-worktree-")));
+  const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));
   const recorded = join(outside, "report.md");

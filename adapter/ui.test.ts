@@ -633,7 +633,7 @@ test("a toast raised with a dialog open announces from outside the hidden backgr
     const live = [...document.querySelectorAll<HTMLElement>('[aria-live="polite"]')].find((node) => /Copied from the dialog/.test(node.textContent ?? ""));
     assert.ok(live, "the toast has a live region");
     assert.equal(live.closest('[aria-hidden="true"], [inert]'), null, "the announcement is outside the hidden subtree");
-    assert.equal(document.getElementById("orca-progress-live-regions")?.hasAttribute("aria-hidden"), false);
+    assert.equal(document.getElementById("fishbone-progress-live-regions")?.hasAttribute("aria-hidden"), false);
   } finally {
     // Close the dialog before unmounting, so #43's background restoration runs
     // on the normal path even when an assertion above failed.

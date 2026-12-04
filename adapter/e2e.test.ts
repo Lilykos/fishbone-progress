@@ -18,9 +18,9 @@ import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { WAIT_STEP_MS, waitFor } from "../test-support/wait.ts";
 
 // Every dashboard these tests make lives under a throwaway HOME, set once for the whole
-// file: two tests that set none left orca-progress-e2e-* dashboards in the owner's real
-// ~/.local/state/orca-progress (56 found). A test that sets its own still may.
-process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+// file: two tests that set none left e2e dashboards in the owner's real state folder
+// (56 found). A test that sets its own still may.
+process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
 
 test("these tests keep their dashboards out of the real state folder", () => {
   assert.ok(findStore("/repo/x").directory.startsWith(`${process.env.HOME}/`), "the store resolves under the throwaway HOME");
@@ -55,9 +55,9 @@ function panelWait(element: HTMLElement) {
 
 test("a run recorded with the command shows on upstream's dashboard in the Orca panel", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
   await cli("start", "Port Paseo Progress to Orca");
@@ -137,9 +137,9 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
 
 test("a finished run's header reads the title, the workspace, the headline, Started, then Finished and its outcome", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
   await cli("start", "Ship the export");
@@ -186,9 +186,9 @@ test("a finished run's header reads the title, the workspace, the headline, Star
 // that disappears while its panel is open stops showing its old dashboard.
 test("the panel for a remote workspace says so, and one whose workspace disappears drops its dashboard", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   await runCli(["start", "Soon gone"], { cwd: root, out: () => {} });
 
@@ -239,9 +239,9 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
 // refused there, the panel's real query retries, and the next (bounded) reply draws.
 test("an over-budget panel reply is refused and the next poll recovers", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   await runCli(["start", "Recovered run"], { cwd: root, out: () => {} });
 
@@ -301,9 +301,9 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
 // messaged, started or credited, and no ticket moves.
 test("a deliverable's review lives in its task's Deliverables tab, and marking it reviewed records the owner's own review", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
   await cli("start", "Review run");
@@ -418,11 +418,11 @@ test("a deliverable's review lives in its task's Deliverables tab, and marking i
 // focused workspace (the popover a page outside the workspace drew).
 test("an HTML report recorded from another worktree previews in the panel's sandboxed page", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
-  const worker = await realpath(await tempFolder("orca-progress-e2e-worker-"));
+  const worker = await realpath(await tempFolder("fishbone-progress-e2e-worker-"));
   await mkdir(join(worker, "reports"));
   await writeFile(join(worker, "reports", "review.html"), "<h1>Review of PR 870</h1>");
   const cli = (cwd: string, ...argv: string[]) => runCli(argv, { cwd, out: () => {} });
@@ -486,9 +486,9 @@ test("an HTML report recorded from another worktree previews in the panel's sand
 // file, and the worker hands Orca the path relative to the workspace.
 test("a local link in a Markdown deliverable's preview opens that file in an Orca tab", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   await mkdir(join(root, "docs"));
   await writeFile(join(root, "docs", "spec.md"), "# Spec");
@@ -560,11 +560,11 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
 // run browser is still open.
 async function archivedPagePanel(t: test.TestContext, html: string, extension = "html") {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-e2e-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-e2e-"));
+  const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
-  const scratch = await realpath(await tempFolder("orca-progress-e2e-scratch-"));
+  const scratch = await realpath(await tempFolder("fishbone-progress-e2e-scratch-"));
   await mkdir(join(scratch, "reports"));
   const report = join(scratch, "reports", `review.${extension}`);
   await writeFile(report, html);

@@ -213,7 +213,7 @@ Fourteen steps from cart to confirmation. Six of them lose people.
 const replies: Record<string, unknown> = {
   "adapter.workspace": workspace,
   "adapter.workspaces": [{ id: WORKSPACE, projectId: "shop", projectRootPath: DIRECTORY, directory: DIRECTORY, projectDisplayName: "shop", name: NAME, status: "active" }],
-  "progress.get": scene === "setup" ? { ...reply, configured: false, dashboard: EMPTY_DASHBOARD, runId: null, file: "~/.local/state/tidemark/checkout-redesign-3f9c2a1e/progress.jsonl" } : reply,
+  "progress.get": scene === "setup" ? { ...reply, configured: false, dashboard: EMPTY_DASHBOARD, runId: null, file: "~/.local/state/fishbone-progress/checkout-redesign-3f9c2a1e/progress.jsonl" } : reply,
   // The composer pill is Orca's, not the panel's: left out so the shot is the panel
   // alone, except in the pill scene, where it counts the run's question and stuck ticket.
   "progress.attention":

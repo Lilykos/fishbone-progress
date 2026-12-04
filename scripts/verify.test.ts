@@ -41,7 +41,7 @@ async function runVerify(root: string, args: string[]) {
  * without (#165), and these tests are about what comes after that.
  */
 async function project(t: test.TestContext): Promise<string> {
-  const root = await temp(t, "orca-progress-verify-");
+  const root = await temp(t, "fishbone-progress-verify-");
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(script, join(root, "scripts", "verify.mjs"));
   await copyFile(join(dirname(script), "own-packages.mjs"), join(root, "scripts", "own-packages.mjs"));
@@ -52,7 +52,7 @@ async function project(t: test.TestContext): Promise<string> {
 }
 
 test("bundles whose bytes a build did not change are fresh, even uncommitted", async (t) => {
-  const root = await temp(t, "orca-progress-fresh-");
+  const root = await temp(t, "fishbone-progress-fresh-");
   await mkdir(join(root, "dist", "server"), { recursive: true });
   await mkdir(join(root, "panel"), { recursive: true });
   for (const path of ["dist/worker.mjs", "dist/server/cli.js", "panel/app.js"]) await writeFile(join(root, path), `built ${path}`);
@@ -63,7 +63,7 @@ test("bundles whose bytes a build did not change are fresh, even uncommitted", a
 });
 
 test("bundles a build rewrote, removed or added are stale", async (t) => {
-  const root = await temp(t, "orca-progress-stale-");
+  const root = await temp(t, "fishbone-progress-stale-");
   await mkdir(join(root, "dist", "server"), { recursive: true });
   await mkdir(join(root, "panel"), { recursive: true });
   for (const path of ["dist/worker.mjs", "dist/server/cli.js", "panel/app.js"]) await writeFile(join(root, path), `built ${path}`);
@@ -104,7 +104,7 @@ test("staged and unstaged whitespace errors both fail, and a non-Git checkout sk
 });
 
 test("without the orca CLI, manifest validation is skipped cleanly, not failed", async (t) => {
-  const empty = await temp(t, "orca-progress-no-cli-");
+  const empty = await temp(t, "fishbone-progress-no-cli-");
   // An empty PATH: neither `which`/`where` nor `orca` can resolve.
   const result = spawnSync(process.execPath, [script, "--only=manifest"], {
     encoding: "utf8",
@@ -164,7 +164,7 @@ test("verify rejects a build that changes bundle bytes", async (t) => {
 // are the main checkout's. Its bundles would not be its own, and the step must say so
 // rather than report the bundles as stale (or build them).
 test("a checkout without its own node_modules is told to npm install, not reported as stale bundles", async (t) => {
-  const root = await temp(t, "orca-progress-no-packages-");
+  const root = await temp(t, "fishbone-progress-no-packages-");
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(script, join(root, "scripts", "verify.mjs"));
   await copyFile(join(dirname(script), "own-packages.mjs"), join(root, "scripts", "own-packages.mjs"));

@@ -10,10 +10,9 @@ import { basename, join, normalize, resolve } from "node:path";
 import { latestRun, parseProgress } from "../shared/dashboard.ts";
 import type { SaveStatus } from "../shared/rpc.ts";
 import { hasGitEntry, inGitFolder, outside } from "./paths.ts";
-import { resolveStateRoot } from "./state-folder.ts";
 import { makeFolder, makeFoldersIn, removeIn, runProgram, writeFileIn } from "./system.ts";
 
-const SAVE_RUNS_KEY = "orca-progress.saveRuns";
+const SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
 // Orca (#58): the result of the last save of the run, beside the working file
 // and outside the repo, so the panel can say what actually happened.
 const SAVE_STATUS_NAME = "history-save.json";
@@ -32,11 +31,9 @@ export async function git(root: string, args: string[]): Promise<{ code: number;
   }
 }
 
-// The plugin's per-user folder on this computer. Tidemark (#252): it moved
-// from ~/.local/state/orca-progress to ~/.local/state/tidemark; until the move
-// has happened, the old folder is the one in use.
+// The plugin's per-user folder on this computer.
 export function stateRoot(home = homedir()): string {
-  return resolveStateRoot(home);
+  return join(home, ".local", "state", "fishbone-progress");
 }
 
 // One folder per worktree on this computer, named so a person can tell which

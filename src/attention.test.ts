@@ -116,15 +116,6 @@ test("a new run's Q1 notifies even though the old run's Q1 was seen", async () =
   assert.deepEqual(notified, [{ title: "Question for you in ws w1", body: "Q1: New one?" }]);
 });
 
-// A log written before the key carried the timestamp still means "seen", so the
-// upgrade does not re-notify every question that was already read.
-test("a question stored under the old key is still seen", async () => {
-  const reports = new Map([["w1", report({ questions: [{ id: "Q1", question: "Ship it?", askedAt: "2026-11-27T10:00:00Z" }] })]]);
-  const { watcher, notified } = harness(reports, {}, { "attention.seenQuestions": ["w1 Q1"] });
-  await watcher.tick();
-  assert.deepEqual(notified, []);
-});
-
 test("the notifications setting turns them off", async () => {
   const reports = new Map([["w1", report()]]);
   const { watcher, notified } = harness(reports, { "notifications.questions": false });

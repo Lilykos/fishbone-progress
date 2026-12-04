@@ -33,7 +33,7 @@ const at = (minutes: number) => new Date(Date.parse("2026-11-26T10:00:00.000Z") 
 const archivedText =
   [
     line(at(0), "run.start", { title: "First job" }),
-    line(at(1), "ticket.add", { id: "T01", title: "Ticket 01: Archived auth", estimateMin: 30, status: "working", stage: "Build", source: { url: "https://github.com/Lilykos/orca-progress/issues/50" } }),
+    line(at(1), "ticket.add", { id: "T01", title: "Ticket 01: Archived auth", estimateMin: 30, status: "working", stage: "Build", source: { url: "https://github.com/Lilykos/fishbone-progress/issues/50" } }),
     line(at(2), "question.ask", { id: "Q1", title: "Format", question: "CSV or JSON?", options: [{ letter: "A", label: "CSV" }], recommend: "A" }),
     line(at(3), "deliverable.add", { id: "D1", title: "Archived report", path: "reports/a.md", kind: "report" }),
     line(at(4), "run.finish", { outcome: "Shipped the archived run" }),
@@ -169,6 +169,6 @@ test("the run browser's copy says the run is archived and describes a missing fi
   assert.match(text, /Archived run: .*read-only/im, "the archived run is named as such");
   assert.match(text, /Status: finished .*Shipped the archived run/);
   assert.match(text, /no file at that path any more/, "a missing deliverable is described, not claimed");
-  assert.match(text, /https:\/\/github\.com\/Lilykos\/orca-progress\/issues\/50/, "the archived source link is kept");
+  assert.match(text, /https:\/\/github\.com\/Lilykos\/fishbone-progress\/issues\/50/, "the archived source link is kept");
   assert.deepEqual(requests, [], "the browser copies what it already read");
 });

@@ -179,7 +179,7 @@ function Segment({ colors, segment, quiet, running, label }: { colors: Colors; s
 // The light along a working segment: a band 55% of the segment wide, moving across
 // once every 1.8s, ease in and out. A CSS animation (the keyframes are injected once),
 // so it runs on its own clock; reduced motion renders no band at all.
-const SWEEP_KEYFRAMES = "orca-progress-sweep";
+const SWEEP_KEYFRAMES = "fishbone-progress-sweep";
 
 function ensureSweepKeyframes() {
   if (typeof document === "undefined" || document.getElementById(SWEEP_KEYFRAMES)) return;

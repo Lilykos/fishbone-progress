@@ -11,7 +11,7 @@ import { installWithSkillshare, refreshSkillshare, skillshareStatus, type Skills
 // A stand-in for the skillshare CLI with a real source folder: install copies,
 // --update replaces, list reports each skill's recorded source.
 async function fakeSkillshare(t: TestContext, { failSync = false, missing = false } = {}) {
-  const home = await mkdtemp(join(tmpdir(), "progress-skillshare-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-skillshare-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const source = join(home, "skillshare", "skills");
   await mkdir(source, { recursive: true });
@@ -49,7 +49,7 @@ async function fakeSkillshare(t: TestContext, { failSync = false, missing = fals
     }
     return { code: 1, stdout: "", stderr: `unknown ${command}` };
   };
-  const plugin = join(home, "plugins", "local.tidemark", "current");
+  const plugin = join(home, "plugins", "local.fishbone-progress", "current");
   await mkdir(skillSource(plugin), { recursive: true });
   await writeFile(join(skillSource(plugin), "SKILL.md"), "---\nname: fishbone-progress\n---\nv1\n");
   return { home, source, entries, calls, run, plugin, setDiff: (value: { code: number; stdout: string; stderr: string }) => { diff = value; }, setSyncFails: (value: boolean) => { syncFails = value; }, setSyncRepairsTargets: (value: boolean) => { syncRepairsTargets = value; } };
@@ -85,7 +85,7 @@ test("a skill already in skillshare's source from another copy of this plugin is
   const s = await fakeSkillshare(t);
   const checkout = join(s.home, "checkout");
   await mkdir(skillSource(checkout), { recursive: true });
-  await writeFile(join(checkout, "orca-plugin.json"), JSON.stringify({ id: "progress" }));
+  await writeFile(join(checkout, "orca-plugin.json"), JSON.stringify({ id: "fishbone-progress" }));
   await writeFile(join(skillSource(checkout), "SKILL.md"), "old\n");
   await installWithSkillshare(checkout, s.run);
   assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "outdated");
@@ -182,46 +182,4 @@ test("an unavailable or malformed diff keeps an installed skill repairable", asy
     assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "outdated");
     assert.equal(await refreshSkillshare(s.plugin, s.run), true);
   }
-});
-
-// Fishbone Progress: skillshare entries under the skill's retired names (tidemark, orca-progress)
-// that came from a copy of this plugin make the skill outdated, and Install skill uninstalls them
-// (skillshare keeps them in its trash for 7 days). One by that name from anywhere else is kept.
-for (const retired of ["tidemark", "orca-progress"]) {
-  test(`a ${retired} entry from a copy of this plugin is uninstalled by Install skill; one from elsewhere is kept`, async (t) => {
-    const s = await fakeSkillshare(t);
-    // This plugin's earlier copy, with the skill under its retired name.
-    const old = join(s.home, "plugins", "local.tidemark", "0123abcd");
-    await mkdir(join(old, "skills", retired), { recursive: true });
-    await writeFile(join(old, "orca-plugin.json"), JSON.stringify({ id: "tidemark" }));
-    await writeFile(join(old, "skills", retired, "SKILL.md"), `---\nname: ${retired}\n---\nold\n`);
-    s.entries.set(retired, join(old, "skills", retired));
-    // Someone else's skill that happens to use the other retired name.
-    const other = retired === "tidemark" ? "orca-progress" : "tidemark";
-    const elsewhere = join(s.home, "tools", "skills", other);
-    await mkdir(elsewhere, { recursive: true });
-    s.entries.set(other, elsewhere);
-
-    await installWithSkillshare(s.plugin, s.run);
-    assert.ok(s.calls.some((call) => call[0] === "uninstall" && call[1] === retired), "the retired entry is uninstalled");
-    assert.equal(s.entries.has(retired), false);
-    assert.equal(s.entries.get(other), elsewhere, "the other tool's skill stays");
-    assert.ok(!s.calls.some((call) => call[0] === "uninstall" && call[1] === other));
-    assert.equal(s.entries.get("fishbone-progress"), skillSource(s.plugin));
-    assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "current");
-  });
-}
-
-test("a retired entry left beside a current install makes the skill outdated, and the start-up refresh never uninstalls it", async (t) => {
-  const s = await fakeSkillshare(t);
-  await installWithSkillshare(s.plugin, s.run);
-  const old = join(s.home, "plugins", "local.tidemark", "0123abcd");
-  await mkdir(join(old, "skills", "tidemark"), { recursive: true });
-  await writeFile(join(old, "orca-plugin.json"), JSON.stringify({ id: "tidemark" }));
-  s.entries.set("tidemark", join(old, "skills", "tidemark"));
-  const status = await skillshareStatus(s.plugin, s.run);
-  assert.equal(status?.state, "outdated");
-  assert.deepEqual(status?.targets.at(-1), { path: join(s.source, "tidemark"), state: "outdated" });
-  await refreshSkillshare(s.plugin, s.run);
-  assert.ok(!s.calls.some((call) => call[0] === "uninstall"), "only the owner's Install skill removes anything");
 });

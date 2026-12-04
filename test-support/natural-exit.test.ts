@@ -199,7 +199,7 @@ function runBounded({ command, args, cwd, deadlineMs, settleMs, startWhen, start
 // A leader that starts a child of its own, writes both pids, and then runs `body`.
 // `sleeper` is the code the child runs, so a tree can outlive its leader.
 async function runTree(t: { after(fn: () => unknown): void; signal?: AbortSignal }, options: { body: string; sleeper: string; deadlineMs: number; startAfterLeaderExit?: boolean }) {
-  const work = await tempFolder("orca-progress-tree-");
+  const work = await tempFolder("fishbone-progress-tree-");
   const file = join(work, "pids.txt");
   const script = join(work, "tree.mjs");
   await writeFile(

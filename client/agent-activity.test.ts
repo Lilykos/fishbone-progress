@@ -474,7 +474,7 @@ test("a ticket worked elsewhere names its worktree and its source, and the sourc
     h,
     ticket({
       owner: { agentId: "agent-a", workspaceId: "w-2", claimed: true },
-      source: { url: "https://github.com/Lilykos/orca-progress/issues/47" },
+      source: { url: "https://github.com/Lilykos/fishbone-progress/issues/47" },
     }),
     undefined,
     { onOpenSource: () => void opened++ },
@@ -560,7 +560,7 @@ test("the status column is centered against one-, two- and three-line rows", () 
   };
   const one = rows;
   const two = render(h, ticket({ owner: undefined, status: "working", stage: "Build", workingSince: undefined, lastUpdateAt: undefined }));
-  const three = render(h, ticket({ owner: undefined, stage: "Build", source: { url: "https://github.com/Lilykos/orca-progress/issues/103" } }));
+  const three = render(h, ticket({ owner: undefined, stage: "Build", source: { url: "https://github.com/Lilykos/fishbone-progress/issues/103" } }));
   const content = (tree: unknown) => findAll(tree, (props) => props.style?.flex === 1 && props.style?.minWidth === 0)[0];
   const lines = (tree: unknown) => ((content(tree)?.props.children ?? []) as unknown[]).filter(Boolean).length;
   assert.equal(lines(one.tree), 2, "a two-line row: the title and Added");
@@ -603,7 +603,7 @@ const chat = (title: string | null, extra: Record<string, unknown> = {}) =>
     ...extra,
   }) as AgentSnapshot;
 const owned = { agentId: "agent-a", workspaceId: "w-chat", claimed: true };
-const issue = { url: "https://github.com/Lilykos/orca-progress/issues/829" };
+const issue = { url: "https://github.com/Lilykos/fishbone-progress/issues/829" };
 const colorOf = (row: { tree: unknown }, startsWith: string) =>
   findAll(row.tree, (props) => typeof props.children === "string" && props.children.startsWith(startsWith)).map((element) => element.props.style?.color);
 
@@ -809,7 +809,7 @@ test("a blocked task says why in the blocked colour, and keeps its time", () => 
   );
   assert.match(row.text, /Blocked.*needs the Apple ID password · Release prep/);
   // Fishbone (guide §3.2): small text takes the danger ink, not the raw fill (raw red is under 4.5:1 on white).
-  assert.deepEqual(colorOf(row, "needs the Apple ID password"), [`var(--orca-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`], "the reason takes the blocked colour's ink");
+  assert.deepEqual(colorOf(row, "needs the Apple ID password"), [`var(--fishbone-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`], "the reason takes the blocked colour's ink");
   assert.match(row.text, /Running 2h.*Updated 40m ago/);
   const plain = render(h, ticket({ status: "blocked", workingSince: at("10:00"), lastUpdateAt: at("11:20") }));
   assert.match(plain.text, /Blocked/, "plain Blocked when there is no reason");
@@ -829,7 +829,7 @@ test("a permission wait reads in the warning colour on line 2", () => {
   const row = render(h, ticket({ stage: "Build", owner: owned }));
   assert.match(row.text, /Build · Cache cleanup · waiting for your permission/);
   // Small text: the warning ink (the hue mixed halfway to the foreground), so it keeps 4.5:1.
-  assert.deepEqual(colorOf(row, "waiting for your permission"), [`var(--orca-progress-ink, color-mix(in srgb, ${colors.statusWarning} 50%, ${colors.foreground}))`]);
+  assert.deepEqual(colorOf(row, "waiting for your permission"), [`var(--fishbone-progress-ink, color-mix(in srgb, ${colors.statusWarning} 50%, ${colors.foreground}))`]);
 });
 
 test("an owner Orca has lost reads agent unavailable in words, with no chat and no press", () => {
@@ -884,7 +884,7 @@ test("a working stage is an accent pill on line 2", () => {
   // #245: the word is the accent's ink (the accent pulled halfway to the foreground, so it keeps
   // 4.5:1 on its own tint in any theme), on a 14% tint (was the bare accent on 16%).
   const word = findAll(pills[0], (props) => props.children === "Build")[0];
-  assert.equal(word.props.style.color, `var(--orca-progress-ink, color-mix(in srgb, ${colors.accent} 50%, ${colors.foreground}))`, "its text is the accent's ink");
+  assert.equal(word.props.style.color, `var(--fishbone-progress-ink, color-mix(in srgb, ${colors.accent} 50%, ${colors.foreground}))`, "its text is the accent's ink");
   assert.match(String(pills[0].props.style.backgroundImage), /color-mix\(in srgb, #2563eb 14%/, "the accent tinted over the surface, as a gradient layer");
   assert.equal(pills[0].props.style.flexShrink, 1, "a stage pill may shrink to its own ellipsis inside its 60% cap (#189 review)");
 });
@@ -897,11 +897,11 @@ test("a blocked task's pill is in the danger colour, and its reason follows in t
   assert.deepEqual(pills.map((pill) => text(pill)), ["Blocked"]);
   // #245: the pill's word is the danger colour's ink (was the bare danger colour), the reason stays plain red.
   const word = findAll(pills[0], (props) => props.children === "Blocked")[0];
-  assert.equal(word.props.style.color, `var(--orca-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "the pill is the blocked colour's ink");
+  assert.equal(word.props.style.color, `var(--fishbone-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "the pill is the blocked colour's ink");
   assert.equal(pills[0].props.style.flexShrink, 0, "the pill never shrinks; only the reason gives way");
   const reason = findAll(row.tree, (props) => props.children === "needs the Apple ID password");
   assert.equal(reason.length, 1, "the reason is its own text");
-  assert.equal(reason[0].props.style.color, `var(--orca-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "in the danger ink, like the pill");
+  assert.equal(reason[0].props.style.color, `var(--fishbone-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "in the danger ink, like the pill");
   assert.equal(reason[0].props.style.borderRadius, undefined, "and it is not a pill");
 });
 

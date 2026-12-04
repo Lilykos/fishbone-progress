@@ -45,7 +45,7 @@ for (const [mode, behaviour] of cases) {
       t.skip("The fake Chrome fixture is a shebang script; this check runs on POSIX only.");
       return;
     }
-    const dir = await tempFolder("orca-progress-fake-chrome-");
+    const dir = await tempFolder("fishbone-progress-fake-chrome-");
     t.after(() => removeFolder(dir));
     const fake = join(dir, "fake-chrome.mjs");
     await writeFile(fake, fakeChrome);
@@ -93,7 +93,7 @@ test("a Chrome whose first launch exits before opening its port is relaunched on
   }
   const realChrome = await findChrome();
   if (!realChrome) return t.skip("no Chrome is installed, so there is no launch to retry");
-  const dir = await tempFolder("orca-progress-retry-chrome-");
+  const dir = await tempFolder("fishbone-progress-retry-chrome-");
   t.after(() => removeFolder(dir));
   const marker = join(dir, "first-launch");
   const wrapper = join(dir, "first-launch-stalls.sh");

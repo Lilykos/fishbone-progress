@@ -89,7 +89,7 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 // color-mix()) but passes anything that starts with var(, and the browser then paints the
 // fallback.
 export function stateInk(hue: string, colors: Colors): string {
-  return `var(--orca-progress-ink, color-mix(in srgb, ${hue} ${pct(INK_SHARE)}, ${colors.foreground}))`;
+  return `var(--fishbone-progress-ink, color-mix(in srgb, ${hue} ${pct(INK_SHARE)}, ${colors.foreground}))`;
 }
 
 // The wash under a state's mark, as a background image (react-native-web drops a

@@ -54,7 +54,7 @@ import { parseBlocks } from "../shared/blocks.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "progress-home-")));
+const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-home-")));
 process.env.HOME = HOME;
 test.after(() => rm(HOME, { recursive: true, force: true }));
 const git = async (cwd: string, ...args: string[]) =>
@@ -893,17 +893,6 @@ test("each event records the Orca agent that wrote it, from FISHBONE_PROGRESS_AG
     lines.map((line) => line.by),
     ["agent-a", "session-b", undefined],
   );
-});
-
-// Fishbone Progress: ORCA_PROGRESS_AGENT_CWD, the first hook's name for it, is retired with the
-// command's old names; PROGRESS_AGENT_CWD (below) is the one the hook sets.
-test("the retired ORCA_PROGRESS_AGENT_CWD no longer names a subagent's workspace", async (t) => {
-  const w = await worktree(t);
-  const inWorkspace = await checkout(w.directory, ".claude", "worktrees", "agent-9");
-  const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
-  const { PROGRESS_AGENT_CWD: _, ...env } = process.env;
-  await promisify(execFile)(process.execPath, [cli, "start", "From a subagent"], { cwd: inWorkspace, env: { ...env, ORCA_PROGRESS_AGENT_CWD: w.directory } });
-  assert.equal((await w.dashboard()).dashboard.run, null, "the workspace's own dashboard is untouched");
 });
 
 test("the command reads the subagent's workspace from PROGRESS_AGENT_CWD, the name Orca accepts (#162)", async (t) => {
@@ -2022,7 +2011,7 @@ test("questions from earlier versions keep their state: a default without waits 
 });
 
 test("the server mirrors the question mode for the command, falling back to Work around, and removes it on cleanup", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "progress-home-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-home-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   type State = { status: "ready"; revision: string; values: { mode: QuestionMode } } | { status: "invalid"; revision: string; error: string };
   const listeners: Array<(state: State) => unknown> = [];
@@ -2042,14 +2031,14 @@ test("the server mirrors the question mode for the command, falling back to Work
   await listeners[0]({ status: "ready", revision: "3", values: { mode: "keep-building" } });
   await listeners[0]({ status: "invalid", revision: "4", error: "bad" });
   assert.equal(await readQuestionMode(home), "work-around", "invalid settings work around");
-  assert.deepEqual(await readdir(join(home, ".local", "state", "tidemark")), ["settings.json"], "no temp files left");
+  assert.deepEqual(await readdir(join(home, ".local", "state", "fishbone-progress")), ["settings.json"], "no temp files left");
   await writeFile(questionModePath(home), "{ not json");
   assert.equal(await readQuestionMode(home), "work-around", "a damaged mirror works around");
 
   void listeners[0]({ status: "ready", revision: "5", values: { mode: "stop" } });
   await mirror.stop();
   assert.equal(listeners.length, 0);
-  assert.deepEqual(await readdir(join(home, ".local", "state", "tidemark")), [], "a write pending at cleanup doesn't bring the mirror back");
+  assert.deepEqual(await readdir(join(home, ".local", "state", "fishbone-progress")), [], "a write pending at cleanup doesn't bring the mirror back");
   assert.equal(await readQuestionMode(home), "work-around", "agents fall back to the default while the plugin is off");
 
   const restarted = mirrorQuestionMode(settings, home);
@@ -2059,7 +2048,7 @@ test("the server mirrors the question mode for the command, falling back to Work
 });
 
 test("cleanup during the first read leaves no mirror behind", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "progress-home-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-home-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   let finishRead!: () => void;
   const read = new Promise<void>((resolve) => {
@@ -2327,7 +2316,7 @@ test("an installed copy's launcher follows Orca's current copy, and a developmen
     launcherPluginDirectory(`/Users/j/Library/Application Support/orca/plugins/lilykos.progress/${hash}`),
     "/Users/j/Library/Application Support/orca/plugins/lilykos.progress/current",
   );
-  assert.equal(launcherPluginDirectory("/Users/j/code/orca-progress"), "/Users/j/code/orca-progress");
+  assert.equal(launcherPluginDirectory("/Users/j/code/fishbone-progress"), "/Users/j/code/fishbone-progress");
   assert.equal(
     launcherPluginDirectory(`C:\\Users\\j\\AppData\\Roaming\\orca\\plugins\\lilykos.progress\\${hash}`),
     "C:\\Users\\j\\AppData\\Roaming\\orca\\plugins\\lilykos.progress\\current",
@@ -2335,7 +2324,7 @@ test("an installed copy's launcher follows Orca's current copy, and a developmen
 });
 
 test("the launcher is installed only on request, updated when stale, and never replaces another file", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "progress-home-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-home-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const path = defaultLauncherPath(home);
   assert.equal(path, join(home, ".local", "bin", "fishbone-progress"));
@@ -2344,7 +2333,7 @@ test("the launcher is installed only on request, updated when stale, and never r
   assert.equal(await installLauncher(path), true);
   assert.deepEqual(await launcherStatus(path, "/usr/bin"), { path, state: "current", onPath: false });
   assert.equal(await installLauncher(path), false, "a current launcher is left as is");
-  await writeFile(path, `#!/usr/bin/env node\n// Written by the progress Orca plugin. old\n`);
+  await writeFile(path, `#!/usr/bin/env node\n// Written by the fishbone-progress Orca plugin. old\n`);
   assert.equal((await launcherStatus(path)).state, "outdated");
   assert.equal(await installLauncher(path), true);
   const other = join(bin, "other");
@@ -2355,11 +2344,11 @@ test("the launcher is installed only on request, updated when stale, and never r
 });
 
 test("on Windows the launcher gets a .cmd beside it", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "progress-windows-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-windows-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const path = defaultLauncherPath(home);
   await mkdir(dirname(path), { recursive: true });
-  const before = `@echo off\r\nrem Written by the progress Orca plugin. Lets PowerShell and cmd run fishbone-progress.\r\nnode "%~dp0fishbone-progress" %*\r\nexit /b %errorlevel%\r\n`;
+  const before = `@echo off\r\nrem Written by the fishbone-progress Orca plugin. Lets PowerShell and cmd run fishbone-progress.\r\nnode "%~dp0fishbone-progress" %*\r\nexit /b %errorlevel%\r\n`;
   await writeFile(`${path}.cmd`, before);
   assert.equal((await launcherStatus(path, "", "win32")).state, "outdated", "a .cmd that runs whatever node the folder has needs an update");
   assert.equal(await installLauncher(path, "win32"), true);
@@ -2387,7 +2376,7 @@ test("a local deliverable opens on the daemon host by id, only inside the worktr
   await w.run("deliverable", "add", "Review", "reports/review.pdf");
   await w.run("deliverable", "add", "Gone", "reports/missing.pdf");
   // A log written before recording copied outside files, or by hand.
-  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  const away = await mkdtemp(join(tmpdir(), "fishbone-progress-away-"));
   t.after(() => rm(away, { recursive: true, force: true }));
   await writeFile(join(away, "outside.pdf"), "%PDF");
   await appendFile(
@@ -2419,7 +2408,7 @@ test("a report recorded from outside the worktree is copied into the dashboard's
   await w.run("ticket", "add", "Ticket 01: Rename links", "--estimate", "30");
   // A reviewer's own scratchpad, the way an agent working in another worktree
   // records one: an absolute path that is not in this dashboard's worktree.
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   await writeFile(join(scratch, "t03-review.md"), "# Review of PR #870\n\nNo blockers.\n");
   const added = await w.run("deliverable", "add", "Review of PR #870", join(scratch, "t03-review.md"), "--ticket", "T01");
@@ -2450,7 +2439,7 @@ test("a report recorded from outside the worktree is copied into the dashboard's
 test("a worktree path symlink to an external report is copied and previews", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const source = join(scratch, "linked.md");
   await writeFile(source, "# external report\n");
@@ -2464,7 +2453,7 @@ test("a worktree path symlink to an external report is copied and previews", asy
 test("recording outside the worktree refuses a folder and an oversized file, and warns about one that isn't there yet", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
-  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  const away = await mkdtemp(join(tmpdir(), "fishbone-progress-away-"));
   t.after(() => rm(away, { recursive: true, force: true }));
   await mkdir(join(away, "shots"));
   const folder = await w.run("deliverable", "add", "Shots", join(away, "shots"));
@@ -2490,7 +2479,7 @@ test("recording outside the worktree refuses a folder and an oversized file, and
 // or that command would quietly repair the first run's D1.
 test("a pending add before any run prints no command, and says how to record it under one", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const pending = join(scratch, "later.md");
   // No `start`: this record belongs to no run.
@@ -2548,7 +2537,7 @@ test("a pending add before any run prints no command, and says how to record it 
 // the id resolves to by then.
 test("a deferred add hint names its run, and a delayed retry repairs that run", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const pending = join(scratch, "later.md");
   // The same not-yet-written path is recorded as D1 in two runs.
@@ -2592,7 +2581,7 @@ test("deliverable import copies a report recorded before the fix, and keeps its 
   const w = await worktree(t);
   await w.run("start", "Run");
   await w.run("ticket", "add", "Ticket 03: Review", "--estimate", "30");
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   await writeFile(join(scratch, "t03-review.md"), "# Review\n\nTwo nits.\n");
   // Exactly what the Verbatim dashboard holds: recorded from a worker's own
@@ -2622,7 +2611,7 @@ test("deliverable import copies a report recorded before the fix, and keeps its 
 
 test("a report recorded in a finished run is repaired too, and that run's record is left as written", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const report = join(scratch, "t03-review.md");
   await writeFile(report, "# Review\n\nShips as it is.\n");
@@ -2674,7 +2663,7 @@ test("a report recorded in a finished run is repaired too, and that run's record
 
 test("deliverable import names an earlier run when the live one reuses the id", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const report = join(scratch, "t03-review.md");
   await writeFile(report, "# Review\n\nTwo nits.\n");
@@ -2730,7 +2719,7 @@ test("deliverable import refuses a link, a file that is already readable, and on
   const link = await w.run("deliverable", "import", "D2");
   assert.equal(link.code, 1, link.text);
   assert.match(link.text, /D2 is a link, so it has no file to copy/);
-  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  const away = await mkdtemp(join(tmpdir(), "fishbone-progress-away-"));
   t.after(() => rm(away, { recursive: true, force: true }));
   await appendFile(
     join(w.store, "progress.jsonl"),
@@ -2758,7 +2747,7 @@ test("deliverable import refuses a link, a file that is already readable, and on
 // back exactly what was generated.
 test("a generated command quotes every word, including one that starts with =", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const equals = join(scratch, "=ls");
   await writeFile(equals, "# Review\n");
@@ -2778,7 +2767,7 @@ test("a generated command quotes every word, including one that starts with =", 
   assert.equal(words[3], "'D1'", "the id is quoted");
   assert.equal(words[4], "--source", "the flag is the command's own word");
   assert.match(words[5], /^'.*'$/, "and the `=`-leading source is one quoted word");
-  const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
+  const sandbox = await mkdtemp(join(tmpdir(), "fishbone-progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const { readRuns: readRunsNow } = await import("./progress-file.ts");
   const live = (await readRunsNow(w.store)).runs[0];
@@ -2796,7 +2785,7 @@ test("a generated command quotes every word, including one that starts with =", 
 // paired one run's D1 with the next run's copy scope.
 test("the live dashboard and its run id come from one log snapshot", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const report = join(scratch, "report.md");
   await writeFile(report, "# One\n");
@@ -2834,7 +2823,7 @@ test("the live dashboard and its run id come from one log snapshot", async (t) =
 // from a subdirectory used to be stat-ed and copied against the process cwd, so
 // the confirmation was about one file and the copy could be another.
 test("a relative recorded source is confirmed and copied by its canonical path, not the process cwd", async (t) => {
-  const base = await realpath(await mkdtemp(join(tmpdir(), "progress-base-")));
+  const base = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-base-")));
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = join(base, "worktree");
   await mkdir(join(root, "sub"), { recursive: true });
@@ -2880,7 +2869,7 @@ test("a relative recorded source is confirmed and copied by its canonical path, 
 test("an import refuses a source that is missing or not a regular file, and copies nothing", { skip: process.platform === "win32" }, async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const pipe = join(scratch, "report.md");
   execFileSync("mkfifo", [pipe]);
@@ -2905,7 +2894,7 @@ test("an import refuses a source that is missing or not a regular file, and copi
 test("the panel reads only inside the worktree or the dashboard's own attachments folder", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
-  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  const away = await mkdtemp(join(tmpdir(), "fishbone-progress-away-"));
   t.after(() => rm(away, { recursive: true, force: true }));
   await writeFile(join(away, "secret.md"), "# Secret\n");
   await mkdir(join(w.store, "attachments"), { recursive: true });
@@ -3045,7 +3034,7 @@ test("a file inside a folder deliverable can't step out of the folder or the wor
   await w.run("start", "Run");
   await mkdir(join(w.directory, "shots"));
   await writeFile(join(w.directory, "secret.md"), "# Secret");
-  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  const away = await mkdtemp(join(tmpdir(), "fishbone-progress-away-"));
   t.after(() => rm(away, { recursive: true, force: true }));
   await writeFile(join(away, "x.md"), "# Away");
   await symlink(join(away, "x.md"), join(w.directory, "shots", "link.md"));
@@ -3389,7 +3378,7 @@ test("plain-text deliverables open in the default browser; pictures, video, audi
 });
 
 test("the skill is linked for every agent only on request, follows the copy Paseo runs, and never replaces another file", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "progress-skill-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-skill-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const paths = defaultSkillPaths(home);
   assert.deepEqual(
@@ -3417,7 +3406,7 @@ test("the skill is linked for every agent only on request, follows the copy Pase
   assert.equal(await installSkill(paths, plugin), false, "current links are left as is");
   // Orca: a copy of this plugin is known by its manifest (#9).
   await mkdir(plugin, { recursive: true });
-  await writeFile(join(plugin, "orca-plugin.json"), JSON.stringify({ id: "progress" }));
+  await writeFile(join(plugin, "orca-plugin.json"), JSON.stringify({ id: "fishbone-progress" }));
   const moved = join(home, "other-checkout");
   assert.equal((await skillStatus(paths, moved)).state, "outdated", "Paseo now runs another copy");
   assert.equal(await installSkill(paths, moved), true);
@@ -3426,14 +3415,14 @@ test("the skill is linked for every agent only on request, follows the copy Pase
 });
 
 test("after an update, links the user made follow the new copy without touching anything else", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "progress-skill-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-skill-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const [linked, other, missing] = defaultSkillPaths(home);
   const paths = [linked, other, missing];
   await installSkill([linked], join(home, "old-copy"));
   // Orca: a copy of this plugin is known by its manifest (#9).
   await mkdir(join(home, "old-copy"), { recursive: true });
-  await writeFile(join(home, "old-copy", "orca-plugin.json"), JSON.stringify({ id: "progress" }));
+  await writeFile(join(home, "old-copy", "orca-plugin.json"), JSON.stringify({ id: "fishbone-progress" }));
   await mkdir(other, { recursive: true });
   const updated = join(home, "new-copy");
   assert.equal((await skillStatus(paths, updated)).state, "outdated");
@@ -3455,7 +3444,7 @@ test("after an update, links the user made follow the new copy without touching 
 // #9: relinking adopts only links into a copy of this plugin, never another
 // tool's skills/fishbone-progress folder (a skill manager's, say).
 test("relinking repoints only links into a copy of this plugin", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "progress-skill-own-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-skill-own-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const [managed, oldVersion, otherCopy] = defaultSkillPaths(home);
   const link = async (path: string, target: string) => (await mkdir(dirname(path), { recursive: true }), await symlink(target, path));
@@ -3464,12 +3453,12 @@ test("relinking repoints only links into a copy of this plugin", async (t) => {
   await mkdir(skillshare, { recursive: true });
   await link(managed, skillshare);
   // An earlier version beside Orca's `current` copy, already deleted by Orca.
-  const plugins = join(home, "orca", "plugins", "local.progress");
+  const plugins = join(home, "orca", "plugins", "local.fishbone-progress");
   await link(oldVersion, join(plugins, "0123abcd", "skills", "fishbone-progress"));
   // Another copy of this plugin (a checkout), named by its manifest.
   const checkout = join(home, "checkout");
   await mkdir(join(checkout, "skills", "fishbone-progress"), { recursive: true });
-  await writeFile(join(checkout, "orca-plugin.json"), JSON.stringify({ id: "progress" }));
+  await writeFile(join(checkout, "orca-plugin.json"), JSON.stringify({ id: "fishbone-progress" }));
   await link(otherCopy, join(checkout, "skills", "fishbone-progress"));
 
   const current = join(plugins, "current");
@@ -3493,7 +3482,7 @@ test("Settings shows the skill as agents read it, without its frontmatter", asyn
 
 // A fresh repo, and the command run in any worktree of it.
 async function newRepo(t: TestContext) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "progress-repo-")));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-repo-")));
   const linked = `${directory}-linked`;
   t.after(() => Promise.all([directory, linked].map((path) => rm(path, { recursive: true, force: true }))));
   await git(directory, "init", "-q");
@@ -3542,13 +3531,13 @@ test("progress lives outside the repo: no setup, nothing for git to see", async 
   const result = await handleGetDashboard({ workspaceId: "ws-1", workspaceDirectory: repo.directory }, context);
   assert.ok("dashboard" in result);
   assert.equal(result.dashboard.run?.title, "Run");
-  assert.match(result.file, /^~\/\.local\/state\/tidemark\/progress-repo-[^/]+-[0-9a-f]{8}\/progress\.jsonl$/);
+  assert.match(result.file, /^~\/\.local\/state\/fishbone-progress\/fishbone-progress-repo-[^/]+-[0-9a-f]{8}\/progress\.jsonl$/);
   assert.equal(result.savedTo, null);
   assert.equal(result.inRepo, true);
 });
 
 test("outside git it works the same", async (t) => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "progress-nogit-")));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-nogit-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
   assert.equal(await runCli(["start", "Run"], { cwd: directory, now: () => minutes(0), out: () => {} }), 0);
   assert.equal((await findStore(directory)).directory, outsideDirectory(directory));
@@ -3578,7 +3567,7 @@ test("a repo's .scratch, committed or not, is left alone and never read", async 
       await handleMarkPanelOpened({ workspaceId: "ws-1", workspaceDirectory: repo.directory }, context);
       const result = await handleGetDashboard({ workspaceId: "ws-1", workspaceDirectory: repo.directory }, context);
       assert.ok("dashboard" in result);
-      assert.match(result.file, /^~\/\.local\/state\/tidemark\//, "from the store outside the repo");
+      assert.match(result.file, /^~\/\.local\/state\/fishbone-progress\//, "from the store outside the repo");
       assert.deepEqual([result.dashboard.run?.title, result.panelOpened], ["Mine", true]);
       assert.deepEqual(result.dashboard.deliverables, [], "nothing the .scratch file lists shows");
       assert.doesNotMatch(await readFile(join(outsideDirectory(repo.directory), "progress.jsonl"), "utf8"), /Planted/, "and none of it is copied out");
@@ -3638,7 +3627,7 @@ test("a repo's .scratch can't lead Progress to write, truncate or delete anythin
   for (const { name, plant } of cases)
     for (const commit of [true, false])
       await t.test(`${name}${commit ? "" : ", not committed"}`, async (sub) => {
-        const outsideDir = await realpath(await mkdtemp(join(tmpdir(), "progress-outside-")));
+        const outsideDir = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-outside-")));
         sub.after(() => rm(outsideDir, { recursive: true, force: true }));
         await writeFile(join(outsideDir, "victim.txt"), "mine\n");
         await oldScratch(outsideDir);
@@ -3657,7 +3646,7 @@ test("a repo's .scratch can't lead Progress to write, truncate or delete anythin
         assert.ok("dashboard" in result);
         assert.deepEqual(await snapshot(outsideDir), before, "nothing outside the repo changed");
         assert.deepEqual([result.dashboard.run?.title, result.panelOpened], ["hello", true], "the panel still works");
-        assert.match(result.file, /^~\/\.local\/state\/tidemark\//, "from the store outside the repo");
+        assert.match(result.file, /^~\/\.local\/state\/fishbone-progress\//, "from the store outside the repo");
       });
 });
 
@@ -3743,7 +3732,7 @@ test("a run start the dashboard can't read never names a saved run's file", asyn
   await writeFile(join(repo.directory, ".scratch", "progress.jsonl"), crafted);
   await git(repo.directory, "add", "-A");
   await git(repo.directory, "commit", "-qm", "a cloned repo with a crafted run");
-  await git(repo.directory, "config", "--local", "orca-progress.saveRuns", "docs/runs");
+  await git(repo.directory, "config", "--local", "fishbone-progress.saveRuns", "docs/runs");
   const runs = () => readdir(join(repo.directory, "docs", "runs")).catch(() => []);
 
   assert.equal((await repo.run(repo.directory, "activity", "add", "hello")).code, 0);
@@ -3760,11 +3749,11 @@ test("a run start the dashboard can't read never names a saved run's file", asyn
 });
 
 test("a saved-runs folder set outside Paseo is checked before each save", async (t) => {
-  const outsideDir = await mkdtemp(join(tmpdir(), "progress-outside-"));
+  const outsideDir = await mkdtemp(join(tmpdir(), "fishbone-progress-outside-"));
   t.after(() => rm(outsideDir, { recursive: true, force: true }));
   for (const folder of [`../${basename(outsideDir)}`, ".git/runs", ".GIT/runs"]) {
     const repo = await newRepo(t);
-    await git(repo.directory, "config", "--local", "orca-progress.saveRuns", folder);
+    await git(repo.directory, "config", "--local", "fishbone-progress.saveRuns", folder);
     assert.equal((await repo.run(repo.directory, "start", "Run")).code, 0);
     assert.deepEqual(await readdir(outsideDir), [], `nothing saved for "${folder}"`);
     assert.equal(
@@ -3777,7 +3766,7 @@ test("a saved-runs folder set outside Paseo is checked before each save", async 
     );
   }
   const repo = await newRepo(t);
-  await git(repo.directory, "config", "--local", "orca-progress.saveRuns", "nested/.git/runs");
+  await git(repo.directory, "config", "--local", "fishbone-progress.saveRuns", "nested/.git/runs");
   assert.equal((await repo.run(repo.directory, "start", "Run")).code, 0);
   assert.equal(
     await readdir(join(repo.directory, "nested")).then(
@@ -3790,7 +3779,7 @@ test("a saved-runs folder set outside Paseo is checked before each save", async 
 });
 
 test("saving a run never writes through a link, to the run's file or a folder above it", async (t) => {
-  const outsideDir = await realpath(await mkdtemp(join(tmpdir(), "progress-outside-")));
+  const outsideDir = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-outside-")));
   t.after(() => rm(outsideDir, { recursive: true, force: true }));
   const victim = join(outsideDir, "victim.txt");
   await writeFile(victim, "mine\n");
@@ -3829,7 +3818,7 @@ test("saving a run never writes through a link, to the run's file or a folder ab
     );
     await git(repo.directory, "add", "-A");
     await git(repo.directory, "commit", "-qm", "a cloned repo with links");
-    await git(repo.directory, "config", "--local", "orca-progress.saveRuns", folder);
+    await git(repo.directory, "config", "--local", "fishbone-progress.saveRuns", folder);
     assert.equal((await repo.run(repo.directory, "activity", "add", "hello")).code, 0, `${name}: the update still goes in`);
     assert.equal(await readFile(victim, "utf8"), "mine\n", `${name}: the file outside is unchanged`);
     assert.deepEqual(await readdir(outsideDir), ["victim.txt"], `${name}: nothing made outside the repo`);
@@ -3873,7 +3862,7 @@ test("git never runs from the repo, so a program the repo commits named git neve
 });
 
 test("when git fails in a repo, the panel doesn't offer saving, and git is asked again next time", async (t) => {
-  const broken = await mkdtemp(join(tmpdir(), "progress-broken-git-"));
+  const broken = await mkdtemp(join(tmpdir(), "fishbone-progress-broken-git-"));
   t.after(() => rm(broken, { recursive: true, force: true }));
   await writeFile(join(broken, "git"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   const fresh = await newRepo(t);
@@ -3887,7 +3876,7 @@ test("when git fails in a repo, the panel doesn't offer saving, and git is asked
 });
 
 test("Paseo's own paseo-progress skill links are never touched, even when they look outdated", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "progress-paseo-skill-"));
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-paseo-skill-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const paseoCopy = join(home, ".paseo", "plugins", "progress", "x", "skills", "paseo-progress");
   await mkdir(paseoCopy, { recursive: true });
@@ -3906,7 +3895,6 @@ test("the shipped skill teaches the fishbone-progress command only, with no Pase
   assert.match(text, /^name: fishbone-progress$/m);
   assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);
   assert.match(text, /fishbone-progress --help/);
-  assert.doesNotMatch(text, /tidemark|orca-progress|TIDEMARK_|ORCA_PROGRESS_/, "the retired names are gone: nothing answers to them");
   assert.match(text, /fishbone-progress ticket update T03 --stage <stage>/, "the subagent prompt");
   assert.match(text, /`start` refuses while a run is unfinished/, "the skill keeps an open run visible");
   assert.match(text, /`--replace` only when the user asks to abandon that run/, "replacement is the user's call");
@@ -3944,7 +3932,7 @@ test("the app is handed a copy of the validated file, and a large file is refuse
   await mkdir(join(w.directory, "reports"));
   await writeFile(join(w.directory, "reports", "review.md"), "# Review\n\nNo blockers.\n");
   await w.run("deliverable", "add", "Review", "reports/review.md");
-  const secret = await mkdtemp(join(tmpdir(), "progress-secret-"));
+  const secret = await mkdtemp(join(tmpdir(), "fishbone-progress-secret-"));
   t.after(() => rm(secret, { recursive: true, force: true }));
   await writeFile(join(secret, "secret.md"), "# Secret\n");
   const handed: string[] = [];
@@ -3978,8 +3966,8 @@ test("the app is handed a copy of the validated file, and a large file is refuse
 test("deliverable import confirms a link's target, not just the link's name", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
-  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const away = await mkdtemp(join(tmpdir(), "fishbone-progress-away-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => Promise.all([rm(away, { recursive: true, force: true }), rm(scratch, { recursive: true, force: true })]));
   const secret = join(away, "secret.md");
   await writeFile(secret, "# Secret\n");
@@ -4014,7 +4002,7 @@ test("deliverable import confirms a link's target, not just the link's name", as
 async function argvThroughShell(t: TestContext, command: string, cwd: string): Promise<string[]> {
   // A stub the shell finds first, so the suggested command is really parsed,
   // word-split and expanded by `sh` — and nothing in it can run.
-  const bin = await mkdtemp(join(tmpdir(), "progress-bin-"));
+  const bin = await mkdtemp(join(tmpdir(), "fishbone-progress-bin-"));
   t.after(() => rm(bin, { recursive: true, force: true }));
   await writeFile(join(bin, "fishbone-progress"), '#!/bin/sh\nfor word in "$@"; do printf "%s\\0" "$word"; done\n', { mode: 0o700 });
   const seen = join(bin, "argv");
@@ -4029,7 +4017,7 @@ async function argvThroughShell(t: TestContext, command: string, cwd: string): P
 
 test("a suggested import command is one literal argument list, and names its run unambiguously", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const nasty = join(scratch, `$(touch pwned)'quote`.concat(".md"));
   await writeFile(nasty, "# Review\n");
@@ -4052,7 +4040,7 @@ test("a suggested import command is one literal argument list, and names its run
   assert.equal(suggested.code, 1, suggested.text);
   const said = suggested.text.match(/Copy it with: (fishbone-progress deliverable import .*)$/m);
   assert.ok(said, `the suggestion is a whole command: ${suggested.text}`);
-  const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
+  const sandbox = await mkdtemp(join(tmpdir(), "fishbone-progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   assert.deepEqual(
     await argvThroughShell(t, said![1], sandbox),
@@ -4086,7 +4074,7 @@ test("a suggested import command is one literal argument list, and names its run
 // alone.
 test("a hinted selector still repairs the same run after the ordinals drift", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const report = join(scratch, "report.md");
   await writeFile(report, "# First run\n");
@@ -4142,7 +4130,7 @@ test("a hinted selector still repairs the same run after the ordinals drift", as
 
 test("two runs with the same title, and titles that look like selectors, still get a usable hint", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const report = join(scratch, "report.md");
   await writeFile(report, "# Review\n");
@@ -4176,7 +4164,7 @@ test("two runs with the same title, and titles that look like selectors, still g
 test("a suggestion's title and path are literal too when the file is gone", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
-  const away = await mkdtemp(join(tmpdir(), "progress-away-"));
+  const away = await mkdtemp(join(tmpdir(), "fishbone-progress-away-"));
   t.after(() => rm(away, { recursive: true, force: true }));
   const gone = join(away, "`touch pwned` $(id).md");
   await appendFile(
@@ -4187,7 +4175,7 @@ test("a suggestion's title and path are literal too when the file is gone", asyn
   assert.equal(goneRun.code, 1, goneRun.text);
   const said = goneRun.text.match(/fishbone-progress deliverable add .*$/m);
   assert.ok(said, goneRun.text);
-  const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
+  const sandbox = await mkdtemp(join(tmpdir(), "fishbone-progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   assert.deepEqual(
     await argvThroughShell(t, said![0], sandbox),
@@ -4201,7 +4189,7 @@ test("a suggestion's title and path are literal too when the file is gone", asyn
 // copy, so a reviewed report in a finished run cannot be rewritten under it.
 test("two runs recording the same source path each keep their own copy", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const report = join(scratch, "report.md");
   await writeFile(report, "# Run one\n");
@@ -4229,7 +4217,7 @@ test("two runs recording the same source path each keep their own copy", async (
 // bytes even after a later run records the same outside source path.
 test("a repaired archived report is not rewritten by a later run's copy", async (t) => {
   const w = await worktree(t);
-  const scratch = await mkdtemp(join(tmpdir(), "progress-scratch-"));
+  const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const report = join(scratch, "report.md");
   await writeFile(report, "# Run one\n");

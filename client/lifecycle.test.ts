@@ -14,12 +14,12 @@ test("registers the Fishbone Progress panel and a Command Center item that opens
   const h = clientHarness(directory);
   const stop = h.load("index.client.tsx").default(h.client);
   assert.deepEqual(plain(h.panels.map(({ id, title, locations }) => ({ id, title, locations }))), [
-    { id: "tidemark", title: "Fishbone Progress", locations: ["explorer"] },
+    { id: "fishbone-progress", title: "Fishbone Progress", locations: ["explorer"] },
   ]);
   const [item] = h.commandItems;
   assert.equal(item.title, "Progress: Open panel");
   item.onSelect({ openPanel: (id: string, options?: object) => h.client.openPanel(id, { workspaceId: "w", ...options }) });
-  assert.deepEqual(plain(h.openedPanels), [{ id: "tidemark", workspaceId: "w", location: "explorer" }], "Command Center opens the panel in Explorer");
+  assert.deepEqual(plain(h.openedPanels), [{ id: "fishbone-progress", workspaceId: "w", location: "explorer" }], "Command Center opens the panel in Explorer");
   assert.deepEqual(
     plain(h.settingsScreens.map(({ id, title }) => ({ id, title }))),
     [{ id: "settings", title: "Settings" }],
@@ -46,9 +46,9 @@ test("on Android, PDFs opened in a tab keep Paseo's own panel", () => {
 test("on a phone, Fishbone Progress opens in Explorer", () => {
   const h = clientHarness(directory, { "react-native": { Platform: { OS: "ios" } } });
   const stop = h.load("index.client.tsx").default(h.client);
-  assert.deepEqual(JSON.parse(JSON.stringify(h.panels.map(({ id, locations }) => ({ id, locations })))), [{ id: "tidemark", locations: ["explorer"] }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.panels.map(({ id, locations }) => ({ id, locations })))), [{ id: "fishbone-progress", locations: ["explorer"] }]);
   h.commandItems[0].onSelect({ openPanel: (id: string, options?: object) => h.client.openPanel(id, { workspaceId: "w", ...options }) });
-  assert.deepEqual(JSON.parse(JSON.stringify(h.openedPanels)), [{ id: "tidemark", workspaceId: "w", location: "explorer" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.openedPanels)), [{ id: "fishbone-progress", workspaceId: "w", location: "explorer" }]);
   stop();
 });
 
@@ -183,7 +183,7 @@ test("the skill banner names the agent folders, without the skill's own folder n
   const { skillNotice } = h.load("client/launcher.tsx");
   const notice = skillNotice({ state: "missing", targets: [{ path: "/h/.claude/skills/fishbone-progress", state: "missing" }] });
   assert.match(notice.text, /\/h\/\.claude\/skills/);
-  assert.doesNotMatch(notice.text, /skills\/orca-progress/);
+  assert.doesNotMatch(notice.text, /skills\/fishbone-progress/);
 });
 
 // Orca (#1): with skillshare, the banner says skillshare links it for every agent.

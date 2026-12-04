@@ -7,7 +7,7 @@ import test from "node:test";
 import { LAUNCH_FOLDER, makeFoldersIn, runProgram, writeFileIn } from "./system.ts";
 
 async function scratch(t: test.TestContext): Promise<string> {
-  const folder = realpathSync(await mkdtemp(join(tmpdir(), "progress-system-")));
+  const folder = realpathSync(await mkdtemp(join(tmpdir(), "fishbone-progress-system-")));
   t.after(() => rm(folder, { recursive: true, force: true }));
   return folder;
 }

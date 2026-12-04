@@ -1,16 +1,12 @@
 import { existsSync } from "node:fs";
-import { readFile, unlink } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFileIn } from "./system.ts";
 
-export const PLUGIN_ID = "tidemark";
-// Fishbone Progress: the command is fishbone-progress, its only name. Its earlier
-// names, tidemark and orca-progress (#252), are retired: Install command removes the
-// launchers this plugin wrote under them, and nothing answers to them any more.
+export const PLUGIN_ID = "fishbone-progress";
 export const COMMAND_NAME = "fishbone-progress";
-export const RETIRED_COMMAND_NAMES = ["tidemark", "orca-progress"] as const;
 
 // The plugin folder this code runs from: the nearest folder above it with an
 // orca-plugin.json. The worker runs from dist/worker.mjs, the bundled command
@@ -64,17 +60,9 @@ process.exit(run.status === null ? 1 : run.status);
 }
 
 const MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
-// What a launcher written before #252 says, when the plugin's id was
-// "progress": still this plugin's, so Update command rewrites it.
-const MARKERS = [MARKER, "Written by the progress Orca plugin"];
 
 export function defaultLauncherPath(home = homedir()): string {
   return join(home, ".local", "bin", COMMAND_NAME);
-}
-
-// The launchers under the command's retired names, beside the current one.
-export function retiredLauncherPaths(path: string): string[] {
-  return RETIRED_COMMAND_NAMES.map((name) => join(dirname(path), name));
 }
 
 export type LauncherState = "missing" | "current" | "outdated" | "foreign";
@@ -104,7 +92,7 @@ async function fileState(file: LauncherFile): Promise<LauncherState> {
   const current = await readFile(file.path, "utf8").catch(() => null);
   if (current === null) return "missing";
   if (current === file.content) return "current";
-  return MARKERS.some((marker) => current.includes(marker)) ? "outdated" : "foreign";
+  return current.includes(MARKER) ? "outdated" : "foreign";
 }
 
 async function fileStates(path: string, platform: NodeJS.Platform) {
@@ -128,40 +116,11 @@ export async function installLauncher(path: string, platform: NodeJS.Platform = 
   return wrote;
 }
 
-// The launchers this plugin wrote under the command's retired names (and their .cmd
-// files on Windows), beside the current one. Only a file that carries this plugin's
-// marker counts: anything else at those paths is someone else's and is left alone.
-async function retiredFiles(path: string, platform: NodeJS.Platform): Promise<string[]> {
-  if (basename(path) !== COMMAND_NAME) return [];
-  const found: string[] = [];
-  for (const retired of retiredLauncherPaths(path)) {
-    for (const file of platform === "win32" ? [retired, `${retired}.cmd`] : [retired]) {
-      const text = await readFile(file, "utf8").catch(() => null);
-      if (text !== null && MARKERS.some((marker) => text.includes(marker))) found.push(file);
-    }
-  }
-  return found;
-}
-
-// Install command: writes the fishbone-progress launcher and removes the ones this
-// plugin wrote under the retired names, so only the current name runs.
-export async function installLaunchers(path: string, platform: NodeJS.Platform = process.platform): Promise<boolean> {
-  const wrote = await installLauncher(path, platform);
-  let removed = false;
-  for (const file of await retiredFiles(path, platform)) {
-    await unlink(file);
-    removed = true;
-  }
-  return wrote || removed;
-}
-
-// For the panel: whether agents on this computer can run `fishbone-progress`. A
-// launcher this plugin left under a retired name makes it outdated, so Update
-// command removes it. When something else is in the way, path names that file.
+// For the panel: whether agents on this computer can run `fishbone-progress`.
+// When something else is in the way, path names that file.
 export async function launcherStatus(path = defaultLauncherPath(), pathEnv = process.env.PATH ?? "", platform: NodeJS.Platform = process.platform) {
   const files = await fileStates(path, platform);
-  const retired = await retiredFiles(path, platform);
-  const states = [...files.map((file) => file.state), ...retired.map(() => "outdated" as const)];
+  const states = files.map((file) => file.state);
   const foreign = files.find((file) => file.state === "foreign");
   const state: LauncherState = foreign
     ? "foreign"
@@ -187,6 +146,6 @@ export async function handleLauncherStatus() {
 // Runs only when the user presses Install in the panel.
 export async function handleInstallLauncher() {
   const path = defaultLauncherPath();
-  await installLaunchers(path);
+  await installLauncher(path);
   return launcherStatus(path);
 }

@@ -105,7 +105,7 @@ test("the site draws one mark everywhere: each page's symbol and the README's wo
   assert.ok(logo.length >= 3 && logo[0].startsWith("<rect"), "branding/fishbone/logo.svg is a tile with the drawing on it");
   for (const page of ["docs/index.html", "docs/guide.html", "docs/404.html"]) {
     const html = await read(page);
-    assert.doesNotMatch(html, /<symbol id="orca"|href="#orca"/, `${page} no longer draws the Tidemark orca`);
+    assert.doesNotMatch(html, /<symbol id="orca"|href="#orca"/, `${page} draws no orca symbol`);
     const symbols = html.match(/<symbol id="logo"[\s\S]*?<\/symbol>/g) ?? [];
     assert.equal(symbols.length, 1, `${page} defines the logo once`);
     assert.deepEqual(elements(symbols[0]), logo, `${page} draws branding/fishbone/logo.svg, element for element`);

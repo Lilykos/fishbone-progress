@@ -333,7 +333,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number, command = "fi
     lines.push("", `Skipped lines: ${dashboard.issues.map((issue) => `line ${issue.line} (${issue.reason})`).join(", ")}`);
   }
   if (dashboard.reporting.length) {
-    // Uncertainty about the reporting, not a blocker: say when Tidemark last
+    // Uncertainty about the reporting, not a blocker: say when the plugin last
     // heard about the ticket instead of claiming the work is stuck (#48).
     lines.push("", "No recent progress update");
     for (const gap of dashboard.reporting) {

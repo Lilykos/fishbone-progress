@@ -46,7 +46,7 @@ function caseFolded(path: string): string {
 }
 
 // The worktree a command records progress for (#90): an explicit --dashboard
-// or ORCA_PROGRESS_DASHBOARD names the dashboard, so a worker in its own
+// or FISHBONE_PROGRESS_DASHBOARD names the dashboard, so a worker in its own
 // worktree can record on the coordinator's without cd-ing there. The path is
 // resolved from where the command runs and may name a subfolder. A typo must
 // never create an orphan dashboard, so the path has to exist as a folder and

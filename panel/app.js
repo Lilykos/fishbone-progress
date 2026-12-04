@@ -35072,7 +35072,7 @@ var INK_SHARE = 0.5;
 var WASH_SHARE = 0.06;
 var pct = (share) => `${Math.round(share * 100)}%`;
 function stateInk(hue, colors3) {
-  return `var(--orca-progress-ink, color-mix(in srgb, ${hue} ${pct(INK_SHARE)}, ${colors3.foreground}))`;
+  return `var(--fishbone-progress-ink, color-mix(in srgb, ${hue} ${pct(INK_SHARE)}, ${colors3.foreground}))`;
 }
 function stateTint(hue) {
   const fill2 = `color-mix(in srgb, ${hue} ${pct(TINT_SHARE)}, transparent)`;
@@ -36231,7 +36231,7 @@ function ModalView({ title, icon, open: open2, onOpenChange, children, maxWidth 
 var modalLayers = [];
 var inertBeforeModal = /* @__PURE__ */ new Map();
 var modalBodyObserver = null;
-var LIVE_REGION_HOST_ID = "orca-progress-live-regions";
+var LIVE_REGION_HOST_ID = "fishbone-progress-live-regions";
 function liveRegionHost() {
   if (typeof document === "undefined") return null;
   let host = document.getElementById(LIVE_REGION_HOST_ID);
@@ -43735,14 +43735,13 @@ var messages = {
   historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name) => `Use ${name}`,
   launcherMissing: (path) => `Agents record progress with the fishbone-progress command, which isn't installed yet. Installing adds it at ${path}`,
-  launcherOutdated: (path) => `The fishbone-progress command at ${path} is missing or out of date, or a launcher under its retired names (tidemark, orca-progress) is still beside it. Updating writes fishbone-progress and removes those.`,
+  launcherOutdated: (path) => `The fishbone-progress command at ${path} is missing or out of date.`,
   launcherForeign: (path) => `Something else already exists at ${path}, so the plugin won't install there. The README shows how to install it elsewhere.`,
   launcherOffPath: (path) => `fishbone-progress is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
   launcherInstalled: (path) => `Installed fishbone-progress at ${path}`,
   skillSkipped: (paths) => ` Something else is already at ${paths}, so the plugin leaves it alone.`,
   skillMissing: (paths, skipped) => `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
   skillOutdated: (paths, skipped) => `The fishbone-progress skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
-  skillLegacy: (paths, skipped) => `The skill in ${paths} still has a retired name (tidemark or orca-progress). Updating links it as fishbone-progress and removes the old link.${skipped}`,
   questionForYouIn: (workspace) => `Question for you in ${workspace}`,
   skillshareMissing: (source) => `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
   skillshareOutdated: (source) => `The fishbone-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
@@ -48248,7 +48247,7 @@ function StepButton({
 // client/pills.tsx
 var import_jsx_runtime22 = __toESM(require_jsx_runtime(), 1);
 function progressPanel() {
-  return { id: "tidemark", location: "explorer" };
+  return { id: "fishbone-progress", location: "explorer" };
 }
 function useFocusedPill(workspaceId, workspace) {
   const queryClient = useQueryClient();
@@ -48288,7 +48287,7 @@ function useFocusedPill(workspaceId, workspace) {
   };
 }
 function PillContent(props) {
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AttentionPopover, { ...props, openPanel: () => props.openPanel("tidemark", { workspaceId: props.workspaceId, location: "explorer" }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AttentionPopover, { ...props, openPanel: () => props.openPanel("fishbone-progress", { workspaceId: props.workspaceId, location: "explorer" }) });
 }
 
 // client/logo-svg.ts
@@ -48756,10 +48755,8 @@ function skillNotice(status, m2 = messages) {
   switch (status.state) {
     case "missing":
       return { text: m2.skillMissing(folders("missing").join(m2.listSeparator), skipped), action: m2.installSkill };
-    case "outdated": {
-      const legacy = status.targets.filter((target) => target.state === "outdated").every((target) => /[\\/](?:tidemark|orca-progress)$/.test(target.path));
-      return { text: (legacy ? m2.skillLegacy : m2.skillOutdated)(folders("outdated").join(m2.listSeparator), skipped), action: m2.updateSkill };
-    }
+    case "outdated":
+      return { text: m2.skillOutdated(folders("outdated").join(m2.listSeparator), skipped), action: m2.updateSkill };
     case "foreign":
       return { text: m2.skillForeign };
     case "current":
@@ -48767,7 +48764,7 @@ function skillNotice(status, m2 = messages) {
   }
 }
 function folderOf(path) {
-  return path.replace(/[\\/](?:fishbone-progress|tidemark|orca-progress)$/, "");
+  return path.replace(/[\\/]fishbone-progress$/, "");
 }
 function setupRows(launcher, tools, skill, m2 = messages) {
   const rows = [];
@@ -50476,7 +50473,7 @@ function Segment({ colors: colors3, segment, quiet, running, label }) {
     }
   );
 }
-var SWEEP_KEYFRAMES = "orca-progress-sweep";
+var SWEEP_KEYFRAMES = "fishbone-progress-sweep";
 function ensureSweepKeyframes() {
   if (typeof document === "undefined" || document.getElementById(SWEEP_KEYFRAMES)) return;
   const style = document.createElement("style");

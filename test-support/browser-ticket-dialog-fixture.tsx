@@ -55,7 +55,7 @@ const ticket: Ticket = {
   lastUpdateAt: "2026-11-26T11:57:00.000Z",
   note: "Menu renders under the gear; wiring Save to the repo's states next, then the keyboard tests.",
   owner: { agentId: "pi-1", workspaceId: "w-chat", agentKind: "pi", claimed: true },
-  source: { url: "https://github.com/Lilykos/orca-progress/issues/829" },
+  source: { url: "https://github.com/Lilykos/fishbone-progress/issues/829" },
   history: [
     { at: "2026-11-26T10:20:00.000Z", status: "working" },
     { at: "2026-11-26T10:40:00.000Z", note: "Scoping the menu against the indicator dropdown, which shares its list" },

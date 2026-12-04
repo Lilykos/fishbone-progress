@@ -4,8 +4,8 @@
 // from Orca's `current` copy of the plugin (updates follow it), and a sync links
 // it everywhere. Only skillshare's CLI is used, never its files or config.
 import { readFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-import { isCopyOfThisPlugin, LEGACY_SKILL_NAMES, SKILL_NAME, type SkillState, skillSource } from "./skill.ts";
+import { dirname, join } from "node:path";
+import { isCopyOfThisPlugin, SKILL_NAME, type SkillState, skillSource } from "./skill.ts";
 import { runProgram } from "./system.ts";
 
 export type SkillshareRun = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
@@ -37,24 +37,13 @@ async function sourceFolder(run: SkillshareRun): Promise<string | null> {
   return typeof path === "string" && path ? path : null;
 }
 
-async function recordedSource(run: SkillshareRun, name: string = SKILL_NAME): Promise<string | null | undefined> {
+async function recordedSource(run: SkillshareRun): Promise<string | null | undefined> {
   const { code, stdout } = await run(["list", "--json", "-g"]);
   if (code !== 0) return undefined;
   const entries = json(stdout);
   if (!Array.isArray(entries)) return undefined;
-  const entry = entries.find((item: { name?: unknown }) => item?.name === name) as { source?: unknown } | undefined;
+  const entry = entries.find((item: { name?: unknown }) => item?.name === SKILL_NAME) as { source?: unknown } | undefined;
   return entry ? (typeof entry.source === "string" ? entry.source : "") : null;
-}
-
-// The skill's retired names (tidemark, orca-progress) that skillshare holds from a copy
-// of this plugin. Another skill that happens to use one of those names is left alone.
-async function retiredEntries(pluginDirectory: string, run: SkillshareRun): Promise<string[]> {
-  const found: string[] = [];
-  for (const name of LEGACY_SKILL_NAMES) {
-    const recorded = await recordedSource(run, name);
-    if (recorded && basename(recorded) === name && (await isCopyOfThisPlugin(dirname(dirname(recorded)), pluginDirectory))) found.push(name);
-  }
-  return found;
 }
 
 async function sameSkill(a: string, b: string): Promise<boolean> {
@@ -109,23 +98,12 @@ export async function skillshareStatus(pluginDirectory: string, run: SkillshareR
   }
   const ours = recorded === skillSource(pluginDirectory) || (recorded !== "" && (await isCopyOfThisPlugin(dirname(dirname(recorded)), pluginDirectory)));
   if (!ours) return result("foreign");
-  const retired = await retiredEntries(pluginDirectory, run);
   const sourceCurrent = recorded === skillSource(pluginDirectory) && (await sameSkill(path, skillSource(pluginDirectory)));
   const diff = await syncDiff(run);
   const targets = [{ path, state: sourceCurrent ? "current" as const : "outdated" as const }];
   if (diff.state === "outdated") targets.push(...diff.paths.map((targetPath) => ({ path: targetPath, state: "outdated" as const })));
   if (diff.state === "unknown" && sourceCurrent) targets[0] = { path, state: "outdated" };
-  targets.push(...retired.map((name) => ({ path: join(source, name), state: "outdated" as const })));
-  return { state: sourceCurrent && diff.state === "current" && !retired.length ? "current" : "outdated", targets, manager: "skillshare" };
-}
-
-// Uninstalls the entries skillshare holds under the skill's retired names from a copy of
-// this plugin. skillshare moves them to its trash for 7 days rather than deleting them.
-async function removeRetired(pluginDirectory: string, run: SkillshareRun): Promise<void> {
-  for (const name of await retiredEntries(pluginDirectory, run)) {
-    const removed = await run(["uninstall", name, "-g", "--json"]);
-    if (removed.code !== 0) throw new Error(`skillshare uninstall ${name} failed: ${(removed.stderr || removed.stdout).trim()}`);
-  }
+  return { state: sourceCurrent && diff.state === "current" ? "current" : "outdated", targets, manager: "skillshare" };
 }
 
 async function installAndSync(pluginDirectory: string, run: SkillshareRun): Promise<void> {
@@ -153,7 +131,6 @@ export async function installWithSkillshare(pluginDirectory: string, run: Skills
   if (!status) throw new Error("skillshare isn't available.");
   if (status.state === "foreign") throw new Error(`skillshare already has a ${SKILL_NAME} skill that this plugin didn't install (${status.targets[0].path}).`);
   if (status.state !== "current") {
-    await removeRetired(pluginDirectory, run);
     if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
     else await installAndSync(pluginDirectory, run);
   }

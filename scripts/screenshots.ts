@@ -40,7 +40,7 @@ async function shoot(page: BrowserPage, name: string, clip: Box) {
 
 // Lossless and exact: the WebP decodes to the very pixels Chrome captured.
 async function writeWebp(png: Buffer, path: string) {
-  const work = await mkdtemp(join(tmpdir(), "tidemark-shot-"));
+  const work = await mkdtemp(join(tmpdir(), "fishbone-progress-shot-"));
   try {
     const source = join(work, "shot.png");
     await writeFile(source, png);

@@ -12,9 +12,8 @@ import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, re
 import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot, subagentCheckoutOf } from "./paths.ts";
 
 export { dashboardRoot } from "./paths.ts";
-import { installLaunchers } from "./launcher.ts";
+import { installLauncher } from "./launcher.ts";
 import { findStore, saveRunCopy } from "./store.ts";
-import { migrateStateOnStart } from "./state-folder.ts";
 import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName, snapshotNameFor } from "./snapshot.ts";
 import { type ExpectedFile } from "./safe-open.ts";
 import { readQuestionMode } from "./question-mode.ts";
@@ -103,7 +102,7 @@ function ownerOf(input: {
 export function placementOf(shown: unknown): AgentPlacement | null {
   const places = (shown as { result?: { places?: unknown[] } } | null)?.result?.places;
   if (!Array.isArray(places) || !places.length) return null;
-  // This computer's place is the one a Tidemark workspace runs on; a session only
+  // This computer's place is the one a Fishbone Progress workspace runs on; a session only
   // on another host names a workspace id this plugin can't read, so it is no
   // answer at all (#96 F4).
   const local = places.filter((place) => {
@@ -206,8 +205,7 @@ interface RecordCommand extends Command {
   allowedWhenFinished?: boolean;
 }
 
-// Fishbone Progress: the command is `fishbone-progress`, its only name. The names
-// it had before (tidemark, and orca-progress before #252) are retired and no longer run.
+// The command is `fishbone-progress`, its only name.
 export const PROGRAM_NAMES = ["fishbone-progress"] as const;
 export type ProgramName = (typeof PROGRAM_NAMES)[number];
 let USAGE_NAME: ProgramName = "fishbone-progress";
@@ -246,8 +244,8 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
   return { argv: rest, dashboard };
 }
 
-// The named dashboard has to be somewhere the Tidemark panel could ever look:
-// an existing folder with a git root or a Tidemark log already. A typo is a
+// The named dashboard has to be somewhere the Fishbone Progress panel could ever
+// look: an existing folder with a git root or a Fishbone Progress log already. A typo is a
 // refused command, not a brand-new dashboard nobody sees (#90 fix round 1).
 function dashboardTarget(options: CliOptions, dashboard: string, fromEnv: boolean): string {
   const source = fromEnv ? "FISHBONE_PROGRESS_DASHBOARD" : "--dashboard";
@@ -1266,7 +1264,7 @@ const RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 const RECAP_SUMMARY =
   `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 const INSTALL_SUMMARY =
-  "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs. Launchers this plugin wrote under the command's retired names (tidemark, orca-progress) in the same folder are removed.";
+  "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs.";
 const DEFAULT_LAUNCHER = "~/.local/bin/fishbone-progress";
 
 function help(): string {
@@ -1403,7 +1401,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       return 0;
     }
     const target = resolve(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
-    out((await installLaunchers(target)) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
+    out((await installLauncher(target)) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
   const twoWord = commands[`${first} ${second}`];
@@ -1490,12 +1488,6 @@ function isMain(): boolean {
 }
 
 if (isMain()) {
-  // #252: move ~/.local/state/orca-progress to ~/.local/state/tidemark once,
-  // before anything reads the state. A failed move leaves the old folder in use.
-  // When both folders exist, say once, on stderr, which one is used: stdout
-  // stays what scripts and agents read.
-  const migration = migrateStateOnStart();
-  if (migration?.state === "both" && migration.message) console.error(`fishbone-progress: ${migration.message}`);
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
     program: programName(),

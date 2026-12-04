@@ -17,7 +17,7 @@ import { waitFor, WAIT_STEP_MS } from "../test-support/wait.ts";
 const WORKSPACE = "identity:wt2:local:states";
 const DIRECTORY = "/work/shop/states";
 const workspace = { id: WORKSPACE, projectId: "shop", projectDisplayName: "shop", projectRootPath: DIRECTORY, directory: DIRECTORY, projectKind: "git", kind: "worktree", name: "states", title: null, status: "active" };
-const notConfigured = { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened: true, file: "~/.local/state/tidemark/states/progress.jsonl", savedTo: null, inRepo: true, lastSave: null, root: DIRECTORY, version: "v1", runId: null };
+const notConfigured = { configured: false, dashboard: EMPTY_DASHBOARD, panelOpened: true, file: "~/.local/state/fishbone-progress/states/progress.jsonl", savedTo: null, inRepo: true, lastSave: null, root: DIRECTORY, version: "v1", runId: null };
 
 function stubOrca(options: { focused: string | null; progress: () => unknown }) {
   (globalThis as Record<string, unknown>).orca = {

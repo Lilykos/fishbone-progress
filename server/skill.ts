@@ -6,21 +6,13 @@ import { installWithSkillshare, refreshSkillshare, skillshareStatus } from "./sk
 import { linkFolderIn, removeLinkIn } from "./system.ts";
 
 export const SKILL_NAME = "fishbone-progress";
-// The skill's retired names: tidemark, and orca-progress before #252. A link by
-// either name that this plugin made is removed by Install skill.
-export const LEGACY_SKILL_NAMES = ["tidemark", "orca-progress"] as const;
-// The plugin's manifest id now, and before #252.
-const PLUGIN_IDS = ["tidemark", "progress"];
+// The plugin's manifest id.
+const PLUGIN_IDS = ["fishbone-progress"];
 
 // The same three folders Paseo installs its own skills into: the shared
 // ~/.agents folder plus Claude Code's and Codex's own.
 export function defaultSkillPaths(home = homedir()): string[] {
   return [".agents", ".claude", ".codex"].map((folder) => join(home, folder, "skills", SKILL_NAME));
-}
-
-// Where Install skill put the skill under its retired names.
-export function legacySkillPaths(home = homedir()): string[] {
-  return defaultSkillPaths(home).flatMap((path) => LEGACY_SKILL_NAMES.map((name) => join(dirname(path), name)));
 }
 
 export function skillSource(pluginDirectory: string): string {
@@ -43,10 +35,10 @@ export async function skillState(path: string, pluginDirectory: string): Promise
 }
 
 // Orca: a link is this plugin's only when it leads into a copy of it: a folder
-// whose manifest is this plugin's (Tidemark's, or Progress's before #252), or an
-// earlier version beside Orca's `current` copy (Orca deletes those, so their
-// manifest may be gone). Another tool's skills/tidemark folder, a skill
-// manager's say, is never taken over.
+// whose manifest is this plugin's, or an earlier version beside Orca's
+// `current` copy (Orca deletes those, so their manifest may be gone). Another
+// tool's skills/fishbone-progress folder, a skill manager's say, is never
+// taken over.
 export async function isCopyOfThisPlugin(root: string, pluginDirectory: string): Promise<boolean> {
   if (basename(pluginDirectory) === "current" && dirname(root) === dirname(pluginDirectory)) return true;
   const manifest = await readFile(join(root, "orca-plugin.json"), "utf8").catch(() => null);
@@ -89,53 +81,18 @@ async function link(path: string, pluginDirectory: string) {
   await linkFolderIn(dirname(path), basename(path), skillSource(pluginDirectory));
 }
 
-// Whether a link at a retired path (skills/tidemark, skills/orca-progress) is one
-// this plugin made under that name. It leads into a copy of this plugin, or, once
-// Orca has removed that copy, into this plugin's folder where Orca keeps plugins. A link elsewhere
-// or a real folder is someone else's and is never removed.
-export async function isLegacyLink(path: string, pluginDirectory: string): Promise<boolean> {
-  const stats = await lstat(path).catch(() => null);
-  if (!stats?.isSymbolicLink()) return false;
-  const target = resolve(dirname(path), await readlink(path));
-  if (!(LEGACY_SKILL_NAMES as readonly string[]).includes(basename(target)) || basename(dirname(target)) !== "skills") return false;
-  const root = dirname(dirname(target));
-  if (await isCopyOfThisPlugin(root, pluginDirectory)) return true;
-  // Once Orca has removed that copy, only its folder name is left to go by:
-  // Orca keys a plugin folder by its id (`progress` before #252, `tidemark`
-  // now), alone or after a source (`local.`, a catalog owner's `<owner>.`).
-  const gone = !(await lstat(target).catch(() => null));
-  const folder = /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root);
-  return gone && Boolean(folder && PLUGIN_IDS.includes(folder[1].split(".").at(-1)!));
-}
-
-// "current" once every folder that can take the link has it, and no link by
-// the skill's earlier name that this plugin made is left beside it.
-export async function skillStatus(paths: string[], pluginDirectory: string, legacy: string[] = []) {
+// "current" once every folder that can take the link has it.
+export async function skillStatus(paths: string[], pluginDirectory: string) {
   const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState(path, pluginDirectory) })));
   const states = targets.map((target) => target.state);
-  let state: SkillState = states.includes("outdated")
+  const state: SkillState = states.includes("outdated")
     ? "outdated"
     : states.includes("missing")
       ? "missing"
       : states.includes("current")
         ? "current"
         : "foreign";
-  const old = [];
-  for (const path of legacy) if (await isLegacyLink(path, pluginDirectory)) old.push({ path, state: "outdated" as const });
-  if (old.length && state === "current") state = "outdated";
-  return { state, targets: [...targets, ...old] };
-}
-
-// Install skill removes the links this plugin made under the skill's earlier
-// name, so agents don't load two copies. Returns whether it removed one.
-export async function removeLegacyLinks(legacy: string[], pluginDirectory: string): Promise<boolean> {
-  let removed = false;
-  for (const path of legacy) {
-    if (!(await isLegacyLink(path, pluginDirectory))) continue;
-    await removeLinkIn(dirname(path), basename(path));
-    removed = true;
-  }
-  return removed;
+  return { state, targets };
 }
 
 // The copy of the plugin Orca runs. An installed copy is named by Orca's
@@ -161,7 +118,7 @@ export function repairSkill(): Promise<unknown> {
 export async function handleSkillStatus() {
   await repairSkill();
   const directory = await findPluginDirectory();
-  return (await skillshareStatus(directory)) ?? skillStatus(defaultSkillPaths(), directory, legacySkillPaths());
+  return (await skillshareStatus(directory)) ?? skillStatus(defaultSkillPaths(), directory);
 }
 
 // SKILL.md's frontmatter holds one-line fields; only the description is shown.
@@ -187,6 +144,5 @@ export async function handleInstallSkill() {
   const pluginDirectory = await findPluginDirectory();
   if (await skillshareStatus(pluginDirectory)) return installWithSkillshare(pluginDirectory);
   await installSkill(defaultSkillPaths(), pluginDirectory);
-  await removeLegacyLinks(legacySkillPaths(), pluginDirectory);
-  return skillStatus(defaultSkillPaths(), pluginDirectory, legacySkillPaths());
+  return skillStatus(defaultSkillPaths(), pluginDirectory);
 }

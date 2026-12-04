@@ -286,10 +286,7 @@ export function createAttentionWatcher(deps: AttentionDeps) {
         for (const question of attention?.questions ?? []) {
           const key = questionKey(workspace.id, question);
           next.add(key);
-          // A key stored before the asked-at was part of it still means "seen":
-          // the upgrade neither re-notifies an old question nor hides a new one.
-          const legacy = `${workspace.id} ${question.id}`;
-          if (!baseline && !seen!.has(key) && !seen!.has(legacy) && notifyOn) {
+          if (!baseline && !seen!.has(key) && notifyOn) {
             await host("notifications.show", () => deps.notify({ title: m.questionForYouIn(workspace.name), body: `${question.id}: ${question.question}` })).catch(() => {});
           }
         }

@@ -10,7 +10,7 @@ const runProgram: Run = (command, args) =>
 // Orca installs a plugin under plugins/<key>/<content hash>, with `current`
 // naming the one it runs; a development folder loads as local.<id>.
 export function pluginKey(root: string): string {
-  return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.tidemark";
+  return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.fishbone-progress";
 }
 
 // Where Orca's CLI may be, in order. Orca names it in ORCA_CLI_COMMAND when it
@@ -27,7 +27,7 @@ export async function openPanel(
   platform: NodeJS.Platform = process.platform,
   env: Record<string, string | undefined> = process.env,
 ): Promise<string> {
-  const args = ["plugin", "open", pluginKey(root), "--panel", "tidemark", "--json"];
+  const args = ["plugin", "open", pluginKey(root), "--panel", "fishbone-progress", "--json"];
   const commands = cliCandidates(platform, env);
   for (const command of commands) {
     try {

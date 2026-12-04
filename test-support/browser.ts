@@ -263,7 +263,7 @@ export async function withBrowser(options: BrowserOptions, run: (page: BrowserPa
   const chromePath = await findChrome();
   if (!chromePath) return false;
 
-  const work = await tempFolder("orca-progress-browser-");
+  const work = await tempFolder("fishbone-progress-browser-");
   let chrome: ReturnType<typeof spawn> | undefined;
   let cdp: Devtools | undefined;
   const server = createServer(async (request, response) => {

@@ -132,7 +132,7 @@ test("the Done fold row's name says how many are done and how long they took, no
 });
 
 test("the separator dots between a row's state, chat and issue are hidden from screen readers", async () => {
-  const working = ticket({ stage: "Build", stageSince: minutesAgo(20), source: { url: "https://github.com/Lilykos/orca-progress/issues/208" } });
+  const working = ticket({ stage: "Build", stageSince: minutesAgo(20), source: { url: "https://github.com/Lilykos/fishbone-progress/issues/208" } });
   const { container, stop } = await render(
     h("div", null, ticketLines({ colors, ticket: working, now: NOW, presence: "working", snapshot: { title: "Polish chat", agent: "claude" } as never, place: null }).line2),
   );

@@ -11,8 +11,8 @@ import { Spinner } from "./spinner";
 import { messages } from "./i18n";
 import { AttentionPopover } from "./pill-popover";
 
-export function progressPanel(): { id: "tidemark"; location: "explorer" } {
-  return { id: "tidemark", location: "explorer" };
+export function progressPanel(): { id: "fishbone-progress"; location: "explorer" } {
+  return { id: "fishbone-progress", location: "explorer" };
 }
 
 export function useFocusedPill(workspaceId: string | null, workspace: { directory: string; status: string; local?: boolean } | null | undefined) {
@@ -53,5 +53,5 @@ export function useFocusedPill(workspaceId: string | null, workspace: { director
 }
 
 function PillContent(props: PluginButtonContentProps) {
-  return <AttentionPopover {...props} openPanel={() => props.openPanel("tidemark", { workspaceId: props.workspaceId, location: "explorer" })} />;
+  return <AttentionPopover {...props} openPanel={() => props.openPanel("fishbone-progress", { workspaceId: props.workspaceId, location: "explorer" })} />;
 }

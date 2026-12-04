@@ -8,11 +8,11 @@ import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 
 // One throwaway HOME for the whole file: a test that restores the real one in t.after
 // could otherwise let a late write by the worker land in ~/.local/state (#187 review).
-process.env.HOME = await tempFolder("orca-progress-worker-home-");
+process.env.HOME = await tempFolder("fishbone-progress-worker-home-");
 
 test("the worker starts upstream's server and answers every upstream RPC", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-home-");
+  process.env.HOME = await tempFolder("fishbone-progress-home-");
   t.after(() => (process.env.HOME = previous));
   const handled: string[] = [];
   const commands: string[] = [];
@@ -24,7 +24,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     log: () => {},
   });
   await deactivate();
-  assert.deepEqual(commands, ["tidemark.open"], "Progress: Open panel in the command palette");
+  assert.deepEqual(commands, ["fishbone-progress.open"], "Progress: Open panel in the command palette");
   assert.deepEqual(handled.sort(), [
     "adapter.agent",
     "adapter.answer-target",
@@ -101,7 +101,7 @@ test("an agent Orca starts in a workspace learns that workspace, so a subagent's
 
 test("the launch hook sends no ORCA_ name (#162)", async () => {
   // Orca logged `change ignored: Invalid key in record` for the one key the hook
-  // added, ORCA_PROGRESS_AGENT_CWD. The ORCA_ prefix is the likely cause, not a
+  // added, an ORCA_-prefixed name for the agent's folder. The ORCA_ prefix is the likely cause, not a
   // proven one: Orca's types state no rule, and the new name is unchecked in Orca.
   const fire = await launchHook([{ path: "/repo/main", hostId: "local" }]);
   const started = (await fire({ ...launch, workspaceId: eventId("/repo/main") })) as { event: { env: Record<string, string> } };
@@ -113,7 +113,7 @@ test("the launch hook sends no ORCA_ name (#162)", async () => {
 test("the launch hook does not choose a dashboard for the worker (#90 fix round 1)", async () => {
   const fire = await launchHook([{ path: "/repo/child", hostId: "local" }]);
   const started = (await fire({ ...launch, workspaceId: eventId("/repo/child") })) as { event: { env: Record<string, string> } };
-  assert.equal(started.event.env.ORCA_PROGRESS_DASHBOARD, undefined, "the flag in the worker's brief chooses the dashboard, not the hook");
+  assert.equal(started.event.env.FISHBONE_PROGRESS_DASHBOARD, undefined, "the flag in the worker's brief chooses the dashboard, not the hook");
   assert.equal(started.event.env.PROGRESS_AGENT_CWD, "/repo/child");
 });
 
@@ -122,9 +122,9 @@ test("a dashboard already in the launch env is left as Orca gave it, not overwri
   const started = (await fire({
     ...launch,
     workspaceId: eventId("/repo/child"),
-    env: { ...launch.env, ORCA_PROGRESS_DASHBOARD: "/repo/planner" },
+    env: { ...launch.env, FISHBONE_PROGRESS_DASHBOARD: "/repo/planner" },
   })) as { event: { env: Record<string, string> } };
-  assert.equal(started.event.env.ORCA_PROGRESS_DASHBOARD, "/repo/planner", "an inherited value is reported, not replaced or chosen by us");
+  assert.equal(started.event.env.FISHBONE_PROGRESS_DASHBOARD, "/repo/planner", "an inherited value is reported, not replaced or chosen by us");
   assert.equal(started.event.env.PROGRESS_AGENT_CWD, "/repo/child");
 });
 
@@ -140,9 +140,9 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
   const { mkdir, realpath } = await import("node:fs/promises");
   const { runCli } = await import("../server/cli.ts");
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-status-");
+  process.env.HOME = await tempFolder("fishbone-progress-status-");
   t.after(() => (process.env.HOME = previous));
-  const root = await realpath(await tempFolder("orca-progress-status-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-status-wt-"));
   await mkdir(join(root, ".git"));
   await runCli(["start", "Status"], { cwd: root, out: () => {} });
   await runCli(["question", "ask", "Pick", "Which one?", "--option", "A=One | x", "--option", "B=Two | y", "--recommend", "A"], { cwd: root, out: () => {} });
@@ -166,7 +166,7 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
   await deactivate();
   assert.deepEqual(calls.filter(([method]) => method === "statusBar.update").at(-1), [
     "statusBar.update",
-    { id: "tidemark", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" },
+    { id: "fishbone-progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" },
   ]);
 });
 
@@ -240,10 +240,10 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
 
 test("the panel's request builds the Needs you report when the timer's calls are refused", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-needs-");
+  process.env.HOME = await tempFolder("fishbone-progress-needs-");
   t.after(() => (process.env.HOME = previous));
   const { mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await tempFolder("orca-progress-needs-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-needs-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs"], { cwd: root, out: () => {} });
@@ -268,10 +268,10 @@ test("the panel's request builds the Needs you report when the timer's calls are
 
 test("a truncated workspace list says some workspaces weren't checked", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-needs-cut-");
+  process.env.HOME = await tempFolder("fishbone-progress-needs-cut-");
   t.after(() => (process.env.HOME = previous));
   const { mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await tempFolder("orca-progress-needs-cut-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-needs-cut-wt-"));
   await mkdir(join(root, ".git"));
   const { request } = await needsPanel(t, root, { truncated: true });
   const report = await request();
@@ -288,7 +288,7 @@ test("if Orca can't list workspaces, an agent still starts, unchanged", async ()
 // no tick still in flight calls Orca or writes storage.
 test("deactivate disposes what the worker registered and waits for a look in flight", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-stop-");
+  process.env.HOME = await tempFolder("fishbone-progress-stop-");
   t.after(() => (process.env.HOME = previous));
   const disposed: string[] = [];
   const disposable = (name: string) => ({ dispose: () => void disposed.push(name) });
@@ -309,7 +309,7 @@ test("deactivate disposes what the worker registered and waits for a look in fli
     storage: { get: async () => null, set: async () => void (stopped && late.push("storage.set")) },
     events: { on: () => disposable("workspace.changed") },
     hooks: { on: () => disposable("agent.launch.before") },
-    commands: { register: () => disposable("tidemark.open") },
+    commands: { register: () => disposable("fishbone-progress.open") },
     log: () => {},
   } as never);
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -318,7 +318,7 @@ test("deactivate disposes what the worker registered and waits for a look in fli
   await stopping;
   stopped = true;
   await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.deepEqual(disposed.toSorted(), ["agent.launch.before", "tidemark.open", "workspace.changed"]);
+  assert.deepEqual(disposed.toSorted(), ["agent.launch.before", "fishbone-progress.open", "workspace.changed"]);
   assert.deepEqual(late, [], "nothing after deactivate resolved");
 });
 
@@ -355,10 +355,10 @@ test("the worker logs a refused timer host call once per call and reason", async
 // host calls, so the same look keeps the Progress status bar current there.
 test("the panel's request keeps the status bar current, throttled to one update", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-needs-status-");
+  process.env.HOME = await tempFolder("fishbone-progress-needs-status-");
   t.after(() => (process.env.HOME = previous));
   const { mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await tempFolder("orca-progress-needs-status-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-needs-status-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs status"], { cwd: root, out: () => {} });
@@ -366,7 +366,7 @@ test("the panel's request keeps the status bar current, throttled to one update"
   const { request, calls } = await needsPanel(t, root, { truncated: false });
   await request();
   assert.deepEqual(calls.filter(([method]) => method === "statusBar.update"), [
-    ["statusBar.update", { id: "tidemark", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" }],
+    ["statusBar.update", { id: "fishbone-progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" }],
   ]);
   await request();
   assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 1, "the cached request does not update the status bar again");
@@ -406,10 +406,10 @@ test("a refused timer look backs off instead of retrying every poll", async (t) 
 // alone; the panel's report still comes back.
 test("a refused focused read keeps the last status bar text", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-needs-focus-");
+  process.env.HOME = await tempFolder("fishbone-progress-needs-focus-");
   t.after(() => (process.env.HOME = previous));
   const { mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await tempFolder("orca-progress-needs-focus-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-needs-focus-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs focus"], { cwd: root, out: () => {} });
@@ -424,10 +424,10 @@ test("a refused focused read keeps the last status bar text", async (t) => {
 // #97 round 3: the panel's reply must not wait for the status bar host call.
 test("the panel's reply does not wait for the status bar update", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-needs-pending-");
+  process.env.HOME = await tempFolder("fishbone-progress-needs-pending-");
   t.after(() => (process.env.HOME = previous));
   const { mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await tempFolder("orca-progress-needs-pending-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-needs-pending-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs pending"], { cwd: root, out: () => {} });
@@ -440,10 +440,10 @@ test("the panel's reply does not wait for the status bar update", async (t) => {
 // #97 round 3: a refused statusBar.update is contained and named once.
 test("a refused statusBar.update is contained and logged once", async (t) => {
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-needs-status-refused-");
+  process.env.HOME = await tempFolder("fishbone-progress-needs-status-refused-");
   t.after(() => (process.env.HOME = previous));
   const { mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await tempFolder("orca-progress-needs-status-refused-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-needs-status-refused-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs status refused"], { cwd: root, out: () => {} });
@@ -466,10 +466,10 @@ test("the status bar update is throttled to three seconds", async (t) => {
   mock.timers.setTime(1_000_000);
   t.after(() => mock.timers.reset());
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-needs-throttle-");
+  process.env.HOME = await tempFolder("fishbone-progress-needs-throttle-");
   t.after(() => (process.env.HOME = previous));
   const { mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await tempFolder("orca-progress-needs-throttle-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-needs-throttle-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs throttle"], { cwd: root, out: () => {} });
@@ -538,10 +538,10 @@ test("a refused status update logs once until a success clears it", async (t) =>
   mock.timers.setTime(1_000_000);
   t.after(() => mock.timers.reset());
   const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("orca-progress-needs-refused-once-");
+  process.env.HOME = await tempFolder("fishbone-progress-needs-refused-once-");
   t.after(() => (process.env.HOME = previous));
   const { mkdir, realpath } = await import("node:fs/promises");
-  const root = await realpath(await tempFolder("orca-progress-needs-refused-once-wt-"));
+  const root = await realpath(await tempFolder("fishbone-progress-needs-refused-once-wt-"));
   await mkdir(join(root, ".git"));
   const { runCli } = await import("../server/cli.ts");
   await runCli(["start", "Needs refused once"], { cwd: root, out: () => {} });

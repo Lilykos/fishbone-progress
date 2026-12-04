@@ -3,22 +3,22 @@ import test from "node:test";
 import { openPanel, pluginKey } from "./open-panel.ts";
 
 test("the plugin key comes from Orca's install folder, else it's a development folder", () => {
-  assert.equal(pluginKey(`/Users/j/Library/Application Support/orca/plugins/lilykos.tidemark/${"a".repeat(64)}`), "lilykos.tidemark");
-  assert.equal(pluginKey("/Users/j/Library/Application Support/orca/plugins/lilykos.tidemark/current"), "lilykos.tidemark");
-  assert.equal(pluginKey("/Users/j/code/orca-tidemark"), "local.tidemark");
+  assert.equal(pluginKey(`/Users/j/Library/Application Support/orca/plugins/lilykos.fishbone-progress/${"a".repeat(64)}`), "lilykos.fishbone-progress");
+  assert.equal(pluginKey("/Users/j/Library/Application Support/orca/plugins/lilykos.fishbone-progress/current"), "lilykos.fishbone-progress");
+  assert.equal(pluginKey("/Users/j/code/fishbone-progress"), "local.fishbone-progress");
 });
 
 test("Progress: Open panel asks Orca's CLI to show the panel, trying PATH and then the app's own copy", async () => {
   const runs: [string, string[]][] = [];
-  const result = await openPanel("/x/orca-tidemark", async (command, args) => {
+  const result = await openPanel("/x/fishbone-progress", async (command, args) => {
     runs.push([command, args]);
     if (command === "orca") throw new Error("ENOENT");
     return '{"ok":true}';
   }, "darwin", {});
   assert.equal(result, "Opened Fishbone Progress.");
   assert.deepEqual(runs, [
-    ["orca", ["plugin", "open", "local.tidemark", "--panel", "tidemark", "--json"]],
-    ["/Applications/Orca.app/Contents/Resources/bin/orca", ["plugin", "open", "local.tidemark", "--panel", "tidemark", "--json"]],
+    ["orca", ["plugin", "open", "local.fishbone-progress", "--panel", "fishbone-progress", "--json"]],
+    ["/Applications/Orca.app/Contents/Resources/bin/orca", ["plugin", "open", "local.fishbone-progress", "--panel", "fishbone-progress", "--json"]],
   ]);
   assert.match(await openPanel("/x", async () => Promise.reject(new Error("no")), "darwin", {}), /Open Fishbone Progress from the sidebar/);
 });

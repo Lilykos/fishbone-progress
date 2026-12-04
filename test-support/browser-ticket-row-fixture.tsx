@@ -82,7 +82,7 @@ const chatTicket: Ticket = {
   stage: "Build",
   stageSince: "2026-11-26T11:00:00.000Z",
   owner: { agentId: "pi-1", workspaceId: "w-chat", agentKind: "pi", claimed: true },
-  source: { url: "https://github.com/Lilykos/orca-progress/issues/829" },
+  source: { url: "https://github.com/Lilykos/fishbone-progress/issues/829" },
 };
 
 // A blocked ticket with a long reason, the same chat and issue: the reason must give

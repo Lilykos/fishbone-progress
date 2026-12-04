@@ -250,6 +250,6 @@ test("a blocked state alone on line 2 is not capped at half the line; with an is
   };
   const blocked = ticket({ status: "blocked", note: "Needs the Apple ID password and the signing certificate" });
   assert.equal(stateOf(blocked).props.style.maxWidth, "100%", "alone, the reason may use the line");
-  const withIssue = ticket({ ...blocked, source: { url: "https://github.com/Lilykos/orca-progress/issues/245" } });
+  const withIssue = ticket({ ...blocked, source: { url: "https://github.com/Lilykos/fishbone-progress/issues/245" } });
   assert.equal(stateOf(withIssue).props.style.maxWidth, "65%", "with the issue after it, 65% of the line (#255)");
 });

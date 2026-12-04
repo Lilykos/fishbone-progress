@@ -87,8 +87,8 @@ async function mount(element: unknown) {
 }
 
 test("a GitHub issue or pull request reads as its number, and any other source by its name", () => {
-  assert.equal(sourceName({ url: "https://github.com/Lilykos/orca-progress/issues/47" }), "#47");
-  assert.equal(sourceName({ url: "https://github.com/Lilykos/orca-progress/pull/74/files" }), "#74");
+  assert.equal(sourceName({ url: "https://github.com/Lilykos/fishbone-progress/issues/47" }), "#47");
+  assert.equal(sourceName({ url: "https://github.com/Lilykos/fishbone-progress/pull/74/files" }), "#74");
   assert.equal(sourceName({ url: "https://www.github.com/o/r/issues/3#issuecomment-1" }), "#3");
   assert.equal(sourceName({ url: "https://linear.app/acme/issue/ENG-12" }), "linear.app/…/ENG-12", "not a GitHub issue: its host and last part");
   assert.equal(sourceName({ url: "https://github.com/o/r/discussions/9" }), "github.com/…/9", "not an issue or a pull request");
@@ -398,7 +398,7 @@ function dashboardFor(value: Ticket): Dashboard {
 
 test("the ticket dialog's source is the same link, and pressing it opens the source (#110)", async (t) => {
   const opened: [string, string][] = [];
-  const value = ticket({ source: { url: "https://github.com/Lilykos/orca-progress/issues/49" } });
+  const value = ticket({ source: { url: "https://github.com/Lilykos/fishbone-progress/issues/49" } });
   const view = await mount(
     h(TicketStoryView, {
       colors,

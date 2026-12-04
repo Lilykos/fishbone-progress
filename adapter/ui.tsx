@@ -144,7 +144,7 @@ let modalBodyObserver: MutationObserver | null = null;
 // child but the top dialog's layer inert and aria-hidden, so the toast live
 // regions live in this body-level layer, which syncModalBackground leaves
 // alone. It is visually hidden, never display:none (#59 fix round 1).
-const LIVE_REGION_HOST_ID = "orca-progress-live-regions";
+const LIVE_REGION_HOST_ID = "fishbone-progress-live-regions";
 
 function liveRegionHost(): HTMLElement | null {
   if (typeof document === "undefined") return null;
