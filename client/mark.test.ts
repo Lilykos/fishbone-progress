@@ -220,9 +220,13 @@ function pathBox(d: string): { minX: number; minY: number; maxX: number; maxY: n
   return box;
 }
 
-test("the sidebar icon is one fill path of the orca alone, drawn by Orca in the theme colour", async () => {
+test("the sidebar icon is the Fishbone Progress glyph, one fill path Orca draws in the theme colour", async () => {
   const manifest = JSON.parse(await read("orca-plugin.json"));
   const icon = manifest.contributes.panels[0].icon;
+  const brand = JSON.parse(await read("branding/fishbone/sidebar-icon.json"));
+  assert.equal(icon.path, brand.path, "the path from branding/fishbone/sidebar-icon.json, unchanged");
+  assert.equal(icon.mode, brand.mode);
+  assert.equal(icon.viewBox, "0 0 24 24", "the 24 px grid the brand file is drawn on");
   assert.deepEqual(Object.keys(icon).sort(), ["mode", "path", "viewBox"], "an inline path icon, no unknown keys");
   const [vx, vy, w, h] = icon.viewBox.split(" ").map(Number);
   assert.ok(w <= 48 && h <= 48, "a viewBox Orca draws without a warning");
@@ -230,11 +234,7 @@ test("the sidebar icon is one fill path of the orca alone, drawn by Orca in the 
   assert.ok(icon.path.length <= 4096, `at most 4096 characters (${icon.path.length})`);
   assert.match(icon.path, /^M/, "path data starts with M");
   assert.match(icon.path, /^[MLHVCSQTZ0-9. \-]+$/, "path commands and numbers only");
-  // Three subpaths, in this order: the orca's body with its fins, the done tick cut out of
-  // its throat and the eye patch cut out of its head. There is no wave: the sidebar icon is
-  // the orca alone, so a fourth subpath would be a stray mark.
-  assert.equal(icon.path.match(/M/g)?.length ?? 0, 3, "the body, the tick cut-out and the eye-patch cut-out");
-  // Outline curves overshoot the box by a few hundredths of a unit (the tail tip is at -0.08).
+  // Outline curves overshoot the box by a few hundredths of a unit.
   const box = pathBox(icon.path);
   assert.ok(box.minX >= vx - 0.1 && box.minY >= vy - 0.1 && box.maxX <= vx + w + 0.1 && box.maxY <= vy + h + 0.1, "drawn inside the grid");
   // It fills its box: the longer side covers at least 92% of the viewBox.
