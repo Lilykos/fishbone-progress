@@ -146,7 +146,9 @@ export function ticketLines({
     const blocked = ticketStateColor(colors, "blocked");
     // A reason gets a little more than half the line when an issue or chat follows it, so
     // at 320px it reads past a few words (the pill keeps its width; the issue stays in view).
-    const reasonShrink = { ...shrink, maxWidth: alone ? ("100%" as const) : ("65%" as const) };
+    // It may also give way below its cap (the reason ellipsizes, the pill keeps its width), so at
+    // 220px the issue number is never clipped (Fishbone guide §4).
+    const reasonShrink = { ...shrink, flexShrink: 1, maxWidth: alone ? ("100%" as const) : ("65%" as const) };
     line2.push(
       <View key="state" style={{ ...reasonShrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }}>
         {pill(m.status.blocked, blocked, colors, style, { testID: "state-pill-blocked" })}

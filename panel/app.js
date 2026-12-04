@@ -47164,7 +47164,7 @@ function ticketLines({
     line2.push(/* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { numberOfLines: 1, style: { ...style, ...shrink, color: large ? colors3.foreground : colors3.foregroundMuted }, children: messages.waitsFor(taskLabel(ticket.waitingFor.id)) }, "state"));
   } else if (ticket.status === "blocked") {
     const blocked = ticketStateColor(colors3, "blocked");
-    const reasonShrink = { ...shrink, maxWidth: alone ? "100%" : "65%" };
+    const reasonShrink = { ...shrink, flexShrink: 1, maxWidth: alone ? "100%" : "65%" };
     line2.push(
       /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(View_default, { style: { ...reasonShrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }, children: [
         pill(messages.status.blocked, blocked, colors3, style, { testID: "state-pill-blocked" }),
