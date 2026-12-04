@@ -136,7 +136,7 @@
   <h3 id="install-buttons"><a href="#install-buttons">The Install buttons</a></h3>
   <p>Agents record with the <code>fishbone-progress</code> command and learn when to with the agent skill. Neither is installed by the plugin itself: the panel's <strong>Setup</strong> card offers a button for each, says exactly where it will write, and writes only when you press it. It is the only time Fishbone Progress writes into your global folders.</p>
   <ul>
-    <li><strong>Install command</strong> writes <code>~/.local/bin/fishbone-progress</code>, a small launcher that runs the command from the copy of the plugin Orca runs, so it keeps working after updates. When the plugin updates, or a launcher an earlier version wrote under the command's retired names (<code>tidemark</code>, <code>orca-progress</code>) is still there, the button reads <strong>Update command</strong>; it removes those launchers.</li>
+    <li><strong>Install command</strong> writes <code>~/.local/bin/fishbone-progress</code>, a small launcher that runs the command from the copy of the plugin Orca runs, so it keeps working after updates. When the plugin updates, the button reads <strong>Update command</strong>.</li>
     <li><strong>Install skill</strong> links the plugin's <code>fishbone-progress</code> skill into <code>~/.agents/skills</code>, <code>~/.claude/skills</code> and <code>~/.codex/skills</code>. New agent sessions pick it up.</li>
     <li>With <a href="https://github.com/runkids/skillshare">skillshare</a> on your computer, <strong>Install skill</strong> adds the skill to skillshare's source instead (<code>skillshare install</code> from the plugin's folder, then <code>skillshare sync</code>), so every agent skillshare manages gets it. A <strong>Sync skill</strong> row appears when its targets need linking again.</li>
   </ul>
@@ -146,17 +146,6 @@
     <img class="for-dark" src="screenshots/setup-dark.webp" width="1000" height="1070" loading="lazy" alt="The panel before any run, in a dark theme, headed by the Fishbone Progress logo and name: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/fishbone-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
   </figure>
   <p>Uninstalling the plugin leaves both in place. Delete <code>~/.local/bin/fishbone-progress</code> and the <code>fishbone-progress</code> links in those skills folders yourself if you want them gone.</p>
-
-  <h3 id="upgrading"><a href="#upgrading">Upgrading from Tidemark or Progress for Orca</a></h3>
-  <p>From Tidemark (1.0.0): the plugin id stays <code>tidemark</code>, so settings and runs carry over. The command and skill are now <code>fishbone-progress</code>, and the old names <code>tidemark</code> and <code>orca-progress</code> no longer run: press <strong>Update command</strong> and <strong>Install skill</strong> (steps 3 and 4 below), then start new agent sessions.</p>
-  <p>From Progress for Orca: before it was Tidemark, Fishbone Progress was called Progress for Orca: plugin id <code>progress</code>, command <code>orca-progress</code>, skill <code>orca-progress</code>, state in <code>~/.local/state/orca-progress/</code>. To move an existing setup across:</p>
-  <ol>
-    <li>Install Fishbone Progress (<code>orca plugin install https://github.com/Lilykos/orca-tidemark</code>), approve its access, and uninstall the old Progress plugin. The id changed, so Orca treats them as two plugins: set the question mode, notifications and working indicator again in Settings → Plugins → Fishbone Progress.</li>
-    <li>Open the Fishbone Progress panel. The first time it or the command runs, it moves <code>~/.local/state/orca-progress/</code> to <code>~/.local/state/tidemark/</code> in one rename and leaves a link at the old path, so every run stays and anything still writing there keeps working. If both folders already exist, it leaves both, uses the new one, and says so in the plugin's log and in a note in the old folder; move any runs you still need yourself. If the move fails (a folder it can't write), it keeps using the old folder and tries again next time. If the old path is a link you made to a folder elsewhere, that folder stays in use and nothing moves. Stop running agents before you first open Fishbone Progress if you can: a write made by an old copy in the instant of the move can land in the old folder, so run <code>ls ~/.local/state/orca-progress/</code> and copy any run you find into <code>~/.local/state/tidemark/</code>.</li>
-    <li>Press <strong>Update command</strong> on the Setup card: it writes <code>~/.local/bin/fishbone-progress</code> and removes the <code>~/.local/bin/tidemark</code> and <code>~/.local/bin/orca-progress</code> launchers an earlier version wrote.</li>
-    <li>Press <strong>Install skill</strong> (or <strong>Update skill</strong>): it links the <code>fishbone-progress</code> skill and removes the <code>tidemark</code> and <code>orca-progress</code> skill links an earlier version made. An old link keeps working only while the old plugin's copy is still installed; once Orca removes it, the link leads nowhere and agents see no skill until you press the button. With skillshare, Install skill uninstalls this plugin's old <code>tidemark</code> or <code>orca-progress</code> entry (skillshare keeps it in its trash for 7 days) and syncs.</li>
-    <li>Start new agent sessions so they read the <code>fishbone-progress</code> skill. Agents already running still call the old names, which no longer run: restart them, or tell them the command is now <code>fishbone-progress</code>.</li>
-  </ol>
 </section>
 
 <section id="quick-start" aria-labelledby="h-quick-start">
@@ -337,7 +326,7 @@
   </figure>
 
   <h3 id="save-to-repo"><a href="#save-to-repo">Save to repo</a></h3>
-  <p>Runs stay on this computer until you choose otherwise. <strong>Save to repo…</strong> in the gear menu (in a git repo) asks for a folder in the repo, or a new one. Each run is then saved there as its own <code>.jsonl</code> file, named for when it started and its title, like <code>20261001-064512-export-feature.jsonl</code>, in every worktree of the repo; commit them like any other file. The choice is kept in the repo's local git config (<code>orca-progress.saveRuns</code>, a key kept from before the rename), and <strong>Stop saving</strong> turns it off, leaving files already saved where they are.</p>
+  <p>Runs stay on this computer until you choose otherwise. <strong>Save to repo…</strong> in the gear menu (in a git repo) asks for a folder in the repo, or a new one. Each run is then saved there as its own <code>.jsonl</code> file, named for when it started and its title, like <code>20261001-064512-export-feature.jsonl</code>, in every worktree of the repo; commit them like any other file. The choice is kept in the repo's local git config (<code>fishbone-progress.saveRuns</code>), and <strong>Stop saving</strong> turns it off, leaving files already saved where they are.</p>
 
   <h3 id="recap"><a href="#recap">Copy recap</a></h3>
   <p><strong>Copy recap</strong> in the gear menu puts a plain-text handoff of the run on the clipboard for another agent: where it stands, every ticket, the open questions with their options, the answers and how far each reached its agent, the blockers, the deliverables and what to do next. <code>fishbone-progress recap</code> prints the same text; <a href="#cmd-recap">its example</a> is below.</p>
@@ -362,7 +351,7 @@
   <h3 id="needs-you"><a href="#needs-you">Needs you</a></h3>
   <p>Above the dashboard, a <strong>Needs you</strong> section lists what waits in your other local workspaces: their questions, their blockers and agents waiting for your permission, each with an <strong>Open</strong> button for that workspace. It draws nothing when nothing needs you, and says how many remote workspaces it could not check.</p>
 
-  <h3 id="open-tidemark"><a href="#open-tidemark">Progress: Open panel</a></h3>
+  <h3 id="open-panel"><a href="#open-panel">Progress: Open panel</a></h3>
   <p><strong>Progress: Open panel</strong> in Orca's command palette, or the status bar item, shows the panel. A plugin can't open a panel by itself, so the worker asks Orca's own <code>orca</code> command to, as a person would.</p>
 
   <h3 id="themes"><a href="#themes">Light and dark</a></h3>
@@ -399,9 +388,6 @@
 <section id="command" aria-labelledby="h-command">
   <h2 id="h-command"><a href="#command">The <code>fishbone-progress</code> command</a></h2>
   <p>Agents record with <code>fishbone-progress</code>. Every command writes one line to this worktree's progress file, outside the repo, and <code>fishbone-progress &lt;command&gt; --help</code> prints a command's options. The text below is the command's own help, and the examples are real output, run in a throwaway folder.</p>
-
-  <h3 id="legacy-name"><a href="#legacy-name">The retired names: tidemark and orca-progress</a></h3>
-  <p>The command and the skill were called <code>tidemark</code>, and <code>orca-progress</code> before that. Both names are retired and no longer run, and neither are their environment variables (<code>TIDEMARK_*</code>, <code>ORCA_PROGRESS_*</code>): use <code>FISHBONE_PROGRESS_DASHBOARD</code> and <code>FISHBONE_PROGRESS_AGENT_ID</code>. The Setup card's <strong>Update command</strong> and <strong>Install skill</strong> remove the launchers and skill links an earlier version left under the old names; see <a href="#upgrading">Upgrading</a>.</p>
 
   <h3 id="global-options"><a href="#global-options">Recording on another worktree's dashboard</a></h3>
   <p><code>--dashboard &lt;path&gt;</code>, or <code>FISHBONE_PROGRESS_DASHBOARD</code>, records on that existing worktree's dashboard (a git worktree or one that already has a Fishbone Progress log) instead of the one you are in. It changes the log a command writes to, never where the command runs, so a worker records on the coordinator's dashboard while its claim still records its own workspace. A path that is neither is refused with the log path it would have used, so a typo never creates a dashboard nobody sees.</p>
@@ -626,7 +612,7 @@ What to do next
   <div class="cmd" id="cmd-install-launcher">
     <h4><a href="#cmd-install-launcher">install-launcher</a></h4>
     <pre class="usage"><code><span>fishbone-progress</span> <span>install-launcher</span> <span>[path]</span></code></pre>
-    <p>Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs. A launcher named fishbone-progress, the command&#x27;s earlier name, runs the same command.</p>
+    <p>Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs.</p>
     <p>The panel's <strong>Install command</strong> button writes the same launcher for you.</p>
   </div>
 </section>
@@ -694,7 +680,7 @@ fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "
   </div>
   <div class="perm">
     <h3 id="perm-trusted-worker"><a href="#perm-trusted-worker">Run its own code</a> <code>trusted-worker</code></h3>
-    <dl><dt>Used for</dt><dd>The worker runs as your account. It reads each worktree's progress file; writes under <code>~/.local/state/tidemark/</code>, copies of deliverables from outside the worktree included; runs Orca's <code>orca</code> command for Progress: Open panel; runs <code>git</code> for Save to repo; and opens files you press Open on. The command runs <code>orca agent show</code> when an agent claims a ticket, to look up which agent it is. The Install buttons write only the files they name, and Save to repo writes runs only to the folder you pick.</dd>
+    <dl><dt>Used for</dt><dd>The worker runs as your account. It reads each worktree's progress file; writes under <code>~/.local/state/fishbone-progress/</code>, copies of deliverables from outside the worktree included; runs Orca's <code>orca</code> command for Progress: Open panel; runs <code>git</code> for Save to repo; and opens files you press Open on. The command runs <code>orca agent show</code> when an agent claims a ticket, to look up which agent it is. The Install buttons write only the files they name, and Save to repo writes runs only to the folder you pick.</dd>
     <dt>Wider than needed</dt><dd>A worker has your account's access to this computer, which is wider than those paths.</dd></dl>
   </div>
   <div class="perm">
@@ -707,7 +693,7 @@ fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "
 
 <section id="privacy" aria-labelledby="h-privacy">
   <h2 id="h-privacy"><a href="#privacy">Privacy</a></h2>
-  <p>Each worktree's progress lives outside the repo, in its own folder under <code>~/.local/state/tidemark/</code>, named for the worktree's folder and a short hash of its path, like <code>~/.local/state/tidemark/shop-25fe98fd/progress.jsonl</code>. Git never sees it, and the panel's empty state shows the exact path. Runs reach the repo only if you choose <a href="#save-to-repo">Save to repo</a>.</p>
+  <p>Each worktree's progress lives outside the repo, in its own folder under <code>~/.local/state/fishbone-progress/</code>, named for the worktree's folder and a short hash of its path, like <code>~/.local/state/fishbone-progress/shop-25fe98fd/progress.jsonl</code>. Git never sees it, and the panel's empty state shows the exact path. Runs reach the repo only if you choose <a href="#save-to-repo">Save to repo</a>.</p>
   <p><strong>Nothing leaves your computer.</strong> There is no telemetry and no network code. What was checked: the source of the worker (<code>src/</code>), the command and request handlers (<code>server/</code>), the panel (<code>client/</code>), the shared code (<code>shared/</code>) and the Orca adapter (<code>adapter/</code>) has no <code>fetch</code>, <code>XMLHttpRequest</code>, WebSocket, <code>sendBeacon</code> or Node <code>http</code>, <code>https</code>, <code>net</code>, <code>tls</code> or <code>dns</code> import. The only outward actions are ones you take: a web link you press opens in your browser through Orca, and an HTML report previews in a sandbox that allows nothing from the web. The skillshare route runs the local <code>skillshare</code> command, which links files on this computer.</p>
   <p>This site itself has no analytics or trackers; its only third-party request is the fonts, from Google Fonts.</p>
 </section>
@@ -736,7 +722,7 @@ fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "
   <details class="faq"><summary>Why is there no LEFT yet?</summary><div><p>The forecast waits for three finished tickets, so it can use this run's own minutes per point rather than a guess.</p></div></details>
   <details class="faq"><summary>A ticket is Quiet. Is the agent stuck?</summary><div><p>Not necessarily. Quiet means no update on that ticket for over 30 minutes. Look at the agent; a blocked agent says so with Blocked or a Stuck entry.</p></div></details>
   <details class="faq"><summary>Does it work with agents in Orca chat sessions?</summary><div><p>They can record with the command like any agent. Record answer can't type into a chat, because Orca's plugin API can't send text to one yet; the panel offers the answer to copy instead.</p></div></details>
-  <details class="faq"><summary>Where is my data, and is any of it committed?</summary><div><p>Under <code>~/.local/state/tidemark/</code>, outside the repo. Nothing is committed unless you turn on Save to repo and commit the files it writes.</p></div></details>
+  <details class="faq"><summary>Where is my data, and is any of it committed?</summary><div><p>Under <code>~/.local/state/fishbone-progress/</code>, outside the repo. Nothing is committed unless you turn on Save to repo and commit the files it writes.</p></div></details>
   <details class="faq"><summary>Can I keep the history of runs?</summary><div><p>Yes. Every run stays in the progress file and Browse runs lists them. Save to repo also writes each run to a folder you pick.</p></div></details>
   <details class="faq"><summary>Why does the panel call tickets "Task 05"?</summary><div><p>The panel names each ticket Task NN from its id, so titles carry no number of their own; the command drops a leading self-number.</p></div></details>
   <details class="faq"><summary>Can several agents record on the same dashboard?</summary><div><p>Yes. That is the workflow: workers record from their own worktrees with <code>--dashboard</code> pointing at the coordinator's, and each claim keeps its own agent and workspace.</p></div></details>
@@ -765,13 +751,6 @@ fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "
     <li>If the card says the command is installed but its folder isn't on the PATH Orca uses, agents need the full path it shows, <code>~/.local/bin/fishbone-progress</code>, or add that folder to your PATH.</li>
     <li>If it prints <em>fishbone-progress needs Node.js 22.18 or later</em>, update Node: 22.18 or later in the 22 line, or 23.6 or later.</li>
     <li>If something else already exists at that path, the plugin won't replace it.</li>
-  </ul>
-
-  <h3 id="ts-legacy"><a href="#ts-legacy">tidemark or orca-progress still runs the old version, or says the plugin isn't installed</a></h3>
-  <ul>
-    <li>Both are retired names. A launcher an earlier version wrote names the folder of the old plugin's copy: it runs the old version while that copy is installed, and says <em>isn't installed in Orca any more</em> once it is gone.</li>
-    <li>Press <strong>Update command</strong> on the Setup card: it writes <code>~/.local/bin/fishbone-progress</code> and removes the old launchers. Then use <code>fishbone-progress</code>.</li>
-    <li>Runs recorded before the rename are in <code>~/.local/state/tidemark/</code> after the first start; <code>~/.local/state/orca-progress</code> is a link to it. See <a href="#upgrading">Upgrading</a>.</li>
   </ul>
 
   <h3 id="ts-answer"><a href="#ts-answer">Record answer didn't reach the agent</a></h3>

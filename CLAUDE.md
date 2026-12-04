@@ -1,13 +1,13 @@
 # Fishbone Progress: how to continue
 
-Fishbone Progress (called Tidemark until 1.1.0, and Progress for Orca until #252) is inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
+Fishbone Progress is inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
 
 ## Where things stand
 
-- 1.0.0 is built and on `main`; the repo is private. The polish pass before the next release is tracked in [Roadmap: polish before 1.0](https://github.com/Lilykos/orca-tidemark/issues/212).
+- 1.0.0, the first release, is being prepared on `main`; the repo is private. The polish pass before it is tracked in [Roadmap: polish before 1.0](https://github.com/Lilykos/orca-tidemark/issues/212).
 - What's next is on GitHub: the roadmap issue lists the open issues in the order to do them. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
 - Current behavior, in short: a ticket is sized in story points (1, 2, 3, 5, 8) and its time is every minute it is working; a working ticket with no update for over 30 minutes is Quiet; the run header shows the workspace's name, Started or Finished (or Updated while running); a run has no subtitle; the header logo is `branding/fishbone/logo.svg` (Fishbone Progress), drawn by `client/logo.tsx`. [UPSTREAM.md](UPSTREAM.md) records each change and marks the rows it superseded.
-- The original plan and its decisions (D1–D8, spike findings) are in [docs/history/tasks/plan.md](docs/history/tasks/plan.md); the 15 build tasks, all done, in [docs/history/tasks/todo.md](docs/history/tasks/todo.md).
+- The original plan and its decisions (D1–D8, spike findings) are in [history/tasks/plan.md](history/tasks/plan.md); the 15 build tasks, all done, in [history/tasks/todo.md](history/tasks/todo.md). `history/` holds internal records (old plans, specs and design notes such as [history/orca-agent-routes.md](history/orca-agent-routes.md)); it sits outside `docs/` because GitHub Pages serves `docs/`.
 
 Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick its entry on the roadmap after the reviewed change is integrated.
 
@@ -46,14 +46,14 @@ npm run build       # regenerates dist/ and panel/app.js: commit them with the s
 
 `npm test` runs the suite in two passes (`scripts/test.mjs`, #268): the headless-browser checks (`test-support/browser-*.test.ts`, each starting its own Chrome) with a concurrency cap of 2, and the rest with a cap of 4.
 
-In Orca (dev copy, key `local.tidemark`):
+In Orca (dev copy, key `local.fishbone-progress`):
 
 ```sh
 orca plugin dev load .            # first time; prints the access it asks for
 orca plugin dev reload            # after a build
-orca plugin dev request local.tidemark progress.get --data '{"workspaceId":"<id>","workspaceDirectory":"x"}'
-orca plugin logs local.tidemark --json
-orca plugin shot local.tidemark --panel tidemark --out /tmp/p.png   # needs a workspace showing; shoot twice, the first catches the load
+orca plugin dev request local.fishbone-progress progress.get --data '{"workspaceId":"<id>","workspaceDirectory":"x"}'
+orca plugin logs local.fishbone-progress --json
+orca plugin shot local.fishbone-progress --panel fishbone-progress --out /tmp/p.png   # needs a workspace showing; shoot twice, the first catches the load
 orca plugin validate . --json && orca plugin check . --json
 ```
 
@@ -63,7 +63,7 @@ orca plugin validate . --json && orca plugin check . --json
 
 - **Approval:** loading or enabling the plugin with new access needs an approval fingerprint. Show the owner the access list; approve only this repo's own plugin.
 - **Don't take over the owner's Orca window** (switching workspaces, opening tabs) to verify something; use headless tests (`adapter/e2e.test.ts` runs the command, the bundled worker and upstream's client together) or ask.
-- **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. The command and skill are `fishbone-progress`; their retired names `tidemark` and `orca-progress` no longer run, and Update command and Install skill remove the launchers and links this plugin left under them. `tidemark` survives as the plugin, panel and command ids and the state folder `~/.local/state/tidemark`; `orca-progress` only as the link left at `~/.local/state/orca-progress` by the one-time state move (`server/state-folder.ts`) and the `orca-progress.saveRuns` git config key (#252). Upstream's skill relinking once repointed Paseo's links during development (fixed by the rename; see #9 for the remaining risk).
+- **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. Fishbone Progress uses only its own names: the plugin, panel, command and skill are `fishbone-progress`, its state is in `~/.local/state/fishbone-progress/`, and a repo's Save to repo choice is the `fishbone-progress.saveRuns` git config key. Upstream's skill relinking once repointed Paseo's links during development (fixed by giving the skill its own name; see #9 for the remaining risk).
 - **Don't install into global folders** (`~/.local/bin`, `~/.claude/skills`, …) without asking; the panel's Install buttons are the owner's call.
 - **Test first:** write the failing test, watch it fail, then fix. Keep upstream's tests green; adjust them when necessary for behavior changes the owner approved, preserving unrelated contracts and documenting those changes in UPSTREAM.md. **Make fakes behave like real Orca** (#90): `agents.list` is scoped by `workspaceId` and publishes native session ids, theme fixtures use CSS variables rather than hex, and a worker-initiated host call outside a panel request is refused. A test that needs a kinder fake must configure it deliberately and say why.
 - **The worker trusts nothing the panel sends:** it resolves workspaces itself (`resolveWorkspace`), checks paths stay inside the focused workspace (`insideFocused`), and builds anything it types into a terminal from the log.

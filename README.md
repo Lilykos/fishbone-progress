@@ -67,7 +67,7 @@ orca plugin install https://github.com/Lilykos/orca-tidemark
 
 Orca lists what Fishbone Progress asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `fishbone-progress` command. Then open the Fishbone Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
 
-- **Install command** writes `~/.local/bin/fishbone-progress`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates. Launchers an earlier version wrote beside it under the command's retired names, `tidemark` and `orca-progress`, are removed.
+- **Install command** writes `~/.local/bin/fishbone-progress`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates.
 - **Install skill** links the plugin's `fishbone-progress` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. New agent sessions pick it up.
 - **With [skillshare](https://github.com/runkids/skillshare)** on your computer, Install skill adds the skill to skillshare's source instead (`skillshare install` from the plugin's folder, then `skillshare sync`), so every agent skillshare manages gets it. When the plugin updates, Fishbone Progress refreshes it and syncs again. A `fishbone-progress` skill in skillshare that Fishbone Progress didn't install is left alone.
 
@@ -79,17 +79,6 @@ To work on Fishbone Progress itself, load a clone as a development copy instead:
 git clone https://github.com/Lilykos/orca-tidemark && cd orca-tidemark
 npm install && orca plugin dev load .
 ```
-
-### Upgrading from Tidemark or Progress for Orca
-
-From Tidemark (1.0.0): the plugin id stays `tidemark`, so your settings and runs carry over. The command and the skill are now `fishbone-progress`, and the old names `tidemark` and `orca-progress` no longer run: press **Update command** and **Install skill** on the Setup card (steps 3 and 4), then start new agent sessions.
-
-From Progress for Orca: before it was Tidemark, Fishbone Progress was called Progress for Orca, with the plugin id `progress`, the command `orca-progress` and the skill `orca-progress`. To move an existing setup across:
-
-1. In Orca, install Fishbone Progress (`orca plugin install https://github.com/Lilykos/orca-tidemark`) and approve its access, then uninstall the old Progress plugin. Orca treats them as two plugins because the id changed, so set the question mode, notifications and working indicator again in Settings → Plugins → Fishbone Progress.
-2. Open the Fishbone Progress panel. The first time it or the command runs, it moves `~/.local/state/orca-progress/` to `~/.local/state/tidemark/` in one step and leaves a link at the old path, so every run stays and anything still writing to the old path keeps working. If both folders already exist, it leaves both and uses the new one; the plugin log and a note in the old folder say so. If the old path is a link you made to a folder elsewhere, that folder stays in use and nothing moves. Stop running agents before you first open Fishbone Progress if you can: a write made by an old copy in the instant of the move can land in the old folder, so run `ls ~/.local/state/orca-progress/` and copy any run you find into `~/.local/state/tidemark/`.
-3. The Setup card shows what is stale. Press **Update command**: it writes `~/.local/bin/fishbone-progress` and removes the `~/.local/bin/tidemark` and `~/.local/bin/orca-progress` launchers an earlier version wrote. Press **Install skill**: it links the `fishbone-progress` skill and removes the `tidemark` and `orca-progress` skill links an earlier version made. With skillshare, Install skill uninstalls this plugin's old `tidemark` or `orca-progress` entry there (skillshare keeps it in its trash for 7 days) and syncs.
-4. Start new agent sessions so they read the `fishbone-progress` skill. Sessions already running still call the old names, which no longer run: restart them, or tell them the command is now `fishbone-progress`.
 
 ## How it works
 
@@ -149,20 +138,20 @@ Orca shows each permission in its own words before you approve Fishbone Progress
 | **Notifications** | A desktop notification when an agent asks a new question. | Nothing: the notification carries the plugin's name. |
 | **Open and focus** (`workspace:write`) | When you press for one: shows another workspace, focuses an agent's terminal, or opens a file, Markdown link or PDF in an Orca editor tab. | Renaming workspaces, hiding projects from the sidebar, and running Orca's built-in commands. Fishbone Progress does none of these. |
 | **Type into terminals** | **Record answer** saves your answer and types it into the terminal of the agent that asked, only when you press it. | Opening and closing terminals, and typing or running any other command in any terminal. Fishbone Progress does none of these. |
-| **Run its own code** | The worker runs as your account. It reads each worktree's progress file, writes under `~/.local/state/tidemark/` (copies of deliverables from outside the worktree included), and runs Orca's `orca` command for **Progress: Open panel** (and, when an agent claims a ticket, to look up which agent it is). The Install buttons write only the files they name, and **Save to repo…** writes runs only to the folder you pick. | The worker has your account's access to this computer, which is wider than those paths. |
+| **Run its own code** | The worker runs as your account. It reads each worktree's progress file, writes under `~/.local/state/fishbone-progress/` (copies of deliverables from outside the worktree included), and runs Orca's `orca` command for **Progress: Open panel** (and, when an agent claims a ticket, to look up which agent it is). The Install buttons write only the files they name, and **Save to repo…** writes runs only to the folder you pick. | The worker has your account's access to this computer, which is wider than those paths. |
 | **Agent launches** (hook) | When Orca starts an agent in a workspace, Fishbone Progress adds one environment variable, `PROGRESS_AGENT_CWD`, naming that workspace, so an agent working in its own checkout still records on the right dashboard. It changes nothing else and never blocks a launch. | Nothing: it is a hook on agent launches, which Orca lists with the plugin. |
 
 Fishbone Progress also updates its status bar item and opens web links in your browser. Orca needs no permission for either.
 
 ## Recording progress
 
-Agents record with the `fishbone-progress` command, and the agent skill teaches them how. `fishbone-progress --help` lists the commands, and [docs/workflow.md](docs/workflow.md) describes the workflow. Its earlier names, `tidemark` and `orca-progress`, are retired and no longer run.
+Agents record with the `fishbone-progress` command, and the agent skill teaches them how. `fishbone-progress --help` lists the commands, and [docs/workflow.md](docs/workflow.md) describes the workflow.
 
 ## Where progress is kept
 
-Each worktree's progress lives outside the repo, in its own folder under `~/.local/state/tidemark/` (`~/.local/state/orca-progress/` before the rename, which now links there). Git never sees these files. The panel's empty state shows the exact path.
+Each worktree's progress lives outside the repo, in its own folder under `~/.local/state/fishbone-progress/`. Git never sees these files. The panel's empty state shows the exact path.
 
-Every run you start is kept in that file, and the next `start` begins a new one. To keep runs in the repo too, choose **Save to repo…** from the gear menu (top right of the panel) and pick a folder. Each run is then saved there as its own `.jsonl` file, named for when it started and its title, like `20261001-064512-export-feature.jsonl`. The choice is kept in the repo's local git config (`orca-progress.saveRuns`, a key kept from before the rename so existing choices stay).
+Every run you start is kept in that file, and the next `start` begins a new one. To keep runs in the repo too, choose **Save to repo…** from the gear menu (top right of the panel) and pick a folder. Each run is then saved there as its own `.jsonl` file, named for when it started and its title, like `20261001-064512-export-feature.jsonl`. The choice is kept in the repo's local git config (`fishbone-progress.saveRuns`).
 
 ## Limits
 
@@ -187,26 +176,15 @@ orca plugin dev load .
 
 ## Changelog
 
-### 1.1.0
-
-- [New] **Fishbone Progress.** Tidemark joins the Fishbone family of Orca plugins under a new name: the panel, the plugin page and messages say Fishbone Progress, the command palette says Progress: Open panel, and the status bar reads Progress · 1 question. The `fishbone-progress` command, the skill and your saved runs are unchanged.
-- [Improved] **New logo and sidebar icon.** The Fishbone Progress logo heads the panel, and the sidebar and plugin icons are its glyph.
-- [Improved] **Easier to read.** Warnings, failures and other small text in a status colour now use a darker or lighter shade that keeps 4.5:1 contrast, and the status colours come from the family's shared palette. Failures read "Couldn't …" with Try again.
-- [Improved] **Room at the bottom.** The panel keeps the last row clear of Orca's floating button.
-- [Improved] **Every state has the header.** Loading, an error, a worktree with no run and no workspace at all open with the logo, the name and the gear. Loading shows the dashboard's shape after a second, and an error says what to do and offers Try again.
-- [Improved] **Quieter callouts.** Stuck work and a possibly stale run are tinted callouts instead of coloured outlines.
-- [Improved] **Fits Orca's narrowest sidebar.** At 220px a row's times wrap instead of being cut, the issue number stays in view and the search field fits its card.
-- [Improved] **Quiet status bar.** The status bar item shows only when something needs you.
-- [Improved] **The command and the skill are `fishbone-progress`.** The earlier names `tidemark` and `orca-progress`, and the `TIDEMARK_*` and `ORCA_PROGRESS_*` environment variables, no longer work; use `FISHBONE_PROGRESS_DASHBOARD` and `FISHBONE_PROGRESS_AGENT_ID`. Update command and Install skill remove the old launchers and skill links an earlier version made. Start new agent sessions afterwards.
-
 ### 1.0.0
 
-- [New] **Tidemark.** Inspired by Paseo Progress 1.14.7, rebuilt for Orca: the panel, the `tidemark` command and the `tidemark` skill, with each worktree's progress kept under `~/.local/state/tidemark/`. It was called Progress for Orca: `orca-progress` stays the command's permanent second name, and an earlier copy's state folder, launcher and skill links are moved or repaired from the panel.
-- [New] **Run header and time.** The Tidemark mark, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket's time is every minute it is working.
-- [New] **Tickets.** Stage pills, Blocked and Quiet states, and a story for each ticket with its activity, questions and deliverables.
+- [New] **Fishbone Progress.** A live progress dashboard for every Orca worktree, inspired by Paseo Progress 1.14.7: the panel, the `fishbone-progress` command and the `fishbone-progress` skill, with each worktree's progress kept under `~/.local/state/fishbone-progress/`.
+- [New] **Run header and time.** The Fishbone Progress logo, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket is sized in story points, and its time is every minute it is working.
+- [New] **Tickets.** Stage pills, Blocked and Quiet states, and a story for each ticket with its stage, agent, size, issue, activity, questions and deliverables.
 - [New] **Questions.** Lettered options with a recommendation, a choice of what the agent does while you decide, and Record answer, which types the answer into the asking agent's terminal when it is running.
 - [New] **Reviews and earlier runs.** Deliverables can be marked Reviewed or sent back with Changes requested. Browse runs lists earlier runs of the worktree, and Save to repo keeps runs in the repo.
-- [New] **Status bar and notifications.** The focused workspace's questions and stuck tickets show in Orca's status bar, and a new question anywhere raises a desktop notification.
+- [New] **Status bar and notifications.** The status bar shows Progress · 1 question while the focused workspace has questions or stuck tickets, and a new question anywhere raises a desktop notification.
 - [New] **Deliverables.** Images, videos, Markdown and text preview in the panel, and PDFs open in Orca's own viewer, in a tab.
+- [New] **Setup buttons.** Install command writes the `fishbone-progress` launcher, and Install skill links the skill for your agents, or adds it to skillshare when you use it. Neither one replaces a file you made.
 
 Upstream's own changelog: [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress#changelog).

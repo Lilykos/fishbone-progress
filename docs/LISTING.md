@@ -12,21 +12,21 @@ There is no form and no queue. The directory lists a public GitHub repository th
 - **Checks.** The catalog checks the manifest with Orca's validator and runs its safety checks by machine. Community plugins are checked, not reviewed.
 - **Holds.** A release can be held under the `under-review` category, with details such as `code`, `size`, `update`, `content` or `name`. The catalog's `status.json` in [stablyai/orca-community-plugins](https://github.com/stablyai/orca-community-plugins) records each hold with its detail. The rule that a `size` hold clears with a smaller new tag, and that a `code` hold does not clear on a re-tag, is the owner's reading and is not in the catalog docs read for this file; confirm it against the status file before relying on it.
 - **Never move a published tag.** A tag, once listed, is kept. Publish a new version instead.
-- **The first Fishbone Progress tag is v1.1.0.** The earlier `v1.0.0` (plugin id `progress`) was deleted before the catalog ever listed it, and the repository has no tags now. The identity is `lilykos.tidemark`.
+- **The first Fishbone Progress tag is v1.0.0.** The repository has no tags now. The identity is `lilykos.fishbone-progress`.
 
 ## Entry
 
 | Field | Value |
 | --- | --- |
 | Name | Fishbone Progress |
-| Catalog id | `lilykos.tidemark` (`<repository owner, lowercased>.<manifest id>`, from the `id` in `orca-plugin.json`) |
+| Catalog id | `lilykos.fishbone-progress` (`<repository owner, lowercased>.<manifest id>`, from the `id` in `orca-plugin.json`) |
 | Repository | <https://github.com/Lilykos/orca-tidemark> |
-| Version | See `version` in [orca-plugin.json](../orca-plugin.json). The planned first listed tag is `v1.1.0`. |
+| Version | See `version` in [orca-plugin.json](../orca-plugin.json). The planned first listed tag is `v1.0.0`. |
 | License | MIT ([LICENSE](../LICENSE)) |
 | Execution | `trusted-worker` (shown as "Full access") |
 | Requires | Orca `>=1.4.274` (`engines.orca` in `orca-plugin.json`) |
 | Platform | macOS only |
-| Categories | The catalog derives them from what the manifest contributes. This manifest contributes: one panel (`tidemark`), one command (`tidemark.open`), one status bar item, one event (`workspace.changed`), one hook (`agent.launch.before`) and three settings. The category slugs the card shows are the catalog's choice; this file does not set them. |
+| Categories | The catalog derives them from what the manifest contributes. This manifest contributes: one panel (`fishbone-progress`), one command (`fishbone-progress.open`), one status bar item, one event (`workspace.changed`), one hook (`agent.launch.before`) and three settings. The category slugs the card shows are the catalog's choice; this file does not set them. |
 | Topics | `orca-plugin` (required), `orca`, `ai-agents`, `progress-dashboard`, `claude-code`. The repository has all five. |
 
 ### Catalog description
@@ -44,7 +44,7 @@ Agents run for hours and go quiet. Fishbone Progress gives each worktree a live 
 - **Deliverables and reviews.** Images, videos, Markdown and text preview in the panel, and PDFs open in an Orca tab. You can mark a deliverable Reviewed or Changes requested. Those marks are recorded for agents to read; they do not message or start anyone.
 - **Earlier runs and Save to repo.** Browse runs lists the earlier runs of a worktree. Save to repo writes runs into a folder you pick in a git repository, and nothing is committed for you.
 - **Status bar and notifications.** The focused workspace's questions and stuck tickets show in Orca's status bar. A desktop notification announces a new question in any workspace on this computer, and you can turn it off in settings.
-- **No telemetry.** Progress stays in a folder on your computer, under `~/.local/state/tidemark/`. Fishbone Progress has no network code. The privacy section of the [guide](../docs/guide.html#privacy) says what was checked.
+- **No telemetry.** Progress stays in a folder on your computer, under `~/.local/state/fishbone-progress/`. Fishbone Progress has no network code. The privacy section of the [guide](../docs/guide.html#privacy) says what was checked.
 
 Limits, stated in the [guide](../docs/guide.html#limits) and the [README](../README.md#limits): macOS only; no remote workspaces (SSH and paired Orca servers show no progress yet); Record answer can fall back to copying; the forecast is work time, not wall-clock time; and Quiet means no update for over 30 minutes, not that the work has stopped.
 
@@ -92,28 +92,28 @@ Run in this order. Each step is a check or a command, and none of them is a rele
 
 1. **Verify on the exact tree.** `npm run verify` exits 0 on the tree to be released, with nothing uncommitted. The coordinator runs it, one at a time.
 2. **Validate the manifest.** `orca plugin validate . --json` and `orca plugin check . --json` both report valid.
-3. **Bump the version in two places together.** Set `version` in `orca-plugin.json` and `package.json` to the new number (for the first listed release, `1.1.0`). Add the release's entry to the README changelog, then commit.
+3. **Bump the version in two places together.** Set `version` in `orca-plugin.json` and `package.json` to the new number (for the first listed release, `1.0.0`, which both already say). Add the release's entry to the README changelog, then commit.
 4. **Commit.** One commit, with the bumped files and the regenerated `dist/` and `panel/app.js` if the build changed them. Nothing is published yet.
-5. **Tag and push the tag.** `git tag -a v1.1.0 -m "Fishbone Progress 1.1.0"` then `git push origin v1.1.0`. The tag points at the commit from step 4.
+5. **Tag and push the tag.** `git tag -a v1.0.0 -m "Fishbone Progress 1.0.0"` then `git push origin v1.0.0`. The tag points at the commit from step 4.
 6. **Create the GitHub release** for the tag, with the notes below.
-7. **Check the release entry.** `orca plugin release-entry . --json` prints the catalog entry for the committed HEAD. Its `commit` must equal the tag's commit (`git rev-parse v1.1.0^{commit}`). If they differ, the tag is wrong: do not move it; publish a new version.
+7. **Check the release entry.** `orca plugin release-entry . --json` prints the catalog entry for the committed HEAD. Its `commit` must equal the tag's commit (`git rev-parse v1.0.0^{commit}`). If they differ, the tag is wrong: do not move it; publish a new version.
 8. **Topic.** `gh repo edit Lilykos/orca-tidemark --add-topic orca-plugin`. The topic is already set; the command is for a repository that lost it.
 9. **Check the listing.** Open <https://orca.dev/plugins/Lilykos/orca-tidemark> and find `lilykos/orca-tidemark` in `status.json` in stablyai/orca-community-plugins.
 10. **Wait before concluding.** Allow 24 to 72 hours before you decide anything about a hold. A hold is shown in `status.json` under the repository's `update` entry, with its reason.
 11. **Never retag.** A published tag is kept; a fix is a new version with a new tag.
 
-### Draft release notes for v1.1.0
+### Draft release notes for v1.0.0
 
-> **Fishbone Progress 1.1.0** is Tidemark, renamed. The plugin id stays `tidemark` and runs stay under `~/.local/state/tidemark/`; the command and skill are now `fishbone-progress`, and the old names `tidemark` and `orca-progress` no longer run. The panel's Update command and Install skill remove an earlier install's launchers and skill links; see the README's Upgrading section.
+> **Fishbone Progress 1.0.0** is the first release: a live progress dashboard for every Orca worktree, inspired by Paseo Progress 1.14.7. Agents record their work with the `fishbone-progress` command, and the panel shows it as it happens.
 >
-> What's new since 1.0.0 (the merged pull requests from #252 on; check the list before publishing):
+> - The panel: a run header with the run's title, workspace and time, a bar with one segment per ticket, and Worked, Took and the forecast left.
+> - Tickets sized in story points, with stage pills, Blocked and Quiet states and a story for each ticket.
+> - Questions with lettered options and a recommendation; Record answer types the answer into the asking agent's terminal.
+> - Deliverables previewed in the panel, marked Reviewed or sent back with Changes requested; earlier runs to browse, and Save to repo.
+> - The status bar and a desktop notification when something needs you.
+> - Install command and Install skill on the Setup card, each writing only where it says.
 >
-> - The Fishbone Progress logo, wordmark and sidebar icon.
-> - `history:read` is asked only for the ticket owner's workspace, not every project.
-> - The panel's points chip is gone from rows, and the Quiet and Finished colours are darker on light themes.
-> - The catalog cover and six screenshots are in the manifest.
-> - The test suite caps its concurrency, and headless Chrome no longer touches the macOS keychain.
-> - Issue forms for bugs and feature requests.
+> See the README's changelog and the [guide](https://lilykos.github.io/orca-tidemark/guide.html) for details.
 
 ## Linking
 
