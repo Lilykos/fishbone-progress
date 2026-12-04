@@ -588,7 +588,7 @@ function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem
         colors={colors}
         icon="OctagonAlert"
         title={m.stuck}
-        color={colors.statusDanger}
+        color={stateInk(colors.statusDanger, colors)}
         style={{ borderBottomWidth: 1, borderBottomColor: colors.border }}
       />
       {items.map((item, index) => (

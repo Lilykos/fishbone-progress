@@ -47346,12 +47346,13 @@ function reviewTone(colors3, state) {
 }
 function ReviewState({ colors: colors3, review, compact: compact2 = false }) {
   const tone = reviewTone(colors3, review?.state);
+  const ink = review?.state === "reviewed" || review?.state === "changes_requested" ? stateInk(tone, colors3) : tone;
   return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(View_default, { style: { gap: compact2 ? 0 : 1, alignItems: "flex-start" }, children: [
     /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
       Text_default,
       {
         style: {
-          color: tone,
+          color: ink,
           fontSize: 11,
           lineHeight: 16,
           fontWeight: "600",
@@ -49130,7 +49131,7 @@ function HistoryDialog({
       Text_default,
       {
         accessibilityRole: last && !last.ok ? "alert" : void 0,
-        style: { color: last && !last.ok ? colors3.statusDanger : colors3.foregroundMuted, fontSize: 12, lineHeight: 17 },
+        style: { color: last && !last.ok ? stateInk(colors3.statusDanger, colors3) : colors3.foregroundMuted, fontSize: 12, lineHeight: 17 },
         children: saveText
       }
     ) : null,
@@ -51259,7 +51260,7 @@ function StuckSection({ colors: colors3, items, now }) {
         colors: colors3,
         icon: "OctagonAlert",
         title: messages.stuck,
-        color: colors3.statusDanger,
+        color: stateInk(colors3.statusDanger, colors3),
         style: { borderBottomWidth: 1, borderBottomColor: colors3.border }
       }
     ),

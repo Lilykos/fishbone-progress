@@ -102,7 +102,7 @@ export function HistoryDialog({
       ) : saveText ? (
         <Text
           accessibilityRole={last && !last.ok ? "alert" : undefined}
-          style={{ color: last && !last.ok ? colors.statusDanger : colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}
+          style={{ color: last && !last.ok ? stateInk(colors.statusDanger, colors) : colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}
         >
           {saveText}
         </Text>

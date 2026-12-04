@@ -37,11 +37,13 @@ function reviewTone(colors: Colors, state: ReviewStateName | undefined): string 
 // the archived run browser draws the same words for a run that is over.
 export function ReviewState({ colors, review, compact = false }: { colors: Colors; review?: DeliverableReview; compact?: boolean }) {
   const tone = reviewTone(colors, review?.state);
+  // A verdict's word is small text, so it takes its state's ink; Ready stays the muted foreground.
+  const ink = review?.state === "reviewed" || review?.state === "changes_requested" ? stateInk(tone, colors) : tone;
   return (
     <View style={{ gap: compact ? 0 : 1, alignItems: "flex-start" }}>
       <Text
         style={{
-          color: tone,
+          color: ink,
           fontSize: 11,
           lineHeight: 16,
           fontWeight: "600",
