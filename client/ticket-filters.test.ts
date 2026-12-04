@@ -131,9 +131,9 @@ const themed = {
   foregroundMuted: "var(--orca-muted-foreground)",
   accent: "var(--orca-primary)",
   accentForeground: "var(--orca-primary-foreground)",
-  statusSuccess: "var(--orca-success, #30a46c)",
-  statusWarning: "var(--orca-warning, #e2a336)",
-  statusDanger: "var(--orca-destructive, #e5484d)",
+  statusSuccess: "var(--fb-success, #30a46c)",
+  statusWarning: "var(--fb-warning, #e2a336)",
+  statusDanger: "var(--fb-danger, var(--orca-destructive, #e5484d))",
 };
 
 // A page whose theme variables resolve the way a browser resolves Orca's: what

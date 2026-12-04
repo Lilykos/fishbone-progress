@@ -15,7 +15,7 @@ const live: FakeAgent = {
 
 test("the theme fixture is CSS variables, as the real panel's theme is", () => {
   for (const [key, value] of Object.entries(cssVariableTheme.colors)) {
-    assert.match(value, /^var\(--orca-/, `${key} is a CSS variable`);
+    assert.match(value, /^var\(--(orca|fb)-/, `${key} is a CSS variable (Orca's, or a Fishbone status token)`);
     assert.doesNotMatch(value, /^#[0-9a-f]{3,8}$/i, `${key} is not a raw hex`);
   }
 });

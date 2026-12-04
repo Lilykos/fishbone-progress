@@ -16,7 +16,7 @@ palette.textContent = `
     --orca-background: #ffffff; --orca-card: #f4f4f5; --orca-muted: #e4e4e7;
     --orca-border: #d4d4d8; --orca-foreground: #18181b; --orca-muted-foreground: #666666;
     --orca-primary: #2563eb; --orca-primary-foreground: #ffffff;
-    --orca-warning: #b45309; --orca-destructive: #b91c1c;
+    --fb-warning: #b45309; --orca-destructive: #b91c1c;
   }
 `;
 document.head.append(palette);

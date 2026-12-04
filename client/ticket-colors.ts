@@ -11,11 +11,12 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // The theme carries three status colors and no fourth. Working gets the blue
 // "info" token below, defined once here beside them: a light blue on a dark panel
 // and a deeper one on a light panel, both tuned against that background (the dark
-// one clears 4.5:1). They are plain hex, picked at runtime from the panel's own
+// one clears 4.5:1). They are the Fishbone family's --fb-info, light and dark
+// (panel/fishbone-tokens.css; client/contrast.test.ts keeps them equal). They are plain hex, picked at runtime from the panel's own
 // background, because a style prop may reject a CSS function (#93): the theme
 // hands the real panel `var(--orca-background)`, so `light-dark()` used to reach
 // the border and be dropped, drawing the underline black.
-const INFO = { light: "#3b82f6", dark: "#60a5fa" };
+export const INFO = { light: "#3b82f6", dark: "#60a5fa" } as const;
 
 // What the panel can ask about the page it draws in: the bits of the DOM the
 // background lives in. A structural type, so a test can stand in for the document

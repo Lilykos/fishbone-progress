@@ -3,8 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The Fishbone family's shared tokens (--fb-*), a copy of fishbone-branding/fishbone-tokens.css.
+         The panel's own rules below come after it and win where they differ. -->
+    <link rel="stylesheet" href="./fishbone-tokens.css" />
     <style>
       html, body, #root { height: 100%; margin: 0; }
+      /* The ScrollView is the one scroll container and keeps the room clear of Orca's
+         floating button itself, so the page adds none. */
+      body { padding-bottom: 0; }
       body { background: var(--orca-background); color: var(--orca-foreground); font-family: var(--orca-font-sans, system-ui, sans-serif); }
       #root { display: flex; flex-direction: column; }
       /* #108: scrollbars stay invisible; wheel, trackpad, touch and keyboard

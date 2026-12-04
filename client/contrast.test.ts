@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { contrastRatio, mixHex } from "../test-support/contrast.ts";
 import { INK_SHARE, TINT_SHARE, WASH_SHARE } from "./surfaces.ts";
-import { labelColor, LABEL_INK } from "./ticket-colors.ts";
+import { INFO, labelColor, LABEL_INK } from "./ticket-colors.ts";
 import { FACT_LABEL_SIZE } from "./type-sizes.ts";
 
 const fixture = readFileSync(fileURLToPath(new URL("../test-support/browser-hierarchy-fixture.tsx", import.meta.url)), "utf8");
@@ -66,10 +66,37 @@ const palettes = [
   ["hierarchy dark", dark],
 ] as const;
 
+// Fishbone: the status colours are the family's shared tokens (panel/fishbone-tokens.css),
+// one meaning across every Fishbone plugin. The panel loads that file, and the adapter's
+// fallbacks and the working blue are the same values, so a panel drawn without the file
+// (a test, a preview) still paints the family's colours.
+const tokens = readFileSync(fileURLToPath(new URL("../panel/fishbone-tokens.css", import.meta.url)), "utf8");
+function token(name: string, scope: ":root" | "html.dark" = ":root"): string | undefined {
+  const block = tokens.slice(tokens.indexOf(`${scope} {`));
+  const body = block.slice(0, block.indexOf("}"));
+  return new RegExp(`--fb-${name}:\\s*(?:var\\([^,]+,\\s*)?(#[0-9a-f]{6})`, "i").exec(body)?.[1]?.toLowerCase();
+}
+
+test("the status colours are the Fishbone tokens, and the panel loads them", () => {
+  assert.equal(status.success, token("success"), "done is --fb-success");
+  assert.equal(status.warning, token("warning"), "needs you and quiet are --fb-warning");
+  assert.equal(status.danger, token("danger"), "stuck is --fb-danger (Orca's destructive)");
+  assert.match(orcaTheme.colors.statusSuccess, /^var\(--fb-success,/);
+  assert.match(orcaTheme.colors.statusWarning, /^var\(--fb-warning,/);
+  assert.match(orcaTheme.colors.statusDanger, /^var\(--fb-danger,/);
+  assert.equal(INFO.light, token("info"), "working is --fb-info on a light panel");
+  assert.equal(INFO.dark, token("info", "html.dark"), "and the dark --fb-info on a dark one");
+  const html = readFileSync(fileURLToPath(new URL("../panel/index.html", import.meta.url)), "utf8");
+  assert.ok(html.indexOf('href="./fishbone-tokens.css"') > -1 && html.indexOf('href="./fishbone-tokens.css"') < html.indexOf("<style>"), "the panel loads the tokens before its own rules");
+});
+
+const DARK_PALETTES = new Set(["dark", "Orca dark", "hierarchy dark"]);
+
 for (const [name, colors] of palettes) {
   test(`the ${name} palette's chips, stage pills and stat tiles keep their ink at 4.5:1 on their own tint, on every row surface`, () => {
     assert.ok(colors.background && colors.card && colors.foreground && colors.primary && colors["muted-foreground"], `the ${name} palette has its colours`);
-    const hues = { accent: colors.primary, ...status, muted: colors["muted-foreground"] };
+    const info = DARK_PALETTES.has(name) ? INFO.dark : INFO.light;
+    const hues = { accent: colors.primary, ...status, info, muted: colors["muted-foreground"] };
     const surfaces = { background: colors.background, card: colors.card, muted: colors.muted ?? colors.card };
     for (const [hueName, hue] of Object.entries(hues)) {
       const ink = mixHex(hue, colors.foreground, INK_SHARE);

@@ -149,13 +149,13 @@ palette.textContent = `
     --orca-background: #ffffff; --orca-card: #f8f8fa; --orca-muted: #eeeef2;
     --orca-border: #d9d9de; --orca-foreground: #18181b; --orca-muted-foreground: #6b6b74;
     --orca-primary: #2563eb; --orca-primary-foreground: #ffffff;
-    --orca-warning: #b45309; --orca-destructive: #b91c1c;
+    --fb-warning: #b45309; --orca-destructive: #b91c1c;
   }
   :root[data-theme="dark"] {
     --orca-background: #121216; --orca-card: #1a1a20; --orca-muted: #26262e;
     --orca-border: #35353f; --orca-foreground: #ededef; --orca-muted-foreground: #a6a6b0;
     --orca-primary: #7aa2ff; --orca-primary-foreground: #101014;
-    --orca-warning: #f59e0b; --orca-destructive: #f87171;
+    --fb-warning: #f59e0b; --orca-destructive: #f87171;
   }
 `;
 document.head.append(palette);
