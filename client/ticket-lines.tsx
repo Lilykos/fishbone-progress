@@ -100,6 +100,7 @@ export function ticketLines({
   omitSource = false,
   onOpenSource,
   onOpenChat,
+  omitChat = false,
 }: {
   colors: Colors;
   ticket: Ticket;
@@ -118,9 +119,11 @@ export function ticketLines({
   onOpenSource?(): void;
   // Presses the owner's chat. Without it the chat opens its workspace, as in a row.
   onOpenChat?(): void;
+  // A row on the narrowest panel leaves the chat out of line 2 (client/narrow.tsx, TIGHT_MAX).
+  omitChat?: boolean;
 }): { line2: React.ReactNode; line3: React.ReactNode } {
   const working = ticket.status === "working";
-  const chat = snapshot?.title || null;
+  const chat = omitChat ? null : snapshot?.title || null;
   const chatWorkspace = place?.id ?? pluginWorkspaceId(ticket.owner?.workspaceId);
   const github = githubSource(ticket.source);
   const style = large ? largeLineStyle : lineStyle;
@@ -239,7 +242,9 @@ export function ticketLines({
       </View>
     ) : null,
     line3: facts.length ? (
-      <View style={{ ...rowLineStyle, gap: 12 }}>
+      // The pairs wrap whole onto a second line on a narrow panel instead of being cut mid-word
+      // (Fishbone guide §4: times never wrap or clip).
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", minWidth: 0, columnGap: 12 }}>
         {facts.map((fact, index) => (
           <Text key={`fact-${index}`} numberOfLines={1} style={{ ...lineStyle, flexShrink: 0 }}>
             <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? labelColor(colors, "waiting") : colors.foregroundMuted }}>

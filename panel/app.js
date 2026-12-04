@@ -44706,6 +44706,12 @@ var NarrowProvider = Narrow.Provider;
 function useNarrow() {
   return (0, import_react24.useContext)(Narrow);
 }
+var TIGHT_MAX = 260;
+var Tight = (0, import_react24.createContext)(false);
+var TightProvider = Tight.Provider;
+function useTight() {
+  return (0, import_react24.useContext)(Tight);
+}
 
 // client/preview.tsx
 var import_react26 = __toESM(require_react(), 1);
@@ -47143,10 +47149,11 @@ function ticketLines({
   large = false,
   omitSource = false,
   onOpenSource,
-  onOpenChat
+  onOpenChat,
+  omitChat = false
 }) {
   const working = ticket.status === "working";
-  const chat = snapshot?.title || null;
+  const chat = omitChat ? null : snapshot?.title || null;
   const chatWorkspace = place?.id ?? pluginWorkspaceId(ticket.owner?.workspaceId);
   const github = githubSource(ticket.source);
   const style = large ? largeLineStyle : lineStyle;
@@ -47228,10 +47235,14 @@ function ticketLines({
   return {
     // The state (a pill or plain words), then a dot, then the chat and the issue (owner request).
     line2: line2.length ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(View_default, { style: rowLineStyle, children: withSeparators(line2, colors3, style) }) : null,
-    line3: facts.length ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(View_default, { style: { ...rowLineStyle, gap: 12 }, children: facts.map((fact, index) => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(Text_default, { numberOfLines: 1, style: { ...lineStyle, flexShrink: 0 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? labelColor(colors3, "waiting") : colors3.foregroundMuted }, children: `${fact.label} ` }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { fontWeight: "600", color: fact.warn ? labelColor(colors3, "waiting") : colors3.foreground }, children: fact.value })
-    ] }, `fact-${index}`)) }) : null
+    line3: facts.length ? (
+      // The pairs wrap whole onto a second line on a narrow panel instead of being cut mid-word
+      // (Fishbone guide §4: times never wrap or clip).
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", minWidth: 0, columnGap: 12 }, children: facts.map((fact, index) => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(Text_default, { numberOfLines: 1, style: { ...lineStyle, flexShrink: 0 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase", color: fact.warn ? labelColor(colors3, "waiting") : colors3.foregroundMuted }, children: `${fact.label} ` }),
+        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { fontWeight: "600", color: fact.warn ? labelColor(colors3, "waiting") : colors3.foreground }, children: fact.value })
+      ] }, `fact-${index}`)) })
+    ) : null
   };
 }
 function ticketSpokenParts({
@@ -50843,14 +50854,18 @@ function useTicketView(workspaceId, run = null) {
 
 // client/ticket-filters.tsx
 var import_react49 = __toESM(require_react(), 1);
-var import_jsx_runtime39 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime39 = (
+  // The wrapper carries the width, so the field gives way with it on a narrow panel instead of
+  // running past the card's edge (it used to keep its 150px inside a shrinking wrapper).
+  __toESM(require_jsx_runtime(), 1)
+);
 function ticketFilterName(m2, filter) {
   return { all: m2.allItems, working: m2.status.working, waiting: m2.waiting, blocked: m2.status.blocked, done: m2.status.done }[filter];
 }
 function TicketSearch({ colors: colors3, label, view }) {
   const [focused, setFocused] = (0, import_react49.useState)(false);
   const clearing = view.query.trim() !== "";
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { position: "relative", flexShrink: 1, minWidth: 0 }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { position: "relative", width: 150, flexShrink: 1, minWidth: 60 }, children: [
     /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { pointerEvents: "none", style: { position: "absolute", left: 6, top: 0, bottom: 0, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "Search", size: 11, color: colors3.foregroundMuted }) }),
     /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
       TextInput_default,
@@ -50866,9 +50881,7 @@ function TicketSearch({ colors: colors3, label, view }) {
         autoCorrect: false,
         returnKeyType: "search",
         style: {
-          width: 150,
-          flexShrink: 1,
-          minWidth: 60,
+          width: "100%",
           color: colors3.foreground,
           fontSize: 11,
           lineHeight: 16,
@@ -50992,6 +51005,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
   const result = query.data ?? null;
   useMarkPanelOpened(workspaceId, directory, Boolean(result?.configured && !result.panelOpened));
   const [narrow, setNarrow] = (0, import_react50.useState)(false);
+  const [tight, setTight] = (0, import_react50.useState)(false);
   const toast = useToast();
   const [browsing, setBrowsing] = (0, import_react50.useState)(false);
   const [saving, setSaving] = (0, import_react50.useState)(false);
@@ -51009,10 +51023,13 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
     else if (value === "settings") openSettings();
   };
   const gear = /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(GearMenu, { colors: colors3, items: gearItems, onSelect: onGear });
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(NarrowProvider, { value: narrow, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(NarrowProvider, { value: narrow, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(TightProvider, { value: tight, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
     ScrollView_default,
     {
-      onLayout: (event3) => setNarrow(event3.nativeEvent.layout.width <= NARROW_MAX),
+      onLayout: (event3) => {
+        setNarrow(event3.nativeEvent.layout.width <= NARROW_MAX);
+        setTight(event3.nativeEvent.layout.width <= TIGHT_MAX);
+      },
       style: { flex: 1, backgroundColor: colors3.surface0 },
       contentContainerStyle: { paddingBottom: 56 },
       children: [
@@ -51050,7 +51067,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         result?.configured && directory ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(RunBrowser, { colors: colors3, workspaceId, directory, open: browsing, onClose: () => setBrowsing(false), currentStartedAt: result.dashboard.run?.startedAt ?? null }) : null
       ]
     }
-  ) });
+  ) }) });
 }
 function useMarkPanelOpened(workspaceId, directory, needed) {
   const mark = useRpc(markPanelOpened);
@@ -51433,6 +51450,7 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
   const named = done ? [label, messages.tookFor(tookMin < 1 ? messages.zeroMinutes : formatClientMinutes(tookMin))].join(messages.listSeparator) : label;
   const chevron = "ChevronRight";
   const narrow = useNarrow();
+  const tight = useTight();
   return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
     PressableRow,
     {
@@ -51443,7 +51461,7 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
       style: {
         flexDirection: "row",
         alignItems: "flex-start",
-        gap: 10,
+        gap: tight ? 6 : 10,
         paddingHorizontal: 10,
         paddingVertical: 8,
         borderTopWidth: 1,
@@ -51459,7 +51477,7 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
             children: label
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { width: 12 } }),
+        tight ? null : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { width: 12 } }),
         /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
           Text_default,
           {
@@ -51511,7 +51529,8 @@ function TicketRow({
     ...ticket.waitingFor ? [messages.waitsFor(taskLabel(ticket.waitingFor.id))] : [],
     ...!named && ticket.note ? [ticket.note] : []
   ].filter(Boolean).join(", ");
-  const lines = ticketLines({ colors: colors3, ticket, now, reporting, ownRoot, presence, snapshot, place, onOpenSource });
+  const tight = useTight();
+  const lines = ticketLines({ colors: colors3, ticket, now, reporting, ownRoot, presence, snapshot, place, onOpenSource, omitChat: tight });
   const narrow = useNarrow();
   return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
     PressableRow,

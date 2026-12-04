@@ -27,7 +27,9 @@ export function TicketSearch({ colors, label, view }: { colors: Colors; label: s
   const [focused, setFocused] = useState(false);
   const clearing = view.query.trim() !== "";
   return (
-    <View style={{ position: "relative", flexShrink: 1, minWidth: 0 }}>
+    // The wrapper carries the width, so the field gives way with it on a narrow panel instead of
+    // running past the card's edge (it used to keep its 150px inside a shrinking wrapper).
+    <View style={{ position: "relative", width: 150, flexShrink: 1, minWidth: 60 }}>
       <View pointerEvents="none" style={{ position: "absolute", left: 6, top: 0, bottom: 0, justifyContent: "center" }}>
         <Icon name="Search" size={11} color={colors.foregroundMuted} />
       </View>
@@ -43,9 +45,7 @@ export function TicketSearch({ colors, label, view }: { colors: Colors; label: s
         autoCorrect={false}
         returnKeyType="search"
         style={{
-          width: 150,
-          flexShrink: 1,
-          minWidth: 60,
+          width: "100%",
           color: colors.foreground,
           fontSize: 11,
           lineHeight: 16,

@@ -50,7 +50,7 @@ import { FilterEmpty, TicketFilters, TicketSearch } from "./ticket-filters";
 import { PressableRow } from "./row";
 import { TabPanel } from "./tabs";
 import { notePanelOpened } from "./panel-opened";
-import { NARROW_MAX, NarrowProvider, useNarrow } from "./narrow";
+import { NARROW_MAX, NarrowProvider, TIGHT_MAX, TightProvider, useNarrow, useTight } from "./narrow";
 import { errorText } from "./errors";
 import { ITEM_LABEL, taskLabel, taskTitle } from "../shared/task.ts";
 
@@ -71,6 +71,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
   const result = query.data ?? null;
   useMarkPanelOpened(workspaceId, directory, Boolean(result?.configured && !result.panelOpened));
   const [narrow, setNarrow] = useState(false);
+  const [tight, setTight] = useState(false);
   const toast = useToast();
   // The gear menu's dialogs: Browse runs and Save to repo open over the panel.
   const [browsing, setBrowsing] = useState(false);
@@ -96,8 +97,12 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
 
   return (
     <NarrowProvider value={narrow}>
+      <TightProvider value={tight}>
       <ScrollView
-        onLayout={(event) => setNarrow(event.nativeEvent.layout.width <= NARROW_MAX)}
+        onLayout={(event) => {
+          setNarrow(event.nativeEvent.layout.width <= NARROW_MAX);
+          setTight(event.nativeEvent.layout.width <= TIGHT_MAX);
+        }}
         style={{ flex: 1, backgroundColor: colors.surface0 }}
         contentContainerStyle={{ paddingBottom: 56 }}
       >
@@ -145,6 +150,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
           <RunBrowser colors={colors} workspaceId={workspaceId} directory={directory} open={browsing} onClose={() => setBrowsing(false)} currentStartedAt={result.dashboard.run?.startedAt ?? null} />
         ) : null}
       </ScrollView>
+      </TightProvider>
     </NarrowProvider>
   );
 }
@@ -701,6 +707,8 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
   // A shortcut to Done: the row always points the way the list will move.
   const chevron = "ChevronRight";
   const narrow = useNarrow();
+  // At the narrowest width the gaps tighten (guide §4), so "3 done" keeps its words beside Took.
+  const tight = useTight();
   return (
     <PressableRow
       colors={colors}
@@ -710,7 +718,7 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
       style={{
         flexDirection: "row",
         alignItems: "flex-start",
-        gap: 10,
+        gap: tight ? 6 : 10,
         paddingHorizontal: 10,
         paddingVertical: 8,
         borderTopWidth: 1,
@@ -736,7 +744,7 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
       >
         {label}
       </Text>
-      <View style={{ width: 12 }} />
+      {tight ? null : <View style={{ width: 12 }} />}
       <Text
         style={{
           flexShrink: 0,
@@ -827,7 +835,8 @@ export function TicketRow({
     .filter(Boolean)
     .join(", ");
   // Lines 2 and 3: the same builders the task's dialog header draws (#181, #183).
-  const lines = ticketLines({ colors, ticket, now, reporting, ownRoot, presence, snapshot, place, onOpenSource });
+  const tight = useTight();
+  const lines = ticketLines({ colors, ticket, now, reporting, ownRoot, presence, snapshot, place, onOpenSource, omitChat: tight });
   // Narrow: tighter gaps and no chevron (the whole row still presses), so the title keeps its width.
   const narrow = useNarrow();
   return (

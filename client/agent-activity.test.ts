@@ -913,6 +913,22 @@ test("a waiting or skipped task keeps its state as plain text, with no pill", ()
   assert.match(skipped.text, /Skipped: dropped in #143/);
 });
 
+// Fishbone (guide §4, 220px): at Orca's narrowest sidebar the chat title has no room left, and
+// its bare arrow pushed the issue number off the edge, so the row leaves the chat out (the dialog
+// keeps it); line 3's label and value pairs wrap whole instead of being cut mid-word. The harness's
+// narrow switch also drives the tight width (both contexts default to false).
+test("on the narrowest panel a row leaves its chat out of line 2, and line 3's pairs wrap whole", () => {
+  const wide = harness();
+  wide.setAgent(chat("Cache cleanup"));
+  assert.match(render(wide, ticket({ stage: "Build", owner: owned })).text, /Cache cleanup/, "a wider panel names the chat");
+  const tight = harness(true);
+  tight.setAgent(chat("Cache cleanup"));
+  const row = render(tight, ticket({ stage: "Build", owner: owned }));
+  assert.doesNotMatch(row.text, /Cache cleanup/, "the narrowest panel leaves it out");
+  assert.match(row.text, /Build/, "and keeps the stage");
+  assert.ok(findAll(row.tree, (props) => props.style?.flexWrap === "wrap").length > 0, "line 3 wraps its pairs");
+});
+
 test("line 3 pairs a small muted label with a semibold value, and a quiet pair turns amber", () => {
   const h = harness();
   h.setAgent(chat("Mac E1 paging"));

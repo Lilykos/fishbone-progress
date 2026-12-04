@@ -408,7 +408,11 @@ test("the ticket search is a compact field beside the title, and Clear returns b
   assert.equal(search?.props.value, "");
   assert.equal(search?.props.placeholder, "Search…", "the placeholder is one word");
   assert.equal(search?.props.placeholderTextColor, colors.foregroundMuted, "faded, so the text being typed reads first");
-  assert.ok(search!.props.style.width <= 160, "the field stays compact beside the title");
+  assert.ok((empty as { props: { style: { width: number } } }).props.style.width <= 160, "the field stays compact beside the title");
+  // Fishbone (guide §4, 220px): the wrapper holds the width and gives way, and the field fills it,
+  // so a narrow card never has the field running past its edge.
+  assert.equal((empty as { props: { style: { flexShrink: number } } }).props.style.flexShrink, 1, "the field gives way on a narrow panel");
+  assert.equal(search!.props.style.width, "100%", "the field fills its wrapper");
   assert.ok(search!.props.style.fontSize <= 12, "and subtle");
   assert.equal(search!.props.style.borderRadius, 4, "a rectangular field, not a pill");
   assert.equal(search!.props.style.borderWidth, 1);
