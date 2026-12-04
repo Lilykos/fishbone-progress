@@ -6,8 +6,8 @@ parallel in their own worktrees. Do not dispatch helpers or reviewers.
 Read FIRST, in your checkout:
 - GitHub issue #{N} (`gh issue view {N}`): problem, scope and acceptance
   criteria. These are your requirements; meet every checkbox.
-- The approved design and plan the issue names, plus `CLAUDE.md` and
-  `UPSTREAM.md` for the repo rules.
+- The approved design and plan the issue names, plus `CLAUDE.md` for the repo
+  rules.
 - `docs/workflow.md`: the one statement of the fishbone Progress workflow.
 
 Work only in the Orca-managed worktree supplied to you. BASE is `main`.
@@ -25,9 +25,8 @@ test-first: write a failing test for each acceptance criterion, observe RED with
 a focused run (`node --import ./test-support/register-tsx.mjs --test <files>`),
 implement minimally, then observe GREEN. Run `npm run verify` once at the end;
 don't rerun the full suite after every edit. Existing tests may change only for
-this approved behavior; keep unrelated assertions. Document upstream-file
-changes in `UPSTREAM.md` and commit regenerated `dist/` and `panel/app.js` with
-the source. Commit on your branch with `Fixes #{N}` and the agent's
+this approved behavior; keep unrelated assertions. Commit regenerated `dist/`
+and `panel/app.js` with the source. Commit on your branch with `Fixes #{N}` and the agent's
 `Co-Authored-By` line.
 
 ## fishbone Progress: claim first, then record

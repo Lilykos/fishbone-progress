@@ -1,13 +1,12 @@
 # fishbone Progress: how to continue
 
-fishbone Progress is inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
+fishbone Progress is inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for what it began from and how to see every change.
 
 ## Where things stand
 
-- 1.0.0, the first release, is being prepared on `main`; the repo is public. The polish pass before it is tracked in [Roadmap: polish before 1.0](https://github.com/Lilykos/fishbone-progress/issues/212).
+- 1.0.0, the first release, is on `main` and the repo is public. Publishing (the tag and the catalog listing) follows [docs/LISTING.md](docs/LISTING.md).
 - What's next is on GitHub: the roadmap issue lists the open issues in the order to do them. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
-- Current behavior, in short: a ticket is sized in story points (1, 2, 3, 5, 8) and its time is every minute it is working; a working ticket with no update for over 30 minutes is Quiet; the run header shows the workspace's name, Started or Finished (or Updated while running); a run has no subtitle; every header opens with the lockup: the 37 px logo `branding/fishbone/logo.svg` (`client/logo.tsx`), the wordmark `branding/fishbone/wordmark.svg` beside it (`client/wordmark.tsx`) and the gear; the run's title · the workspace's name is the line under it. The brand is lowercase: fishbone Progress. [UPSTREAM.md](UPSTREAM.md) records each change and marks the rows it superseded.
-- The original plan and its decisions (D1–D8, spike findings) are in [history/tasks/plan.md](history/tasks/plan.md); the 15 build tasks, all done, in [history/tasks/todo.md](history/tasks/todo.md). `history/` holds internal records (old plans, specs and design notes such as [history/orca-agent-routes.md](history/orca-agent-routes.md)); it sits outside `docs/` because GitHub Pages serves `docs/`.
+- Current behavior, in short: a ticket is sized in story points (1, 2, 3, 5, 8) and its time is every minute it is working; a working ticket with no update for over 30 minutes is Quiet; the run header shows the workspace's name, Started or Finished (or Updated while running); a run has no subtitle; every header opens with the lockup: the 37 px logo `branding/fishbone/logo.svg` (`client/logo.tsx`), the wordmark `branding/fishbone/wordmark.svg` beside it (`client/wordmark.tsx`) and the gear; the run's title · the workspace's name is the line under it. The brand is lowercase: fishbone Progress.
 
 Work one issue at a time, on a branch, and close it from the commit or PR (`Fixes #N`). Tick its entry on the roadmap after the reviewed change is integrated.
 
@@ -24,7 +23,7 @@ The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, 
 
 | Path | What |
 | --- | --- |
-| `client/`, `server/`, `shared/`, `index.client.tsx`, `index.server.ts` | Upstream's code. Change as little as possible, and list every change in UPSTREAM.md |
+| `client/`, `server/`, `shared/`, `index.client.tsx`, `index.server.ts` | Upstream's code. Change as little as possible; keep UPSTREAM.md's summary true |
 | `adapter/` | Local package named `@getpaseo/plugin`: Orca stand-ins for the Paseo SDK members upstream imports (`plugin.ts`, `server.ts`, `client.tsx`, `client-core.ts`, `ui.tsx`, `host.tsx`, `icons.ts`) |
 | `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Progress: Open panel (`open-panel.ts`) |
 | `panel/` | The HTML panel; `app.js` is a committed bundle |
@@ -65,7 +64,7 @@ orca plugin validate . --json && orca plugin check . --json
 - **Don't take over the owner's Orca window** (switching workspaces, opening tabs) to verify something; use headless tests (`adapter/e2e.test.ts` runs the command, the bundled worker and upstream's client together) or ask.
 - **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. fishbone Progress uses only its own names: the plugin, panel, command and skill are `fishbone-progress`, its state is in `~/.local/state/fishbone-progress/`, and a repo's Save to repo choice is the `fishbone-progress.saveRuns` git config key. Upstream's skill relinking once repointed Paseo's links during development (fixed by giving the skill its own name; see #9 for the remaining risk).
 - **Don't install into global folders** (`~/.local/bin`, `~/.claude/skills`, …) without asking; the panel's Install buttons are the owner's call.
-- **Test first:** write the failing test, watch it fail, then fix. Keep upstream's tests green; adjust them when necessary for behavior changes the owner approved, preserving unrelated contracts and documenting those changes in UPSTREAM.md. **Make fakes behave like real Orca** (#90): `agents.list` is scoped by `workspaceId` and publishes native session ids, theme fixtures use CSS variables rather than hex, and a worker-initiated host call outside a panel request is refused. A test that needs a kinder fake must configure it deliberately and say why.
+- **Test first:** write the failing test, watch it fail, then fix. Keep upstream's tests green; adjust them when necessary for behavior changes the owner approved, preserving unrelated contracts. **Make fakes behave like real Orca** (#90): `agents.list` is scoped by `workspaceId` and publishes native session ids, theme fixtures use CSS variables rather than hex, and a worker-initiated host call outside a panel request is refused. A test that needs a kinder fake must configure it deliberately and say why.
 - **The worker trusts nothing the panel sends:** it resolves workspaces itself (`resolveWorkspace`), checks paths stay inside the focused workspace (`insideFocused`), and builds anything it types into a terminal from the log.
 - **Answers must be plain JSON** (Orca refuses anything else); `createServerContext` already round-trips them.
 - **Publishing** (making the repo public, tagging, the catalog) only when the owner asks (#22).

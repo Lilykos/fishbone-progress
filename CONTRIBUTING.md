@@ -19,6 +19,6 @@ npm run verify
 
 - One issue per branch, named after the issue. Close it from the commit or pull request with `Fixes #N`.
 - Write the failing test first, then the fix.
-- Upstream's code (`client/`, `server/`, `shared/`, `skills/`, `index.*.ts`) changes as little as possible. Every change to an upstream file goes in [UPSTREAM.md](UPSTREAM.md) in the same commit.
+- Upstream's code (`client/`, `server/`, `shared/`, `skills/`, `index.*.ts`) changes as little as possible. Git history records every change; keep [UPSTREAM.md](UPSTREAM.md)'s summary true when a change alters it.
 - Read [CLAUDE.md](CLAUDE.md) for the layout and the rules that matter.
 - Catalog listing and the release checklist are in [docs/LISTING.md](docs/LISTING.md).
