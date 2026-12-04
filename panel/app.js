@@ -47168,7 +47168,7 @@ function ticketLines({
     line2.push(
       /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(View_default, { style: { ...reasonShrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }, children: [
         pill(messages.status.blocked, blocked, colors3, style, { testID: "state-pill-blocked" }),
-        ticket.note ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { numberOfLines: 1, style: { ...style, flexShrink: 1, minWidth: 0, marginLeft: 6, color: blocked }, children: ticket.note }) : null
+        ticket.note ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { numberOfLines: 1, style: { ...style, flexShrink: 1, minWidth: 0, marginLeft: 6, color: stateInk(blocked, colors3) }, children: ticket.note }) : null
       ] }, "state")
     );
   } else if (ticket.status === "skipped") {

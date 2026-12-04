@@ -153,7 +153,7 @@ export function ticketLines({
       <View key="state" style={{ ...reasonShrink, flexDirection: "row", alignItems: "center", overflow: "hidden" }}>
         {pill(m.status.blocked, blocked, colors, style, { testID: "state-pill-blocked" })}
         {ticket.note ? (
-          <Text numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0, marginLeft: 6, color: blocked }}>
+          <Text numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0, marginLeft: 6, color: stateInk(blocked, colors) }}>
             {ticket.note}
           </Text>
         ) : null}

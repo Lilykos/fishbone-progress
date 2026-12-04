@@ -808,7 +808,8 @@ test("a blocked task says why in the blocked colour, and keeps its time", () => 
     ticket({ status: "blocked", note: "needs the Apple ID password", workingSince: at("10:00"), lastUpdateAt: at("11:20"), owner: owned }),
   );
   assert.match(row.text, /Blocked.*needs the Apple ID password · Release prep/);
-  assert.deepEqual(colorOf(row, "needs the Apple ID password"), [colors.statusDanger], "the reason takes the blocked colour");
+  // Fishbone (guide §3.2): small text takes the danger ink, not the raw fill (raw red is under 4.5:1 on white).
+  assert.deepEqual(colorOf(row, "needs the Apple ID password"), [`var(--orca-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`], "the reason takes the blocked colour's ink");
   assert.match(row.text, /Running 2h.*Updated 40m ago/);
   const plain = render(h, ticket({ status: "blocked", workingSince: at("10:00"), lastUpdateAt: at("11:20") }));
   assert.match(plain.text, /Blocked/, "plain Blocked when there is no reason");
@@ -888,7 +889,7 @@ test("a working stage is an accent pill on line 2", () => {
   assert.equal(pills[0].props.style.flexShrink, 1, "a stage pill may shrink to its own ellipsis inside its 60% cap (#189 review)");
 });
 
-test("a blocked task's pill is in the danger colour, and its reason follows in plain red", () => {
+test("a blocked task's pill is in the danger colour, and its reason follows in the same ink", () => {
   const h = harness();
   h.setAgent(chat("Release prep"));
   const row = render(h, ticket({ status: "blocked", note: "needs the Apple ID password", workingSince: at("10:00"), lastUpdateAt: at("11:20"), owner: owned }));
@@ -900,7 +901,7 @@ test("a blocked task's pill is in the danger colour, and its reason follows in p
   assert.equal(pills[0].props.style.flexShrink, 0, "the pill never shrinks; only the reason gives way");
   const reason = findAll(row.tree, (props) => props.children === "needs the Apple ID password");
   assert.equal(reason.length, 1, "the reason is its own text");
-  assert.equal(reason[0].props.style.color, colors.statusDanger, "in plain red");
+  assert.equal(reason[0].props.style.color, `var(--orca-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "in the danger ink, like the pill");
   assert.equal(reason[0].props.style.borderRadius, undefined, "and it is not a pill");
 });
 
