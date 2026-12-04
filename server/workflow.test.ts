@@ -658,3 +658,43 @@ test("every copy states the points rubric identically and none asks for minute e
     assert.doesNotMatch(text, /longer than its estimate/, `${name} does not tie quiet to an estimate`);
   }
 });
+
+// Before publishing 1.0.0: a record with no run used to open an untitled run that the next
+// `start` then hid, so the work silently left the dashboard. Every recording command now asks
+// for a run first; only `start` makes one.
+test("with no run yet, recording refuses and says to start one; start still works", async (t) => {
+  const directory = await temp(t);
+  for (const argv of [
+    ["ticket", "add", "Login screen", "--points", "3"],
+    ["activity", "add", "Looked around"],
+    ["ticker", "set", "Reading the code"],
+    ["stuck", "set", "The staging server is down"],
+    ["question", "ask", "Scope", "Include the admin screens?", "--option", "A=Yes | More work", "--option", "B=No | Later", "--recommend", "B"],
+  ]) {
+    const refused = await run(directory, argv);
+    assert.equal(refused.code, 1, `${argv.slice(0, 2).join(" ")} is refused: ${refused.text}`);
+    assert.match(refused.text, /No run yet\. Start one first: fishbone-progress start "<title>"/);
+  }
+  assert.equal(existsSync(join(findStore(directory).directory, "progress.jsonl")), false, "no progress was recorded");
+  assert.equal((await run(directory, ["start", "Checkout"])).code, 0);
+  assert.equal((await run(directory, ["ticket", "add", "Login screen", "--points", "3"])).code, 0, "with a run, it records");
+  assert.equal((await dashboardOf(directory)).tickets.length, 1);
+});
+
+// A title is one line: a line break or a run of spaces in a run, task, question or deliverable
+// title folds into one space, so every view draws it on one line.
+test("titles fold onto one line: line breaks and repeated spaces become one space", async (t) => {
+  const directory = await temp(t);
+  await run(directory, ["start", "Checkout\nredesign  "]);
+  await run(directory, ["ticket", "add", "Payment\n  step", "--points", "3"]);
+  await run(directory, ["ticket", "update", "T01", "--title", "Payment\r\nstep with saved cards"]);
+  await run(directory, ["question", "ask", "Delivery\ndates", "What to show?", "--option", "A=A range | Safe", "--option", "B=Nothing | Simple", "--recommend", "A", "--ticket", "T01"]);
+  await writeFile(join(directory, "report.md"), "# Report\n");
+  await run(directory, ["deliverable", "add", "Payment\treport\n", "report.md", "--ticket", "T01"]);
+  await run(directory, ["run", "update", "--title", "Checkout\n\nredesign, phase 2"]);
+  const dashboard = await dashboardOf(directory);
+  assert.equal(dashboard.run?.title, "Checkout redesign, phase 2");
+  assert.equal(dashboard.tickets[0].title, "Payment step with saved cards");
+  assert.equal(dashboard.questions.open[0].title, "Delivery dates");
+  assert.equal(dashboard.deliverables[0].title, "Payment report");
+});

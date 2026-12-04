@@ -8209,7 +8209,10 @@ function recommendOption(recommend, letters) {
 }
 function titleOption(value) {
   const title = stringOption(value);
-  return title === void 0 ? void 0 : stripSelfNumber(title);
+  return title === void 0 ? void 0 : stripSelfNumber(oneLine2(title));
+}
+function oneLine2(value) {
+  return value.replace(/\s+/g, " ").trim();
 }
 function existingTicket(state, id) {
   const wanted = required2(id, "ticket id").toUpperCase();
@@ -8274,7 +8277,7 @@ var commands = {
     // --subtitle is accepted and ignored: older instructions still pass it.
     options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
     run({ positionals, values, state, mode }) {
-      const title = required2(positionals[0], "run title");
+      const title = oneLine2(required2(positionals[0], "run title"));
       if (state.dashboard.run && !state.dashboard.run.finished && values.replace !== true) throw startRefusal(state.dashboard, title);
       return {
         event: { type: "run.start", title, itemLabel: stringOption(values["item-label"]) },
@@ -8290,7 +8293,7 @@ ${modeLine(mode)}`
     run({ values, state }) {
       if (!state.dashboard.run) throw new UsageError(`No run to update. Start one with: ${USAGE_NAME} start "<title>"`);
       if (values.title === void 0) throw new UsageError("Nothing to change. Pass --title.");
-      const title = required2(stringOption(values.title), "run title");
+      const title = oneLine2(required2(stringOption(values.title), "run title"));
       return { event: { type: "run.update", title }, message: `Updated the run: title ${title}` };
     }
   },
@@ -8318,7 +8321,7 @@ ${modeLine(mode)}`
     },
     run({ positionals, values, state, cwd, root }) {
       const waitsFor = values["waits-for"] === void 0 ? void 0 : existingTicket(state, stringOption(values["waits-for"])).id;
-      const title = stripSelfNumber(required2(positionals[0], "ticket title"));
+      const title = stripSelfNumber(oneLine2(required2(positionals[0], "ticket title")));
       const { points: points2, estimateMin } = sizeOptions(values);
       const size = points2 ?? (estimateMin === void 0 ? DEFAULT_POINTS : pointsForMinutes(estimateMin));
       const sized = points2 === void 0 && estimateMin === void 0 ? `${formatPoints(size)}, the default; pass --points to size it` : formatPoints(size);
@@ -8424,7 +8427,7 @@ ${modeLine(mode)}`
       ticket: { type: "string" }
     },
     run({ positionals, values, state, cwd, root, mode, session, terminalHandle, workspace, agentCwd, agentPlace }) {
-      const title = required2(positionals[0], "short title");
+      const title = oneLine2(required2(positionals[0], "short title"));
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
       const question = required2(positionals[1], "question");
       const options = listOption(values.option).map(parseOption);
@@ -8528,7 +8531,7 @@ ${modeLine(mode)}`
     summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the fishbone Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
-      const title = required2(positionals[0], "deliverable title");
+      const title = oneLine2(required2(positionals[0], "deliverable title"));
       const target = required2(positionals[1], "path or URL");
       const ticket = values.ticket === void 0 ? void 0 : existingTicket(state, stringOption(values.ticket));
       const kind = stringOption(values.kind);
@@ -9026,6 +9029,9 @@ ${command.summary}`);
       store.directory,
       now,
       async (state) => {
+        if (!state.dashboard.run && command !== commands.start) {
+          throw new UsageError(`No run yet. Start one first: ${USAGE_NAME} start "<title>"`);
+        }
         const finished = state.dashboard.run?.finished;
         if (finished && command !== commands.start && !command.allowedWhenFinished) {
           throw new UsageError(`The run "${state.dashboard.run.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);

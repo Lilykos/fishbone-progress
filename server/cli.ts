@@ -464,7 +464,13 @@ function recommendOption(recommend: string, letters: string[]): string {
 // #172: a title is stored without a leading self-number ("Ticket 03:", "T03 -"), as ticket add stores it.
 function titleOption(value: unknown): string | undefined {
   const title = stringOption(value);
-  return title === undefined ? undefined : stripSelfNumber(title);
+  return title === undefined ? undefined : stripSelfNumber(oneLine(title));
+}
+
+// A title is one line: line breaks, tabs and runs of spaces fold into one space, so every view
+// (the panel's rows, show, recap) draws it on one line.
+function oneLine(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
 }
 
 function existingTicket(state: State, id: string | undefined) {
@@ -550,7 +556,7 @@ const commands: Record<string, RecordCommand> = {
     // --subtitle is accepted and ignored: older instructions still pass it.
     options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
     run({ positionals, values, state, mode }) {
-      const title = required(positionals[0], "run title");
+      const title = oneLine(required(positionals[0], "run title"));
       if (state.dashboard.run && !state.dashboard.run.finished && values.replace !== true) throw startRefusal(state.dashboard, title);
       return {
         event: { type: "run.start", title, itemLabel: stringOption(values["item-label"]) },
@@ -565,7 +571,7 @@ const commands: Record<string, RecordCommand> = {
     run({ values, state }) {
       if (!state.dashboard.run) throw new UsageError(`No run to update. Start one with: ${USAGE_NAME} start "<title>"`);
       if (values.title === undefined) throw new UsageError("Nothing to change. Pass --title.");
-      const title = required(stringOption(values.title), "run title");
+      const title = oneLine(required(stringOption(values.title), "run title"));
       return { event: { type: "run.update", title }, message: `Updated the run: title ${title}` };
     },
   },
@@ -595,7 +601,7 @@ const commands: Record<string, RecordCommand> = {
     },
     run({ positionals, values, state, cwd, root }) {
       const waitsFor = values["waits-for"] === undefined ? undefined : existingTicket(state, stringOption(values["waits-for"])).id;
-      const title = stripSelfNumber(required(positionals[0], "ticket title"));
+      const title = stripSelfNumber(oneLine(required(positionals[0], "ticket title")));
       const { points, estimateMin } = sizeOptions(values);
       const size = points ?? (estimateMin === undefined ? DEFAULT_POINTS : pointsForMinutes(estimateMin));
       const sized = points === undefined && estimateMin === undefined ? `${formatPoints(size)}, the default; pass --points to size it` : formatPoints(size);
@@ -726,7 +732,7 @@ const commands: Record<string, RecordCommand> = {
       ticket: { type: "string" },
     },
     run({ positionals, values, state, cwd, root, mode, session, terminalHandle, workspace, agentCwd, agentPlace }) {
-      const title = required(positionals[0], "short title");
+      const title = oneLine(required(positionals[0], "short title"));
       const ticket = values.ticket === undefined ? undefined : existingTicket(state, stringOption(values.ticket));
       const question = required(positionals[1], "question");
       const options = listOption(values.option).map(parseOption);
@@ -839,7 +845,7 @@ const commands: Record<string, RecordCommand> = {
     summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the fishbone Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web — a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
-      const title = required(positionals[0], "deliverable title");
+      const title = oneLine(required(positionals[0], "deliverable title"));
       const target = required(positionals[1], "path or URL");
       const ticket = values.ticket === undefined ? undefined : existingTicket(state, stringOption(values.ticket));
       const kind = stringOption(values.kind);
@@ -1442,6 +1448,11 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       store.directory,
       now,
       async (state) => {
+        // A record with no run would open an untitled run that the next start hides, so the
+        // work would leave the dashboard. Only start makes a run.
+        if (!state.dashboard.run && command !== commands.start) {
+          throw new UsageError(`No run yet. Start one first: ${USAGE_NAME} start "<title>"`);
+        }
         const finished = state.dashboard.run?.finished;
         if (finished && command !== commands.start && !command.allowedWhenFinished) {
           throw new UsageError(`The run "${state.dashboard.run!.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);

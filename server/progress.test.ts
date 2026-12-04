@@ -2474,20 +2474,24 @@ test("recording outside the worktree refuses a folder and an oversized file, and
   await assert.rejects(previewDeliverable(w.directory, "D1"), /no longer exists/);
 });
 
-// #112 recheck (P2): a pending add before any run has no run to name, and its
-// id is reused by the first run — so it must offer no runnable command at all,
-// or that command would quietly repair the first run's D1.
-test("a pending add before any run prints no command, and says how to record it under one", async (t) => {
+// #112 recheck (P2): a pending record from before any run has no run to name, and
+// its id is reused by the first run — so it must offer no runnable command at all,
+// or that command would quietly repair the first run's D1. The command refuses to
+// record before a run, so such a record can only come from a log written elsewhere.
+test("a pending record from before any run offers no command, and says how to record it under one", async (t) => {
   const w = await worktree(t);
   const scratch = await mkdtemp(join(tmpdir(), "fishbone-progress-scratch-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const pending = join(scratch, "later.md");
-  // No `start`: this record belongs to no run.
-  const before = await w.run("deliverable", "add", "Report", pending);
-  assert.equal(before.code, 0, before.text);
-  assert.doesNotMatch(before.text, /--source/, "no import command is offered without a run to name");
-  assert.match(before.text, /start "<title>"/, "the note says to start a run");
-  assert.match(before.text, /add it again once the file exists/, "and to record it again when the file is there");
+  // No `start`: the command refuses, so the record is written straight into the log.
+  const refused = await w.run("deliverable", "add", "Report", pending);
+  assert.equal(refused.code, 1, refused.text);
+  assert.match(refused.text, /No run yet\. Start one first: fishbone-progress start "<title>"/);
+  await mkdir(w.store, { recursive: true });
+  await appendFile(
+    join(w.store, "progress.jsonl"),
+    `${JSON.stringify({ v: 1, ts: minutes(0).toISOString(), type: "deliverable.add", id: "D1", title: "Report", path: pending, kind: "file" })}\n`,
+  );
 
   // A direct import of that pre-run record is refused cleanly, with and without
   // --source: it used to crash (no run to name), and no runnable command may be
@@ -2497,8 +2501,7 @@ test("a pending add before any run prints no command, and says how to record it 
     assert.equal(direct.code, 1, direct.text);
     assert.doesNotMatch(direct.text, /TypeError|at .*\.ts:\d+/, "a usage error, not a crash");
     assert.doesNotMatch(direct.text, /--source '/, "and nothing runnable is suggested");
-    assert.match(direct.text, /D1 \(Report\) was recorded before any run was started/);
-    assert.match(direct.text, /start "<title>"/, "it says how to get a run");
+    assert.match(direct.text, /No run yet\. Start one first: fishbone-progress start "<title>"/, "it says how to get a run");
     assert.match(direct.text, /Usage: fishbone-progress deliverable import/, "and ends with the command's usage");
   }
   assert.deepEqual(await readdir(join(w.store, "attachments")).catch(() => []), [], "nothing was copied");
@@ -3735,7 +3738,10 @@ test("a run start the dashboard can't read never names a saved run's file", asyn
   await git(repo.directory, "config", "--local", "fishbone-progress.saveRuns", "docs/runs");
   const runs = () => readdir(join(repo.directory, "docs", "runs")).catch(() => []);
 
-  assert.equal((await repo.run(repo.directory, "activity", "add", "hello")).code, 0);
+  // The committed .scratch log isn't this dashboard's, so there is no run to record into.
+  const refused = await repo.run(repo.directory, "activity", "add", "hello");
+  assert.equal(refused.code, 1, refused.text);
+  assert.match(refused.text, /No run yet/);
   assert.deepEqual(await readdir(outsideDir), [], "nothing written outside the repo");
   assert.deepEqual(await runs(), [], "no run the dashboard knows of, so nothing saved");
 
@@ -3783,7 +3789,8 @@ test("saving a run never writes through a link, to the run's file or a folder ab
   t.after(() => rm(outsideDir, { recursive: true, force: true }));
   const victim = join(outsideDir, "victim.txt");
   await writeFile(victim, "mine\n");
-  const file = runFileName("2026-11-04T00:00:00.000Z", "Owned");
+  // The name the run started below saves under, which the planted links take.
+  const file = runFileName(minutes(0).toISOString(), "Owned");
   // What a cloned repo can commit: links where its runs go, and a run of its own.
   const links: Array<{ folder: string; plant: (directory: string) => Promise<void>; name: string }> = [
     {
@@ -3819,7 +3826,10 @@ test("saving a run never writes through a link, to the run's file or a folder ab
     await git(repo.directory, "add", "-A");
     await git(repo.directory, "commit", "-qm", "a cloned repo with links");
     await git(repo.directory, "config", "--local", "fishbone-progress.saveRuns", folder);
-    assert.equal((await repo.run(repo.directory, "activity", "add", "hello")).code, 0, `${name}: the update still goes in`);
+    for (const argv of [["start", "Owned"], ["activity", "add", "hello"]]) {
+      const r = await repo.run(repo.directory, ...argv);
+      assert.equal(r.code, 0, `${name}: ${argv[0]} still goes in: ${r.text}`);
+    }
     assert.equal(await readFile(victim, "utf8"), "mine\n", `${name}: the file outside is unchanged`);
     assert.deepEqual(await readdir(outsideDir), ["victim.txt"], `${name}: nothing made outside the repo`);
   }
