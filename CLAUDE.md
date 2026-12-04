@@ -1,6 +1,6 @@
-# Tidemark: how to continue
+# Fishbone Progress: how to continue
 
-Tidemark (called Progress for Orca until #252) is inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
+Fishbone Progress (called Tidemark until 1.1.0, and Progress for Orca until #252) is inspired by Paseo Progress (Steve Castaneda, MIT): it began from upstream commit `5929e52` (v1.14.7) and has since diverged. Read [README.md](README.md) for what it does and [UPSTREAM.md](UPSTREAM.md) for every change made to upstream.
 
 ## Where things stand
 
@@ -16,7 +16,7 @@ Work one issue at a time, on a branch, and close it from the commit or PR (`Fixe
 - **Implementation** is done by Orca workers `claude` / `claude-haiku-5-5`: at effort `low` for mechanical work (docs, cleanup, README, screenshots), or `medium` for judgement or test design (flaky-test hardening, visual and accessibility checks, review fixes).
 - **Independent review** is done by `claude` / `claude-sonnet-5-5` at effort `low`, on narrow slices.
 
-## Working with Tidemark
+## Working with Fishbone Progress
 
 The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `fishbone-progress --help` quote it, and `server/workflow.test.ts` keeps them in agreement. In short: the coordinator adds one ticket per unit of work and dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first, records Build, Verify and done with `--ticket` on everything, and claims again with `--stage Fixes` when a review sends work back (that reopens a done ticket); the reviewer claims with `--stage Review` and marks the ticket done if it passes.
 
@@ -26,7 +26,7 @@ The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, 
 | --- | --- |
 | `client/`, `server/`, `shared/`, `index.client.tsx`, `index.server.ts` | Upstream's code. Change as little as possible, and list every change in UPSTREAM.md |
 | `adapter/` | Local package named `@getpaseo/plugin`: Orca stand-ins for the Paseo SDK members upstream imports (`plugin.ts`, `server.ts`, `client.tsx`, `client-core.ts`, `ui.tsx`, `host.tsx`, `icons.ts`) |
-| `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Open Tidemark (`open-panel.ts`) |
+| `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Progress: Open panel (`open-panel.ts`) |
 | `panel/` | The HTML panel; `app.js` is a committed bundle |
 | `dist/` | Committed worker and CLI bundles (Orca installs from Git with no build step) |
 | `skills/fishbone-progress/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |

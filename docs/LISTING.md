@@ -1,8 +1,8 @@
 # Orca community catalog listing
 
-What to know, and what to submit, for Tidemark in Orca's community catalog. The catalog's rules are at <https://onorca.dev/plugins/add/>, the [listing policy](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-listing-policy.md) and the [catalog reference](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-catalog.md). Read with the release checklist below.
+What to know, and what to submit, for Fishbone Progress in Orca's community catalog. The catalog's rules are at <https://onorca.dev/plugins/add/>, the [listing policy](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-listing-policy.md) and the [catalog reference](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-catalog.md). Read with the release checklist below.
 
-Nothing here is submitted through a form. Tidemark is listed by publishing, and the sections below say what each value comes from.
+Nothing here is submitted through a form. Fishbone Progress is listed by publishing, and the sections below say what each value comes from.
 
 ## How listing works
 
@@ -12,13 +12,13 @@ There is no form and no queue. The directory lists a public GitHub repository th
 - **Checks.** The catalog checks the manifest with Orca's validator and runs its safety checks by machine. Community plugins are checked, not reviewed.
 - **Holds.** A release can be held under the `under-review` category, with details such as `code`, `size`, `update`, `content` or `name`. The catalog's `status.json` in [stablyai/orca-community-plugins](https://github.com/stablyai/orca-community-plugins) records each hold with its detail. The rule that a `size` hold clears with a smaller new tag, and that a `code` hold does not clear on a re-tag, is the owner's reading and is not in the catalog docs read for this file; confirm it against the status file before relying on it.
 - **Never move a published tag.** A tag, once listed, is kept. Publish a new version instead.
-- **The first Tidemark tag is v1.1.0.** The earlier `v1.0.0` (plugin id `progress`) was deleted before the catalog ever listed it, and the repository has no tags now. The identity is `lilykos.tidemark`.
+- **The first Fishbone Progress tag is v1.1.0.** The earlier `v1.0.0` (plugin id `progress`) was deleted before the catalog ever listed it, and the repository has no tags now. The identity is `lilykos.tidemark`.
 
 ## Entry
 
 | Field | Value |
 | --- | --- |
-| Name | Tidemark |
+| Name | Fishbone Progress |
 | Catalog id | `lilykos.tidemark` (`<repository owner, lowercased>.<manifest id>`, from the `id` in `orca-plugin.json`) |
 | Repository | <https://github.com/Lilykos/orca-tidemark> |
 | Version | See `version` in [orca-plugin.json](../orca-plugin.json). The planned first listed tag is `v1.1.0`. |
@@ -37,36 +37,36 @@ One sentence for the catalog card (160 characters or fewer):
 
 ### Longer description
 
-Agents run for hours and go quiet. Tidemark gives each worktree a live dashboard, fed by the `fishbone-progress` command that agents call as they work.
+Agents run for hours and go quiet. Fishbone Progress gives each worktree a live dashboard, fed by the `fishbone-progress` command that agents call as they work.
 
 - **Tickets with stages and honest time.** Each ticket shows its stage (Build, Verify, Review, Fixes), its agent and its issue. Tickets are sized in story points (1, 2, 3, 5, 8), and a ticket's time is every minute it is working. A forecast of what is left waits for three finished tickets.
-- **Questions with Record answer.** An agent's question lists lettered options with a recommendation. Record answer saves your choice and types it into the terminal of the agent that asked, when that agent is running in a terminal Tidemark can identify. Otherwise it gives you the answer to copy.
+- **Questions with Record answer.** An agent's question lists lettered options with a recommendation. Record answer saves your choice and types it into the terminal of the agent that asked, when that agent is running in a terminal Fishbone Progress can identify. Otherwise it gives you the answer to copy.
 - **Deliverables and reviews.** Images, videos, Markdown and text preview in the panel, and PDFs open in an Orca tab. You can mark a deliverable Reviewed or Changes requested. Those marks are recorded for agents to read; they do not message or start anyone.
 - **Earlier runs and Save to repo.** Browse runs lists the earlier runs of a worktree. Save to repo writes runs into a folder you pick in a git repository, and nothing is committed for you.
 - **Status bar and notifications.** The focused workspace's questions and stuck tickets show in Orca's status bar. A desktop notification announces a new question in any workspace on this computer, and you can turn it off in settings.
-- **No telemetry.** Progress stays in a folder on your computer, under `~/.local/state/tidemark/`. Tidemark has no network code. The privacy section of the [guide](../docs/guide.html#privacy) says what was checked.
+- **No telemetry.** Progress stays in a folder on your computer, under `~/.local/state/tidemark/`. Fishbone Progress has no network code. The privacy section of the [guide](../docs/guide.html#privacy) says what was checked.
 
 Limits, stated in the [guide](../docs/guide.html#limits) and the [README](../README.md#limits): macOS only; no remote workspaces (SSH and paired Orca servers show no progress yet); Record answer can fall back to copying; the forecast is work time, not wall-clock time; and Quiet means no update for over 30 minutes, not that the work has stopped.
 
 ## Capabilities declared
 
-`orca-plugin.json` asks for eight capabilities. Orca shows each approval text before you approve, and it has no narrower version of any of them, so each text is wider than what Tidemark does. The table is checked against the code, and the guide's [access section](../docs/guide.html#access) says the same in more detail.
+`orca-plugin.json` asks for eight capabilities. Orca shows each approval text before you approve, and it has no narrower version of any of them, so each text is wider than what Fishbone Progress does. The table is checked against the code, and the guide's [access section](../docs/guide.html#access) says the same in more detail.
 
-| Capability | What Tidemark uses it for | What the approval text covers beyond that |
+| Capability | What Fishbone Progress uses it for | What the approval text covers beyond that |
 | --- | --- | --- |
-| `workspace:read` | Lists workspaces to find the one the panel shows, its folder, branch and status, and to look across local workspaces for the status bar and notifications. Refreshes on a focus change (`src/worker.ts`, `adapter/server.ts`). | Project lists and each workspace's terminal list. Tidemark uses neither. |
+| `workspace:read` | Lists workspaces to find the one the panel shows, its folder, branch and status, and to look across local workspaces for the status bar and notifications. Refreshes on a focus change (`src/worker.ts`, `adapter/server.ts`). | Project lists and each workspace's terminal list. Fishbone Progress uses neither. |
 | `storage:own` | Remembers which questions already notified you, so each notifies once (`src/attention.ts`). | Nothing: it is the plugin's own storage. |
 | `settings:own` | Reads and saves its three settings: the question mode, notifications and the working indicator (`adapter/server.ts`, `adapter/client-core.ts`). | Nothing: they are the plugin's own settings. |
-| `agent:read` | Reads the agents in a workspace when it draws a run: the agent on each ticket, whether it is still running, and where Record answer can type (`adapter/server.ts`). | The approval text says Tidemark can be notified of agent changes. It reads only when it needs to and does not subscribe. |
+| `agent:read` | Reads the agents in a workspace when it draws a run: the agent on each ticket, whether it is still running, and where Record answer can type (`adapter/server.ts`). | The approval text says Fishbone Progress can be notified of agent changes. It reads only when it needs to and does not subscribe. |
 | `history:read` | Reads the titles of the newest 200 past sessions in the workspace of a ticket's owner, to name a session whose agent has stopped or a live chat that Orca lists without a title. It asks only for that workspace and keeps only each session's id and title (`adapter/server.ts`, since #262). | Every workspace's past sessions, with each session's agent, branch, times, and message and token counts. The approval text still describes every workspace; only the request was narrowed. |
-| `workspace:write` | Only when you press for one: shows another workspace, focuses an agent's terminal, or opens a file, Markdown link or PDF in an Orca editor tab (`adapter/server.ts`). | Renaming workspaces, hiding projects from the sidebar, and running Orca's built-in commands. Tidemark does none of these. |
+| `workspace:write` | Only when you press for one: shows another workspace, focuses an agent's terminal, or opens a file, Markdown link or PDF in an Orca editor tab (`adapter/server.ts`). | Renaming workspaces, hiding projects from the sidebar, and running Orca's built-in commands. Fishbone Progress does none of these. |
 | `notifications:show` | A desktop notification when an agent asks a new question (`src/attention.ts`). | Nothing: the notification carries the plugin's name. |
-| `terminal:send` | Record answer types the recorded answer into the terminal of the asking agent, only when you press it (`adapter/server.ts`). | Opening and closing terminals, and typing or running any other command in any terminal. Tidemark does none of these. |
+| `terminal:send` | Record answer types the recorded answer into the terminal of the asking agent, only when you press it (`adapter/server.ts`). | Opening and closing terminals, and typing or running any other command in any terminal. Fishbone Progress does none of these. |
 
 Two things are outside the capability list:
 
-- **The `orca` command.** The worker runs Orca's own `orca` command: `orca plugin open` for **Open Tidemark** (`src/open-panel.ts`), and `orca agent show` when an agent claims a ticket, to look up which agent it is (`server/cli.ts`). Capabilities do not gate these; the `trusted-worker` execution mode does.
-- **Hooks, status bar and links.** Tidemark adds one environment variable, `PROGRESS_AGENT_CWD`, on agent launch (`src/worker.ts`) (the `agent.launch.before` hook). It updates its own status bar item and opens web links in your browser. Orca needs no permission for any of these.
+- **The `orca` command.** The worker runs Orca's own `orca` command: `orca plugin open` for **Progress: Open panel** (`src/open-panel.ts`), and `orca agent show` when an agent claims a ticket, to look up which agent it is (`server/cli.ts`). Capabilities do not gate these; the `trusted-worker` execution mode does.
+- **Hooks, status bar and links.** Fishbone Progress adds one environment variable, `PROGRESS_AGENT_CWD`, on agent launch (`src/worker.ts`) (the `agent.launch.before` hook). It updates its own status bar item and opens web links in your browser. Orca needs no permission for any of these.
 
 ## Images
 
@@ -94,7 +94,7 @@ Run in this order. Each step is a check or a command, and none of them is a rele
 2. **Validate the manifest.** `orca plugin validate . --json` and `orca plugin check . --json` both report valid.
 3. **Bump the version in two places together.** Set `version` in `orca-plugin.json` and `package.json` to the new number (for the first listed release, `1.1.0`). Add the release's entry to the README changelog, then commit.
 4. **Commit.** One commit, with the bumped files and the regenerated `dist/` and `panel/app.js` if the build changed them. Nothing is published yet.
-5. **Tag and push the tag.** `git tag -a v1.1.0 -m "Tidemark 1.1.0"` then `git push origin v1.1.0`. The tag points at the commit from step 4.
+5. **Tag and push the tag.** `git tag -a v1.1.0 -m "Fishbone Progress 1.1.0"` then `git push origin v1.1.0`. The tag points at the commit from step 4.
 6. **Create the GitHub release** for the tag, with the notes below.
 7. **Check the release entry.** `orca plugin release-entry . --json` prints the catalog entry for the committed HEAD. Its `commit` must equal the tag's commit (`git rev-parse v1.1.0^{commit}`). If they differ, the tag is wrong: do not move it; publish a new version.
 8. **Topic.** `gh repo edit Lilykos/orca-tidemark --add-topic orca-plugin`. The topic is already set; the command is for a repository that lost it.
@@ -108,7 +108,7 @@ Run in this order. Each step is a check or a command, and none of them is a rele
 >
 > What's new since 1.0.0 (the merged pull requests from #252 on; check the list before publishing):
 >
-> - Renamed to Tidemark, with a new mark, wordmark and sidebar icon.
+> - The Fishbone Progress logo, wordmark and sidebar icon.
 > - `history:read` is asked only for the ticket owner's workspace, not every project.
 > - The panel's points chip is gone from rows, and the Quiet and Finished colours are darker on light themes.
 > - The catalog cover and six screenshots are in the manifest.

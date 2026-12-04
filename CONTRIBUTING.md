@@ -1,6 +1,6 @@
 # Contributing
 
-Tidemark supports macOS only. Linux and Windows are not supported.
+Fishbone Progress supports macOS only. Linux and Windows are not supported.
 
 ## Setup
 
