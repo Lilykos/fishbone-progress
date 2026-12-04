@@ -1,6 +1,7 @@
 // The plugin's marks. The sidebar icon is the fishbone Progress glyph from
 // branding/fishbone/ (the panel's header logo is checked in client/logo.test.ts).
-// The Pages site and the README's wordmarks draw the same logo, branding/fishbone/logo.svg.
+// The Pages site and the README's wordmarks draw the same logo, branding/fishbone/logo.svg;
+// the README's are the full fishbone lockups from branding/fishbone/.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -114,16 +115,19 @@ test("the site draws one mark everywhere: each page's symbol and the README's wo
     assert.ok(uses.length >= 2, `${page} shows the logo in its header and footer`);
     assert.deepEqual([...new Set(uses)], ["logo"], `${page} uses only the logo symbol`);
   }
-  for (const file of ["docs/wordmark.svg", "docs/wordmark-dark.svg"]) {
+  // The full lockups (branding/fishbone/wordmark-full*.svg, src/wordmark.py): the logo, then
+  // "fishbone" faded above the name, both outlined Antonio.
+  for (const [file, source] of [["docs/wordmark.svg", "branding/fishbone/wordmark-full.svg"], ["docs/wordmark-dark.svg", "branding/fishbone/wordmark-full-dark.svg"]]) {
     const wordmark = await read(file);
+    assert.equal(wordmark, await read(source), `${file} is ${source}, byte for byte`);
     const drawn = elements(wordmark);
     assert.deepEqual(drawn.slice(0, logo.length), logo, `${file} draws the logo first, unchanged`);
-    assert.equal(drawn.length, logo.length + 1, `${file} adds one path: the name`);
+    assert.equal(drawn.length, logo.length + 2, `${file} adds two paths: fishbone and the name`);
     assert.match(wordmark, /<title>fishbone Progress<\/title>/, `${file} is titled with the name`);
-    assert.doesNotMatch(wordmark, /<text|@font-face|@import|href=/, `${file}: the name is outlined, no font to load or ship`);
+    assert.doesNotMatch(wordmark, /<text|@font-face|@import|href=|font-family/, `${file}: the name is outlined, no font to load or ship`);
   }
-  const ink = (file: string) => read(file).then((text) => text.match(/<path fill="(#[0-9a-f]{6})" transform/)?.[1]);
-  assert.equal(await ink("docs/wordmark.svg"), "#0e1a20", "dark ink on light pages");
-  assert.equal(await ink("docs/wordmark-dark.svg"), "#f3f7f6", "light ink on dark pages");
+  const inks = (file: string) => read(file).then((text) => [...text.matchAll(/<path fill="(#[0-9a-f]{6})" d=/g)].map((match) => match[1]));
+  assert.deepEqual(await inks("docs/wordmark.svg"), ["#6b7680", "#0e1a20"], "dark ink on light pages, fishbone faded");
+  assert.deepEqual(await inks("docs/wordmark-dark.svg"), ["#a1a1aa", "#f4f4f5"], "light ink on dark pages, fishbone faded");
   assert.match(await read("README.md"), /docs\/wordmark\.svg/, "the README header shows the wordmark");
 });

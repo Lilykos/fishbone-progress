@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
-    <img src="docs/wordmark.svg" alt="fishbone Progress" width="520">
+    <img src="docs/wordmark.svg" alt="fishbone Progress" width="380">
   </picture>
 </p>
 
