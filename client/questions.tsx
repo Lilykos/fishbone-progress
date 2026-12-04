@@ -8,7 +8,7 @@ import { AttachmentList, type Attachment, questionAttachments } from "./attachme
 import { PressableRow } from "./row";
 import { PressScale } from "./motion";
 import { StackedDialog } from "./dialog-stack";
-import { raised } from "./surfaces";
+import { raised, stateInk } from "./surfaces";
 import { When } from "./when";
 import { messages as m } from "./i18n";
 import { useNarrow } from "./narrow";
@@ -112,7 +112,7 @@ function AnswerSummary({ colors, question, now }: { colors: Colors; question: Qu
   return (
     <View style={{ gap: 2 }}>
       <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 19 }}>
-        <Text style={{ color: colors.statusSuccess, fontWeight: "600" }}>{answer.choice}</Text>
+        <Text style={{ color: stateInk(colors.statusSuccess, colors), fontWeight: "600" }}>{answer.choice}</Text>
         {chosen ? ` ${chosen.label}.` : ""}
         {answer.words ? <Text style={{ color: colors.foregroundMuted }}> “{answer.words}”</Text> : null}
         <Text style={{ color: colors.foregroundMuted }}>{answer.changedCourse ? m.changedCourse : ""}</Text>
@@ -347,7 +347,7 @@ export function QuestionDetail({
               <View style={{ flex: 1, gap: 2 }}>
                 <Text selectable style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
                   {option.label}
-                  {chosen ? <Text style={{ color: colors.statusSuccess }}>{"  " + m.yourAnswer}</Text> : null}
+                  {chosen ? <Text style={{ color: stateInk(colors.statusSuccess, colors) }}>{"  " + m.yourAnswer}</Text> : null}
                   {recommended ? <Text style={{ color: settled ? colors.foregroundMuted : colors.accent }}>{"  " + m.recommended}</Text> : null}
                 </Text>
                 {option.consequence ? (

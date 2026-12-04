@@ -24,7 +24,7 @@ import { messages as m } from "./i18n";
 import { PressScale } from "./motion";
 import { useOrcaWorkspaceId } from "./orca-workspace";
 import { When } from "./when";
-import { raised } from "./surfaces";
+import { raised, stateInk } from "./surfaces";
 
 type Colors = PluginTheme["colors"];
 
@@ -190,7 +190,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
           )}
         </Text>
         {answer.acknowledgedAt ? (
-          <Text style={{ color: colors.statusSuccess, fontSize: 12, lineHeight: 17 }}>
+          <Text style={{ color: stateInk(colors.statusSuccess, colors), fontSize: 12, lineHeight: 17 }}>
             {m.answerAcknowledged}
             <When colors={colors} iso={answer.acknowledgedAt} now={Date.now()} />
           </Text>
@@ -297,7 +297,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
       </View>
       {conflict ? (
         <View style={{ gap: 4 }}>
-          <Text style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17 }}>{m.answerConflict(question.id, conflict.recorded)}</Text>
+          <Text style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 17 }}>{m.answerConflict(question.id, conflict.recorded)}</Text>
           <PressScale
             accessibilityRole="button"
             disabled={busy}
@@ -358,7 +358,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
           </Text>
         ) : null}
       </View>
-      {problem ? <Text style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17 }}>{m.answerDeliverFailed(problem)}</Text> : null}
+      {problem ? <Text style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 17 }}>{m.answerDeliverFailed(problem)}</Text> : null}
     </View>
   );
 }

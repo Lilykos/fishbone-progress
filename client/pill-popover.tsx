@@ -10,7 +10,7 @@ import { StackedDialog } from "./dialog-stack";
 import { galleryFiles } from "./preview";
 import { QuestionDetail, QuestionState, useCopy } from "./questions";
 import { errorText } from "./errors";
-import { raised, withAlpha } from "./surfaces";
+import { raised, withAlpha, stateInk } from "./surfaces";
 import { messages as m } from "./i18n";
 
 type Colors = PluginButtonContentProps["theme"]["colors"];
@@ -242,7 +242,7 @@ export function AttentionList({
           <View style={{ gap: 4 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Icon name="OctagonAlert" size={12} color={colors.statusDanger} />
-              <Text style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17, fontWeight: "600" }}>{m.stuck}</Text>
+              <Text style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 17, fontWeight: "600" }}>{m.stuck}</Text>
             </View>
             {dashboard.stuck.map((item) => (
               <Text key={item.key} style={{ color: colors.foreground, fontSize: 12, lineHeight: 17 }}>

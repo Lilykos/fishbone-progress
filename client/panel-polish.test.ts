@@ -113,7 +113,8 @@ test("the done count is a pill with the full sentence for screen readers, and th
   const rest = findAll(tree, (props) => props.style?.color === colors.foregroundMuted)[0];
   assert.ok(rest, "the rest of the headline stays beside the pill");
   assert.equal(text(rest), ", 2 questions waiting for you, 1 stuck", "the questions and stuck parts stay beside the pill");
-  const danger = findAll(tree, (props) => props.style?.color === colors.statusDanger)[0];
-  assert.ok(danger, "the stuck part keeps its danger tone");
+  // Small text takes the danger ink (the hue mixed halfway to the foreground), not the raw fill.
+  const danger = findAll(tree, (props) => props.style?.color === `var(--orca-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`)[0];
+  assert.ok(danger, "the stuck part keeps its danger tone, as ink");
   assert.equal(tree.props.style?.flexWrap, "wrap", "the pill and the rest wrap at narrow widths");
 });

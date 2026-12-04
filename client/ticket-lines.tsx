@@ -201,7 +201,7 @@ export function ticketLines({
   }
   if (presence === "permission") {
     line2.push(
-      <Text key="permission" numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0, color: colors.statusWarning }}>
+      <Text key="permission" numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0, color: stateInk(colors.statusWarning, colors) }}>
         {m.rowWaitingForPermission}
       </Text>,
     );

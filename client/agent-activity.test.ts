@@ -827,7 +827,8 @@ test("a permission wait reads in the warning colour on line 2", () => {
   h.setAgent(chat("Cache cleanup", { requiresAttention: true, attentionReason: "permission" }));
   const row = render(h, ticket({ stage: "Build", owner: owned }));
   assert.match(row.text, /Build · Cache cleanup · waiting for your permission/);
-  assert.deepEqual(colorOf(row, "waiting for your permission"), [colors.statusWarning]);
+  // Small text: the warning ink (the hue mixed halfway to the foreground), so it keeps 4.5:1.
+  assert.deepEqual(colorOf(row, "waiting for your permission"), [`var(--orca-progress-ink, color-mix(in srgb, ${colors.statusWarning} 50%, ${colors.foreground}))`]);
 });
 
 test("an owner Orca has lost reads agent unavailable in words, with no chat and no press", () => {

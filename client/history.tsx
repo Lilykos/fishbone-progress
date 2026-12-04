@@ -8,6 +8,7 @@ import { PressableRow } from "./row";
 import { listFolders, setHistoryFolder, type SaveStatus } from "../shared/rpc";
 import { errorText } from "./errors";
 import { formatClientAgo, messages as m } from "./i18n";
+import { stateInk } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -95,7 +96,7 @@ export function HistoryDialog({
           {busyStop ? m.stopping : m.saving}
         </Text>
       ) : failed ? (
-        <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17 }}>
+        <Text accessibilityRole="alert" style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 17 }}>
           {errorText(save.error, m.historyFailure)}
         </Text>
       ) : saveText ? (
@@ -287,7 +288,7 @@ export function HistoryFolderPicker({
               <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16, paddingHorizontal: 8, paddingVertical: 6 }}>{m.noFolders}</Text>
             ) : null}
             {listed.error ? (
-              <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 8 }}>
+              <Text accessibilityRole="alert" style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 17, paddingHorizontal: 8 }}>
                 {errorText(listed.error, m.listFoldersFailure)}
               </Text>
             ) : null}

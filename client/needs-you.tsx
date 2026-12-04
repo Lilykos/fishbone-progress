@@ -11,6 +11,7 @@ import { getNeedsYou, type NeedsYouItem, type NeedsYouReport, type NeedsYouWorks
 import { formatClientAgo, messages as m } from "./i18n";
 import { rowTint } from "./row";
 import { SectionTitle } from "./section-title";
+import { stateInk } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -72,7 +73,7 @@ function WorkspaceBlock({
         <Icon name="ArrowRight" size={12} color={colors.foregroundMuted} />
       </Pressable>
       {workspace.state === "error" ? (
-        <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }}>
+        <Text accessibilityRole="alert" style={{ color: stateInk(colors.statusDanger, colors), fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }}>
           {m.needsYouReadError}
         </Text>
       ) : null}
@@ -143,7 +144,7 @@ export function NeedsYouView({
           not a tab, so a decision elsewhere is never hidden (#49). */}
       <Text style={{ color: colors.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 4 }}>{m.needsYouScope}</Text>
       {failed ? (
-        <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }}>
+        <Text accessibilityRole="alert" style={{ color: stateInk(colors.statusDanger, colors), fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }}>
           {m.needsYouUnavailable}
         </Text>
       ) : null}

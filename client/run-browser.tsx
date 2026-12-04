@@ -33,6 +33,7 @@ import { PressableRow } from "./row";
 import { SectionTitle } from "./section-title";
 import { ShowMoreRow, usePaged } from "./show-more";
 import { taskTitle } from "../shared/task.ts";
+import { stateInk } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -165,7 +166,7 @@ export function RunList({
         <LoadingMark color={colors.foregroundMuted} label={m.loading} style={{ alignSelf: "flex-start", padding: 8 }} />
       ) : null}
       {error ? (
-        <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>
+        <Text accessibilityRole="alert" style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>
           {errorText(error, m.runsFailure)}
         </Text>
       ) : null}
@@ -290,7 +291,7 @@ export function RunDetail({
       </PressScale>
       {isPending ? <LoadingMark color={colors.foregroundMuted} label={m.loading} style={{ alignSelf: "flex-start", padding: 8 }} /> : null}
       {error ? (
-        <Text accessibilityRole="alert" style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>
+        <Text accessibilityRole="alert" style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>
           {errorText(error, m.runFailure)}
         </Text>
       ) : null}
@@ -434,12 +435,12 @@ function deliverableRow({
       ) : null}
       {/* A file that moved or went away is the useful thing to say here. */}
       {file?.state === "missing" ? (
-        <Text accessibilityRole="alert" style={{ color: colors.statusWarning, fontSize: 12, lineHeight: 17 }}>
+        <Text accessibilityRole="alert" style={{ color: stateInk(colors.statusWarning, colors), fontSize: 12, lineHeight: 17 }}>
           {m.runFileMissing(deliverable.path ?? "")}
         </Text>
       ) : null}
       {file?.state === "outside" ? (
-        <Text accessibilityRole="alert" style={{ color: colors.statusWarning, fontSize: 12, lineHeight: 17 }}>
+        <Text accessibilityRole="alert" style={{ color: stateInk(colors.statusWarning, colors), fontSize: 12, lineHeight: 17 }}>
           {m.runFileOutside(deliverable.path ?? "")}
         </Text>
       ) : null}

@@ -17,6 +17,7 @@ import { type TabEntry, TabPanel, TabStrip } from "./tabs";
 import { ticketLines, ticketMarkKey, TicketStatusIcon } from "./ticket-lines";
 import { ReviewControls } from "./review";
 import { ITEM_LABEL } from "../shared/task.ts";
+import { stateInk } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 type AttachmentContext = { workspaceId: string; workspaceDirectory: string; runId?: number; navigation?: PluginWorkspacePanelProps["navigation"] };
@@ -278,7 +279,7 @@ export function TicketStoryView({
                         </Text>
                         {question.answer ? (
                           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-                            {m.answered} <Text style={{ color: colors.statusSuccess, fontWeight: "600" }}>{question.answer.choice}</Text>
+                            {m.answered} <Text style={{ color: stateInk(colors.statusSuccess, colors), fontWeight: "600" }}>{question.answer.choice}</Text>
                             {chosen ? <Text style={{ color: colors.foreground }}>: {chosen.label}</Text> : null}
                           </Text>
                         ) : (

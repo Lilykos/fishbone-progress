@@ -8,7 +8,7 @@ import { errorText } from "./errors";
 import { folderAttachments, isFolder, isPieced, previewKind } from "../shared/attachments";
 import { canOpenOnHost, previewDeliverable, readDeliverablePiece } from "../shared/rpc";
 import { LoadingMark, PressScale } from "./motion";
-import { imageOutline, raised } from "./surfaces";
+import { imageOutline, raised, stateInk } from "./surfaces";
 import { FileChangedError, loadPieces } from "./pieces";
 import { videoRatio, VideoPlayer } from "./video";
 import { messages as m } from "./i18n";
@@ -208,7 +208,7 @@ export function PreviewContent({
     <>
       {preview.isPending ? loadingState : null}
       {preview.error ? (
-        <Text accessibilityRole="alert" selectable style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 18 }}>
+        <Text accessibilityRole="alert" selectable style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 18 }}>
           {m.previewError(preview.error instanceof FileChangedError ? m.fileChanged : errorText(preview.error, m.unknownError))}
         </Text>
       ) : null}

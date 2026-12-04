@@ -44902,7 +44902,7 @@ function PreviewContent({
   ] });
   const content = /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
     preview.isPending ? loadingState : null,
-    preview.error ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 18 }, children: messages.previewError(preview.error instanceof FileChangedError ? messages.fileChanged : errorText(preview.error, messages.unknownError)) }) : null,
+    preview.error ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 18 }, children: messages.previewError(preview.error instanceof FileChangedError ? messages.fileChanged : errorText(preview.error, messages.unknownError)) }) : null,
     preview.data?.kind === "text" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(View_default, { style: { padding: 10, borderRadius: 6, backgroundColor: colors3.surface0, opacity: stepping ? 0.6 : 1 }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontFamily: Platform_default.OS === "ios" ? "Menlo" : "monospace", fontSize: 12, lineHeight: 18 }, children: preview.data.text }),
       preview.data.truncated ? truncatedNote(8) : null
@@ -45370,7 +45370,7 @@ function AnswerFlowIn({ question, colors: colors3, selected, text: text3, onText
         delivery?.state === "accepted" ? messages.answerDelivered : stage === "delivering" ? messages.answerDelivering : failed ? messages.answerDeliverFailed(failed) : messages.answerSaved,
         chatOnly || delivery?.state === "accepted" || stage === "delivering" || failed ? null : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Text_default, { style: { color: colors3.foregroundMuted }, children: ` ${messages.answerNotDelivered}` })
       ] }),
-      answer.acknowledgedAt ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(Text_default, { style: { color: colors3.statusSuccess, fontSize: 12, lineHeight: 17 }, children: [
+      answer.acknowledgedAt ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(Text_default, { style: { color: stateInk(colors3.statusSuccess, colors3), fontSize: 12, lineHeight: 17 }, children: [
         messages.answerAcknowledged,
         /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(When, { colors: colors3, iso: answer.acknowledgedAt, now: Date.now() })
       ] }) : delivery?.state === "accepted" ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.answerWaitingForAgent }) : null,
@@ -45472,7 +45472,7 @@ function AnswerFlowIn({ question, colors: colors3, selected, text: text3, onText
       )
     ] }),
     conflict ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(View_default, { style: { gap: 4 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Text_default, { style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17 }, children: messages.answerConflict(question.id, conflict.recorded) }),
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Text_default, { style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17 }, children: messages.answerConflict(question.id, conflict.recorded) }),
       /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
         PressScale,
         {
@@ -45531,7 +45531,7 @@ function AnswerFlowIn({ question, colors: colors3, selected, text: text3, onText
         chatOnly ? ` ${messages.answerChatNoSend}` : ` ${messages.answerCopyInstead}`
       ] }) : target.data?.available ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Text_default, { style: { flex: 1, minWidth: 120, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.answerTarget(target.data.title ?? messages.agent) }) : null
     ] }),
-    problem ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Text_default, { style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17 }, children: messages.answerDeliverFailed(problem) }) : null
+    problem ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Text_default, { style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17 }, children: messages.answerDeliverFailed(problem) }) : null
   ] });
 }
 
@@ -45620,7 +45620,7 @@ function AnswerSummary({ colors: colors3, question, now }) {
   const chosen = question.options.find((option) => option.letter === answer.choice);
   return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(View_default, { style: { gap: 2 }, children: [
     /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 19 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Text_default, { style: { color: colors3.statusSuccess, fontWeight: "600" }, children: answer.choice }),
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Text_default, { style: { color: stateInk(colors3.statusSuccess, colors3), fontWeight: "600" }, children: answer.choice }),
       chosen ? ` ${chosen.label}.` : "",
       answer.words ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(Text_default, { style: { color: colors3.foregroundMuted }, children: [
         " \u201C",
@@ -45800,7 +45800,7 @@ function QuestionDetail({
                   /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(View_default, { style: { flex: 1, gap: 2 }, children: [
                     /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(Text_default, { selectable: true, style: { color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: [
                       option.label,
-                      chosen ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Text_default, { style: { color: colors3.statusSuccess }, children: "  " + messages.yourAnswer }) : null,
+                      chosen ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Text_default, { style: { color: stateInk(colors3.statusSuccess, colors3) }, children: "  " + messages.yourAnswer }) : null,
                       recommended ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Text_default, { style: { color: settled ? colors3.foregroundMuted : colors3.accent }, children: "  " + messages.recommended }) : null
                     ] }),
                     option.consequence ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Text_default, { selectable: true, style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: option.consequence }) : null
@@ -47196,7 +47196,7 @@ function ticketLines({
   }
   if (presence === "permission") {
     line2.push(
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { numberOfLines: 1, style: { ...style, flexShrink: 1, minWidth: 0, color: colors3.statusWarning }, children: messages.rowWaitingForPermission }, "permission")
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { numberOfLines: 1, style: { ...style, flexShrink: 1, minWidth: 0, color: stateInk(colors3.statusWarning, colors3) }, children: messages.rowWaitingForPermission }, "permission")
     );
   }
   if (ticket.source && !omitSource && !sourceOpens(ticket.source, ownRoot)) {
@@ -47503,7 +47503,7 @@ function ReviewControls({
         )
       ] })
     ] }) : null,
-    problem ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: colors3.statusDanger, fontSize: 11, lineHeight: 16 }, children: problem }) : null
+    problem ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 11, lineHeight: 16 }, children: problem }) : null
   ] });
 }
 function ReviewButton({
@@ -47719,7 +47719,7 @@ function TicketStoryView({
                   question.answer ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
                     messages.answered,
                     " ",
-                    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Text_default, { style: { color: colors3.statusSuccess, fontWeight: "600" }, children: question.answer.choice }),
+                    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Text_default, { style: { color: stateInk(colors3.statusSuccess, colors3), fontWeight: "600" }, children: question.answer.choice }),
                     chosen2 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(Text_default, { style: { color: colors3.foreground }, children: [
                       ": ",
                       chosen2.label
@@ -48180,7 +48180,7 @@ function AttentionList({
           dashboard.stuck.length ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(View_default, { style: { gap: 4 }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Icon2, { name: "OctagonAlert", size: 12, color: colors3.statusDanger }),
-              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Text_default, { style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17, fontWeight: "600" }, children: messages.stuck })
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Text_default, { style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, fontWeight: "600" }, children: messages.stuck })
             ] }),
             dashboard.stuck.map((item) => /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 17 }, children: [
               item.title,
@@ -49139,7 +49139,7 @@ function HistoryDialog({
       /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foreground }, children: savedTo }),
       messages.historyInRepo[1]
     ] }) : messages.localHistory }),
-    save.isPending ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityLiveRegion: "polite", style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: busyStop ? messages.stopping : messages.saving }) : failed ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17 }, children: errorText(save.error, messages.historyFailure) }) : saveText ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+    save.isPending ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityLiveRegion: "polite", style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: busyStop ? messages.stopping : messages.saving }) : failed ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17 }, children: errorText(save.error, messages.historyFailure) }) : saveText ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       Text_default,
       {
         accessibilityRole: last && !last.ok ? "alert" : void 0,
@@ -49302,7 +49302,7 @@ function HistoryFolderPicker({
             name
           )),
           listed.data && !listed.data.folders.length ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 16, paddingHorizontal: 8, paddingVertical: 6 }, children: messages.noFolders }) : null,
-          listed.error ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 8 }, children: errorText(listed.error, messages.listFoldersFailure) }) : null
+          listed.error ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 8 }, children: errorText(listed.error, messages.listFoldersFailure) }) : null
         ] }),
         naming === null ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
           PressScale,
@@ -50022,7 +50022,7 @@ function RunList({
   return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { gap: 2 }, children: [
     /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: muted(colors3), children: messages.runsIntro }),
     isPending ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loading, style: { alignSelf: "flex-start", padding: 8 } }) : null,
-    error2 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }, children: errorText(error2, messages.runsFailure) }) : null,
+    error2 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }, children: errorText(error2, messages.runsFailure) }) : null,
     !isPending && !error2 && runs.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 4, paddingVertical: 6 }, children: messages.noRuns }) : null,
     runs.map((run) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
       PressableRow,
@@ -50109,7 +50109,7 @@ function RunDetail({
       }
     ),
     isPending ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loading, style: { alignSelf: "flex-start", padding: 8 } }) : null,
-    error2 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }, children: errorText(error2, messages.runFailure) }) : null,
+    error2 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }, children: errorText(error2, messages.runFailure) }) : null,
     run && dashboard ? /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { gap: 10 }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { gap: 2 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
@@ -50182,8 +50182,8 @@ function deliverableRow({
     ] }),
     deliverable.path ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { selectable: true, style: muted(colors3), children: deliverable.path }) : null,
     deliverable.url ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { selectable: true, style: muted(colors3), children: deliverable.url }) : null,
-    file?.state === "missing" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.statusWarning, fontSize: 12, lineHeight: 17 }, children: m2.runFileMissing(deliverable.path ?? "") }) : null,
-    file?.state === "outside" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.statusWarning, fontSize: 12, lineHeight: 17 }, children: m2.runFileOutside(deliverable.path ?? "") }) : null,
+    file?.state === "missing" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 17 }, children: m2.runFileMissing(deliverable.path ?? "") }) : null,
+    file?.state === "outside" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 17 }, children: m2.runFileOutside(deliverable.path ?? "") }) : null,
     deliverable.review ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ReviewState, { colors: colors3, review: deliverable.review, compact: true }) : null
   ] });
   if (!onOpen) return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(View_default, { style: rowStyle(colors3, index), children: row }, deliverable.id);
@@ -50523,7 +50523,7 @@ function WorkspaceBlock({
         ]
       }
     ),
-    workspace.state === "error" ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.statusDanger, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }, children: messages.needsYouReadError }) : null,
+    workspace.state === "error" ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }, children: messages.needsYouReadError }) : null,
     workspace.items.map((item) => {
       const title = item.kind === "permission" ? messages.needsYouPermission : item.title ?? "";
       const since = item.since ? formatClientAgo(item.since, now) : null;
@@ -50571,7 +50571,7 @@ function NeedsYouView({
   return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(View_default, { style: { marginBottom: 8 }, children: [
     /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SectionTitle, { colors: colors3, icon: "MessageCircleQuestion", title: messages.needsYouHeading, children: others.length ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, children: others.reduce((total, workspace) => total + workspace.items.length, 0) }) : null }),
     /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 4 }, children: messages.needsYouScope }),
-    failed ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.statusDanger, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }, children: messages.needsYouUnavailable }) : null,
+    failed ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }, children: messages.needsYouUnavailable }) : null,
     others.map((workspace) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(WorkspaceBlock, { colors: colors3, workspace, now, onOpen }, workspace.workspaceId)),
     truncated ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingTop: 6 }, children: messages.needsYouTruncated }) : null,
     remote ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingTop: 6 }, children: messages.needsYouRemote(remote) }) : null
@@ -50941,7 +50941,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
       contentContainerStyle: { paddingBottom: 16 },
       children: [
         query.isPending ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loadingProgress, style: { padding: 12 } }) : null,
-        query.error ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 18, padding: 12 }, children: messages.readProgressError(errorText(query.error, messages.unknownError)) }) : null,
+        query.error ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 18, padding: 12 }, children: messages.readProgressError(errorText(query.error, messages.unknownError)) }) : null,
         /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(WhatsNewBanner, { colors: colors3, host }),
         /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(SetupChecklist, { colors: colors3, hostId: host.id }),
         /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(NeedsYouSection, { colors: colors3, workspaceId, navigation }),
@@ -51080,7 +51080,7 @@ function RunHeadline({ colors: colors3, parts, separator }) {
         children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 18, fontWeight: "600" }, children: done.text })
       }
     ),
-    rest.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: rest.map((part) => /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Text_default, { style: part.tone === "danger" ? { color: colors3.statusDanger } : void 0, children: [
+    rest.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: rest.map((part) => /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Text_default, { style: part.tone === "danger" ? { color: stateInk(colors3.statusDanger, colors3) } : void 0, children: [
       separator,
       part.text
     ] }, part.text)) }) : null
@@ -51162,7 +51162,7 @@ function DashboardView({
         },
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "TriangleAlert", size: 14, color: colors3.statusWarning }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { flex: 1, color: colors3.statusWarning, fontSize: 12, lineHeight: 18 }, children: messages.staleWarning(unbroken(formatClientMinutes(minutesSince(dashboard.updatedAt, now)))) })
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { flex: 1, color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 18 }, children: messages.staleWarning(unbroken(formatClientMinutes(minutesSince(dashboard.updatedAt, now)))) })
         ]
       }
     ) : null }),

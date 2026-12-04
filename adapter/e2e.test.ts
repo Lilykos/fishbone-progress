@@ -651,8 +651,8 @@ test("an archived run's repaired HTML report opens in the panel's page preview",
   injection.failNext = true;
   await panel.press(/^Open Review page$/);
   await sheetWhen((text) => /This page couldn't be read/.test(text), "the transient failure's notice");
-  const retry = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((node) => /Retry/.test(node.textContent ?? ""));
-  assert.ok(retry, "the failure offers Retry");
+  const retry = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((node) => /Try again/.test(node.textContent ?? ""));
+  assert.ok(retry, "the failure offers Try again");
   assert.equal(retry!.closest("[inert]"), null, "and it is not behind an inert layer");
   assert.equal(retry!.closest("[aria-hidden='true']"), null, "nor hidden from a screen reader");
   await act(async () => void retry!.click());

@@ -18,7 +18,7 @@ import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
 import { Logo } from "./logo";
 import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
-import { headerSurface, raised } from "./surfaces";
+import { headerSurface, raised, stateInk } from "./surfaces";
 import { TintedIcon } from "./state-marks";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
@@ -102,7 +102,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
       >
         {query.isPending ? <LoadingMark color={colors.foregroundMuted} label={m.loadingProgress} style={{ padding: 12 }} /> : null}
         {query.error ? (
-          <Text accessibilityRole="alert" selectable style={{ color: colors.statusDanger, fontSize: 12, lineHeight: 18, padding: 12 }}>
+          <Text accessibilityRole="alert" selectable style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 18, padding: 12 }}>
             {m.readProgressError(errorText(query.error, m.unknownError))}
           </Text>
         ) : null}
@@ -286,7 +286,7 @@ export function RunHeadline({ colors, parts, separator }: { colors: Colors; part
       {rest.length ? (
         <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
           {rest.map((part) => (
-            <Text key={part.text} style={part.tone === "danger" ? { color: colors.statusDanger } : undefined}>
+            <Text key={part.text} style={part.tone === "danger" ? { color: stateInk(colors.statusDanger, colors) } : undefined}>
               {separator}
               {part.text}
             </Text>
@@ -446,7 +446,7 @@ function DashboardView({
             <View style={{ paddingTop: 2 }}>
               <Icon name="TriangleAlert" size={14} color={colors.statusWarning} />
             </View>
-            <Text style={{ flex: 1, color: colors.statusWarning, fontSize: 12, lineHeight: 18 }}>
+            <Text style={{ flex: 1, color: stateInk(colors.statusWarning, colors), fontSize: 12, lineHeight: 18 }}>
               {m.staleWarning(unbroken(formatClientMinutes(minutesSince(dashboard.updatedAt, now))))}
             </Text>
           </View>

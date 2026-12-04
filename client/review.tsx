@@ -15,7 +15,7 @@ import { errorText } from "./errors";
 import { messages as m } from "./i18n";
 import type { ProgressMessages } from "./messages";
 import { PressScale } from "./motion";
-import { raised, tint } from "./surfaces";
+import { raised, tint, stateInk } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
@@ -211,7 +211,7 @@ export function ReviewControls({
         </View>
       ) : null}
       {problem ? (
-        <Text accessibilityRole="alert" selectable style={{ color: colors.statusDanger, fontSize: 11, lineHeight: 16 }}>
+        <Text accessibilityRole="alert" selectable style={{ color: stateInk(colors.statusDanger, colors), fontSize: 11, lineHeight: 16 }}>
           {problem}
         </Text>
       ) : null}
