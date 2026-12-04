@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "tidemark",
   "name": "Fishbone Progress",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A live progress dashboard per worktree for long agent jobs: tickets, stages, questions for you and finished work. Inspired by Paseo Progress by Steve Castaneda.",
   "author": {
     "name": "Lilykos",

@@ -185,6 +185,13 @@ orca plugin dev load .
 
 ## Changelog
 
+### 1.1.0
+
+- [New] **Fishbone Progress.** Tidemark joins the Fishbone family of Orca plugins under a new name: the panel, the plugin page and messages say Fishbone Progress, the command palette says Progress: Open panel, and the status bar reads Progress · 1 question. The `tidemark` command, the skill and your saved runs are unchanged.
+- [Improved] **New logo and sidebar icon.** The Fishbone Progress logo heads the panel, and the sidebar and plugin icons are its glyph.
+- [Improved] **Easier to read.** Warnings, failures and other small text in a status colour now use a darker or lighter shade that keeps 4.5:1 contrast, and the status colours come from the family's shared palette. Failures read "Couldn't …" with Try again.
+- [Improved] **Room at the bottom.** The panel keeps the last row clear of Orca's floating button.
+
 ### 1.0.0
 
 - [New] **Tidemark.** Inspired by Paseo Progress 1.14.7, rebuilt for Orca: the panel, the `tidemark` command and the `tidemark` skill, with each worktree's progress kept under `~/.local/state/tidemark/`. It was called Progress for Orca: `orca-progress` stays the command's permanent second name, and an earlier copy's state folder, launcher and skill links are moved or repaired from the panel.
