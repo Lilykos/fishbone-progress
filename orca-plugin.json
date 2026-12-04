@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "fishbone-progress",
   "name": "fishbone Progress",
-  "version": "1.0.0",
-  "description": "A live progress dashboard for each worktree: tasks, questions for you, what's stuck and finished work. Inspired by Paseo Progress by Steve Castaneda.",
+  "version": "1.0.1",
+  "description": "A live progress dashboard for each worktree: tasks, questions for you, what's stuck and finished work. Inspired by Paseo Progress by Steve Castaneda. Website and guide: https://lilykos.github.io/fishbone-progress/",
   "author": {
     "name": "Lilykos",
     "url": "https://github.com/Lilykos"

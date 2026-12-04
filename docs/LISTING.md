@@ -42,14 +42,14 @@ Made by `npm run catalog-images` from the shots `npm run screenshots` takes. All
 
 ## Release checklist
 
-**Released:** `v1.0.0` on 2026-12-04. For each later version, ask the owner before you tag, push a tag or create a release.
+**Released:** `v1.0.0` and `v1.0.1` (the website in the description), both on 2026-12-04. For each later version, ask the owner before you tag, push a tag or create a release.
 
 1. `npm run verify` passes on the exact tree, with nothing uncommitted.
 2. `orca plugin validate . --json` and `orca plugin check . --json` report valid.
 3. `version` in `orca-plugin.json` and `package.json` match, and the README changelog has the entry. Commit with `dist/` and `panel/app.js` if the build changed them.
-4. `git tag -a v1.0.0 -m "fishbone Progress 1.0.0"`, then `git push origin v1.0.0`.
+4. `git tag -a vX.Y.Z -m "fishbone Progress X.Y.Z"`, then `git push origin vX.Y.Z`.
 5. Create the GitHub release with the notes below.
-6. `orca plugin release-entry . --json`: its `commit` must equal `git rev-parse v1.0.0^{commit}`.
+6. `orca plugin release-entry . --json`: its `commit` must equal `git rev-parse vX.Y.Z^{commit}`.
 7. Check the listing at <https://orca.dev/plugins/Lilykos/fishbone-progress>. Allow 24 to 72 hours before deciding anything about a hold.
 
 ### Draft release notes for v1.0.0

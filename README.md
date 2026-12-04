@@ -64,6 +64,10 @@ Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tre
 
 ## Changelog
 
+### 1.0.1
+
+- [Improved] **The website in Orca.** The plugin's description gives the address of the website and guide.
+
 ### 1.0.0
 
 - [New] **First release.** A live progress dashboard for every Orca worktree, inspired by Paseo Progress 1.14.7.
