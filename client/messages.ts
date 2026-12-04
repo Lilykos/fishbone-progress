@@ -17,6 +17,10 @@ export interface ProgressMessages {
   noteKinds: Record<NoteKind, string>;
   loading: string;
   loadingProgress: string;
+  productName: string;
+  readProgressHint: string;
+  noWorkspaceTitle: string;
+  noWorkspaceBody: string;
   unknownError: string;
   noProgress: string;
   // Orca (#57): one line under the starter prompt before an agent's first run.

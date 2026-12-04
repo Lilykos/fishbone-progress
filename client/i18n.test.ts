@@ -78,6 +78,8 @@ test("every catalog key is read somewhere, or is listed as deliberately kept", (
       .filter((name): name is string => typeof name === "string" && /\.tsx?$/.test(name) && !name.includes(".test.") && !name.startsWith("locales/"))
       .map((name) => join("client", name)),
     join("src", "attention.ts"),
+    // The host draws the no-workspace screen from the catalog (Fishbone header).
+    join("adapter", "host.tsx"),
   ];
   const read = new Set<string>();
   for (const file of files) {

@@ -41,6 +41,10 @@ export const messages: ProgressMessages = {
   },
   loading: "Loading…",
   loadingProgress: "Loading progress",
+  productName: "Fishbone Progress",
+  readProgressHint: "Check that Orca is still running this plugin. It tries again every few seconds, or try again now.",
+  noWorkspaceTitle: "No workspace open",
+  noWorkspaceBody: "Open a workspace to see its progress.",
   unknownError: "something went wrong",
   noProgress: "No progress recorded yet",
   emptyIntroTools:

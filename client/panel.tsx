@@ -12,11 +12,12 @@ import { QuestionsSection } from "./questions";
 import { WorkingIcon } from "./spinner";
 import { agentNameOf, ownerHasMark, ownerPresence, ownerRunState, ownerWords, useOwnerPresence } from "./agent-mark";
 import { elsewhere, sourceName, sourceOpens, useOwnerPlace } from "./ticket-origin";
-import { IconSwap, LoadingMark, PressScale, Presence, StaggerRoot } from "./motion";
+import { IconSwap, PressScale, Presence, StaggerRoot } from "./motion";
 import { ProgressBar } from "./progress-bar-view";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
 import { Logo } from "./logo";
+import { BrandHeader, ErrorCallout, LoadingSkeleton } from "./brand-header";
 import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
 import { headerSurface, raised, stateInk } from "./surfaces";
 import { TintedIcon } from "./state-marks";
@@ -100,11 +101,16 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         style={{ flex: 1, backgroundColor: colors.surface0 }}
         contentContainerStyle={{ paddingBottom: 56 }}
       >
-        {query.isPending ? <LoadingMark color={colors.foregroundMuted} label={m.loadingProgress} style={{ padding: 12 }} /> : null}
+        {/* Fishbone (guide §5.1): every state opens with the header; a drawn run brings its own. */}
+        {result?.configured ? null : <BrandHeader colors={colors} workspaceId={workspaceId} gear={gear} />}
+        {query.isPending ? <LoadingSkeleton colors={colors} /> : null}
         {query.error ? (
-          <Text accessibilityRole="alert" selectable style={{ color: stateInk(colors.statusDanger, colors), fontSize: 12, lineHeight: 18, padding: 12 }}>
-            {m.readProgressError(errorText(query.error, m.unknownError))}
-          </Text>
+          <ErrorCallout
+            colors={colors}
+            message={m.readProgressError(errorText(query.error, m.unknownError))}
+            hint={m.readProgressHint}
+            onRetry={() => void query.refetch()}
+          />
         ) : null}
         <WhatsNewBanner colors={colors} host={host} />
         {/* #57: one checklist for the command, the skill source and its sync. */}
@@ -115,7 +121,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         <NeedsYouSection colors={colors} workspaceId={workspaceId} navigation={navigation} />
         {/* Fades in like the dashboard's sections instead of popping in after the spinner. */}
         <Presence show={Boolean(result && !result.configured)}>
-          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} gear={gear} /> : null}
+          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} /> : null}
         </Presence>
         {/* Keyed by run: a new run starts with fresh tabs, pages and dialogs. */}
         {result?.configured ? (
@@ -178,7 +184,7 @@ function GearMenu({ colors, items, onSelect }: { colors: Colors; items: Dropdown
 
 // #57: the empty state leads with the prompt to hand an agent. Raw commands
 // and the progress file's path stay behind one expandable details press.
-function EmptyState({ colors, hostId, workspaceId, file, gear }: { colors: Colors; hostId: string; workspaceId: string; file: string; gear: React.ReactNode }) {
+function EmptyState({ colors, hostId, workspaceId, file }: { colors: Colors; hostId: string; workspaceId: string; file: string }) {
   const tools = useToolsState(hostId);
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -192,13 +198,12 @@ function EmptyState({ colors, hostId, workspaceId, file, gear }: { colors: Color
   };
   return (
     <View style={{ padding: 12, paddingTop: 20, gap: 10 }}>
+      {/* Guide §6: a 24px icon, a 14px heading, one sentence and one action. The gear is in the header above. */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Icon name="ListChecks" size={18} color={colors.foregroundMuted} />
-        <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: 14, lineHeight: 20, fontWeight: "500" }}>
+        <Icon name="ListChecks" size={24} color={colors.foregroundMuted} />
+        <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>
           {m.noProgress}
         </Text>
-        <View style={{ flex: 1 }} />
-        {gear}
       </View>
       {/* The lead: one press puts the prompt where an agent will read it. */}
       <PressScale
@@ -377,7 +382,7 @@ function DashboardView({
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
-                  {dashboard.run?.title ?? "Fishbone Progress"}
+                  {dashboard.run?.title ?? m.productName}
                 </Text>
                 {gear}
               </View>

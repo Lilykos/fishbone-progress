@@ -853,7 +853,7 @@ var require_react_dom_production = __commonJS({
      * This source code is licensed under the MIT license found in the
      * LICENSE file in the root directory of this source tree.
      */
-    var React63 = require_react();
+    var React64 = require_react();
     function formatProdErrorMessage(code) {
       var url2 = "https://react.dev/errors/" + code;
       if (1 < arguments.length) {
@@ -893,7 +893,7 @@ var require_react_dom_production = __commonJS({
         implementation
       };
     }
-    var ReactSharedInternals = React63.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+    var ReactSharedInternals = React64.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     function getCrossOriginStringAs(as, input) {
       if ("font" === as) return "";
       if ("string" === typeof input)
@@ -1038,7 +1038,7 @@ var require_react_dom_client_production = __commonJS({
      * LICENSE file in the root directory of this source tree.
      */
     var Scheduler = require_scheduler();
-    var React63 = require_react();
+    var React64 = require_react();
     var ReactDOM = require_react_dom();
     function formatProdErrorMessage(code) {
       var url2 = "https://react.dev/errors/" + code;
@@ -1226,7 +1226,7 @@ var require_react_dom_client_production = __commonJS({
       return null;
     }
     var isArrayImpl = Array.isArray;
-    var ReactSharedInternals = React63.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+    var ReactSharedInternals = React64.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     var ReactDOMSharedInternals = ReactDOM.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     var sharedNotPendingObject = {
       pending: false,
@@ -12218,7 +12218,7 @@ var require_react_dom_client_production = __commonJS({
         0 === i && attemptExplicitHydrationTarget(target);
       }
     };
-    var isomorphicReactPackageVersion$jscomp$inline_1785 = React63.version;
+    var isomorphicReactPackageVersion$jscomp$inline_1785 = React64.version;
     if ("19.1.0" !== isomorphicReactPackageVersion$jscomp$inline_1785)
       throw Error(
         formatProdErrorMessage(
@@ -43433,6 +43433,10 @@ var messages = {
   },
   loading: "Loading\u2026",
   loadingProgress: "Loading progress",
+  productName: "Fishbone Progress",
+  readProgressHint: "Check that Orca is still running this plugin. It tries again every few seconds, or try again now.",
+  noWorkspaceTitle: "No workspace open",
+  noWorkspaceBody: "Open a workspace to see its progress.",
   unknownError: "something went wrong",
   noProgress: "No progress recorded yet",
   emptyIntroTools: "An agent working in this worktree records progress with the Progress tools Paseo gives it. It shows up here as soon as the first run starts.",
@@ -48276,8 +48280,18 @@ function PillContent(props) {
   return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AttentionPopover, { ...props, openPanel: () => props.openPanel("tidemark", { workspaceId: props.workspaceId, location: "explorer" }) });
 }
 
-// adapter/host.tsx
+// client/logo-svg.ts
+var LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" rx="112" fill="#2a7f6b"/><circle cx="256" cy="250" r="196" fill="#f4efe6" opacity="0.05"/><path d="M242 270 C206 246 172 212 148 164 C186 170 216 188 240 214 L426 44 C404 140 342 218 280 270 Z" fill="#f4efe6"/><path d="M332.6 160.4 L386.2 87.8 M310.0 181.2 L346.4 124.4 M285.0 204.1 L302.5 164.6 M225.6 219.8 L205.6 190.7" fill="none" stroke="#2a7f6b" stroke-width="4.5" stroke-linecap="round" opacity="0.4"/><path d="M238.0 276.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z M238.0 314.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z M238.0 352.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z" fill="#f4efe6"/><path d="M238.0 390.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z M238.0 426.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z" fill="none" stroke="#f4efe6" stroke-width="5" opacity="0.6"/><path d="M239.7 314.5 L233.3 314.9 L226.9 315.0 L220.4 315.0 L213.8 314.7 L207.3 314.3 L200.8 313.7 L194.3 312.9 L187.9 311.9 L181.5 310.7 L175.3 309.4 L169.2 307.9 L163.2 306.2 L157.4 304.4 L151.8 302.4 L146.4 300.3 L141.2 298.0 L136.3 295.5 L131.6 292.9 L127.2 290.2 L123.1 287.3 L119.3 284.3 L115.9 281.2 L112.8 278.0 L110.1 274.6 L105.9 277.4 L108.6 281.4 L111.6 285.2 L115.1 288.9 L118.9 292.5 L123.0 296.0 L127.5 299.2 L132.3 302.4 L137.4 305.4 L142.7 308.2 L148.3 310.9 L154.1 313.4 L160.0 315.7 L166.2 317.9 L172.5 319.9 L179.0 321.7 L185.6 323.3 L192.2 324.8 L199.0 326.0 L205.8 327.1 L212.7 328.0 L219.6 328.7 L226.5 329.2 L233.4 329.4 L240.3 329.5 Z M105.5 276.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z M271.7 329.5 L278.6 329.4 L285.5 329.2 L292.4 328.7 L299.3 328.0 L306.2 327.1 L313.0 326.0 L319.8 324.8 L326.4 323.3 L333.0 321.7 L339.5 319.9 L345.8 317.9 L352.0 315.7 L357.9 313.4 L363.7 310.9 L369.3 308.2 L374.6 305.4 L379.7 302.4 L384.5 299.2 L389.0 296.0 L393.1 292.5 L396.9 288.9 L400.4 285.2 L403.4 281.4 L406.1 277.4 L401.9 274.6 L399.2 278.0 L396.1 281.2 L392.7 284.3 L388.9 287.3 L384.8 290.2 L380.4 292.9 L375.7 295.5 L370.8 298.0 L365.6 300.3 L360.2 302.4 L354.6 304.4 L348.8 306.2 L342.8 307.9 L336.7 309.4 L330.5 310.7 L324.1 311.9 L317.7 312.9 L311.2 313.7 L304.7 314.3 L298.2 314.7 L291.6 315.0 L285.1 315.0 L278.7 314.9 L272.3 314.5 Z M401.5 276.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z M239.7 352.5 L234.3 352.9 L228.8 353.1 L223.3 353.1 L217.8 352.9 L212.3 352.6 L206.8 352.2 L201.3 351.6 L195.9 350.8 L190.5 349.9 L185.3 348.8 L180.1 347.6 L175.1 346.3 L170.1 344.8 L165.4 343.2 L160.8 341.4 L156.4 339.6 L152.2 337.6 L148.3 335.5 L144.6 333.2 L141.1 330.9 L137.9 328.5 L135.0 326.0 L132.4 323.3 L130.1 320.6 L125.9 323.4 L128.2 326.8 L130.8 330.0 L133.7 333.1 L136.9 336.1 L140.5 339.0 L144.3 341.8 L148.4 344.5 L152.7 347.0 L157.2 349.4 L161.9 351.7 L166.9 353.8 L171.9 355.8 L177.2 357.6 L182.6 359.3 L188.1 360.9 L193.7 362.3 L199.4 363.5 L205.1 364.6 L210.9 365.5 L216.8 366.2 L222.7 366.8 L228.6 367.2 L234.5 367.5 L240.3 367.5 Z M125.5 322.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z M271.7 367.5 L277.5 367.5 L283.4 367.2 L289.3 366.8 L295.2 366.2 L301.1 365.5 L306.9 364.6 L312.6 363.5 L318.3 362.3 L323.9 360.9 L329.4 359.3 L334.8 357.6 L340.1 355.8 L345.1 353.8 L350.1 351.7 L354.8 349.4 L359.3 347.0 L363.6 344.5 L367.7 341.8 L371.5 339.0 L375.1 336.1 L378.3 333.1 L381.2 330.0 L383.8 326.8 L386.1 323.4 L381.9 320.6 L379.6 323.3 L377.0 326.0 L374.1 328.5 L370.9 330.9 L367.4 333.2 L363.7 335.5 L359.8 337.6 L355.6 339.6 L351.2 341.4 L346.6 343.2 L341.9 344.8 L336.9 346.3 L331.9 347.6 L326.7 348.8 L321.5 349.9 L316.1 350.8 L310.7 351.6 L305.2 352.2 L299.7 352.6 L294.2 352.9 L288.7 353.1 L283.2 353.1 L277.7 352.9 L272.3 352.5 Z M381.5 322.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z" fill="#f4efe6"/><path d="M239.6 390.5 L235.4 390.9 L231.2 391.1 L226.9 391.2 L222.7 391.2 L218.4 391.0 L214.1 390.7 L209.8 390.3 L205.6 389.7 L201.4 389.0 L197.3 388.3 L193.3 387.3 L189.3 386.3 L185.5 385.2 L181.8 384.0 L178.2 382.6 L174.8 381.2 L171.5 379.6 L168.4 378.0 L165.5 376.3 L162.7 374.5 L160.2 372.7 L157.9 370.7 L155.9 368.7 L154.1 366.6 L149.9 369.4 L151.7 372.1 L153.7 374.7 L156.0 377.3 L158.6 379.7 L161.4 382.1 L164.4 384.4 L167.6 386.5 L171.0 388.6 L174.5 390.6 L178.3 392.4 L182.2 394.2 L186.2 395.8 L190.3 397.3 L194.6 398.7 L198.9 400.0 L203.3 401.2 L207.9 402.2 L212.4 403.1 L217.0 403.9 L221.7 404.5 L226.4 405.0 L231.1 405.3 L235.7 405.5 L240.4 405.5 Z M149.5 368.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z M271.6 405.5 L276.3 405.5 L280.9 405.3 L285.6 405.0 L290.3 404.5 L295.0 403.9 L299.6 403.1 L304.1 402.2 L308.7 401.2 L313.1 400.0 L317.4 398.7 L321.7 397.3 L325.8 395.8 L329.8 394.2 L333.7 392.4 L337.5 390.6 L341.0 388.6 L344.4 386.5 L347.6 384.4 L350.6 382.1 L353.4 379.7 L356.0 377.3 L358.3 374.7 L360.3 372.1 L362.1 369.4 L357.9 366.6 L356.1 368.7 L354.1 370.7 L351.8 372.7 L349.3 374.5 L346.5 376.3 L343.6 378.0 L340.5 379.6 L337.2 381.2 L333.8 382.6 L330.2 384.0 L326.5 385.2 L322.7 386.3 L318.7 387.3 L314.7 388.3 L310.6 389.0 L306.4 389.7 L302.2 390.3 L297.9 390.7 L293.6 391.0 L289.3 391.2 L285.1 391.2 L280.8 391.1 L276.6 390.9 L272.4 390.5 Z M357.5 368.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z" fill="#f4efe6" opacity="0.3"/></svg>';
+
+// client/logo.tsx
 var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
+function Logo({ size }) {
+  const svg2 = LOGO_SVG.replace('width="512" height="512"', `width="${size}" height="${size}"`);
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { role: "img", "aria-label": "Fishbone Progress logo", style: { width: size, height: size, flex: "none", display: "block" }, dangerouslySetInnerHTML: { __html: svg2 } });
+}
+
+// adapter/host.tsx
+var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
 var colors2 = orcaTheme.colors;
 function store(initial) {
   let value = initial;
@@ -48432,7 +48446,7 @@ function mountClient(contribute2, root) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
   const react = (0, import_client12.createRoot)(root);
   react.render(
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QueryClientProvider, { client: queryClient, children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(QueryClientProvider, { client: queryClient, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
       PanelHost,
       {
         focus: focus2,
@@ -48532,7 +48546,7 @@ function PanelHost({
   const focusedPill = useFocusedPill(workspaceId, known);
   const shownPills = [...pills.values()].filter((pill2) => pill2.workspaceId === workspaceId);
   if (focusedPill && workspaceId && panel) shownPills.push({ key: 0, workspaceId, button: focusedPill });
-  const noticeBody = shownNotice ? /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+  const noticeBody = shownNotice ? /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
     View_default,
     {
       accessibilityRole: "alert",
@@ -48547,28 +48561,28 @@ function PanelHost({
         backgroundColor: colors2.surface1
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Text_default, { style: { color: colors2.statusDanger, fontSize: 13, lineHeight: 19 }, children: shownNotice.message }),
-        shownNotice.actions.length ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(View_default, { style: { flexDirection: "row", gap: 8 }, children: shownNotice.actions.map((action) => /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors2.statusDanger, fontSize: 13, lineHeight: 19 }, children: shownNotice.message }),
+        shownNotice.actions.length ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(View_default, { style: { flexDirection: "row", gap: 8 }, children: shownNotice.actions.map((action) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
           Pressable_default,
           {
             accessibilityRole: "button",
             disabled: pageBusy,
             onPress: () => onPageAction(shownNotice, action),
             style: ({ pressed }) => ({ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: colors2.border, backgroundColor: colors2.surface2, opacity: pageBusy ? 0.6 : pressed ? 0.8 : 1 }),
-            children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Text_default, { style: { color: colors2.foreground, fontSize: 12, fontWeight: "500" }, children: action.label })
+            children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors2.foreground, fontSize: 12, fontWeight: "500" }, children: action.label })
           },
           action.label
         )) }) : null
       ]
     }
   ) : null;
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(View_default, { style: { flex: 1, minHeight: "100%", backgroundColor: colors2.surface0 }, children: [
-    workspaceId ? /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(WorkspaceIdContext.Provider, { value: workspaceId, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PillStrip, { pills: shownPills, workspaceId, surface, popover }),
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { flex: 1, minHeight: "100%", backgroundColor: colors2.surface0 }, children: [
+    workspaceId ? /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(WorkspaceIdContext.Provider, { value: workspaceId, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(PillStrip, { pills: shownPills, workspaceId, surface, popover }),
       panel && known === null ? (
         // Paseo closes a workspace's panel when it goes; Orca's stays (#17).
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(View_default, { style: { padding: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Text_default, { style: { color: colors2.foregroundMuted, fontSize: 13, lineHeight: 19 }, children: "This isn't a workspace Orca knows on this computer." }) })
-      ) : panel ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(View_default, { style: { padding: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors2.foregroundMuted, fontSize: 13, lineHeight: 19 }, children: "This isn't a workspace Orca knows on this computer." }) })
+      ) : panel ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
         panel.Component,
         {
           ...surface,
@@ -48581,10 +48595,22 @@ function PanelHost({
         },
         workspaceId
       ) : null
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(View_default, { style: { padding: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Text_default, { style: { color: colors2.foregroundMuted, fontSize: 13, lineHeight: 19 }, children: "Open a workspace to see its progress." }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Modal, { title: screen?.title ?? "", open: Boolean(screen), onOpenChange: (open2) => !open2 && settingsOpen.set(null), children: screen ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Modal.Content, { children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(screen.Component, { ...surface }) }) : null }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Modal, { title: pageState.kind === "ready" ? pageState.page.name : "Page preview", open: pageState.kind !== "closed", onOpenChange: (open2) => !open2 && closePage(), children: pageState.kind === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PagePreview, { page: pageState.page }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Modal.Content, { children: pageState.kind === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Text_default, { "aria-live": "polite", children: "Loading page\u2026" }) : noticeBody }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ToastHost, {})
+    ] }) : (
+      // Fishbone (guide §5.1, §6): the plugin's header, then the empty state's heading and one sentence.
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, flexDirection: "row", alignItems: "center", gap: 10, ...headerSurface(colors2) }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Logo, { size: 48 }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { accessibilityRole: "header", style: { flex: 1, color: colors2.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }, children: messages.productName })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { padding: 12, gap: 4 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors2.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }, children: messages.noWorkspaceTitle }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors2.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: messages.noWorkspaceBody })
+        ] })
+      ] })
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Modal, { title: screen?.title ?? "", open: Boolean(screen), onOpenChange: (open2) => !open2 && settingsOpen.set(null), children: screen ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Modal.Content, { children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(screen.Component, { ...surface }) }) : null }),
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Modal, { title: pageState.kind === "ready" ? pageState.page.name : "Page preview", open: pageState.kind !== "closed", onOpenChange: (open2) => !open2 && closePage(), children: pageState.kind === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(PagePreview, { page: pageState.page }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Modal.Content, { children: pageState.kind === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { "aria-live": "polite", children: "Loading page\u2026" }) : noticeBody }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ToastHost, {})
   ] });
 }
 function PillStrip({
@@ -48598,11 +48624,11 @@ function PillStrip({
   const opened = pills.find((pill2) => pill2.key === open2);
   const candidate = opened?.button.behavior;
   const behavior = candidate?.kind === "popover" && candidate.Content ? { Content: candidate.Content } : void 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingTop: 10 }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingTop: 10 }, children: [
     pills.map((pill2) => {
       const PillIcon = typeof pill2.button.icon === "function" ? pill2.button.icon : null;
       const action = pill2.button.behavior;
-      return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
         Pressable_default,
         {
           accessibilityRole: "button",
@@ -48621,14 +48647,14 @@ function PillStrip({
             opacity: pressed ? 0.8 : 1
           }),
           children: [
-            PillIcon ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PillIcon, { ...surface, size: 14, color: colors2.foreground, workspaceId, agentId: pill2.agentId }) : null,
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Text_default, { style: { color: colors2.foreground, fontSize: 12, fontWeight: "500" }, children: pill2.button.label })
+            PillIcon ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(PillIcon, { ...surface, size: 14, color: colors2.foreground, workspaceId, agentId: pill2.agentId }) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors2.foreground, fontSize: 12, fontWeight: "500" }, children: pill2.button.label })
           ]
         },
         pill2.key
       );
     }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Modal, { title: String(opened?.button.title ?? ""), open: Boolean(behavior), onOpenChange: (next) => !next && popover.set(null), maxWidth: 392, children: opened && behavior ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(View_default, { style: { padding: 16, flexShrink: 1, minHeight: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Modal, { title: String(opened?.button.title ?? ""), open: Boolean(behavior), onOpenChange: (next) => !next && popover.set(null), maxWidth: 392, children: opened && behavior ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(View_default, { style: { padding: 16, flexShrink: 1, minHeight: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
       behavior.Content,
       {
         ...surface,
@@ -48645,11 +48671,11 @@ function PillStrip({
 function PagePreview({ page: page2 }) {
   const colors3 = orcaTheme.colors;
   const [copied, setCopied] = (0, import_react38.useState)(false);
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(View_default, { style: { gap: 8 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PageFrame, { page: page2 }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 12 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Text_default, { style: { flex: 1, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: "Static preview: scripts and links don't run here." }),
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { gap: 8 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(PageFrame, { page: page2 }),
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 12 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { flex: 1, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: "Static preview: scripts and links don't run here." }),
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
         Pressable_default,
         {
           accessibilityRole: "button",
@@ -48669,7 +48695,7 @@ function PagePreview({ page: page2 }) {
             backgroundColor: colors3.surface2,
             opacity: pressed ? 0.8 : 1
           }),
-          children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, fontWeight: "500" }, children: copied ? "Copied" : "Copy path" })
+          children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, fontWeight: "500" }, children: copied ? "Copied" : "Copy path" })
         }
       )
     ] })
@@ -48677,7 +48703,7 @@ function PagePreview({ page: page2 }) {
 }
 
 // client/launcher.tsx
-var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
 function launcherQueryKey(hostId) {
   return ["progress", "launcher", hostId];
 }
@@ -48819,12 +48845,12 @@ function SetupChecklist({ colors: colors3, hostId }) {
     rows.push({ id: "read", icon: "TriangleAlert", title: messages.setupUnreachable, text: messages.setupUnreadable(errorText(failed, messages.unknownError)), action: messages.reload, repair: "reload" });
   }
   if (!rows.length) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { margin: 12, marginBottom: 0, padding: 10, gap: 10, borderRadius: 12, ...raised(colors3), backgroundColor: colors3.surface1 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Icon2, { name: "Wrench", size: 14, color: colors3.foregroundMuted }),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, fontWeight: "600" }, children: messages.setup })
+  return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(View_default, { style: { margin: 12, marginBottom: 0, padding: 10, gap: 10, borderRadius: 12, ...raised(colors3), backgroundColor: colors3.surface1 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon2, { name: "Wrench", size: 14, color: colors3.foregroundMuted }),
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, fontWeight: "600" }, children: messages.setup })
     ] }),
-    rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+    rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
       SetupRowView,
       {
         colors: colors3,
@@ -48837,13 +48863,13 @@ function SetupChecklist({ colors: colors3, hostId }) {
   ] });
 }
 function SetupRowView({ colors: colors3, row, pending, onPress }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(View_default, { style: { alignSelf: "flex-start", height: 17, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Icon2, { name: row.icon, size: 14, color: colors3.foregroundMuted }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { flex: 1, minWidth: 160, gap: 2 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, fontWeight: "500" }, children: row.title }),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { selectable: true, style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: row.text })
+  return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(View_default, { style: { alignSelf: "flex-start", height: 17, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon2, { name: row.icon, size: 14, color: colors3.foregroundMuted }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(View_default, { style: { flex: 1, minWidth: 160, gap: 2 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, fontWeight: "500" }, children: row.title }),
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { selectable: true, style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: row.text })
     ] }),
-    row.action ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+    row.action ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
       PressScale,
       {
         accessibilityRole: "button",
@@ -48856,7 +48882,7 @@ function SetupRowView({ colors: colors3, row, pending, onPress }) {
           backgroundColor: colors3.accent,
           opacity: pressed || pending ? 0.7 : hovered ? 0.85 : 1
         }),
-        children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: pending ? messages.installing : row.action })
+        children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: pending ? messages.installing : row.action })
       }
     ) : null
   ] });
@@ -48930,42 +48956,42 @@ function withoutTitle(blocks) {
 
 // client/blocks.tsx
 var import_react39 = __toESM(require_react(), 1);
-var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
 var MONO = Platform_default.OS === "ios" ? "Menlo" : "monospace";
 function BlockView({ colors: colors3, block: block2, first }) {
   switch (block2.kind) {
     case "heading":
       return (
         // A step under the section's own 13px title: smaller and muted, set apart from the body by weight.
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
           Text_default,
           {
             accessibilityRole: "header",
             selectable: true,
             style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "600", marginTop: first ? 0 : 6 },
-            children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Spans, { colors: colors3, spans: block2.spans })
+            children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Spans, { colors: colors3, spans: block2.spans })
           }
         )
       );
     case "item":
-      return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(View_default, { style: { flexDirection: "row", gap: 6, paddingStart: block2.depth * 14 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { minWidth: 10, color: colors3.foregroundMuted, fontSize: 13, lineHeight: 19, fontVariant: ["tabular-nums"] }, children: block2.marker }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { selectable: true, style: { flex: 1, color: colors3.foreground, fontSize: 13, lineHeight: 19 }, children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Spans, { colors: colors3, spans: block2.spans }) })
+      return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(View_default, { style: { flexDirection: "row", gap: 6, paddingStart: block2.depth * 14 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { style: { minWidth: 10, color: colors3.foregroundMuted, fontSize: 13, lineHeight: 19, fontVariant: ["tabular-nums"] }, children: block2.marker }),
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { selectable: true, style: { flex: 1, color: colors3.foreground, fontSize: 13, lineHeight: 19 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Spans, { colors: colors3, spans: block2.spans }) })
       ] });
     case "code":
-      return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(View_default, { style: { padding: 8, borderRadius: 6, backgroundColor: colors3.surface0 }, children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 18 }, children: block2.text }) });
+      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { padding: 8, borderRadius: 6, backgroundColor: colors3.surface0 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 18 }, children: block2.text }) });
     default:
-      return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontSize: 13, lineHeight: 19 }, children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Spans, { colors: colors3, spans: block2.spans }) });
+      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontSize: 13, lineHeight: 19 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Spans, { colors: colors3, spans: block2.spans }) });
   }
 }
 function Spans({ colors: colors3, spans: spans2 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(import_jsx_runtime25.Fragment, { children: spans2.map(
-    (span, index) => span.code ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { fontFamily: MONO, fontSize: 12, color: colors3.foreground }, children: span.text }, index) : span.strong ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { fontWeight: "600" }, children: span.text }, index) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(import_react39.default.Fragment, { children: span.text }, index)
+  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(import_jsx_runtime26.Fragment, { children: spans2.map(
+    (span, index) => span.code ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { style: { fontFamily: MONO, fontSize: 12, color: colors3.foreground }, children: span.text }, index) : span.strong ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { style: { fontWeight: "600" }, children: span.text }, index) : /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(import_react39.default.Fragment, { children: span.text }, index)
   ) });
 }
 
 // client/whats-new.tsx
-var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
 function WhatsNewBanner({ colors: colors3, host }) {
   const fetchWhatsNew = useRpc(getWhatsNew);
   const dismiss = useRpc(dismissWhatsNew);
@@ -48984,18 +49010,18 @@ function WhatsNewBanner({ colors: colors3, host }) {
     setOpen(false);
     close(shown.version);
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(import_jsx_runtime26.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Presence, { show: Boolean(whatsNew), children: whatsNew ? (
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Presence, { show: Boolean(whatsNew), children: whatsNew ? (
       // The headline gets the full width, with the button under it on the text's edge.
-      /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(View_default, { style: { gap: 8, margin: 12, marginBottom: 0, padding: 8, borderRadius: 12, ...raised(colors3), backgroundColor: colors3.surface1 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 10 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { height: 17, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Icon2, { name: "Gift", size: 14, color: colors3.foregroundMuted }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(Text_default, { selectable: true, style: { flex: 1, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { style: { color: colors3.foreground, fontWeight: "500" }, children: whatsNew.releases.length > 1 ? messages.updatedTo(whatsNew.version) : messages.newVersion(whatsNew.version) }),
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { gap: 8, margin: 12, marginBottom: 0, padding: 8, borderRadius: 12, ...raised(colors3), backgroundColor: colors3.surface1 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 10 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(View_default, { style: { height: 17, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "Gift", size: 14, color: colors3.foregroundMuted }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(Text_default, { selectable: true, style: { flex: 1, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foreground, fontWeight: "500" }, children: whatsNew.releases.length > 1 ? messages.updatedTo(whatsNew.version) : messages.newVersion(whatsNew.version) }),
             " ",
             whatsNew.headline
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
             PressScale,
             {
               accessibilityRole: "button",
@@ -49008,11 +49034,11 @@ function WhatsNewBanner({ colors: colors3, host }) {
                 borderRadius: 4,
                 backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent"
               }),
-              children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Icon2, { name: "X", size: 16, color: colors3.foregroundMuted })
+              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "X", size: 16, color: colors3.foregroundMuted })
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
           PressScale,
           {
             accessibilityRole: "button",
@@ -49029,23 +49055,23 @@ function WhatsNewBanner({ colors: colors3, host }) {
               backgroundColor: colors3.accent,
               opacity: pressed ? 0.7 : hovered ? 0.85 : 1
             }),
-            children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.seeWhatsNew })
+            children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.seeWhatsNew })
           }
         )
       ] })
     ) : null }),
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       Modal,
       {
         title: !shown ? "" : shown.releases.length > 1 ? messages.whatsNewAll : messages.whatsNewTitle(shown.version),
-        icon: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Icon2, { name: "Gift", size: 16, color: colors3.foregroundMuted }),
+        icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "Gift", size: 16, color: colors3.foregroundMuted }),
         open: open2,
         onOpenChange: (next) => {
           if (!next) closeDialog();
         },
-        children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(Modal.Content, { children: [
-          shown ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Releases, { colors: colors3, releases: shown.releases }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { flexDirection: "row", justifyContent: "flex-end", marginTop: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(Modal.Content, { children: [
+          shown ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Releases, { colors: colors3, releases: shown.releases }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(View_default, { style: { flexDirection: "row", justifyContent: "flex-end", marginTop: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
             PressScale,
             {
               accessibilityRole: "button",
@@ -49057,7 +49083,7 @@ function WhatsNewBanner({ colors: colors3, host }) {
                 backgroundColor: colors3.accent,
                 opacity: pressed ? 0.7 : hovered ? 0.85 : 1
               }),
-              children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.gotIt })
+              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.gotIt })
             }
           ) })
         ] })
@@ -49066,31 +49092,31 @@ function WhatsNewBanner({ colors: colors3, host }) {
   ] });
 }
 function Releases({ colors: colors3, releases }) {
-  if (releases.length === 1) return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Notes, { colors: colors3, notes: releases[0].notes });
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { gap: 40 }, children: releases.map((release) => /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(View_default, { style: { gap: 12 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { accessibilityRole: "header", selectable: true, style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: release.version }),
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Notes, { colors: colors3, notes: release.notes })
+  if (releases.length === 1) return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Notes, { colors: colors3, notes: releases[0].notes });
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(View_default, { style: { gap: 40 }, children: releases.map((release) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { gap: 12 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityRole: "header", selectable: true, style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: release.version }),
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Notes, { colors: colors3, notes: release.notes })
   ] }, release.version)) });
 }
 function Notes({ colors: colors3, notes }) {
   if (!notes.some((note) => note.title || note.kind)) {
-    return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { gap: 12 }, children: notes.map((note, index) => /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(BlockView, { colors: colors3, block: { kind: "item", marker: "\u2022", depth: 0, spans: spans(note.body) }, first: index === 0 }, index)) });
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(View_default, { style: { gap: 12 }, children: notes.map((note, index) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(BlockView, { colors: colors3, block: { kind: "item", marker: "\u2022", depth: 0, spans: spans(note.body) }, first: index === 0 }, index)) });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { gap: 20 }, children: notes.map((note, index) => /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(View_default, { style: { gap: 4 }, children: [
-    note.title || note.kind ? /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 8 }, children: [
-      note.kind ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(KindTag, { colors: colors3, kind: note.kind }) : null,
-      note.title ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { accessibilityRole: "header", selectable: true, style: { flex: 1, color: colors3.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }, children: note.title }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(View_default, { style: { gap: 20 }, children: notes.map((note, index) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { gap: 4 }, children: [
+    note.title || note.kind ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 8 }, children: [
+      note.kind ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(KindTag, { colors: colors3, kind: note.kind }) : null,
+      note.title ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityRole: "header", selectable: true, style: { flex: 1, color: colors3.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }, children: note.title }) : null
     ] }) : null,
-    note.body ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { selectable: true, style: { color: note.title ? colors3.foregroundMuted : colors3.foreground, fontSize: 13, lineHeight: 19 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Spans, { colors: colors3, spans: spans(note.body) }) }) : null
+    note.body ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { selectable: true, style: { color: note.title ? colors3.foregroundMuted : colors3.foreground, fontSize: 13, lineHeight: 19 }, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Spans, { colors: colors3, spans: spans(note.body) }) }) : null
   ] }, index)) });
 }
 function KindTag({ colors: colors3, kind }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(View_default, { style: { marginTop: 1, minWidth: 64, borderRadius: 4, paddingHorizontal: 7, backgroundColor: colors3.surface2 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Text_default, { numberOfLines: 1, style: { textAlign: "center", color: colors3.foreground, fontSize: 11, lineHeight: 18, fontWeight: "500" }, children: messages.noteKinds[kind] }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(View_default, { style: { marginTop: 1, minWidth: 64, borderRadius: 4, paddingHorizontal: 7, backgroundColor: colors3.surface2 }, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { numberOfLines: 1, style: { textAlign: "center", color: colors3.foreground, fontSize: 11, lineHeight: 18, fontWeight: "500" }, children: messages.noteKinds[kind] }) });
 }
 
 // client/history.tsx
 var import_react41 = __toESM(require_react(), 1);
-var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
 var SUGGESTED_FOLDER = "progress-history";
 function useHistorySave({ workspaceId, directory, onSaved }) {
   const set = useRpc(setHistoryFolder);
@@ -49121,13 +49147,13 @@ function HistoryDialog({
   const saveText = !savedTo ? null : !last ? messages.historyNotSavedYet : last.ok ? messages.historySaveOk(formatClientAgo(last.at, Date.now())) : last.problem === "folderUnusable" ? messages.historySaveFailedFolder(savedTo) : last.problem === "writeFailed" ? messages.historySaveFailedWrite(savedTo) : messages.historySaveFailed(savedTo);
   const failed = save.isError && !save.isPending;
   const retryable = Boolean(savedTo) && (failed || Boolean(last && !last.ok));
-  const status = /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { gap: 6 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: savedTo ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
+  const status = /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(View_default, { style: { gap: 6 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: savedTo ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_jsx_runtime28.Fragment, { children: [
       messages.historyInRepo[0],
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foreground }, children: savedTo }),
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foreground }, children: savedTo }),
       messages.historyInRepo[1]
     ] }) : messages.localHistory }),
-    save.isPending ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityLiveRegion: "polite", style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: busyStop ? messages.stopping : messages.saving }) : failed ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17 }, children: errorText(save.error, messages.historyFailure) }) : saveText ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+    save.isPending ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { accessibilityLiveRegion: "polite", style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: busyStop ? messages.stopping : messages.saving }) : failed ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17 }, children: errorText(save.error, messages.historyFailure) }) : saveText ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
       Text_default,
       {
         accessibilityRole: last && !last.ok ? "alert" : void 0,
@@ -49135,30 +49161,30 @@ function HistoryDialog({
         children: saveText
       }
     ) : null,
-    savedTo ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { flexDirection: "row", gap: 4 }, children: [
-      retryable ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+    savedTo ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(View_default, { style: { flexDirection: "row", gap: 4 }, children: [
+      retryable ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
         PressScale,
         {
           accessibilityRole: "button",
           disabled: save.isPending,
           onPress: () => save.mutate(savedTo),
           style: ({ pressed, hovered }) => ({ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, opacity: save.isPending ? 0.7 : 1, backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent" }),
-          children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.retry })
+          children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.retry })
         }
       ) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
         PressScale,
         {
           accessibilityRole: "button",
           disabled: save.isPending,
           onPress: () => save.mutate(null),
           style: ({ pressed, hovered }) => ({ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, opacity: save.isPending ? 0.7 : 1, backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent" }),
-          children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.stopSaving })
+          children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.stopSaving })
         }
       )
     ] }) : null
   ] });
-  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
     HistoryFolderPicker,
     {
       colors: colors3,
@@ -49202,19 +49228,19 @@ function HistoryFolderPicker({
     onClose();
   };
   const newName = naming?.trim().replace(/\/+$/, "") ?? "";
-  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
     Modal,
     {
       title: messages.historyFolderTitle,
-      icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "FolderOpen", size: 16, color: colors3.foregroundMuted }),
+      icon: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Icon2, { name: "FolderOpen", size: 16, color: colors3.foregroundMuted }),
       open: open2,
       onOpenChange: (next) => {
         if (!next) close();
       },
-      children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(Modal.Content, { children: [
+      children: /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(Modal.Content, { children: [
         status,
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.historyFolderHint }),
-        at === SUGGESTED_FOLDER ? null : /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.historyFolderHint }),
+        at === SUGGESTED_FOLDER ? null : /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
           PressScale,
           {
             accessibilityRole: "button",
@@ -49231,14 +49257,14 @@ function HistoryFolderPicker({
               backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent"
             }),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "FolderPlus", size: 14, color: colors3.foreground }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.suggestedFolder(`${SUGGESTED_FOLDER}/`) })
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Icon2, { name: "FolderPlus", size: 14, color: colors3.foreground }),
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.suggestedFolder(`${SUGGESTED_FOLDER}/`) })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, paddingHorizontal: 4 }, children: [messages.repoTop, ...crumbs].map((crumb, index) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_react41.default.Fragment, { children: [
-          index ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "ChevronRight", size: 12, color: colors3.foregroundMuted }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, paddingHorizontal: 4 }, children: [messages.repoTop, ...crumbs].map((crumb, index) => /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_react41.default.Fragment, { children: [
+          index ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Icon2, { name: "ChevronRight", size: 12, color: colors3.foregroundMuted }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             PressScale,
             {
               accessibilityRole: "button",
@@ -49253,7 +49279,7 @@ function HistoryFolderPicker({
                 borderRadius: 4,
                 backgroundColor: index === crumbs.length ? "transparent" : pressed ? colors3.border : hovered ? colors3.surface2 : "transparent"
               }),
-              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                 Text_default,
                 {
                   style: {
@@ -49268,9 +49294,9 @@ function HistoryFolderPicker({
             }
           )
         ] }, index)) }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(ScrollView_default, { style: { maxHeight: 320, flexGrow: 0 }, contentContainerStyle: { gap: 2 }, children: [
-          listed.isPending ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loadingFolders, style: { alignSelf: "flex-start", padding: 8 } }) : null,
-          listed.data?.folders.map((name) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(ScrollView_default, { style: { maxHeight: 320, flexGrow: 0 }, contentContainerStyle: { gap: 2 }, children: [
+          listed.isPending ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loadingFolders, style: { alignSelf: "flex-start", padding: 8 } }) : null,
+          listed.data?.folders.map((name) => /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
             PressableRow,
             {
               colors: colors3,
@@ -49282,17 +49308,17 @@ function HistoryFolderPicker({
               },
               style: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6 },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "Folder", size: 14, color: colors3.foregroundMuted }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { numberOfLines: 1, ellipsizeMode: "middle", style: { flex: 1, color: colors3.foreground, fontSize: 12, lineHeight: 16 }, children: name }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "ChevronRight", size: 14, color: colors3.foregroundMuted })
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Icon2, { name: "Folder", size: 14, color: colors3.foregroundMuted }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { numberOfLines: 1, ellipsizeMode: "middle", style: { flex: 1, color: colors3.foreground, fontSize: 12, lineHeight: 16 }, children: name }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Icon2, { name: "ChevronRight", size: 14, color: colors3.foregroundMuted })
               ]
             },
             name
           )),
-          listed.data && !listed.data.folders.length ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 16, paddingHorizontal: 8, paddingVertical: 6 }, children: messages.noFolders }) : null,
-          listed.error ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 8 }, children: errorText(listed.error, messages.listFoldersFailure) }) : null
+          listed.data && !listed.data.folders.length ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 16, paddingHorizontal: 8, paddingVertical: 6 }, children: messages.noFolders }) : null,
+          listed.error ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 8 }, children: errorText(listed.error, messages.listFoldersFailure) }) : null
         ] }),
-        naming === null ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+        naming === null ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
           PressScale,
           {
             accessibilityRole: "button",
@@ -49308,12 +49334,12 @@ function HistoryFolderPicker({
               backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent"
             }),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Icon2, { name: "FolderPlus", size: 14, color: colors3.foreground }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.newFolder })
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Icon2, { name: "FolderPlus", size: 14, color: colors3.foreground }),
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.newFolder })
             ]
           }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        ) : /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             TextInput_default,
             {
               autoFocus: true,
@@ -49342,7 +49368,7 @@ function HistoryFolderPicker({
               }
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             PressScale,
             {
               accessibilityRole: "button",
@@ -49355,13 +49381,13 @@ function HistoryFolderPicker({
                 backgroundColor: colors3.accent,
                 opacity: !newName ? 0.5 : pressed ? 0.7 : hovered ? 0.85 : 1
               }),
-              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.useNewFolder })
+              children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.useNewFolder })
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8 }, children: [
-          at ? null : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { flex: 1, minWidth: 140, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.pickFolderHint }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8 }, children: [
+          at ? null : /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { flex: 1, minWidth: 140, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.pickFolderHint }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             PressScale,
             {
               accessibilityRole: "button",
@@ -49372,10 +49398,10 @@ function HistoryFolderPicker({
                 borderRadius: 6,
                 backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent"
               }),
-              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.cancel })
+              children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.cancel })
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             PressScale,
             {
               accessibilityRole: "button",
@@ -49389,7 +49415,7 @@ function HistoryFolderPicker({
                 backgroundColor: colors3.accent,
                 opacity: !at ? 0.5 : pressed ? 0.7 : hovered ? 0.85 : 1
               }),
-              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Text_default, { numberOfLines: 1, ellipsizeMode: "middle", style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: at ? messages.useNamedFolder(crumbs[crumbs.length - 1]) : messages.useFolder })
+              children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { numberOfLines: 1, ellipsizeMode: "middle", style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: at ? messages.useNamedFolder(crumbs[crumbs.length - 1]) : messages.useFolder })
             }
           )
         ] })
@@ -49619,7 +49645,7 @@ function recapText(options2) {
 }
 
 // client/recap.tsx
-var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
 function copyRecap(toast, { dashboard, workspace, historical = false, files }) {
   return copyText(recapText({ dashboard, nowMs: Date.now(), workspace, historical, files })).then(
     () => toast.show(messages.recapCopied, { variant: "success" }),
@@ -49635,7 +49661,7 @@ function CopyRecapButton({
 }) {
   const toast = useToast();
   const copy = () => copyRecap(toast, { dashboard, workspace, historical, files });
-  return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
     PressScale,
     {
       accessibilityRole: "button",
@@ -49651,8 +49677,8 @@ function CopyRecapButton({
         backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent"
       }),
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Icon2, { name: "Copy", size: 13, color: colors3.foregroundMuted }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.copyRecap })
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Icon2, { name: "Copy", size: 13, color: colors3.foregroundMuted }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.copyRecap })
       ]
     }
   );
@@ -49661,7 +49687,7 @@ function CopyRecapButton({
 // client/dropdown.tsx
 var import_react42 = __toESM(require_react(), 1);
 var import_react_dom2 = __toESM(require_react_dom(), 1);
-var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
 var ITEM_ROLE = { menu: "menuitem", listbox: "option" };
 var GAP = 4;
 var EDGE = 8;
@@ -49775,8 +49801,8 @@ function Dropdown({ colors: colors3, role, items, selected, onSelect, trigger, t
         return;
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(View_default, { ref: root, testID, style: { position: "relative", alignSelf: "flex-start", zIndex: open2 ? 30 : 0 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(View_default, { ref: root, testID, style: { position: "relative", alignSelf: "flex-start", zIndex: open2 ? 30 : 0 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
       PressScale,
       {
         ref: button,
@@ -49798,7 +49824,7 @@ function Dropdown({ colors: colors3, role, items, selected, onSelect, trigger, t
         children: trigger(open2)
       }
     ),
-    open2 && (!web || placement) ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Portal, { web, placement, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+    open2 && (!web || placement) ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Portal, { web, placement, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
       View_default,
       {
         ref: list2,
@@ -49813,9 +49839,9 @@ function Dropdown({ colors: colors3, role, items, selected, onSelect, trigger, t
         },
         children: items.map((item) => {
           const isSelected = role === "listbox" && item.value === selected;
-          return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_react42.default.Fragment, { children: [
-            item.separatorBefore ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(View_default, { style: { height: 1, backgroundColor: colors3.border, marginVertical: 4 } }) : null,
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_react42.default.Fragment, { children: [
+            item.separatorBefore ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(View_default, { style: { height: 1, backgroundColor: colors3.border, marginVertical: 4 } }) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
               PressScale,
               {
                 ...{ accessibilityRole: itemRole, role: itemRole, "aria-selected": role === "listbox" ? isSelected : void 0 },
@@ -49832,12 +49858,12 @@ function Dropdown({ colors: colors3, role, items, selected, onSelect, trigger, t
                   backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent"
                 }),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(View_default, { style: { minWidth: 20, alignItems: "center" }, children: item.preview ?? (item.icon ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Icon2, { name: item.icon, size: 14, color: colors3.foregroundMuted }) : null) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(View_default, { style: { flex: 1, gap: 1 }, children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18, fontWeight: isSelected ? "600" : "500" }, children: item.label }),
-                    item.hint ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 16 }, children: item.hint }) : null
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(View_default, { style: { minWidth: 20, alignItems: "center" }, children: item.preview ?? (item.icon ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Icon2, { name: item.icon, size: 14, color: colors3.foregroundMuted }) : null) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(View_default, { style: { flex: 1, gap: 1 }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18, fontWeight: isSelected ? "600" : "500" }, children: item.label }),
+                    item.hint ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 16 }, children: item.hint }) : null
                   ] }),
-                  isSelected ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Icon2, { name: "Check", size: 14, color: colors3.foreground }) : null
+                  isSelected ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Icon2, { name: "Check", size: 14, color: colors3.foreground }) : null
                 ]
               }
             )
@@ -49848,16 +49874,16 @@ function Dropdown({ colors: colors3, role, items, selected, onSelect, trigger, t
   ] });
 }
 function Portal({ web, placement, children }) {
-  if (!web || !placement) return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_jsx_runtime29.Fragment, { children });
+  if (!web || !placement) return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(import_jsx_runtime30.Fragment, { children });
   const { maxHeight: _height, maxWidth: _width, host, ...edges } = placement;
-  return (0, import_react_dom2.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { style: { position: "fixed", zIndex: 1e3, ...edges }, children }), host);
+  return (0, import_react_dom2.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { style: { position: "fixed", zIndex: 1e3, ...edges }, children }), host);
 }
 
 // client/run-browser.tsx
 var import_react44 = __toESM(require_react(), 1);
 
 // client/section-title.tsx
-var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
 function SectionTitle({
   colors: colors3,
   icon,
@@ -49866,16 +49892,16 @@ function SectionTitle({
   style,
   children
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(View_default, { style: [{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 8 }, style], children: [
-    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Icon2, { name: icon, size: 14, color: color ?? colors3.foregroundMuted }),
-    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Text_default, { accessibilityRole: "header", style: { color: color ?? colors3.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }, children: title }),
+  return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(View_default, { style: [{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 8 }, style], children: [
+    /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(Icon2, { name: icon, size: 14, color: color ?? colors3.foregroundMuted }),
+    /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(Text_default, { accessibilityRole: "header", style: { color: color ?? colors3.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }, children: title }),
     children
   ] });
 }
 
 // client/show-more.tsx
 var import_react43 = __toESM(require_react(), 1);
-var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
 var PAGE2 = 10;
 function usePaged(items) {
   const [limit, setLimit] = (0, import_react43.useState)(PAGE2);
@@ -49889,7 +49915,7 @@ function usePaged(items) {
 function ShowMoreRow({ colors: colors3, total, paged }) {
   const more = paged.older > 0 ? { label: messages.showOlder(Math.min(paged.older, PAGE2)), icon: "ChevronDown", onPress: paged.showOlder } : total > PAGE2 ? { label: messages.showFewer, icon: "ChevronUp", onPress: paged.showFewer } : null;
   if (!more) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
     PressableRow,
     {
       colors: colors3,
@@ -49905,15 +49931,15 @@ function ShowMoreRow({ colors: colors3, total, paged }) {
         borderTopColor: colors3.border
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(IconSwap, { swapKey: more.icon, size: 14, children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(Icon2, { name: more.icon, size: 14, color: colors3.foregroundMuted }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }, children: more.label })
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(IconSwap, { swapKey: more.icon, size: 14, children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Icon2, { name: more.icon, size: 14, color: colors3.foregroundMuted }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }, children: more.label })
       ]
     }
   );
 }
 
 // client/run-browser.tsx
-var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
 var RUNS_STALE_MS = 5e3;
 var RUN_STALE_MS = 6e4;
 var muted = (colors3) => ({ color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 });
@@ -49942,12 +49968,12 @@ function RunBrowser({
     enabled: open2 && chosen !== null,
     staleTime: RUN_STALE_MS
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
       Modal,
       {
         title: messages.runsTitle,
-        icon: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Icon2, { name: "History", size: 16, color: colors3.foregroundMuted }),
+        icon: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Icon2, { name: "History", size: 16, color: colors3.foregroundMuted }),
         open: open2,
         onOpenChange: (next) => {
           if (next) return;
@@ -49955,7 +49981,7 @@ function RunBrowser({
           setPreview(null);
           onClose();
         },
-        children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Modal.Content, { children: chosen === null ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Modal.Content, { children: chosen === null ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           RunList,
           {
             colors: colors3,
@@ -49966,7 +49992,7 @@ function RunBrowser({
             currentStartedAt,
             onChoose: setChosen
           }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        ) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           RunDetail,
           {
             colors: colors3,
@@ -49986,7 +50012,7 @@ function RunBrowser({
         ) })
       }
     ),
-    chosen === null ? null : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+    chosen === null ? null : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
       StackedDialog,
       {
         colors: colors3,
@@ -50007,12 +50033,12 @@ function RunList({
   error: error2 = null,
   onChoose
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { gap: 2 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: muted(colors3), children: messages.runsIntro }),
-    isPending ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loading, style: { alignSelf: "flex-start", padding: 8 } }) : null,
-    error2 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }, children: errorText(error2, messages.runsFailure) }) : null,
-    !isPending && !error2 && runs.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 4, paddingVertical: 6 }, children: messages.noRuns }) : null,
-    runs.map((run) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: { gap: 2 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: muted(colors3), children: messages.runsIntro }),
+    isPending ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loading, style: { alignSelf: "flex-start", padding: 8 } }) : null,
+    error2 ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }, children: errorText(error2, messages.runsFailure) }) : null,
+    !isPending && !error2 && runs.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 4, paddingVertical: 6 }, children: messages.noRuns }) : null,
+    runs.map((run) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
       PressableRow,
       {
         colors: colors3,
@@ -50021,16 +50047,16 @@ function RunList({
         onPress: () => onChoose(run.id),
         style: { gap: 2, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6 },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { numberOfLines: 2, style: { flex: 1, color: colors3.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }, children: run.title }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { numberOfLines: 2, style: { flex: 1, color: colors3.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }, children: run.title }),
             currentStartedAt && run.startedAt === currentStartedAt ? badge(colors3, messages.currentRun) : null
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(Text_default, { style: muted(colors3), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(Text_default, { style: muted(colors3), children: [
             formatClientClock(run.startedAt),
             messages.listSeparator,
             messages.runTickets(run.unfinished, run.tickets, run.itemLabel)
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(Text_default, { numberOfLines: 2, style: { color: run.finishedAt ? colors3.foregroundMuted : colors3.foreground, fontSize: 12, lineHeight: 17 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(Text_default, { numberOfLines: 2, style: { color: run.finishedAt ? colors3.foregroundMuted : colors3.foreground, fontSize: 12, lineHeight: 17 }, children: [
             run.finishedAt ? `${messages.runOutcome}${messages.colon}${run.outcome ?? ""}` : messages.runUnfinishedLabel,
             run.questions ? `${messages.listSeparator}${messages.questionCount(run.questions)}` : ""
           ] })
@@ -50038,7 +50064,7 @@ function RunList({
       },
       run.id
     )),
-    truncated ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 4, paddingVertical: 6 }, children: messages.runsTruncated(runs.length) }) : null
+    truncated ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 4, paddingVertical: 6 }, children: messages.runsTruncated(runs.length) }) : null
   ] });
 }
 function RunDetail({
@@ -50074,8 +50100,8 @@ function RunDetail({
     }
     if (isHostOpenable(attachment)) void opener.openOnHost(attachment);
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { gap: 8 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: { gap: 8 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
       PressScale,
       {
         accessibilityRole: "button",
@@ -50091,65 +50117,65 @@ function RunDetail({
           backgroundColor: pressed ? colors3.border : hovered ? colors3.surface2 : "transparent"
         }),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Icon2, { name: "ArrowLeft", size: 14, color: colors3.foreground }),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.allRuns })
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Icon2, { name: "ArrowLeft", size: 14, color: colors3.foreground }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.allRuns })
         ]
       }
     ),
-    isPending ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loading, style: { alignSelf: "flex-start", padding: 8 } }) : null,
-    error2 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }, children: errorText(error2, messages.runFailure) }) : null,
-    run && dashboard ? /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { gap: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { gap: 2 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "header", style: { flex: 1, color: colors3.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }, children: run.title }),
+    isPending ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loading, style: { alignSelf: "flex-start", padding: 8 } }) : null,
+    error2 ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }, children: errorText(error2, messages.runFailure) }) : null,
+    run && dashboard ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: { gap: 10 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: { gap: 2 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { accessibilityRole: "header", style: { flex: 1, color: colors3.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }, children: run.title }),
           badge(colors3, messages.readOnly)
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(Text_default, { style: muted(colors3), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(Text_default, { style: muted(colors3), children: [
           messages.runStarted(formatClientClock(run.startedAt)),
           run.finishedAt ? `${messages.listSeparator}${messages.runFinished(formatClientClock(run.finishedAt))}` : ""
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 18 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 18 }, children: [
           run.finishedAt ? `${messages.runOutcome}${messages.colon}${run.outcome ?? ""}` : messages.runUnfinishedLabel,
           messages.listSeparator,
           messages.runTickets(run.unfinished, run.tickets, run.itemLabel)
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: muted(colors3), children: messages.runReadOnlyNote }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(View_default, { style: { flexDirection: "row", paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CopyRecapButton, { colors: colors3, dashboard, workspace: directory, historical, files }) })
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: muted(colors3), children: messages.runReadOnlyNote }),
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(View_default, { style: { flexDirection: "row", paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CopyRecapButton, { colors: colors3, dashboard, workspace: directory, historical, files }) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(Card, { colors: colors3, icon: "ListChecks", title: messages.itemHeading(run.itemLabel), children: [
-        result?.trimmed?.history ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 10, paddingVertical: 6 }, children: messages.runHistoryTrimmed(result.trimmed.history.shown, result.trimmed.history.total) }) : null,
-        dashboard.tickets.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(EmptyRow, { colors: colors3, text: messages.noItems(run.itemLabel) }) : dashboard.tickets.map((ticket, index) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: rowStyle(colors3, index), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: taskTitle(ticket) }),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(Text_default, { style: muted(colors3), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(Card, { colors: colors3, icon: "ListChecks", title: messages.itemHeading(run.itemLabel), children: [
+        result?.trimmed?.history ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 10, paddingVertical: 6 }, children: messages.runHistoryTrimmed(result.trimmed.history.shown, result.trimmed.history.total) }) : null,
+        dashboard.tickets.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(EmptyRow, { colors: colors3, text: messages.noItems(run.itemLabel) }) : dashboard.tickets.map((ticket, index) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: rowStyle(colors3, index), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: taskTitle(ticket) }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(Text_default, { style: muted(colors3), children: [
             messages.status[ticket.status],
             ticket.status === "working" && ticket.stage ? `${messages.listSeparator}${messages.stageLabel(ticket.stage)}` : "",
             messages.listSeparator,
             formatClientPoints(ticket.points)
           ] }),
-          ticket.note ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: muted(colors3), children: ticket.note }) : null
+          ticket.note ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: muted(colors3), children: ticket.note }) : null
         ] }, ticket.id))
       ] }),
-      questions.length ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Card, { colors: colors3, icon: "MessageCircleQuestion", title: messages.questions, children: questions.map((question, index) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: rowStyle(colors3, index), children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }, children: question.title }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: muted(colors3), children: question.question }),
-        question.options.map((option) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(Text_default, { style: muted(colors3), children: [
+      questions.length ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Card, { colors: colors3, icon: "MessageCircleQuestion", title: messages.questions, children: questions.map((question, index) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: rowStyle(colors3, index), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }, children: question.title }),
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: muted(colors3), children: question.question }),
+        question.options.map((option) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(Text_default, { style: muted(colors3), children: [
           `${option.letter}${messages.colon}${option.label}`,
           option.letter === question.recommended ? `${messages.listSeparator}${messages.recommended}` : ""
         ] }, option.letter)),
-        question.answer ? /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 17 }, children: [
+        question.answer ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 17 }, children: [
           messages.answerRecorded,
           question.answer.choice,
           question.answer.words ? ` (\u201C${question.answer.words}\u201D)` : ""
         ] }) : (
           // Nobody can answer a closed run here, so it is a record, not a wait.
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: muted(colors3), children: messages.runNoAnswer })
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: muted(colors3), children: messages.runNoAnswer })
         )
       ] }, question.id)) }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Card, { colors: colors3, icon: "Package", title: messages.deliverables, children: dashboard.deliverables.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(EmptyRow, { colors: colors3, text: messages.noDeliverables }) : dashboard.deliverables.map((deliverable, index) => {
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Card, { colors: colors3, icon: "Package", title: messages.deliverables, children: dashboard.deliverables.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(EmptyRow, { colors: colors3, text: messages.noDeliverables }) : dashboard.deliverables.map((deliverable, index) => {
         const file = files.find((entry) => entry.id === deliverable.id);
         return deliverableRow({ colors: colors3, m: messages, deliverable, file, index, directory, onOpen: file?.state === "present" ? openArchived : void 0 });
       }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Card, { colors: colors3, icon: "Activity", title: messages.activity, children: dashboard.activity.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(EmptyRow, { colors: colors3, text: messages.noActivity }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ActivityRows, { colors: colors3, activity: dashboard.activity, shownTotal: result?.activityTotal ?? dashboard.activity.length }) })
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Card, { colors: colors3, icon: "Activity", title: messages.activity, children: dashboard.activity.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(EmptyRow, { colors: colors3, text: messages.noActivity }) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ActivityRows, { colors: colors3, activity: dashboard.activity, shownTotal: result?.activityTotal ?? dashboard.activity.length }) })
     ] }) : null
   ] });
 }
@@ -50163,19 +50189,19 @@ function deliverableRow({
   onOpen
 }) {
   const attachment = deliverableAttachment(deliverable);
-  const row = /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 6 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Icon2, { name: deliverable.url ? "Globe" : file?.folder ? "Folder" : "File", size: 13, color: colors3.foregroundMuted }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { flex: 1, color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: deliverable.title })
+  const row = /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 6 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Icon2, { name: deliverable.url ? "Globe" : file?.folder ? "Folder" : "File", size: 13, color: colors3.foregroundMuted }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { flex: 1, color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: deliverable.title })
     ] }),
-    deliverable.path ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { selectable: true, style: muted(colors3), children: deliverable.path }) : null,
-    deliverable.url ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { selectable: true, style: muted(colors3), children: deliverable.url }) : null,
-    file?.state === "missing" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 17 }, children: m2.runFileMissing(deliverable.path ?? "") }) : null,
-    file?.state === "outside" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 17 }, children: m2.runFileOutside(deliverable.path ?? "") }) : null,
-    deliverable.review ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ReviewState, { colors: colors3, review: deliverable.review, compact: true }) : null
+    deliverable.path ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { selectable: true, style: muted(colors3), children: deliverable.path }) : null,
+    deliverable.url ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { selectable: true, style: muted(colors3), children: deliverable.url }) : null,
+    file?.state === "missing" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 17 }, children: m2.runFileMissing(deliverable.path ?? "") }) : null,
+    file?.state === "outside" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 17 }, children: m2.runFileOutside(deliverable.path ?? "") }) : null,
+    deliverable.review ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ReviewState, { colors: colors3, review: deliverable.review, compact: true }) : null
   ] });
-  if (!onOpen) return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(View_default, { style: rowStyle(colors3, index), children: row }, deliverable.id);
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(View_default, { style: rowStyle(colors3, index), children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+  if (!onOpen) return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(View_default, { style: rowStyle(colors3, index), children: row }, deliverable.id);
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(View_default, { style: rowStyle(colors3, index), children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
     PressableRow,
     {
       colors: colors3,
@@ -50190,29 +50216,29 @@ function deliverableRow({
 }
 function ActivityRows({ colors: colors3, activity, shownTotal }) {
   const paged = usePaged(activity);
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { children: [
-    shownTotal > activity.length ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 10, paddingVertical: 6 }, children: messages.runActivityShown(activity.length, shownTotal) }) : null,
-    paged.shown.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: rowStyle(colors3, index), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { selectable: true, style: { color: colors3.foregroundMuted, fontSize: 13, lineHeight: 18 }, children: entry.text }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, opacity: 0.8 }, children: formatClientClock(entry.at) })
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { children: [
+    shownTotal > activity.length ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { ...muted(colors3), paddingHorizontal: 10, paddingVertical: 6 }, children: messages.runActivityShown(activity.length, shownTotal) }) : null,
+    paged.shown.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: rowStyle(colors3, index), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { selectable: true, style: { color: colors3.foregroundMuted, fontSize: 13, lineHeight: 18 }, children: entry.text }),
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, opacity: 0.8 }, children: formatClientClock(entry.at) })
     ] }, entry.id)),
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ShowMoreRow, { colors: colors3, total: activity.length, paged })
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ShowMoreRow, { colors: colors3, total: activity.length, paged })
   ] });
 }
 function rowStyle(colors3, index) {
   return { gap: 1, paddingHorizontal: 10, paddingVertical: 7, borderTopWidth: index ? 1 : 0, borderTopColor: colors3.border };
 }
 function badge(colors3, label) {
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(View_default, { style: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, backgroundColor: colors3.surface2 }, children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, fontWeight: "600" }, children: label }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(View_default, { style: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, backgroundColor: colors3.surface2 }, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, fontWeight: "600" }, children: label }) });
 }
 function Card({ colors: colors3, icon, title, children }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(View_default, { style: { borderWidth: 1, borderColor: colors3.border, borderRadius: 6, overflow: "hidden" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(SectionTitle, { colors: colors3, icon, title, style: { borderBottomWidth: 1, borderBottomColor: colors3.border } }),
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(View_default, { style: { borderWidth: 1, borderColor: colors3.border, borderRadius: 6, overflow: "hidden" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(SectionTitle, { colors: colors3, icon, title, style: { borderBottomWidth: 1, borderBottomColor: colors3.border } }),
     children
   ] });
 }
 function EmptyRow({ colors: colors3, text: text3 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }, children: text3 });
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }, children: text3 });
 }
 
 // client/progress-bar-view.tsx
@@ -50250,14 +50276,14 @@ function barTooltipLeft(centerX, barWidth, tooltipWidth) {
 }
 
 // client/bar-tooltip-view.tsx
-var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
 var BAR_TOOLTIP_WIDTH = 240;
 var BAR_TOOLTIP_GAP = 6;
 var BAR_TOOLTIP_ROOM = 110;
 function BarTooltip({ colors: colors3, text: text3, left: left2, width, below }) {
   const line = { fontSize: 12, lineHeight: 17 };
   const edge = 8 + BAR_TOOLTIP_GAP;
-  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
     View_default,
     {
       testID: "bar-tooltip",
@@ -50279,9 +50305,9 @@ function BarTooltip({ colors: colors3, text: text3, left: left2, width, below })
         ...raised(colors3)
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { testID: "bar-tooltip-title", numberOfLines: 2, style: { ...line, fontWeight: "600", color: colors3.foreground }, children: text3.title }),
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { testID: "bar-tooltip-meta", numberOfLines: 1, style: { ...line, color: colors3.foregroundMuted }, children: text3.meta }),
-        text3.time ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Text_default, { testID: "bar-tooltip-time", numberOfLines: 1, style: { ...line, color: colors3.foregroundMuted }, children: text3.time }) : null
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Text_default, { testID: "bar-tooltip-title", numberOfLines: 2, style: { ...line, fontWeight: "600", color: colors3.foreground }, children: text3.title }),
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Text_default, { testID: "bar-tooltip-meta", numberOfLines: 1, style: { ...line, color: colors3.foregroundMuted }, children: text3.meta }),
+        text3.time ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Text_default, { testID: "bar-tooltip-time", numberOfLines: 1, style: { ...line, color: colors3.foregroundMuted }, children: text3.time }) : null
       ]
     }
   );
@@ -50317,7 +50343,7 @@ function stripes(color) {
 }
 
 // client/progress-bar-view.tsx
-var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
 function ProgressBar({
   colors: colors3,
   progress,
@@ -50348,8 +50374,8 @@ function ProgressBar({
     return () => onTooltipOpen?.(false);
   }, [tooltipOpen, onTooltipOpen]);
   const tipWidth = Math.min(BAR_TOOLTIP_WIDTH, barWidth || BAR_TOOLTIP_WIDTH);
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(View_default, { style: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 12, borderBottomWidth: 1, borderBottomColor: colors3.border }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: TILE_GAP, rowGap: 8 }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(View_default, { style: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 12, borderBottomWidth: 1, borderBottomColor: colors3.border }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(View_default, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: TILE_GAP, rowGap: 8 }, children: [
       statTile({
         colors: colors3,
         id: "done",
@@ -50359,19 +50385,19 @@ function ProgressBar({
         value: progress.percent < 100 ? `~${progress.percent}%` : `${progress.percent}%`,
         spoken: messages.workDoneSpoken(progress.percent)
       }),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(View_default, { role: "group", accessibilityLabel: formatClientWorkDone(worked, progress.tookMin, progress.forecastLeftMin), style: { flexDirection: "row", flexWrap: "wrap", columnGap: TILE_GAP, rowGap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(View_default, { role: "group", accessibilityLabel: formatClientWorkDone(worked, progress.tookMin, progress.forecastLeftMin), style: { flexDirection: "row", flexWrap: "wrap", columnGap: TILE_GAP, rowGap: 8 }, children: [
         progress.tookMin !== void 0 ? { id: "took", icon: "Timer", hue: colors3.accent, label: messages.factTook, value: worked < 1 ? messages.zeroMinutes : formatClientMinutes(worked) } : { id: "worked", icon: "Timer", hue: colors3.accent, label: messages.factWorked, value: worked < 1 ? messages.zeroMinutes : formatClientMinutes(worked) },
         ...progress.tookMin === void 0 && progress.forecastLeftMin !== null ? [{ id: "left", icon: "Hourglass", hue: colors3.statusWarning, label: messages.factLeft, value: `~${formatClientMinutes(progress.forecastLeftMin)}` }] : []
       ].map((fact) => statTile({ colors: colors3, ...fact })) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(View_default, { ref: wrap, onLayout: (event3) => setBarWidth(event3.nativeEvent.layout.width), style: { position: "relative" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(View_default, { ref: wrap, onLayout: (event3) => setBarWidth(event3.nativeEvent.layout.width), style: { position: "relative" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
         View_default,
         {
           accessibilityRole: "progressbar",
           accessibilityValue: { min: 0, max: 100, now: progress.percent },
           style: { flexDirection: "row", gap: 2, height: 8, borderRadius: 4, overflow: "hidden" },
-          children: progress.segments.map((segment) => /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+          children: progress.segments.map((segment) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             Segment,
             {
               colors: colors3,
@@ -50384,7 +50410,7 @@ function ProgressBar({
           ))
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(View_default, { "aria-hidden": true, style: { position: "absolute", top: -4, bottom: -4, left: 0, right: 0, flexDirection: "row", gap: 2 }, children: progress.segments.map((segment) => /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(View_default, { "aria-hidden": true, style: { position: "absolute", top: -4, bottom: -4, left: 0, right: 0, flexDirection: "row", gap: 2 }, children: progress.segments.map((segment) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
         Pressable_default,
         {
           tabIndex: -1,
@@ -50398,23 +50424,23 @@ function ProgressBar({
         },
         segment.id
       )) }),
-      tip && span ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(BarTooltip, { colors: colors3, text: tip, width: tipWidth, left: barTooltipLeft(span.x + span.width / 2, barWidth, tipWidth), below }) : null
+      tip && span ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(BarTooltip, { colors: colors3, text: tip, width: tipWidth, left: barTooltipLeft(span.x + span.width / 2, barWidth, tipWidth), below }) : null
     ] })
   ] });
 }
 var TILE_GAP = 20;
 function statTile({ colors: colors3, id: id2, icon, hue, label, value, spoken }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
     View_default,
     {
       testID: `stat-tile-${id2}`,
       ...spoken ? { role: "group", accessibilityLabel: spoken } : {},
       style: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(TintedIcon, { colors: colors3, icon, hue }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(View_default, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Text_default, { numberOfLines: 1, style: { fontSize: FACT_LABEL_SIZE, lineHeight: 12, letterSpacing: 0.4, textTransform: "uppercase", color: colors3.foregroundMuted }, children: `${label} ` }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Text_default, { numberOfLines: 1, style: { fontSize: 13, lineHeight: 16, fontWeight: "600", color: colors3.foreground, fontVariant: ["tabular-nums"] }, children: value })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(TintedIcon, { colors: colors3, icon, hue }),
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(View_default, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { numberOfLines: 1, style: { fontSize: FACT_LABEL_SIZE, lineHeight: 12, letterSpacing: 0.4, textTransform: "uppercase", color: colors3.foregroundMuted }, children: `${label} ` }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { numberOfLines: 1, style: { fontSize: 13, lineHeight: 16, fontWeight: "600", color: colors3.foreground, fontVariant: ["tabular-nums"] }, children: value })
         ] })
       ]
     },
@@ -50425,7 +50451,7 @@ function Segment({ colors: colors3, segment, quiet, running, label }) {
   const reduced = useReducedMotion();
   const state = segmentState(segment, quiet);
   const paint = segmentPaint(state, colors3, { reduced, running });
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
     View_default,
     {
       testID: `progress-segment-${segment.id}-${state}`,
@@ -50435,7 +50461,7 @@ function Segment({ colors: colors3, segment, quiet, running, label }) {
         { flex: segment.points, backgroundColor: paint.backgroundColor, borderRadius: 2, overflow: "hidden", position: "relative" },
         paint.backgroundImage ? { backgroundImage: paint.backgroundImage } : null
       ],
-      children: paint.sweep ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Sweep, { colors: colors3 }) : null
+      children: paint.sweep ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Sweep, { colors: colors3 }) : null
     }
   );
 }
@@ -50462,12 +50488,12 @@ function Sweep({ colors: colors3 }) {
     animationTimingFunction: "ease-in-out",
     animationIterationCount: "infinite"
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(View_default, { testID: "progress-sweep", accessible: false, style });
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(View_default, { testID: "progress-sweep", accessible: false, style });
 }
 
 // client/needs-you.tsx
 var import_react46 = __toESM(require_react(), 1);
-var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
 var NEEDS_YOU_POLL_MS = 5e3;
 var NEEDS_YOU_IDLE_MS = 3e4;
 var ICON = {
@@ -50487,8 +50513,8 @@ function WorkspaceBlock({
   onOpen
 }) {
   const work = workspace.work === void 0 ? null : workspace.work === "continuing" ? messages.workContinuing : messages.workStopped;
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(View_default, { style: { borderTopWidth: 1, borderTopColor: colors3.border }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(View_default, { style: { borderTopWidth: 1, borderTopColor: colors3.border }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
       Pressable_default,
       {
         accessibilityRole: "button",
@@ -50503,19 +50529,19 @@ function WorkspaceBlock({
           backgroundColor: rowTint(colors3, { pressed, hovered: Boolean(hovered) })
         }),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 17, fontWeight: "600" }, children: workspace.name }),
-          workspace.branch ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, numberOfLines: 1, children: workspace.branch }) : null,
-          work ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, children: work }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(View_default, { style: { flex: 1 } }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Icon2, { name: "ArrowRight", size: 12, color: colors3.foregroundMuted })
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 17, fontWeight: "600" }, children: workspace.name }),
+          workspace.branch ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, numberOfLines: 1, children: workspace.branch }) : null,
+          work ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, children: work }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(View_default, { style: { flex: 1 } }),
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Icon2, { name: "ArrowRight", size: 12, color: colors3.foregroundMuted })
         ]
       }
     ),
-    workspace.state === "error" ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }, children: messages.needsYouReadError }) : null,
+    workspace.state === "error" ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }, children: messages.needsYouReadError }) : null,
     workspace.items.map((item) => {
       const title = item.kind === "permission" ? messages.needsYouPermission : item.title ?? "";
       const since = item.since ? formatClientAgo(item.since, now) : null;
-      return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
         Pressable_default,
         {
           accessibilityRole: "button",
@@ -50530,9 +50556,9 @@ function WorkspaceBlock({
             backgroundColor: rowTint(colors3, { pressed, hovered: Boolean(hovered) })
           }),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Icon2, { name: ICON[item.kind], size: 12, color: TONE[item.kind] === "danger" ? colors3.statusDanger : colors3.statusWarning }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 17, flex: 1 }, children: title }),
-            since ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, children: since }) : null
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Icon2, { name: ICON[item.kind], size: 12, color: TONE[item.kind] === "danger" ? colors3.statusDanger : colors3.statusWarning }),
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 17, flex: 1 }, children: title }),
+            since ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, children: since }) : null
           ]
         },
         `${item.kind}:${item.id}`
@@ -50553,16 +50579,16 @@ function NeedsYouView({
   const remote = report?.remote ?? 0;
   const truncated = Boolean(report?.truncated);
   if (unknown2 && !failed) {
-    return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 12, paddingVertical: 8 }, children: messages.needsYouChecking });
+    return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 12, paddingVertical: 8 }, children: messages.needsYouChecking });
   }
   if (!others.length && !remote && !failed && !truncated) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(View_default, { style: { marginBottom: 8 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SectionTitle, { colors: colors3, icon: "MessageCircleQuestion", title: messages.needsYouHeading, children: others.length ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, children: others.reduce((total, workspace) => total + workspace.items.length, 0) }) : null }),
-    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 4 }, children: messages.needsYouScope }),
-    failed ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }, children: messages.needsYouUnavailable }) : null,
-    others.map((workspace) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(WorkspaceBlock, { colors: colors3, workspace, now, onOpen }, workspace.workspaceId)),
-    truncated ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingTop: 6 }, children: messages.needsYouTruncated }) : null,
-    remote ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingTop: 6 }, children: messages.needsYouRemote(remote) }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(View_default, { style: { marginBottom: 8 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(SectionTitle, { colors: colors3, icon: "MessageCircleQuestion", title: messages.needsYouHeading, children: others.length ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16 }, children: others.reduce((total, workspace) => total + workspace.items.length, 0) }) : null }),
+    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 4 }, children: messages.needsYouScope }),
+    failed ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { accessibilityRole: "alert", style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingBottom: 6 }, children: messages.needsYouUnavailable }) : null,
+    others.map((workspace) => /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(WorkspaceBlock, { colors: colors3, workspace, now, onOpen }, workspace.workspaceId)),
+    truncated ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { accessibilityRole: "alert", style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingTop: 6 }, children: messages.needsYouTruncated }) : null,
+    remote ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 11, lineHeight: 16, paddingHorizontal: 10, paddingTop: 6 }, children: messages.needsYouRemote(remote) }) : null
   ] });
 }
 function NeedsYouSection({
@@ -50611,7 +50637,7 @@ function NeedsYouSection({
       clearTimeout(timer);
     };
   }, [rpc]);
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
     NeedsYouView,
     {
       colors: colors3,
@@ -50624,15 +50650,8 @@ function NeedsYouSection({
   );
 }
 
-// client/logo-svg.ts
-var LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" rx="112" fill="#2a7f6b"/><circle cx="256" cy="250" r="196" fill="#f4efe6" opacity="0.05"/><path d="M242 270 C206 246 172 212 148 164 C186 170 216 188 240 214 L426 44 C404 140 342 218 280 270 Z" fill="#f4efe6"/><path d="M332.6 160.4 L386.2 87.8 M310.0 181.2 L346.4 124.4 M285.0 204.1 L302.5 164.6 M225.6 219.8 L205.6 190.7" fill="none" stroke="#2a7f6b" stroke-width="4.5" stroke-linecap="round" opacity="0.4"/><path d="M238.0 276.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z M238.0 314.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z M238.0 352.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z" fill="#f4efe6"/><path d="M238.0 390.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z M238.0 426.0 q0 -9 9 -9 h18 q9 0 9 9 v12 q0 9 -9 9 h-18 q-9 0 -9 -9 Z" fill="none" stroke="#f4efe6" stroke-width="5" opacity="0.6"/><path d="M239.7 314.5 L233.3 314.9 L226.9 315.0 L220.4 315.0 L213.8 314.7 L207.3 314.3 L200.8 313.7 L194.3 312.9 L187.9 311.9 L181.5 310.7 L175.3 309.4 L169.2 307.9 L163.2 306.2 L157.4 304.4 L151.8 302.4 L146.4 300.3 L141.2 298.0 L136.3 295.5 L131.6 292.9 L127.2 290.2 L123.1 287.3 L119.3 284.3 L115.9 281.2 L112.8 278.0 L110.1 274.6 L105.9 277.4 L108.6 281.4 L111.6 285.2 L115.1 288.9 L118.9 292.5 L123.0 296.0 L127.5 299.2 L132.3 302.4 L137.4 305.4 L142.7 308.2 L148.3 310.9 L154.1 313.4 L160.0 315.7 L166.2 317.9 L172.5 319.9 L179.0 321.7 L185.6 323.3 L192.2 324.8 L199.0 326.0 L205.8 327.1 L212.7 328.0 L219.6 328.7 L226.5 329.2 L233.4 329.4 L240.3 329.5 Z M105.5 276.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z M271.7 329.5 L278.6 329.4 L285.5 329.2 L292.4 328.7 L299.3 328.0 L306.2 327.1 L313.0 326.0 L319.8 324.8 L326.4 323.3 L333.0 321.7 L339.5 319.9 L345.8 317.9 L352.0 315.7 L357.9 313.4 L363.7 310.9 L369.3 308.2 L374.6 305.4 L379.7 302.4 L384.5 299.2 L389.0 296.0 L393.1 292.5 L396.9 288.9 L400.4 285.2 L403.4 281.4 L406.1 277.4 L401.9 274.6 L399.2 278.0 L396.1 281.2 L392.7 284.3 L388.9 287.3 L384.8 290.2 L380.4 292.9 L375.7 295.5 L370.8 298.0 L365.6 300.3 L360.2 302.4 L354.6 304.4 L348.8 306.2 L342.8 307.9 L336.7 309.4 L330.5 310.7 L324.1 311.9 L317.7 312.9 L311.2 313.7 L304.7 314.3 L298.2 314.7 L291.6 315.0 L285.1 315.0 L278.7 314.9 L272.3 314.5 Z M401.5 276.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z M239.7 352.5 L234.3 352.9 L228.8 353.1 L223.3 353.1 L217.8 352.9 L212.3 352.6 L206.8 352.2 L201.3 351.6 L195.9 350.8 L190.5 349.9 L185.3 348.8 L180.1 347.6 L175.1 346.3 L170.1 344.8 L165.4 343.2 L160.8 341.4 L156.4 339.6 L152.2 337.6 L148.3 335.5 L144.6 333.2 L141.1 330.9 L137.9 328.5 L135.0 326.0 L132.4 323.3 L130.1 320.6 L125.9 323.4 L128.2 326.8 L130.8 330.0 L133.7 333.1 L136.9 336.1 L140.5 339.0 L144.3 341.8 L148.4 344.5 L152.7 347.0 L157.2 349.4 L161.9 351.7 L166.9 353.8 L171.9 355.8 L177.2 357.6 L182.6 359.3 L188.1 360.9 L193.7 362.3 L199.4 363.5 L205.1 364.6 L210.9 365.5 L216.8 366.2 L222.7 366.8 L228.6 367.2 L234.5 367.5 L240.3 367.5 Z M125.5 322.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z M271.7 367.5 L277.5 367.5 L283.4 367.2 L289.3 366.8 L295.2 366.2 L301.1 365.5 L306.9 364.6 L312.6 363.5 L318.3 362.3 L323.9 360.9 L329.4 359.3 L334.8 357.6 L340.1 355.8 L345.1 353.8 L350.1 351.7 L354.8 349.4 L359.3 347.0 L363.6 344.5 L367.7 341.8 L371.5 339.0 L375.1 336.1 L378.3 333.1 L381.2 330.0 L383.8 326.8 L386.1 323.4 L381.9 320.6 L379.6 323.3 L377.0 326.0 L374.1 328.5 L370.9 330.9 L367.4 333.2 L363.7 335.5 L359.8 337.6 L355.6 339.6 L351.2 341.4 L346.6 343.2 L341.9 344.8 L336.9 346.3 L331.9 347.6 L326.7 348.8 L321.5 349.9 L316.1 350.8 L310.7 351.6 L305.2 352.2 L299.7 352.6 L294.2 352.9 L288.7 353.1 L283.2 353.1 L277.7 352.9 L272.3 352.5 Z M381.5 322.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z" fill="#f4efe6"/><path d="M239.6 390.5 L235.4 390.9 L231.2 391.1 L226.9 391.2 L222.7 391.2 L218.4 391.0 L214.1 390.7 L209.8 390.3 L205.6 389.7 L201.4 389.0 L197.3 388.3 L193.3 387.3 L189.3 386.3 L185.5 385.2 L181.8 384.0 L178.2 382.6 L174.8 381.2 L171.5 379.6 L168.4 378.0 L165.5 376.3 L162.7 374.5 L160.2 372.7 L157.9 370.7 L155.9 368.7 L154.1 366.6 L149.9 369.4 L151.7 372.1 L153.7 374.7 L156.0 377.3 L158.6 379.7 L161.4 382.1 L164.4 384.4 L167.6 386.5 L171.0 388.6 L174.5 390.6 L178.3 392.4 L182.2 394.2 L186.2 395.8 L190.3 397.3 L194.6 398.7 L198.9 400.0 L203.3 401.2 L207.9 402.2 L212.4 403.1 L217.0 403.9 L221.7 404.5 L226.4 405.0 L231.1 405.3 L235.7 405.5 L240.4 405.5 Z M149.5 368.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z M271.6 405.5 L276.3 405.5 L280.9 405.3 L285.6 405.0 L290.3 404.5 L295.0 403.9 L299.6 403.1 L304.1 402.2 L308.7 401.2 L313.1 400.0 L317.4 398.7 L321.7 397.3 L325.8 395.8 L329.8 394.2 L333.7 392.4 L337.5 390.6 L341.0 388.6 L344.4 386.5 L347.6 384.4 L350.6 382.1 L353.4 379.7 L356.0 377.3 L358.3 374.7 L360.3 372.1 L362.1 369.4 L357.9 366.6 L356.1 368.7 L354.1 370.7 L351.8 372.7 L349.3 374.5 L346.5 376.3 L343.6 378.0 L340.5 379.6 L337.2 381.2 L333.8 382.6 L330.2 384.0 L326.5 385.2 L322.7 386.3 L318.7 387.3 L314.7 388.3 L310.6 389.0 L306.4 389.7 L302.2 390.3 L297.9 390.7 L293.6 391.0 L289.3 391.2 L285.1 391.2 L280.8 391.1 L276.6 390.9 L272.4 390.5 Z M357.5 368.0 a2.5 2.5 0 1 0 5.0 0 a2.5 2.5 0 1 0 -5.0 0 Z" fill="#f4efe6" opacity="0.3"/></svg>';
-
-// client/logo.tsx
-var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
-function Logo({ size }) {
-  const svg2 = LOGO_SVG.replace('width="512" height="512"', `width="${size}" height="${size}"`);
-  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { role: "img", "aria-label": "Fishbone Progress logo", style: { width: size, height: size, flex: "none", display: "block" }, dangerouslySetInnerHTML: { __html: svg2 } });
-}
+// client/brand-header.tsx
+var import_react47 = __toESM(require_react(), 1);
 
 // client/run-identity.tsx
 var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
@@ -50658,11 +50677,80 @@ function RunStarted({ colors: colors3, startedAt: startedAt2 }) {
   return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(DatedLine, { colors: colors3, label: messages.factStarted, children: formatClientClock(startedAt2) });
 }
 
+// client/brand-header.tsx
+var import_jsx_runtime38 = __toESM(require_jsx_runtime(), 1);
+function BrandHeader({ colors: colors3, workspaceId, gear }) {
+  const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name }));
+  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, ...headerSurface(colors3), zIndex: 3 }, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 10 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Logo, { size: 48 }),
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { style: { flex: 1, minWidth: 0 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Text_default, { accessibilityRole: "header", numberOfLines: 1, style: { flex: 1, color: colors3.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }, children: messages.productName }),
+        gear
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(RunIdentity, { colors: colors3, workspace: place })
+    ] })
+  ] }) });
+}
+var SKELETON_DELAY_MS = 1e3;
+function LoadingSkeleton({ colors: colors3, delayMs = SKELETON_DELAY_MS }) {
+  const [shown, setShown] = (0, import_react47.useState)(delayMs <= 0);
+  (0, import_react47.useEffect)(() => {
+    if (shown) return;
+    const timer = setTimeout(() => setShown(true), delayMs);
+    return () => clearTimeout(timer);
+  }, [delayMs, shown]);
+  const block2 = (width, height, radius = 4) => ({ width, height, borderRadius: radius, backgroundColor: colors3.surface2 });
+  return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { accessibilityRole: "progressbar", accessibilityLabel: messages.loadingProgress, style: { margin: 12, marginBottom: 0, gap: 12, opacity: shown ? 1 : 0 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: { flexDirection: "row", gap: 12 }, children: [0, 1, 2].map((key) => /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { style: { flex: 1, flexDirection: "row", gap: 6, alignItems: "center" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: block2(22, 22, 6) }),
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { style: { flex: 1, gap: 4 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: block2("70%", 8) }),
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: block2("90%", 12) })
+      ] })
+    ] }, key)) }),
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: block2("100%", 8) }),
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: { borderRadius: 6, overflow: "hidden", ...raised(colors3) }, children: [0, 1, 2].map((key) => /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { style: { padding: 10, gap: 6, borderTopWidth: key ? 1 : 0, borderTopColor: colors3.border }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: block2("65%", 12) }),
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: block2("40%", 10) })
+    ] }, key)) })
+  ] });
+}
+function ErrorCallout({ colors: colors3, message, hint, onRetry }) {
+  const ink = stateInk(colors3.statusDanger, colors3);
+  return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
+    View_default,
+    {
+      style: { margin: 12, marginBottom: 0, padding: 10, gap: 8, borderRadius: 6, flexDirection: "row", ...stateTint(colors3.statusDanger), ...stateRing(colors3.statusDanger) },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Icon2, { name: "OctagonAlert", size: 14, color: ink }),
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { style: { flex: 1, minWidth: 0, gap: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: ink, fontSize: 12, lineHeight: 18 }, children: [
+            /[.?!]$/.test(message) ? message : `${message}.`,
+            " ",
+            hint
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+            PressScale,
+            {
+              accessibilityRole: "button",
+              onPress: onRetry,
+              outerStyle: { alignSelf: "flex-start" },
+              style: ({ pressed, hovered }) => ({ paddingHorizontal: 10, paddingVertical: 6, minHeight: 28, justifyContent: "center", borderRadius: 6, backgroundColor: pressed ? colors3.surface2 : hovered ? colors3.surface1 : "transparent", ...raised(colors3) }),
+              children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.retry })
+            }
+          )
+        ] })
+      ]
+    }
+  );
+}
+
 // client/panel.tsx
-var import_react49 = __toESM(require_react(), 1);
+var import_react50 = __toESM(require_react(), 1);
 
 // client/ticket-filter.ts
-var import_react47 = __toESM(require_react(), 1);
+var import_react48 = __toESM(require_react(), 1);
 var TICKET_FILTERS = ["all", "working", "waiting", "blocked", "done"];
 function ticketCategory(ticket) {
   if (isFinished(ticket)) return "finished";
@@ -50733,7 +50821,7 @@ function ticketView(workspaceId, run = null) {
 }
 function useTicketView(workspaceId, run = null) {
   const held = ticketView(workspaceId, run);
-  const [state, setState] = (0, import_react47.useState)(() => ({ ...held }));
+  const [state, setState] = (0, import_react48.useState)(() => ({ ...held }));
   const drawn = state.run === held.run ? state : held;
   const update2 = (patch) => {
     const next = { ...ticketView(workspaceId, held.run), ...patch };
@@ -50754,17 +50842,17 @@ function useTicketView(workspaceId, run = null) {
 }
 
 // client/ticket-filters.tsx
-var import_react48 = __toESM(require_react(), 1);
-var import_jsx_runtime38 = __toESM(require_jsx_runtime(), 1);
+var import_react49 = __toESM(require_react(), 1);
+var import_jsx_runtime39 = __toESM(require_jsx_runtime(), 1);
 function ticketFilterName(m2, filter) {
   return { all: m2.allItems, working: m2.status.working, waiting: m2.waiting, blocked: m2.status.blocked, done: m2.status.done }[filter];
 }
 function TicketSearch({ colors: colors3, label, view }) {
-  const [focused, setFocused] = (0, import_react48.useState)(false);
+  const [focused, setFocused] = (0, import_react49.useState)(false);
   const clearing = view.query.trim() !== "";
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(View_default, { style: { position: "relative", flexShrink: 1, minWidth: 0 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { pointerEvents: "none", style: { position: "absolute", left: 6, top: 0, bottom: 0, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Icon2, { name: "Search", size: 11, color: colors3.foregroundMuted }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { position: "relative", flexShrink: 1, minWidth: 0 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { pointerEvents: "none", style: { position: "absolute", left: 6, top: 0, bottom: 0, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "Search", size: 11, color: colors3.foregroundMuted }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
       TextInput_default,
       {
         value: view.query,
@@ -50794,7 +50882,7 @@ function TicketSearch({ colors: colors3, label, view }) {
         }
       }
     ),
-    clearing ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(View_default, { style: { position: "absolute", right: 2, top: 0, bottom: 0, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+    clearing ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { position: "absolute", right: 2, top: 0, bottom: 0, justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
       PressableRow,
       {
         colors: colors3,
@@ -50802,7 +50890,7 @@ function TicketSearch({ colors: colors3, label, view }) {
         accessibilityLabel: messages.clearFilters,
         onPress: view.clear,
         style: { paddingHorizontal: 3, paddingVertical: 2, borderRadius: 4 },
-        children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Icon2, { name: "X", size: 11, color: colors3.foregroundMuted })
+        children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "X", size: 11, color: colors3.foregroundMuted })
       }
     ) }) : null
   ] });
@@ -50822,7 +50910,7 @@ function TicketFilters({
   idBase = "ticket-filters"
 }) {
   const narrow = useNarrow();
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
     TabStrip,
     {
       colors: colors3,
@@ -50855,7 +50943,7 @@ function FilterEmpty({
   filter,
   onClear
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
     View_default,
     {
       style: {
@@ -50868,14 +50956,14 @@ function FilterEmpty({
         borderTopColor: colors3.border
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Text_default, { style: { flex: 1, minWidth: 0, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: messages.noFilteredItems(query.trim(), filter === "all" ? "" : ticketFilterName(messages, filter), label) }),
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { flex: 1, minWidth: 0, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: messages.noFilteredItems(query.trim(), filter === "all" ? "" : ticketFilterName(messages, filter), label) }),
         clearButton(colors3, messages.clearFilters, messages.clear, onClear)
       ]
     }
   );
 }
 function clearButton(colors3, hint, text3, onPress) {
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
     PressableRow,
     {
       colors: colors3,
@@ -50884,18 +50972,18 @@ function clearButton(colors3, hint, text3, onPress) {
       onPress,
       style: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 4 },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Icon2, { name: "X", size: 12, color: colors3.foregroundMuted }),
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "500" }, children: text3 })
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "X", size: 12, color: colors3.foregroundMuted }),
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "500" }, children: text3 })
       ]
     }
   );
 }
 
 // client/panel.tsx
-var import_jsx_runtime39 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime40 = __toESM(require_jsx_runtime(), 1);
 var mono2 = () => Platform_default.OS === "ios" ? "Menlo" : "monospace";
 function ProgressPanel(props) {
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(WorkspaceProgress, { ...props }, `${props.host.id}:${props.workspaceId}`);
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(WorkspaceProgress, { ...props }, `${props.host.id}:${props.workspaceId}`);
 }
 function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openSettings }) {
   const colors3 = theme.colors;
@@ -50903,10 +50991,10 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
   const query = useDashboard(host.id, workspaceId, directory);
   const result = query.data ?? null;
   useMarkPanelOpened(workspaceId, directory, Boolean(result?.configured && !result.panelOpened));
-  const [narrow, setNarrow] = (0, import_react49.useState)(false);
+  const [narrow, setNarrow] = (0, import_react50.useState)(false);
   const toast = useToast();
-  const [browsing, setBrowsing] = (0, import_react49.useState)(false);
-  const [saving, setSaving] = (0, import_react49.useState)(false);
+  const [browsing, setBrowsing] = (0, import_react50.useState)(false);
+  const [saving, setSaving] = (0, import_react50.useState)(false);
   const historySave = useHistorySave({ workspaceId, directory: directory ?? "", onSaved: () => setSaving(false) });
   const gearItems = [
     ...result?.configured ? [{ value: "copy", label: messages.copyRecap, hint: messages.gearRecapHint, icon: "Copy" }] : [],
@@ -50920,21 +51008,30 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
     else if (value === "save") setSaving(true);
     else if (value === "settings") openSettings();
   };
-  const gear = /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(GearMenu, { colors: colors3, items: gearItems, onSelect: onGear });
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(NarrowProvider, { value: narrow, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+  const gear = /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(GearMenu, { colors: colors3, items: gearItems, onSelect: onGear });
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(NarrowProvider, { value: narrow, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
     ScrollView_default,
     {
       onLayout: (event3) => setNarrow(event3.nativeEvent.layout.width <= NARROW_MAX),
       style: { flex: 1, backgroundColor: colors3.surface0 },
       contentContainerStyle: { paddingBottom: 56 },
       children: [
-        query.isPending ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(LoadingMark, { color: colors3.foregroundMuted, label: messages.loadingProgress, style: { padding: 12 } }) : null,
-        query.error ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityRole: "alert", selectable: true, style: { color: stateInk(colors3.statusDanger, colors3), fontSize: 12, lineHeight: 18, padding: 12 }, children: messages.readProgressError(errorText(query.error, messages.unknownError)) }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(WhatsNewBanner, { colors: colors3, host }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(SetupChecklist, { colors: colors3, hostId: host.id }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(NeedsYouSection, { colors: colors3, workspaceId, navigation }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Presence, { show: Boolean(result && !result.configured), children: result && !result.configured ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(EmptyState, { colors: colors3, hostId: host.id, workspaceId, file: result.file, gear }) : null }),
-        result?.configured ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        result?.configured ? null : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(BrandHeader, { colors: colors3, workspaceId, gear }),
+        query.isPending ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(LoadingSkeleton, { colors: colors3 }) : null,
+        query.error ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+          ErrorCallout,
+          {
+            colors: colors3,
+            message: messages.readProgressError(errorText(query.error, messages.unknownError)),
+            hint: messages.readProgressHint,
+            onRetry: () => void query.refetch()
+          }
+        ) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(WhatsNewBanner, { colors: colors3, host }),
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SetupChecklist, { colors: colors3, hostId: host.id }),
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(NeedsYouSection, { colors: colors3, workspaceId, navigation }),
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Presence, { show: Boolean(result && !result.configured), children: result && !result.configured ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(EmptyState, { colors: colors3, hostId: host.id, workspaceId, file: result.file }) : null }),
+        result?.configured ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
           DashboardView,
           {
             colors: colors3,
@@ -50949,16 +51046,16 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
           },
           result.runId ?? "none"
         ) : null,
-        result?.inRepo && directory ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(HistoryDialog, { colors: colors3, workspaceId, directory, savedTo: result.savedTo, lastSave: result.lastSave, open: saving, save: historySave, onClose: () => setSaving(false) }) : null,
-        result?.configured && directory ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(RunBrowser, { colors: colors3, workspaceId, directory, open: browsing, onClose: () => setBrowsing(false), currentStartedAt: result.dashboard.run?.startedAt ?? null }) : null
+        result?.inRepo && directory ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(HistoryDialog, { colors: colors3, workspaceId, directory, savedTo: result.savedTo, lastSave: result.lastSave, open: saving, save: historySave, onClose: () => setSaving(false) }) : null,
+        result?.configured && directory ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(RunBrowser, { colors: colors3, workspaceId, directory, open: browsing, onClose: () => setBrowsing(false), currentStartedAt: result.dashboard.run?.startedAt ?? null }) : null
       ]
     }
   ) });
 }
 function useMarkPanelOpened(workspaceId, directory, needed) {
   const mark = useRpc(markPanelOpened);
-  const sent = (0, import_react49.useRef)(false);
-  (0, import_react49.useEffect)(() => {
+  const sent = (0, import_react50.useRef)(false);
+  (0, import_react50.useEffect)(() => {
     if (!needed || !directory || sent.current) return;
     sent.current = true;
     mark({ workspaceId, workspaceDirectory: directory }).then(() => notePanelOpened(workspaceId)).catch(() => {
@@ -50967,7 +51064,7 @@ function useMarkPanelOpened(workspaceId, directory, needed) {
   }, [needed, directory, workspaceId, mark]);
 }
 function GearMenu({ colors: colors3, items, onSelect }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
     Dropdown,
     {
       colors: colors3,
@@ -50975,14 +51072,14 @@ function GearMenu({ colors: colors3, items, onSelect }) {
       items,
       onSelect,
       triggerLabel: messages.progressMenu,
-      trigger: () => /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "Settings", size: 16, color: colors3.foregroundMuted })
+      trigger: () => /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "Settings", size: 16, color: colors3.foregroundMuted })
     }
   );
 }
-function EmptyState({ colors: colors3, hostId, workspaceId, file, gear }) {
+function EmptyState({ colors: colors3, hostId, workspaceId, file }) {
   const tools = useToolsState(hostId);
   const toast = useToast();
-  const [open2, setOpen] = (0, import_react49.useState)(false);
+  const [open2, setOpen] = (0, import_react50.useState)(false);
   const copyStarter = async () => {
     try {
       await copyText(messages.starterPrompt());
@@ -50991,14 +51088,12 @@ function EmptyState({ colors: colors3, hostId, workspaceId, file, gear }) {
       toast.error(messages.starterCopyFailed);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { padding: 12, paddingTop: 20, gap: 10 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "ListChecks", size: 18, color: colors3.foregroundMuted }),
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityRole: "header", style: { color: colors3.foreground, fontSize: 14, lineHeight: 20, fontWeight: "500" }, children: messages.noProgress }),
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { flex: 1 } }),
-      gear
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { padding: 12, paddingTop: 20, gap: 10 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "ListChecks", size: 24, color: colors3.foregroundMuted }),
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { accessibilityRole: "header", style: { color: colors3.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }, children: messages.noProgress })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
       PressScale,
       {
         accessibilityRole: "button",
@@ -51006,13 +51101,13 @@ function EmptyState({ colors: colors3, hostId, workspaceId, file, gear }) {
         outerStyle: { alignSelf: "flex-start" },
         style: ({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: colors3.accent, opacity: pressed ? 0.7 : hovered ? 0.85 : 1 }),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "Copy", size: 14, color: colors3.accentForeground }),
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.starterCopy })
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "Copy", size: 14, color: colors3.accentForeground }),
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }, children: messages.starterCopy })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: tools === "on" ? messages.emptyIntroTools : messages.emptyIntroLead }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: tools === "on" ? messages.emptyIntroTools : messages.emptyIntroLead }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
       PressScale,
       {
         accessibilityRole: "button",
@@ -51021,36 +51116,36 @@ function EmptyState({ colors: colors3, hostId, workspaceId, file, gear }) {
         outerStyle: { alignSelf: "flex-start" },
         style: ({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? colors3.border : hovered ? colors3.surface1 : "transparent" }),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: open2 ? "ChevronUp" : "ChevronDown", size: 13, color: colors3.foregroundMuted }),
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.setupDetails })
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: open2 ? "ChevronUp" : "ChevronDown", size: 13, color: colors3.foregroundMuted }),
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.setupDetails })
         ]
       }
     ),
-    open2 ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { gap: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { backgroundColor: colors3.surface1, borderRadius: 6, padding: 10 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontFamily: mono2(), fontSize: 12, lineHeight: 18 }, children: `tidemark start "Build the export feature"
+    open2 ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { gap: 10 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { backgroundColor: colors3.surface1, borderRadius: 6, padding: 10 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontFamily: mono2(), fontSize: 12, lineHeight: 18 }, children: `tidemark start "Build the export feature"
 tidemark ticket add "Export button" --points 3` }) }),
-      tools === "off" ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foreground, fontWeight: "600" }, children: messages.toolsNote[0] }),
+      tools === "off" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foreground, fontWeight: "600" }, children: messages.toolsNote[0] }),
         " ",
         messages.toolsNote[1]
       ] }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: [
         messages.savedOutside[0],
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground }, children: file }),
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground }, children: file }),
         messages.savedOutside[1]
       ] })
     ] }) : null
   ] });
 }
 function StatusLine({ icon, children }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flexDirection: "row", gap: 6 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 3 }, children: icon }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { flex: 1, minWidth: 0 }, children })
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flexDirection: "row", gap: 6 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 3 }, children: icon }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { flex: 1, minWidth: 0 }, children })
   ] });
 }
 function useNow(intervalMs) {
-  const [now, setNow] = (0, import_react49.useState)(() => Date.now());
-  (0, import_react49.useEffect)(() => {
+  const [now, setNow] = (0, import_react50.useState)(() => Date.now());
+  (0, import_react50.useEffect)(() => {
     const id2 = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(id2);
   }, [intervalMs]);
@@ -51059,16 +51154,16 @@ function useNow(intervalMs) {
 function RunHeadline({ colors: colors3, parts, separator }) {
   const [done, ...rest] = parts;
   if (!done) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { accessibilityLiveRegion: "polite", style: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", rowGap: 2 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { accessibilityLiveRegion: "polite", style: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", rowGap: 2 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
       View_default,
       {
         accessibilityLabel: done.text,
         style: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: colors3.accent },
-        children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 18, fontWeight: "600" }, children: done.text })
+        children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.accentForeground, fontSize: 12, lineHeight: 18, fontWeight: "600" }, children: done.text })
       }
     ),
-    rest.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: rest.map((part) => /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Text_default, { style: part.tone === "danger" ? { color: stateInk(colors3.statusDanger, colors3) } : void 0, children: [
+    rest.length ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: rest.map((part) => /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Text_default, { style: part.tone === "danger" ? { color: stateInk(colors3.statusDanger, colors3) } : void 0, children: [
       separator,
       part.text
     ] }, part.text)) }) : null
@@ -51107,35 +51202,35 @@ function DashboardView({
   const attachmentContext = { workspaceId, workspaceDirectory, navigation, runId };
   const view = useTicketView(workspaceId, dashboard.run?.startedAt ?? null);
   const place = useWorkspace(workspaceId, (workspace) => ({ name: workspace.name }));
-  const [barTooltipOpen, setBarTooltipOpen] = (0, import_react49.useState)(false);
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(StaggerRoot, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Announcer, { message: liveness === "stalled" && dashboard.updatedAt ? messages.possiblyStalled : "" }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Presence, { show: true, order: 0, raised: true, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, ...headerSurface(colors3) }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 10, zIndex: 3 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Logo, { size: 48 }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flex: 1, minWidth: 0 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 8 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityRole: "header", style: { flex: 1, color: colors3.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }, children: dashboard.run?.title ?? "Fishbone Progress" }),
+  const [barTooltipOpen, setBarTooltipOpen] = (0, import_react50.useState)(false);
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(StaggerRoot, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Announcer, { message: liveness === "stalled" && dashboard.updatedAt ? messages.possiblyStalled : "" }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Presence, { show: true, order: 0, raised: true, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 4, ...headerSurface(colors3) }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 10, zIndex: 3 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Logo, { size: 48 }),
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flex: 1, minWidth: 0 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { accessibilityRole: "header", style: { flex: 1, color: colors3.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }, children: dashboard.run?.title ?? messages.productName }),
             gear
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(RunIdentity, { colors: colors3, workspace: place })
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(RunIdentity, { colors: colors3, workspace: place })
         ] })
       ] }),
-      headline.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(RunHeadline, { colors: colors3, parts: headline, separator: messages.listSeparator }) : null,
-      dashboard.run?.startedAt ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(StatusLine, { icon: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "Flag", size: 12, color: colors3.foregroundMuted }), children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(RunStarted, { colors: colors3, startedAt: dashboard.run.startedAt }) }) : null,
-      dashboard.run?.finished || dashboard.ticker ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+      headline.length ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(RunHeadline, { colors: colors3, parts: headline, separator: messages.listSeparator }) : null,
+      dashboard.run?.startedAt ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(StatusLine, { icon: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "Flag", size: 12, color: colors3.foregroundMuted }), children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(RunStarted, { colors: colors3, startedAt: dashboard.run.startedAt }) }) : null,
+      dashboard.run?.finished || dashboard.ticker ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
         StatusLine,
         {
-          icon: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(IconSwap, { swapKey: statusLine, size: 12, children: statusLine === "finished" || statusLine === "settled" ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "CircleCheck", size: 12, color: colors3.statusSuccess }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(WorkingIcon, { liveness: statusLine, colors: colors3, surface: "surface0" }) }),
-          children: dashboard.run?.finished ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(DatedLine, { colors: colors3, label: messages.finished, labelStyle: { color: labelColor(colors3, "finished"), fontWeight: "600" }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(When, { colors: colors3, iso: dashboard.run.finished.at, now }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 18 }, children: dashboard.run.finished.outcome })
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityLiveRegion: "polite", style: { color: colors3.foreground, fontSize: 12, lineHeight: 18 }, children: dashboard.ticker.text })
+          icon: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(IconSwap, { swapKey: statusLine, size: 12, children: statusLine === "finished" || statusLine === "settled" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "CircleCheck", size: 12, color: colors3.statusSuccess }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(WorkingIcon, { liveness: statusLine, colors: colors3, surface: "surface0" }) }),
+          children: dashboard.run?.finished ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(DatedLine, { colors: colors3, label: messages.finished, labelStyle: { color: labelColor(colors3, "finished"), fontWeight: "600" }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(When, { colors: colors3, iso: dashboard.run.finished.at, now }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12, lineHeight: 18 }, children: dashboard.run.finished.outcome })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { accessibilityLiveRegion: "polite", style: { color: colors3.foreground, fontSize: 12, lineHeight: 18 }, children: dashboard.ticker.text })
         }
       ) : null,
-      dashboard.updatedAt && !dashboard.run?.finished ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(StatusLine, { icon: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "Clock", size: 12, color: colors3.foregroundMuted }), children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(DatedLine, { colors: colors3, label: messages.lastUpdated, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(When, { colors: colors3, iso: dashboard.updatedAt, now }) }) }) : null
+      dashboard.updatedAt && !dashboard.run?.finished ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(StatusLine, { icon: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "Clock", size: 12, color: colors3.foregroundMuted }), children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(DatedLine, { colors: colors3, label: messages.lastUpdated, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(When, { colors: colors3, iso: dashboard.updatedAt, now }) }) }) : null
     ] }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Presence, { show: Boolean(liveness === "stalled" && dashboard.updatedAt), order: 1, children: liveness === "stalled" && dashboard.updatedAt ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Presence, { show: Boolean(liveness === "stalled" && dashboard.updatedAt), order: 1, children: liveness === "stalled" && dashboard.updatedAt ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
       View_default,
       {
         style: {
@@ -51149,15 +51244,15 @@ function DashboardView({
           borderRadius: 6
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "TriangleAlert", size: 14, color: colors3.statusWarning }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { flex: 1, color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 18 }, children: messages.staleWarning(unbroken(formatClientMinutes(minutesSince(dashboard.updatedAt, now)))) })
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "TriangleAlert", size: 14, color: colors3.statusWarning }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { flex: 1, color: stateInk(colors3.statusWarning, colors3), fontSize: 12, lineHeight: 18 }, children: messages.staleWarning(unbroken(formatClientMinutes(minutesSince(dashboard.updatedAt, now)))) })
         ]
       }
     ) : null }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Presence, { show: Boolean(dashboard.issues.length), order: 1, children: dashboard.issues.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(IssuesNotice, { colors: colors3, issues: dashboard.issues, file }) : null }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Presence, { show: Boolean(dashboard.progress.totalPoints > 0), order: 2, raised: barTooltipOpen, children: dashboard.progress.totalPoints > 0 ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(ProgressBar, { colors: colors3, progress: dashboard.progress, tickets: dashboard.tickets, now, liveness, reporting: dashboard.reporting, onTooltipOpen: setBarTooltipOpen }) : null }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { flexDirection: "column", alignItems: "stretch" }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { alignSelf: "stretch", minWidth: 0 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Presence, { show: dashboard.questions.open.length > 0, order: 3, children: dashboard.questions.open.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Presence, { show: Boolean(dashboard.issues.length), order: 1, children: dashboard.issues.length ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(IssuesNotice, { colors: colors3, issues: dashboard.issues, file }) : null }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Presence, { show: Boolean(dashboard.progress.totalPoints > 0), order: 2, raised: barTooltipOpen, children: dashboard.progress.totalPoints > 0 ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(ProgressBar, { colors: colors3, progress: dashboard.progress, tickets: dashboard.tickets, now, liveness, reporting: dashboard.reporting, onTooltipOpen: setBarTooltipOpen }) : null }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { flexDirection: "column", alignItems: "stretch" }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { alignSelf: "stretch", minWidth: 0 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Presence, { show: dashboard.questions.open.length > 0, order: 3, children: dashboard.questions.open.length ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
         QuestionsSection,
         {
           colors: colors3,
@@ -51167,16 +51262,16 @@ function DashboardView({
           context: attachmentContext
         }
       ) : null }),
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Presence, { show: Boolean(dashboard.stuck.length), order: 3, children: dashboard.stuck.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(StuckSection, { colors: colors3, items: dashboard.stuck, now }) : null }),
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Presence, { show: true, order: 4, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Presence, { show: Boolean(dashboard.stuck.length), order: 3, children: dashboard.stuck.length ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(StuckSection, { colors: colors3, items: dashboard.stuck, now }) : null }),
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Presence, { show: true, order: 4, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
         Card2,
         {
           colors: colors3,
           icon: "ListChecks",
           title: messages.itemHeading(itemLabel),
-          header: dashboard.tickets.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(TicketSearch, { colors: colors3, label: itemLabel, view }) : void 0,
+          header: dashboard.tickets.length ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(TicketSearch, { colors: colors3, label: itemLabel, view }) : void 0,
           children: [
-            dashboard.tickets.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+            dashboard.tickets.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
               Text_default,
               {
                 style: {
@@ -51190,7 +51285,7 @@ function DashboardView({
                 },
                 children: messages.noItems(itemLabel)
               }
-            ) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+            ) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
               TicketList,
               {
                 colors: colors3,
@@ -51203,7 +51298,7 @@ function DashboardView({
                 view
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
               TicketDialogs,
               {
                 colors: colors3,
@@ -51224,9 +51319,9 @@ function DashboardView({
 }
 function IssuesNotice({ colors: colors3, issues, file }) {
   const shown = issues.slice(0, 5);
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flexDirection: "row", gap: 8, margin: 12, marginBottom: 0, padding: 8, borderRadius: 6, backgroundColor: colors3.surface1 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 1.5 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "FileWarning", size: 14, color: colors3.statusWarning }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Text_default, { selectable: true, style: { flex: 1, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flexDirection: "row", gap: 8, margin: 12, marginBottom: 0, padding: 8, borderRadius: 6, backgroundColor: colors3.surface1 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 1.5 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "FileWarning", size: 14, color: colors3.statusWarning }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Text_default, { selectable: true, style: { flex: 1, color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
       messages.skippedLines(issues.length, file),
       messages.issueList(
         shown.map((issue2) => messages.issueLine(issue2.line, issue2.reason)),
@@ -51242,9 +51337,9 @@ function Card2({
   header,
   children
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { margin: 12, marginBottom: 0, ...raised(colors3), borderRadius: 6, overflow: "hidden" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(SectionTitle, { colors: colors3, icon, title, children: header ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { flex: 1 } }),
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { margin: 12, marginBottom: 0, ...raised(colors3), borderRadius: 6, overflow: "hidden" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SectionTitle, { colors: colors3, icon, title, children: header ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { flex: 1 } }),
       header
     ] }) : null }),
     children
@@ -51253,8 +51348,8 @@ function Card2({
 var STUCK_ICON = { blocked: "Ban", manual: "Flag" };
 function StuckSection({ colors: colors3, items, now }) {
   const narrow = useNarrow();
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { margin: 12, marginBottom: 0, borderWidth: 1, borderColor: colors3.statusDanger, borderRadius: 6, overflow: "hidden" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { margin: 12, marginBottom: 0, borderWidth: 1, borderColor: colors3.statusDanger, borderRadius: 6, overflow: "hidden" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
       SectionTitle,
       {
         colors: colors3,
@@ -51264,18 +51359,18 @@ function StuckSection({ colors: colors3, items, now }) {
         style: { borderBottomWidth: 1, borderBottomColor: colors3.border }
       }
     ),
-    items.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+    items.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
       View_default,
       {
         style: { flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: index ? 1 : 0, borderTopColor: colors3.border },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: STUCK_ICON[item.kind], size: 14, color: colors3.statusDanger }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: item.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: STUCK_ICON[item.kind], size: 14, color: colors3.statusDanger }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: item.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
               item.kind === "blocked" ? messages.blockedSince(item.note, narrow) : null,
               item.kind === "manual" ? `${item.ticketId ? `${item.reason}${messages.sentenceBreak}` : ""}${messages.flagged}` : null,
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(When, { colors: colors3, iso: item.since, now })
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(When, { colors: colors3, iso: item.since, now })
             ] })
           ] })
         ]
@@ -51303,7 +51398,7 @@ function TicketList({
   const idBase = `ticket-filters-${workspaceId}`;
   const { shown: matched, folded, rest } = ticketRows(dashboard.tickets, view.query, view.filter);
   const reporting = new Map(dashboard.reporting.map((gap) => [gap.ticketId, gap]));
-  const row = (ticket) => /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+  const row = (ticket) => /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
     TicketRow,
     {
       colors: colors3,
@@ -51318,10 +51413,10 @@ function TicketList({
     },
     ticket.id
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(TicketFilters, { colors: colors3, label, counts: filterCounts(dashboard.tickets, view.query), view, idBase }),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(TabPanel, { idBase, selected: view.filter, children: matched.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(FilterEmpty, { colors: colors3, label, query: view.query, filter: view.filter, onClear: view.clear }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-      folded.length ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(FinishedRow, { colors: colors3, tickets: folded, onPress: () => view.setFilter("done") }) : null,
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(TicketFilters, { colors: colors3, label, counts: filterCounts(dashboard.tickets, view.query), view, idBase }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(TabPanel, { idBase, selected: view.filter, children: matched.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(FilterEmpty, { colors: colors3, label, query: view.query, filter: view.filter, onClear: view.clear }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+      folded.length ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(FinishedRow, { colors: colors3, tickets: folded, onPress: () => view.setFilter("done") }) : null,
       rest.map(row)
     ] }) })
   ] });
@@ -51334,7 +51429,7 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
   const named = done ? [label, messages.tookFor(tookMin < 1 ? messages.zeroMinutes : formatClientMinutes(tookMin))].join(messages.listSeparator) : label;
   const chevron = "ChevronRight";
   const narrow = useNarrow();
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
     PressableRow,
     {
       colors: colors3,
@@ -51351,8 +51446,8 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
         borderTopColor: colors3.border
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { width: 16, alignItems: "center" }, children: done ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 1 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(TintedIcon, { testID: "fold-check", colors: colors3, icon: "Check", hue: ticketStateColor(colors3, "finished"), size: 16, iconSize: 10, round: true }) }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "CircleSlash", size: 14, color: colors3.foregroundMuted }) }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { width: 16, alignItems: "center" }, children: done ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 1 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(TintedIcon, { testID: "fold-check", colors: colors3, icon: "Check", hue: ticketStateColor(colors3, "finished"), size: 16, iconSize: 10, round: true }) }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "CircleSlash", size: 14, color: colors3.foregroundMuted }) }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
           Text_default,
           {
             numberOfLines: narrow ? 1 : void 0,
@@ -51360,8 +51455,8 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
             children: label
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { width: 12 } }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { width: 12 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
           Text_default,
           {
             style: {
@@ -51372,13 +51467,13 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
               lineHeight: 18,
               fontVariant: ["tabular-nums"]
             },
-            children: done ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }, children: `${messages.factTook} ` }),
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { style: { fontWeight: "600", color: colors3.foreground }, children: tookMin < 1 ? messages.zeroMinutes : formatClientMinutes(tookMin) })
+            children: done ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }, children: `${messages.factTook} ` }),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { fontWeight: "600", color: colors3.foreground }, children: tookMin < 1 ? messages.zeroMinutes : formatClientMinutes(tookMin) })
             ] }) : null
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(IconSwap, { swapKey: chevron, size: 14, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: chevron, size: 14, color: colors3.foregroundMuted }) }) })
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(IconSwap, { swapKey: chevron, size: 14, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: chevron, size: 14, color: colors3.foregroundMuted }) }) })
       ]
     }
   );
@@ -51414,7 +51509,7 @@ function TicketRow({
   ].filter(Boolean).join(", ");
   const lines = ticketLines({ colors: colors3, ticket, now, reporting, ownRoot, presence, snapshot, place, onOpenSource });
   const narrow = useNarrow();
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
     PressableRow,
     {
       colors: colors3,
@@ -51433,13 +51528,13 @@ function TicketRow({
         borderTopColor: colors3.border
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
           View_default,
           {
             accessible: true,
             accessibilityLabel: statusLabel,
             style: { width: 16, alignSelf: "stretch", justifyContent: "center", alignItems: "center", marginRight: narrow ? 2 : 0 },
-            children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(IconSwap, { swapKey: ticketMarkKey(ticket, presence, liveness), size: 14, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+            children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(IconSwap, { swapKey: ticketMarkKey(ticket, presence, liveness), size: 14, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
               TicketStatusIcon,
               {
                 colors: colors3,
@@ -51452,8 +51547,8 @@ function TicketRow({
             ) })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
             Text_default,
             {
               style: {
@@ -51468,29 +51563,29 @@ function TicketRow({
           lines.line2,
           lines.line3
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { accessibilityLabel: deliverables ? messages.hasDeliverables(deliverables) : void 0, style: { width: 12, height: 18, justifyContent: "center" }, children: deliverables ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "Package", size: 12, color: colors3.foregroundMuted }) : null }),
-        narrow ? null : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Icon2, { name: "ChevronRight", size: 14, color: colors3.foregroundMuted }) })
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { accessibilityLabel: deliverables ? messages.hasDeliverables(deliverables) : void 0, style: { width: 12, height: 18, justifyContent: "center" }, children: deliverables ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "Package", size: 12, color: colors3.foregroundMuted }) : null }),
+        narrow ? null : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "ChevronRight", size: 14, color: colors3.foregroundMuted }) })
       ]
     }
   );
 }
 
 // client/settings.tsx
-var import_react50 = __toESM(require_react(), 1);
-var import_jsx_runtime40 = __toESM(require_jsx_runtime(), 1);
+var import_react51 = __toESM(require_react(), 1);
+var import_jsx_runtime41 = __toESM(require_jsx_runtime(), 1);
 function QuestionSettings({ theme, host }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SavedNote, { colors: theme.colors }),
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SetupSettings, { colors: theme.colors, hostId: host.id }),
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(WorkingIndicatorSettings, { colors: theme.colors }),
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(QuestionsSettings, { colors: theme.colors }),
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(AgentSettings, { colors: theme.colors, hostId: host.id })
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SavedNote, { colors: theme.colors }),
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SetupSettings, { colors: theme.colors, hostId: host.id }),
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(WorkingIndicatorSettings, { colors: theme.colors }),
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(QuestionsSettings, { colors: theme.colors }),
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(AgentSettings, { colors: theme.colors, hostId: host.id })
   ] });
 }
 var mutedText = (colors3) => ({ color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 });
 var SECTION_HEADING = { "aria-level": 2 };
 function SavedNote({ colors: colors3 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { testID: "settings-saves", style: { alignSelf: "flex-end", marginTop: -8, marginBottom: 2, color: colors3.foregroundMuted, fontSize: 11.5 }, children: messages.savesOnTheirOwn });
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { testID: "settings-saves", style: { alignSelf: "flex-end", marginTop: -8, marginBottom: 2, color: colors3.foregroundMuted, fontSize: 11.5 }, children: messages.savesOnTheirOwn });
 }
 function Section({
   colors: colors3,
@@ -51500,13 +51595,13 @@ function Section({
   hint,
   children
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { testID: `settings-group-${id2}`, style: { marginBottom: 18 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 2 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: icon, size: 13, color: colors3.foregroundMuted }),
-      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { accessibilityRole: "header", ...SECTION_HEADING, style: { color: colors3.foreground, fontSize: 12.5, fontWeight: "600" }, children: title })
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(View_default, { testID: `settings-group-${id2}`, style: { marginBottom: 18 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 2 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Icon2, { name: icon, size: 13, color: colors3.foregroundMuted }),
+      /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { accessibilityRole: "header", ...SECTION_HEADING, style: { color: colors3.foreground, fontSize: 12.5, fontWeight: "600" }, children: title })
     ] }),
-    hint ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { ...mutedText(colors3), marginTop: 1, marginBottom: 6, marginLeft: 2 }, children: hint }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { height: 6 } }),
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsCard, { testID: "settings-panel", children })
+    hint ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { style: { ...mutedText(colors3), marginTop: 1, marginBottom: 6, marginLeft: 2 }, children: hint }) : /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(View_default, { style: { height: 6 } }),
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsCard, { testID: "settings-panel", children })
   ] });
 }
 function SetupSettings({ colors: colors3, hostId }) {
@@ -51517,8 +51612,8 @@ function SetupSettings({ colors: colors3, hostId }) {
   const pending = (row) => row.repair === "command" ? launcher.pending : row.repair === "skill" ? skill.pending : false;
   const failed = launcher.error ?? skill.error;
   const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Section, { colors: colors3, id: "setup", icon: "Wrench", title: messages.setup, children: failed ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsAction, { first: true, label: messages.setupUnreadable(errorText(failed, messages.unknownError)), actionLabel: messages.reload, onPress: reload }) : !launcher.status || !skill.status ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { first: true, label: messages.loadingSettings }) : rows.length ? rows.map(
-    (row, index) => row.action ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Section, { colors: colors3, id: "setup", icon: "Wrench", title: messages.setup, children: failed ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsAction, { first: true, label: messages.setupUnreadable(errorText(failed, messages.unknownError)), actionLabel: messages.reload, onPress: reload }) : !launcher.status || !skill.status ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { first: true, label: messages.loadingSettings }) : rows.length ? rows.map(
+    (row, index) => row.action ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
       SettingsAction,
       {
         first: index === 0,
@@ -51529,8 +51624,8 @@ function SetupSettings({ colors: colors3, hostId }) {
         onPress: () => row.repair === "command" ? launcher.install() : skill.install(row.id === "sync")
       },
       row.id
-    ) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { first: index === 0, label: row.title, hint: row.text }, row.id)
-  ) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { first: true, label: messages.setupHealthy }) });
+    ) : /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { first: index === 0, label: row.title, hint: row.text }, row.id)
+  ) : /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { first: true, label: messages.setupHealthy }) });
 }
 var PREVIEW_AGENT = "claude";
 function IndicatorPreview({ colors: colors3, style }) {
@@ -51538,12 +51633,12 @@ function IndicatorPreview({ colors: colors3, style }) {
     colors: colors3,
     agentKind: PREVIEW_AGENT,
     size: 14,
-    badge: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(WorkingIndicator, { style, colors: colors3, surface: "surface1", agentKind: PREVIEW_AGENT })
+    badge: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(WorkingIndicator, { style, colors: colors3, surface: "surface1", agentKind: PREVIEW_AGENT })
   });
 }
 function WorkingIndicatorSettings({ colors: colors3 }) {
   const settings = useSettings(workingIndicatorSettings);
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Section, { colors: colors3, id: "display", icon: "Activity", title: messages.display, children: settings.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { first: true, label: messages.loadingSettings }) : settings.status !== "ready" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRecovery, { settings, resetLabel: messages.resetTo(messages.workingIndicators.spinner) }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { first: true, label: messages.workingIndicator, error: settings.saveError, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Section, { colors: colors3, id: "display", icon: "Activity", title: messages.display, children: settings.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { first: true, label: messages.loadingSettings }) : settings.status !== "ready" ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRecovery, { settings, resetLabel: messages.resetTo(messages.workingIndicators.spinner) }) : /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { first: true, label: messages.workingIndicator, error: settings.saveError, children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
     Dropdown,
     {
       colors: colors3,
@@ -51553,12 +51648,12 @@ function WorkingIndicatorSettings({ colors: colors3 }) {
       align: "right",
       disabled: settings.saving,
       selected: settings.values.workingIndicator,
-      items: WORKING_INDICATORS.map((style) => ({ value: style, label: messages.workingIndicators[style], preview: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(IndicatorPreview, { colors: colors3, style }) })),
+      items: WORKING_INDICATORS.map((style) => ({ value: style, label: messages.workingIndicators[style], preview: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(IndicatorPreview, { colors: colors3, style }) })),
       onSelect: (style) => void settings.save({ ...settings.values, workingIndicator: style }, settings.revision),
-      trigger: () => /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(IndicatorPreview, { colors: colors3, style: settings.values.workingIndicator }),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12.5, lineHeight: 17 }, children: messages.workingIndicators[settings.values.workingIndicator] }),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "ChevronDown", size: 12, color: colors3.foregroundMuted })
+      trigger: () => /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(IndicatorPreview, { colors: colors3, style: settings.values.workingIndicator }),
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 12.5, lineHeight: 17 }, children: messages.workingIndicators[settings.values.workingIndicator] }),
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Icon2, { name: "ChevronDown", size: 12, color: colors3.foregroundMuted })
       ] })
     }
   ) }) });
@@ -51566,9 +51661,9 @@ function WorkingIndicatorSettings({ colors: colors3 }) {
 function QuestionsSettings({ colors: colors3 }) {
   const modes = useSettings(questionSettings);
   const notifications = useSettings(notificationsSettings);
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Section, { colors: colors3, id: "questions", icon: "MessageCircleQuestion", title: messages.questions, hint: messages.questionsHint, children: [
-    modes.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { first: true, label: messages.loadingSettings }) : modes.status !== "ready" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRecovery, { settings: modes, first: true, resetLabel: messages.resetTo(messages.questionModes[DEFAULT_QUESTION_MODE].label) }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(Section, { colors: colors3, id: "questions", icon: "MessageCircleQuestion", title: messages.questions, hint: messages.questionsHint, children: [
+    modes.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { first: true, label: messages.loadingSettings }) : modes.status !== "ready" ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRecovery, { settings: modes, first: true, resetLabel: messages.resetTo(messages.questionModes[DEFAULT_QUESTION_MODE].label) }) : /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
         RadioCards,
         {
           variant: "rows",
@@ -51579,9 +51674,9 @@ function QuestionsSettings({ colors: colors3 }) {
           onValueChange: (mode) => void modes.save({ ...modes.values, mode }, modes.revision)
         }
       ),
-      modes.saveError ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { testID: "settings-mode-error", style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 12, paddingBottom: 8 }, children: modes.saveError }) : null
+      modes.saveError ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { testID: "settings-mode-error", style: { color: colors3.statusDanger, fontSize: 12, lineHeight: 17, paddingHorizontal: 12, paddingBottom: 8 }, children: modes.saveError }) : null
     ] }),
-    notifications.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { label: messages.loadingSettings }) : notifications.status !== "ready" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRecovery, { settings: notifications, resetLabel: messages.resetTo(messages.switchOn) }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { label: messages.notifyQuestions, hint: messages.notifyQuestionsHint, error: notifications.saveError, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+    notifications.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { label: messages.loadingSettings }) : notifications.status !== "ready" ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRecovery, { settings: notifications, resetLabel: messages.resetTo(messages.switchOn) }) : /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { label: messages.notifyQuestions, hint: messages.notifyQuestionsHint, error: notifications.saveError, children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
       Switch,
       {
         label: messages.notifyQuestions,
@@ -51595,15 +51690,15 @@ function QuestionsSettings({ colors: colors3 }) {
 function AgentSettings({ colors: colors3, hostId }) {
   const fetchSkill = useRpc(readSkill);
   const document2 = useQuery({ queryKey: ["progress", "skill-document", hostId], queryFn: () => fetchSkill({}), staleTime: 6e4 });
-  const [open2, setOpen] = (0, import_react50.useState)(false);
+  const [open2, setOpen] = (0, import_react51.useState)(false);
   const blocks = document2.data ? withoutTitle(parseBlocks(document2.data.markdown)) : [];
   const tools = useToolsState(hostId);
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Section, { colors: colors3, id: "agent", icon: "Sparkles", title: messages.agentSkill, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsAction, { first: true, label: messages.skillName, hint: document2.data?.description || void 0, actionLabel: messages.viewSkill, onPress: () => setOpen(true) }),
-      tools === "on" || tools === "off" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsRow, { label: messages.paseoTools, hint: tools === "on" ? messages.toolsOn : messages.toolsNote[1], children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12 }, children: tools === "on" ? messages.toolsStateOn : messages.toolsStateOff }) }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(Section, { colors: colors3, id: "agent", icon: "Sparkles", title: messages.agentSkill, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsAction, { first: true, label: messages.skillName, hint: document2.data?.description || void 0, actionLabel: messages.viewSkill, onPress: () => setOpen(true) }),
+      tools === "on" || tools === "off" ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsRow, { label: messages.paseoTools, hint: tools === "on" ? messages.toolsOn : messages.toolsNote[1], children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12 }, children: tools === "on" ? messages.toolsStateOn : messages.toolsStateOff }) }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Modal, { title: messages.skillName, icon: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "Sparkles", size: 16, color: colors3.foregroundMuted }), open: open2, onOpenChange: setOpen, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Modal.Content, { children: document2.error ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: mutedText(colors3), children: messages.readError(errorText(document2.error, messages.unknownError)) }) : !document2.data ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: mutedText(colors3), children: messages.loading }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { gap: 8 }, children: blocks.map((block2, index) => /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(BlockView, { colors: colors3, block: block2, first: index === 0 }, index)) }) }) })
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Modal, { title: messages.skillName, icon: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Icon2, { name: "Sparkles", size: 16, color: colors3.foregroundMuted }), open: open2, onOpenChange: setOpen, children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Modal.Content, { children: document2.error ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { style: mutedText(colors3), children: messages.readError(errorText(document2.error, messages.unknownError)) }) : !document2.data ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { style: mutedText(colors3), children: messages.loading }) : /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(View_default, { style: { gap: 8 }, children: blocks.map((block2, index) => /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(BlockView, { colors: colors3, block: block2, first: index === 0 }, index)) }) }) })
   ] });
 }
 function SettingsRecovery({
@@ -51611,14 +51706,14 @@ function SettingsRecovery({
   resetLabel,
   first = false
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsAction, { first, label: settings.error, actionLabel: messages.reload, onPress: () => void settings.reload() }),
-    settings.status === "invalid" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SettingsAction, { label: resetLabel, actionLabel: messages.reset, onPress: () => void settings.reset() }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsAction, { first, label: settings.error, actionLabel: messages.reload, onPress: () => void settings.reload() }),
+    settings.status === "invalid" ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SettingsAction, { label: resetLabel, actionLabel: messages.reset, onPress: () => void settings.reset() }) : null
   ] });
 }
 
 // index.client.tsx
-var import_jsx_runtime41 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime42 = __toESM(require_jsx_runtime(), 1);
 var SETTINGS_ID = "settings";
 function contribute(client) {
   const panel = progressPanel();
@@ -51627,7 +51722,7 @@ function contribute(client) {
     title: "Fishbone Progress",
     icon: "ListChecks",
     locations: [panel.location],
-    Component: (props) => /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(ProgressPanel, { ...props, openSettings: () => client.openSettings(SETTINGS_ID) })
+    Component: (props) => /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(ProgressPanel, { ...props, openSettings: () => client.openSettings(SETTINGS_ID) })
   });
   const stopCommand = client.addCommandCenterItem({
     id: "open-progress",
@@ -51643,7 +51738,7 @@ function contribute(client) {
     id: SETTINGS_ID,
     title: "Settings",
     icon: "Settings",
-    Component: (props) => /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(QuestionSettings, { ...props })
+    Component: (props) => /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(QuestionSettings, { ...props })
   });
   return () => {
     void stopSettings();

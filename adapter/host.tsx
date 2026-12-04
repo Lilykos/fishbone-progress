@@ -8,6 +8,9 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType 
 import { createRoot } from "react-dom/client";
 import { Pressable, Text, View } from "react-native";
 import { useFocusedPill } from "../client/pills.tsx";
+import { messages } from "../client/i18n.ts";
+import { Logo } from "../client/logo.tsx";
+import { headerSurface } from "../client/surfaces.ts";
 import type { WorkspaceSnapshot } from "./client-core.ts";
 import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
@@ -381,8 +384,18 @@ function PanelHost({
           ) : null}
         </WorkspaceIdContext.Provider>
       ) : (
-        <View style={{ padding: 16 }}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>Open a workspace to see its progress.</Text>
+        // Fishbone (guide §5.1, §6): the plugin's header, then the empty state's heading and one sentence.
+        <View>
+          <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, flexDirection: "row", alignItems: "center", gap: 10, ...headerSurface(colors) }}>
+            <Logo size={48} />
+            <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
+              {messages.productName}
+            </Text>
+          </View>
+          <View style={{ padding: 12, gap: 4 }}>
+            <Text style={{ color: colors.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{messages.noWorkspaceTitle}</Text>
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{messages.noWorkspaceBody}</Text>
+          </View>
         </View>
       )}
       <Modal title={screen?.title ?? ""} open={Boolean(screen)} onOpenChange={(open) => !open && settingsOpen.set(null)}>
