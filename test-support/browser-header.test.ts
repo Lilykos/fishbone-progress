@@ -48,7 +48,7 @@ function measure(page: BrowserPage) {
       node.remove();
       return color;
     };
-    const logo = document.querySelector('[aria-label="Tidemark logo"]');
+    const logo = document.querySelector('[aria-label="Fishbone Progress logo"]');
     const gear = document.querySelector('[aria-label="Tidemark menu"]');
     const title = first(${deepest(TITLE)});
     const identity = first(${deepest(WORKSPACE_NAME)});

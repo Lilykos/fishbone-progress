@@ -17,4 +17,4 @@ Part of the Fishbone family of Orca plugins. Generated, not hand-edited: the sou
 - Plugin icon: copy `icon.png` to where the manifest's `"icon"` points (or point `"icon"` here).
 - Sidebar icon: set the panel's `"icon"` in `orca-plugin.json` to the object in `sidebar-icon.json`
   (shape: {"path": "<see sidebar-icon.json>", "mode": "fill"}). Path icons need `"engines": {"orca": ">=1.4.274"}` or newer.
-- Nothing in the plugin uses these files yet; the manifest and current icons are unchanged.
+- In use: the manifest points `"icon"` here and the panel's `"icon"` holds the sidebar path; `client/logo-svg.ts` embeds `logo.svg` for the panel header.

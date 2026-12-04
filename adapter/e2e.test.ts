@@ -171,7 +171,7 @@ test("a finished run's header reads the title, the workspace, the headline, Star
   const shown = await panelWait(element).textWhen((text) => /Exports ship as CSV/.test(text), "the finished run to draw");
   assert.doesNotMatch(shown, /e2e · main/, "the identity line is the workspace alone: no branch");
   // The logo sits at the left of the header, before the title and the workspace's name (owner request).
-  const logo = element.querySelector('[aria-label="Tidemark logo"]');
+  const logo = element.querySelector('[aria-label="Fishbone Progress logo"]');
   assert.ok(logo, "the header draws the logo");
   assert.equal((logo as HTMLElement).style.width, "48px", "big enough not to look pixelated (owner request)");
   const title = [...element.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === "Ship the export");
