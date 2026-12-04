@@ -9,7 +9,7 @@ export default function contribute(client: PluginClientContext) {
   const panel = progressPanel();
   const stopPanel = client.addWorkspacePanel({
     id: panel.id,
-    title: "Fishbone Progress",
+    title: "fishbone Progress",
     icon: "ListChecks",
     locations: [panel.location],
     Component: (props) => (

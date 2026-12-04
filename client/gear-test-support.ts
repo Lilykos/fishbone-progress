@@ -4,7 +4,7 @@ import { act } from "react";
 
 // Opens the panel's gear menu and chooses Settings.
 export async function openSettingsFromGear(scope: ParentNode) {
-  const gear = scope.querySelector<HTMLElement>('[aria-label="Fishbone Progress menu"]');
+  const gear = scope.querySelector<HTMLElement>('[aria-label="fishbone Progress menu"]');
   if (!gear) throw new Error("the panel has its gear menu");
   await act(async () => void gear.click());
   const settings = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((node) => node.textContent?.trim() === "Settings");

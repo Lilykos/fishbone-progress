@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fishbone Progress</title>
+<title>fishbone Progress</title>
 <meta name="description" content="A live dashboard per worktree for long agent jobs in Orca: tickets sized in story points, stages, honest time, questions for you, deliverables and reviews.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfcfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1a20" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://lilykos.github.io/fishbone-progress/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Fishbone Progress">
-<meta property="og:title" content="Fishbone Progress">
-<meta property="og:description" content="Long agent jobs go quiet. Fishbone Progress gives every worktree a live dashboard of what each agent is doing, what is stuck and what it needs from you.">
+<meta property="og:site_name" content="fishbone Progress">
+<meta property="og:title" content="fishbone Progress">
+<meta property="og:description" content="Long agent jobs go quiet. fishbone Progress gives every worktree a live dashboard of what each agent is doing, what is stuck and what it needs from you.">
 <meta property="og:image" content="https://lilykos.github.io/fishbone-progress/screenshots/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fishbone Progress logo beside the line: Long agent jobs go quiet. Fishbone Progress keeps them on the record.">
+<meta property="og:image:alt" content="The fishbone Progress logo beside the line: Long agent jobs go quiet. fishbone Progress keeps them on the record.">
 <meta property="og:url" content="https://lilykos.github.io/fishbone-progress/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="icon.png">
@@ -45,7 +45,7 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="wrap site-head">
-  <a class="brand" href="./" aria-label="Fishbone Progress, home"><svg aria-hidden="true"><use href="#logo"/></svg><span>Fishbone Progress</span></a>
+  <a class="brand" href="./" aria-label="fishbone Progress, home"><svg aria-hidden="true"><use href="#logo"/></svg><span>fishbone Progress</span></a>
   <nav class="site-nav" id="site-nav" aria-label="Site">
     <ul>
       <li><a href="#features">Features</a></li>
@@ -69,10 +69,10 @@
   <div class="wrap hero">
     <svg class="hero-mark" aria-hidden="true" viewBox="0 0 512 512"><use href="#logo"/></svg>
     <div class="hero-copy">
-      <h1>Long agent jobs go quiet. <span class="then">Fishbone Progress keeps them on the record.</span></h1>
+      <h1>Long agent jobs go quiet. <span class="then">fishbone Progress keeps them on the record.</span></h1>
       <p class="lede">A live dashboard for every worktree in Orca: what each agent is doing, what is stuck, and what it needs from you.</p>
       <div class="hero-actions">
-        <a class="button" href="#install">Install Fishbone Progress</a>
+        <a class="button" href="#install">Install fishbone Progress</a>
         <a class="button ghost" href="guide.html">Read the guide</a>
         <span class="meta">Free and MIT licensed. macOS, Orca 1.4.274 or later.</span>
       </div>
@@ -109,11 +109,11 @@
       <div class="prose">
         <h2 id="problem">A busy agent and a stuck one look the same.</h2>
         <p class="big">Hand three agents a spec and step away, and an hour later you have three terminals still scrolling. Which one is nearly done? Which one has been waiting on you since lunch?</p>
-        <p>Fishbone Progress asks agents to keep a short record as they work. They claim a ticket, move it through its stages, flag what blocks them and ask when they need a decision. Each change is one line in the worktree's progress file, kept outside the repo so git never sees it, and the Fishbone Progress panel in Orca's sidebar draws it as one live dashboard.</p>
+        <p>fishbone Progress asks agents to keep a short record as they work. They claim a ticket, move it through its stages, flag what blocks them and ask when they need a decision. Each change is one line in the worktree's progress file, kept outside the repo so git never sees it, and the fishbone Progress panel in Orca's sidebar draws it as one live dashboard.</p>
       </div>
       <figure class="shot">
-        <img class="for-light" src="screenshots/panel-light.webp" width="1000" height="2156" alt="The Fishbone Progress panel, its logo at the top left, for a run called Checkout redesign: 3 of 9 tasks done and 1 stuck, Done about 36%, Worked 8h 4m, Left about 4h 21m, a bar with one segment per task, a waiting question, a Stuck card for Task 07, and the Tasks list with stages, agents and issues.">
-        <img class="for-dark" src="screenshots/panel-dark.webp" width="1000" height="2156" alt="The Fishbone Progress panel in a dark theme, its logo at the top left, for a run called Checkout redesign: 3 of 9 tasks done and 1 stuck, Done about 36%, Worked 8h 4m, Left about 4h 21m, a bar with one segment per task, a waiting question, a Stuck card for Task 07, and the Tasks list with stages, agents and issues.">
+        <img class="for-light" src="screenshots/panel-light.webp" width="1000" height="2156" alt="The fishbone Progress panel, its logo at the top left, for a run called Checkout redesign: 3 of 9 tasks done and 1 stuck, Done about 36%, Worked 8h 4m, Left about 4h 21m, a bar with one segment per task, a waiting question, a Stuck card for Task 07, and the Tasks list with stages, agents and issues.">
+        <img class="for-dark" src="screenshots/panel-dark.webp" width="1000" height="2156" alt="The fishbone Progress panel in a dark theme, its logo at the top left, for a run called Checkout redesign: 3 of 9 tasks done and 1 stuck, Done about 36%, Worked 8h 4m, Left about 4h 21m, a bar with one segment per task, a waiting question, a Stuck card for Task 07, and the Tasks list with stages, agents and issues.">
         <figcaption>The panel mid-run. Every number on it is the real reducer's, folded from a sample progress log.</figcaption>
       </figure>
     </div>
@@ -287,7 +287,7 @@
       <div class="prose">
         <h3>It finds you</h3>
         <p>When something waits, Orca's status bar shows the focused workspace's questions and stuck tickets, and pressing it opens the panel. A new question in any workspace on your computer raises a desktop notification, and a pill above the panel opens the question's options without scrolling.</p>
-        <dl class="words" aria-label="The exact words Fishbone Progress uses outside the panel">
+        <dl class="words" aria-label="The exact words fishbone Progress uses outside the panel">
           <div><dt>Orca's status bar</dt><dd>Progress · 1 question · 1 stuck</dd></div>
           <div><dt>A desktop notification</dt><dd>Question for you in checkout-redesign</dd><dd>Q1: When a carrier gives no delivery date, what should the shipping step show?</dd></div>
         </dl>
@@ -304,7 +304,7 @@
 
   <section class="wrap" id="asks" aria-labelledby="asks-title">
     <h2 id="asks-title">What it asks for, and when each is used</h2>
-    <p class="section-intro">Orca shows each permission in its own words before you approve Fishbone Progress. Orca has no narrower version of any of them, so several approval texts are wider than what the plugin does with them. The guide says <a href="guide.html#access">what each one covers beyond that</a>.</p>
+    <p class="section-intro">Orca shows each permission in its own words before you approve fishbone Progress. Orca has no narrower version of any of them, so several approval texts are wider than what the plugin does with them. The guide says <a href="guide.html#access">what each one covers beyond that</a>.</p>
     <ul class="facts">
       <li><b>Read workspaces</b><span>Finds the workspace the panel shows, its folder, branch and status, and lists the others for Needs you and notifications.</span></li>
       <li><b>Agent status</b><span>Reads the agents in a workspace to name each ticket's agent and to tell whether it is still running.</span></li>
@@ -321,7 +321,7 @@
   <section class="wrap" id="limits" aria-labelledby="limits-title">
     <h2 id="limits-title">What it cannot do</h2>
     <ul class="facts">
-      <li><b>macOS only</b><span>Fishbone Progress is built and checked on macOS. It does not claim Linux or Windows.</span></li>
+      <li><b>macOS only</b><span>fishbone Progress is built and checked on macOS. It does not claim Linux or Windows.</span></li>
       <li><b>No remote workspaces</b><span>SSH and paired Orca servers don't show progress yet: the progress file lives on the other machine.</span></li>
       <li><b>Agents record by command</b><span>Orca plugins can't give agents tools yet, so agents record with <code>fishbone-progress</code>, and only as well as they keep to it.</span></li>
       <li><b>The forecast is work time</b><span>LEFT adds up working minutes, not the clock. Agents in parallel finish sooner than it says.</span></li>
@@ -337,7 +337,7 @@
     <ol class="steps">
       <li>
         <div>
-          <p>Install the plugin in Orca. Orca lists what Fishbone Progress asks for and prints the command to re-run with your approval.</p>
+          <p>Install the plugin in Orca. Orca lists what fishbone Progress asks for and prints the command to re-run with your approval.</p>
           <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre>
         </div>
       </li>
@@ -349,8 +349,8 @@
       </li>
     </ol>
     <figure class="shot" style="margin-top:36px">
-      <img class="for-light" src="screenshots/setup-light.webp" width="1000" height="1070" loading="lazy" alt="The panel before any run, headed by the Fishbone Progress logo and name: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/fishbone-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
-      <img class="for-dark" src="screenshots/setup-dark.webp" width="1000" height="1070" loading="lazy" alt="The panel before any run, in a dark theme, headed by the Fishbone Progress logo and name: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/fishbone-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
+      <img class="for-light" src="screenshots/setup-light.webp" width="1000" height="1070" loading="lazy" alt="The panel before any run, headed by the fishbone Progress logo and name: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/fishbone-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
+      <img class="for-dark" src="screenshots/setup-dark.webp" width="1000" height="1070" loading="lazy" alt="The panel before any run, in a dark theme, headed by the fishbone Progress logo and name: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/fishbone-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
       <figcaption>A new worktree: the setup card names every path before you press a button.</figcaption>
     </figure>
     <p class="small">The skill teaches agents the rest: one ticket per unit of work, a claim before anything else, Build, Verify and done on their own ticket, and a question instead of a guess. The command needs Node.js 22.18 or later in the 22 line, or 23.6 or later. <a href="guide.html#install">The full install</a></p>
@@ -359,7 +359,7 @@
 
 <footer class="site-foot">
   <div class="wrap">
-    <a class="brand" href="./"><svg aria-hidden="true"><use href="#logo"/></svg><span>Fishbone Progress</span></a>
+    <a class="brand" href="./"><svg aria-hidden="true"><use href="#logo"/></svg><span>fishbone Progress</span></a>
     <p>Inspired by <a href="https://github.com/stevecastaneda/paseo-plugins/tree/main/progress">Paseo Progress</a> by <a href="https://github.com/stevecastaneda">Steve Castaneda</a>. MIT licensed. No analytics or trackers on this site; the only third-party request is the fonts, from Google Fonts.</p>
     <nav aria-label="Project">
       <ul>

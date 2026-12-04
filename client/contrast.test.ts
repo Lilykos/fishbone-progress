@@ -67,7 +67,7 @@ const palettes = [
 ] as const;
 
 // Fishbone: the status colours are the family's shared tokens (panel/fishbone-tokens.css),
-// one meaning across every Fishbone plugin. The panel loads that file, and the adapter's
+// one meaning across every fishbone plugin. The panel loads that file, and the adapter's
 // fallbacks and the working blue are the same values, so a panel drawn without the file
 // (a test, a preview) still paints the family's colours.
 const tokens = readFileSync(fileURLToPath(new URL("../panel/fishbone-tokens.css", import.meta.url)), "utf8");

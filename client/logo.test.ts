@@ -1,4 +1,4 @@
-// The Fishbone Progress logo, drawn at the left of the run header, with the title and the
+// The fishbone Progress logo, drawn at the left of the run header, with the title and the
 // workspace's name beside it.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -8,13 +8,13 @@ import { clientHarness } from "../test-support/client-harness.mjs";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
-test("the logo is the Fishbone Progress logo, drawn as an inline SVG (an image from a data URI never painted in Orca)", () => {
+test("the logo is the fishbone Progress logo, drawn as an inline SVG (an image from a data URI never painted in Orca)", () => {
   const h = clientHarness(directory, { react: React, "react-native": { Image: "Image", Text: "Text", View: "View", Platform: { OS: "web" } } });
   const { Logo } = h.load("client/logo");
   const drawn = Logo({ size: 40 }) as { type: string; props: Record<string, any> };
   assert.equal(drawn.type, "div", "a plain element holding the svg, as the agent marks are");
   assert.equal(drawn.props.role, "img");
-  assert.equal(drawn.props["aria-label"], "Fishbone Progress logo");
+  assert.equal(drawn.props["aria-label"], "fishbone Progress logo");
   assert.equal(drawn.props.tabIndex, undefined, "an image, never a tab stop");
   const svg = drawn.props.dangerouslySetInnerHTML.__html as string;
   assert.match(svg, /^<svg[^>]*viewBox="0 0 512 512"/, "a real svg document");

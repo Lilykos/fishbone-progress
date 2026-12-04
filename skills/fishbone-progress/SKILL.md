@@ -1,15 +1,15 @@
 ---
 name: fishbone-progress
-description: Keep the Fishbone Progress dashboard in Orca live with the fishbone-progress command. Use when working through a spec or a set of tickets, on any job over 5 steps or 30 minutes, or when the user asks for a progress dashboard.
+description: Keep the fishbone Progress dashboard in Orca live with the fishbone-progress command. Use when working through a spec or a set of tickets, on any job over 5 steps or 30 minutes, or when the user asks for a progress dashboard.
 ---
 
-# Fishbone Progress
+# fishbone Progress
 
 The user watches a live dashboard in Orca for this worktree. Keep it live: record each change the moment it happens, so the dashboard is a side effect of the work. Write every line for a product manager, in plain words.
 
 `fishbone-progress --help` is the reference for every command and flag.
 
-## Working with Fishbone Progress
+## Working with fishbone Progress
 
 - **Coordinator:** one ticket per unit of work, sized with `--points` (1, 2, 3, 5 or 8: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and `--source <issue URL>`; dispatch workers with the ticket id and the dashboard path; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.
 - **Worker:** `fishbone-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it starts the ticket); then `--stage Build`, `--stage Verify`, `--status done`. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, `fishbone-progress ticket claim <id> --stage Fixes --dashboard "<the dashboard's path>"` reopens the ticket. Record from your own worktree with `--dashboard`, never `cd`.
@@ -21,7 +21,7 @@ The user watches a live dashboard in Orca for this worktree. Keep it live: recor
 Run `show` and continue an open run for this job. A Finished run is closed, so `start` a new one. A plain `start` refuses while a run is unfinished: continue that run, or pass `--replace` only when the user asks to abandon that run. Then add every ticket in order:
 
 - Title each task without a number: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
-- Give each a `--points` size by the rubric in Working with Fishbone Progress, plus `--waits-for` when it can't start before another and `--source` when a spec file or issue describes it.
+- Give each a `--points` size by the rubric in Working with fishbone Progress, plus `--waits-for` when it can't start before another and `--source` when a spec file or issue describes it.
 
 Done when `show` lists every ticket with its points.
 
@@ -36,7 +36,7 @@ Move each ticket through `--stage Build`, then `--stage Verify`, then `--status 
 - In a subagent's or dispatched worker's prompt, with the ticket id and the dashboard path filled in:
 
   ```text
-  Record progress on the Fishbone Progress dashboard as you work, from your own worktree:
+  Record progress on the fishbone Progress dashboard as you work, from your own worktree:
   fishbone-progress ticket claim T03 --dashboard "<the dashboard's path>"
   fishbone-progress ticket update T03 --stage <stage> --dashboard "<the dashboard's path>"
   fishbone-progress activity add "<what changed>" --ticket T03 --dashboard "<the dashboard's path>"

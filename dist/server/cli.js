@@ -7039,7 +7039,7 @@ async function appendProgress(directory, now, write, after) {
 var MAX_EVENT_TEXT_CHARS = 64e3;
 function assertBoundedText(value, path = "event") {
   if (typeof value === "string") {
-    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Fishbone Progress field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
+    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a fishbone Progress field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
     return;
   }
   if (Array.isArray(value)) {
@@ -7180,7 +7180,7 @@ const directory = process.env.FISHBONE_PROGRESS_PLUGIN_DIR || ${JSON.stringify(d
 // Orca installs plugins from Git with the command already built in dist/.
 const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
-  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Fishbone Progress panel in Orca.");
+  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the fishbone Progress panel in Orca.");
   process.exit(1);
 }
 const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });
@@ -7871,7 +7871,7 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
   if (!dashboard.run && !dashboard.tickets.length) return `No run yet. Start one with: ${command} start "<title>"`;
   const lines = [];
   const when = (iso) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
-  lines.push(dashboard.run?.title ?? "Fishbone Progress");
+  lines.push(dashboard.run?.title ?? "fishbone Progress");
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
@@ -8059,7 +8059,7 @@ function dashboardTarget(options, dashboard, fromEnv) {
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync3(store.directory)) {
     throw new UsageError(
-      `Refusing ${source} "${dashboard}": there is no worktree or Fishbone Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Fishbone Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`
+      `Refusing ${source} "${dashboard}": there is no worktree or fishbone Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the fishbone Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`
     );
   }
   return root;
@@ -8525,7 +8525,7 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Fishbone Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
+    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the fishbone Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
@@ -8562,7 +8562,7 @@ ${modeLine(mode)}`
   // untouched.
   "deliverable import": {
     usage: `deliverable import <id> --source <the path it recorded> [--run <title, number, latest or #id>]`,
-    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Fishbone Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before fishbone Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -8801,7 +8801,7 @@ async function recordPath(target, cwd, root, id, scope) {
 }
 function copyFailure(copied, source) {
   if (copied.state === "changed")
-    throw new UsageError(`${source} changed into a link or another file while Fishbone Progress read it, so nothing was copied. Run the command again.`);
+    throw new UsageError(`${source} changed into a link or another file while fishbone Progress read it, so nothing was copied. Run the command again.`);
   if (copied.state === "unavailable")
     throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
 }
@@ -8844,7 +8844,7 @@ function guessKind(target, isUrl, cwd) {
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
-var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Fishbone Progress panel.";
+var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the fishbone Progress panel.";
 var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 var INSTALL_SUMMARY = "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs.";
@@ -8853,11 +8853,11 @@ function help() {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
     "",
-    `Records progress for this worktree, shown by the Fishbone Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
+    `Records progress for this worktree, shown by the fishbone Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or FISHBONE_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Fishbone Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or FISHBONE_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a fishbone Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
-    `Working with Fishbone Progress (docs/workflow.md):`,
+    `Working with fishbone Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, sized with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start) and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
     `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-size with ticket update <id> --points <n> when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. When a review sends work back, ticket claim <id> --stage Fixes.`,
     `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,

@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Fishbone Progress is broken or behaves unexpectedly
+description: Something in fishbone Progress is broken or behaves unexpectedly
 labels: ["bug"]
 body:
   - type: markdown
@@ -16,7 +16,7 @@ body:
   - type: input
     id: fishbone-progress-version
     attributes:
-      label: Fishbone Progress version
+      label: fishbone Progress version
       placeholder: "e.g. 1.0.0"
     validations:
       required: true

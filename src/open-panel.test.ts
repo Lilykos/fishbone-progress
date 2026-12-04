@@ -15,12 +15,12 @@ test("Progress: Open panel asks Orca's CLI to show the panel, trying PATH and th
     if (command === "orca") throw new Error("ENOENT");
     return '{"ok":true}';
   }, "darwin", {});
-  assert.equal(result, "Opened Fishbone Progress.");
+  assert.equal(result, "Opened fishbone Progress.");
   assert.deepEqual(runs, [
     ["orca", ["plugin", "open", "local.fishbone-progress", "--panel", "fishbone-progress", "--json"]],
     ["/Applications/Orca.app/Contents/Resources/bin/orca", ["plugin", "open", "local.fishbone-progress", "--panel", "fishbone-progress", "--json"]],
   ]);
-  assert.match(await openPanel("/x", async () => Promise.reject(new Error("no")), "darwin", {}), /Open Fishbone Progress from the sidebar/);
+  assert.match(await openPanel("/x", async () => Promise.reject(new Error("no")), "darwin", {}), /Open fishbone Progress from the sidebar/);
 });
 
 // Windows tries PATH, then the per-user install; macOS tries PATH, then the app's copy.

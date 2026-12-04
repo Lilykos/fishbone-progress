@@ -166,7 +166,7 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
   await deactivate();
   assert.deepEqual(calls.filter(([method]) => method === "statusBar.update").at(-1), [
     "statusBar.update",
-    { id: "fishbone-progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" },
+    { id: "fishbone-progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "fishbone Progress needs you" },
   ]);
 });
 
@@ -366,7 +366,7 @@ test("the panel's request keeps the status bar current, throttled to one update"
   const { request, calls } = await needsPanel(t, root, { truncated: false });
   await request();
   assert.deepEqual(calls.filter(([method]) => method === "statusBar.update"), [
-    ["statusBar.update", { id: "fishbone-progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" }],
+    ["statusBar.update", { id: "fishbone-progress", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "fishbone Progress needs you" }],
   ]);
   await request();
   assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 1, "the cached request does not update the status bar again");

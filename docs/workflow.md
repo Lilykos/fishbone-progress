@@ -1,4 +1,4 @@
-# Working with Fishbone Progress
+# Working with fishbone Progress
 
 This is the one statement of the workflow. The agent skill
 (`skills/fishbone-progress/SKILL.md`), the panel's starter prompt, the
@@ -46,7 +46,7 @@ writes to, never where the command runs. A claim therefore still records the
 worker's real workspace, and the coordinator's dashboard shows the work.
 
 The path must already exist as a folder that is a git worktree or already has a
-Fishbone Progress log; a typo is refused with the log path it would have used, so it can
+fishbone Progress log; a typo is refused with the log path it would have used, so it can
 never create a dashboard nobody sees. Paseo's own state
 (`~/.local/state/paseo-progress`) is refused.
 

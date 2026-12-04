@@ -315,7 +315,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number, command = "fi
   if (!dashboard.run && !dashboard.tickets.length) return `No run yet. Start one with: ${command} start "<title>"`;
   const lines: string[] = [];
   const when = (iso: string) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
-  lines.push(dashboard.run?.title ?? "Fishbone Progress");
+  lines.push(dashboard.run?.title ?? "fishbone Progress");
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);

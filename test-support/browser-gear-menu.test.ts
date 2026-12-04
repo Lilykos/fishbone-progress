@@ -23,12 +23,12 @@ const onTop = (page: BrowserPage, selector: string) =>
   })()`);
 
 async function openGear(page: BrowserPage) {
-  await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector('[aria-label="Fishbone Progress menu"]'))`), Boolean, "the panel's gear", 10_000);
+  await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector('[aria-label="fishbone Progress menu"]'))`), Boolean, "the panel's gear", 10_000);
   await page.waitFor(
     () =>
       page.evaluate<boolean>(`(() => {
         const open = document.querySelectorAll('[role="menuitem"]').length > 0;
-        if (!open) document.querySelector('[aria-label="Fishbone Progress menu"]').click();
+        if (!open) document.querySelector('[aria-label="fishbone Progress menu"]').click();
         return open;
       })()`),
     (opened) => opened,
@@ -109,7 +109,7 @@ type HeaderBoxes = {
 function headerBoxes(page: BrowserPage) {
   return page.evaluate<HeaderBoxes>(`(() => {
     const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
-    const gear = document.querySelector('[aria-label="Fishbone Progress menu"]');
+    const gear = document.querySelector('[aria-label="fishbone Progress menu"]');
     const title = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')].find((n) => (n.textContent || '').startsWith(${JSON.stringify(LONG_TITLE_START)}));
     const result = { width: window.innerWidth, height: window.innerHeight, gear: null, gearOnTop: false, title: null };
     if (!gear || !title) return result;

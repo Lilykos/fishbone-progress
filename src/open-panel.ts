@@ -32,10 +32,10 @@ export async function openPanel(
   for (const command of commands) {
     try {
       await run(command, args);
-      return "Opened Fishbone Progress.";
+      return "Opened fishbone Progress.";
     } catch {
       // Try the next place Orca's CLI may be.
     }
   }
-  return "Couldn't reach Orca's command line. Open Fishbone Progress from the sidebar instead.";
+  return "Couldn't reach Orca's command line. Open fishbone Progress from the sidebar instead.";
 }

@@ -1,5 +1,5 @@
 // Fishbone (guide §5.1, §6): every state of the panel opens with the plugin's header (the
-// logo, Fishbone Progress and the gear), a read that fails is a danger callout that says
+// logo, fishbone Progress and the gear), a read that fails is a danger callout that says
 // what to do and offers Try again, loading shows nothing for its first second and then
 // blocks in the dashboard's shape, and no workspace at all still shows the header.
 import "../test-support/dom.ts";
@@ -51,17 +51,17 @@ async function mount(t: test.TestContext) {
   return { element, when };
 }
 
-const logo = (root: ParentNode) => root.querySelector('[aria-label="Fishbone Progress logo"]');
+const logo = (root: ParentNode) => root.querySelector('[aria-label="fishbone Progress logo"]');
 const heading = (root: ParentNode, name: string) => [...root.querySelectorAll('[role="heading"]')].find((node) => node.textContent === name);
 
-test("a worktree with no run opens with the header: the logo, Fishbone Progress, the gear and the workspace", async (t) => {
+test("a worktree with no run opens with the header: the logo, fishbone Progress, the gear and the workspace", async (t) => {
   stubOrca({ focused: WORKSPACE, progress: () => notConfigured });
   const { element, when } = await mount(t);
   await when(() => /No progress recorded yet/.test(element.textContent ?? ""), "the empty state");
   assert.ok(logo(element), "the logo");
-  assert.ok(heading(element, "Fishbone Progress"), "the plugin's name as the panel's heading");
-  assert.ok(element.querySelector('[aria-label="Fishbone Progress menu"]'), "the gear, in the header");
-  assert.equal(element.querySelectorAll('[aria-label="Fishbone Progress menu"]').length, 1, "one gear, not a second one in the empty state");
+  assert.ok(heading(element, "fishbone Progress"), "the plugin's name as the panel's heading");
+  assert.ok(element.querySelector('[aria-label="fishbone Progress menu"]'), "the gear, in the header");
+  assert.equal(element.querySelectorAll('[aria-label="fishbone Progress menu"]').length, 1, "one gear, not a second one in the empty state");
   assert.match(element.textContent ?? "", /states/, "the workspace's name under the title");
 });
 
@@ -80,7 +80,7 @@ test("a read that fails says what to do and offers Try again, under the header, 
   await when(() => Boolean(element.querySelector('[role="alert"]')), "the error");
   const alert = element.querySelector('[role="alert"]')!;
   assert.match(alert.textContent ?? "", /^Couldn't read progress: Connection unavailable\. Check that Orca is still running this plugin\./, "what happened, then what to do");
-  assert.ok(logo(element) && heading(element, "Fishbone Progress"), "the header stays above the error");
+  assert.ok(logo(element) && heading(element, "fishbone Progress"), "the header stays above the error");
   const retry = [...element.querySelectorAll<HTMLElement>('[role="button"]')].find((node) => node.textContent === "Try again");
   assert.ok(retry, "Try again");
   healthy = true;
@@ -96,7 +96,7 @@ test("with no workspace focused, the panel still shows the header and says what 
   const { element, when } = await mount(t);
   await when(() => /Open a workspace to see its progress\./.test(element.textContent ?? ""), "the no-workspace state");
   assert.ok(logo(element), "the logo");
-  assert.ok(heading(element, "Fishbone Progress"), "the plugin's name");
+  assert.ok(heading(element, "fishbone Progress"), "the plugin's name");
   assert.match(element.textContent ?? "", /No workspace open/);
 });
 

@@ -119,7 +119,7 @@ export async function resolveWorkspace(
 
 const UNAVAILABLE = {
   unknown: "This isn't a workspace Orca knows on this computer.",
-  remote: "Fishbone Progress isn't available for remote workspaces yet.",
+  remote: "fishbone Progress isn't available for remote workspaces yet.",
 };
 
 export function createServerContext(orca: OrcaServerApi): PluginServerContext {
@@ -792,7 +792,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       if (key !== capLog.key || Date.now() - capLog.at >= CAP_LOG_INTERVAL_MS) {
         capLog = { key, at: Date.now() };
         orca.log(
-          `Fishbone Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
+          `fishbone Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`,
         );
       }
     }

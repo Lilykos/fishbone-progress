@@ -1,5 +1,5 @@
 // `npm run catalog-images` (#258): the cover and six screenshots Orca's plugin catalog
-// shows for Fishbone Progress, named in orca-plugin.json. Each is a 1600x1000 poster composed
+// shows for fishbone Progress, named in orca-plugin.json. Each is a 1600x1000 poster composed
 // from the real panel shots in docs/screenshots/ (run `npm run screenshots` first when
 // the panel changes) on the site's backdrop: a pale sky over ink water, cut by a
 // wave in the logo's tile green (#2a7f6b), with the panel rising out of it. The cover
@@ -307,7 +307,7 @@ try {
   await mkdir(OUT, { recursive: true });
   const wordmark = `file://${join(ROOT, "docs/wordmark.svg")}`;
   const wordmarkDark = `file://${join(ROOT, "docs/wordmark-dark.svg")}`;
-  const ran = await withBrowser({ fixture, title: "Fishbone Progress catalog" }, async (browser) => {
+  const ran = await withBrowser({ fixture, title: "fishbone Progress catalog" }, async (browser) => {
     const tooltip = await captureTooltip(browser, work);
     const deliverables = await captureDeliverables(browser, work);
     await browser.setViewport(W, H, 1);

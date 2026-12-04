@@ -48,8 +48,8 @@ function measure(page: BrowserPage) {
       node.remove();
       return color;
     };
-    const logo = document.querySelector('[aria-label="Fishbone Progress logo"]');
-    const gear = document.querySelector('[aria-label="Fishbone Progress menu"]');
+    const logo = document.querySelector('[aria-label="fishbone Progress logo"]');
+    const gear = document.querySelector('[aria-label="fishbone Progress menu"]');
     const title = first(${deepest(TITLE)});
     const identity = first(${deepest(WORKSPACE_NAME)});
     const panel = document.getElementById("root");
@@ -107,7 +107,7 @@ test("the run header holds on the light and dark palettes at 320, 360 and 430px,
       await page.cdp.send("Page.navigate", { url: `${origin}/#state=${state}` });
       await sleep(200);
       await page.cdp.send("Page.reload", { ignoreCache: true });
-      await page.waitFor(() => page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify(TITLE)}) && Boolean(document.querySelector('[aria-label="Fishbone Progress menu"]'))`), Boolean, `the ${state} header to mount`, 10_000);
+      await page.waitFor(() => page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify(TITLE)}) && Boolean(document.querySelector('[aria-label="fishbone Progress menu"]'))`), Boolean, `the ${state} header to mount`, 10_000);
 
       for (const theme of THEMES) {
         await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme === "light" ? "" : theme)}; true`);

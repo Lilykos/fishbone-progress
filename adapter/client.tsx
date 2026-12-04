@@ -23,7 +23,7 @@ export { orcaFrame } from "./client-core.ts";
 
 // Upstream's theme colors, as Orca's theme variables. Each has the value
 // Orca's dark theme would give as a fallback, in case Orca renames one. Orca has no
-// status colours, so those are the Fishbone family's (panel/fishbone-tokens.css),
+// status colours, so those are the fishbone family's (panel/fishbone-tokens.css),
 // with the same values as fallbacks (client/contrast.test.ts keeps them equal).
 export interface PluginTheme {
   readonly colors: {

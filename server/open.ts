@@ -174,15 +174,15 @@ export async function openDeliverable(directory: string, id: string, opener: Ope
   const opened = await openVerified(realTarget, { realRoot: rootReal, trace });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not opened.`);
-  if (opened.state === "changed") throw new Error(`${path} changed while Fishbone Progress read it, so it was not opened. Try again.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while fishbone Progress read it, so it was not opened. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it was not opened.`);
-  if (opened.state === "directory") throw new Error(`Fishbone Progress opens only images, video, audio, PDFs and text files, not ${path}`);
+  if (opened.state === "directory") throw new Error(`fishbone Progress opens only images, video, audio, PDFs and text files, not ${path}`);
   const { handle, real, info } = opened;
   let copy: string;
   try {
     // Checked inside the cleanup scope: a refused extension must not leak the
     // handle that opening it took.
-    if (!opensOnHost(real)) throw new Error(`Fishbone Progress opens only images, video, audio, PDFs and text files, not ${path}`);
+    if (!opensOnHost(real)) throw new Error(`fishbone Progress opens only images, video, audio, PDFs and text files, not ${path}`);
     if (info.size > MAX_HOST_OPEN_BYTES)
       throw new Error(`${path} is ${formatBytes(info.size)}, too large to hand to its app from here (the limit is ${formatBytes(MAX_HOST_OPEN_BYTES)}). Open it from its folder instead.`);
     copy = await copyForHost(worktree, handle, info.size, real);
@@ -198,17 +198,17 @@ export async function openDeliverable(directory: string, id: string, opener: Ope
 // comes up short is a file that changed under us, and nothing is opened.
 async function copyForHost(worktree: string, handle: FileHandle, size: number, source: string): Promise<string> {
   const folder = ownedFolder(worktree, HOST_OPEN_FOLDER);
-  if (!folder) throw new Error("Fishbone Progress can't open files from this dashboard: its own folder isn't where it should be.");
+  if (!folder) throw new Error("fishbone Progress can't open files from this dashboard: its own folder isn't where it should be.");
   mkdirSync(folder.lexical, { recursive: true, mode: 0o700 });
   await pruneHostOpens(folder.lexical);
   const content = await readExactly(handle, size);
-  if (content.length !== size) throw new Error(`${source} changed while Fishbone Progress read it, so it was not opened. Try again.`);
+  if (content.length !== size) throw new Error(`${source} changed while fishbone Progress read it, so it was not opened. Try again.`);
   // A folder of its own for this open, so the app shows the file's own name.
   const name = basename(source) || "file";
   const folderName = randomUUID();
   mkdirSync(join(folder.lexical, folderName), { recursive: true, mode: 0o700 });
   const target = await writeOwnedFile({ lexical: join(folder.lexical, folderName), real: join(folder.real, folderName) }, name, content);
-  if (!target) throw new Error("Fishbone Progress couldn't make a copy to open: its own folder isn't where it should be.");
+  if (!target) throw new Error("fishbone Progress couldn't make a copy to open: its own folder isn't where it should be.");
   return target;
 }
 
@@ -252,7 +252,7 @@ export async function previewDeliverable(directory: string, id: string, runId?: 
   const opened = await openVerified(realTarget, { realRoot: rootReal, trace });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
-  if (opened.state === "changed") throw new Error(`${path} changed while Fishbone Progress read it, so it was not previewed. Try again.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while fishbone Progress read it, so it was not previewed. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") return { kind: "folder", ...(await listFolder(opened.real)) };
   const { handle, real, info } = opened;
@@ -345,7 +345,7 @@ export async function readDeliverablePiece(directory: string, id: string, offset
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
-  if (opened.state === "changed") throw new Error(`${path} changed while Fishbone Progress read it, so it was not previewed. Try again.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while fishbone Progress read it, so it was not previewed. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);
   const kind = previewKind(opened.real);

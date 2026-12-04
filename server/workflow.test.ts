@@ -123,8 +123,8 @@ test("--dashboard refuses a typo, a plain folder, a file and Paseo's state", asy
   const plain = await temp(t);
   const notWorktree = await run(worker, ["start", "Run", "--dashboard", plain]);
   assert.equal(notWorktree.code, 1, notWorktree.text);
-  assert.match(notWorktree.text, /no worktree or Fishbone Progress dashboard/);
-  assert.match(notWorktree.text, /where the Fishbone Progress panel never looks/);
+  assert.match(notWorktree.text, /no worktree or fishbone Progress dashboard/);
+  assert.match(notWorktree.text, /where the fishbone Progress panel never looks/);
   assert.equal(existsSync(findStore(plain).directory), false, "a plain folder that never had a dashboard is refused");
 
   const file = join(worker, "a-file");
@@ -269,7 +269,7 @@ test("the skill is no longer than upstream's 71 lines and states the one workflo
   const text = await readFile(SKILL, "utf8");
   const lines = text.replace(/\n$/, "").split("\n").length;
   assert.ok(lines <= 71, `the skill has ${lines} lines`);
-  assert.match(text, /## Working with Fishbone Progress/);
+  assert.match(text, /## Working with fishbone Progress/);
   assert.match(text, /ticket claim/);
   assert.match(text, /--dashboard/);
   assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);

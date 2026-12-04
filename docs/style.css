@@ -1,4 +1,4 @@
-/* Fishbone Progress: the Pages site's one stylesheet, shared by index.html,
+/* fishbone Progress: the Pages site's one stylesheet, shared by index.html,
    guide.html and 404.html. Ink and paper with a sea-glass accent beside the logo's tile;
    the bar of story-point segments is the one recurring motif. */
 
@@ -283,7 +283,7 @@ h3 {
 .clock-sum b { color: var(--ink); }
 .clock figcaption { color: var(--ink-2); font-size: 0.9rem; margin-top: 16px; max-width: 52ch; }
 
-/* The exact words Orca shows for Fishbone Progress outside the panel: set as text, not drawn. */
+/* The exact words Orca shows for fishbone Progress outside the panel: set as text, not drawn. */
 .words { margin: 20px 0 0; display: grid; gap: 14px; max-width: 520px; }
 .words div { border: 1px solid var(--rule); border-radius: 12px; padding: 12px 16px; }
 .words dt { color: var(--ink-2); font-size: 0.86rem; margin-bottom: 4px; }

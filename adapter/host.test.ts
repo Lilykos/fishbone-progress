@@ -732,7 +732,7 @@ test("a local workspace becoming remote at the same path hides its cached pill",
   });
   const view = await mount(panelSays("progress of"));
   t.after(() => view.unmount());
-  const pillShown = () => view.root.querySelector('[aria-label="Fishbone Progress needs you"]');
+  const pillShown = () => view.root.querySelector('[aria-label="fishbone Progress needs you"]');
   // The pill takes two worker answers and a render to appear, so wait for it
   // rather than for a fixed delay that a loaded machine can overrun (#144).
   await untilDrawn(pillShown, "the local pill is visible");

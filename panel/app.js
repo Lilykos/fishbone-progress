@@ -43433,7 +43433,7 @@ var messages = {
   },
   loading: "Loading\u2026",
   loadingProgress: "Loading progress",
-  productName: "Fishbone Progress",
+  productName: "fishbone Progress",
   readProgressHint: "Check that Orca is still running this plugin. It tries again every few seconds, or try again now.",
   noWorkspaceTitle: "No workspace open",
   noWorkspaceBody: "Open a workspace to see its progress.",
@@ -43529,7 +43529,7 @@ var messages = {
   answerNoTarget: {
     unknown: "This workspace isn't available on this computer.",
     not_open: "This question isn't open in this run.",
-    no_session: "Fishbone Progress doesn't know which agent asked, so there's no terminal to type it into.",
+    no_session: "fishbone Progress doesn't know which agent asked, so there's no terminal to type it into.",
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
     not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
@@ -43537,7 +43537,7 @@ var messages = {
     // line says what Orca lists rather than asserting a fact it cannot prove.
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
-    ambiguous: "Several live agents of the kind that asked are in its workspace, so Fishbone Progress can't tell which one asked.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so fishbone Progress can't tell which one asked.",
     unconfirmed: "Can't confirm this is the agent that asked.",
     // #164: Orca refused the text because that terminal is in another workspace.
     outside_focus: "Orca only types into the workspace that's open."
@@ -43545,8 +43545,8 @@ var messages = {
   chooseAnswer: (id2, letter) => `Choose ${letter} for ${id2}`,
   agent: "the agent",
   asked: "Asked ",
-  openProgress: "Open Fishbone Progress",
-  needsYou: "Fishbone Progress needs you",
+  openProgress: "Open fishbone Progress",
+  needsYou: "fishbone Progress needs you",
   nothingNeedsYou: "Nothing needs you right now.",
   questionPosition: (total) => ["Question ", ` of ${total}`],
   previousQuestion: "Previous question",
@@ -43602,12 +43602,12 @@ var messages = {
   copyPathDone: "Copied path",
   copyPathFailure: "Couldn't copy. Select the path and use Copy.",
   openFailure: "Couldn't open it",
-  openRefused: "Fishbone Progress opens only images, video, audio, PDFs and text files",
+  openRefused: "fishbone Progress opens only images, video, audio, PDFs and text files",
   linkFailure: "Couldn't open this link.",
   showFewer: "Show fewer",
   seeWhatsNew: "See what\u2019s new",
   dismissWhatsNew: "Dismiss what's new",
-  whatsNewAll: "What\u2019s new in Fishbone Progress",
+  whatsNewAll: "What\u2019s new in fishbone Progress",
   gotIt: "Got it",
   loadingPreview: "Loading preview",
   truncatedText: "Showing the first 256 KB.",
@@ -43725,7 +43725,7 @@ var messages = {
   showOlder: (count) => `Show ${count} older`,
   newVersion: (version2) => `New in ${version2}:`,
   updatedTo: (version2) => `Updated to ${version2}:`,
-  whatsNewTitle: (version2) => `What\u2019s new in Fishbone Progress ${version2}`,
+  whatsNewTitle: (version2) => `What\u2019s new in fishbone Progress ${version2}`,
   loadingPieces: (kind, percent) => `Loading ${kind === "pdf" ? "PDF" : "video"}, ${percent}%`,
   previewError: (error2) => `Couldn't preview it: ${error2}`,
   emptyFolder: (title) => `Nothing in ${title} yet.`,
@@ -43805,7 +43805,7 @@ var messages = {
   browseRuns: "Browse runs",
   // Orca (#52): copying a handoff recap for another agent.
   copyRecap: "Copy recap",
-  progressMenu: "Fishbone Progress menu",
+  progressMenu: "fishbone Progress menu",
   settingsItem: "Settings",
   gearRecapHint: "Paste a handoff recap of this run into another agent",
   gearRunsHint: "Every run this worktree recorded",
@@ -48297,7 +48297,7 @@ var LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" wi
 var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
 function Logo({ size }) {
   const svg2 = LOGO_SVG.replace('width="512" height="512"', `width="${size}" height="${size}"`);
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { role: "img", "aria-label": "Fishbone Progress logo", style: { width: size, height: size, flex: "none", display: "block" }, dangerouslySetInnerHTML: { __html: svg2 } });
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { role: "img", "aria-label": "fishbone Progress logo", style: { width: size, height: size, flex: "none", display: "block" }, dangerouslySetInnerHTML: { __html: svg2 } });
 }
 
 // adapter/host.tsx
@@ -51739,7 +51739,7 @@ function contribute(client) {
   const panel = progressPanel();
   const stopPanel = client.addWorkspacePanel({
     id: panel.id,
-    title: "Fishbone Progress",
+    title: "fishbone Progress",
     icon: "ListChecks",
     locations: [panel.location],
     Component: (props) => /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(ProgressPanel, { ...props, openSettings: () => client.openSettings(SETTINGS_ID) })

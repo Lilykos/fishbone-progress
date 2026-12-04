@@ -51,7 +51,7 @@ const directory = process.env.FISHBONE_PROGRESS_PLUGIN_DIR || ${JSON.stringify(d
 // Orca installs plugins from Git with the command already built in dist/.
 const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
-  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Fishbone Progress panel in Orca.");
+  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the fishbone Progress panel in Orca.");
   process.exit(1);
 }
 const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });

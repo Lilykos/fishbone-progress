@@ -1,6 +1,6 @@
 # Contributing
 
-Fishbone Progress supports macOS only. Linux and Windows are not supported.
+fishbone Progress supports macOS only. Linux and Windows are not supported.
 
 ## Setup
 

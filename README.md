@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
-    <img src="docs/wordmark.svg" alt="Fishbone Progress" width="520">
+    <img src="docs/wordmark.svg" alt="fishbone Progress" width="520">
   </picture>
 </p>
 
-<h1 align="center">Fishbone Progress</h1>
+<h1 align="center">fishbone Progress</h1>
 
 <p align="center"><strong>A live progress dashboard per worktree for Orca: what each agent is doing, what is stuck, and what it needs from you.</strong></p>
 
@@ -21,11 +21,11 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/panel-light.webp">
-    <img src="docs/screenshots/panel-light.webp" width="500" alt="The Fishbone Progress panel, its logo at the top left, for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its stage, agent and issue.">
+    <img src="docs/screenshots/panel-light.webp" width="500" alt="The fishbone Progress panel, its logo at the top left, for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its stage, agent and issue.">
   </picture>
 </p>
 
-Long agent jobs go quiet. Fishbone Progress gives each worktree a dashboard that agents keep current with the `fishbone-progress` command: their tickets, what's stuck, questions for you and finished work. Each change adds one line to the worktree's progress file, which lives outside the repo, so git never sees it. The **Fishbone Progress** panel draws the dashboard from that file and updates by itself.
+Long agent jobs go quiet. fishbone Progress gives each worktree a dashboard that agents keep current with the `fishbone-progress` command: their tickets, what's stuck, questions for you and finished work. Each change adds one line to the worktree's progress file, which lives outside the repo, so git never sees it. The **fishbone Progress** panel draws the dashboard from that file and updates by itself.
 
 ## What it does
 
@@ -59,21 +59,21 @@ Long agent jobs go quiet. Fishbone Progress gives each worktree a dashboard that
 
 ## Install
 
-Fishbone Progress is **macOS only** and needs Orca 1.4.274 or later. In Orca, install it from GitHub:
+fishbone Progress is **macOS only** and needs Orca 1.4.274 or later. In Orca, install it from GitHub:
 
 ```sh
 orca plugin install https://github.com/Lilykos/fishbone-progress
 ```
 
-Orca lists what Fishbone Progress asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `fishbone-progress` command. Then open the Fishbone Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
+Orca lists what fishbone Progress asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `fishbone-progress` command. Then open the fishbone Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
 
 - **Install command** writes `~/.local/bin/fishbone-progress`, which runs the command from the copy of the plugin Orca runs, so it keeps working after updates.
 - **Install skill** links the plugin's `fishbone-progress` skill into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. New agent sessions pick it up.
-- **With [skillshare](https://github.com/runkids/skillshare)** on your computer, Install skill adds the skill to skillshare's source instead (`skillshare install` from the plugin's folder, then `skillshare sync`), so every agent skillshare manages gets it. When the plugin updates, Fishbone Progress refreshes it and syncs again. A `fishbone-progress` skill in skillshare that Fishbone Progress didn't install is left alone.
+- **With [skillshare](https://github.com/runkids/skillshare)** on your computer, Install skill adds the skill to skillshare's source instead (`skillshare install` from the plugin's folder, then `skillshare sync`), so every agent skillshare manages gets it. When the plugin updates, fishbone Progress refreshes it and syncs again. A `fishbone-progress` skill in skillshare that fishbone Progress didn't install is left alone.
 
 Neither one replaces a file you made.
 
-To work on Fishbone Progress itself, load a clone as a development copy instead:
+To work on fishbone Progress itself, load a clone as a development copy instead:
 
 ```sh
 git clone https://github.com/Lilykos/fishbone-progress && cd fishbone-progress
@@ -94,7 +94,7 @@ npm install && orca plugin dev load .
 
 The dashboard shows, from the top down:
 
-- **The header:** the Fishbone Progress logo at the left, the run's title, and under it the workspace's name in a faded line. Then a headline pill, such as "4 of 7 tickets done", with the questions and stuck tickets beside it when there are any.
+- **The header:** the fishbone Progress logo at the left, the run's title, and under it the workspace's name in a faded line. Then a headline pill, such as "4 of 7 tickets done", with the questions and stuck tickets beside it when there are any.
 - **Dates:** **Started** (with a flag icon) sits directly above either **Finished**, with the run's outcome, or, while the run is going, the now line and **Updated**. The dates start in the same column.
 - **Time:** the header reads **DONE ~N%**: the percent of the points done, meaning the points of finished tickets against the points of all the tickets (the tilde stays until everything is done, when it reads 100%). On the right, **Worked** (the time the started tickets have taken so far, running ones counting up) sits beside **LEFT ~Xh Ym** once the run has three finished tickets to forecast from: the remaining points times the median minutes per point of those finished tickets. Before that, Worked stands alone. Once the run is finished, **TOOK** stands alone. The forecast is work time, not wall-clock: tickets can run in parallel, so the run can finish sooner than it says. Because tickets can run in parallel, Worked can be more than the clock time since the run started.
 - **The bar:** one segment per ticket, as wide as its points. A waiting or not-started segment is empty, a done one is filled, a working one has a moving light, a quiet one has amber stripes and a blocked one has red stripes. Hover a segment to see its task, its points, its stage while it works (otherwise its state, such as Done or Blocked), and when it started (and how long it took, once done).
@@ -106,7 +106,7 @@ The dashboard shows, from the top down:
   - the facts: **Running** and **Updated** for a working ticket, **Quiet** in the warning colour once a working ticket has recorded nothing for over 30 minutes, and **Took** and **Done** for a finished ticket.
 
   Press a ticket for its story: its header, its latest note, its facts (when it started, its size in points, and what it took once done), its activity grouped by stage, and its questions and deliverables. Long notes fold behind More.
-- **Questions:** each with a permanent reference (Q1, Q2, ...), lettered options, and the option the agent recommends. You pick what the agent does while you decide in Orca's Settings (Settings → Plugins → Fishbone Progress). **Stop**: it stops all work until you answer. **Work around**, the default: it holds what your answer affects and keeps working on the rest. **Keep building**: it builds its recommendation and changes course if you pick another, except for big questions, which wait. Each option has **Copy**, which copies `Q2 (title): B` for you to paste to the agent. **Record answer** saves what you picked, then types it into the terminal of the agent that asked, when the log names that agent and it is running. When it can't be delivered the panel says why, and where the answer can still be used elsewhere it offers the saved answer to copy.
+- **Questions:** each with a permanent reference (Q1, Q2, ...), lettered options, and the option the agent recommends. You pick what the agent does while you decide in Orca's Settings (Settings → Plugins → fishbone Progress). **Stop**: it stops all work until you answer. **Work around**, the default: it holds what your answer affects and keeps working on the rest. **Keep building**: it builds its recommendation and changes course if you pick another, except for big questions, which wait. Each option has **Copy**, which copies `Q2 (title): B` for you to paste to the agent. **Record answer** saves what you picked, then types it into the terminal of the agent that asked, when the log names that agent and it is running. When it can't be delivered the panel says why, and where the answer can still be used elsewhere it offers the saved answer to copy.
 - **Reviews:** a deliverable is **Ready to review** until you say otherwise. Mark it **Reviewed**, or ask for **Changes requested** with a short comment the agent reads. These states live under the **Deliverables** tab of the ticket's dialog. Recording a review only records it: no agent is messaged or started, and no ticket moves.
 - **Earlier runs:** **Browse runs** in the gear menu (top right of the panel) lists every run this worktree recorded, with its date, outcome and unfinished work. One opens read-only with its own tickets, questions and deliverables; the current run stays the dashboard's main view. A deliverable whose file was moved or deleted says so instead of failing, and one whose file is still there opens in the same preview the live run uses.
 
@@ -118,30 +118,30 @@ A working ticket is **Quiet** once it has gone over 30 minutes without a recorde
 
 ## In Orca
 
-- **The Fishbone Progress panel** in the right sidebar shows the workspace you have focused, and follows you when you switch. **Progress: Open panel** in the command palette opens it. The cog at its top right opens the plugin's settings.
+- **The fishbone Progress panel** in the right sidebar shows the workspace you have focused, and follows you when you switch. **Progress: Open panel** in the command palette opens it. The cog at its top right opens the plugin's settings.
 - **The pill strip** at the top of the panel: when questions wait or something is stuck, a pill says so (`3 questions`, `3Q · 1 stuck`), and pressing it shows the questions with their Record answer and Copy buttons.
 - **The status bar** shows the focused workspace's questions and stuck tickets when something needs you, like `Progress · 2 questions · 1 stuck`, and hides when nothing does. Pressing it opens the panel.
-- **Notifications:** a desktop notification when an agent asks a new question in any workspace on this computer. Turn it off in Settings → Plugins → Fishbone Progress. Orca has refused these timer-driven calls from a development copy, so check notifications with an installed copy. The status bar is kept current from the panel while it is open.
+- **Notifications:** a desktop notification when an agent asks a new question in any workspace on this computer. Turn it off in Settings → Plugins → fishbone Progress. Orca has refused these timer-driven calls from a development copy, so check notifications with an installed copy. The status bar is kept current from the panel while it is open.
 - **Deliverables:** images, videos, Markdown and text preview in the panel. HTML reports open as static pages: inline styles and data images work, but scripts, links and network access do not. PDFs open in an Orca tab; other files open in their local app. Files from outside the dashboard worktree are copied into its attachments when recorded. See [report compatibility](docs/workflow.md#report-compatibility) for older reports and PDFs.
 
-## What Fishbone Progress asks Orca for
+## What fishbone Progress asks Orca for
 
-Orca shows each permission in its own words before you approve Fishbone Progress. Orca has no narrower version of any of these permissions, so each approval text is wider than what the plugin does with it. The table says what it uses each one for, and what the approval text covers beyond that.
+Orca shows each permission in its own words before you approve fishbone Progress. Orca has no narrower version of any of these permissions, so each approval text is wider than what the plugin does with it. The table says what it uses each one for, and what the approval text covers beyond that.
 
-| Permission | What Fishbone Progress uses it for | What the approval text covers beyond that |
+| Permission | What fishbone Progress uses it for | What the approval text covers beyond that |
 | --- | --- | --- |
-| **Read workspaces** | Lists workspaces to find the one the panel shows, its folder, branch and status. Refreshes when the focused workspace or its terminals change. | Project lists and the terminal lists of each workspace. Fishbone Progress doesn't use either. |
-| **Agent status** | Reads the agents in a workspace when it draws a run: the agent on each ticket, and whether it is still running, which holds back the "possibly stale" warning. It asks when it needs to; it does not subscribe to change notifications, though the approval text says "get notified". | Nothing: the approval text says notified, and Fishbone Progress only reads. |
-| **Past agent sessions** | Reads the titles of the newest 200 past sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. Fishbone Progress asks only for that workspace. A workspace Orca no longer lists has no title to read. | Every workspace's past sessions, with each session's agent, branch, times, and message and token counts. Fishbone Progress reads only the session id and title. |
+| **Read workspaces** | Lists workspaces to find the one the panel shows, its folder, branch and status. Refreshes when the focused workspace or its terminals change. | Project lists and the terminal lists of each workspace. fishbone Progress doesn't use either. |
+| **Agent status** | Reads the agents in a workspace when it draws a run: the agent on each ticket, and whether it is still running, which holds back the "possibly stale" warning. It asks when it needs to; it does not subscribe to change notifications, though the approval text says "get notified". | Nothing: the approval text says notified, and fishbone Progress only reads. |
+| **Past agent sessions** | Reads the titles of the newest 200 past sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. fishbone Progress asks only for that workspace. A workspace Orca no longer lists has no title to read. | Every workspace's past sessions, with each session's agent, branch, times, and message and token counts. fishbone Progress reads only the session id and title. |
 | **Storage** | Remembers which questions it already told you about, so each one notifies once. | Nothing: it is the plugin's own storage. |
 | **Settings** | Reads and saves its three settings: the question mode, notifications and the working indicator. | Nothing: it is the plugin's own settings. |
 | **Notifications** | A desktop notification when an agent asks a new question. | Nothing: the notification carries the plugin's name. |
-| **Open and focus** (`workspace:write`) | When you press for one: shows another workspace, focuses an agent's terminal, or opens a file, Markdown link or PDF in an Orca editor tab. | Renaming workspaces, hiding projects from the sidebar, and running Orca's built-in commands. Fishbone Progress does none of these. |
-| **Type into terminals** | **Record answer** saves your answer and types it into the terminal of the agent that asked, only when you press it. | Opening and closing terminals, and typing or running any other command in any terminal. Fishbone Progress does none of these. |
+| **Open and focus** (`workspace:write`) | When you press for one: shows another workspace, focuses an agent's terminal, or opens a file, Markdown link or PDF in an Orca editor tab. | Renaming workspaces, hiding projects from the sidebar, and running Orca's built-in commands. fishbone Progress does none of these. |
+| **Type into terminals** | **Record answer** saves your answer and types it into the terminal of the agent that asked, only when you press it. | Opening and closing terminals, and typing or running any other command in any terminal. fishbone Progress does none of these. |
 | **Run its own code** | The worker runs as your account. It reads each worktree's progress file, writes under `~/.local/state/fishbone-progress/` (copies of deliverables from outside the worktree included), and runs Orca's `orca` command for **Progress: Open panel** (and, when an agent claims a ticket, to look up which agent it is). The Install buttons write only the files they name, and **Save to repo…** writes runs only to the folder you pick. | The worker has your account's access to this computer, which is wider than those paths. |
-| **Agent launches** (hook) | When Orca starts an agent in a workspace, Fishbone Progress adds one environment variable, `PROGRESS_AGENT_CWD`, naming that workspace, so an agent working in its own checkout still records on the right dashboard. It changes nothing else and never blocks a launch. | Nothing: it is a hook on agent launches, which Orca lists with the plugin. |
+| **Agent launches** (hook) | When Orca starts an agent in a workspace, fishbone Progress adds one environment variable, `PROGRESS_AGENT_CWD`, naming that workspace, so an agent working in its own checkout still records on the right dashboard. It changes nothing else and never blocks a launch. | Nothing: it is a hook on agent launches, which Orca lists with the plugin. |
 
-Fishbone Progress also updates its status bar item and opens web links in your browser. Orca needs no permission for either.
+fishbone Progress also updates its status bar item and opens web links in your browser. Orca needs no permission for either.
 
 ## Recording progress
 
@@ -172,14 +172,14 @@ orca plugin dev load .
 
 ## Credits
 
-**Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda)**, for [Paseo](https://paseo.sh). Fishbone Progress began from its MIT-licensed code, has since changed a great deal, and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records the exact lineage: the upstream commit it began from and every change made since. Bundled third-party code is listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md), and the agent marks in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
+**Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda)**, for [Paseo](https://paseo.sh). fishbone Progress began from its MIT-licensed code, has since changed a great deal, and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records the exact lineage: the upstream commit it began from and every change made since. Bundled third-party code is listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md), and the agent marks in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
 
 ## Changelog
 
 ### 1.0.0
 
-- [New] **Fishbone Progress.** A live progress dashboard for every Orca worktree, inspired by Paseo Progress 1.14.7: the panel, the `fishbone-progress` command and the `fishbone-progress` skill, with each worktree's progress kept under `~/.local/state/fishbone-progress/`.
-- [New] **Run header and time.** The Fishbone Progress logo, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket is sized in story points, and its time is every minute it is working.
+- [New] **fishbone Progress.** A live progress dashboard for every Orca worktree, inspired by Paseo Progress 1.14.7: the panel, the `fishbone-progress` command and the `fishbone-progress` skill, with each worktree's progress kept under `~/.local/state/fishbone-progress/`.
+- [New] **Run header and time.** The fishbone Progress logo, the run's title and workspace, Started, Finished or Updated, a bar with one segment per ticket, and Worked, Took and the forecast LEFT. A ticket is sized in story points, and its time is every minute it is working.
 - [New] **Tickets.** Stage pills, Blocked and Quiet states, and a story for each ticket with its stage, agent, size, issue, activity, questions and deliverables.
 - [New] **Questions.** Lettered options with a recommendation, a choice of what the agent does while you decide, and Record answer, which types the answer into the asking agent's terminal when it is running.
 - [New] **Reviews and earlier runs.** Deliverables can be marked Reviewed or sent back with Changes requested. Browse runs lists earlier runs of the worktree, and Save to repo keeps runs in the repo.

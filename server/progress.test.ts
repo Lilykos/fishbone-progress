@@ -2958,7 +2958,7 @@ test("only files whose default app shows them open on the host, and the panel of
     }).then(
       () => true,
       (error: Error) => {
-        assert.match(error.message, /^Fishbone Progress opens only images, video, audio, PDFs and text files, not /);
+        assert.match(error.message, /^fishbone Progress opens only images, video, audio, PDFs and text files, not /);
         return false;
       },
     );
@@ -3474,8 +3474,8 @@ test("relinking repoints only links into a copy of this plugin", async (t) => {
 
 test("Settings shows the skill as agents read it, without its frontmatter", async () => {
   const shipped = skillDocument(await readFile(join(skillSource(fileURLToPath(new URL("..", import.meta.url))), "SKILL.md"), "utf8"));
-  assert.match(shipped.description, /^Keep the Fishbone Progress dashboard in Orca live/);
-  assert.match(shipped.markdown, /^# Fishbone Progress\n/);
+  assert.match(shipped.description, /^Keep the fishbone Progress dashboard in Orca live/);
+  assert.match(shipped.markdown, /^# fishbone Progress\n/);
   assert.deepEqual(skillDocument('---\r\nname: x\r\ndescription: "Quoted: yes"\r\n---\r\n\nBody'), { markdown: "Body", description: "Quoted: yes" });
   assert.deepEqual(skillDocument("# No frontmatter"), { markdown: "# No frontmatter", description: "" });
 });

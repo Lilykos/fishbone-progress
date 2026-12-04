@@ -10,11 +10,11 @@ const directory = fileURLToPath(new URL("..", import.meta.url));
 // The harness runs plugin code in its own realm; compare plain copies.
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 
-test("registers the Fishbone Progress panel and a Command Center item that opens it as a tab", async () => {
+test("registers the fishbone Progress panel and a Command Center item that opens it as a tab", async () => {
   const h = clientHarness(directory);
   const stop = h.load("index.client.tsx").default(h.client);
   assert.deepEqual(plain(h.panels.map(({ id, title, locations }) => ({ id, title, locations }))), [
-    { id: "fishbone-progress", title: "Fishbone Progress", locations: ["explorer"] },
+    { id: "fishbone-progress", title: "fishbone Progress", locations: ["explorer"] },
   ]);
   const [item] = h.commandItems;
   assert.equal(item.title, "Progress: Open panel");
@@ -43,7 +43,7 @@ test("on Android, PDFs opened in a tab keep Paseo's own panel", () => {
   assert.equal(h.filePanels.length, 0);
 });
 
-test("on a phone, Fishbone Progress opens in Explorer", () => {
+test("on a phone, fishbone Progress opens in Explorer", () => {
   const h = clientHarness(directory, { "react-native": { Platform: { OS: "ios" } } });
   const stop = h.load("index.client.tsx").default(h.client);
   assert.deepEqual(JSON.parse(JSON.stringify(h.panels.map(({ id, locations }) => ({ id, locations })))), [{ id: "fishbone-progress", locations: ["explorer"] }]);

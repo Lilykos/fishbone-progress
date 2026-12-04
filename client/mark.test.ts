@@ -1,4 +1,4 @@
-// The plugin's marks. The sidebar icon is the Fishbone Progress glyph from
+// The plugin's marks. The sidebar icon is the fishbone Progress glyph from
 // branding/fishbone/ (the panel's header logo is checked in client/logo.test.ts).
 // The Pages site and the README's wordmarks draw the same logo, branding/fishbone/logo.svg.
 import assert from "node:assert/strict";
@@ -75,7 +75,7 @@ function pathBox(d: string): { minX: number; minY: number; maxX: number; maxY: n
   return box;
 }
 
-test("the sidebar icon is the Fishbone Progress glyph, one fill path Orca draws in the theme colour", async () => {
+test("the sidebar icon is the fishbone Progress glyph, one fill path Orca draws in the theme colour", async () => {
   const manifest = JSON.parse(await read("orca-plugin.json"));
   const icon = manifest.contributes.panels[0].icon;
   const brand = JSON.parse(await read("branding/fishbone/sidebar-icon.json"));
@@ -98,7 +98,7 @@ test("the sidebar icon is the Fishbone Progress glyph, one fill path Orca draws 
   assert.match(manifest.engines.orca, />=1\.4\.(27[4-9]|2[89]\d|[3-9]\d\d)/, "path icons need Orca 1.4.274");
 });
 
-test("the site draws one mark everywhere: each page's symbol and the README's wordmarks are the Fishbone Progress logo", async () => {
+test("the site draws one mark everywhere: each page's symbol and the README's wordmarks are the fishbone Progress logo", async () => {
   // The logo's own elements (its tile, glow and paths), in order: what every copy must draw.
   const elements = (text: string) => [...text.matchAll(/<(?:rect|circle|path)\b[^>]*\/>/g)].map((match) => match[0]);
   const logo = elements(await read("branding/fishbone/logo.svg"));
@@ -119,7 +119,7 @@ test("the site draws one mark everywhere: each page's symbol and the README's wo
     const drawn = elements(wordmark);
     assert.deepEqual(drawn.slice(0, logo.length), logo, `${file} draws the logo first, unchanged`);
     assert.equal(drawn.length, logo.length + 1, `${file} adds one path: the name`);
-    assert.match(wordmark, /<title>Fishbone Progress<\/title>/, `${file} is titled with the name`);
+    assert.match(wordmark, /<title>fishbone Progress<\/title>/, `${file} is titled with the name`);
     assert.doesNotMatch(wordmark, /<text|@font-face|@import|href=/, `${file}: the name is outlined, no font to load or ship`);
   }
   const ink = (file: string) => read(file).then((text) => text.match(/<path fill="(#[0-9a-f]{6})" transform/)?.[1]);
