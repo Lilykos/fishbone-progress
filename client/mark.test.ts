@@ -1,14 +1,11 @@
 // The plugin's marks. The sidebar icon is the Fishbone Progress glyph from
 // branding/fishbone/ (the panel's header logo is checked in client/logo.test.ts).
-// The site keeps the Tidemark orca until it is rebranded, so its check keeps the
-// site's own copies of that mark in agreement with each other.
+// The Pages site and the README's wordmarks draw the same logo, branding/fishbone/logo.svg.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
-// The painted bounds of the site's orca mark in its own units (measured from a render).
-const PAINTED = { left: -170.5, top: -207, right: 234.5, bottom: 241.5 };
 
 // Bounding box of a path made of M L H V C S Q T Z (absolute or relative). Curves are
 // sampled, so the box is the drawn extent rather than the control points.
@@ -101,19 +98,32 @@ test("the sidebar icon is the Fishbone Progress glyph, one fill path Orca draws 
   assert.match(manifest.engines.orca, />=1\.4\.(27[4-9]|2[89]\d|[3-9]\d\d)/, "path icons need Orca 1.4.274");
 });
 
-test("the site draws one mark everywhere: each page's symbol and the README's wordmark agree", async () => {
-  const paths = (text: string) => [...text.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]);
-  const wordmark = await read("docs/wordmark.svg");
-  let own: string[] | null = null;
+test("the site draws one mark everywhere: each page's symbol and the README's wordmarks are the Fishbone Progress logo", async () => {
+  // The logo's own elements (its tile, glow and paths), in order: what every copy must draw.
+  const elements = (text: string) => [...text.matchAll(/<(?:rect|circle|path)\b[^>]*\/>/g)].map((match) => match[0]);
+  const logo = elements(await read("branding/fishbone/logo.svg"));
+  assert.ok(logo.length >= 3 && logo[0].startsWith("<rect"), "branding/fishbone/logo.svg is a tile with the drawing on it");
   for (const page of ["docs/index.html", "docs/guide.html", "docs/404.html"]) {
     const html = await read(page);
-    const symbol = html.match(/<symbol id="orca"[\s\S]*?<\/symbol>/)?.[0];
-    assert.ok(symbol, `${page} defines the mark once`);
-    own ??= paths(symbol);
-    assert.deepEqual(paths(symbol), own, `${page} draws the same paths as the other pages`);
-    assert.match(symbol, new RegExp(`viewBox="${PAINTED.left} ${PAINTED.top} ${PAINTED.right - PAINTED.left} ${PAINTED.bottom - PAINTED.top}"`), `${page} crops the mark to the drawing`);
+    assert.doesNotMatch(html, /<symbol id="orca"|href="#orca"/, `${page} no longer draws the Tidemark orca`);
+    const symbols = html.match(/<symbol id="logo"[\s\S]*?<\/symbol>/g) ?? [];
+    assert.equal(symbols.length, 1, `${page} defines the logo once`);
+    assert.deepEqual(elements(symbols[0]), logo, `${page} draws branding/fishbone/logo.svg, element for element`);
+    assert.match(symbols[0], /viewBox="0 0 512 512"/, `${page} keeps the logo's own 512 grid, the tile's full extent`);
+    const uses = [...html.matchAll(/<use href="#([^"]+)"/g)].map((match) => match[1]);
+    assert.ok(uses.length >= 2, `${page} shows the logo in its header and footer`);
+    assert.deepEqual([...new Set(uses)], ["logo"], `${page} uses only the logo symbol`);
   }
-  for (const d of own!) assert.ok(wordmark.includes(`d="${d}"`), "the wordmark carries the same mark");
-  assert.doesNotMatch(wordmark, /<text|@font-face|@import|href=/, "the name is outlined: no font to load or ship");
+  for (const file of ["docs/wordmark.svg", "docs/wordmark-dark.svg"]) {
+    const wordmark = await read(file);
+    const drawn = elements(wordmark);
+    assert.deepEqual(drawn.slice(0, logo.length), logo, `${file} draws the logo first, unchanged`);
+    assert.equal(drawn.length, logo.length + 1, `${file} adds one path: the name`);
+    assert.match(wordmark, /<title>Fishbone Progress<\/title>/, `${file} is titled with the name`);
+    assert.doesNotMatch(wordmark, /<text|@font-face|@import|href=/, `${file}: the name is outlined, no font to load or ship`);
+  }
+  const ink = (file: string) => read(file).then((text) => text.match(/<path fill="(#[0-9a-f]{6})" transform/)?.[1]);
+  assert.equal(await ink("docs/wordmark.svg"), "#0e1a20", "dark ink on light pages");
+  assert.equal(await ink("docs/wordmark-dark.svg"), "#f3f7f6", "light ink on dark pages");
   assert.match(await read("README.md"), /docs\/wordmark\.svg/, "the README header shows the wordmark");
 });

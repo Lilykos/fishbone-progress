@@ -1,5 +1,5 @@
-/* Tidemark: the Pages site's one stylesheet, shared by index.html,
-   guide.html and 404.html. The orca's black and white with a sea-glass accent;
+/* Fishbone Progress: the Pages site's one stylesheet, shared by index.html,
+   guide.html and 404.html. Ink and paper with a sea-glass accent beside the logo's tile;
    the bar of story-point segments is the one recurring motif. */
 
 :root {
@@ -97,7 +97,7 @@ strong { font-weight: 650; }
    fold behind a Menu button once site.js runs; without it they wrap under the brand. */
 .site-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-top: 16px; padding-bottom: 16px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--display); font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; margin-right: auto; }
-.brand svg { width: 34px; height: 38px; flex: none; }
+.brand svg { width: 32px; height: 32px; flex: none; }
 .brand:hover { color: var(--ink); }
 .site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px; }
 .site-nav a { display: block; text-decoration: none; padding: 8px 10px; border-radius: 8px; font-weight: 500; }
@@ -283,7 +283,7 @@ h3 {
 .clock-sum b { color: var(--ink); }
 .clock figcaption { color: var(--ink-2); font-size: 0.9rem; margin-top: 16px; max-width: 52ch; }
 
-/* The exact words Orca shows for Tidemark outside the panel: set as text, not drawn. */
+/* The exact words Orca shows for Fishbone Progress outside the panel: set as text, not drawn. */
 .words { margin: 20px 0 0; display: grid; gap: 14px; max-width: 520px; }
 .words div { border: 1px solid var(--rule); border-radius: 12px; padding: 12px 16px; }
 .words dt { color: var(--ink-2); font-size: 0.86rem; margin-bottom: 4px; }
