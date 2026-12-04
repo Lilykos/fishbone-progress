@@ -11935,8 +11935,7 @@ function statusItem(report, m = messages, more = {}) {
   const readFailed = more.readFailed ?? 0;
   const truncated = Boolean(more.truncated);
   const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed || truncated);
-  if (!report?.configured && !waiting) return { visible: false };
-  if (!waiting && report?.run === "closed") return { visible: false };
+  if (!waiting) return { visible: false };
   const parts = ["Progress"];
   if (questions) parts.push(m.questionCount(questions));
   if (stuck) parts.push(m.stuckCount(stuck));
@@ -11948,7 +11947,7 @@ function statusItem(report, m = messages, more = {}) {
     visible: true,
     text: parts.join(" \xB7 "),
     tone: stuck || readFailed || truncated || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
-    tooltip: waiting ? m.needsYou : m.openProgress
+    tooltip: m.needsYou
   };
 }
 function permissionItem(workspace) {

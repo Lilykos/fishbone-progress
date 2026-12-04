@@ -18,7 +18,8 @@ test("the status item counts the focused workspace's questions and stuck work in
     tooltip: "Fishbone Progress needs you",
   });
   assert.deepEqual(statusItem(report({ questions: [{ id: "Q1", question: "a" }] })), { visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" });
-  assert.deepEqual(statusItem(report()), { visible: true, text: "Progress", tone: "neutral", tooltip: "Open Fishbone Progress" });
+  // Fishbone (guide §10): an open run with nothing waiting has nothing to say, so the item hides.
+  assert.deepEqual(statusItem(report()), { visible: false });
   assert.equal(statusItem(report({ run: "closed" })).visible, false, "a finished run with nothing waiting hides it");
   assert.equal(statusItem(null).visible, false, "no workspace, or no progress file");
 });

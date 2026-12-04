@@ -85,8 +85,9 @@ export function statusItem(report: WorkspaceAttention | null, m: ProgressMessage
   const readFailed = more.readFailed ?? 0;
   const truncated = Boolean(more.truncated);
   const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed || truncated);
-  if (!report?.configured && !waiting) return { visible: false };
-  if (!waiting && report?.run === "closed") return { visible: false };
+  // Fishbone (guide §10): the item says something or is hidden. With nothing waiting it used to
+  // read a bare "Progress"; the sidebar icon and "Progress: Open panel" still open the panel.
+  if (!waiting) return { visible: false };
   const parts = ["Progress"];
   if (questions) parts.push(m.questionCount(questions));
   if (stuck) parts.push(m.stuckCount(stuck));
@@ -98,7 +99,7 @@ export function statusItem(report: WorkspaceAttention | null, m: ProgressMessage
     visible: true,
     text: parts.join(" · "),
     tone: stuck || readFailed || truncated || more.danger ? "danger" : questions || permission || elsewhere ? "warning" : "neutral",
-    tooltip: waiting ? m.needsYou : m.openProgress,
+    tooltip: m.needsYou,
   };
 }
 
