@@ -42,7 +42,7 @@ Made by `npm run catalog-images` from the shots `npm run screenshots` takes. All
 
 ## Release checklist
 
-**Not yet released.** Don't tag, push a tag or create a release until the owner says so.
+**Released:** `v1.0.0` on 2026-12-04. For each later version, ask the owner before you tag, push a tag or create a release.
 
 1. `npm run verify` passes on the exact tree, with nothing uncommitted.
 2. `orca plugin validate . --json` and `orca plugin check . --json` report valid.
