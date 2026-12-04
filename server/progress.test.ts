@@ -2284,8 +2284,8 @@ test("show prints the dashboard as text for the agent", async (t) => {
     "Loan Options",
     "2 of 4 tasks done, 1 question waiting for you",
     "POSSIBLY STALE: no update for 10h 17m.",
-    "No recent Tidemark update",
-    "Task 03: Ticket 03: no Tidemark update for 10h 17m, since",
+    "No recent progress update",
+    "Task 03: Ticket 03: no progress update for 10h 17m, since",
     // #229: the run has recorded nothing for over an hour, so the working time since its
     // last event is left out; it read "10h 17m of est 2h" before. Under a minute it reads its points alone.
     "T03  Working, Fixes stage  5 points  Ticket 03",
@@ -2967,7 +2967,7 @@ test("only files whose default app shows them open on the host, and the panel of
     }).then(
       () => true,
       (error: Error) => {
-        assert.match(error.message, /^Tidemark opens only images, video, audio, PDFs and text files, not /);
+        assert.match(error.message, /^Fishbone Progress opens only images, video, audio, PDFs and text files, not /);
         return false;
       },
     );
@@ -3483,8 +3483,8 @@ test("relinking repoints only links into a copy of this plugin", async (t) => {
 
 test("Settings shows the skill as agents read it, without its frontmatter", async () => {
   const shipped = skillDocument(await readFile(join(skillSource(fileURLToPath(new URL("..", import.meta.url))), "SKILL.md"), "utf8"));
-  assert.match(shipped.description, /^Keep the Tidemark dashboard in Orca live/);
-  assert.match(shipped.markdown, /^# Tidemark\n/);
+  assert.match(shipped.description, /^Keep the Fishbone Progress dashboard in Orca live/);
+  assert.match(shipped.markdown, /^# Fishbone Progress\n/);
   assert.deepEqual(skillDocument('---\r\nname: x\r\ndescription: "Quoted: yes"\r\n---\r\n\nBody'), { markdown: "Body", description: "Quoted: yes" });
   assert.deepEqual(skillDocument("# No frontmatter"), { markdown: "# No frontmatter", description: "" });
 });

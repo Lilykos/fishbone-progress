@@ -377,7 +377,7 @@ function DashboardView({
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <Text accessibilityRole="header" style={{ flex: 1, color: colors.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>
-                  {dashboard.run?.title ?? "Tidemark"}
+                  {dashboard.run?.title ?? "Fishbone Progress"}
                 </Text>
                 {gear}
               </View>

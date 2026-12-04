@@ -78,7 +78,7 @@ test("the recap names its workspace and run, and marks what is measured against 
   assert.match(text, /A ticket's size is its story points, relative size, not hours; its time is every minute it was working/i, "the recap separates a size from measured time (#85, #230)");
   assert.match(text, /no file contents, no environment/i, "it says what it does not read");
   assert.match(text, /^Now: Writing the formatter$/m);
-  assert.match(text, /No recent Tidemark update: T02/, "a quiet ticket is uncertainty, not a blocker");
+  assert.match(text, /No recent progress update: T02/, "a quiet ticket is uncertainty, not a blocker");
   // Same input, same bytes: the recap is deterministic.
   assert.equal(recap(run()), text);
 });

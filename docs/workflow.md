@@ -1,4 +1,4 @@
-# Working with Tidemark
+# Working with Fishbone Progress
 
 This is the one statement of the workflow. The agent skill
 (`skills/tidemark/SKILL.md`), the panel's starter prompt, the
@@ -10,7 +10,7 @@ same command: everything below works with either name.
 
 Each task row shows its title, its state (the stage, Blocked or a wait), the chat that claimed it, its `--source` (a GitHub issue or PR gets an Issue button), and its time: how long it has been working and how long ago it was updated, or what it took once done. The ticket's size in points sits in its dialog. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the live panel, and a note without one only under whichever tasks were working then: always pass `--ticket`.
 
-Record on your ticket (`ticket update` or `activity add --ticket`) at least every 10 minutes. After 15 minutes with nothing recorded the panel can show the run as possibly stale, and a working ticket with no update for over 30 minutes shows as Quiet (`show` says "No Tidemark update for …"). A ticket's time is every minute it is working, whether or not it recorded anything. Deliverables and `ticker set` don't count as updates.
+Record on your ticket (`ticket update` or `activity add --ticket`) at least every 10 minutes. After 15 minutes with nothing recorded the panel can show the run as possibly stale, and a working ticket with no update for over 30 minutes shows as Quiet (`show` says "No progress update for …"). A ticket's time is every minute it is working, whether or not it recorded anything. Deliverables and `ticker set` don't count as updates.
 
 ## Coordinator
 
@@ -47,7 +47,7 @@ writes to, never where the command runs. A claim therefore still records the
 worker's real workspace, and the coordinator's dashboard shows the work.
 
 The path must already exist as a folder that is a git worktree or already has a
-Tidemark log; a typo is refused with the log path it would have used, so it can
+Fishbone Progress log; a typo is refused with the log path it would have used, so it can
 never create a dashboard nobody sees. Paseo's own state
 (`~/.local/state/paseo-progress`) is refused.
 

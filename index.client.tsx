@@ -9,7 +9,7 @@ export default function contribute(client: PluginClientContext) {
   const panel = progressPanel();
   const stopPanel = client.addWorkspacePanel({
     id: panel.id,
-    title: "Tidemark",
+    title: "Fishbone Progress",
     icon: "ListChecks",
     locations: [panel.location],
     Component: (props) => (
@@ -18,7 +18,7 @@ export default function contribute(client: PluginClientContext) {
   });
   const stopCommand = client.addCommandCenterItem({
     id: "open-progress",
-    title: "Open Tidemark",
+    title: "Progress: Open panel",
     icon: "ListChecks",
     keywords: ["dashboard", "tickets", "status", "questions"],
     context: "workspace",

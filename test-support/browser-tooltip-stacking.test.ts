@@ -166,7 +166,7 @@ test("the open gear menu is on top of the bar it hangs over", { timeout: OVERALL
         () =>
           page.evaluate<boolean>(`(() => {
             const open = document.querySelectorAll('[role="menuitem"]').length > 0;
-            if (!open) document.querySelector('[aria-label="Tidemark menu"]').click();
+            if (!open) document.querySelector('[aria-label="Fishbone Progress menu"]').click();
             return open;
           })()`),
         (opened) => opened,

@@ -192,11 +192,11 @@ export function recapText(options: RecapOptions): string {
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`,
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
-  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Tidemark update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.reporting.length) {
     const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (last update ${formatAgo(gap.since, nowMs)})`);
-    lines.push(`No recent Tidemark update: ${gaps.join("; ")}`);
+    lines.push(`No recent progress update: ${gaps.join("; ")}`);
   }
 
   if (dashboard.tickets.length) {
@@ -315,7 +315,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number, command = "ti
   if (!dashboard.run && !dashboard.tickets.length) return `No run yet. Start one with: ${command} start "<title>"`;
   const lines: string[] = [];
   const when = (iso: string) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
-  lines.push(dashboard.run?.title ?? "Tidemark");
+  lines.push(dashboard.run?.title ?? "Fishbone Progress");
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
@@ -335,9 +335,9 @@ export function dashboardText(dashboard: Dashboard, nowMs: number, command = "ti
   if (dashboard.reporting.length) {
     // Uncertainty about the reporting, not a blocker: say when Tidemark last
     // heard about the ticket instead of claiming the work is stuck (#48).
-    lines.push("", "No recent Tidemark update");
+    lines.push("", "No recent progress update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${gap.title}: no Tidemark update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
+      lines.push(`  ${gap.title}: no progress update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {

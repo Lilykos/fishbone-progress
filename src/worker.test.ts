@@ -24,7 +24,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     log: () => {},
   });
   await deactivate();
-  assert.deepEqual(commands, ["tidemark.open"], "Open Tidemark in the command palette");
+  assert.deepEqual(commands, ["tidemark.open"], "Progress: Open panel in the command palette");
   assert.deepEqual(handled.sort(), [
     "adapter.agent",
     "adapter.answer-target",
@@ -166,7 +166,7 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
   await deactivate();
   assert.deepEqual(calls.filter(([method]) => method === "statusBar.update").at(-1), [
     "statusBar.update",
-    { id: "tidemark", visible: true, text: "Tidemark · 1 question", tone: "warning", tooltip: "Tidemark needs you" },
+    { id: "tidemark", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" },
   ]);
 });
 
@@ -366,7 +366,7 @@ test("the panel's request keeps the status bar current, throttled to one update"
   const { request, calls } = await needsPanel(t, root, { truncated: false });
   await request();
   assert.deepEqual(calls.filter(([method]) => method === "statusBar.update"), [
-    ["statusBar.update", { id: "tidemark", visible: true, text: "Tidemark · 1 question", tone: "warning", tooltip: "Tidemark needs you" }],
+    ["statusBar.update", { id: "tidemark", visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" }],
   ]);
   await request();
   assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 1, "the cached request does not update the status bar again");

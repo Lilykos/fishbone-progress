@@ -111,7 +111,7 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   assert.match(shown, /Questions1 waiting/, "the open-question count stays on the questions section (#55)");
   assert.match(shown, /1 question/, "the attention pill in the strip");
   assert.ok(!panelRequests.includes("adapter.workspaces"), "the focused strip does not list every workspace");
-  await panel.press(/^Tidemark needs you$/);
+  await panel.press(/^Fishbone Progress needs you$/);
   assert.match(document.querySelector("[role=dialog]")?.textContent ?? "", /Should the repo be public/, "the pill opens the question popover");
   await panel.press(/^Close$/);
 
@@ -119,7 +119,7 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   // starts saving the run history there.
   await mkdir(join(root, "docs"));
   // The gear menu's item, not a footer row: open the menu, then choose the item.
-  await panel.press(/^Tidemark menu$/);
+  await panel.press(/^Fishbone Progress menu$/);
   await panel.press(/^Save to repo…/);
   await panel.press(/^docs$/);
   await panel.press(/^Use docs$/);
@@ -216,7 +216,7 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
   t.after(() => act(async () => unmount()));
   const panel = panelWait(element);
 
-  assert.match(await panel.textWhen((text) => /remote workspaces/.test(text), "the remote workspace notice"), /Tidemark isn't available for remote workspaces yet/);
+  assert.match(await panel.textWhen((text) => /remote workspaces/.test(text), "the remote workspace notice"), /Fishbone Progress isn't available for remote workspaces yet/);
 
   rows.splice(0, rows.length, { id: WORKSPACE, kind: "worktree", name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" } });
   await act(async () => void (await import("@tanstack/react-query")));
@@ -635,7 +635,7 @@ async function archivedPagePanel(t: test.TestContext, html: string, extension = 
 async function openArchivedPage(spot: Awaited<ReturnType<typeof archivedPagePanel>>) {
   const { panel, sheetWhen } = spot;
   await panel.textWhen((text) => /Phase 2: release/.test(text), "the live run");
-  await panel.press(/^Tidemark menu$/);
+  await panel.press(/^Fishbone Progress menu$/);
   await panel.press(/^Browse runs/);
   await sheetWhen((text) => /Phase 1: review/.test(text), "the run list");
   await panel.press(/^Open Phase 1: review$/);

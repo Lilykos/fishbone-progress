@@ -8,7 +8,7 @@ import type { AttentionResult } from "../shared/rpc";
 // - "open": on a phone, a one-tap way into the panel while a run is open.
 export type Pill =
   | { mode: "attention"; label: string; icon: "stuck" | "questions" }
-  | { mode: "started" | "open"; label: "Tidemark"; icon: "working" | "checklist" };
+  | { mode: "started" | "open"; label: "Progress"; icon: "working" | "checklist" };
 
 // What needs the user first, else the nudge, else (on a phone) the way in.
 // Null when there's no pill.
@@ -29,8 +29,8 @@ export function pillFor(
   }
   if (report.run === "closed") return null;
   const icon = report.run === "ticketsLeft" && workspace.running ? "working" : "checklist";
-  if (!report.panelOpened) return { mode: "started", label: "Tidemark", icon };
-  if (workspace.phone) return { mode: "open", label: "Tidemark", icon };
+  if (!report.panelOpened) return { mode: "started", label: "Progress", icon };
+  if (workspace.phone) return { mode: "open", label: "Progress", icon };
   return null;
 }
 

@@ -7115,7 +7115,7 @@ async function appendProgress(directory, now, write, after) {
 var MAX_EVENT_TEXT_CHARS = 64e3;
 function assertBoundedText(value, path = "event") {
   if (typeof value === "string") {
-    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Tidemark field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
+    if (value.length > MAX_EVENT_TEXT_CHARS) throw new InvalidEvent(`${path} is ${value.length} characters; a Fishbone Progress field may hold at most ${MAX_EVENT_TEXT_CHARS}.`);
     return;
   }
   if (Array.isArray(value)) {
@@ -8186,13 +8186,13 @@ async function openDeliverable(directory, id, opener, runId, trace) {
   const opened = await openVerified(realTarget, { realRoot: rootReal, trace });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not opened.`);
-  if (opened.state === "changed") throw new Error(`${path} changed while Tidemark read it, so it was not opened. Try again.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Fishbone Progress read it, so it was not opened. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it was not opened.`);
-  if (opened.state === "directory") throw new Error(`Tidemark opens only images, video, audio, PDFs and text files, not ${path}`);
+  if (opened.state === "directory") throw new Error(`Fishbone Progress opens only images, video, audio, PDFs and text files, not ${path}`);
   const { handle, real, info } = opened;
   let copy;
   try {
-    if (!opensOnHost(real)) throw new Error(`Tidemark opens only images, video, audio, PDFs and text files, not ${path}`);
+    if (!opensOnHost(real)) throw new Error(`Fishbone Progress opens only images, video, audio, PDFs and text files, not ${path}`);
     if (info.size > MAX_HOST_OPEN_BYTES)
       throw new Error(`${path} is ${formatBytes(info.size)}, too large to hand to its app from here (the limit is ${formatBytes(MAX_HOST_OPEN_BYTES)}). Open it from its folder instead.`);
     copy = await copyForHost(worktree, handle, info.size, real);
@@ -8205,16 +8205,16 @@ async function openDeliverable(directory, id, opener, runId, trace) {
 }
 async function copyForHost(worktree, handle, size, source) {
   const folder = ownedFolder(worktree, HOST_OPEN_FOLDER);
-  if (!folder) throw new Error("Tidemark can't open files from this dashboard: its own folder isn't where it should be.");
+  if (!folder) throw new Error("Fishbone Progress can't open files from this dashboard: its own folder isn't where it should be.");
   mkdirSync2(folder.lexical, { recursive: true, mode: 448 });
   await pruneHostOpens(folder.lexical);
   const content = await readExactly(handle, size);
-  if (content.length !== size) throw new Error(`${source} changed while Tidemark read it, so it was not opened. Try again.`);
+  if (content.length !== size) throw new Error(`${source} changed while Fishbone Progress read it, so it was not opened. Try again.`);
   const name = basename4(source) || "file";
   const folderName = randomUUID3();
   mkdirSync2(join8(folder.lexical, folderName), { recursive: true, mode: 448 });
   const target = await writeOwnedFile({ lexical: join8(folder.lexical, folderName), real: join8(folder.real, folderName) }, name, content);
-  if (!target) throw new Error("Tidemark couldn't make a copy to open: its own folder isn't where it should be.");
+  if (!target) throw new Error("Fishbone Progress couldn't make a copy to open: its own folder isn't where it should be.");
   return target;
 }
 async function pruneHostOpens(folder) {
@@ -8239,7 +8239,7 @@ async function previewDeliverable(directory, id, runId, trace) {
   const opened = await openVerified(realTarget, { realRoot: rootReal, trace });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
-  if (opened.state === "changed") throw new Error(`${path} changed while Tidemark read it, so it was not previewed. Try again.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Fishbone Progress read it, so it was not previewed. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") return { kind: "folder", ...await listFolder(opened.real) };
   const { handle, real, info } = opened;
@@ -8316,7 +8316,7 @@ async function readDeliverablePiece(directory, id, offset, runId) {
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
-  if (opened.state === "changed") throw new Error(`${path} changed while Tidemark read it, so it was not previewed. Try again.`);
+  if (opened.state === "changed") throw new Error(`${path} changed while Fishbone Progress read it, so it was not previewed. Try again.`);
   if (opened.state === "special") throw new Error(`${path} isn't a regular file, so it can't be previewed.`);
   if (opened.state === "directory") throw new Error(`${path} isn't a video or PDF.`);
   const kind2 = previewKind(opened.real);
@@ -8697,11 +8697,11 @@ function recapText(options) {
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
-  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Tidemark update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.reporting.length) {
     const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (last update ${formatAgo(gap.since, nowMs)})`);
-    lines.push(`No recent Tidemark update: ${gaps.join("; ")}`);
+    lines.push(`No recent progress update: ${gaps.join("; ")}`);
   }
   if (dashboard.tickets.length) {
     lines.push("", `${label}s (${dashboard.tickets.length})`);
@@ -8806,7 +8806,7 @@ function dashboardText(dashboard, nowMs, command = "tidemark") {
   if (!dashboard.run && !dashboard.tickets.length) return `No run yet. Start one with: ${command} start "<title>"`;
   const lines = [];
   const when = (iso) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
-  lines.push(dashboard.run?.title ?? "Tidemark");
+  lines.push(dashboard.run?.title ?? "Fishbone Progress");
   lines.push(headlineText(dashboard));
   if (dashboard.run?.finished) {
     lines.push(`Finished ${when(dashboard.run.finished.at)}: ${dashboard.run.finished.outcome}`);
@@ -8824,9 +8824,9 @@ function dashboardText(dashboard, nowMs, command = "tidemark") {
     lines.push("", `Skipped lines: ${dashboard.issues.map((issue2) => `line ${issue2.line} (${issue2.reason})`).join(", ")}`);
   }
   if (dashboard.reporting.length) {
-    lines.push("", "No recent Tidemark update");
+    lines.push("", "No recent progress update");
     for (const gap of dashboard.reporting) {
-      lines.push(`  ${gap.title}: no Tidemark update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
+      lines.push(`  ${gap.title}: no progress update for ${formatMinutes(minutesSince(gap.since, nowMs))}, since ${when(gap.since)}`);
     }
   }
   if (dashboard.stuck.length) {
@@ -8979,7 +8979,7 @@ function dashboardTarget(options, dashboard, fromEnv) {
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync3(store.directory)) {
     throw new UsageError(
-      `Refusing ${source} "${dashboard}": there is no worktree or Tidemark dashboard at "${root}". A log there would be written to ${store.shown}, where the Tidemark panel never looks. Give the coordinator's Orca worktree path.${hint}`
+      `Refusing ${source} "${dashboard}": there is no worktree or Fishbone Progress dashboard at "${root}". A log there would be written to ${store.shown}, where the Fishbone Progress panel never looks. Give the coordinator's Orca worktree path.${hint}`
     );
   }
   return root;
@@ -9445,7 +9445,7 @@ ${modeLine(mode)}`
   },
   "deliverable add": {
     usage: `deliverable add "<title>" <path or http(s) URL> [--ticket <id>] [--kind ${DELIVERABLE_KINDS.join("|")}]`,
-    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Tidemark panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
+    summary: `Add something the user can review. Pass --ticket: the panel lists deliverables in their ticket's dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard's worktree (your own checkout, a scratchpad) is copied into the dashboard's own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Fishbone Progress panel's preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web \u2014 a report cannot reach the network from there, and an interactive page won't run. Keep the page self-contained and embed images as data URIs.`,
     options: { ticket: { type: "string" }, kind: { type: "string" } },
     async run({ positionals, values, state, cwd, root }) {
       const title = required2(positionals[0], "deliverable title");
@@ -9482,7 +9482,7 @@ ${modeLine(mode)}`
   // untouched.
   "deliverable import": {
     usage: `deliverable import <id> --source <the path it recorded> [--run <title, number, latest or #id>]`,
-    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Tidemark copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
+    summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before Fishbone Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
     async run({ positionals, values, state, root }) {
@@ -9721,7 +9721,7 @@ async function recordPath(target, cwd, root, id, scope) {
 }
 function copyFailure(copied, source) {
   if (copied.state === "changed")
-    throw new UsageError(`${source} changed into a link or another file while Tidemark read it, so nothing was copied. Run the command again.`);
+    throw new UsageError(`${source} changed into a link or another file while Fishbone Progress read it, so nothing was copied. Run the command again.`);
   if (copied.state === "unavailable")
     throw new UsageError(`This dashboard's attachments folder isn't the plugin's own any more (a link where its store or its folder should be), so nothing was copied. Remove the link and run the command again.`);
 }
@@ -9764,7 +9764,7 @@ function guessKind(target, isUrl, cwd) {
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
-var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Tidemark panel.";
+var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Fishbone Progress panel.";
 var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 var INSTALL_SUMMARY = "Write the tidemark launcher (default ~/.local/bin/tidemark). It runs this command from the copy of the plugin Orca runs. A launcher named orca-progress, the command's earlier name, runs the same command.";
@@ -9773,11 +9773,11 @@ function help() {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
     "",
-    `Records progress for this worktree, shown by the Tidemark panel in Orca. The file lives outside the repo, so git never sees it.`,
+    `Records progress for this worktree, shown by the Fishbone Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or TIDEMARK_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Tidemark log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or TIDEMARK_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Fishbone Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
-    `Working with Tidemark (docs/workflow.md):`,
+    `Working with Fishbone Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, sized with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start) and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
     `  Worker: ticket claim first (which also starts it), stages Build and Verify, then done; don't set Review yourself: a reviewer's claim sets it while a review is open. --ticket on every activity and deliverable, recorded at least every 10 minutes; re-size with ticket update <id> --points <n> when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. When a review sends work back, ticket claim <id> --stage Fixes.`,
     `  Reviewer: ticket claim <id> --stage Review when review starts, record findings as activity or a deliverable on the ticket, and mark it done if the review passes.`,
@@ -10298,7 +10298,7 @@ async function resolveWorkspace(orca, workspaceId, { fromOrcaEvent = false } = {
 }
 var UNAVAILABLE = {
   unknown: "This isn't a workspace Orca knows on this computer.",
-  remote: "Tidemark isn't available for remote workspaces yet."
+  remote: "Fishbone Progress isn't available for remote workspaces yet."
 };
 function createServerContext(orca) {
   return {
@@ -10699,7 +10699,7 @@ function registerOrcaRequests(orca) {
       if (key !== capLog.key || Date.now() - capLog.at >= CAP_LOG_INTERVAL_MS) {
         capLog = { key, at: Date.now() };
         orca.log(
-          `Tidemark: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`
+          `Fishbone Progress: ${scanned.length} of ${ordered.length} workspaces on this computer were searched for agents${list?.truncated ? " (Orca's workspace list was truncated)" : ""}; an owner in the rest can't be placed.`
         );
       }
     }
@@ -11475,11 +11475,11 @@ async function openPanel(root, run = runProgram2, platform = process.platform, e
   for (const command of commands2) {
     try {
       await run(command, args);
-      return "Opened Tidemark.";
+      return "Opened Fishbone Progress.";
     } catch {
     }
   }
-  return "Couldn't reach Orca's command line. Open Tidemark from the sidebar instead.";
+  return "Couldn't reach Orca's command line. Open Fishbone Progress from the sidebar instead.";
 }
 
 // client/locales/en.ts
@@ -11616,7 +11616,7 @@ var messages = {
   answerNoTarget: {
     unknown: "This workspace isn't available on this computer.",
     not_open: "This question isn't open in this run.",
-    no_session: "Tidemark doesn't know which agent asked, so there's no terminal to type it into.",
+    no_session: "Fishbone Progress doesn't know which agent asked, so there's no terminal to type it into.",
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
     not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
@@ -11624,7 +11624,7 @@ var messages = {
     // line says what Orca lists rather than asserting a fact it cannot prove.
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
-    ambiguous: "Several live agents of the kind that asked are in its workspace, so Tidemark can't tell which one asked.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Fishbone Progress can't tell which one asked.",
     unconfirmed: "Can't confirm this is the agent that asked.",
     // #164: Orca refused the text because that terminal is in another workspace.
     outside_focus: "Orca only types into the workspace that's open."
@@ -11632,8 +11632,8 @@ var messages = {
   chooseAnswer: (id, letter) => `Choose ${letter} for ${id}`,
   agent: "the agent",
   asked: "Asked ",
-  openProgress: "Open Tidemark",
-  needsYou: "Tidemark needs you",
+  openProgress: "Open Fishbone Progress",
+  needsYou: "Fishbone Progress needs you",
   nothingNeedsYou: "Nothing needs you right now.",
   questionPosition: (total) => ["Question ", ` of ${total}`],
   previousQuestion: "Previous question",
@@ -11658,7 +11658,7 @@ var messages = {
   factAgo: (duration3) => `${duration3} ago`,
   stageClock: (stage, clock2, duration3) => `${stage} stage since ${clock2}, ${duration3} so far`,
   workingClock: (clock2, duration3) => `working since ${clock2}, ${duration3} so far`,
-  updateClock: (clock2, duration3) => `last Tidemark update ${clock2}, ${duration3} ago`,
+  updateClock: (clock2, duration3) => `last progress update ${clock2}, ${duration3} ago`,
   tookTime: (took) => `took ${took}`,
   workedTime: (worked) => `worked ${worked}`,
   leftAbout: (left) => `about ${left} left`,
@@ -11689,12 +11689,12 @@ var messages = {
   copyPathDone: "Copied path",
   copyPathFailure: "Could not copy. Select the path and use Copy.",
   openFailure: "Could not open it",
-  openRefused: "Tidemark opens only images, video, audio, PDFs and text files",
+  openRefused: "Fishbone Progress opens only images, video, audio, PDFs and text files",
   linkFailure: "Could not open this link.",
   showFewer: "Show fewer",
   seeWhatsNew: "See what\u2019s new",
   dismissWhatsNew: "Dismiss what's new",
-  whatsNewAll: "What\u2019s new in Tidemark",
+  whatsNewAll: "What\u2019s new in Fishbone Progress",
   gotIt: "Got it",
   loadingPreview: "Loading preview",
   truncatedText: "Showing the first 256 KB.",
@@ -11812,7 +11812,7 @@ var messages = {
   showOlder: (count) => `Show ${count} older`,
   newVersion: (version2) => `New in ${version2}:`,
   updatedTo: (version2) => `Updated to ${version2}:`,
-  whatsNewTitle: (version2) => `What\u2019s new in Tidemark ${version2}`,
+  whatsNewTitle: (version2) => `What\u2019s new in Fishbone Progress ${version2}`,
   loadingPieces: (kind2, percent) => `Loading ${kind2 === "pdf" ? "PDF" : "video"}, ${percent}%`,
   previewError: (error2) => `Could not preview it: ${error2}`,
   emptyFolder: (title) => `Nothing in ${title} yet.`,
@@ -11893,7 +11893,7 @@ var messages = {
   browseRuns: "Browse runs",
   // Orca (#52): copying a handoff recap for another agent.
   copyRecap: "Copy recap",
-  progressMenu: "Tidemark menu",
+  progressMenu: "Fishbone Progress menu",
   settingsItem: "Settings",
   gearRecapHint: "Paste a handoff recap of this run into another agent",
   gearRunsHint: "Every run this worktree recorded",
@@ -11933,7 +11933,7 @@ function statusItem(report, m = messages, more = {}) {
   const waiting = Boolean(questions || stuck || permission || elsewhere || readFailed || truncated);
   if (!report?.configured && !waiting) return { visible: false };
   if (!waiting && report?.run === "closed") return { visible: false };
-  const parts = ["Tidemark"];
+  const parts = ["Progress"];
   if (questions) parts.push(m.questionCount(questions));
   if (stuck) parts.push(m.stuckCount(stuck));
   if (permission) parts.push(m.permissionCount(permission));

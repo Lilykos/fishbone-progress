@@ -1,4 +1,4 @@
-// "Open Tidemark" in Orca's command palette. A worker can't open a panel
+// "Progress: Open panel" in Orca's command palette. A worker can't open a panel
 // through the host API, so it asks Orca's CLI, as a person would.
 import { execFile } from "node:child_process";
 
@@ -32,10 +32,10 @@ export async function openPanel(
   for (const command of commands) {
     try {
       await run(command, args);
-      return "Opened Tidemark.";
+      return "Opened Fishbone Progress.";
     } catch {
       // Try the next place Orca's CLI may be.
     }
   }
-  return "Couldn't reach Orca's command line. Open Tidemark from the sidebar instead.";
+  return "Couldn't reach Orca's command line. Open Fishbone Progress from the sidebar instead.";
 }

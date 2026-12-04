@@ -13,12 +13,12 @@ const report = (over: Partial<WorkspaceAttention> = {}): WorkspaceAttention => (
 test("the status item counts the focused workspace's questions and stuck work in upstream's words", () => {
   assert.deepEqual(statusItem(report({ questions: [{ id: "Q1", question: "a" }, { id: "Q2", question: "b" }], stuck: 1 })), {
     visible: true,
-    text: "Tidemark · 2 questions · 1 stuck",
+    text: "Progress · 2 questions · 1 stuck",
     tone: "danger",
-    tooltip: "Tidemark needs you",
+    tooltip: "Fishbone Progress needs you",
   });
-  assert.deepEqual(statusItem(report({ questions: [{ id: "Q1", question: "a" }] })), { visible: true, text: "Tidemark · 1 question", tone: "warning", tooltip: "Tidemark needs you" });
-  assert.deepEqual(statusItem(report()), { visible: true, text: "Tidemark", tone: "neutral", tooltip: "Open Tidemark" });
+  assert.deepEqual(statusItem(report({ questions: [{ id: "Q1", question: "a" }] })), { visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" });
+  assert.deepEqual(statusItem(report()), { visible: true, text: "Progress", tone: "neutral", tooltip: "Open Fishbone Progress" });
   assert.equal(statusItem(report({ run: "closed" })).visible, false, "a finished run with nothing waiting hides it");
   assert.equal(statusItem(null).visible, false, "no workspace, or no progress file");
 });
@@ -72,7 +72,7 @@ test("a cut workspace list keeps the badge from looking resolved", async () => {
     storage: { get: async () => null, set: async () => {} },
   });
   await watcher.tick();
-  assert.deepEqual(status.at(-1), { visible: true, text: "Tidemark · Some workspaces weren't checked", tone: "danger", tooltip: "Tidemark needs you" });
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · Some workspaces weren't checked", tone: "danger", tooltip: "Fishbone Progress needs you" });
 });
 
 // A watcher over named rows, for the cross-workspace badge (#49).
@@ -137,7 +137,7 @@ test("the status item follows the focused workspace on every look", async () => 
   const reports = new Map([["w1", report({ questions: [{ id: "Q1", question: "a" }] })]]);
   const { watcher, status } = harness(reports);
   await watcher.tick();
-  assert.deepEqual(status.at(-1), { visible: true, text: "Tidemark · 1 question", tone: "warning", tooltip: "Tidemark needs you" });
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" });
 });
 
 // #10: a read that fails once doesn't forget that workspace's questions.
@@ -190,7 +190,7 @@ test("a stored zh-CN language setting no longer localizes the status bar or noti
   await watcher.tick();
   reports.set("w1", report({ stuck: 1, questions: [{ id: "Q1", question: "发布吗？" }] }));
   await watcher.tick();
-  assert.deepEqual(status.at(-1), { visible: true, text: "Tidemark · 1 question · 1 stuck", tone: "danger", tooltip: "Tidemark needs you" });
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 question · 1 stuck", tone: "danger", tooltip: "Fishbone Progress needs you" });
   assert.deepEqual(notified, [{ title: "Question for you in ws w1", body: "Q1: 发布吗？" }]);
   assert.deepEqual(settings.filter((key) => key === "display.language"), [], "the language setting is never read");
 });
@@ -267,10 +267,10 @@ test("the badge follows the focused workspace and counts what waits elsewhere", 
   ]);
   const { watcher, status, state } = needsHarness([API, WEB], reports);
   await watcher.tick();
-  assert.deepEqual(status.at(-1), { visible: true, text: "Tidemark · 1 question · 1 elsewhere", tone: "warning", tooltip: "Tidemark needs you" });
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 question · 1 elsewhere", tone: "warning", tooltip: "Fishbone Progress needs you" });
   state.focused = "web";
   await watcher.tick();
-  assert.deepEqual(status.at(-1), { visible: true, text: "Tidemark · 1 waiting for permission · 1 elsewhere", tone: "warning", tooltip: "Tidemark needs you" });
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 waiting for permission · 1 elsewhere", tone: "warning", tooltip: "Fishbone Progress needs you" });
   assert.equal(watcher.report()?.count, 2, "the report does not depend on which workspace is focused");
 });
 
@@ -288,7 +288,7 @@ test("a workspace that leaves the list stops counting", async () => {
   rows.pop();
   await watcher.tick();
   assert.equal(watcher.report()?.count, 1);
-  assert.deepEqual(status.at(-1), { visible: true, text: "Tidemark · 1 question", tone: "warning", tooltip: "Tidemark needs you" });
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 question", tone: "warning", tooltip: "Fishbone Progress needs you" });
 });
 
 // An answered question leaves the queue and the badge clears.
@@ -351,7 +351,7 @@ test("a transient read error shows as unknown and recovers on the next look", as
   failing = true;
   await watcher.tick();
   assert.equal(watcher.report()?.workspaces[0].state, "error", "a failed read is not resolved");
-  assert.deepEqual(status.at(-1), { visible: true, text: "Tidemark · 1 read failed", tone: "danger", tooltip: "Tidemark needs you" });
+  assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 read failed", tone: "danger", tooltip: "Fishbone Progress needs you" });
   failing = false;
   await watcher.tick();
   assert.equal(watcher.report()?.workspaces[0].state, "ok");

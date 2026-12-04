@@ -43525,7 +43525,7 @@ var messages = {
   answerNoTarget: {
     unknown: "This workspace isn't available on this computer.",
     not_open: "This question isn't open in this run.",
-    no_session: "Tidemark doesn't know which agent asked, so there's no terminal to type it into.",
+    no_session: "Fishbone Progress doesn't know which agent asked, so there's no terminal to type it into.",
     asker_gone: "The agent that asked isn't running in this workspace.",
     not_answered: "There's no recorded answer to type yet.",
     not_panel: "The agent recorded this answer itself, so the panel doesn't type it again.",
@@ -43533,7 +43533,7 @@ var messages = {
     // line says what Orca lists rather than asserting a fact it cannot prove.
     chat_unsupported: "Orca lists the agent that asked as a native chat: it has no terminal.",
     no_host_route: "This Orca has no way for a plugin to type into a terminal.",
-    ambiguous: "Several live agents of the kind that asked are in its workspace, so Tidemark can't tell which one asked.",
+    ambiguous: "Several live agents of the kind that asked are in its workspace, so Fishbone Progress can't tell which one asked.",
     unconfirmed: "Can't confirm this is the agent that asked.",
     // #164: Orca refused the text because that terminal is in another workspace.
     outside_focus: "Orca only types into the workspace that's open."
@@ -43541,8 +43541,8 @@ var messages = {
   chooseAnswer: (id2, letter) => `Choose ${letter} for ${id2}`,
   agent: "the agent",
   asked: "Asked ",
-  openProgress: "Open Tidemark",
-  needsYou: "Tidemark needs you",
+  openProgress: "Open Fishbone Progress",
+  needsYou: "Fishbone Progress needs you",
   nothingNeedsYou: "Nothing needs you right now.",
   questionPosition: (total) => ["Question ", ` of ${total}`],
   previousQuestion: "Previous question",
@@ -43567,7 +43567,7 @@ var messages = {
   factAgo: (duration3) => `${duration3} ago`,
   stageClock: (stage, clock, duration3) => `${stage} stage since ${clock}, ${duration3} so far`,
   workingClock: (clock, duration3) => `working since ${clock}, ${duration3} so far`,
-  updateClock: (clock, duration3) => `last Tidemark update ${clock}, ${duration3} ago`,
+  updateClock: (clock, duration3) => `last progress update ${clock}, ${duration3} ago`,
   tookTime: (took) => `took ${took}`,
   workedTime: (worked) => `worked ${worked}`,
   leftAbout: (left2) => `about ${left2} left`,
@@ -43598,12 +43598,12 @@ var messages = {
   copyPathDone: "Copied path",
   copyPathFailure: "Could not copy. Select the path and use Copy.",
   openFailure: "Could not open it",
-  openRefused: "Tidemark opens only images, video, audio, PDFs and text files",
+  openRefused: "Fishbone Progress opens only images, video, audio, PDFs and text files",
   linkFailure: "Could not open this link.",
   showFewer: "Show fewer",
   seeWhatsNew: "See what\u2019s new",
   dismissWhatsNew: "Dismiss what's new",
-  whatsNewAll: "What\u2019s new in Tidemark",
+  whatsNewAll: "What\u2019s new in Fishbone Progress",
   gotIt: "Got it",
   loadingPreview: "Loading preview",
   truncatedText: "Showing the first 256 KB.",
@@ -43721,7 +43721,7 @@ var messages = {
   showOlder: (count) => `Show ${count} older`,
   newVersion: (version2) => `New in ${version2}:`,
   updatedTo: (version2) => `Updated to ${version2}:`,
-  whatsNewTitle: (version2) => `What\u2019s new in Tidemark ${version2}`,
+  whatsNewTitle: (version2) => `What\u2019s new in Fishbone Progress ${version2}`,
   loadingPieces: (kind, percent) => `Loading ${kind === "pdf" ? "PDF" : "video"}, ${percent}%`,
   previewError: (error2) => `Could not preview it: ${error2}`,
   emptyFolder: (title) => `Nothing in ${title} yet.`,
@@ -43802,7 +43802,7 @@ var messages = {
   browseRuns: "Browse runs",
   // Orca (#52): copying a handoff recap for another agent.
   copyRecap: "Copy recap",
-  progressMenu: "Tidemark menu",
+  progressMenu: "Fishbone Progress menu",
   settingsItem: "Settings",
   gearRecapHint: "Paste a handoff recap of this run into another agent",
   gearRunsHint: "Every run this worktree recorded",
@@ -43911,8 +43911,8 @@ function pillFor(report, workspace, m2 = messages) {
   }
   if (report.run === "closed") return null;
   const icon = report.run === "ticketsLeft" && workspace.running ? "working" : "checklist";
-  if (!report.panelOpened) return { mode: "started", label: "Tidemark", icon };
-  if (workspace.phone) return { mode: "open", label: "Tidemark", icon };
+  if (!report.panelOpened) return { mode: "started", label: "Progress", icon };
+  if (workspace.phone) return { mode: "open", label: "Progress", icon };
   return null;
 }
 function isIdle(report) {
@@ -49524,11 +49524,11 @@ function recapText(options2) {
     `Recap taken ${formatClock(new Date(nowMs).toISOString())}.`
   );
   if (dashboard.deliverables.length && !files) lines.push("File presence not checked: the deliverable paths are as the progress log recorded them.");
-  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no Tidemark update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
+  if (dashboard.stale && dashboard.updatedAt && !run.finished) lines.push(`Possibly stalled: no progress update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.ticker) lines.push(`Now: ${dashboard.ticker.text}`);
   if (dashboard.reporting.length) {
     const gaps = dashboard.reporting.slice(0, RECAP_MAX_REPORTING).map((gap) => `${gap.ticketId} (last update ${formatAgo(gap.since, nowMs)})`);
-    lines.push(`No recent Tidemark update: ${gaps.join("; ")}`);
+    lines.push(`No recent progress update: ${gaps.join("; ")}`);
   }
   if (dashboard.tickets.length) {
     lines.push("", `${label}s (${dashboard.tickets.length})`);
@@ -51127,7 +51127,7 @@ function DashboardView({
         /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Logo, { size: 48 }),
         /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flex: 1, minWidth: 0 }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: 8 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityRole: "header", style: { flex: 1, color: colors3.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }, children: dashboard.run?.title ?? "Tidemark" }),
+            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Text_default, { accessibilityRole: "header", style: { flex: 1, color: colors3.foreground, fontSize: 15, lineHeight: 21, fontWeight: "600" }, children: dashboard.run?.title ?? "Fishbone Progress" }),
             gear
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(RunIdentity, { colors: colors3, workspace: place })
@@ -51636,14 +51636,14 @@ function contribute(client) {
   const panel = progressPanel();
   const stopPanel = client.addWorkspacePanel({
     id: panel.id,
-    title: "Tidemark",
+    title: "Fishbone Progress",
     icon: "ListChecks",
     locations: [panel.location],
     Component: (props) => /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(ProgressPanel, { ...props, openSettings: () => client.openSettings(SETTINGS_ID) })
   });
   const stopCommand = client.addCommandCenterItem({
     id: "open-progress",
-    title: "Open Tidemark",
+    title: "Progress: Open panel",
     icon: "ListChecks",
     keywords: ["dashboard", "tickets", "status", "questions"],
     context: "workspace",

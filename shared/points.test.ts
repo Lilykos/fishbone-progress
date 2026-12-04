@@ -230,7 +230,7 @@ test("show without three finished tickets says worked, with no forecast", () => 
 test("show's quiet line says how long without an update, not the estimate", () => {
   const { dashboard } = reduce([start, add("T01", { points: 3, status: "working" })], 40);
   const text = dashboardText(dashboard, now(40));
-  assert.match(text, /no Tidemark update for 40m/, "the quiet ticket's silence");
+  assert.match(text, /no progress update for 40m/, "the quiet ticket's silence");
   assert.doesNotMatch(text, /its estimate/);
 });
 

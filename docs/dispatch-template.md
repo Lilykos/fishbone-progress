@@ -8,7 +8,7 @@ Read FIRST, in your checkout:
   criteria. These are your requirements; meet every checkbox.
 - The approved design and plan the issue names, plus `CLAUDE.md` and
   `UPSTREAM.md` for the repo rules.
-- `docs/workflow.md`: the one statement of the Tidemark workflow.
+- `docs/workflow.md`: the one statement of the Fishbone Progress workflow.
 
 Work only in the Orca-managed worktree supplied to you. BASE is `main`.
 
@@ -30,7 +30,7 @@ changes in `UPSTREAM.md` and commit regenerated `dist/` and `panel/app.js` with
 the source. Commit on your branch with `Fixes #{N}` and the agent's
 `Co-Authored-By` line.
 
-## Tidemark: claim first, then record
+## Fishbone Progress: claim first, then record
 
 This dashboard lives in the coordinator's worktree. From your own worktree,
 claim the ticket first (it also starts it):
@@ -44,7 +44,7 @@ for lacking a session and a terminal needs `TIDEMARK_AGENT_ID` (or its earlier n
 `orcaSessionId` from `orca agent list --json`, on the claim itself.
 
 `{DASHBOARD}` is the coordinator's existing worktree path: it must be a git
-worktree or already have a Tidemark log, or the command refuses it.
+worktree or already have a Fishbone Progress log, or the command refuses it.
 
 Then record as you work, always with the same `--dashboard`, at least every 10
 minutes:
