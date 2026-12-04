@@ -15,7 +15,7 @@
   <img alt="Orca 1.4.274 or later" src="https://img.shields.io/badge/Orca-%E2%89%A5%201.4.274-2f6f62">
 </p>
 
-<p align="center"><a href="https://lilykos.github.io/orca-tidemark/"><strong>Website</strong></a> · <a href="https://lilykos.github.io/orca-tidemark/guide.html"><strong>Guide</strong></a></p>
+<p align="center"><a href="https://lilykos.github.io/fishbone-progress/"><strong>Website</strong></a> · <a href="https://lilykos.github.io/fishbone-progress/guide.html"><strong>Guide</strong></a></p>
 
 <p align="center">
   <picture>
@@ -62,7 +62,7 @@ Long agent jobs go quiet. Fishbone Progress gives each worktree a dashboard that
 Fishbone Progress is **macOS only** and needs Orca 1.4.274 or later. In Orca, install it from GitHub:
 
 ```sh
-orca plugin install https://github.com/Lilykos/orca-tidemark
+orca plugin install https://github.com/Lilykos/fishbone-progress
 ```
 
 Orca lists what Fishbone Progress asks for before you approve it. It needs Node.js 22.18 or later in the 22 line, or 23.6 or later, for the `fishbone-progress` command. Then open the Fishbone Progress panel. It has two setup buttons, and each one shows where it will write before you press it:
@@ -76,7 +76,7 @@ Neither one replaces a file you made.
 To work on Fishbone Progress itself, load a clone as a development copy instead:
 
 ```sh
-git clone https://github.com/Lilykos/orca-tidemark && cd orca-tidemark
+git clone https://github.com/Lilykos/fishbone-progress && cd fishbone-progress
 npm install && orca plugin dev load .
 ```
 

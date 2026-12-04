@@ -8,16 +8,16 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfcfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1a20" media="(prefers-color-scheme: dark)">
-<link rel="canonical" href="https://lilykos.github.io/orca-tidemark/guide.html">
+<link rel="canonical" href="https://lilykos.github.io/fishbone-progress/guide.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Fishbone Progress">
 <meta property="og:title" content="The Fishbone Progress guide">
 <meta property="og:description" content="Install, the panel, points and time, questions, deliverables, every fishbone-progress command, the access it asks for, limits, FAQ and troubleshooting.">
-<meta property="og:image" content="https://lilykos.github.io/orca-tidemark/screenshots/og.png">
+<meta property="og:image" content="https://lilykos.github.io/fishbone-progress/screenshots/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Fishbone Progress logo beside the line: Long agent jobs go quiet. Fishbone Progress keeps them on the record.">
-<meta property="og:url" content="https://lilykos.github.io/orca-tidemark/guide.html">
+<meta property="og:url" content="https://lilykos.github.io/fishbone-progress/guide.html">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
@@ -51,7 +51,7 @@
       <li><a href="./#features">Features</a></li>
       <li><a href="guide.html" aria-current="page">Guide</a></li>
       <li><a href="./#install">Install</a></li>
-      <li><a href="https://github.com/Lilykos/orca-tidemark">GitHub</a></li>
+      <li><a href="https://github.com/Lilykos/fishbone-progress">GitHub</a></li>
     </ul>
   </nav>
   <div class="head-tools">
@@ -125,7 +125,7 @@
 <section id="install" aria-labelledby="h-install">
   <h2 id="h-install"><a href="#install">Install</a></h2>
   <p>Fishbone Progress is <strong>macOS only</strong> and needs Orca 1.4.274 or later (the <code>engines.orca</code> range in its manifest). Install it from GitHub in Orca:</p>
-  <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/orca-tidemark</code></pre>
+  <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre>
   <ol>
     <li>Run the command. Because Fishbone Progress runs code, Orca stops before writing anything, lists what it would be granted with the publisher and repository, and prints the exact command to re-run with <code>--approve &lt;fingerprint&gt;</code>. The approval is bound to this plugin, its version, its files and its access.</li>
     <li>Read the access list (<a href="#access">each permission is explained below</a>), then re-run the printed command to approve it.</li>
@@ -162,7 +162,7 @@
   <p><strong>Commands and paths</strong>, under the button, shows the first two commands and the exact path of this worktree's progress file.</p>
 
   <h3 id="workflow"><a href="#workflow">The workflow in five lines</a></h3>
-  <p>Several agents share one dashboard. This is <a href="https://github.com/Lilykos/orca-tidemark/blob/main/docs/workflow.md">docs/workflow.md</a>, the one statement of it, in short:</p>
+  <p>Several agents share one dashboard. This is <a href="https://github.com/Lilykos/fishbone-progress/blob/main/docs/workflow.md">docs/workflow.md</a>, the one statement of it, in short:</p>
   <ol>
     <li>The coordinating agent runs <code>fishbone-progress start "&lt;title&gt;"</code> and adds one ticket per unit of work, sized in points.</li>
     <li>It dispatches each worker with the ticket id and the dashboard's path, and never claims a ticket itself.</li>
@@ -619,7 +619,7 @@ What to do next
 
 <section id="skill" aria-labelledby="h-skill">
   <h2 id="h-skill"><a href="#skill">The agent skill</a></h2>
-  <p>The <code>fishbone-progress</code> skill (<a href="https://github.com/Lilykos/orca-tidemark/blob/main/skills/fishbone-progress/SKILL.md">skills/fishbone-progress/SKILL.md</a>) is what agents read to know when and how to record. It tells them to keep the dashboard live as a side effect of the work, and to write every line for a product manager, in plain words. In order, it covers:</p>
+  <p>The <code>fishbone-progress</code> skill (<a href="https://github.com/Lilykos/fishbone-progress/blob/main/skills/fishbone-progress/SKILL.md">skills/fishbone-progress/SKILL.md</a>) is what agents read to know when and how to record. It tells them to keep the dashboard live as a side effect of the work, and to write every line for a product manager, in plain words. In order, it covers:</p>
   <ol>
     <li><strong>Set up:</strong> run <code>show</code> and continue an open run, or <code>start</code> a new one (a plain <code>start</code> refuses while a run is unfinished; <code>--replace</code> only when you ask). Add every ticket with <code>--points</code>, untitled by number, with <code>--waits-for</code> and <code>--source</code> where they apply.</li>
     <li><strong>Work:</strong> claim before anything else, then Build, Verify and done. Record with <code>--ticket</code>: <code>deliverable add</code> for anything reviewable, <code>activity add</code> for milestones, and optionally <code>ticker set</code>. Keep sizes honest, and use <code>--status blocked</code> and <code>stuck set</code> only for things outside the run.</li>
@@ -764,12 +764,12 @@ fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "
 
   <h3 id="ts-dev"><a href="#ts-dev">A development copy shows old behaviour</a></h3>
   <p>Orca runs the committed bundles, <code>dist/</code> and <code>panel/app.js</code>, not the source. After a change, run <code>npm run build</code>, then <code>orca plugin dev reload</code>. <code>npm run verify</code> fails when the bundles no longer match a fresh build.</p>
-  <p>Still stuck? <a href="https://github.com/Lilykos/orca-tidemark/issues">Open an issue</a> with your Orca version and what the panel shows, leaving out real paths and project names.</p>
+  <p>Still stuck? <a href="https://github.com/Lilykos/fishbone-progress/issues">Open an issue</a> with your Orca version and what the panel shows, leaving out real paths and project names.</p>
 </section>
 
 <section id="develop" aria-labelledby="h-develop">
   <h2 id="h-develop"><a href="#develop">Develop</a></h2>
-  <pre><code><span class="prompt">$ </span>git clone https://github.com/Lilykos/orca-tidemark &amp;&amp; cd orca-tidemark
+  <pre><code><span class="prompt">$ </span>git clone https://github.com/Lilykos/fishbone-progress &amp;&amp; cd fishbone-progress
 <span class="prompt">$ </span>npm install
 <span class="prompt">$ </span>npm run verify          <span class="out"># typecheck, build, committed bundles, tests, whitespace, the Orca manifest</span>
 <span class="prompt">$ </span>orca plugin dev load .  <span class="out"># load this checkout as a development copy</span>
@@ -786,7 +786,7 @@ fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "
       <tr><td><code>docs/</code></td><td>The workflow, and this site</td></tr>
     </tbody>
   </table></div>
-  <p><a href="https://github.com/Lilykos/orca-tidemark/blob/main/UPSTREAM.md">UPSTREAM.md</a> records the upstream commit Fishbone Progress began from and every change since. <a href="https://github.com/Lilykos/orca-tidemark/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> says how to send a change.</p>
+  <p><a href="https://github.com/Lilykos/fishbone-progress/blob/main/UPSTREAM.md">UPSTREAM.md</a> records the upstream commit Fishbone Progress began from and every change since. <a href="https://github.com/Lilykos/fishbone-progress/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> says how to send a change.</p>
 </section>
 
     </div>
@@ -800,9 +800,9 @@ fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "
     <nav aria-label="Project">
       <ul>
         <li><a href="./">Home</a></li>
-        <li><a href="https://github.com/Lilykos/orca-tidemark">GitHub</a></li>
-        <li><a href="https://github.com/Lilykos/orca-tidemark/blob/main/LICENSE">License</a></li>
-        <li><a href="https://github.com/Lilykos/orca-tidemark/blob/main/docs/workflow.md">Workflow</a></li>
+        <li><a href="https://github.com/Lilykos/fishbone-progress">GitHub</a></li>
+        <li><a href="https://github.com/Lilykos/fishbone-progress/blob/main/LICENSE">License</a></li>
+        <li><a href="https://github.com/Lilykos/fishbone-progress/blob/main/docs/workflow.md">Workflow</a></li>
       </ul>
     </nav>
   </div>

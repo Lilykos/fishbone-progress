@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please don't open a public issue for a security problem. Report it privately with GitHub's private vulnerability reporting: on [the repository](https://github.com/Lilykos/orca-tidemark), open **Security → Report a vulnerability** (or go to `/security/advisories/new`). Include the Orca and macOS versions, the steps to reproduce, and what you expected to happen.
+Please don't open a public issue for a security problem. Report it privately with GitHub's private vulnerability reporting: on [the repository](https://github.com/Lilykos/fishbone-progress), open **Security → Report a vulnerability** (or go to `/security/advisories/new`). Include the Orca and macOS versions, the steps to reproduce, and what you expected to happen.
 
 ## Scope
 

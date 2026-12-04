@@ -20,7 +20,7 @@ There is no form and no queue. The directory lists a public GitHub repository th
 | --- | --- |
 | Name | Fishbone Progress |
 | Catalog id | `lilykos.fishbone-progress` (`<repository owner, lowercased>.<manifest id>`, from the `id` in `orca-plugin.json`) |
-| Repository | <https://github.com/Lilykos/orca-tidemark> |
+| Repository | <https://github.com/Lilykos/fishbone-progress> |
 | Version | See `version` in [orca-plugin.json](../orca-plugin.json). The planned first listed tag is `v1.0.0`. |
 | License | MIT ([LICENSE](../LICENSE)) |
 | Execution | `trusted-worker` (shown as "Full access") |
@@ -97,8 +97,8 @@ Run in this order. Each step is a check or a command, and none of them is a rele
 5. **Tag and push the tag.** `git tag -a v1.0.0 -m "Fishbone Progress 1.0.0"` then `git push origin v1.0.0`. The tag points at the commit from step 4.
 6. **Create the GitHub release** for the tag, with the notes below.
 7. **Check the release entry.** `orca plugin release-entry . --json` prints the catalog entry for the committed HEAD. Its `commit` must equal the tag's commit (`git rev-parse v1.0.0^{commit}`). If they differ, the tag is wrong: do not move it; publish a new version.
-8. **Topic.** `gh repo edit Lilykos/orca-tidemark --add-topic orca-plugin`. The topic is already set; the command is for a repository that lost it.
-9. **Check the listing.** Open <https://orca.dev/plugins/Lilykos/orca-tidemark> and find `lilykos/orca-tidemark` in `status.json` in stablyai/orca-community-plugins.
+8. **Topic.** `gh repo edit Lilykos/fishbone-progress --add-topic orca-plugin`. The topic is already set; the command is for a repository that lost it.
+9. **Check the listing.** Open <https://orca.dev/plugins/Lilykos/fishbone-progress> and find `lilykos/fishbone-progress` in `status.json` in stablyai/orca-community-plugins.
 10. **Wait before concluding.** Allow 24 to 72 hours before you decide anything about a hold. A hold is shown in `status.json` under the repository's `update` entry, with its reason.
 11. **Never retag.** A published tag is kept; a fix is a new version with a new tag.
 
@@ -113,7 +113,7 @@ Run in this order. Each step is a check or a command, and none of them is a rele
 > - The status bar and a desktop notification when something needs you.
 > - Install command and Install skill on the Setup card, each writing only where it says.
 >
-> See the README's changelog and the [guide](https://lilykos.github.io/orca-tidemark/guide.html) for details.
+> See the README's changelog and the [guide](https://lilykos.github.io/fishbone-progress/guide.html) for details.
 
 ## Linking
 

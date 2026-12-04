@@ -10,7 +10,7 @@
     "progress",
     "fishbone-progress"
   ],
-  "homepage": "https://lilykos.github.io/orca-tidemark/",
+  "homepage": "https://lilykos.github.io/fishbone-progress/",
   "license": "MIT",
   "author": "Lilykos",
   "contributors": [
@@ -18,7 +18,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Lilykos/orca-tidemark.git"
+    "url": "git+https://github.com/Lilykos/fishbone-progress.git"
   },
   "type": "module",
   "bin": {
