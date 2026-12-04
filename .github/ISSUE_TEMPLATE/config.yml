@@ -2,7 +2,7 @@ blank_issues_enabled: true
 contact_links:
   - name: Questions and how-to
     url: https://lilykos.github.io/fishbone-progress/guide.html
-    about: Read the guide first; it covers install, the panel, every command and troubleshooting.
+    about: Read the guide first; it covers install, settings, access and troubleshooting.
   - name: Security report
     url: https://github.com/Lilykos/fishbone-progress/blob/main/SECURITY.md
     about: Please report security issues privately, following SECURITY.md, not in a public issue.

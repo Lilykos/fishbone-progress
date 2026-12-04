@@ -1,3 +1,3 @@
-fishbone Progress gives each worktree a live progress dashboard for long agent jobs in Orca. The agent records its tickets or steps, along with what's stuck, questions for you and finished work, with the `fishbone-progress` command. The fishbone Progress panel shows all of it for the workspace you have focused, and the status bar and a desktop notification tell you when an agent needs you. Needs Node.js 22.18 or later.
+fishbone Progress is a live progress dashboard for each worktree in Orca. Agents record their tasks with the `fishbone-progress` command, and the panel shows progress, questions for you, what's stuck and finished work. Needs Node.js 22.18 or later.
 
-Inspired by Paseo Progress by Steve Castaneda (MIT). fishbone Progress began from its code and has since changed a great deal: story points, an honest time model, the Orca worker, the status bar and a new panel.
+Inspired by Paseo Progress by Steve Castaneda (MIT).

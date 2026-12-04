@@ -3,7 +3,7 @@
   "id": "fishbone-progress",
   "name": "fishbone Progress",
   "version": "1.0.0",
-  "description": "A live progress dashboard per worktree for long agent jobs: tickets, stages, questions for you and finished work. Inspired by Paseo Progress by Steve Castaneda.",
+  "description": "A live progress dashboard for each worktree: tasks, questions for you, what's stuck and finished work. Inspired by Paseo Progress by Steve Castaneda.",
   "author": {
     "name": "Lilykos",
     "url": "https://github.com/Lilykos"

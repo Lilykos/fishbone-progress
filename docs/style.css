@@ -165,11 +165,6 @@ strong { font-weight: 650; }
 }
 
 /* The bar: one segment per ticket, as wide as its points, as the panel draws it. */
-.run { margin-top: 44px; padding-bottom: 8px; }
-.run-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.run-title { font-family: var(--display); font-weight: 700; font-size: 1.05rem; margin: 0; }
-.run-stats { display: flex; gap: 18px; color: var(--ink-2); font-size: 0.95rem; font-variant-numeric: tabular-nums; margin: 0; }
-.run-stats b { color: var(--ink); font-weight: 650; }
 .bar { display: flex; gap: 4px; height: 22px; }
 .seg { flex: var(--pts) 1 0; min-width: 0; border-radius: 5px; position: relative; overflow: hidden; background: var(--ground-2); box-shadow: inset 0 0 0 1px var(--rule); }
 .seg::before { content: ""; position: absolute; inset: 0; transform-origin: left center; }
@@ -183,14 +178,6 @@ strong { font-weight: 650; }
 .seg.quiet::before { background: repeating-linear-gradient(-45deg, var(--hatch) 0 3px, transparent 3px 8px); }
 .seg.blocked::before { background: var(--ink); }
 .seg.blocked { box-shadow: none; }
-.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0; margin: 14px 0 0; color: var(--ink-2); font-size: 0.9rem; }
-.legend li { display: inline-flex; align-items: center; gap: 8px; }
-.legend i { display: inline-block; width: 18px; height: 10px; border-radius: 3px; position: relative; overflow: hidden; }
-.legend .done { background: var(--accent); }
-.legend .working { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.legend .quiet { background: repeating-linear-gradient(-45deg, var(--hatch) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--rule); }
-.legend .blocked { background: var(--ink); }
-.legend .todo { background: var(--ground-2); box-shadow: inset 0 0 0 1px var(--rule); }
 
 @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes sweep { from { left: -40%; } to { left: 100%; } }
@@ -227,7 +214,6 @@ h3 {
 }
 .prose p, .prose ul, .prose ol { max-width: var(--measure); margin: 0 0 1em; }
 .prose p:last-child { margin-bottom: 0; }
-.big { font-size: clamp(1.15rem, 2.4vw, 1.35rem); line-height: 1.55; max-width: 46ch; }
 .section-intro { max-width: var(--measure); color: var(--ink-2); margin: 0 0 8px; }
 
 .problem { display: grid; gap: 40px; }
@@ -238,8 +224,6 @@ h3 {
 
 .shot { margin: 0; min-width: 0; }
 .shot img { width: 100%; max-width: 500px; border-radius: 14px; box-shadow: var(--shot-shadow); }
-/* The tooltip shot repeats the panel: show its top, where the bar and tooltip are. */
-.shot.top img { aspect-ratio: 1000 / 900; object-fit: cover; object-position: top; }
 .shot figcaption { color: var(--ink-2); font-size: 0.9rem; margin-top: 14px; max-width: 46ch; }
 .shot + .shot { margin-top: 28px; }
 /* Each screenshot comes in both themes; the page's theme picks one. */
@@ -257,46 +241,6 @@ h3 {
   .feature { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); column-gap: 72px; align-items: start; }
   .feature.flip .shots { order: -1; }
 }
-.more { font-weight: 600; }
-
-/* Everything it does: the whole feature list, grouped by where you meet it.
-   Each group is a short column of one-line entries, each linking to its guide section. */
-.everything { margin-top: 36px; column-gap: 56px; }
-.everything > div { break-inside: avoid; margin-bottom: 40px; }
-@media (min-width: 720px) { .everything { columns: 2; } }
-@media (min-width: 1060px) { .everything { columns: 3; } }
-.everything h3 { font-size: 1.15rem; letter-spacing: -0.01em; margin: 0 0 6px; display: flex; align-items: center; gap: 10px; }
-.everything h3::before { content: ""; width: 22px; height: 8px; border-radius: 3px; background: var(--accent); flex: none; }
-.everything ul { list-style: none; margin: 0; padding: 0; }
-.everything li { border-top: 1px solid var(--rule); padding: 10px 0; font-size: 0.98rem; line-height: 1.45; }
-.everything li a { font-weight: 650; text-decoration: none; }
-.everything li a:hover { text-decoration: underline; }
-.everything li span { color: var(--ink-2); display: block; margin-top: 2px; }
-
-/* The time model, drawn: a ticket's statuses along a clock, and which spans count. */
-.clock { margin: 0; }
-.clock-row { display: flex; height: 44px; gap: 3px; }
-.span { flex: var(--m) 1 0; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 0.82rem; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; }
-.span.work { background: var(--accent); color: var(--on-accent); }
-.span.block { background: var(--ground-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule); }
-.clock-sum { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; color: var(--ink-2); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
-.clock-sum b { color: var(--ink); }
-.clock figcaption { color: var(--ink-2); font-size: 0.9rem; margin-top: 16px; max-width: 52ch; }
-
-/* The exact words Orca shows for fishbone Progress outside the panel: set as text, not drawn. */
-.words { margin: 20px 0 0; display: grid; gap: 14px; max-width: 520px; }
-.words div { border: 1px solid var(--rule); border-radius: 12px; padding: 12px 16px; }
-.words dt { color: var(--ink-2); font-size: 0.86rem; margin-bottom: 4px; }
-.words dd { margin: 0; font-family: var(--mono); font-size: 0.9rem; overflow-wrap: anywhere; }
-.words dd + dd { color: var(--ink-2); margin-top: 2px; }
-
-/* Plain lists of facts: permissions, limits. */
-.facts { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 0; max-width: 900px; }
-.facts li { display: grid; gap: 4px 32px; padding: 16px 0; border-top: 1px solid var(--rule); }
-.facts li:last-child { border-bottom: 1px solid var(--rule); }
-.facts b { font-weight: 650; }
-.facts span { color: var(--ink-2); }
-@media (min-width: 760px) { .facts li { grid-template-columns: 15rem minmax(0, 1fr); } }
 
 /* Install */
 .steps { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 28px; max-width: 760px; counter-reset: step; }
@@ -310,13 +254,6 @@ pre {
 }
 pre code { font-size: inherit; }
 pre .prompt { color: var(--code-dim); user-select: none; }
-pre .out { color: var(--code-mute); }
-pre.wrap-lines { white-space: pre-wrap; overflow-wrap: break-word; }
-/* Real terminal output: on a phone it wraps rather than hiding the ends of its lines. */
-@media (max-width: 719px) { pre.transcript { white-space: pre-wrap; overflow-wrap: break-word; } }
-/* A command's usage wraps only between its words, never inside a flag. */
-pre.usage { white-space: pre-wrap; }
-pre.usage span, .nw { white-space: nowrap; }
 pre::-webkit-scrollbar { height: 8px; }
 pre::-webkit-scrollbar-thumb { background: #33474e; border-radius: 4px; }
 .small { color: var(--ink-2); font-size: 0.95rem; max-width: var(--measure); margin-top: 28px; }
@@ -377,42 +314,12 @@ details.toc-phone ol { padding: 8px 16px 12px; }
 .doc ul, .doc ol { padding-left: 1.3em; }
 .doc li { margin-bottom: 0.4em; }
 .doc li::marker { color: var(--accent); }
-.doc .shot { margin: 24px 0 28px; }
-.doc .shot img { max-width: 440px; }
-.doc .shot.wide img { max-width: 500px; }
-.note { border: 1px solid var(--rule); background: var(--ground-2); border-radius: 12px; padding: 14px 16px; margin: 0 0 1em; }
-.note p:last-child { margin: 0; }
 
 .table-wrap { overflow-x: auto; margin: 0 0 1.2em; -webkit-overflow-scrolling: touch; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95rem; line-height: 1.45; }
 th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); }
 th { font-weight: 650; border-bottom-width: 2px; }
 td code { white-space: nowrap; }
-caption { text-align: left; color: var(--ink-2); font-size: 0.9rem; padding-bottom: 8px; }
-
-/* The command reference: each command's usage, then what it does. */
-.cmd { border-top: 1px solid var(--rule); padding-top: 18px; margin-top: 18px; }
-.cmd h4 { margin-top: 0; font-family: var(--mono); font-size: 0.98rem; letter-spacing: 0; }
-.cmd pre { margin-bottom: 10px; }
-.cmd p { font-size: 0.98rem; }
-
-/* Permissions: one entry per capability, its use and what the approval covers beyond it. */
-.perm { border-top: 1px solid var(--rule); padding: 16px 0 4px; }
-.perm h3 { margin-top: 0; font-size: 1.15rem; }
-.perm h3 code { font-size: 0.72em; font-weight: 500; margin-left: 6px; white-space: nowrap; }
-.perm dl { display: grid; gap: 4px 20px; margin: 0 0 12px; }
-.perm dt { color: var(--ink-2); font-size: 0.9rem; }
-.perm dd { margin: 0 0 8px; }
-@media (min-width: 640px) { .perm dl { grid-template-columns: 9.5rem minmax(0, 1fr); } .perm dd { margin: 0; } }
-
-details.faq { border-top: 1px solid var(--rule); }
-details.faq:last-of-type { border-bottom: 1px solid var(--rule); }
-details.faq summary { cursor: pointer; padding: 14px 28px 14px 0; font-weight: 650; position: relative; list-style: none; }
-details.faq summary::-webkit-details-marker { display: none; }
-details.faq summary::after { content: ""; position: absolute; right: 6px; top: 22px; width: 8px; height: 8px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(45deg); }
-details.faq[open] summary::after { transform: rotate(-135deg); top: 26px; }
-details.faq > div { padding: 0 0 14px; }
-details.faq > div p:last-child { margin-bottom: 0; }
 
 /* 404 */
 .lost { padding-top: clamp(48px, 10vw, 120px); max-width: 720px; }

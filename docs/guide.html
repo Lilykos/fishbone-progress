@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Guide: using fishbone Progress</title>
-<meta name="description" content="The full guide to fishbone Progress: install, the panel, story points and time, questions, deliverables and reviews, earlier runs, settings, every fishbone-progress command, the access it asks for, privacy, limits, FAQ and troubleshooting.">
+<title>Guide: fishbone Progress</title>
+<meta name="description" content="How to install and use fishbone Progress: the panel, the fishbone-progress command, settings, privacy and access, and troubleshooting.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfcfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1a20" media="(prefers-color-scheme: dark)">
@@ -12,11 +12,11 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="fishbone Progress">
 <meta property="og:title" content="The fishbone Progress guide">
-<meta property="og:description" content="Install, the panel, points and time, questions, deliverables, every fishbone-progress command, the access it asks for, limits, FAQ and troubleshooting.">
+<meta property="og:description" content="Install, how it works, the command, settings, privacy and access, and troubleshooting.">
 <meta property="og:image" content="https://lilykos.github.io/fishbone-progress/screenshots/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The fishbone Progress logo beside the line: Long agent jobs go quiet. fishbone Progress keeps them on the record.">
+<meta property="og:image:alt" content="The fishbone Progress logo and the panel listing a run's tasks, above the line A live progress dashboard for every worktree.">
 <meta property="og:url" content="https://lilykos.github.io/fishbone-progress/guide.html">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="icon.png">
@@ -48,9 +48,9 @@
   <a class="brand" href="./" aria-label="fishbone Progress, home"><svg aria-hidden="true"><use href="#logo"/></svg><span>fishbone Progress</span></a>
   <nav class="site-nav" id="site-nav" aria-label="Site">
     <ul>
-      <li><a href="./#features">Features</a></li>
-      <li><a href="guide.html" aria-current="page">Guide</a></li>
+      <li><a href="./#how">How it works</a></li>
       <li><a href="./#install">Install</a></li>
+      <li><a href="guide.html" aria-current="page">Guide</a></li>
       <li><a href="https://github.com/Lilykos/fishbone-progress">GitHub</a></li>
     </ul>
   </nav>
@@ -68,7 +68,7 @@
 <main id="main">
   <div class="wrap page-head">
     <h1>The fishbone Progress guide</h1>
-    <p>How to install fishbone Progress, read its panel, answer its questions and keep agents recording, with every command, every setting and exactly what it can reach.</p>
+    <p>How to install fishbone Progress, what it shows, and what it can reach.</p>
     <div class="bar" aria-hidden="true">
       <span class="seg done" style="--pts:2;--i:0"></span><span class="seg done" style="--pts:3;--i:1"></span><span class="seg working" style="--pts:5;--i:2"></span><span class="seg quiet" style="--pts:3;--i:3"></span><span class="seg todo" style="--pts:2;--i:4"></span>
     </div>
@@ -79,44 +79,22 @@
       <summary>On this page</summary>
       <ol>
         <li><a href="#install">Install</a></li>
-        <li><a href="#quick-start">Quick start</a></li>
-        <li><a href="#using">Using the panel</a></li>
-        <li><a href="#points-and-time">Points and time</a></li>
-        <li><a href="#questions">Questions</a></li>
-        <li><a href="#deliverables">Deliverables and reviews</a></li>
-        <li><a href="#runs">Earlier runs and Save to repo</a></li>
-        <li><a href="#around-orca">Status bar and notifications</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#command">The command</a></li>
         <li><a href="#settings">Settings</a></li>
-        <li><a href="#command">The fishbone-progress command</a></li>
-        <li><a href="#skill">The agent skill</a></li>
-        <li><a href="#access">What it reads and asks for</a></li>
-        <li><a href="#privacy">Privacy</a></li>
-        <li><a href="#limits">What it cannot do</a></li>
-        <li><a href="#faq">FAQ</a></li>
+        <li><a href="#access">Privacy and access</a></li>
         <li><a href="#troubleshooting">Troubleshooting</a></li>
-        <li><a href="#develop">Develop</a></li>
       </ol>
     </details>
     <nav class="toc toc-wide" aria-label="On this page">
       <p>On this page</p>
       <ol>
         <li><a href="#install">Install</a></li>
-        <li><a href="#quick-start">Quick start</a></li>
-        <li><a href="#using">Using the panel</a></li>
-        <li><a href="#points-and-time">Points and time</a></li>
-        <li><a href="#questions">Questions</a></li>
-        <li><a href="#deliverables">Deliverables and reviews</a></li>
-        <li><a href="#runs">Earlier runs and Save to repo</a></li>
-        <li><a href="#around-orca">Status bar and notifications</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#command">The command</a></li>
         <li><a href="#settings">Settings</a></li>
-        <li><a href="#command">The fishbone-progress command</a></li>
-        <li><a href="#skill">The agent skill</a></li>
-        <li><a href="#access">What it reads and asks for</a></li>
-        <li><a href="#privacy">Privacy</a></li>
-        <li><a href="#limits">What it cannot do</a></li>
-        <li><a href="#faq">FAQ</a></li>
+        <li><a href="#access">Privacy and access</a></li>
         <li><a href="#troubleshooting">Troubleshooting</a></li>
-        <li><a href="#develop">Develop</a></li>
       </ol>
     </nav>
 
@@ -124,669 +102,84 @@
 
 <section id="install" aria-labelledby="h-install">
   <h2 id="h-install"><a href="#install">Install</a></h2>
-  <p>fishbone Progress is <strong>macOS only</strong> and needs Orca 1.4.274 or later (the <code>engines.orca</code> range in its manifest). Install it from GitHub in Orca:</p>
-  <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre>
+  <p>fishbone Progress is macOS only and needs Orca 1.4.274 or later.</p>
   <ol>
-    <li>Run the command. Because fishbone Progress runs code, Orca stops before writing anything, lists what it would be granted with the publisher and repository, and prints the exact command to re-run with <code>--approve &lt;fingerprint&gt;</code>. The approval is bound to this plugin, its version, its files and its access.</li>
-    <li>Read the access list (<a href="#access">each permission is explained below</a>), then re-run the printed command to approve it.</li>
-    <li>Open the <strong>fishbone Progress</strong> panel from the right sidebar, or run <strong>Progress: Open panel</strong> from the command palette.</li>
+    <li>Install it in Orca. Orca lists the access it asks for and prints the command to run again with your approval.
+      <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre></li>
+    <li>Open the panel from the right sidebar, or with <strong>Progress: Open panel</strong> from the command palette.</li>
+    <li>Press <strong>Install command</strong> and <strong>Install skill</strong> on the panel's Setup card. The first writes <code>~/.local/bin/fishbone-progress</code>. The second links the agent skill into <code>~/.agents/skills</code>, <code>~/.claude/skills</code> and <code>~/.codex/skills</code>, or adds it to <a href="https://github.com/runkids/skillshare">skillshare</a> if you use it. Neither replaces a file you made.</li>
+    <li>Ask your agent to start a run, or press <strong>Copy a starter prompt for an agent</strong> in the empty panel and paste it.</li>
   </ol>
-  <p>Without a version, Orca installs the newest version tag, or the default branch when there is none, pinned to the exact commit. Update with <code>orca plugin update</code> and remove it with <code>orca plugin uninstall</code>.</p>
+  <p>The command needs Node.js 22.18 or later, or 23.6 or later. Update the plugin with <code>orca plugin update</code>.</p>
+</section>
 
-  <h3 id="install-buttons"><a href="#install-buttons">The Install buttons</a></h3>
-  <p>Agents record with the <code>fishbone-progress</code> command and learn when to with the agent skill. Neither is installed by the plugin itself: the panel's <strong>Setup</strong> card offers a button for each, says exactly where it will write, and writes only when you press it. It is the only time fishbone Progress writes into your global folders.</p>
+<section id="how" aria-labelledby="h-how">
+  <h2 id="h-how"><a href="#how">How it works</a></h2>
   <ul>
-    <li><strong>Install command</strong> writes <code>~/.local/bin/fishbone-progress</code>, a small launcher that runs the command from the copy of the plugin Orca runs, so it keeps working after updates. When the plugin updates, the button reads <strong>Update command</strong>.</li>
-    <li><strong>Install skill</strong> links the plugin's <code>fishbone-progress</code> skill into <code>~/.agents/skills</code>, <code>~/.claude/skills</code> and <code>~/.codex/skills</code>. New agent sessions pick it up.</li>
-    <li>With <a href="https://github.com/runkids/skillshare">skillshare</a> on your computer, <strong>Install skill</strong> adds the skill to skillshare's source instead (<code>skillshare install</code> from the plugin's folder, then <code>skillshare sync</code>), so every agent skillshare manages gets it. A <strong>Sync skill</strong> row appears when its targets need linking again.</li>
+    <li><strong>Agents record.</strong> Each change an agent records with <code>fishbone-progress</code> adds one line to the worktree's progress file. The panel reads it and updates by itself.</li>
+    <li><strong>Tasks.</strong> A coordinator adds one task per unit of work, sized in story points (1, 2, 3, 5 or 8). A worker claims a task and moves it through Build and Verify. A reviewer claims it for Review and marks it done.</li>
+    <li><strong>The panel.</strong> It shows the focused workspace: how much is done, time worked and left, and each task with its stage, agent and issue. Press a task for its story.</li>
+    <li><strong>Time.</strong> A task's time is every minute it is working. LEFT appears once three tasks are done.</li>
+    <li><strong>Quiet and stuck.</strong> A working task with no update for over 30 minutes shows as Quiet. Blocked tasks show under Stuck with the reason.</li>
+    <li><strong>Questions.</strong> An agent asks with lettered options and a recommendation. <strong>Record answer</strong> saves your pick and types it into the asking agent's terminal when it is running. Otherwise the panel offers it to copy.</li>
+    <li><strong>Deliverables.</strong> Images, videos, Markdown, text and HTML reports preview in the panel. PDFs open in an Orca tab. Mark each one Reviewed or Changes requested.</li>
+    <li><strong>Around Orca.</strong> The status bar counts the focused run's questions and stuck tasks. A new question raises a desktop notification. The gear menu has Browse runs and Save to repo.</li>
   </ul>
-  <p>Neither button replaces a file you made: when something else is already at the path, the card says so and leaves it alone. The command needs Node.js 22.18 or later in the 22 line, or 23.6 or later. The same checks, with the same buttons, are under <strong>Setup</strong> in the panel's Settings.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/setup-light.webp" width="1000" height="1104" loading="lazy" alt="The panel before any run, headed by the fishbone Progress logo and wordmark, the workspace checkout-redesign under them: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/fishbone-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
-    <img class="for-dark" src="screenshots/setup-dark.webp" width="1000" height="1104" loading="lazy" alt="The panel before any run, in a dark theme, headed by the fishbone Progress logo and wordmark, the workspace checkout-redesign under them: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/fishbone-progress; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
-  </figure>
-  <p>Uninstalling the plugin leaves both in place. Delete <code>~/.local/bin/fishbone-progress</code> and the <code>fishbone-progress</code> links in those skills folders yourself if you want them gone.</p>
-</section>
-
-<section id="quick-start" aria-labelledby="h-quick-start">
-  <h2 id="h-quick-start"><a href="#quick-start">Quick start</a></h2>
-  <h3 id="starter-prompt"><a href="#starter-prompt">The starter prompt</a></h3>
-  <p>In a worktree with no run yet, the panel says <strong>No progress recorded yet</strong> and offers one button, <strong>Copy a starter prompt for an agent</strong>. Paste it to the agent working in that worktree. It reads, in full:</p>
-  <pre class="wrap-lines"><code>Record this work with the fishbone-progress skill (or the fishbone-progress command) in this worktree. The one workflow is in docs/workflow.md.
-- fishbone-progress start &quot;&lt;what you are doing&gt;&quot; opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with fishbone-progress ticket add &quot;&lt;step&gt;&quot; --points &lt;n&gt; --source &lt;issue URL&gt; when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write &quot;Login screen&quot;, not &quot;Ticket 03: Login screen&quot;.
-- Claim the step you are on: fishbone-progress ticket claim &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; (it also starts it). Then fishbone-progress ticket update &lt;id&gt; --stage Build --dashboard &quot;&lt;my worktree&gt;&quot;, then --stage Verify, then --status done. Don&#x27;t set Review yourself: a reviewer&#x27;s claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with fishbone-progress ticket update &lt;id&gt; --points &lt;n&gt; --dashboard &quot;&lt;my worktree&gt;&quot; when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.
-- Always pass --ticket, and record on the step at least every 10 minutes: fishbone-progress activity add &quot;&lt;what changed&gt;&quot; --ticket &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; for milestones, and fishbone-progress deliverable add &quot;&lt;title&gt;&quot; &lt;path&gt; --ticket &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; for anything I can review.
-- Ask me instead of guessing: fishbone-progress question ask &quot;&lt;title&gt;&quot; &quot;&lt;question&gt;&quot; --option &quot;A=&lt;label&gt; | &lt;what it means&gt;&quot; --recommend &lt;letter&gt; --dashboard &quot;&lt;my worktree&gt;&quot;.
-- Close it with fishbone-progress finish &quot;&lt;outcome&gt;&quot; --dashboard &quot;&lt;my worktree&gt;&quot;.</code></pre>
-  <p><strong>Commands and paths</strong>, under the button, shows the first two commands and the exact path of this worktree's progress file.</p>
-
-  <h3 id="workflow"><a href="#workflow">The workflow in five lines</a></h3>
-  <p>Several agents share one dashboard. This is <a href="https://github.com/Lilykos/fishbone-progress/blob/main/docs/workflow.md">docs/workflow.md</a>, the one statement of it, in short:</p>
-  <ol>
-    <li>The coordinating agent runs <code>fishbone-progress start "&lt;title&gt;"</code> and adds one ticket per unit of work, sized in points.</li>
-    <li>It dispatches each worker with the ticket id and the dashboard's path, and never claims a ticket itself.</li>
-    <li>The worker runs <code>fishbone-progress ticket claim &lt;id&gt;</code> first, then records Build, Verify and done, with <code>--ticket</code> on everything.</li>
-    <li>A reviewer claims with <code>--stage Review</code> and marks the ticket done if it passes; work sent back is claimed again with <code>--stage Fixes</code>.</li>
-    <li>You answer questions and review deliverables in the panel, and the coordinator runs <code>finish "&lt;outcome&gt;"</code> when every ticket is done.</li>
-  </ol>
-</section>
-
-<section id="using" aria-labelledby="h-using">
-  <h2 id="h-using"><a href="#using">Using the panel</a></h2>
-  <h3 id="panel"><a href="#panel">One dashboard per worktree</a></h3>
-  <p>The <strong>fishbone Progress</strong> panel in Orca's right sidebar shows the workspace you have focused, and follows you when you switch. It reads that worktree's progress file and redraws by itself as agents record; there is nothing to refresh. The gear at its top right opens a menu: <strong>Copy recap</strong>, <strong>Browse runs</strong>, <strong>Save to repo…</strong> (in a git repo) and <strong>Settings</strong>.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/gear-light.webp" width="1000" height="570" loading="lazy" alt="The gear menu open over the run header: Copy recap, paste a handoff recap of this run into another agent; Browse runs, every run this worktree recorded; Save to repo, run history stays on this computer until you save it; and Settings.">
-    <img class="for-dark" src="screenshots/gear-dark.webp" width="1000" height="570" loading="lazy" alt="The gear menu open over the run header, in a dark theme: Copy recap, paste a handoff recap of this run into another agent; Browse runs, every run this worktree recorded; Save to repo, run history stays on this computer until you save it; and Settings.">
-  </figure>
-
-  <h3 id="header"><a href="#header">The run header</a></h3>
-  <ul>
-    <li><strong>Title and workspace:</strong> the fishbone Progress logo with the wordmark beside it, then under them the run's title and the workspace's name, faded. Then a pill with the done count, such as <em>3 of 9 tasks done</em>, with the questions and stuck tickets beside it when there are any.</li>
-    <li><strong>Dates:</strong> <strong>Started</strong>, then either <strong>Finished</strong> with the run's outcome or, while the run is going, the line an agent set with <code>ticker set</code> and <strong>Updated</strong>.</li>
-    <li><strong>Numbers:</strong> <strong>DONE ~N%</strong>, the share of points finished; <strong>WORKED</strong>, the time the started tickets have taken so far; and <strong>LEFT</strong> once it can be forecast. A finished run shows <strong>TOOK</strong> alone. <a href="#points-and-time">Points and time</a> explains each.</li>
-  </ul>
-
-  <h3 id="bar"><a href="#bar">The bar and its tooltip</a></h3>
-  <p>One segment per ticket, as wide as its points. A waiting or not-started segment is empty, a done one is filled, a working one has a moving light, a Quiet one has amber stripes and a blocked one has red stripes. Hover a segment for its task, its points, its stage while it works (otherwise its state, such as Done or Blocked), when it started, and how long it took once done.</p>
-
-  <h3 id="tickets"><a href="#tickets">Tickets and their rows</a></h3>
-  <p>The panel names each ticket <strong>Task NN</strong> from its id. A collapsed row above the open ones counts the done tickets and the time they took. Every other row has two lines and a time line:</p>
-  <ul>
-    <li><strong>The state:</strong> a stage pill such as Build, Verify, Review or Fixes; a Working pill when no stage is set; Blocked with its reason; <em>Waits for</em> another ticket; or Added.</li>
-    <li><strong>Who and where:</strong> the chat of the agent that claimed it, which opens its workspace when pressed, and its issue or source (a GitHub issue or pull request gets an Issue or PR button).</li>
-    <li><strong>The facts:</strong> <strong>Running</strong> and <strong>Updated</strong> for a working ticket, <strong>Quiet</strong> in the warning colour once a working ticket has recorded nothing for over 30 minutes, and <strong>Took</strong> and <strong>Done</strong> for a finished one. A row does not show its size: the dialog does, and so does the bar's tooltip.</li>
-  </ul>
-  <p>While Orca reports the ticket's agent at work, a small working indicator turns on the agent's mark. <a href="#settings">Settings</a> picks its style.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/rows-light.webp" width="1000" height="808" loading="lazy" alt="The Tasks card: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its stage, agent, issue and running time.">
-    <img class="for-dark" src="screenshots/rows-dark.webp" width="1000" height="808" loading="lazy" alt="The Tasks card in a dark theme: filter tabs All 9, Working 3, Waiting 2, Blocked 1 and Done 3, a folded row for 3 done tickets that took 2h 7m, then Task 04 in Review, Task 05 and Task 06 in Build (Task 06 Quiet for 47 minutes), and Task 07 Blocked on the merchant ID, each with its stage, agent, issue and running time.">
-  </figure>
-
-  <h3 id="filters"><a href="#filters">Filter tabs and search</a></h3>
-  <p>The Tasks card has five tabs, each with a count: <strong>All</strong>, <strong>Working</strong>, <strong>Waiting</strong> (not started, or held behind another ticket: the order of work, not a problem), <strong>Blocked</strong> and <strong>Done</strong>. All folds the finished tickets into the one row; Done lists them in full. The search field beside the title narrows whichever tab is chosen by title or id, however the id is typed: <em>Task 03</em>, <em>03</em> and <em>3</em> all find Task 03. The tab counts follow the search, so a tab that would show nothing says so before you choose it.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/filters-light.webp" width="1000" height="584" loading="lazy" alt="The Tasks card with pay typed in its search: the tabs now count All 2, Working 1, Waiting, Blocked 1 and Done, and the list shows Task 04, Payment step with saved cards, in Review, and Task 07, Apple Pay and Google Pay buttons, Blocked.">
-    <img class="for-dark" src="screenshots/filters-dark.webp" width="1000" height="584" loading="lazy" alt="The Tasks card in a dark theme with pay typed in its search: the tabs now count All 2, Working 1, Waiting, Blocked 1 and Done, and the list shows Task 04, Payment step with saved cards, in Review, and Task 07, Apple Pay and Google Pay buttons, Blocked.">
-  </figure>
-
-  <h3 id="ticket-dialog"><a href="#ticket-dialog">The ticket dialog</a></h3>
-  <p>Press a ticket for its story: its agent and its row's lines, its latest note (long notes fold behind <strong>More</strong>), its facts (when it started, its size in points, and what it took once done), then tabs for its <strong>Activity</strong> grouped by stage, its <strong>Deliverables</strong> and its <strong>Questions</strong>, each only when it has some. A note recorded without <code>--ticket</code> shows under whichever ticket was working then, marked <em>by time</em>.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/ticket-dialog-light.webp" width="1000" height="768" loading="lazy" alt="Task 05, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
-    <img class="for-dark" src="screenshots/ticket-dialog-dark.webp" width="1000" height="768" loading="lazy" alt="Task 05 in a dark theme, Shipping options and dates, 3 points: in Build, claimed by the Shipping options agent, running 1h 34m and updated 3 minutes ago, with an Issue #45 button and its activity grouped under Build.">
-  </figure>
-
-  <h3 id="stuck"><a href="#stuck">Stuck</a></h3>
-  <p>The Stuck card lists every blocked ticket with its reason and since when, and any blocker an agent flagged with <code>stuck set</code>. A ticket that only waits for another is Waiting, not stuck.</p>
-
-  <h3 id="quiet"><a href="#quiet">Quiet</a></h3>
-  <p>A working ticket that has gone over 30 minutes without a recorded update is marked <strong>Quiet</strong> on its row and striped on the bar. It is uncertainty about the reporting, not a claim that the work stopped: the agent may be deep in a long build. Its time keeps counting.</p>
-
-  <h3 id="stale"><a href="#stale">Possibly stale</a></h3>
-  <p>The whole run gets a warning, <em>Possibly stale. No update for …</em>, after 15 minutes with nothing recorded while it is not finished. It does not appear while Orca shows an agent on a working ticket as running. Quiet is about one ticket after 30 minutes; the stale warning is about the run after 15. Both depend on updates, which is why agents are asked to record on their ticket <a href="#skill">at least every 10 minutes</a>.</p>
-</section>
-
-<section id="points-and-time" aria-labelledby="h-points-and-time">
-  <h2 id="h-points-and-time"><a href="#points-and-time">Points and time</a></h2>
-  <h3 id="points"><a href="#points">Story points</a></h3>
-  <p>Each ticket is sized 1, 2, 3, 5 or 8. Points are relative size, not hours:</p>
-  <div class="table-wrap"><table>
-    <thead><tr><th scope="col">Points</th><th scope="col">Means</th></tr></thead>
-    <tbody>
-      <tr><td>1</td><td>A few edits</td></tr>
-      <tr><td>2</td><td>One or two files, with tests. A ticket added without <code>--points</code> is 2, and the command says so.</td></tr>
-      <tr><td>3</td><td>Several files</td></tr>
-      <tr><td>5</td><td>Large, with review rounds</td></tr>
-      <tr><td>8</td><td>Too big: split it before you start</td></tr>
-    </tbody>
-  </table></div>
-  <p><strong>DONE</strong> is measured in points: the points of finished tickets against the points of all of them. The tilde stays until everything is done, when it reads 100%. Nothing re-sizes a ticket for you; an agent that learns more runs <code>ticket update &lt;id&gt; --points &lt;n&gt;</code>.</p>
-
-  <h3 id="time"><a href="#time">How time is counted</a></h3>
-  <p>A ticket's time is every minute it spent in the working status, taken from its recorded status changes:</p>
-  <ul>
-    <li>A reopened ticket counts each working period. A blocked period counts for nothing.</li>
-    <li>A worker that goes quiet while still working keeps counting, unless nothing at all was recorded anywhere in the run for more than an hour: that pause is left out. Put plainly, a single worker silent for over an hour in an otherwise silent run loses that time.</li>
-    <li>A finished ticket counts at least one minute.</li>
-    <li>Time counts from the claim, so work recorded before it shows as 0m.</li>
-  </ul>
-  <p>A row's <strong>Running</strong> is how long the current working period has lasted; its <strong>Took</strong>, once done, is the ticket's total working time. The header's <strong>Worked</strong> and <strong>Took</strong> add up those totals over the run. Because tickets run in parallel, Worked can be more than the clock time since the run started.</p>
-
-  <h3 id="forecast"><a href="#forecast">The LEFT forecast</a></h3>
-  <p><strong>LEFT ~Xh Ym</strong> appears only once the run has three finished tickets to forecast from: the remaining points times the median minutes per point of those finished tickets. Skipped tickets are left out. Before that, Worked stands alone. The forecast is work time, not wall-clock: tickets can run in parallel, so the run can finish sooner than it says.</p>
-</section>
-
-<section id="questions" aria-labelledby="h-questions">
-  <h2 id="h-questions"><a href="#questions">Questions</a></h2>
-  <p>When a decision belongs to you, an agent asks with <code>question ask</code>: a short title, the question, lettered options with what each means, and the one it recommends. Each question keeps a permanent reference (Q1, Q2, …). The Questions card lists the waiting ones; press one for its dialog.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/question-light.webp" width="1000" height="1062" loading="lazy" alt="Question Q1, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
-    <img class="for-dark" src="screenshots/question-dark.webp" width="1000" height="1062" loading="lazy" alt="Question Q1 in a dark theme, Delivery dates: when a carrier gives no delivery date, what should the shipping step show? Options A, a range like 3 to 5 working days (recommended), B, no date at all, and C, the earliest possible date, each with its consequence and a Copy button, then a field for your own answer and Record answer.">
-  </figure>
-
-  <h3 id="question-modes"><a href="#question-modes">What the agent does while you decide</a></h3>
-  <p>You pick the mode in Settings; <code>question ask</code> prints what it means for each question, and the agent does what it prints.</p>
-  <ul>
-    <li><strong>Stop:</strong> agents stop all work when they ask, until you answer.</li>
-    <li><strong>Work around</strong> (the default): agents hold what your answer affects and keep working on the rest.</li>
-    <li><strong>Keep building:</strong> agents build their recommended option while you decide and change course if you pick another, except big questions, which wait.</li>
-  </ul>
-  <p>A question is <em>big</em> only when building the recommendation first would send something off this computer (pushing, publishing, deploying, changing live data, sending messages, spending money), when the answer sets something people or programs outside the repo will rely on (a data format, a schema, a public API, command or setting name), or when most of the work ahead builds on it. The agent names the test with <code>--big</code>.</p>
-
-  <h3 id="copy"><a href="#copy">Copy</a></h3>
-  <p>Each option has a Copy button that puts a ready reply on the clipboard, such as <code>Q1 (Delivery dates): A</code>, to paste to the agent yourself.</p>
-
-  <h3 id="record-answer"><a href="#record-answer">Record answer</a></h3>
-  <p>Pick an option, or write a sentence under <strong>Or write your own answer</strong>, and press <strong>Record answer</strong>. It does two things, in order:</p>
-  <ol>
-    <li>It saves the answer in the progress file. That always happens first; if it fails, the panel says nothing was saved.</li>
-    <li>It types the answer into the terminal of the agent that asked, when the log names that agent and it is running. The panel then says <em>Delivered to the agent's terminal</em>.</li>
-  </ol>
-  <p>When it can't type it, the answer stays saved and the panel says why, offering the answer to copy where it can still be used:</p>
-  <ul>
-    <li>fishbone Progress doesn't know which agent asked, so there's no terminal to type it into.</li>
-    <li>The agent that asked isn't running in this workspace.</li>
-    <li>Orca lists the agent that asked as a native chat: it has no terminal. Orca's plugin API can't send text to a chat yet, so copy the answer and send it in the chat.</li>
-    <li>Orca only types into the workspace that's open: open that agent's workspace in Orca, then press <strong>Type it into the terminal</strong> again.</li>
-    <li>Several live agents of the kind that asked are in its workspace, so fishbone Progress can't tell which one asked; or it can't confirm this is the agent that asked.</li>
-    <li>This Orca has no way for a plugin to type into a terminal, or this workspace isn't available on this computer.</li>
-    <li>The agent recorded this answer itself, so the panel doesn't type it again.</li>
-  </ul>
-  <p>An answer you record in the panel is never overwritten: the agent's <code>show</code> marks it as recorded in the panel until it confirms it with <code>question answer</code>, and a different choice from the agent asks it to check with you.</p>
-</section>
-
-<section id="deliverables" aria-labelledby="h-deliverables">
-  <h2 id="h-deliverables"><a href="#deliverables">Deliverables and reviews</a></h2>
-  <p>Agents attach what they make with <code>deliverable add</code>, always on a ticket: the panel lists deliverables in their ticket's dialog, under <strong>Deliverables</strong>. Press one to preview it:</p>
-  <ul>
-    <li><strong>In the panel:</strong> images, video, Markdown and text (the first 256 KB), and a folder's list of entries.</li>
-    <li><strong>HTML reports</strong> open as static pages in a sandbox: inline styles and <code>data:</code> images work; scripts, links, refreshes and network access do not.</li>
-    <li><strong>PDFs</strong> open in an Orca tab.</li>
-    <li><strong>Open</strong> hands a file to its default app on your Mac, like a double-click, but only for kinds whose app shows them and never runs them: images, video, audio, PDFs and text. Plain text goes to your default browser. For anything else, fishbone Progress copies the path instead.</li>
-  </ul>
-  <p>A file from outside the dashboard's worktree is copied into its attachments when it is recorded, so the preview works and the copy outlives the agent's checkout. fishbone Progress only opens files inside the worktree or that copy.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/preview-light.webp" width="1000" height="940" loading="lazy" alt="The preview of a Markdown report, Checkout audit: 14 steps, 6 drop-off points, drawn in the panel with its headings, a table of where people leave the checkout and a numbered list of recommendations, its path docs/checkout-audit.md, and Back and Open buttons.">
-    <img class="for-dark" src="screenshots/preview-dark.webp" width="1000" height="940" loading="lazy" alt="The preview of a Markdown report in a dark theme, Checkout audit: 14 steps, 6 drop-off points, drawn in the panel with its headings, a table of where people leave the checkout and a numbered list of recommendations, its path docs/checkout-audit.md, and Back and Open buttons.">
-  </figure>
-
-  <h3 id="reviews"><a href="#reviews">Reviews</a></h3>
-  <p>Every deliverable is <strong>Ready to review</strong> until you say otherwise: <strong>Mark reviewed</strong>, or <strong>Request changes</strong> with a short comment saying what should change. Only you record either; agents read the state and every request with <code>show</code> or <code>recap</code> and answer with a corrected deliverable on the same ticket.</p>
-  <div class="note"><p>Recording a review only records it. No agent is messaged or started, and no ticket moves. To send work back, tell the coordinator, who dispatches the worker again; the worker's <code>ticket claim &lt;id&gt; --stage Fixes</code> reopens the ticket.</p></div>
-</section>
-
-<section id="runs" aria-labelledby="h-runs">
-  <h2 id="h-runs"><a href="#runs">Earlier runs and Save to repo</a></h2>
-  <p>Every run you start stays in the worktree's progress file; the next <code>start</code> begins a new one and the dashboard shows the newest. <strong>Browse runs</strong>, in the gear menu, lists every run the worktree recorded, newest first, with its date, outcome and unfinished work. Opening one shows its own tickets, questions and deliverables read-only: nothing there reopens it or changes the current run. A deliverable whose file was moved or deleted says so instead of failing, and one still there opens in the same preview.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/runs-light.webp" width="1000" height="706" loading="lazy" alt="The Runs dialog: past runs open read-only. Checkout redesign, marked Current, 6 of 9 tickets unfinished with 1 question; Faster cart page, finished with the outcome Cart loads in under a second on a slow phone; and Payment provider spike, unfinished.">
-    <img class="for-dark" src="screenshots/runs-dark.webp" width="1000" height="706" loading="lazy" alt="The Runs dialog in a dark theme: past runs open read-only. Checkout redesign, marked Current, 6 of 9 tickets unfinished with 1 question; Faster cart page, finished with the outcome Cart loads in under a second on a slow phone; and Payment provider spike, unfinished.">
-  </figure>
-
-  <h3 id="save-to-repo"><a href="#save-to-repo">Save to repo</a></h3>
-  <p>Runs stay on this computer until you choose otherwise. <strong>Save to repo…</strong> in the gear menu (in a git repo) asks for a folder in the repo, or a new one. Each run is then saved there as its own <code>.jsonl</code> file, named for when it started and its title, like <code>20261001-064512-export-feature.jsonl</code>, in every worktree of the repo; commit them like any other file. The choice is kept in the repo's local git config (<code>fishbone-progress.saveRuns</code>), and <strong>Stop saving</strong> turns it off, leaving files already saved where they are.</p>
-
-  <h3 id="recap"><a href="#recap">Copy recap</a></h3>
-  <p><strong>Copy recap</strong> in the gear menu puts a plain-text handoff of the run on the clipboard for another agent: where it stands, every ticket, the open questions with their options, the answers and how far each reached its agent, the blockers, the deliverables and what to do next. <code>fishbone-progress recap</code> prints the same text; <a href="#cmd-recap">its example</a> is below.</p>
-</section>
-
-<section id="around-orca" aria-labelledby="h-around-orca">
-  <h2 id="h-around-orca"><a href="#around-orca">Status bar and notifications</a></h2>
-  <h3 id="status-bar"><a href="#status-bar">The status bar</a></h3>
-  <p>When anything waits, Orca's status bar shows a Progress item, such as <code>Progress · 2 questions · 1 stuck</code>. It also counts what waits elsewhere (<code>1 elsewhere</code>), an agent waiting for your permission, and a workspace it couldn't read. Pressing it opens the panel. It hides when nothing waits.</p>
-
-  <h3 id="notifications"><a href="#notifications">Desktop notifications</a></h3>
-  <p>When an agent asks a new question in any workspace on this computer, fishbone Progress raises one desktop notification, titled <code>Question for you in &lt;workspace&gt;</code> with the question as its body, such as <code>Q1: When a carrier gives no delivery date, what should the shipping step show?</code>. Each question notifies once. Turn them off with <strong>Notify me when an agent asks a question</strong> in <a href="#settings">Settings</a>.</p>
-  <p class="note">Orca has refused these timer-driven calls from a development copy of a plugin, so check notifications with an installed copy. The status bar is kept current from the panel while it is open.</p>
-
-  <h3 id="pill"><a href="#pill">The pill and its popover</a></h3>
-  <p>When questions wait or something is stuck, a pill above the panel says so, such as <code>3 questions</code> or <code>3Q · 1 stuck</code>. Pressing it opens <strong>fishbone Progress needs you</strong>, with each waiting question, its options and their Copy buttons.</p>
-  <figure class="shot">
-    <img class="for-light" src="screenshots/pill-popover-light.webp" width="1000" height="978" loading="lazy" alt="The fishbone Progress needs you popover over the panel: Q1, when a carrier gives no delivery date, what should the shipping step show, waiting for you, with options A (recommended), B and C, each with its consequence and a Copy button, Or write your own answer, and an Open fishbone Progress button.">
-    <img class="for-dark" src="screenshots/pill-popover-dark.webp" width="1000" height="978" loading="lazy" alt="The fishbone Progress needs you popover over the panel in a dark theme: Q1, when a carrier gives no delivery date, what should the shipping step show, waiting for you, with options A (recommended), B and C, each with its consequence and a Copy button, Or write your own answer, and an Open fishbone Progress button.">
-  </figure>
-
-  <h3 id="needs-you"><a href="#needs-you">Needs you</a></h3>
-  <p>Above the dashboard, a <strong>Needs you</strong> section lists what waits in your other local workspaces: their questions, their blockers and agents waiting for your permission, each with an <strong>Open</strong> button for that workspace. It draws nothing when nothing needs you, and says how many remote workspaces it could not check.</p>
-
-  <h3 id="open-panel"><a href="#open-panel">Progress: Open panel</a></h3>
-  <p><strong>Progress: Open panel</strong> in Orca's command palette, or the status bar item, shows the panel. A plugin can't open a panel by itself, so the worker asks Orca's own <code>orca</code> command to, as a person would.</p>
-
-  <h3 id="themes"><a href="#themes">Light and dark</a></h3>
-  <p>The panel draws with Orca's own theme colours, so it is light or dark with Orca. Animations follow your system's reduced-motion setting.</p>
-
-  <h3 id="whats-new"><a href="#whats-new">What's new</a></h3>
-  <p>After the plugin updates, a banner at the top of the panel shows that version's notes once, with <strong>See what's new</strong> and a dismiss button.</p>
-</section>
-
-<section id="settings" aria-labelledby="h-settings">
-  <h2 id="h-settings"><a href="#settings">Settings</a></h2>
-  <p>fishbone Progress contributes three settings, in Orca's <strong>Settings → Plugins → fishbone Progress</strong> and in the panel's own <strong>Settings</strong> (the gear's last item). Changes save on their own.</p>
-  <div class="perm">
-    <h3 id="setting-questions-mode"><a href="#setting-questions-mode">While a question waits</a> <code>questions.mode</code></h3>
-    <dl><dt>Values</dt><dd>Stop, Work around, Keep building</dd>
-    <dt>Default</dt><dd>Work around</dd>
-    <dt>What it does</dt><dd>What agents do between asking and your answer. <a href="#question-modes">The three modes</a>.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="setting-notifications"><a href="#setting-notifications">Notify me when an agent asks a question</a> <code>notifications.questions</code></h3>
-    <dl><dt>Values</dt><dd>On, off</dd>
-    <dt>Default</dt><dd>On</dd>
-    <dt>What it does</dt><dd>A desktop notification for each new question, in every workspace where an agent records progress.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="setting-working-indicator"><a href="#setting-working-indicator">Working indicator</a> <code>display.workingIndicator</code></h3>
-    <dl><dt>Values</dt><dd>Spinner, Sparkle, Braille, Pulse, Dots, Agent's own</dd>
-    <dt>Default</dt><dd>Spinner</dd>
-    <dt>What it does</dt><dd>The small mark on a ticket's agent while Orca reports it working. <em>Agent's own</em> follows the agent: Sparkle for Claude, Braille for Codex and Pi, Spinner otherwise. Under reduced motion every style holds still.</dd></dl>
-  </div>
-  <p>The panel's own Settings lists three more indicator styles, Bars, Orbit and Pie, with a live preview of each. It also has <strong>Setup</strong>, the same checks and Install buttons as the setup card, and <strong>Agent Skills</strong>, where <strong>View skill</strong> shows the skill agents read.</p>
+  <p>Remote workspaces (SSH or a paired Orca server) don't show progress yet. <a href="https://github.com/Lilykos/fishbone-progress/blob/main/docs/workflow.md">docs/workflow.md</a> states the workflow in full.</p>
 </section>
 
 <section id="command" aria-labelledby="h-command">
   <h2 id="h-command"><a href="#command">The <code>fishbone-progress</code> command</a></h2>
-  <p>Agents record with <code>fishbone-progress</code>. Every command writes one line to this worktree's progress file, outside the repo, and <code>fishbone-progress &lt;command&gt; --help</code> prints a command's options. The text below is the command's own help, and the examples are real output, run in a throwaway folder.</p>
-
-  <h3 id="global-options"><a href="#global-options">Recording on another worktree's dashboard</a></h3>
-  <p><code>--dashboard &lt;path&gt;</code>, or <code>FISHBONE_PROGRESS_DASHBOARD</code>, records on that existing worktree's dashboard (a git worktree or one that already has a fishbone Progress log) instead of the one you are in. It changes the log a command writes to, never where the command runs, so a worker records on the coordinator's dashboard while its claim still records its own workspace. A path that is neither is refused with the log path it would have used, so a typo never creates a dashboard nobody sees.</p>
-  <p>A claim names the agent's Orca session, or in a terminal records the terminal it runs in. Only a claim refused for lacking both needs <code>FISHBONE_PROGRESS_AGENT_ID</code> set to the agent's <code>orcaSessionId</code> from <code>orca agent list --json</code>, on the claim itself.</p>
-
-  <h3 id="launch-hook"><a href="#launch-hook">The launch hook</a></h3>
-  <p>When Orca starts an agent in a workspace, fishbone Progress adds one environment variable, <code>PROGRESS_AGENT_CWD</code>, naming that workspace. A Claude Code subagent working in its own <code>.claude/worktrees/&lt;name&gt;</code> checkout then records on the launching agent's dashboard with no flag. The hook changes nothing else and never blocks a launch; it does not choose a dashboard for a dispatched worker, which still passes <code>--dashboard</code>.</p>
-
-  <h3 id="session"><a href="#session">A session, start to finish</a></h3>
-  <p>A coordinator starts a run and adds tickets; a worker claims one, moves it through its stages, attaches a report and asks a question:</p>
-  <pre class="transcript"><code><span class="prompt">$ </span>fishbone-progress start &quot;Checkout redesign&quot;
-<span class="out">Started run: Checkout redesign
-Question mode: Work around, set by the user in Orca&#x27;s Settings. For each question, do what &quot;question ask&quot; prints.</span>
-<span class="prompt">$ </span>fishbone-progress ticket add &quot;Audit the current checkout flow&quot; --points 2 --source https://github.com/example/shop/issues/41
-<span class="out">Added T01: Audit the current checkout flow (2 points), source https://github.com/example/shop/issues/41</span>
-<span class="prompt">$ </span>fishbone-progress ticket add &quot;Shipping options and dates&quot; --points 3
-<span class="out">Added T02: Shipping options and dates (3 points)</span>
-<span class="prompt">$ </span>fishbone-progress ticket add &quot;Order confirmation email&quot; --waits-for T02
-<span class="out">Added T03: Order confirmation email (2 points, the default; pass --points to size it), waits for T02</span>
+  <p>Agents learn the command from the skill. A typical run:</p>
+  <pre><code><span class="prompt">$ </span>fishbone-progress start "Checkout redesign"
+<span class="prompt">$ </span>fishbone-progress ticket add "Shipping options" --points 3
 <span class="prompt">$ </span>fishbone-progress ticket claim T01
-<span class="out">Claimed T01: this session is working on it, and it is now working</span>
-<span class="prompt">$ </span>fishbone-progress ticket update T01 --stage Build
-<span class="out">Updated T01: stage Build</span>
-<span class="prompt">$ </span>fishbone-progress activity add &quot;Mapped all 14 steps of the current flow&quot; --ticket T01
-<span class="out">Logged A1 on T01: Mapped all 14 steps of the current flow</span>
-<span class="prompt">$ </span>fishbone-progress deliverable add &quot;Checkout audit&quot; audit.md --ticket T01 --kind report
-<span class="out">Added D1: Checkout audit</span>
 <span class="prompt">$ </span>fishbone-progress ticket update T01 --stage Verify
-<span class="out">Updated T01: stage Verify</span>
 <span class="prompt">$ </span>fishbone-progress ticket update T01 --status done
-<span class="out">Updated T01: status done</span>
-<span class="prompt">$ </span>fishbone-progress question ask &quot;Delivery dates&quot; &quot;When a carrier gives no delivery date, what should the shipping step show?&quot; --option &quot;A=A range, like 3 to 5 working days | Honest, and matches the carriers&#x27; own wording.&quot; --option &quot;B=No date at all | Cleaner, but people write in to ask.&quot; --recommend A --ticket T02
-<span class="out">Asked Q1 (Delivery dates). You recommend A. Mode: Work around. Build no option before the answer, not even your recommendation. Work on everything the question doesn&#x27;t affect. If nothing else is left, end your turn, tell the user in chat which questions you&#x27;re waiting on, and leave the run open.</span>
-<span class="prompt">$ </span>fishbone-progress question answer Q1 A --words &quot;Go with the range&quot;
-<span class="out">Answered Q1: A (as you recommended). Build it now.</span>
-<span class="prompt">$ </span>fishbone-progress stuck set &quot;Needs the merchant ID from the payments team&quot; --ticket T02
-<span class="out">Flagged S1: Needs the merchant ID from the payments team</span>
-<span class="prompt">$ </span>fishbone-progress ticker set &quot;Building the delivery-date picker&quot;
-<span class="out">Ticker: Building the delivery-date picker</span></code></pre>
-  <p>These ran in a plain terminal, outside Orca, so the claim had <code>FISHBONE_PROGRESS_AGENT_ID</code> set; in an agent's Orca session the claim names that session by itself. Paths are shortened to <code>~</code>.</p>
-  <p><code>show</code> prints what the panel shows, as text:</p>
-  <pre class="transcript"><code><span class="prompt">$ </span>fishbone-progress show
-<span class="out">Worktree: ~/code/shop
-Question mode: Work around, set by the user in Orca&#x27;s Settings. For each question, do what &quot;question ask&quot; prints.
-
-Checkout redesign
-1 of 3 tasks done, 1 stuck
-Now: Building the delivery-date picker
-Last updated Dec 2, 4:12 PM (just now)
-29% of the points done, worked 1m
-
-Stuck
-  Task 02: Shipping options and dates (S1: Needs the merchant ID from the payments team), since Dec 2, 4:12 PM (just now)
-
-Tasks
-  T01  Done  took 1m, 2 points  Audit the current checkout flow
-      Source: https://github.com/example/shop/issues/41
-  T02  Not started  3 points  Shipping options and dates
-  T03  Waiting for Task 02  2 points  Order confirmation email
-
-Answered
-  Q1 (Delivery dates): A
-
-Latest deliverables
-  D1  Checkout audit: audit.md, Task 01
-
-Activity
-  A1  [T01] Mapped all 14 steps of the current flow (just now)</span></code></pre>
-  <p><code>finish</code> refuses while anything is open, and says what:</p>
-  <pre class="transcript"><code><span class="prompt">$ </span>fishbone-progress finish &quot;Shipped&quot;
-<span class="out">Can&#x27;t finish yet. Still open: tasks not done or skipped: T02, T03; flagged blockers S1 (clear with &quot;stuck clear&quot;).
-Usage: fishbone-progress finish &quot;&lt;outcome&gt;&quot;</span></code></pre>
-
-  <h3 id="reference"><a href="#reference">Every command</a></h3>
-    <div class="cmd" id="cmd-start">
-    <h4><a href="#cmd-start">start</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>start</span> <span>&quot;&lt;title&gt;&quot;</span> <span>[--replace]</span></code></pre>
-    <p>Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass <span class="nw">--replace</span> to leave that run and start over. <span class="nw">--item-label</span> is still accepted so old commands keep working, but it no longer changes the word: the panel and show always say Task.</p>
-  </div>
-  <div class="cmd" id="cmd-run-update">
-    <h4><a href="#cmd-run-update">run update</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>run</span> <span>update</span> <span>--title</span> <span>&lt;text&gt;</span></code></pre>
-    <p>Fix the run&#x27;s title without replacing it. An empty <span class="nw">--title</span> is refused. The run, its tickets and their history stay exactly as they were.</p>
-  </div>
-  <div class="cmd" id="cmd-finish">
-    <h4><a href="#cmd-finish">finish</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>finish</span> <span>&quot;&lt;outcome&gt;&quot;</span></code></pre>
-    <p>Close the run with a one-line outcome. Every ticket must be done or skipped, no question open, nothing flagged stuck. New work after this needs start.</p>
-  </div>
-  <div class="cmd" id="cmd-ticket-add">
-    <h4><a href="#cmd-ticket-add">ticket add</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>ticket</span> <span>add</span> <span>&quot;&lt;title&gt;&quot;</span> <span>[--points</span> <span>&lt;1|2|3|5|8&gt;]</span> <span>[--status</span> <span>&lt;status&gt;]</span> <span>[--stage</span> <span>&lt;name&gt;]</span> <span>[--waits-for</span> <span>&lt;id&gt;]</span> <span>[--source</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]]</span></code></pre>
-    <p>Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so &quot;Login screen&quot;, not &quot;Ticket 03: Login screen&quot; (a leading self-number is dropped). <span class="nw">--points</span> sizes it in story points: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big, split it before you start. Points are relative size, not hours. Without <span class="nw">--points</span> the ticket is 2 points, and the output says so. <span class="nw">--estimate</span> &lt;minutes&gt; is the old way: it still works and converts to points (up to 15m is 1, 45m 2, 90m 3, 180m 5, more 8), with a note. The dashboard counts the time each ticket is worked. <span class="nw">--stage</span> names the step in progress when it starts as working, like Build. <span class="nw">--waits-for</span> names a ticket it can&#x27;t start before; that is the order of work, not a blocker. <span class="nw">--source</span> is where the ticket is written up, like its spec file or issue link. The dashboard shows the time worked on each ticket: every minute it is working.</p>
-  </div>
-  <div class="cmd" id="cmd-ticket-update">
-    <h4><a href="#cmd-ticket-update">ticket update</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>ticket</span> <span>update</span> <span>&lt;id&gt;</span> <span>[--status</span> <span>&lt;status&gt;]</span> <span>[--stage</span> <span>&lt;name&gt;]</span> <span>[--title</span> <span>&lt;text&gt;]</span> <span>[--points</span> <span>&lt;1|2|3|5|8&gt;]</span> <span>[--note</span> <span>&lt;text&gt;]</span> <span>[--waits-for</span> <span>&lt;id&gt;]</span> <span>[--source</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]]</span></code></pre>
-    <p>Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so <span class="nw">--title</span> takes &quot;Login screen&quot;, not &quot;Ticket 03: Login screen&quot; (a leading self-number is dropped). Statuses: not_started, working, blocked, done, skipped. <span class="nw">--points</span> re-sizes it when you learn more (1, 2, 3, 5 or 8: the rubric is on ticket add); it is never rewritten for you. <span class="nw">--estimate</span> &lt;minutes&gt; is the old way and converts to points, with a note. The dashboard shows the time worked on each ticket: every minute it is working. <span class="nw">--stage</span> names the step in progress, like Build or Fixes (&quot;&quot; clears it). <span class="nw">--waits-for</span> names a ticket it can&#x27;t start before (&quot;&quot; clears it); waiting is not stuck, so don&#x27;t mark it blocked for that. <span class="nw">--source</span> is where the ticket is written up (&quot;&quot; clears it).</p>
-  </div>
-  <div class="cmd" id="cmd-ticket-claim">
-    <h4><a href="#cmd-ticket-claim">ticket claim</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>ticket</span> <span>claim</span> <span>&lt;id&gt;</span> <span>[--stage</span> <span>&lt;stage&gt;]</span></code></pre>
-    <p>Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn&#x27;t finished, and another session&#x27;s notes, stages and status changes never move it. Claiming a ticket that hasn&#x27;t started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the <span class="nw">--stage</span> given: a review that sends work back is claimed this way. <span class="nw">--stage</span> also sets the stage of an open ticket; a reviewer claims with <span class="nw">--stage</span> Review. Claim when you start working on a ticket, not while coordinating.</p>
-  </div>
-  <div class="cmd" id="cmd-ticket-remove">
-    <h4><a href="#cmd-ticket-remove">ticket remove</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>ticket</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
-    <p>Remove a ticket from the dashboard.</p>
-  </div>
-  <div class="cmd" id="cmd-question-ask">
-    <h4><a href="#cmd-question-ask">question ask</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>question</span> <span>ask</span> <span>&quot;&lt;short</span> <span>title&gt;&quot;</span> <span>&quot;&lt;question&gt;&quot;</span> <span>[--option</span> <span>&quot;A=&lt;label&gt;</span> <span>|</span> <span>&lt;consequence&gt;&quot;</span> <span>...]</span> <span>--recommend</span> <span>&lt;letter</span> <span>or</span> <span>word&gt;</span> <span>[--big</span> <span>&quot;&lt;why,</span> <span>in</span> <span>a</span> <span>few</span> <span>plain</span> <span>words&gt;&quot;]</span> <span>[--background</span> <span>&lt;text&gt;]</span> <span>[--file</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]</span> <span>...]</span> <span>[--raised-by</span> <span>&lt;text&gt;]</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
-    <p>Ask the user a question. Prints its reference (Q1, Q2, ...) and what to do until the answer, which depends on the question mode the user picks in Orca&#x27;s Settings: Stop (stop all work until an answer), Work around (build nothing the question affects, work on the rest), or Keep building (build your recommendation now, change course if the user picks another). <span class="nw">--recommend</span> is the option you would pick. Add <span class="nw">--big</span> with the reason when the question is big; it only changes what you do in Keep building, where a big question holds like Work around. A question is big when one of these holds, and only then: (1) building your recommendation before the answer would mean something leaves this computer: pushing, publishing, deploying, changing live data, sending messages, spending money; (2) the answer sets something people or programs outside this repo will rely on: a saved data format, a database schema, a public API, command or setting name, or removing or renaming something people already use; (3) most of the tickets or steps still ahead would be built on the answer. Every other question is small, large code changes included. When you can&#x27;t name the test it meets, it&#x27;s small. Name the test in the <span class="nw">--big</span> reason.</p>
-  </div>
-  <div class="cmd" id="cmd-question-answer">
-    <h4><a href="#cmd-question-answer">question answer</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>question</span> <span>answer</span> <span>&lt;id&gt;</span> <span>&lt;choice&gt;</span> <span>[--words</span> <span>&quot;&lt;what</span> <span>the</span> <span>user</span> <span>said&gt;&quot;]</span></code></pre>
-    <p>Record the user&#x27;s answer. Choice is an option letter or the user&#x27;s own short answer. An answer the user already recorded in the panel is never overwritten: the same choice records your acknowledgment, a different one asks you to check with them.</p>
-  </div>
-  <div class="cmd" id="cmd-question-update">
-    <h4><a href="#cmd-question-update">question update</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>question</span> <span>update</span> <span>&lt;id&gt;</span> <span>[--recommend</span> <span>&lt;letter</span> <span>or</span> <span>word&gt;]</span> <span>[--background</span> <span>&lt;text&gt;]</span> <span>[--question</span> <span>&lt;text&gt;]</span> <span>[--file</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]</span> <span>...]</span></code></pre>
-    <p>Add detail to a question: change your recommendation while it&#x27;s open, replace its background or wording, or add files. Its reference stays.</p>
-  </div>
-  <div class="cmd" id="cmd-question-remove">
-    <h4><a href="#cmd-question-remove">question remove</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>question</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
-    <p>Withdraw a question. Its reference is not reused.</p>
-  </div>
-  <div class="cmd" id="cmd-deliverable-add">
-    <h4><a href="#cmd-deliverable-add">deliverable add</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>deliverable</span> <span>add</span> <span>&quot;&lt;title&gt;&quot;</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span> <span>[--kind</span> <span>file|folder|report|screenshot|link]</span></code></pre>
-    <p>Add something the user can review. Pass <span class="nw">--ticket</span>: the panel lists deliverables in their ticket&#x27;s dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard&#x27;s worktree (your own checkout, a scratchpad) is copied into the dashboard&#x27;s own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the fishbone Progress panel&#x27;s preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web — a report cannot reach the network from there, and an interactive page won&#x27;t run. Keep the page self-contained and embed images as data URIs.</p>
-  </div>
-  <div class="cmd" id="cmd-deliverable-import">
-    <h4><a href="#cmd-deliverable-import">deliverable import</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>deliverable</span> <span>import</span> <span>&lt;id&gt;</span> <span>--source</span> <span>&lt;the</span> <span>path</span> <span>it</span> <span>recorded&gt;</span> <span>[--run</span> <span>&lt;title,</span> <span>number,</span> <span>latest</span> <span>or</span> <span>#id&gt;]</span></code></pre>
-    <p>Copy a deliverable&#x27;s file into this dashboard&#x27;s attachments, so the panel can preview it. Use it for a deliverable recorded before fishbone Progress copied files from outside the dashboard&#x27;s worktree (its row says it points outside this worktree). <span class="nw">--source</span> must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. <span class="nw">--run</span> names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #&lt;id&gt; names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #&lt;id&gt; — never an ordinal or a title, which a new run or a repeated title would point elsewhere.</p>
-  </div>
-  <div class="cmd" id="cmd-deliverable-remove">
-    <h4><a href="#cmd-deliverable-remove">deliverable remove</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>deliverable</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
-    <p>Remove a deliverable from the dashboard.</p>
-  </div>
-  <div class="cmd" id="cmd-activity-add">
-    <h4><a href="#cmd-activity-add">activity add</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>activity</span> <span>add</span> <span>&quot;&lt;text&gt;&quot;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
-    <p>Log a short note under the ticket&#x27;s current stage in its dialog. Pass <span class="nw">--ticket</span>: without it the note shows only under whichever ticket was working then. Prints its id (A1, A2, ...).</p>
-  </div>
-  <div class="cmd" id="cmd-activity-update">
-    <h4><a href="#cmd-activity-update">activity update</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>activity</span> <span>update</span> <span>&lt;id&gt;</span> <span>&quot;&lt;text&gt;&quot;</span></code></pre>
-    <p>Reword an activity note.</p>
-  </div>
-  <div class="cmd" id="cmd-activity-remove">
-    <h4><a href="#cmd-activity-remove">activity remove</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>activity</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
-    <p>Remove an activity note.</p>
-  </div>
-  <div class="cmd" id="cmd-ticker-set">
-    <h4><a href="#cmd-ticker-set">ticker set</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>ticker</span> <span>set</span> <span>&quot;&lt;text&gt;&quot;</span></code></pre>
-    <p>Show one line at the top saying what you are doing right now, until the next ticket update or activity. Pass &quot;&quot; to hide it.</p>
-  </div>
-  <div class="cmd" id="cmd-ticker-clear">
-    <h4><a href="#cmd-ticker-clear">ticker clear</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>ticker</span> <span>clear</span></code></pre>
-    <p>Hide the ticker line.</p>
-  </div>
-  <div class="cmd" id="cmd-stuck-set">
-    <h4><a href="#cmd-stuck-set">stuck set</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>stuck</span> <span>set</span> <span>&quot;&lt;reason&gt;&quot;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
-    <p>Flag a blocker that is not a ticket status. Prints its id (S1, S2, ...).</p>
-  </div>
-  <div class="cmd" id="cmd-stuck-clear">
-    <h4><a href="#cmd-stuck-clear">stuck clear</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>stuck</span> <span>clear</span> <span>&lt;id&gt;</span></code></pre>
-    <p>Clear a flagged blocker.</p>
-  </div>
-  <div class="cmd" id="cmd-show">
-    <h4><a href="#cmd-show">show</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>show</span></code></pre>
-    <p>Print the dashboard as text: what the user sees in the fishbone Progress panel.</p>
-    <p><a href="#session">An example</a> is above.</p>
-  </div>
-  <div class="cmd" id="cmd-recap">
-    <h4><a href="#cmd-recap">recap</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>recap</span> <span>[--run</span> <span>&lt;title,</span> <span>number,</span> <span>latest</span> <span>or</span> <span>#id&gt;]</span></code></pre>
-    <p>Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. <span class="nw">--run</span> recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #&lt;id&gt; for one run&#x27;s own id, among the newest 50 runs.</p>
-    <p>The recap of the session above:</p>
-    <pre class="transcript"><code><span class="prompt">$ </span>fishbone-progress recap
-<span class="out"># Handoff recap: Checkout redesign
-Workspace: ~/code/shop
-Run: Checkout redesign (Tasks) — started Dec 2, 4:12 PM (just now)
-Status: Open, 1 of 3 tasks done or skipped, 29% of the points done
-
-Everything below comes from the progress log only: no file contents, no environment, no AI. A ticket&#x27;s size is its story points, relative size, not hours; its time is every minute it was working.
-Recap taken Dec 2, 4:12 PM.
-File presence not checked: the deliverable paths are as the progress log recorded them.
-Now: Building the delivery-date picker
-
-Tasks (3)
-- T01 done (took 1m, 2 points) — Audit the current checkout flow — source: https://github.com/example/shop/issues/41
-- T02 not started (3 points) — Shipping options and dates
-- T03 waiting for T02 (2 points) — Order confirmation email
-
-Answers recorded (1)
-- Q1 (Delivery dates): A (A range, like 3 to 5 working days) — words: &quot;Go with the range&quot; — recorded by the agent
-
-Blockers (1)
-- S1 Needs the merchant ID from the payments team (T02) (since Dec 2, 4:12 PM)
-
-Deliverables (1)
-- D1 Checkout audit: audit.md (T01)
-
-What to do next
-- Clear S1 with fishbone-progress stuck clear S1.
-- Start T02.
-- T03 starts after T02.
-- Record updates as you work with fishbone-progress ticket update &lt;id&gt; --stage &lt;stage&gt;; this recap is a snapshot of the log.</span></code></pre>
-  </div>
-  <div class="cmd" id="cmd-install-launcher">
-    <h4><a href="#cmd-install-launcher">install-launcher</a></h4>
-    <pre class="usage"><code><span>fishbone-progress</span> <span>install-launcher</span> <span>[path]</span></code></pre>
-    <p>Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs.</p>
-    <p>The panel's <strong>Install command</strong> button writes the same launcher for you.</p>
-  </div>
+<span class="prompt">$ </span>fishbone-progress finish "Checkout redesign shipped"</code></pre>
+  <p>When an agent needs a decision, it runs <code>question ask</code> with lettered options and a recommendation. <code>fishbone-progress --help</code> lists every command, and <code>fishbone-progress &lt;command&gt; --help</code> gives its options. A worker in its own checkout passes <code>--dashboard &lt;path&gt;</code> to record on the coordinator's dashboard.</p>
 </section>
 
-<section id="skill" aria-labelledby="h-skill">
-  <h2 id="h-skill"><a href="#skill">The agent skill</a></h2>
-  <p>The <code>fishbone-progress</code> skill (<a href="https://github.com/Lilykos/fishbone-progress/blob/main/skills/fishbone-progress/SKILL.md">skills/fishbone-progress/SKILL.md</a>) is what agents read to know when and how to record. It tells them to keep the dashboard live as a side effect of the work, and to write every line for a product manager, in plain words. In order, it covers:</p>
-  <ol>
-    <li><strong>Set up:</strong> run <code>show</code> and continue an open run, or <code>start</code> a new one (a plain <code>start</code> refuses while a run is unfinished; <code>--replace</code> only when you ask). Add every ticket with <code>--points</code>, untitled by number, with <code>--waits-for</code> and <code>--source</code> where they apply.</li>
-    <li><strong>Work:</strong> claim before anything else, then Build, Verify and done. Record with <code>--ticket</code>: <code>deliverable add</code> for anything reviewable, <code>activity add</code> for milestones, and optionally <code>ticker set</code>. Keep sizes honest, and use <code>--status blocked</code> and <code>stuck set</code> only for things outside the run.</li>
-    <li><strong>Ask:</strong> decisions that belong to you go through <code>question ask</code> with lettered options and a recommendation, and the agent does what the mode prints. It confirms answers recorded in the panel and never overwrites them.</li>
-    <li><strong>Finish:</strong> only when every ticket is done or skipped, every question answered and no blocker flagged. To hand the work on, <code>recap</code>.</li>
-  </ol>
-  <div class="note"><p><strong>The 10-minute rule.</strong> Agents record on their ticket at least every 10 minutes. After 15 quiet minutes the panel can warn the run may have stopped, and a working ticket with no update for over 30 minutes shows as Quiet. Deliverables and <code>ticker set</code> don't count as updates.</p></div>
-  <p>Roles are kept apart: the coordinator adds tickets and dispatches but never claims; a worker claims first and records its own ticket; a reviewer claims with <code>--stage Review</code> and marks the ticket done if it passes. For a dispatched worker's prompt, the skill gives this, with the ticket id and the dashboard path filled in:</p>
-  <pre><code>Record progress on the Orca dashboard as you work, from your own worktree:
-fishbone-progress ticket claim T03 --dashboard "&lt;the dashboard's path&gt;"
-fishbone-progress ticket update T03 --stage &lt;stage&gt; --dashboard "&lt;the dashboard's path&gt;"
-fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the dashboard's path&gt;"</code></pre>
-</section>
-
-<section id="access" aria-labelledby="h-access">
-  <h2 id="h-access"><a href="#access">What it reads, and the access it asks for</a></h2>
-  <p>Orca shows each permission in its own words before you approve fishbone Progress. Orca has no narrower version of any of them, so several approval texts are wider than what the plugin does with them. For each, here is what it uses it for, read from its worker (<code>src/</code>) and its Orca adapter (<code>adapter/</code>), and what the approval covers beyond that.</p>
-
-  <div class="perm">
-    <h3 id="perm-workspace-read"><a href="#perm-workspace-read">Read workspaces</a> <code>workspace:read</code></h3>
-    <dl><dt>Used for</dt><dd>Lists workspaces to find the one the panel shows, its folder, branch and status, and to look across local workspaces for Needs you, the status bar and notifications. Refreshes when the focused workspace or its terminals change.</dd>
-    <dt>Wider than needed</dt><dd>Project lists and each workspace's terminal list. fishbone Progress uses neither.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-agent-read"><a href="#perm-agent-read">Agent status</a> <code>agent:read</code></h3>
-    <dl><dt>Used for</dt><dd>Reads the agents in a workspace when it draws a run: the agent on each ticket, and whether it is still running, which holds back the possibly-stale warning and decides where Record answer can type.</dd>
-    <dt>Wider than needed</dt><dd>The approval text says fishbone Progress can be notified of agent changes; it only reads when it needs to.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-history-read"><a href="#perm-history-read">Past agent sessions</a> <code>history:read</code></h3>
-    <dl><dt>Used for</dt><dd>Reads the newest 200 past agent sessions in the workspace of a ticket's owner, to name a recorded session whose agent has stopped, or a live chat that Orca lists without a title. It asks only for that workspace, and keeps only each session's id and title. A workspace Orca no longer lists has no title to read.</dd>
-    <dt>Wider than needed</dt><dd>The approval covers every workspace's past sessions, and each session's agent, branch, times, and message and token counts. fishbone Progress asks for one workspace and reads only the id and title.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-storage"><a href="#perm-storage">Storage</a> <code>storage:own</code></h3>
-    <dl><dt>Used for</dt><dd>Remembers which questions it already told you about, so each one notifies once.</dd>
-    <dt>Wider than needed</dt><dd>Nothing: it is the plugin's own storage.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-settings"><a href="#perm-settings">Settings</a> <code>settings:own</code></h3>
-    <dl><dt>Used for</dt><dd>Reads and saves its three settings.</dd>
-    <dt>Wider than needed</dt><dd>Nothing: they are the plugin's own settings.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-notifications"><a href="#perm-notifications">Notifications</a> <code>notifications:show</code></h3>
-    <dl><dt>Used for</dt><dd>A desktop notification when an agent asks a new question.</dd>
-    <dt>Wider than needed</dt><dd>Nothing: each notification carries the plugin's name.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-workspace-write"><a href="#perm-workspace-write">Open and focus</a> <code>workspace:write</code></h3>
-    <dl><dt>Used for</dt><dd>Only when you press for one: shows another workspace, focuses an agent's terminal, or opens a file, Markdown link or PDF in an Orca editor tab.</dd>
-    <dt>Wider than needed</dt><dd>Renaming workspaces, hiding projects from the sidebar, and running Orca's built-in commands. fishbone Progress does none of these.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-terminal-send"><a href="#perm-terminal-send">Type into terminals</a> <code>terminal:send</code></h3>
-    <dl><dt>Used for</dt><dd>Record answer types your answer into the terminal of the agent that asked, only when you press it.</dd>
-    <dt>Wider than needed</dt><dd>Opening and closing terminals, and typing or running any other command in any terminal. fishbone Progress does none of these.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-trusted-worker"><a href="#perm-trusted-worker">Run its own code</a> <code>trusted-worker</code></h3>
-    <dl><dt>Used for</dt><dd>The worker runs as your account. It reads each worktree's progress file; writes under <code>~/.local/state/fishbone-progress/</code>, copies of deliverables from outside the worktree included; runs Orca's <code>orca</code> command for Progress: Open panel; runs <code>git</code> for Save to repo; and opens files you press Open on. The command runs <code>orca agent show</code> when an agent claims a ticket, to look up which agent it is. The Install buttons write only the files they name, and Save to repo writes runs only to the folder you pick.</dd>
-    <dt>Wider than needed</dt><dd>A worker has your account's access to this computer, which is wider than those paths.</dd></dl>
-  </div>
-  <div class="perm">
-    <h3 id="perm-launch-hook"><a href="#perm-launch-hook">Agent launches</a> (hook)</h3>
-    <dl><dt>Used for</dt><dd>Adds <code>PROGRESS_AGENT_CWD</code>, naming the workspace, to agents Orca starts. <a href="#launch-hook">The launch hook</a>.</dd>
-    <dt>Wider than needed</dt><dd>Nothing: it is a hook on agent launches, which Orca lists with the plugin.</dd></dl>
-  </div>
-  <p>fishbone Progress also updates its own status bar item and opens web links, such as an issue, in your browser through Orca. Orca needs no permission for either.</p>
-</section>
-
-<section id="privacy" aria-labelledby="h-privacy">
-  <h2 id="h-privacy"><a href="#privacy">Privacy</a></h2>
-  <p>Each worktree's progress lives outside the repo, in its own folder under <code>~/.local/state/fishbone-progress/</code>, named for the worktree's folder and a short hash of its path, like <code>~/.local/state/fishbone-progress/shop-25fe98fd/progress.jsonl</code>. Git never sees it, and the panel's empty state shows the exact path. Runs reach the repo only if you choose <a href="#save-to-repo">Save to repo</a>.</p>
-  <p><strong>Nothing leaves your computer.</strong> There is no telemetry and no network code. What was checked: the source of the worker (<code>src/</code>), the command and request handlers (<code>server/</code>), the panel (<code>client/</code>), the shared code (<code>shared/</code>) and the Orca adapter (<code>adapter/</code>) has no <code>fetch</code>, <code>XMLHttpRequest</code>, WebSocket, <code>sendBeacon</code> or Node <code>http</code>, <code>https</code>, <code>net</code>, <code>tls</code> or <code>dns</code> import. The only outward actions are ones you take: a web link you press opens in your browser through Orca, and an HTML report previews in a sandbox that allows nothing from the web. The skillshare route runs the local <code>skillshare</code> command, which links files on this computer.</p>
-  <p>This site itself has no analytics or trackers; its only third-party request is the fonts, from Google Fonts.</p>
-</section>
-
-<section id="limits" aria-labelledby="h-limits">
-  <h2 id="h-limits"><a href="#limits">What it cannot do</a></h2>
+<section id="settings" aria-labelledby="h-settings">
+  <h2 id="h-settings"><a href="#settings">Settings</a></h2>
+  <p>In Orca's <strong>Settings → Plugins → fishbone Progress</strong>, or Settings in the panel's gear menu:</p>
   <ul>
-    <li><strong>macOS only.</strong> fishbone Progress is built and checked on macOS, where opening files uses the Mac's own <code>open</code>. It makes no claim for Linux or Windows.</li>
-    <li><strong>No remote workspaces.</strong> SSH and paired Orca servers don't show progress yet: the progress file lives on the other machine. Needs you counts them as not supported.</li>
-    <li><strong>Agents record by command.</strong> Orca plugins can't give agents tools yet, so the dashboard is only as current as the agents keep it with <code>fishbone-progress</code>.</li>
-    <li><strong>fishbone Progress shows in Orca, not in the agent's chat:</strong> in the panel, the status bar and notifications.</li>
-    <li><strong>The forecast is work time, not wall-clock.</strong> Agents in parallel finish sooner than LEFT says, and it waits for three done tickets.</li>
-    <li><strong>Quiet is uncertainty, not a claim.</strong> It means no update for over 30 minutes, not that the work stopped. A ticket silent in an otherwise silent run for over an hour loses that time.</li>
-    <li><strong>Answers can be undeliverable.</strong> Record answer types only into the terminal of a running agent it can identify, in the workspace that's open. A native chat, a stopped agent or an ambiguous one gets a reason and the answer to copy; the answer stays saved.</li>
-    <li><strong>Some owners have no chat name.</strong> An agent whose workspace has been deleted, and a ticket claimed before workspaces were recorded, show without a chat name.</li>
-    <li><strong>Reviews message no one.</strong> Marking a deliverable or requesting changes is recorded for agents to read; it doesn't start or notify an agent.</li>
-    <li><strong>It opens only safe kinds.</strong> Open hands images, video, audio, PDFs and text to their apps; HTML, SVG, scripts and apps are never opened that way.</li>
+    <li><strong>While a question waits:</strong> Stop, Work around (the default) or Keep building.</li>
+    <li><strong>Notify me when an agent asks a question:</strong> on by default.</li>
+    <li><strong>Working indicator:</strong> the mark beside a working agent.</li>
   </ul>
 </section>
 
-<section id="faq" aria-labelledby="h-faq">
-  <h2 id="h-faq"><a href="#faq">FAQ</a></h2>
-  <details class="faq"><summary>Does fishbone Progress run my agents or dispatch work?</summary><div><p>No. Agents and your coordinator do the work and record it with the command; fishbone Progress draws what they recorded. The only thing it types anywhere is an answer you choose to record.</p></div></details>
-  <details class="faq"><summary>Why does a ticket show 0m when the agent has clearly been working?</summary><div><p>Time counts from the claim. Work recorded before <code>ticket claim</code> shows as 0m, which is why the workflow asks workers to claim first.</p></div></details>
-  <details class="faq"><summary>Why is Worked more than the time since the run started?</summary><div><p>Worked adds up each ticket's working minutes, and tickets run in parallel. Three agents working for an hour is three hours of Worked.</p></div></details>
-  <details class="faq"><summary>Why is there no LEFT yet?</summary><div><p>The forecast waits for three finished tickets, so it can use this run's own minutes per point rather than a guess.</p></div></details>
-  <details class="faq"><summary>A ticket is Quiet. Is the agent stuck?</summary><div><p>Not necessarily. Quiet means no update on that ticket for over 30 minutes. Look at the agent; a blocked agent says so with Blocked or a Stuck entry.</p></div></details>
-  <details class="faq"><summary>Does it work with agents in Orca chat sessions?</summary><div><p>They can record with the command like any agent. Record answer can't type into a chat, because Orca's plugin API can't send text to one yet; the panel offers the answer to copy instead.</p></div></details>
-  <details class="faq"><summary>Where is my data, and is any of it committed?</summary><div><p>Under <code>~/.local/state/fishbone-progress/</code>, outside the repo. Nothing is committed unless you turn on Save to repo and commit the files it writes.</p></div></details>
-  <details class="faq"><summary>Can I keep the history of runs?</summary><div><p>Yes. Every run stays in the progress file and Browse runs lists them. Save to repo also writes each run to a folder you pick.</p></div></details>
-  <details class="faq"><summary>Why does the panel call tickets "Task 05"?</summary><div><p>The panel names each ticket Task NN from its id, so titles carry no number of their own; the command drops a leading self-number.</p></div></details>
-  <details class="faq"><summary>Can several agents record on the same dashboard?</summary><div><p>Yes. That is the workflow: workers record from their own worktrees with <code>--dashboard</code> pointing at the coordinator's, and each claim keeps its own agent and workspace.</p></div></details>
-  <details class="faq"><summary>Does marking a deliverable Changes requested tell the agent?</summary><div><p>It records your comment where the agent reads it with <code>show</code> or <code>recap</code>, but it messages and starts no one. Ask the coordinator to send the work back.</p></div></details>
-  <details class="faq"><summary>Is it related to Paseo Progress?</summary><div><p>It began from Steve Castaneda's MIT-licensed Paseo Progress, has since changed a great deal for Orca, and keeps his copyright notice. It uses its own <code>fishbone-progress</code> name and folders and never touches Paseo's.</p></div></details>
+<section id="access" aria-labelledby="h-access">
+  <h2 id="h-access"><a href="#access">Privacy and access</a></h2>
+  <p id="privacy">Each worktree's progress lives on your computer, under <code>~/.local/state/fishbone-progress/</code>, outside the repo. Runs reach the repo only if you choose <strong>Save to repo</strong>. There is no telemetry and no network code.</p>
+  <p>Orca lists each permission before you approve the plugin. Orca has no narrower versions, so some approval texts cover more than fishbone Progress uses.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Access</th><th scope="col">What fishbone Progress uses it for</th></tr></thead>
+    <tbody>
+      <tr><td>Read workspaces</td><td>Finding the workspace the panel shows, and looking across local workspaces for the status bar and notifications</td></tr>
+      <tr><td>Agent status</td><td>Naming each task's agent, and seeing if it still runs</td></tr>
+      <tr><td>Past agent sessions</td><td>The title of a task owner's session, in that owner's workspace only</td></tr>
+      <tr><td>Storage, Settings</td><td>Its own settings, and which questions it already notified</td></tr>
+      <tr><td>Notifications</td><td>A desktop notification for each new question</td></tr>
+      <tr><td>Open and focus</td><td>Opening a workspace, terminal or file, only when you press for it</td></tr>
+      <tr><td>Type into terminals</td><td>Record answer, only when you press it</td></tr>
+      <tr><td>Run its own code</td><td>Reading progress files and writing under <code>~/.local/state/fishbone-progress/</code>, as your account</td></tr>
+      <tr><td>Agent launch hook</td><td>Adding <code>PROGRESS_AGENT_CWD</code> to agents Orca starts, so they record on the right dashboard</td></tr>
+    </tbody>
+  </table></div>
 </section>
 
 <section id="troubleshooting" aria-labelledby="h-troubleshooting">
   <h2 id="h-troubleshooting"><a href="#troubleshooting">Troubleshooting</a></h2>
-  <h3 id="ts-logs"><a href="#ts-logs">Read the plugin's log</a></h3>
-  <p>Find the plugin's key with <code>orca plugin list</code>, then print its recent lines. Refused host calls are named there once each.</p>
-  <pre><code><span class="prompt">$ </span>orca plugin list
-<span class="prompt">$ </span>orca plugin logs &lt;key&gt; --json</code></pre>
-
-  <h3 id="ts-empty"><a href="#ts-empty">The panel says No progress recorded yet</a></h3>
   <ul>
-    <li>The panel shows the workspace you have focused. Check the agent is recording in this worktree, or with <code>--dashboard</code> pointing at it.</li>
-    <li>Run <code>fishbone-progress show</code> in the worktree: it prints the worktree it reads and whether a run exists.</li>
-    <li>Open <strong>Commands and paths</strong> under the starter prompt to see the exact progress file the panel reads.</li>
-    <li>A remote workspace (SSH or a paired server) shows no progress yet.</li>
+    <li><strong>No progress recorded yet.</strong> The panel shows the focused workspace. Run <code>fishbone-progress show</code> in the worktree to see what it reads.</li>
+    <li><strong>Command not found.</strong> Press <strong>Install command</strong>, or call <code>~/.local/bin/fishbone-progress</code> by its full path.</li>
+    <li><strong>Agents don't record.</strong> Install the skill and start a new agent session, or paste the starter prompt.</li>
+    <li><strong>Record answer didn't arrive.</strong> The answer is saved. Open the agent's workspace and try again, or copy it to the agent.</li>
+    <li><strong>No notifications.</strong> Check the setting, and that macOS lets Orca show notifications.</li>
+    <li><strong>Anything else.</strong> Read the plugin's log with <code>orca plugin logs &lt;key&gt; --json</code> (the key is in <code>orca plugin list</code>), or <a href="https://github.com/Lilykos/fishbone-progress/issues">open an issue</a>.</li>
   </ul>
-
-  <h3 id="ts-command"><a href="#ts-command">fishbone-progress: command not found</a></h3>
-  <ul>
-    <li>Press <strong>Install command</strong> in the setup card or under Settings → Setup.</li>
-    <li>If the card says the command is installed but its folder isn't on the PATH Orca uses, agents need the full path it shows, <code>~/.local/bin/fishbone-progress</code>, or add that folder to your PATH.</li>
-    <li>If it prints <em>fishbone-progress needs Node.js 22.18 or later</em>, update Node: 22.18 or later in the 22 line, or 23.6 or later.</li>
-    <li>If something else already exists at that path, the plugin won't replace it.</li>
-  </ul>
-
-  <h3 id="ts-answer"><a href="#ts-answer">Record answer didn't reach the agent</a></h3>
-  <p>The answer is saved either way; the panel names the reason and, where it helps, offers it to copy. <a href="#record-answer">Every reason is listed above.</a> The usual fixes: open the agent's workspace in Orca and press <strong>Type it into the terminal</strong> again; copy the answer into a chat agent yourself; or, if the agent has stopped, give the answer to whoever picks the work up.</p>
-
-  <h3 id="ts-skill"><a href="#ts-skill">Agents don't record</a></h3>
-  <p>Check the skill is installed (Settings → Setup) and start a new agent session, which reads it; or paste the <a href="#starter-prompt">starter prompt</a>. A worker should claim with <code>--dashboard</code> pointing at the coordinator's worktree.</p>
-
-  <h3 id="ts-notifications"><a href="#ts-notifications">No notifications</a></h3>
-  <p>Check <strong>Notify me when an agent asks a question</strong> is on and that macOS lets Orca show notifications. A development copy may have its timer's calls refused by Orca; check with an installed copy.</p>
-
-  <h3 id="ts-dev"><a href="#ts-dev">A development copy shows old behaviour</a></h3>
-  <p>Orca runs the committed bundles, <code>dist/</code> and <code>panel/app.js</code>, not the source. After a change, run <code>npm run build</code>, then <code>orca plugin dev reload</code>. <code>npm run verify</code> fails when the bundles no longer match a fresh build.</p>
-  <p>Still stuck? <a href="https://github.com/Lilykos/fishbone-progress/issues">Open an issue</a> with your Orca version and what the panel shows, leaving out real paths and project names.</p>
-</section>
-
-<section id="develop" aria-labelledby="h-develop">
-  <h2 id="h-develop"><a href="#develop">Develop</a></h2>
-  <pre><code><span class="prompt">$ </span>git clone https://github.com/Lilykos/fishbone-progress &amp;&amp; cd fishbone-progress
-<span class="prompt">$ </span>npm install
-<span class="prompt">$ </span>npm run verify          <span class="out"># typecheck, build, committed bundles, tests, whitespace, the Orca manifest</span>
-<span class="prompt">$ </span>orca plugin dev load .  <span class="out"># load this checkout as a development copy</span>
-<span class="prompt">$ </span>orca plugin dev reload  <span class="out"># after npm run build</span></code></pre>
-  <p><code>npm run verify</code> is the one local check. It skips the Orca manifest checks when the <code>orca</code> command is not on your PATH, and the headless browser checks use Chrome or Chromium when installed and skip with a message otherwise. <code>npm run screenshots</code> regenerates the pictures on this site from the real panel in headless Chrome, as lossless WebP (it needs libwebp's <code>cwebp</code>), and <code>npm run catalog-images</code> composes the cover and screenshots Orca's plugin catalog shows from them.</p>
-  <div class="table-wrap"><table>
-    <thead><tr><th scope="col">Path</th><th scope="col">What</th></tr></thead>
-    <tbody>
-      <tr><td><code>client/</code>, <code>server/</code>, <code>shared/</code></td><td>The panel, the command and request handlers, and what both share</td></tr>
-      <tr><td><code>adapter/</code></td><td>Orca stand-ins for the Paseo SDK the original code imports</td></tr>
-      <tr><td><code>src/</code></td><td>The Orca worker, the status bar and notifications, Progress: Open panel</td></tr>
-      <tr><td><code>panel/</code>, <code>dist/</code></td><td>The panel's HTML and the committed bundles Orca installs</td></tr>
-      <tr><td><code>skills/fishbone-progress/</code></td><td>The agent skill</td></tr>
-      <tr><td><code>docs/</code></td><td>The workflow, and this site</td></tr>
-    </tbody>
-  </table></div>
-  <p><a href="https://github.com/Lilykos/fishbone-progress/blob/main/UPSTREAM.md">UPSTREAM.md</a> records the upstream commit fishbone Progress began from and every change since. <a href="https://github.com/Lilykos/fishbone-progress/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> says how to send a change.</p>
 </section>
 
     </div>
