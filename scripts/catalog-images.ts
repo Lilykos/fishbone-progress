@@ -1,22 +1,20 @@
-// `npm run catalog-images` (#258): the cover and six screenshots Orca's plugin catalog
-// shows for fishbone Progress, named in orca-plugin.json. Each is a 1600x1000 poster composed
-// from the real panel shots in docs/screenshots/ (run `npm run screenshots` first when
-// the panel changes) on the site's backdrop: a pale sky over ink water, cut by a
-// wave in the logo's tile green (#2a7f6b), with the panel rising out of it. The cover
-// and each poster's signature are docs/wordmark.svg and docs/wordmark-dark.svg.
-// The one view docs/screenshots/ lacks, a ticket's deliverables with both review
-// states, is photographed here from the screenshot fixture's `reviews` scene (fake
-// data only). The posters are HTML, rendered by the same headless Chrome harness the
-// browser checks use (temp profile, mock keychain), and encoded to WebP by `cwebp`.
-// Fonts come from the Google Fonts stylesheet the Pages site uses, so this needs the
-// network. Not part of `npm run verify`: it only regenerates docs/catalog/.
+// `npm run catalog-images` (#258): the cover and three screenshots Orca's plugin catalog
+// shows for fishbone Progress, named in orca-plugin.json: the panel with its tasks, a
+// question and a task's story. Each is a 1600x1000 poster composed from the real panel
+// shots in docs/screenshots/ (run `npm run screenshots` first when the panel changes)
+// on the site's backdrop: a pale sky over ink water, cut by a wave in the logo's tile
+// green (#2a7f6b), with the panel rising out of it. The cover and each poster's
+// signature are docs/wordmark.svg and docs/wordmark-dark.svg. The posters are HTML,
+// rendered by the same headless Chrome harness the browser checks use, and encoded to
+// WebP by `cwebp`. Fonts come from Google Fonts, so this needs the network. Not part of
+// `npm run verify`: it only regenerates docs/catalog/.
 // Needs Chrome or Chromium (CHROME_PATH) and `cwebp` (CWEBP_PATH).
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sleep, withBrowser, type BrowserPage } from "../test-support/browser.ts";
+import { sleep, withBrowser } from "../test-support/browser.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const fixture = join(ROOT, "scripts/screenshots-fixture.tsx");
@@ -30,100 +28,6 @@ const SHOT_MAX = 1536 * 1024;
 const DIR_BUDGET = 2.5 * 1024 * 1024;
 
 type Box = { x: number; y: number; width: number; height: number };
-
-// ---- The one extra view: Task 03's Deliverables tab, reviewed and changes requested.
-
-const byText = (text: string) =>
-  `() => [...document.querySelectorAll("*")].find((node) => [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim() === ${JSON.stringify(text)}))`;
-
-async function box(page: BrowserPage, find: string) {
-  return page.evaluate<Box | null>(`(() => {
-    const node = (${find})();
-    if (!node) return null;
-    const r = node.getBoundingClientRect();
-    return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
-  })()`);
-}
-
-async function clickOn(page: BrowserPage, find: string, label: string) {
-  const target = await box(page, find);
-  if (!target) throw new Error(`Nothing to click for ${label}`);
-  await page.click(target.x + Math.min(40, target.width / 2), target.y + target.height / 2);
-}
-
-// The bar's real tooltip over Task 04, photographed on its own: its card and the bar
-// under it. The tooltip floats over the header's lines, so anything of the panel that
-// overlaps its box (and would show at its rounded corners) is hidden for this one
-// photograph; the tooltip, the bar and their place in the panel are untouched.
-// The panel's own section borders stay.
-async function captureTooltip(page: BrowserPage, work: string) {
-  // Still frames: the working segments' moving light and the agent marks would differ per run.
-  await page.emulateReducedMotion(true);
-  await page.setViewport(500, 1400, 2);
-  await page.cdp.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
-  await page.evaluate(`location.hash = "theme=light"`);
-  await page.waitFor(() => page.evaluate<boolean>(`Boolean(${byText("Tasks")}())`), Boolean, "the Tasks card", 15_000);
-  await sleep(1500);
-  const seg = await box(page, `() => document.querySelector("[data-testid^='progress-segment-T04-']")`);
-  if (!seg) throw new Error("No bar segment for T04");
-  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: seg.x + seg.width / 2, y: seg.y + seg.height / 2 });
-  await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[data-testid='bar-tooltip']"))`), Boolean, "the bar tooltip");
-  await sleep(400);
-  const clip = await page.evaluate<Box>(`(() => {
-    const tip = document.querySelector("[data-testid='bar-tooltip']");
-    const t = tip.getBoundingClientRect();
-    let barBottom = 0;
-    for (const node of document.querySelectorAll("[data-testid^='progress-segment-']")) barBottom = Math.max(barBottom, node.getBoundingClientRect().bottom);
-    // A margin round the card, so it sits inside the frame with the bar running under it.
-    const c = { left: t.left - 14, right: t.right + 14, top: t.top - 12, bottom: barBottom + 8 };
-    const bar = "[data-testid^='progress-segment-']";
-    for (const node of document.querySelectorAll("#root *")) {
-      if (tip.contains(node) || node.contains(tip) || node.closest(bar) || node.querySelector(bar)) continue;
-      const r = node.getBoundingClientRect();
-      // Only what starts above the card's bottom: the bar's own hover targets sit below it,
-      // and hiding the one under the pointer would close the tooltip.
-      if (r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < t.bottom) node.style.visibility = "hidden";
-    }
-    return { x: c.left + scrollX, y: c.top + scrollY, width: c.right - c.left, height: c.bottom - c.top };
-  })()`);
-  const result = (await page.cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...clip, scale: 1 } })) as { data: string };
-  const path = join(work, "tooltip-light.png");
-  await writeFile(path, Buffer.from(result.data, "base64"));
-  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 496, y: 1390 });
-  return { path, x: Math.round(clip.x * 2), width: Math.round(clip.width * 2), height: Math.round(clip.height * 2) };
-}
-
-async function captureDeliverables(page: BrowserPage, work: string) {
-  const width = 500;
-  await page.setViewport(width, 1400, 2);
-  await page.cdp.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
-  await page.evaluate(`sessionStorage.setItem("scene", "reviews")`);
-  await page.reload();
-  await page.evaluate(`location.hash = "theme=light"`);
-  await page.waitFor(() => page.evaluate<boolean>(`Boolean(${byText("Tasks")}())`), Boolean, "the Tasks card", 15_000);
-  await sleep(1500);
-  await clickOn(page, `() => document.querySelector("[role='tab'][aria-label^='Done'], [role='tab'][id$='-done']") ?? (${byText("Done")})()`, "the Done tab");
-  await sleep(500);
-  await clickOn(page, byText("Task 03: Address form with postcode lookup"), "Task 03");
-  await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[role='dialog']"))`), Boolean, "Task 03's dialog");
-  await sleep(700);
-  await clickOn(page, `() => [...document.querySelectorAll("[role='dialog'] [role='tab']")].find((tab) => /Deliverables/.test(tab.textContent))`, "the Deliverables tab");
-  await sleep(900);
-  const dialog = await page.evaluate<Box>(`(() => {
-    const node = document.querySelector("[role='dialog']");
-    let top = Infinity, bottom = 0;
-    for (const child of node.querySelectorAll("*")) { const r = child.getBoundingClientRect(); if (r.width > 200 && r.height) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); } }
-    return { x: 0, y: top + scrollY, width: innerWidth, height: bottom - top };
-  })()`);
-  const result = (await page.cdp.send("Page.captureScreenshot", {
-    format: "png",
-    captureBeyondViewport: true,
-    clip: { x: 0, y: Math.max(0, Math.floor(dialog.y) - 2), width, height: Math.ceil(dialog.height) + 12, scale: 1 },
-  })) as { data: string };
-  const path = join(work, "deliverables-light.png");
-  await writeFile(path, Buffer.from(result.data, "base64"));
-  return path;
-}
 
 // ---- The posters.
 
@@ -197,87 +101,52 @@ function page(poster: Poster, wordmark: string, wordmarkDark: string) {
   </body></html>`;
 }
 
-// Where things sit in the 1000 px wide panel shots, in their own pixels: the run's
-// numbers and bar, the Questions card and Task 05's row.
+// Where things sit in the 1000 px wide shots, in their own pixels: the run's numbers
+// and bar, Task 05's row, the recommended option of the question.
 const NUMBERS = { x: 0, y: 370, width: 1000, height: 126 };
-const QUESTIONS = { x: 20, y: 526, width: 960, height: 242 };
-const TASK_05 = { x: 26, y: 1396, width: 949, height: 146 };
-const PANEL = { x: 0, y: 0, width: 1000, height: 2116 };
+const TASK_05 = { x: 26, y: 898, width: 949, height: 149 };
+const OPTION_A = { x: 72, y: 290, width: 856, height: 150 };
+// Down to the end of Task 06's row: below it the shot is blank panel, so the wave crosses no text.
+const PANEL = { x: 0, y: 0, width: 1000, height: 1197 };
 
-// Each screenshot pairs the panel element you see with what it opens or explains:
-// the element sits under the headline, the larger view rises out of the water.
-function posters(deliverables: string, tooltip: { path: string; x: number; width: number; height: number }): Poster[] {
+// Each screenshot pairs a larger view rising out of the water with a detail under the headline.
+function posters(): Poster[] {
   const s = (name: string) => `file://${join(SHOTS, name)}`;
-  // Dialog shots carry a sliver of the panel behind them; each crop keeps the dialog alone.
   return [
     {
       name: "cover",
       kind: "cover",
       headline: "A live progress dashboard for every worktree",
       waterline: 660,
-      // Cut between the Stuck card (ends at 996) and the Tasks card (starts at 1020), then
-      // white: the wave crosses blank panel, never a card's edge.
-      html: shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 1012 }, left: 940, top: 96, width: 560, fill: "#ffffff", height: 700 }),
+      // The header, the numbers and the first task rows; the wave cuts through the list.
+      html: shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 1047 }, left: 940, top: 96, width: 560, fill: "#ffffff", height: 700 }),
     },
     {
-      name: "1-dashboard",
+      name: "1-tasks",
       kind: "screenshot",
-      headline: "The whole run at a glance",
+      headline: "Every task at a glance",
       waterline: 862,
       html:
-        shotHtml({ src: s("panel-light.webp"), crop: PANEL, left: 820, top: 143, width: 620, z: 1 }) +
-        shotHtml({ src: s("panel-dark.webp"), crop: NUMBERS, left: 96, top: 540, width: 640, z: 2, radius: 14 }),
+        shotHtml({ src: s("panel-light.webp"), crop: PANEL, left: 820, top: 96, width: 620, z: 1, fill: "#ffffff", height: 940 }) +
+        shotHtml({ src: s("panel-dark.webp"), crop: NUMBERS, left: 96, top: 470, width: 640, z: 2, radius: 14 }),
     },
     {
-      name: "2-questions",
+      name: "2-question",
       kind: "screenshot",
       headline: "Agents ask. You answer.",
       waterline: 862,
       html:
-        shotHtml({ src: s("question-dark.webp"), crop: { x: 26, y: 6, width: 948, height: 1038 }, left: 740, top: 72, width: 700, z: 1 }) +
-        shotHtml({ src: s("panel-light.webp"), crop: QUESTIONS, left: 96, top: 470, width: 660, z: 2, radius: 14 }),
+        shotHtml({ src: s("question-dark.webp"), crop: { x: 26, y: 6, width: 948, height: 1038 }, left: 760, top: 72, width: 680, z: 1 }) +
+        shotHtml({ src: s("question-light.webp"), crop: OPTION_A, left: 96, top: 470, width: 600, z: 2, radius: 14 }),
     },
     {
-      name: "3-points",
+      name: "3-story",
       kind: "screenshot",
-      headline: "Sized in points. Timed in minutes.",
+      headline: "Every task keeps its story",
       waterline: 862,
       html:
-        // The header whole, and under it, at the same scale and right under where it opens,
-        // the real tooltip over Task 04's segment.
-        shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 494 }, left: 760, top: 96, width: 760, z: 2 }) +
-        shotHtml({ src: `file://${tooltip.path}`, crop: { x: 0, y: 0, width: tooltip.width, height: tooltip.height }, sourceWidth: tooltip.width, left: Math.round(760 + tooltip.x * 0.76), top: 476, width: Math.round(tooltip.width * 0.76), z: 2, radius: 14 }) +
-        shotHtml({ src: s("rows-light.webp"), crop: { x: 26, y: 156, width: 948, height: 511 }, left: 96, top: 470, width: 664, z: 1 }) +
-        shotHtml({ src: s("ticket-dialog-light.webp"), crop: { x: 26, y: 128, width: 948, height: 216 }, left: 860, top: 700, width: 560, z: 1, radius: 14 }),
-    },
-    {
-      name: "4-story",
-      kind: "screenshot",
-      headline: "Every ticket keeps its story",
-      waterline: 862,
-      html:
-        shotHtml({ src: s("ticket-dialog-dark.webp"), crop: { x: 26, y: 5, width: 948, height: 742 }, left: 740, top: 200, width: 760, z: 1 }) +
+        shotHtml({ src: s("ticket-dialog-dark.webp"), crop: { x: 26, y: 5, width: 948, height: 650 }, left: 740, top: 160, width: 760, z: 1 }) +
         shotHtml({ src: s("panel-light.webp"), crop: TASK_05, left: 96, top: 480, width: 580, z: 2, radius: 14 }),
-    },
-    {
-      name: "5-deliverables",
-      kind: "screenshot",
-      headline: "Finished work, previewed and reviewed",
-      waterline: 862,
-      html:
-        shotHtml({ src: `file://${deliverables}`, crop: { x: 26, y: 6, width: 948, height: 760 }, left: 720, top: 96, width: 780, z: 1 }) +
-        shotHtml({ src: s("preview-dark.webp"), crop: { x: 26, y: 2, width: 948, height: 918 }, left: 96, top: 430, width: 520, z: 2 }),
-    },
-    {
-      name: "6-themes-runs",
-      kind: "screenshot",
-      headline: "Light or dark. Every run kept.",
-      waterline: 862,
-      html:
-        // Side by side and whole, both clear of the water.
-        shotHtml({ src: s("panel-light.webp"), crop: PANEL, left: 740, top: 56, width: 372, z: 1 }) +
-        shotHtml({ src: s("panel-dark.webp"), crop: PANEL, left: 1160, top: 56, width: 372, z: 1 }) +
-        shotHtml({ src: s("runs-dark.webp"), crop: { x: 26, y: 6, width: 948, height: 682 }, left: 96, top: 404, width: 600, z: 3 }),
     },
   ];
 }
@@ -296,8 +165,7 @@ function webpSize(bytes: Buffer) {
   return { width: bytes.readUInt16LE(lossy + 14) & 0x3fff, height: bytes.readUInt16LE(lossy + 16) & 0x3fff };
 }
 
-// Lossless and exact, as the panel shots are: the posters are flat colour and text,
-// so all seven come to well under 1 MB together.
+// Lossless and exact, as the panel shots are: the posters are flat colour and text.
 function encode(png: string, out: string) {
   execFileSync(process.env.CWEBP_PATH || "cwebp", ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", png, "-o", out], { stdio: "inherit" });
 }
@@ -308,11 +176,9 @@ try {
   const wordmark = `file://${join(ROOT, "docs/wordmark.svg")}`;
   const wordmarkDark = `file://${join(ROOT, "docs/wordmark-dark.svg")}`;
   const ran = await withBrowser({ fixture, title: "fishbone Progress catalog" }, async (browser) => {
-    const tooltip = await captureTooltip(browser, work);
-    const deliverables = await captureDeliverables(browser, work);
     await browser.setViewport(W, H, 1);
     await browser.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    for (const poster of posters(deliverables, tooltip)) {
+    for (const poster of posters()) {
       const html = join(work, `${poster.name}.html`);
       await writeFile(html, page(poster, wordmark, wordmarkDark));
       const loaded = browser.cdp.once("Page.loadEventFired");
@@ -336,7 +202,7 @@ try {
   const rows: string[] = [];
   let total = 0;
   let failed = false;
-  for (const file of (await readdir(OUT)).sort()) {
+  for (const file of (await readdir(OUT)).filter((name) => name.endsWith(".webp")).sort()) {
     const bytes = await readFile(join(OUT, file));
     const { width, height } = webpSize(bytes);
     const cover = file.startsWith("cover");

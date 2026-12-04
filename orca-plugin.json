@@ -14,38 +14,23 @@
   "icon": "branding/fishbone/icon.png",
   "cover": {
     "path": "docs/catalog/cover.webp",
-    "alt": "The fishbone Progress logo and wordmark, the line A live progress dashboard for every worktree, and the fishbone Progress panel rising out of a sea-green wave."
+    "alt": "The fishbone Progress logo and wordmark, the line A live progress dashboard for every worktree, and the panel listing a run's tasks."
   },
   "screenshots": [
     {
-      "path": "docs/catalog/1-dashboard.webp",
-      "alt": "The fishbone Progress panel mid-run: 3 of 9 tasks done, 1 stuck, Done ~36%, Worked 8h 4m, Left ~4h 21m, the bar, a question, a Stuck card and the Tasks list.",
-      "caption": "The panel mid-run: how much is done, time worked and left, and one bar segment per ticket."
+      "path": "docs/catalog/1-tasks.webp",
+      "alt": "The fishbone Progress panel mid-run: 3 of 9 tasks done, Done ~36%, Worked 9h 2m, Left ~4h 21m, and the Tasks list with stages, agents and issues.",
+      "caption": "A run's progress and its tasks, each with its stage and agent."
     },
     {
-      "path": "docs/catalog/2-questions.webp",
-      "alt": "A question in the panel and its dialog: options A (recommended), B and C with their consequences, a field for your own answer and Record answer.",
-      "caption": "An agent's question, with lettered options, a recommendation and Record answer."
+      "path": "docs/catalog/2-question.webp",
+      "alt": "An agent's question with options A (recommended), B and C, each with its consequence, a field for your own answer and Record answer.",
+      "caption": "Agents ask with lettered options and a recommendation."
     },
     {
-      "path": "docs/catalog/3-points.webp",
-      "alt": "The bar's tooltip over Task 04 (5 points, Review), ticket rows with their stage, agent, issue and running time, and Task 05's size, 3 points.",
-      "caption": "Each ticket is sized in story points, and its time is every minute it is working."
-    },
-    {
-      "path": "docs/catalog/4-story.webp",
-      "alt": "Task 05's row and its dialog: Build, claimed by the Shipping options agent, running 1h 34m, 3 points, Issue #45, and its activity under Build.",
-      "caption": "A ticket's story: its agent, size, issue and activity grouped by stage."
-    },
-    {
-      "path": "docs/catalog/5-deliverables.webp",
-      "alt": "Task 03's deliverables, one marked Reviewed and one Changes requested with a comment, beside the in-panel preview of a Markdown report.",
-      "caption": "Deliverables previewed in the panel and marked Reviewed or Changes requested."
-    },
-    {
-      "path": "docs/catalog/6-themes-runs.webp",
-      "alt": "The Runs dialog listing this worktree's three runs, beside the fishbone Progress panel in a light and a dark theme.",
-      "caption": "The panel follows Orca's light or dark theme, and Browse runs opens earlier runs."
+      "path": "docs/catalog/3-story.webp",
+      "alt": "Task 05's row and its dialog: in Build, claimed by the Shipping options agent, 3 points, Issue #45, and its activity.",
+      "caption": "Each task's story: its stage, agent, size, issue and activity."
     }
   ],
   "engines": {
