@@ -228,17 +228,17 @@ const replies: Record<string, unknown> = {
   "progress.whats-new.get": null,
   "progress.launcher.status":
     scene === "setup"
-      ? { path: "/Users/you/.local/bin/tidemark", state: "missing", onPath: true }
-      : { path: "/Users/you/.local/bin/tidemark", state: "current", onPath: true },
+      ? { path: "/Users/you/.local/bin/fishbone-progress", state: "missing", onPath: true }
+      : { path: "/Users/you/.local/bin/fishbone-progress", state: "current", onPath: true },
   "progress.tools.status": { state: "unsupported" },
   "progress.skill.status":
     scene === "setup"
       ? {
           state: "missing",
-          targets: [".agents", ".claude", ".codex"].map((folder) => ({ path: `/Users/you/${folder}/skills/tidemark`, state: "missing" })),
+          targets: [".agents", ".claude", ".codex"].map((folder) => ({ path: `/Users/you/${folder}/skills/fishbone-progress`, state: "missing" })),
         }
-      : { state: "current", targets: [{ path: "/Users/you/.claude/skills/tidemark", state: "current" }] },
-  "progress.skill.read": { markdown: "# tidemark", description: "Record progress" },
+      : { state: "current", targets: [{ path: "/Users/you/.claude/skills/fishbone-progress", state: "current" }] },
+  "progress.skill.read": { markdown: "# fishbone-progress", description: "Record progress" },
 };
 
 // Each ticket's agent, as the worker answers for it: live and working, in its own worktree.

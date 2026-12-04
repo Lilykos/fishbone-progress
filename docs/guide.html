@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guide: using Tidemark</title>
-<meta name="description" content="The full guide to Tidemark: install, the panel, story points and time, questions, deliverables and reviews, earlier runs, settings, every tidemark command, the access it asks for, privacy, limits, FAQ and troubleshooting.">
+<meta name="description" content="The full guide to Tidemark: install, the panel, story points and time, questions, deliverables and reviews, earlier runs, settings, every fishbone-progress command, the access it asks for, privacy, limits, FAQ and troubleshooting.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfcfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1a20" media="(prefers-color-scheme: dark)">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Tidemark">
 <meta property="og:title" content="The Tidemark guide">
-<meta property="og:description" content="Install, the panel, points and time, questions, deliverables, every tidemark command, the access it asks for, limits, FAQ and troubleshooting.">
+<meta property="og:description" content="Install, the panel, points and time, questions, deliverables, every fishbone-progress command, the access it asks for, limits, FAQ and troubleshooting.">
 <meta property="og:image" content="https://lilykos.github.io/orca-tidemark/screenshots/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -98,7 +98,7 @@
         <li><a href="#runs">Earlier runs and Save to repo</a></li>
         <li><a href="#around-orca">Status bar and notifications</a></li>
         <li><a href="#settings">Settings</a></li>
-        <li><a href="#command">The tidemark command</a></li>
+        <li><a href="#command">The fishbone-progress command</a></li>
         <li><a href="#skill">The agent skill</a></li>
         <li><a href="#access">What it reads and asks for</a></li>
         <li><a href="#privacy">Privacy</a></li>
@@ -120,7 +120,7 @@
         <li><a href="#runs">Earlier runs and Save to repo</a></li>
         <li><a href="#around-orca">Status bar and notifications</a></li>
         <li><a href="#settings">Settings</a></li>
-        <li><a href="#command">The tidemark command</a></li>
+        <li><a href="#command">The fishbone-progress command</a></li>
         <li><a href="#skill">The agent skill</a></li>
         <li><a href="#access">What it reads and asks for</a></li>
         <li><a href="#privacy">Privacy</a></li>
@@ -145,10 +145,10 @@
   <p>Without a version, Orca installs the newest version tag, or the default branch when there is none, pinned to the exact commit. Update with <code>orca plugin update</code> and remove it with <code>orca plugin uninstall</code>.</p>
 
   <h3 id="install-buttons"><a href="#install-buttons">The Install buttons</a></h3>
-  <p>Agents record with the <code>tidemark</code> command and learn when to with the agent skill. Neither is installed by the plugin itself: the panel's <strong>Setup</strong> card offers a button for each, says exactly where it will write, and writes only when you press it. It is the only time Tidemark writes into your global folders.</p>
+  <p>Agents record with the <code>fishbone-progress</code> command and learn when to with the agent skill. Neither is installed by the plugin itself: the panel's <strong>Setup</strong> card offers a button for each, says exactly where it will write, and writes only when you press it. It is the only time Tidemark writes into your global folders.</p>
   <ul>
-    <li><strong>Install command</strong> writes <code>~/.local/bin/tidemark</code>, a small launcher that runs the command from the copy of the plugin Orca runs, so it keeps working after updates. When the plugin updates, or an <code>orca-progress</code> launcher an earlier version wrote still names an old copy, the button reads <strong>Update command</strong>; it keeps that <code>orca-progress</code> launcher as the command's second name.</li>
-    <li><strong>Install skill</strong> links the plugin's <code>tidemark</code> skill into <code>~/.agents/skills</code>, <code>~/.claude/skills</code> and <code>~/.codex/skills</code>. New agent sessions pick it up.</li>
+    <li><strong>Install command</strong> writes <code>~/.local/bin/fishbone-progress</code>, a small launcher that runs the command from the copy of the plugin Orca runs, so it keeps working after updates. When the plugin updates, or a launcher an earlier version wrote under the command's retired names (<code>tidemark</code>, <code>orca-progress</code>) is still there, the button reads <strong>Update command</strong>; it removes those launchers.</li>
+    <li><strong>Install skill</strong> links the plugin's <code>fishbone-progress</code> skill into <code>~/.agents/skills</code>, <code>~/.claude/skills</code> and <code>~/.codex/skills</code>. New agent sessions pick it up.</li>
     <li>With <a href="https://github.com/runkids/skillshare">skillshare</a> on your computer, <strong>Install skill</strong> adds the skill to skillshare's source instead (<code>skillshare install</code> from the plugin's folder, then <code>skillshare sync</code>), so every agent skillshare manages gets it. A <strong>Sync skill</strong> row appears when its targets need linking again.</li>
   </ul>
   <p>Neither button replaces a file you made: when something else is already at the path, the card says so and leaves it alone. The command needs Node.js 22.18 or later in the 22 line, or 23.6 or later. The same checks, with the same buttons, are under <strong>Setup</strong> in the panel's Settings.</p>
@@ -156,16 +156,17 @@
     <img class="for-light" src="screenshots/setup-light.webp" width="1000" height="850" loading="lazy" alt="The panel before any run: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/tidemark; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
     <img class="for-dark" src="screenshots/setup-dark.webp" width="1000" height="850" loading="lazy" alt="The panel before any run, in a dark theme: a Setup card with Agent command, not installed yet, and an Install command button naming /Users/you/.local/bin/tidemark; Agent skill, not installed yet, and an Install skill button naming the .agents, .claude and .codex skills folders; then No progress recorded yet, a Copy a starter prompt for an agent button, and Commands and paths.">
   </figure>
-  <p>Uninstalling the plugin leaves both in place. Delete <code>~/.local/bin/tidemark</code> (and <code>~/.local/bin/orca-progress</code>, if an earlier version wrote it) and the <code>tidemark</code> links in those skills folders yourself if you want them gone.</p>
+  <p>Uninstalling the plugin leaves both in place. Delete <code>~/.local/bin/fishbone-progress</code> and the <code>fishbone-progress</code> links in those skills folders yourself if you want them gone.</p>
 
-  <h3 id="upgrading"><a href="#upgrading">Upgrading from Progress for Orca</a></h3>
-  <p>Tidemark was called Progress for Orca: plugin id <code>progress</code>, command <code>orca-progress</code>, skill <code>orca-progress</code>, state in <code>~/.local/state/orca-progress/</code>. To move an existing setup across:</p>
+  <h3 id="upgrading"><a href="#upgrading">Upgrading from Tidemark or Progress for Orca</a></h3>
+  <p>From Tidemark (1.0.0): the plugin id stays <code>tidemark</code>, so settings and runs carry over. The command and skill are now <code>fishbone-progress</code>, and the old names <code>tidemark</code> and <code>orca-progress</code> no longer run: press <strong>Update command</strong> and <strong>Install skill</strong> (steps 3 and 4 below), then start new agent sessions.</p>
+  <p>From Progress for Orca: Tidemark was called Progress for Orca: plugin id <code>progress</code>, command <code>orca-progress</code>, skill <code>orca-progress</code>, state in <code>~/.local/state/orca-progress/</code>. To move an existing setup across:</p>
   <ol>
     <li>Install Tidemark (<code>orca plugin install https://github.com/Lilykos/orca-tidemark</code>), approve its access, and uninstall the old Progress plugin. The id changed, so Orca treats them as two plugins: set the question mode, notifications and working indicator again in Settings → Plugins → Tidemark.</li>
     <li>Open the Tidemark panel. The first time it or the command runs, it moves <code>~/.local/state/orca-progress/</code> to <code>~/.local/state/tidemark/</code> in one rename and leaves a link at the old path, so every run stays and anything still writing there keeps working. If both folders already exist, it leaves both, uses the new one, and says so in the plugin's log and in a note in the old folder; move any runs you still need yourself. If the move fails (a folder it can't write), it keeps using the old folder and tries again next time. If the old path is a link you made to a folder elsewhere, that folder stays in use and nothing moves. Stop running agents before you first open Tidemark if you can: a write made by an old copy in the instant of the move can land in the old folder, so run <code>ls ~/.local/state/orca-progress/</code> and copy any run you find into <code>~/.local/state/tidemark/</code>.</li>
-    <li>Press <strong>Update command</strong> on the Setup card: it writes <code>~/.local/bin/tidemark</code> and repoints the old <code>~/.local/bin/orca-progress</code> launcher at Tidemark's copy.</li>
-    <li>Press <strong>Install skill</strong> (or <strong>Update skill</strong>): it links the <code>tidemark</code> skill and removes the <code>orca-progress</code> skill links the old version made. An old link keeps working only while the old plugin's copy is still installed; once Orca removes it, the link leads nowhere and agents see no skill until you press the button. With skillshare, remove the old skill there yourself: <code>skillshare uninstall orca-progress -g</code>, then <code>skillshare sync -g</code>.</li>
-    <li>Start new agent sessions so they read the <code>tidemark</code> skill. Agents already running can keep calling <code>orca-progress</code>.</li>
+    <li>Press <strong>Update command</strong> on the Setup card: it writes <code>~/.local/bin/fishbone-progress</code> and removes the <code>~/.local/bin/tidemark</code> and <code>~/.local/bin/orca-progress</code> launchers an earlier version wrote.</li>
+    <li>Press <strong>Install skill</strong> (or <strong>Update skill</strong>): it links the <code>fishbone-progress</code> skill and removes the <code>tidemark</code> and <code>orca-progress</code> skill links an earlier version made. An old link keeps working only while the old plugin's copy is still installed; once Orca removes it, the link leads nowhere and agents see no skill until you press the button. With skillshare, Install skill uninstalls this plugin's old <code>tidemark</code> or <code>orca-progress</code> entry (skillshare keeps it in its trash for 7 days) and syncs.</li>
+    <li>Start new agent sessions so they read the <code>fishbone-progress</code> skill. Agents already running still call the old names, which no longer run: restart them, or tell them the command is now <code>fishbone-progress</code>.</li>
   </ol>
 </section>
 
@@ -173,21 +174,21 @@
   <h2 id="h-quick-start"><a href="#quick-start">Quick start</a></h2>
   <h3 id="starter-prompt"><a href="#starter-prompt">The starter prompt</a></h3>
   <p>In a worktree with no run yet, the panel says <strong>No progress recorded yet</strong> and offers one button, <strong>Copy a starter prompt for an agent</strong>. Paste it to the agent working in that worktree. It reads, in full:</p>
-  <pre class="wrap-lines"><code>Record this work with the tidemark skill (or the tidemark command) in this worktree. The one workflow is in docs/workflow.md.
-- tidemark start &quot;&lt;what you are doing&gt;&quot; opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with tidemark ticket add &quot;&lt;step&gt;&quot; --points &lt;n&gt; --source &lt;issue URL&gt; when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write &quot;Login screen&quot;, not &quot;Ticket 03: Login screen&quot;.
-- Claim the step you are on: tidemark ticket claim &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; (it also starts it). Then tidemark ticket update &lt;id&gt; --stage Build --dashboard &quot;&lt;my worktree&gt;&quot;, then --stage Verify, then --status done. Don&#x27;t set Review yourself: a reviewer&#x27;s claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with tidemark ticket update &lt;id&gt; --points &lt;n&gt; --dashboard &quot;&lt;my worktree&gt;&quot; when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.
-- Always pass --ticket, and record on the step at least every 10 minutes: tidemark activity add &quot;&lt;what changed&gt;&quot; --ticket &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; for milestones, and tidemark deliverable add &quot;&lt;title&gt;&quot; &lt;path&gt; --ticket &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; for anything I can review.
-- Ask me instead of guessing: tidemark question ask &quot;&lt;title&gt;&quot; &quot;&lt;question&gt;&quot; --option &quot;A=&lt;label&gt; | &lt;what it means&gt;&quot; --recommend &lt;letter&gt; --dashboard &quot;&lt;my worktree&gt;&quot;.
-- Close it with tidemark finish &quot;&lt;outcome&gt;&quot; --dashboard &quot;&lt;my worktree&gt;&quot;.</code></pre>
+  <pre class="wrap-lines"><code>Record this work with the fishbone-progress skill (or the fishbone-progress command) in this worktree. The one workflow is in docs/workflow.md.
+- fishbone-progress start &quot;&lt;what you are doing&gt;&quot; opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
+- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with fishbone-progress ticket add &quot;&lt;step&gt;&quot; --points &lt;n&gt; --source &lt;issue URL&gt; when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write &quot;Login screen&quot;, not &quot;Ticket 03: Login screen&quot;.
+- Claim the step you are on: fishbone-progress ticket claim &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; (it also starts it). Then fishbone-progress ticket update &lt;id&gt; --stage Build --dashboard &quot;&lt;my worktree&gt;&quot;, then --stage Verify, then --status done. Don&#x27;t set Review yourself: a reviewer&#x27;s claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with fishbone-progress ticket update &lt;id&gt; --points &lt;n&gt; --dashboard &quot;&lt;my worktree&gt;&quot; when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.
+- Always pass --ticket, and record on the step at least every 10 minutes: fishbone-progress activity add &quot;&lt;what changed&gt;&quot; --ticket &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; for milestones, and fishbone-progress deliverable add &quot;&lt;title&gt;&quot; &lt;path&gt; --ticket &lt;id&gt; --dashboard &quot;&lt;my worktree&gt;&quot; for anything I can review.
+- Ask me instead of guessing: fishbone-progress question ask &quot;&lt;title&gt;&quot; &quot;&lt;question&gt;&quot; --option &quot;A=&lt;label&gt; | &lt;what it means&gt;&quot; --recommend &lt;letter&gt; --dashboard &quot;&lt;my worktree&gt;&quot;.
+- Close it with fishbone-progress finish &quot;&lt;outcome&gt;&quot; --dashboard &quot;&lt;my worktree&gt;&quot;.</code></pre>
   <p><strong>Commands and paths</strong>, under the button, shows the first two commands and the exact path of this worktree's progress file.</p>
 
   <h3 id="workflow"><a href="#workflow">The workflow in five lines</a></h3>
   <p>Several agents share one dashboard. This is <a href="https://github.com/Lilykos/orca-tidemark/blob/main/docs/workflow.md">docs/workflow.md</a>, the one statement of it, in short:</p>
   <ol>
-    <li>The coordinating agent runs <code>tidemark start "&lt;title&gt;"</code> and adds one ticket per unit of work, sized in points.</li>
+    <li>The coordinating agent runs <code>fishbone-progress start "&lt;title&gt;"</code> and adds one ticket per unit of work, sized in points.</li>
     <li>It dispatches each worker with the ticket id and the dashboard's path, and never claims a ticket itself.</li>
-    <li>The worker runs <code>tidemark ticket claim &lt;id&gt;</code> first, then records Build, Verify and done, with <code>--ticket</code> on everything.</li>
+    <li>The worker runs <code>fishbone-progress ticket claim &lt;id&gt;</code> first, then records Build, Verify and done, with <code>--ticket</code> on everything.</li>
     <li>A reviewer claims with <code>--stage Review</code> and marks the ticket done if it passes; work sent back is claimed again with <code>--stage Fixes</code>.</li>
     <li>You answer questions and review deliverables in the panel, and the coordinator runs <code>finish "&lt;outcome&gt;"</code> when every ticket is done.</li>
   </ol>
@@ -350,7 +351,7 @@
   <p>Runs stay on this computer until you choose otherwise. <strong>Save to repo…</strong> in the gear menu (in a git repo) asks for a folder in the repo, or a new one. Each run is then saved there as its own <code>.jsonl</code> file, named for when it started and its title, like <code>20261001-064512-export-feature.jsonl</code>, in every worktree of the repo; commit them like any other file. The choice is kept in the repo's local git config (<code>orca-progress.saveRuns</code>, a key kept from before the rename), and <strong>Stop saving</strong> turns it off, leaving files already saved where they are.</p>
 
   <h3 id="recap"><a href="#recap">Copy recap</a></h3>
-  <p><strong>Copy recap</strong> in the gear menu puts a plain-text handoff of the run on the clipboard for another agent: where it stands, every ticket, the open questions with their options, the answers and how far each reached its agent, the blockers, the deliverables and what to do next. <code>tidemark recap</code> prints the same text; <a href="#cmd-recap">its example</a> is below.</p>
+  <p><strong>Copy recap</strong> in the gear menu puts a plain-text handoff of the run on the clipboard for another agent: where it stands, every ticket, the open questions with their options, the answers and how far each reached its agent, the blockers, the deliverables and what to do next. <code>fishbone-progress recap</code> prints the same text; <a href="#cmd-recap">its example</a> is below.</p>
 </section>
 
 <section id="around-orca" aria-labelledby="h-around-orca">
@@ -407,53 +408,53 @@
 </section>
 
 <section id="command" aria-labelledby="h-command">
-  <h2 id="h-command"><a href="#command">The <code>tidemark</code> command</a></h2>
-  <p>Agents record with <code>tidemark</code>. Every command writes one line to this worktree's progress file, outside the repo, and <code>tidemark &lt;command&gt; --help</code> prints a command's options. The text below is the command's own help, and the examples are real output, run in a throwaway folder.</p>
+  <h2 id="h-command"><a href="#command">The <code>fishbone-progress</code> command</a></h2>
+  <p>Agents record with <code>fishbone-progress</code>. Every command writes one line to this worktree's progress file, outside the repo, and <code>fishbone-progress &lt;command&gt; --help</code> prints a command's options. The text below is the command's own help, and the examples are real output, run in a throwaway folder.</p>
 
-  <h3 id="legacy-name"><a href="#legacy-name">The earlier name: orca-progress</a></h3>
-  <p><code>orca-progress</code> is the command's name from before the rename, and a permanent second name for it: the same commands, flags and output, with only the program name in usage lines following the name you ran. Agents that read the old skill, and an <code>orca-progress</code> launcher an earlier version installed, keep working. The environment variables also keep their earlier names: <code>ORCA_PROGRESS_DASHBOARD</code> and <code>ORCA_PROGRESS_AGENT_ID</code> still work, and the new names win when both are set.</p>
+  <h3 id="legacy-name"><a href="#legacy-name">The retired names: tidemark and orca-progress</a></h3>
+  <p>The command and the skill were called <code>tidemark</code>, and <code>orca-progress</code> before that. Both names are retired and no longer run, and neither are their environment variables (<code>TIDEMARK_*</code>, <code>ORCA_PROGRESS_*</code>): use <code>FISHBONE_PROGRESS_DASHBOARD</code> and <code>FISHBONE_PROGRESS_AGENT_ID</code>. The Setup card's <strong>Update command</strong> and <strong>Install skill</strong> remove the launchers and skill links an earlier version left under the old names; see <a href="#upgrading">Upgrading</a>.</p>
 
   <h3 id="global-options"><a href="#global-options">Recording on another worktree's dashboard</a></h3>
-  <p><code>--dashboard &lt;path&gt;</code>, or <code>TIDEMARK_DASHBOARD</code>, records on that existing worktree's dashboard (a git worktree or one that already has a Tidemark log) instead of the one you are in. It changes the log a command writes to, never where the command runs, so a worker records on the coordinator's dashboard while its claim still records its own workspace. A path that is neither is refused with the log path it would have used, so a typo never creates a dashboard nobody sees.</p>
-  <p>A claim names the agent's Orca session, or in a terminal records the terminal it runs in. Only a claim refused for lacking both needs <code>TIDEMARK_AGENT_ID</code> set to the agent's <code>orcaSessionId</code> from <code>orca agent list --json</code>, on the claim itself.</p>
+  <p><code>--dashboard &lt;path&gt;</code>, or <code>FISHBONE_PROGRESS_DASHBOARD</code>, records on that existing worktree's dashboard (a git worktree or one that already has a Tidemark log) instead of the one you are in. It changes the log a command writes to, never where the command runs, so a worker records on the coordinator's dashboard while its claim still records its own workspace. A path that is neither is refused with the log path it would have used, so a typo never creates a dashboard nobody sees.</p>
+  <p>A claim names the agent's Orca session, or in a terminal records the terminal it runs in. Only a claim refused for lacking both needs <code>FISHBONE_PROGRESS_AGENT_ID</code> set to the agent's <code>orcaSessionId</code> from <code>orca agent list --json</code>, on the claim itself.</p>
 
   <h3 id="launch-hook"><a href="#launch-hook">The launch hook</a></h3>
   <p>When Orca starts an agent in a workspace, Tidemark adds one environment variable, <code>PROGRESS_AGENT_CWD</code>, naming that workspace. A Claude Code subagent working in its own <code>.claude/worktrees/&lt;name&gt;</code> checkout then records on the launching agent's dashboard with no flag. The hook changes nothing else and never blocks a launch; it does not choose a dashboard for a dispatched worker, which still passes <code>--dashboard</code>.</p>
 
   <h3 id="session"><a href="#session">A session, start to finish</a></h3>
   <p>A coordinator starts a run and adds tickets; a worker claims one, moves it through its stages, attaches a report and asks a question:</p>
-  <pre class="transcript"><code><span class="prompt">$ </span>tidemark start &quot;Checkout redesign&quot;
+  <pre class="transcript"><code><span class="prompt">$ </span>fishbone-progress start &quot;Checkout redesign&quot;
 <span class="out">Started run: Checkout redesign
 Question mode: Work around, set by the user in Orca&#x27;s Settings. For each question, do what &quot;question ask&quot; prints.</span>
-<span class="prompt">$ </span>tidemark ticket add &quot;Audit the current checkout flow&quot; --points 2 --source https://github.com/example/shop/issues/41
+<span class="prompt">$ </span>fishbone-progress ticket add &quot;Audit the current checkout flow&quot; --points 2 --source https://github.com/example/shop/issues/41
 <span class="out">Added T01: Audit the current checkout flow (2 points), source https://github.com/example/shop/issues/41</span>
-<span class="prompt">$ </span>tidemark ticket add &quot;Shipping options and dates&quot; --points 3
+<span class="prompt">$ </span>fishbone-progress ticket add &quot;Shipping options and dates&quot; --points 3
 <span class="out">Added T02: Shipping options and dates (3 points)</span>
-<span class="prompt">$ </span>tidemark ticket add &quot;Order confirmation email&quot; --waits-for T02
+<span class="prompt">$ </span>fishbone-progress ticket add &quot;Order confirmation email&quot; --waits-for T02
 <span class="out">Added T03: Order confirmation email (2 points, the default; pass --points to size it), waits for T02</span>
-<span class="prompt">$ </span>tidemark ticket claim T01
+<span class="prompt">$ </span>fishbone-progress ticket claim T01
 <span class="out">Claimed T01: this session is working on it, and it is now working</span>
-<span class="prompt">$ </span>tidemark ticket update T01 --stage Build
+<span class="prompt">$ </span>fishbone-progress ticket update T01 --stage Build
 <span class="out">Updated T01: stage Build</span>
-<span class="prompt">$ </span>tidemark activity add &quot;Mapped all 14 steps of the current flow&quot; --ticket T01
+<span class="prompt">$ </span>fishbone-progress activity add &quot;Mapped all 14 steps of the current flow&quot; --ticket T01
 <span class="out">Logged A1 on T01: Mapped all 14 steps of the current flow</span>
-<span class="prompt">$ </span>tidemark deliverable add &quot;Checkout audit&quot; audit.md --ticket T01 --kind report
+<span class="prompt">$ </span>fishbone-progress deliverable add &quot;Checkout audit&quot; audit.md --ticket T01 --kind report
 <span class="out">Added D1: Checkout audit</span>
-<span class="prompt">$ </span>tidemark ticket update T01 --stage Verify
+<span class="prompt">$ </span>fishbone-progress ticket update T01 --stage Verify
 <span class="out">Updated T01: stage Verify</span>
-<span class="prompt">$ </span>tidemark ticket update T01 --status done
+<span class="prompt">$ </span>fishbone-progress ticket update T01 --status done
 <span class="out">Updated T01: status done</span>
-<span class="prompt">$ </span>tidemark question ask &quot;Delivery dates&quot; &quot;When a carrier gives no delivery date, what should the shipping step show?&quot; --option &quot;A=A range, like 3 to 5 working days | Honest, and matches the carriers&#x27; own wording.&quot; --option &quot;B=No date at all | Cleaner, but people write in to ask.&quot; --recommend A --ticket T02
+<span class="prompt">$ </span>fishbone-progress question ask &quot;Delivery dates&quot; &quot;When a carrier gives no delivery date, what should the shipping step show?&quot; --option &quot;A=A range, like 3 to 5 working days | Honest, and matches the carriers&#x27; own wording.&quot; --option &quot;B=No date at all | Cleaner, but people write in to ask.&quot; --recommend A --ticket T02
 <span class="out">Asked Q1 (Delivery dates). You recommend A. Mode: Work around. Build no option before the answer, not even your recommendation. Work on everything the question doesn&#x27;t affect. If nothing else is left, end your turn, tell the user in chat which questions you&#x27;re waiting on, and leave the run open.</span>
-<span class="prompt">$ </span>tidemark question answer Q1 A --words &quot;Go with the range&quot;
+<span class="prompt">$ </span>fishbone-progress question answer Q1 A --words &quot;Go with the range&quot;
 <span class="out">Answered Q1: A (as you recommended). Build it now.</span>
-<span class="prompt">$ </span>tidemark stuck set &quot;Needs the merchant ID from the payments team&quot; --ticket T02
+<span class="prompt">$ </span>fishbone-progress stuck set &quot;Needs the merchant ID from the payments team&quot; --ticket T02
 <span class="out">Flagged S1: Needs the merchant ID from the payments team</span>
-<span class="prompt">$ </span>tidemark ticker set &quot;Building the delivery-date picker&quot;
+<span class="prompt">$ </span>fishbone-progress ticker set &quot;Building the delivery-date picker&quot;
 <span class="out">Ticker: Building the delivery-date picker</span></code></pre>
-  <p>These ran in a plain terminal, outside Orca, so the claim had <code>TIDEMARK_AGENT_ID</code> set; in an agent's Orca session the claim names that session by itself. Paths are shortened to <code>~</code>.</p>
+  <p>These ran in a plain terminal, outside Orca, so the claim had <code>FISHBONE_PROGRESS_AGENT_ID</code> set; in an agent's Orca session the claim names that session by itself. Paths are shortened to <code>~</code>.</p>
   <p><code>show</code> prints what the panel shows, as text:</p>
-  <pre class="transcript"><code><span class="prompt">$ </span>tidemark show
+  <pre class="transcript"><code><span class="prompt">$ </span>fishbone-progress show
 <span class="out">Worktree: ~/code/shop
 Question mode: Work around, set by the user in Orca&#x27;s Settings. For each question, do what &quot;question ask&quot; prints.
 
@@ -481,128 +482,128 @@ Latest deliverables
 Activity
   A1  [T01] Mapped all 14 steps of the current flow (just now)</span></code></pre>
   <p><code>finish</code> refuses while anything is open, and says what:</p>
-  <pre class="transcript"><code><span class="prompt">$ </span>tidemark finish &quot;Shipped&quot;
+  <pre class="transcript"><code><span class="prompt">$ </span>fishbone-progress finish &quot;Shipped&quot;
 <span class="out">Can&#x27;t finish yet. Still open: tasks not done or skipped: T02, T03; flagged blockers S1 (clear with &quot;stuck clear&quot;).
-Usage: tidemark finish &quot;&lt;outcome&gt;&quot;</span></code></pre>
+Usage: fishbone-progress finish &quot;&lt;outcome&gt;&quot;</span></code></pre>
 
   <h3 id="reference"><a href="#reference">Every command</a></h3>
     <div class="cmd" id="cmd-start">
     <h4><a href="#cmd-start">start</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>start</span> <span>&quot;&lt;title&gt;&quot;</span> <span>[--replace]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>start</span> <span>&quot;&lt;title&gt;&quot;</span> <span>[--replace]</span></code></pre>
     <p>Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass <span class="nw">--replace</span> to leave that run and start over. <span class="nw">--item-label</span> is still accepted so old commands keep working, but it no longer changes the word: the panel and show always say Task.</p>
   </div>
   <div class="cmd" id="cmd-run-update">
     <h4><a href="#cmd-run-update">run update</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>run</span> <span>update</span> <span>--title</span> <span>&lt;text&gt;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>run</span> <span>update</span> <span>--title</span> <span>&lt;text&gt;</span></code></pre>
     <p>Fix the run&#x27;s title without replacing it. An empty <span class="nw">--title</span> is refused. The run, its tickets and their history stay exactly as they were.</p>
   </div>
   <div class="cmd" id="cmd-finish">
     <h4><a href="#cmd-finish">finish</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>finish</span> <span>&quot;&lt;outcome&gt;&quot;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>finish</span> <span>&quot;&lt;outcome&gt;&quot;</span></code></pre>
     <p>Close the run with a one-line outcome. Every ticket must be done or skipped, no question open, nothing flagged stuck. New work after this needs start.</p>
   </div>
   <div class="cmd" id="cmd-ticket-add">
     <h4><a href="#cmd-ticket-add">ticket add</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>ticket</span> <span>add</span> <span>&quot;&lt;title&gt;&quot;</span> <span>[--points</span> <span>&lt;1|2|3|5|8&gt;]</span> <span>[--status</span> <span>&lt;status&gt;]</span> <span>[--stage</span> <span>&lt;name&gt;]</span> <span>[--waits-for</span> <span>&lt;id&gt;]</span> <span>[--source</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>ticket</span> <span>add</span> <span>&quot;&lt;title&gt;&quot;</span> <span>[--points</span> <span>&lt;1|2|3|5|8&gt;]</span> <span>[--status</span> <span>&lt;status&gt;]</span> <span>[--stage</span> <span>&lt;name&gt;]</span> <span>[--waits-for</span> <span>&lt;id&gt;]</span> <span>[--source</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]]</span></code></pre>
     <p>Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so &quot;Login screen&quot;, not &quot;Ticket 03: Login screen&quot; (a leading self-number is dropped). <span class="nw">--points</span> sizes it in story points: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big, split it before you start. Points are relative size, not hours. Without <span class="nw">--points</span> the ticket is 2 points, and the output says so. <span class="nw">--estimate</span> &lt;minutes&gt; is the old way: it still works and converts to points (up to 15m is 1, 45m 2, 90m 3, 180m 5, more 8), with a note. The dashboard counts the time each ticket is worked. <span class="nw">--stage</span> names the step in progress when it starts as working, like Build. <span class="nw">--waits-for</span> names a ticket it can&#x27;t start before; that is the order of work, not a blocker. <span class="nw">--source</span> is where the ticket is written up, like its spec file or issue link. The dashboard shows the time worked on each ticket: every minute it is working.</p>
   </div>
   <div class="cmd" id="cmd-ticket-update">
     <h4><a href="#cmd-ticket-update">ticket update</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>ticket</span> <span>update</span> <span>&lt;id&gt;</span> <span>[--status</span> <span>&lt;status&gt;]</span> <span>[--stage</span> <span>&lt;name&gt;]</span> <span>[--title</span> <span>&lt;text&gt;]</span> <span>[--points</span> <span>&lt;1|2|3|5|8&gt;]</span> <span>[--note</span> <span>&lt;text&gt;]</span> <span>[--waits-for</span> <span>&lt;id&gt;]</span> <span>[--source</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>ticket</span> <span>update</span> <span>&lt;id&gt;</span> <span>[--status</span> <span>&lt;status&gt;]</span> <span>[--stage</span> <span>&lt;name&gt;]</span> <span>[--title</span> <span>&lt;text&gt;]</span> <span>[--points</span> <span>&lt;1|2|3|5|8&gt;]</span> <span>[--note</span> <span>&lt;text&gt;]</span> <span>[--waits-for</span> <span>&lt;id&gt;]</span> <span>[--source</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]]</span></code></pre>
     <p>Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so <span class="nw">--title</span> takes &quot;Login screen&quot;, not &quot;Ticket 03: Login screen&quot; (a leading self-number is dropped). Statuses: not_started, working, blocked, done, skipped. <span class="nw">--points</span> re-sizes it when you learn more (1, 2, 3, 5 or 8: the rubric is on ticket add); it is never rewritten for you. <span class="nw">--estimate</span> &lt;minutes&gt; is the old way and converts to points, with a note. The dashboard shows the time worked on each ticket: every minute it is working. <span class="nw">--stage</span> names the step in progress, like Build or Fixes (&quot;&quot; clears it). <span class="nw">--waits-for</span> names a ticket it can&#x27;t start before (&quot;&quot; clears it); waiting is not stuck, so don&#x27;t mark it blocked for that. <span class="nw">--source</span> is where the ticket is written up (&quot;&quot; clears it).</p>
   </div>
   <div class="cmd" id="cmd-ticket-claim">
     <h4><a href="#cmd-ticket-claim">ticket claim</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>ticket</span> <span>claim</span> <span>&lt;id&gt;</span> <span>[--stage</span> <span>&lt;stage&gt;]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>ticket</span> <span>claim</span> <span>&lt;id&gt;</span> <span>[--stage</span> <span>&lt;stage&gt;]</span></code></pre>
     <p>Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn&#x27;t finished, and another session&#x27;s notes, stages and status changes never move it. Claiming a ticket that hasn&#x27;t started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the <span class="nw">--stage</span> given: a review that sends work back is claimed this way. <span class="nw">--stage</span> also sets the stage of an open ticket; a reviewer claims with <span class="nw">--stage</span> Review. Claim when you start working on a ticket, not while coordinating.</p>
   </div>
   <div class="cmd" id="cmd-ticket-remove">
     <h4><a href="#cmd-ticket-remove">ticket remove</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>ticket</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>ticket</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
     <p>Remove a ticket from the dashboard.</p>
   </div>
   <div class="cmd" id="cmd-question-ask">
     <h4><a href="#cmd-question-ask">question ask</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>question</span> <span>ask</span> <span>&quot;&lt;short</span> <span>title&gt;&quot;</span> <span>&quot;&lt;question&gt;&quot;</span> <span>[--option</span> <span>&quot;A=&lt;label&gt;</span> <span>|</span> <span>&lt;consequence&gt;&quot;</span> <span>...]</span> <span>--recommend</span> <span>&lt;letter</span> <span>or</span> <span>word&gt;</span> <span>[--big</span> <span>&quot;&lt;why,</span> <span>in</span> <span>a</span> <span>few</span> <span>plain</span> <span>words&gt;&quot;]</span> <span>[--background</span> <span>&lt;text&gt;]</span> <span>[--file</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]</span> <span>...]</span> <span>[--raised-by</span> <span>&lt;text&gt;]</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>question</span> <span>ask</span> <span>&quot;&lt;short</span> <span>title&gt;&quot;</span> <span>&quot;&lt;question&gt;&quot;</span> <span>[--option</span> <span>&quot;A=&lt;label&gt;</span> <span>|</span> <span>&lt;consequence&gt;&quot;</span> <span>...]</span> <span>--recommend</span> <span>&lt;letter</span> <span>or</span> <span>word&gt;</span> <span>[--big</span> <span>&quot;&lt;why,</span> <span>in</span> <span>a</span> <span>few</span> <span>plain</span> <span>words&gt;&quot;]</span> <span>[--background</span> <span>&lt;text&gt;]</span> <span>[--file</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]</span> <span>...]</span> <span>[--raised-by</span> <span>&lt;text&gt;]</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
     <p>Ask the user a question. Prints its reference (Q1, Q2, ...) and what to do until the answer, which depends on the question mode the user picks in Orca&#x27;s Settings: Stop (stop all work until an answer), Work around (build nothing the question affects, work on the rest), or Keep building (build your recommendation now, change course if the user picks another). <span class="nw">--recommend</span> is the option you would pick. Add <span class="nw">--big</span> with the reason when the question is big; it only changes what you do in Keep building, where a big question holds like Work around. A question is big when one of these holds, and only then: (1) building your recommendation before the answer would mean something leaves this computer: pushing, publishing, deploying, changing live data, sending messages, spending money; (2) the answer sets something people or programs outside this repo will rely on: a saved data format, a database schema, a public API, command or setting name, or removing or renaming something people already use; (3) most of the tickets or steps still ahead would be built on the answer. Every other question is small, large code changes included. When you can&#x27;t name the test it meets, it&#x27;s small. Name the test in the <span class="nw">--big</span> reason.</p>
   </div>
   <div class="cmd" id="cmd-question-answer">
     <h4><a href="#cmd-question-answer">question answer</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>question</span> <span>answer</span> <span>&lt;id&gt;</span> <span>&lt;choice&gt;</span> <span>[--words</span> <span>&quot;&lt;what</span> <span>the</span> <span>user</span> <span>said&gt;&quot;]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>question</span> <span>answer</span> <span>&lt;id&gt;</span> <span>&lt;choice&gt;</span> <span>[--words</span> <span>&quot;&lt;what</span> <span>the</span> <span>user</span> <span>said&gt;&quot;]</span></code></pre>
     <p>Record the user&#x27;s answer. Choice is an option letter or the user&#x27;s own short answer. An answer the user already recorded in the panel is never overwritten: the same choice records your acknowledgment, a different one asks you to check with them.</p>
   </div>
   <div class="cmd" id="cmd-question-update">
     <h4><a href="#cmd-question-update">question update</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>question</span> <span>update</span> <span>&lt;id&gt;</span> <span>[--recommend</span> <span>&lt;letter</span> <span>or</span> <span>word&gt;]</span> <span>[--background</span> <span>&lt;text&gt;]</span> <span>[--question</span> <span>&lt;text&gt;]</span> <span>[--file</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]</span> <span>...]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>question</span> <span>update</span> <span>&lt;id&gt;</span> <span>[--recommend</span> <span>&lt;letter</span> <span>or</span> <span>word&gt;]</span> <span>[--background</span> <span>&lt;text&gt;]</span> <span>[--question</span> <span>&lt;text&gt;]</span> <span>[--file</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;[=&lt;label&gt;]</span> <span>...]</span></code></pre>
     <p>Add detail to a question: change your recommendation while it&#x27;s open, replace its background or wording, or add files. Its reference stays.</p>
   </div>
   <div class="cmd" id="cmd-question-remove">
     <h4><a href="#cmd-question-remove">question remove</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>question</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>question</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
     <p>Withdraw a question. Its reference is not reused.</p>
   </div>
   <div class="cmd" id="cmd-deliverable-add">
     <h4><a href="#cmd-deliverable-add">deliverable add</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>deliverable</span> <span>add</span> <span>&quot;&lt;title&gt;&quot;</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span> <span>[--kind</span> <span>file|folder|report|screenshot|link]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>deliverable</span> <span>add</span> <span>&quot;&lt;title&gt;&quot;</span> <span>&lt;path</span> <span>or</span> <span>http(s)</span> <span>URL&gt;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span> <span>[--kind</span> <span>file|folder|report|screenshot|link]</span></code></pre>
     <p>Add something the user can review. Pass <span class="nw">--ticket</span>: the panel lists deliverables in their ticket&#x27;s dialog, and one without a ticket appears only in show and recap. Paths are relative to where you run the command. Prints its id (D1, D2, ...). A file outside this dashboard&#x27;s worktree (your own checkout, a scratchpad) is copied into the dashboard&#x27;s own attachments, so the panel can preview it and the copy outlives your worktree. An HTML deliverable opens in the Tidemark panel&#x27;s preview as a static page: its markup, its inline CSS and its data: images are drawn, while scripts, refresh redirects, link targets and event handlers are removed and the frame carries a policy that allows nothing from the web — a report cannot reach the network from there, and an interactive page won&#x27;t run. Keep the page self-contained and embed images as data URIs.</p>
   </div>
   <div class="cmd" id="cmd-deliverable-import">
     <h4><a href="#cmd-deliverable-import">deliverable import</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>deliverable</span> <span>import</span> <span>&lt;id&gt;</span> <span>--source</span> <span>&lt;the</span> <span>path</span> <span>it</span> <span>recorded&gt;</span> <span>[--run</span> <span>&lt;title,</span> <span>number,</span> <span>latest</span> <span>or</span> <span>#id&gt;]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>deliverable</span> <span>import</span> <span>&lt;id&gt;</span> <span>--source</span> <span>&lt;the</span> <span>path</span> <span>it</span> <span>recorded&gt;</span> <span>[--run</span> <span>&lt;title,</span> <span>number,</span> <span>latest</span> <span>or</span> <span>#id&gt;]</span></code></pre>
     <p>Copy a deliverable&#x27;s file into this dashboard&#x27;s attachments, so the panel can preview it. Use it for a deliverable recorded before Tidemark copied files from outside the dashboard&#x27;s worktree (its row says it points outside this worktree). <span class="nw">--source</span> must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. <span class="nw">--run</span> names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #&lt;id&gt; names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #&lt;id&gt; — never an ordinal or a title, which a new run or a repeated title would point elsewhere.</p>
   </div>
   <div class="cmd" id="cmd-deliverable-remove">
     <h4><a href="#cmd-deliverable-remove">deliverable remove</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>deliverable</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>deliverable</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
     <p>Remove a deliverable from the dashboard.</p>
   </div>
   <div class="cmd" id="cmd-activity-add">
     <h4><a href="#cmd-activity-add">activity add</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>activity</span> <span>add</span> <span>&quot;&lt;text&gt;&quot;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>activity</span> <span>add</span> <span>&quot;&lt;text&gt;&quot;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
     <p>Log a short note under the ticket&#x27;s current stage in its dialog. Pass <span class="nw">--ticket</span>: without it the note shows only under whichever ticket was working then. Prints its id (A1, A2, ...).</p>
   </div>
   <div class="cmd" id="cmd-activity-update">
     <h4><a href="#cmd-activity-update">activity update</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>activity</span> <span>update</span> <span>&lt;id&gt;</span> <span>&quot;&lt;text&gt;&quot;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>activity</span> <span>update</span> <span>&lt;id&gt;</span> <span>&quot;&lt;text&gt;&quot;</span></code></pre>
     <p>Reword an activity note.</p>
   </div>
   <div class="cmd" id="cmd-activity-remove">
     <h4><a href="#cmd-activity-remove">activity remove</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>activity</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>activity</span> <span>remove</span> <span>&lt;id&gt;</span></code></pre>
     <p>Remove an activity note.</p>
   </div>
   <div class="cmd" id="cmd-ticker-set">
     <h4><a href="#cmd-ticker-set">ticker set</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>ticker</span> <span>set</span> <span>&quot;&lt;text&gt;&quot;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>ticker</span> <span>set</span> <span>&quot;&lt;text&gt;&quot;</span></code></pre>
     <p>Show one line at the top saying what you are doing right now, until the next ticket update or activity. Pass &quot;&quot; to hide it.</p>
   </div>
   <div class="cmd" id="cmd-ticker-clear">
     <h4><a href="#cmd-ticker-clear">ticker clear</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>ticker</span> <span>clear</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>ticker</span> <span>clear</span></code></pre>
     <p>Hide the ticker line.</p>
   </div>
   <div class="cmd" id="cmd-stuck-set">
     <h4><a href="#cmd-stuck-set">stuck set</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>stuck</span> <span>set</span> <span>&quot;&lt;reason&gt;&quot;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>stuck</span> <span>set</span> <span>&quot;&lt;reason&gt;&quot;</span> <span>[--ticket</span> <span>&lt;id&gt;]</span></code></pre>
     <p>Flag a blocker that is not a ticket status. Prints its id (S1, S2, ...).</p>
   </div>
   <div class="cmd" id="cmd-stuck-clear">
     <h4><a href="#cmd-stuck-clear">stuck clear</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>stuck</span> <span>clear</span> <span>&lt;id&gt;</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>stuck</span> <span>clear</span> <span>&lt;id&gt;</span></code></pre>
     <p>Clear a flagged blocker.</p>
   </div>
   <div class="cmd" id="cmd-show">
     <h4><a href="#cmd-show">show</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>show</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>show</span></code></pre>
     <p>Print the dashboard as text: what the user sees in the Tidemark panel.</p>
     <p><a href="#session">An example</a> is above.</p>
   </div>
   <div class="cmd" id="cmd-recap">
     <h4><a href="#cmd-recap">recap</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>recap</span> <span>[--run</span> <span>&lt;title,</span> <span>number,</span> <span>latest</span> <span>or</span> <span>#id&gt;]</span></code></pre>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>recap</span> <span>[--run</span> <span>&lt;title,</span> <span>number,</span> <span>latest</span> <span>or</span> <span>#id&gt;]</span></code></pre>
     <p>Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. <span class="nw">--run</span> recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #&lt;id&gt; for one run&#x27;s own id, among the newest 50 runs.</p>
     <p>The recap of the session above:</p>
-    <pre class="transcript"><code><span class="prompt">$ </span>tidemark recap
+    <pre class="transcript"><code><span class="prompt">$ </span>fishbone-progress recap
 <span class="out"># Handoff recap: Checkout redesign
 Workspace: ~/code/shop
 Run: Checkout redesign (Tasks) — started Dec 2, 4:12 PM (just now)
@@ -628,22 +629,22 @@ Deliverables (1)
 - D1 Checkout audit: audit.md (T01)
 
 What to do next
-- Clear S1 with tidemark stuck clear S1.
+- Clear S1 with fishbone-progress stuck clear S1.
 - Start T02.
 - T03 starts after T02.
-- Record updates as you work with tidemark ticket update &lt;id&gt; --stage &lt;stage&gt;; this recap is a snapshot of the log.</span></code></pre>
+- Record updates as you work with fishbone-progress ticket update &lt;id&gt; --stage &lt;stage&gt;; this recap is a snapshot of the log.</span></code></pre>
   </div>
   <div class="cmd" id="cmd-install-launcher">
     <h4><a href="#cmd-install-launcher">install-launcher</a></h4>
-    <pre class="usage"><code><span>tidemark</span> <span>install-launcher</span> <span>[path]</span></code></pre>
-    <p>Write the tidemark launcher (default ~/.local/bin/tidemark). It runs this command from the copy of the plugin Orca runs. A launcher named tidemark, the command&#x27;s earlier name, runs the same command.</p>
+    <pre class="usage"><code><span>fishbone-progress</span> <span>install-launcher</span> <span>[path]</span></code></pre>
+    <p>Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs. A launcher named fishbone-progress, the command&#x27;s earlier name, runs the same command.</p>
     <p>The panel's <strong>Install command</strong> button writes the same launcher for you.</p>
   </div>
 </section>
 
 <section id="skill" aria-labelledby="h-skill">
   <h2 id="h-skill"><a href="#skill">The agent skill</a></h2>
-  <p>The <code>tidemark</code> skill (<a href="https://github.com/Lilykos/orca-tidemark/blob/main/skills/tidemark/SKILL.md">skills/tidemark/SKILL.md</a>) is what agents read to know when and how to record. It tells them to keep the dashboard live as a side effect of the work, and to write every line for a product manager, in plain words. In order, it covers:</p>
+  <p>The <code>fishbone-progress</code> skill (<a href="https://github.com/Lilykos/orca-tidemark/blob/main/skills/fishbone-progress/SKILL.md">skills/fishbone-progress/SKILL.md</a>) is what agents read to know when and how to record. It tells them to keep the dashboard live as a side effect of the work, and to write every line for a product manager, in plain words. In order, it covers:</p>
   <ol>
     <li><strong>Set up:</strong> run <code>show</code> and continue an open run, or <code>start</code> a new one (a plain <code>start</code> refuses while a run is unfinished; <code>--replace</code> only when you ask). Add every ticket with <code>--points</code>, untitled by number, with <code>--waits-for</code> and <code>--source</code> where they apply.</li>
     <li><strong>Work:</strong> claim before anything else, then Build, Verify and done. Record with <code>--ticket</code>: <code>deliverable add</code> for anything reviewable, <code>activity add</code> for milestones, and optionally <code>ticker set</code>. Keep sizes honest, and use <code>--status blocked</code> and <code>stuck set</code> only for things outside the run.</li>
@@ -653,9 +654,9 @@ What to do next
   <div class="note"><p><strong>The 10-minute rule.</strong> Agents record on their ticket at least every 10 minutes. After 15 quiet minutes the panel can warn the run may have stopped, and a working ticket with no update for over 30 minutes shows as Quiet. Deliverables and <code>ticker set</code> don't count as updates.</p></div>
   <p>Roles are kept apart: the coordinator adds tickets and dispatches but never claims; a worker claims first and records its own ticket; a reviewer claims with <code>--stage Review</code> and marks the ticket done if it passes. For a dispatched worker's prompt, the skill gives this, with the ticket id and the dashboard path filled in:</p>
   <pre><code>Record progress on the Orca dashboard as you work, from your own worktree:
-tidemark ticket claim T03 --dashboard "&lt;the dashboard's path&gt;"
-tidemark ticket update T03 --stage &lt;stage&gt; --dashboard "&lt;the dashboard's path&gt;"
-tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the dashboard's path&gt;"</code></pre>
+fishbone-progress ticket claim T03 --dashboard "&lt;the dashboard's path&gt;"
+fishbone-progress ticket update T03 --stage &lt;stage&gt; --dashboard "&lt;the dashboard's path&gt;"
+fishbone-progress activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the dashboard's path&gt;"</code></pre>
 </section>
 
 <section id="access" aria-labelledby="h-access">
@@ -727,7 +728,7 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
   <ul>
     <li><strong>macOS only.</strong> Tidemark is built and checked on macOS, where opening files uses the Mac's own <code>open</code>. It makes no claim for Linux or Windows.</li>
     <li><strong>No remote workspaces.</strong> SSH and paired Orca servers don't show progress yet: the progress file lives on the other machine. Needs you counts them as not supported.</li>
-    <li><strong>Agents record by command.</strong> Orca plugins can't give agents tools yet, so the dashboard is only as current as the agents keep it with <code>tidemark</code>.</li>
+    <li><strong>Agents record by command.</strong> Orca plugins can't give agents tools yet, so the dashboard is only as current as the agents keep it with <code>fishbone-progress</code>.</li>
     <li><strong>Tidemark shows in Orca, not in the agent's chat:</strong> in the panel, the status bar and notifications.</li>
     <li><strong>The forecast is work time, not wall-clock.</strong> Agents in parallel finish sooner than LEFT says, and it waits for three done tickets.</li>
     <li><strong>Quiet is uncertainty, not a claim.</strong> It means no update for over 30 minutes, not that the work stopped. A ticket silent in an otherwise silent run for over an hour loses that time.</li>
@@ -751,7 +752,7 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
   <details class="faq"><summary>Why does the panel call tickets "Task 05"?</summary><div><p>The panel names each ticket Task NN from its id, so titles carry no number of their own; the command drops a leading self-number.</p></div></details>
   <details class="faq"><summary>Can several agents record on the same dashboard?</summary><div><p>Yes. That is the workflow: workers record from their own worktrees with <code>--dashboard</code> pointing at the coordinator's, and each claim keeps its own agent and workspace.</p></div></details>
   <details class="faq"><summary>Does marking a deliverable Changes requested tell the agent?</summary><div><p>It records your comment where the agent reads it with <code>show</code> or <code>recap</code>, but it messages and starts no one. Ask the coordinator to send the work back.</p></div></details>
-  <details class="faq"><summary>Is it related to Paseo Progress?</summary><div><p>It began from Steve Castaneda's MIT-licensed Paseo Progress, has since changed a great deal for Orca, and keeps his copyright notice. It uses its own <code>tidemark</code> name and folders and never touches Paseo's.</p></div></details>
+  <details class="faq"><summary>Is it related to Paseo Progress?</summary><div><p>It began from Steve Castaneda's MIT-licensed Paseo Progress, has since changed a great deal for Orca, and keeps his copyright notice. It uses its own <code>fishbone-progress</code> name and folders and never touches Paseo's.</p></div></details>
 </section>
 
 <section id="troubleshooting" aria-labelledby="h-troubleshooting">
@@ -764,23 +765,23 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
   <h3 id="ts-empty"><a href="#ts-empty">The panel says No progress recorded yet</a></h3>
   <ul>
     <li>The panel shows the workspace you have focused. Check the agent is recording in this worktree, or with <code>--dashboard</code> pointing at it.</li>
-    <li>Run <code>tidemark show</code> in the worktree: it prints the worktree it reads and whether a run exists.</li>
+    <li>Run <code>fishbone-progress show</code> in the worktree: it prints the worktree it reads and whether a run exists.</li>
     <li>Open <strong>Commands and paths</strong> under the starter prompt to see the exact progress file the panel reads.</li>
     <li>A remote workspace (SSH or a paired server) shows no progress yet.</li>
   </ul>
 
-  <h3 id="ts-command"><a href="#ts-command">tidemark: command not found</a></h3>
+  <h3 id="ts-command"><a href="#ts-command">fishbone-progress: command not found</a></h3>
   <ul>
     <li>Press <strong>Install command</strong> in the setup card or under Settings → Setup.</li>
-    <li>If the card says the command is installed but its folder isn't on the PATH Orca uses, agents need the full path it shows, <code>~/.local/bin/tidemark</code>, or add that folder to your PATH.</li>
-    <li>If it prints <em>tidemark needs Node.js 22.18 or later</em>, update Node: 22.18 or later in the 22 line, or 23.6 or later.</li>
+    <li>If the card says the command is installed but its folder isn't on the PATH Orca uses, agents need the full path it shows, <code>~/.local/bin/fishbone-progress</code>, or add that folder to your PATH.</li>
+    <li>If it prints <em>fishbone-progress needs Node.js 22.18 or later</em>, update Node: 22.18 or later in the 22 line, or 23.6 or later.</li>
     <li>If something else already exists at that path, the plugin won't replace it.</li>
   </ul>
 
-  <h3 id="ts-legacy"><a href="#ts-legacy">orca-progress still runs the old version, or says the plugin isn't installed</a></h3>
+  <h3 id="ts-legacy"><a href="#ts-legacy">tidemark or orca-progress still runs the old version, or says the plugin isn't installed</a></h3>
   <ul>
-    <li><code>orca-progress</code> is the command's earlier name and still works. A launcher an earlier version wrote names the folder of the old plugin's copy: it runs the old version while that copy is installed, and says <em>isn't installed in Orca any more</em> once it is gone.</li>
-    <li>Press <strong>Update command</strong> on the Setup card: it repoints <code>~/.local/bin/orca-progress</code> at Tidemark's copy and adds <code>~/.local/bin/tidemark</code>.</li>
+    <li>Both are retired names. A launcher an earlier version wrote names the folder of the old plugin's copy: it runs the old version while that copy is installed, and says <em>isn't installed in Orca any more</em> once it is gone.</li>
+    <li>Press <strong>Update command</strong> on the Setup card: it writes <code>~/.local/bin/fishbone-progress</code> and removes the old launchers. Then use <code>fishbone-progress</code>.</li>
     <li>Runs recorded before the rename are in <code>~/.local/state/tidemark/</code> after the first start; <code>~/.local/state/orca-progress</code> is a link to it. See <a href="#upgrading">Upgrading</a>.</li>
   </ul>
 
@@ -813,7 +814,7 @@ tidemark activity add "&lt;what changed&gt;" --ticket T03 --dashboard "&lt;the d
       <tr><td><code>adapter/</code></td><td>Orca stand-ins for the Paseo SDK the original code imports</td></tr>
       <tr><td><code>src/</code></td><td>The Orca worker, the status bar and notifications, Open Tidemark</td></tr>
       <tr><td><code>panel/</code>, <code>dist/</code></td><td>The panel's HTML and the committed bundles Orca installs</td></tr>
-      <tr><td><code>skills/tidemark/</code></td><td>The agent skill</td></tr>
+      <tr><td><code>skills/fishbone-progress/</code></td><td>The agent skill</td></tr>
       <tr><td><code>docs/</code></td><td>The workflow, and this site</td></tr>
     </tbody>
   </table></div>

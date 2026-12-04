@@ -190,7 +190,7 @@
       <div>
         <h3>For agents</h3>
         <ul>
-          <li><a href="guide.html#command">The <code>tidemark</code> command</a> <span>how agents record: tickets, stages, questions, deliverables, recaps.</span></li>
+          <li><a href="guide.html#command">The <code>fishbone-progress</code> command</a> <span>how agents record: tickets, stages, questions, deliverables, recaps.</span></li>
           <li><a href="guide.html#skill">The agent skill</a> <span>teaches the workflow, including a record at least every 10 minutes.</span></li>
           <li><a href="guide.html#starter-prompt">The starter prompt</a> <span>one press in the empty panel copies it for an agent.</span></li>
           <li><a href="guide.html#install-buttons">Install buttons</a> <span>for the command and the skill, each naming where it will write.</span></li>
@@ -334,7 +334,7 @@
     <ul class="facts">
       <li><b>macOS only</b><span>Tidemark is built and checked on macOS. It does not claim Linux or Windows.</span></li>
       <li><b>No remote workspaces</b><span>SSH and paired Orca servers don't show progress yet: the progress file lives on the other machine.</span></li>
-      <li><b>Agents record by command</b><span>Orca plugins can't give agents tools yet, so agents record with <code>tidemark</code>, and only as well as they keep to it.</span></li>
+      <li><b>Agents record by command</b><span>Orca plugins can't give agents tools yet, so agents record with <code>fishbone-progress</code>, and only as well as they keep to it.</span></li>
       <li><b>The forecast is work time</b><span>LEFT adds up working minutes, not the clock. Agents in parallel finish sooner than it says.</span></li>
       <li><b>Quiet is not a verdict</b><span>It means no update for over 30 minutes: uncertainty about the reporting, not a claim the work stopped.</span></li>
       <li><b>Some owners have no chat name</b><span>An agent whose workspace has been deleted, and a ticket claimed before workspaces were recorded, show without a chat name.</span></li>
@@ -355,7 +355,7 @@
       <li>
         <div>
           <p>Open <strong>Tidemark</strong> from the command palette and press its two setup buttons, <strong>Install command</strong> and <strong>Install skill</strong>. Each says where it will write first. Then ask your coordinating agent to start a run:</p>
-          <pre><code><span class="prompt">$ </span>tidemark start "Checkout redesign"</code></pre>
+          <pre><code><span class="prompt">$ </span>fishbone-progress start "Checkout redesign"</code></pre>
         </div>
       </li>
     </ol>

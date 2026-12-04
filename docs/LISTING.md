@@ -37,7 +37,7 @@ One sentence for the catalog card (160 characters or fewer):
 
 ### Longer description
 
-Agents run for hours and go quiet. Tidemark gives each worktree a live dashboard, fed by the `tidemark` command that agents call as they work.
+Agents run for hours and go quiet. Tidemark gives each worktree a live dashboard, fed by the `fishbone-progress` command that agents call as they work.
 
 - **Tickets with stages and honest time.** Each ticket shows its stage (Build, Verify, Review, Fixes), its agent and its issue. Tickets are sized in story points (1, 2, 3, 5, 8), and a ticket's time is every minute it is working. A forecast of what is left waits for three finished tickets.
 - **Questions with Record answer.** An agent's question lists lettered options with a recommendation. Record answer saves your choice and types it into the terminal of the agent that asked, when that agent is running in a terminal Tidemark can identify. Otherwise it gives you the answer to copy.
@@ -104,7 +104,7 @@ Run in this order. Each step is a check or a command, and none of them is a rele
 
 ### Draft release notes for v1.1.0
 
-> **Tidemark 1.1.0** is Progress for Orca, renamed. The plugin id is now `tidemark`, the command is `tidemark` (`orca-progress` still works as its second name), and runs are kept under `~/.local/state/tidemark/`. An earlier install's state, launcher and skill links are moved or repaired from the panel; see the README's Upgrading section.
+> **Fishbone Progress 1.1.0** is Tidemark, renamed. The plugin id stays `tidemark` and runs stay under `~/.local/state/tidemark/`; the command and skill are now `fishbone-progress`, and the old names `tidemark` and `orca-progress` no longer run. The panel's Update command and Install skill remove an earlier install's launchers and skill links; see the README's Upgrading section.
 >
 > What's new since 1.0.0 (the merged pull requests from #252 on; check the list before publishing):
 >

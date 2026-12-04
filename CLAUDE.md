@@ -18,7 +18,7 @@ Work one issue at a time, on a branch, and close it from the commit or PR (`Fixe
 
 ## Working with Tidemark
 
-The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `tidemark --help` quote it, and `server/workflow.test.ts` keeps them in agreement. In short: the coordinator adds one ticket per unit of work and dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first, records Build, Verify and done with `--ticket` on everything, and claims again with `--stage Fixes` when a review sends work back (that reopens a done ticket); the reviewer claims with `--stage Review` and marks the ticket done if it passes.
+The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, the panel's starter prompt, [docs/dispatch-template.md](docs/dispatch-template.md) and `fishbone-progress --help` quote it, and `server/workflow.test.ts` keeps them in agreement. In short: the coordinator adds one ticket per unit of work and dispatches with the ticket id and dashboard path, and never claims; the worker runs `ticket claim <id>` first, records Build, Verify and done with `--ticket` on everything, and claims again with `--stage Fixes` when a review sends work back (that reopens a done ticket); the reviewer claims with `--stage Review` and marks the ticket done if it passes.
 
 ## Layout
 
@@ -29,7 +29,7 @@ The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, 
 | `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Open Tidemark (`open-panel.ts`) |
 | `panel/` | The HTML panel; `app.js` is a committed bundle |
 | `dist/` | Committed worker and CLI bundles (Orca installs from Git with no build step) |
-| `skills/tidemark/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
+| `skills/fishbone-progress/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
 | `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture, and realistic Orca fakes: workspace-scoped `agents.list` with native session ids, CSS-variable theme colors, refused worker-initiated host calls. Temp folders and browsers a check starts are removed when the test process exits (`test-support/cleanup.ts`), because node:test cancels a check that times out |
 
 ## Commands
@@ -57,13 +57,13 @@ orca plugin shot local.tidemark --panel tidemark --out /tmp/p.png   # needs a wo
 orca plugin validate . --json && orca plugin check . --json
 ```
 
-`node dist/server/cli.js <command>` runs the `tidemark` command (also `orca-progress`, its permanent earlier name) from this checkout.
+`node dist/server/cli.js <command>` runs the `fishbone-progress` command from this checkout.
 
 ## Rules that matter
 
 - **Approval:** loading or enabling the plugin with new access needs an approval fingerprint. Show the owner the access list; approve only this repo's own plugin.
 - **Don't take over the owner's Orca window** (switching workspaces, opening tabs) to verify something; use headless tests (`adapter/e2e.test.ts` runs the command, the bundled worker and upstream's client together) or ask.
-- **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. This plugin uses `tidemark` everywhere; `orca-progress` survives only as the command's second name, the link left at `~/.local/state/orca-progress` by the one-time state move (`server/state-folder.ts`), and the `orca-progress.saveRuns` git config key (#252). Upstream's skill relinking once repointed Paseo's links during development (fixed by the rename; see #9 for the remaining risk).
+- **Never touch Paseo's files:** `~/.local/state/paseo-progress/`, `~/.local/bin/paseo-progress`, and the `paseo-progress` skill links. The command and skill are `fishbone-progress`; their retired names `tidemark` and `orca-progress` no longer run, and Update command and Install skill remove the launchers and links this plugin left under them. `tidemark` survives as the plugin, panel and command ids and the state folder `~/.local/state/tidemark`; `orca-progress` only as the link left at `~/.local/state/orca-progress` by the one-time state move (`server/state-folder.ts`) and the `orca-progress.saveRuns` git config key (#252). Upstream's skill relinking once repointed Paseo's links during development (fixed by the rename; see #9 for the remaining risk).
 - **Don't install into global folders** (`~/.local/bin`, `~/.claude/skills`, …) without asking; the panel's Install buttons are the owner's call.
 - **Test first:** write the failing test, watch it fail, then fix. Keep upstream's tests green; adjust them when necessary for behavior changes the owner approved, preserving unrelated contracts and documenting those changes in UPSTREAM.md. **Make fakes behave like real Orca** (#90): `agents.list` is scoped by `workspaceId` and publishes native session ids, theme fixtures use CSS variables rather than hex, and a worker-initiated host call outside a panel request is refused. A test that needs a kinder fake must configure it deliberately and say why.
 - **The worker trusts nothing the panel sends:** it resolves workspaces itself (`resolveWorkspace`), checks paths stay inside the focused workspace (`insideFocused`), and builds anything it types into a terminal from the log.
