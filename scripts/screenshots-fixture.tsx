@@ -3,7 +3,7 @@
 // believable run of a generic project. The run is not hand-built JSON: it is a
 // progress log, written as the command would write it, folded by the real reducer
 // (shared/dashboard.ts), so every number, fold, Quiet mark and forecast on the page
-// is the one Tidemark would draw. Times are relative to now, so the panel reads
+// is the one Fishbone Progress would draw. Times are relative to now, so the panel reads
 // them as recent. No real names, paths or accounts appear anywhere.
 //
 // The fragment picks the theme: #theme=dark is the owner's own dark Orca theme

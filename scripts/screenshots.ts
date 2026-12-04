@@ -148,7 +148,7 @@ function topDialog(page: BrowserPage) {
 // #249: the shots the guide needs beyond the panel and its dialogs.
 async function shootGuide(page: BrowserPage, theme: "dark" | "light") {
   // The gear menu, open over the header.
-  await clickOn(page, `() => document.querySelector("[aria-label='Tidemark menu']")`, "the gear");
+  await clickOn(page, `() => document.querySelector("[aria-label='Fishbone Progress menu']")`, "the gear");
   await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[role='menu']"))`), Boolean, "the gear menu");
   await sleep(500);
   const menuBottom = await bottomOf(page, `() => document.querySelector("[role='menu']")`);
@@ -203,7 +203,7 @@ async function openScene(page: BrowserPage, theme: "dark" | "light", scene: stri
 }
 
 async function shootTheme(theme: "dark" | "light") {
-  const ran = await withBrowser({ fixture, title: "Tidemark screenshots", width: WIDTH, height: 1400 }, async (page) => {
+  const ran = await withBrowser({ fixture, title: "Fishbone Progress screenshots", width: WIDTH, height: 1400 }, async (page) => {
     await page.setViewport(WIDTH, 1400, SCALE);
     // A fixed zone, so the fixture's fixed clock reads the same times on every machine.
     await page.cdp.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
@@ -239,11 +239,11 @@ async function shootTheme(theme: "dark" | "light") {
     // The strip and the run's title under it, so the pill reads as part of the panel.
     await shoot(page, `pill-${theme}.webp`, { x: 0, y: 0, width: WIDTH, height: Math.ceil(pill.y + pill.height) + 120 });
     await clickOn(page, byTextStart("1Q"), "the pill");
-    await page.waitFor(() => page.evaluate<boolean>(`Boolean(${byText("Tidemark needs you")}())`), Boolean, "the pill's popover");
+    await page.waitFor(() => page.evaluate<boolean>(`Boolean(${byText("Fishbone Progress needs you")}())`), Boolean, "the pill's popover");
     await sleep(900);
-    // The popover's card, from its title to its Open Tidemark button.
-    const title = await box(page, byText("Tidemark needs you"));
-    const open = await box(page, `() => [...document.querySelectorAll("[role='dialog'] *")].reverse().find((node) => node.textContent.trim() === "Open Tidemark" && node.getBoundingClientRect().height > 30)`);
+    // The popover's card, from its title to its Open Fishbone Progress button.
+    const title = await box(page, byText("Fishbone Progress needs you"));
+    const open = await box(page, `() => [...document.querySelectorAll("[role='dialog'] *")].reverse().find((node) => node.textContent.trim() === "Open Fishbone Progress" && node.getBoundingClientRect().height > 30)`);
     if (!title || !open) throw new Error("No popover to photograph");
     const top = Math.floor(title.y) - 30;
     await shoot(page, `pill-popover-${theme}.webp`, { x: 0, y: top, width: WIDTH, height: Math.ceil(open.y + open.height) + 22 - top });
@@ -255,7 +255,7 @@ async function shootTheme(theme: "dark" | "light") {
 // The page loads its fonts from Google Fonts, so this step needs the network.
 async function shootOgCard() {
   const page = fileURLToPath(new URL("../docs/index.html", import.meta.url));
-  const ran = await withBrowser({ fixture, title: "Tidemark screenshots" }, async (browser) => {
+  const ran = await withBrowser({ fixture, title: "Fishbone Progress screenshots" }, async (browser) => {
     await browser.setViewport(1200, 630, 1);
     await browser.cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }],

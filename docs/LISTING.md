@@ -74,13 +74,13 @@ The cover and screenshots as `orca-plugin.json` declares them. Sizes are the pix
 
 | # | File | Size | Caption | Alt text |
 | --- | --- | --- | --- | --- |
-| Cover | `docs/catalog/cover.webp` | 1600×1000 | (cover: no caption) | The Tidemark mark and name, the line A live progress dashboard for every worktree, and the Tidemark panel rising out of a sea-glass wave. |
-| 1 | `docs/catalog/1-dashboard.webp` | 1600×1000 | The panel mid-run: how much is done, time worked and left, and one bar segment per ticket. | The Tidemark panel mid-run: 3 of 9 tasks done, 1 stuck, Done ~36%, Worked 8h 4m, Left ~4h 21m, the bar, a question, a Stuck card and the Tasks list. |
+| Cover | `docs/catalog/cover.webp` | 1600×1000 | (cover: no caption) | The Fishbone Progress logo and name, the line A live progress dashboard for every worktree, and the Fishbone Progress panel rising out of a sea-green wave. |
+| 1 | `docs/catalog/1-dashboard.webp` | 1600×1000 | The panel mid-run: how much is done, time worked and left, and one bar segment per ticket. | The Fishbone Progress panel mid-run: 3 of 9 tasks done, 1 stuck, Done ~36%, Worked 8h 4m, Left ~4h 21m, the bar, a question, a Stuck card and the Tasks list. |
 | 2 | `docs/catalog/2-questions.webp` | 1600×1000 | An agent's question, with lettered options, a recommendation and Record answer. | A question in the panel and its dialog: options A (recommended), B and C with their consequences, a field for your own answer and Record answer. |
 | 3 | `docs/catalog/3-points.webp` | 1600×1000 | Each ticket is sized in story points, and its time is every minute it is working. | The bar's tooltip over Task 04 (5 points, Review), ticket rows with their stage, agent, issue and running time, and Task 05's size, 3 points. |
 | 4 | `docs/catalog/4-story.webp` | 1600×1000 | A ticket's story: its agent, size, issue and activity grouped by stage. | Task 05's row and its dialog: Build, claimed by the Shipping options agent, running 1h 34m, 3 points, Issue #45, and its activity under Build. |
 | 5 | `docs/catalog/5-deliverables.webp` | 1600×1000 | Deliverables previewed in the panel and marked Reviewed or Changes requested. | Task 03's deliverables, one marked Reviewed and one Changes requested with a comment, beside the in-panel preview of a Markdown report. |
-| 6 | `docs/catalog/6-themes-runs.webp` | 1600×1000 | The panel follows Orca's light or dark theme, and Browse runs opens earlier runs. | The Runs dialog listing this worktree's three runs, beside the Tidemark panel in a light and a dark theme. |
+| 6 | `docs/catalog/6-themes-runs.webp` | 1600×1000 | The panel follows Orca's light or dark theme, and Browse runs opens earlier runs. | The Runs dialog listing this worktree's three runs, beside the Fishbone Progress panel in a light and a dark theme. |
 
 The catalog's image rules: a cover at 16:10 and at least 800×500, and up to six screenshots at least 1280×800. The set above is 1600×1000 throughout. The README uses separate, smaller images; they are not catalog images.
 

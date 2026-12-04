@@ -1,8 +1,9 @@
 // `npm run catalog-images` (#258): the cover and six screenshots Orca's plugin catalog
-// shows for Tidemark, named in orca-plugin.json. Each is a 1600x1000 poster composed
+// shows for Fishbone Progress, named in orca-plugin.json. Each is a 1600x1000 poster composed
 // from the real panel shots in docs/screenshots/ (run `npm run screenshots` first when
-// the panel changes) on the site's backdrop: a pale sky over ink water, cut by the
-// mark's sea-glass wave, with the panel rising out of it as the orca does in the mark.
+// the panel changes) on the site's backdrop: a pale sky over ink water, cut by a
+// wave in the logo's tile green (#2a7f6b), with the panel rising out of it. The cover
+// and each poster's signature are docs/wordmark.svg and docs/wordmark-dark.svg.
 // The one view docs/screenshots/ lacks, a ticket's deliverables with both review
 // states, is photographed here from the screenshot fixture's `reviews` scene (fake
 // data only). The posters are HTML, rendered by the same headless Chrome harness the
@@ -143,7 +144,7 @@ function shotHtml(shot: Shot) {
   </div>`;
 }
 
-// The mark's wave, repeated across the poster: the water line every shot rises out of.
+// The wave, repeated across the poster: the water line every shot rises out of.
 function wavePath(baseline: number) {
   const step = 200;
   let d = `M-40 ${baseline}`;
@@ -170,7 +171,7 @@ function page(poster: Poster, wordmark: string, wordmarkDark: string) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${poster.name}</title>
   <link rel="stylesheet" href="${FONTS}">
   <style>
-    :root { --sky: #eef3f2; --ink: #0e1a20; --ink-2: #44565c; --sea: #0e1a20; --glass: #3d8f7d; --foam: #8fd3c1; }
+    :root { --sky: #eef3f2; --ink: #0e1a20; --ink-2: #44565c; --sea: #0e1a20; --glass: #2a7f6b; --foam: #8fd3c1; }
     * { box-sizing: border-box; }
     html, body { margin: 0; }
     body { width: ${W}px; height: ${H}px; overflow: hidden; position: relative; background: var(--sky); color: var(--ink);
@@ -214,7 +215,7 @@ function posters(deliverables: string, tooltip: { path: string; x: number; width
       kind: "cover",
       headline: "A live progress dashboard for every worktree",
       waterline: 660,
-      // Cut between the Stuck card (ends at 963) and the Tasks card (starts at 988), then
+      // Cut between the Stuck card (ends at 960) and the Tasks card (starts at 984), then
       // white: the wave crosses blank panel, never a card's edge.
       html: shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 976 }, left: 940, top: 96, width: 560, fill: "#ffffff", height: 700 }),
     },
@@ -306,7 +307,7 @@ try {
   await mkdir(OUT, { recursive: true });
   const wordmark = `file://${join(ROOT, "docs/wordmark.svg")}`;
   const wordmarkDark = `file://${join(ROOT, "docs/wordmark-dark.svg")}`;
-  const ran = await withBrowser({ fixture, title: "Tidemark catalog" }, async (browser) => {
+  const ran = await withBrowser({ fixture, title: "Fishbone Progress catalog" }, async (browser) => {
     const tooltip = await captureTooltip(browser, work);
     const deliverables = await captureDeliverables(browser, work);
     await browser.setViewport(W, H, 1);

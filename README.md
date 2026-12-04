@@ -21,7 +21,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/panel-light.webp">
-    <img src="docs/screenshots/panel-light.webp" width="500" alt="The Fishbone Progress panel for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its stage, agent and issue.">
+    <img src="docs/screenshots/panel-light.webp" width="500" alt="The Fishbone Progress panel, its logo at the top left, for a run called Checkout redesign: 3 of 9 tasks done, 1 stuck. Done about 36%, Worked 8h 4m, Left about 4h 21m, and a bar with one segment per task. A question waits for you, Task 07 is stuck on a merchant ID, and the Tasks card lists a task in Review, two in Build (one of them Quiet for 47 minutes), the blocked one and two not started, each with its stage, agent and issue.">
   </picture>
 </p>
 
