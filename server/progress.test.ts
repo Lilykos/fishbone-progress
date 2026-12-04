@@ -131,7 +131,7 @@ test("bad values get a usage message, not a schema dump", async (t) => {
   await w.run("ticket", "add", "Ticket 01", "--estimate", "30");
   const result = await w.run("ticket", "update", "T01", "--title", "");
   assert.equal(result.code, 1);
-  assert.match(result.text, /Usage: tidemark ticket update/);
+  assert.match(result.text, /Usage: fishbone-progress ticket update/);
 });
 
 test("a ticket can't wait for one that already waits for it", async (t) => {
@@ -183,7 +183,7 @@ test("finish closes the run only once everything is settled, and keeps it on the
 
   const after = await w.run("ticket", "add", "Ticket 02", "--estimate", "10");
   assert.equal(after.code, 1);
-  assert.match(after.text, /The run "Export" is finished\. Start new work with: tidemark start/);
+  assert.match(after.text, /The run "Export" is finished\. Start new work with: fishbone-progress start/);
   assert.equal((await w.run("start", "Next job")).code, 0);
   assert.equal((await w.dashboard()).dashboard.run?.finished, undefined, "a new run starts open");
 });
@@ -199,11 +199,11 @@ test("an ordinary start refuses to replace an unfinished run, and says how to in
   assert.match(refused.text, /^Can't start "Next job": the run "Export" is unfinished/);
   assert.match(refused.text, /open questions Q1/);
   assert.match(refused.text, /tasks not done or skipped: T01/);
-  assert.match(refused.text, /tidemark show/, "how to inspect it");
-  assert.match(refused.text, /tidemark finish/, "how to continue and close it");
+  assert.match(refused.text, /fishbone-progress show/, "how to inspect it");
+  assert.match(refused.text, /fishbone-progress finish/, "how to continue and close it");
   assert.match(
     refused.text,
-    /Only if the user wants to abandon the open run, replace it with: tidemark start "Next job" --replace/,
+    /Only if the user wants to abandon the open run, replace it with: fishbone-progress start "Next job" --replace/,
     "the paste-ready command says the user must want to abandon the run",
   );
   assert.equal(await readFile(join(w.store, "progress.jsonl"), "utf8"), before, "a refused start writes nothing");
@@ -220,15 +220,15 @@ test("an open run with nothing unsettled says it only needs finish before a new 
   const empty = await w.run("start", "Next job");
   assert.equal(empty.code, 1);
   assert.match(empty.text, /^Can't start "Next job": the run "Export" is still open, but it has nothing left to do\.$/m);
-  assert.match(empty.text, /It only needs tidemark finish "<outcome>" before you start a new run\./);
-  assert.match(empty.text, /Only if the user wants to abandon the open run, replace it with: tidemark start "Next job" --replace/);
+  assert.match(empty.text, /It only needs fishbone-progress finish "<outcome>" before you start a new run\./);
+  assert.match(empty.text, /Only if the user wants to abandon the open run, replace it with: fishbone-progress start "Next job" --replace/);
   assert.equal((await w.dashboard()).dashboard.run?.title, "Export");
 
   await w.run("ticket", "add", "Ticket 01: CSV", "--estimate", "30", "--status", "done");
   const settled = await w.run("start", "Next job");
   assert.equal(settled.code, 1);
   assert.match(settled.text, /the run "Export" is still open, but it has nothing left to do/, "finished tickets leave nothing unsettled");
-  assert.match(settled.text, /It only needs tidemark finish "<outcome>" before you start a new run\./);
+  assert.match(settled.text, /It only needs fishbone-progress finish "<outcome>" before you start a new run\./);
   assert.equal((await w.dashboard()).dashboard.run?.title, "Export");
 });
 
@@ -877,12 +877,12 @@ test("the command runs as a script and stamps the real time", async (t) => {
   assert.ok(updatedAt >= before - 1000 && updatedAt <= Date.now() + 1000);
 });
 
-test("each event records the Orca agent that wrote it, from ORCA_PROGRESS_AGENT_ID, else ORCA_AGENT_SESSION_ID", async (t) => {
+test("each event records the Orca agent that wrote it, from FISHBONE_PROGRESS_AGENT_ID, else ORCA_AGENT_SESSION_ID", async (t) => {
   const w = await worktree(t);
   const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
   const run = (env: NodeJS.ProcessEnv, ...argv: string[]) => promisify(execFile)(process.execPath, [cli, ...argv], { cwd: w.directory, env });
-  const { ORCA_PROGRESS_AGENT_ID: _, ORCA_AGENT_SESSION_ID: __, ...outside } = process.env;
-  await run({ ...outside, ORCA_PROGRESS_AGENT_ID: "agent-a", ORCA_AGENT_SESSION_ID: "session-a" }, "start", "Run");
+  const { FISHBONE_PROGRESS_AGENT_ID: _, ORCA_AGENT_SESSION_ID: __, ...outside } = process.env;
+  await run({ ...outside, FISHBONE_PROGRESS_AGENT_ID: "agent-a", ORCA_AGENT_SESSION_ID: "session-a" }, "start", "Run");
   await run({ ...outside, ORCA_AGENT_SESSION_ID: "session-b" }, "ticker", "set", "From a session");
   await run(outside, "ticker", "set", "From a terminal");
   const lines = (await readFile(join(w.store, "progress.jsonl"), "utf8"))
@@ -895,20 +895,22 @@ test("each event records the Orca agent that wrote it, from ORCA_PROGRESS_AGENT_
   );
 });
 
-test("the command records a subagent's checkout on the workspace ORCA_PROGRESS_AGENT_CWD names", async (t) => {
+// Fishbone Progress: ORCA_PROGRESS_AGENT_CWD, the first hook's name for it, is retired with the
+// command's old names; PROGRESS_AGENT_CWD (below) is the one the hook sets.
+test("the retired ORCA_PROGRESS_AGENT_CWD no longer names a subagent's workspace", async (t) => {
   const w = await worktree(t);
   const inWorkspace = await checkout(w.directory, ".claude", "worktrees", "agent-9");
   const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
-  const { ORCA_PROGRESS_AGENT_CWD: _, ...env } = process.env;
+  const { PROGRESS_AGENT_CWD: _, ...env } = process.env;
   await promisify(execFile)(process.execPath, [cli, "start", "From a subagent"], { cwd: inWorkspace, env: { ...env, ORCA_PROGRESS_AGENT_CWD: w.directory } });
-  assert.equal((await w.dashboard()).dashboard.run?.title, "From a subagent");
+  assert.equal((await w.dashboard()).dashboard.run, null, "the workspace's own dashboard is untouched");
 });
 
 test("the command reads the subagent's workspace from PROGRESS_AGENT_CWD, the name Orca accepts (#162)", async (t) => {
   const w = await worktree(t);
   const inWorkspace = await checkout(w.directory, ".claude", "worktrees", "agent-10");
   const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
-  const { ORCA_PROGRESS_AGENT_CWD: _, PROGRESS_AGENT_CWD: __, ...env } = process.env;
+  const { PROGRESS_AGENT_CWD: __, ...env } = process.env;
   await promisify(execFile)(process.execPath, [cli, "start", "From a plain-named subagent"], { cwd: inWorkspace, env: { ...env, PROGRESS_AGENT_CWD: w.directory } });
   assert.equal((await w.dashboard()).dashboard.run?.title, "From a plain-named subagent");
 });
@@ -1158,7 +1160,7 @@ test("the owner goes when the ticket is done or skipped, and a claim needs a ses
   const outside = await w.run("ticket", "claim", "T03");
   assert.equal(outside.code, 1);
   assert.match(outside.text, /needs an Orca agent session/i, "a claim outside an Orca session has no owner to record");
-  assert.match(outside.text, /TIDEMARK_AGENT_ID/, "the refusal names the variable that fixes it");
+  assert.match(outside.text, /FISHBONE_PROGRESS_AGENT_ID/, "the refusal names the variable that fixes it");
   assert.match(outside.text, /orca agent list/i, "the refusal says where the id comes from");
   // A skipped ticket is not work to pick up again.
   const skipped = await w.runAs("pi-1", "ticket", "claim", "T02");
@@ -2305,16 +2307,16 @@ async function runShow(w: Awaited<ReturnType<typeof worktree>>, minute: number) 
 
 test("the launcher runs the command from the plugin folder it was installed from", async (t) => {
   const w = await worktree(t);
-  const target = join(w.directory, "bin", "orca-progress");
+  const target = join(w.directory, "bin", "fishbone-progress");
   assert.equal(await runCli(["install-launcher", target], { cwd: w.directory, out: () => {} }), 0);
   const output: string[] = [];
   await runCli(["install-launcher", target], { cwd: w.directory, out: (line) => output.push(line) });
   assert.match(output[0], /already current/);
-  const { ORCA_PROGRESS_PLUGIN_DIR: _, ...env } = process.env;
+  const { FISHBONE_PROGRESS_PLUGIN_DIR: _, ...env } = process.env;
   const { stdout } = await promisify(execFile)(target, ["start", "Via launcher"], { cwd: w.directory, env });
   assert.equal(stdout.trim(), `Started run: Via launcher\n${WORK_AROUND_LINE}`);
   await assert.rejects(
-    promisify(execFile)(target, ["show"], { cwd: w.directory, env: { ...env, ORCA_PROGRESS_PLUGIN_DIR: join(w.directory, "nowhere") } }),
+    promisify(execFile)(target, ["show"], { cwd: w.directory, env: { ...env, FISHBONE_PROGRESS_PLUGIN_DIR: join(w.directory, "nowhere") } }),
     /isn't installed in Orca any more/,
   );
 });
@@ -2336,7 +2338,7 @@ test("the launcher is installed only on request, updated when stale, and never r
   const home = await mkdtemp(join(tmpdir(), "progress-home-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const path = defaultLauncherPath(home);
-  assert.equal(path, join(home, ".local", "bin", "tidemark"));
+  assert.equal(path, join(home, ".local", "bin", "fishbone-progress"));
   const bin = join(home, ".local", "bin");
   assert.deepEqual(await launcherStatus(path, `/usr/bin:${bin}/`), { path, state: "missing", onPath: true });
   assert.equal(await installLauncher(path), true);
@@ -2357,24 +2359,24 @@ test("on Windows the launcher gets a .cmd beside it", async (t) => {
   t.after(() => rm(home, { recursive: true, force: true }));
   const path = defaultLauncherPath(home);
   await mkdir(dirname(path), { recursive: true });
-  const before = `@echo off\r\nrem Written by the progress Orca plugin. Lets PowerShell and cmd run tidemark.\r\nnode "%~dp0tidemark" %*\r\nexit /b %errorlevel%\r\n`;
+  const before = `@echo off\r\nrem Written by the progress Orca plugin. Lets PowerShell and cmd run fishbone-progress.\r\nnode "%~dp0fishbone-progress" %*\r\nexit /b %errorlevel%\r\n`;
   await writeFile(`${path}.cmd`, before);
   assert.equal((await launcherStatus(path, "", "win32")).state, "outdated", "a .cmd that runs whatever node the folder has needs an update");
   assert.equal(await installLauncher(path, "win32"), true);
   const cmd = await readFile(`${path}.cmd`, "utf8");
   assert.ok(
-    cmd.includes(`\r\n"${process.execPath}" "%~dp0tidemark" %*\r\n`),
+    cmd.includes(`\r\n"${process.execPath}" "%~dp0fishbone-progress" %*\r\n`),
     `the .cmd names the Node that installed it, so cmd.exe never looks in the agent's folder for one:\n${cmd}`,
   );
   assert.doesNotMatch(cmd, /^node /m);
   assert.equal(await installLauncher(path, "win32"), false, "both files are current");
   await rm(`${path}.cmd`);
   assert.equal((await launcherStatus(path, "", "win32")).state, "outdated", "a launcher from before the .cmd needs an update");
-  await writeFile(`${path}.cmd`, `@node "%~dp0tidemark" %*\r\n`);
+  await writeFile(`${path}.cmd`, `@node "%~dp0fishbone-progress" %*\r\n`);
   assert.deepEqual(await launcherStatus(path, "", "win32"), { path: `${path}.cmd`, state: "foreign", onPath: false }, "names the file in the way");
-  await assert.rejects(installLauncher(path, "win32"), /tidemark\.cmd already exists/);
+  await assert.rejects(installLauncher(path, "win32"), /fishbone-progress\.cmd already exists/);
 
-  const windowsPath = "C:\\Users\\Jane Doe\\.local\\bin\\orca-progress";
+  const windowsPath = "C:\\Users\\Jane Doe\\.local\\bin\\fishbone-progress";
   assert.equal((await launcherStatus(windowsPath, "C:\\Windows;c:\\users\\jane doe\\.local\\bin\\", "win32")).onPath, true);
 });
 
@@ -2508,7 +2510,7 @@ test("a pending add before any run prints no command, and says how to record it 
     assert.doesNotMatch(direct.text, /--source '/, "and nothing runnable is suggested");
     assert.match(direct.text, /D1 \(Report\) was recorded before any run was started/);
     assert.match(direct.text, /start "<title>"/, "it says how to get a run");
-    assert.match(direct.text, /Usage: tidemark deliverable import/, "and ends with the command's usage");
+    assert.match(direct.text, /Usage: fishbone-progress deliverable import/, "and ends with the command's usage");
   }
   assert.deepEqual(await readdir(join(w.store, "attachments")).catch(() => []), [], "nothing was copied");
 
@@ -2522,7 +2524,7 @@ test("a pending add before any run prints no command, and says how to record it 
   assert.match(none.text, /No deliverable D1 in this run or an earlier one/);
   const inRun = await w.run("deliverable", "add", "Report", pending);
   assert.equal(inRun.code, 0, inRun.text);
-  const said = inRun.text.match(/tidemark deliverable import .*?--run '#\d+'/m);
+  const said = inRun.text.match(/fishbone-progress deliverable import .*?--run '#\d+'/m);
   assert.ok(said, `the in-run hint names its run: ${inRun.text}`);
 
   // The file appears, and the hint repairs exactly the run that recorded it.
@@ -2553,13 +2555,13 @@ test("a deferred add hint names its run, and a delayed retry repairs that run", 
   await w.run("start", "Repeat");
   const first = await w.run("deliverable", "add", "Report", pending);
   assert.equal(first.code, 0, first.text);
-  const firstSaid = first.text.match(/tidemark deliverable import .*?--run '#\d+'/m);
+  const firstSaid = first.text.match(/fishbone-progress deliverable import .*?--run '#\d+'/m);
   assert.ok(firstSaid, first.text);
   await w.run("finish", "done");
   await w.run("start", "Repeat");
   const second = await w.run("deliverable", "add", "Report", pending);
   assert.equal(second.code, 0, second.text);
-  const secondSaid = second.text.match(/tidemark deliverable import .*?--run '#\d+'/m);
+  const secondSaid = second.text.match(/fishbone-progress deliverable import .*?--run '#\d+'/m);
   assert.ok(secondSaid, second.text);
   await w.run("finish", "done");
   // A later run takes the live slot; the file appears only afterwards.
@@ -2767,12 +2769,12 @@ test("a generated command quotes every word, including one that starts with =", 
   );
   const suggested = await w.run("deliverable", "import", "D1");
   assert.equal(suggested.code, 1, suggested.text);
-  const said = suggested.text.match(/Copy it with: (tidemark deliverable import .*)$/m);
+  const said = suggested.text.match(/Copy it with: (fishbone-progress deliverable import .*)$/m);
   assert.ok(said, suggested.text);
   // The interpolated values are quoted, so a `=cmd` is text: the only bare
   // words left are the command, its subcommand and its own flag names.
   const words = said![1].split(" ").filter(Boolean);
-  assert.deepEqual(words.slice(0, 3), ["tidemark", "deliverable", "import"]);
+  assert.deepEqual(words.slice(0, 3), ["fishbone-progress", "deliverable", "import"]);
   assert.equal(words[3], "'D1'", "the id is quoted");
   assert.equal(words[4], "--source", "the flag is the command's own word");
   assert.match(words[5], /^'.*'$/, "and the `=`-leading source is one quoted word");
@@ -3392,7 +3394,7 @@ test("the skill is linked for every agent only on request, follows the copy Pase
   const paths = defaultSkillPaths(home);
   assert.deepEqual(
     paths.map((path) => path.slice(home.length)),
-    ["/.agents/skills/tidemark", "/.claude/skills/tidemark", "/.codex/skills/tidemark"],
+    ["/.agents/skills/fishbone-progress", "/.claude/skills/fishbone-progress", "/.codex/skills/fishbone-progress"],
   );
   const plugin = join(home, "plugin");
   assert.equal((await skillStatus(paths, plugin)).state, "missing");
@@ -3451,24 +3453,24 @@ test("after an update, links the user made follow the new copy without touching 
 });
 
 // #9: relinking adopts only links into a copy of this plugin, never another
-// tool's skills/orca-progress folder (a skill manager's, say).
+// tool's skills/fishbone-progress folder (a skill manager's, say).
 test("relinking repoints only links into a copy of this plugin", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "progress-skill-own-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const [managed, oldVersion, otherCopy] = defaultSkillPaths(home);
   const link = async (path: string, target: string) => (await mkdir(dirname(path), { recursive: true }), await symlink(target, path));
   // Another tool's folder of the same name: no Progress manifest above it.
-  const skillshare = join(home, ".config", "skillshare", "skills", "tidemark");
+  const skillshare = join(home, ".config", "skillshare", "skills", "fishbone-progress");
   await mkdir(skillshare, { recursive: true });
   await link(managed, skillshare);
   // An earlier version beside Orca's `current` copy, already deleted by Orca.
   const plugins = join(home, "orca", "plugins", "local.progress");
-  await link(oldVersion, join(plugins, "0123abcd", "skills", "tidemark"));
+  await link(oldVersion, join(plugins, "0123abcd", "skills", "fishbone-progress"));
   // Another copy of this plugin (a checkout), named by its manifest.
   const checkout = join(home, "checkout");
-  await mkdir(join(checkout, "skills", "tidemark"), { recursive: true });
+  await mkdir(join(checkout, "skills", "fishbone-progress"), { recursive: true });
   await writeFile(join(checkout, "orca-plugin.json"), JSON.stringify({ id: "progress" }));
-  await link(otherCopy, join(checkout, "skills", "tidemark"));
+  await link(otherCopy, join(checkout, "skills", "fishbone-progress"));
 
   const current = join(plugins, "current");
   assert.deepEqual(
@@ -3896,21 +3898,21 @@ test("Paseo's own paseo-progress skill links are never touched, even when they l
   await relinkSkill(defaultSkillPaths(home), plugin);
   await installSkill(defaultSkillPaths(home), plugin);
   assert.equal(await readlink(paseoLink), paseoCopy);
-  assert.equal(await readlink(join(home, ".claude", "skills", "tidemark")), join(plugin, "skills", "tidemark"));
+  assert.equal(await readlink(join(home, ".claude", "skills", "fishbone-progress")), join(plugin, "skills", "fishbone-progress"));
 });
 
-test("the shipped skill teaches the tidemark command only, with no Paseo tools or names left", async () => {
-  const text = await readFile(new URL("../skills/tidemark/SKILL.md", import.meta.url), "utf8");
-  assert.match(text, /^name: tidemark$/m);
+test("the shipped skill teaches the fishbone-progress command only, with no Paseo tools or names left", async () => {
+  const text = await readFile(new URL("../skills/fishbone-progress/SKILL.md", import.meta.url), "utf8");
+  assert.match(text, /^name: fishbone-progress$/m);
   assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);
-  assert.match(text, /tidemark --help/);
-  assert.match(text, /`orca-progress` is the same command under its earlier name/, "#252: agents that still call orca-progress learn it is the same");
-  assert.match(text, /tidemark ticket update T03 --stage <stage>/, "the subagent prompt");
+  assert.match(text, /fishbone-progress --help/);
+  assert.doesNotMatch(text, /tidemark|orca-progress|TIDEMARK_|ORCA_PROGRESS_/, "the retired names are gone: nothing answers to them");
+  assert.match(text, /fishbone-progress ticket update T03 --stage <stage>/, "the subagent prompt");
   assert.match(text, /`start` refuses while a run is unfinished/, "the skill keeps an open run visible");
   assert.match(text, /`--replace` only when the user asks to abandon that run/, "replacement is the user's call");
 });
 
-test("every command and flag the skill teaches is one tidemark accepts", async () => {
+test("every command and flag the skill teaches is one fishbone-progress accepts", async () => {
   const commands: [string[], string[]][] = [
     [["show"], []],
     [["start"], ["--item-label", "--replace"]],
@@ -4014,7 +4016,7 @@ async function argvThroughShell(t: TestContext, command: string, cwd: string): P
   // word-split and expanded by `sh` — and nothing in it can run.
   const bin = await mkdtemp(join(tmpdir(), "progress-bin-"));
   t.after(() => rm(bin, { recursive: true, force: true }));
-  await writeFile(join(bin, "tidemark"), '#!/bin/sh\nfor word in "$@"; do printf "%s\\0" "$word"; done\n', { mode: 0o700 });
+  await writeFile(join(bin, "fishbone-progress"), '#!/bin/sh\nfor word in "$@"; do printf "%s\\0" "$word"; done\n', { mode: 0o700 });
   const seen = join(bin, "argv");
   const ran = spawnSync("sh", ["-c", `${command} > ${JSON.stringify(seen)}`], {
     cwd,
@@ -4048,7 +4050,7 @@ test("a suggested import command is one literal argument list, and names its run
   const named = (await readRunsNow(w.store)).runs.find((run) => run.title.startsWith("Phase 1"))!;
   const suggested = await w.run("deliverable", "import", "D1", "--run", "2");
   assert.equal(suggested.code, 1, suggested.text);
-  const said = suggested.text.match(/Copy it with: (tidemark deliverable import .*)$/m);
+  const said = suggested.text.match(/Copy it with: (fishbone-progress deliverable import .*)$/m);
   assert.ok(said, `the suggestion is a whole command: ${suggested.text}`);
   const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
@@ -4063,7 +4065,7 @@ test("a suggested import command is one literal argument list, and names its run
   // because the title can repeat or be read as an ordinal or `latest`.
   const auto = await w.run("deliverable", "import", "D1");
   assert.equal(auto.code, 1, auto.text);
-  const autoSaid = auto.text.match(/Copy it with: (tidemark deliverable import .*)$/m);
+  const autoSaid = auto.text.match(/Copy it with: (fishbone-progress deliverable import .*)$/m);
   assert.ok(autoSaid, auto.text);
   const { readRuns: readTheRuns } = await import("./progress-file.ts");
   const older = (await readTheRuns(w.store)).runs.find((run) => run.title.startsWith("Phase 1"))!;
@@ -4112,7 +4114,7 @@ test("a hinted selector still repairs the same run after the ordinals drift", as
   // The operator points at the first run by its ordinal.
   const asked = await w.run("deliverable", "import", "D1", "--run", String(ordinalOfFirst));
   assert.equal(asked.code, 1, asked.text);
-  const said = asked.text.match(/Copy it with: (tidemark deliverable import .*)$/m);
+  const said = asked.text.match(/Copy it with: (fishbone-progress deliverable import .*)$/m);
   assert.ok(said, asked.text);
   const canonical = await realpath(report);
   const argv = await argvThroughShell(t, said![1], w.directory);
@@ -4164,7 +4166,7 @@ test("two runs with the same title, and titles that look like selectors, still g
   await w.run("start", "Release");
   const hinted = await w.run("deliverable", "import", "D1");
   assert.equal(hinted.code, 1, hinted.text);
-  const said = hinted.text.match(/Copy it with: (tidemark deliverable import .*)$/m);
+  const said = hinted.text.match(/Copy it with: (fishbone-progress deliverable import .*)$/m);
   assert.ok(said, hinted.text);
   assert.match(said![1], /--run '#\d+'$/, `the hint names an id, not a repeated title: ${said![1]}`);
   const named = Number(/--run '#(\d+)'$/.exec(said![1])![1]);
@@ -4183,7 +4185,7 @@ test("a suggestion's title and path are literal too when the file is gone", asyn
   );
   const goneRun = await w.run("deliverable", "import", "D1", "--source", gone);
   assert.equal(goneRun.code, 1, goneRun.text);
-  const said = goneRun.text.match(/tidemark deliverable add .*$/m);
+  const said = goneRun.text.match(/fishbone-progress deliverable add .*$/m);
   assert.ok(said, goneRun.text);
   const sandbox = await mkdtemp(join(tmpdir(), "progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));

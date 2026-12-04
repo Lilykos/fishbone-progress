@@ -181,7 +181,7 @@ test("the install banner shows until the command is installed and reachable", ()
 test("the skill banner names the agent folders, without the skill's own folder name", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
   const { skillNotice } = h.load("client/launcher.tsx");
-  const notice = skillNotice({ state: "missing", targets: [{ path: "/h/.claude/skills/tidemark", state: "missing" }] });
+  const notice = skillNotice({ state: "missing", targets: [{ path: "/h/.claude/skills/fishbone-progress", state: "missing" }] });
   assert.match(notice.text, /\/h\/\.claude\/skills/);
   assert.doesNotMatch(notice.text, /skills\/orca-progress/);
 });
@@ -190,7 +190,7 @@ test("the skill banner names the agent folders, without the skill's own folder n
 test("with skillshare, the skill banner offers to add it to skillshare", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
   const { skillNotice } = h.load("client/launcher.tsx");
-  const path = "/h/.config/skillshare/skills/tidemark";
+  const path = "/h/.config/skillshare/skills/fishbone-progress";
   const status = (state: string) => ({ state, targets: [{ path, state }], manager: "skillshare" });
   const missing = skillNotice(status("missing"));
   assert.match(missing.text, /skillshare/);

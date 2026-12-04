@@ -1,15 +1,16 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFileIn } from "./system.ts";
 
 export const PLUGIN_ID = "tidemark";
-// Tidemark (#252): the command's name, and its earlier name, which stays a
-// permanent second name for agents and launchers that already call it.
-export const COMMAND_NAME = "tidemark";
-export const LEGACY_COMMAND_NAME = "orca-progress";
+// Fishbone Progress: the command is fishbone-progress, its only name. Its earlier
+// names, tidemark and orca-progress (#252), are retired: Install command removes the
+// launchers this plugin wrote under them, and nothing answers to them any more.
+export const COMMAND_NAME = "fishbone-progress";
+export const RETIRED_COMMAND_NAMES = ["tidemark", "orca-progress"] as const;
 
 // The plugin folder this code runs from: the nearest folder above it with an
 // orca-plugin.json. The worker runs from dist/worker.mjs, the bundled command
@@ -35,8 +36,7 @@ export function launcherPluginDirectory(root: string): string {
 // one names the plugin folder, from when it was installed. If the folder moves
 // (a development folder, or an install from another source), the panel shows
 // the launcher as out of date and Install writes it again.
-// `name` is the command it is installed as: tidemark, or orca-progress, which
-// runs the same command and only names itself in usage lines.
+// `name` is the command it is installed as, which its messages use.
 export function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME): string {
   return `#!/usr/bin/env node
 // Written by the ${PLUGIN_ID} Orca plugin. Runs the ${name} command from the
@@ -51,14 +51,14 @@ const { spawnSync } = process.getBuiltinModule("node:child_process");
 const { existsSync } = process.getBuiltinModule("node:fs");
 const { join } = process.getBuiltinModule("node:path");
 
-const directory = process.env.TIDEMARK_PLUGIN_DIR || process.env.ORCA_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
+const directory = process.env.FISHBONE_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
 // Orca installs plugins from Git with the command already built in dist/.
 const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
-  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Tidemark panel in Orca.");
+  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Fishbone Progress panel in Orca.");
   process.exit(1);
 }
-const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit", env: { ...process.env, TIDEMARK_PROGRAM: ${JSON.stringify(name)} } });
+const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });
 process.exit(run.status === null ? 1 : run.status);
 `;
 }
@@ -72,9 +72,9 @@ export function defaultLauncherPath(home = homedir()): string {
   return join(home, ".local", "bin", COMMAND_NAME);
 }
 
-// The launcher under the command's earlier name, beside the new one.
-export function legacyLauncherPath(path: string): string {
-  return join(dirname(path), LEGACY_COMMAND_NAME);
+// The launchers under the command's retired names, beside the current one.
+export function retiredLauncherPaths(path: string): string[] {
+  return RETIRED_COMMAND_NAMES.map((name) => join(dirname(path), name));
 }
 
 export type LauncherState = "missing" | "current" | "outdated" | "foreign";
@@ -128,33 +128,40 @@ export async function installLauncher(path: string, platform: NodeJS.Platform = 
   return wrote;
 }
 
-// #252: the orca-progress launcher beside the tidemark one is kept as the
-// command's second name. Install leaves it out when it isn't there, refreshes it
-// when this plugin wrote it (an earlier version's, which names the plugin's old
-// folder, included), and never touches one something else wrote.
-async function legacyStates(path: string, platform: NodeJS.Platform) {
+// The launchers this plugin wrote under the command's retired names (and their .cmd
+// files on Windows), beside the current one. Only a file that carries this plugin's
+// marker counts: anything else at those paths is someone else's and is left alone.
+async function retiredFiles(path: string, platform: NodeJS.Platform): Promise<string[]> {
   if (basename(path) !== COMMAND_NAME) return [];
-  const files = await fileStates(legacyLauncherPath(path), platform);
-  return files.some((file) => file.state === "foreign") ? [] : files.filter((file) => file.state !== "missing");
+  const found: string[] = [];
+  for (const retired of retiredLauncherPaths(path)) {
+    for (const file of platform === "win32" ? [retired, `${retired}.cmd`] : [retired]) {
+      const text = await readFile(file, "utf8").catch(() => null);
+      if (text !== null && MARKERS.some((marker) => text.includes(marker))) found.push(file);
+    }
+  }
+  return found;
 }
 
+// Install command: writes the fishbone-progress launcher and removes the ones this
+// plugin wrote under the retired names, so only the current name runs.
 export async function installLaunchers(path: string, platform: NodeJS.Platform = process.platform): Promise<boolean> {
   const wrote = await installLauncher(path, platform);
-  let alias = false;
-  for (const file of await legacyStates(path, platform)) {
-    if (file.state === "current") continue;
-    await writeFileIn(dirname(file.path), basename(file.path), file.content, { executable: true });
-    alias = true;
+  let removed = false;
+  for (const file of await retiredFiles(path, platform)) {
+    await unlink(file);
+    removed = true;
   }
-  return wrote || alias;
+  return wrote || removed;
 }
 
-// For the panel: whether agents on this computer can run `tidemark`, and its
-// second name `orca-progress` when that launcher is there. When something else
-// is in the way, path names that file.
+// For the panel: whether agents on this computer can run `fishbone-progress`. A
+// launcher this plugin left under a retired name makes it outdated, so Update
+// command removes it. When something else is in the way, path names that file.
 export async function launcherStatus(path = defaultLauncherPath(), pathEnv = process.env.PATH ?? "", platform: NodeJS.Platform = process.platform) {
-  const files = [...(await fileStates(path, platform)), ...(await legacyStates(path, platform))];
-  const states = files.map((file) => file.state);
+  const files = await fileStates(path, platform);
+  const retired = await retiredFiles(path, platform);
+  const states = [...files.map((file) => file.state), ...retired.map(() => "outdated" as const)];
   const foreign = files.find((file) => file.state === "foreign");
   const state: LauncherState = foreign
     ? "foreign"

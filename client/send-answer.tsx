@@ -5,7 +5,7 @@
 //
 // Three things are kept apart, because only the last one means the agent acted:
 // the answer is saved, Orca accepted the text for the terminal, and the agent
-// recorded the answer itself with `tidemark question answer`. A closed
+// recorded the answer itself with `fishbone-progress question answer`. A closed
 // asking agent is explained rather than replaced by another terminal.
 //
 // #54: most agents in Orca are native chats, and a chat has no terminal (and no

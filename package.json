@@ -1,14 +1,14 @@
 {
   "name": "tidemark",
   "version": "1.1.0",
-  "description": "Tidemark: a live progress dashboard per worktree for Orca, inspired by Paseo Progress by Steve Castaneda.",
+  "description": "Fishbone Progress: a live progress dashboard per worktree for Orca, inspired by Paseo Progress by Steve Castaneda.",
   "keywords": [
     "orca",
     "orca-plugin",
     "coding-agents",
     "dashboard",
     "progress",
-    "tidemark"
+    "fishbone-progress"
   ],
   "homepage": "https://lilykos.github.io/orca-tidemark/",
   "license": "MIT",
@@ -22,8 +22,7 @@
   },
   "type": "module",
   "bin": {
-    "tidemark": "dist/server/cli.js",
-    "orca-progress": "dist/server/cli.js"
+    "fishbone-progress": "dist/server/cli.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

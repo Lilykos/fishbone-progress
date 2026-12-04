@@ -36,11 +36,11 @@ This dashboard lives in the coordinator's worktree. From your own worktree,
 claim the ticket first (it also starts it):
 
 ```sh
-tidemark ticket claim {TICKET} --dashboard "{DASHBOARD}"
+fishbone-progress ticket claim {TICKET} --dashboard "{DASHBOARD}"
 ```
 
 In a terminal, the claim records the terminal it runs in. Only a claim refused
-for lacking a session and a terminal needs `TIDEMARK_AGENT_ID` (or its earlier name `ORCA_PROGRESS_AGENT_ID`) set to your
+for lacking a session and a terminal needs `FISHBONE_PROGRESS_AGENT_ID` set to your
 `orcaSessionId` from `orca agent list --json`, on the claim itself.
 
 `{DASHBOARD}` is the coordinator's existing worktree path: it must be a git
@@ -50,8 +50,8 @@ Then record as you work, always with the same `--dashboard`, at least every 10
 minutes:
 
 ```sh
-tidemark ticket update {TICKET} --stage Build --dashboard "{DASHBOARD}"
-tidemark activity add "<what changed>" --ticket {TICKET} --dashboard "{DASHBOARD}"
+fishbone-progress ticket update {TICKET} --stage Build --dashboard "{DASHBOARD}"
+fishbone-progress activity add "<what changed>" --ticket {TICKET} --dashboard "{DASHBOARD}"
 ```
 
 Stages: Build, then Verify while testing, then `--status done`. Don't set Review

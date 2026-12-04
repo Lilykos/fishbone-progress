@@ -258,11 +258,11 @@ export const messages: ProgressMessages = {
   installCommandFailure: "Couldn't install the command.",
   installSkill: "Install skill",
   updateSkill: "Update skill",
-  skillForeign: "Something else already exists at every tidemark skill path, so the plugin won't install the skill.",
-  skillInstalled: "Installed the tidemark skill. New agent sessions will use it.",
+  skillForeign: "Something else already exists at every fishbone-progress skill path, so the plugin won't install the skill.",
+  skillInstalled: "Installed the fishbone-progress skill. New agent sessions will use it.",
   installSkillFailure: "Couldn't install the skill.",
   agentSkill: "Agent Skills",
-  skillName: "tidemark skill",
+  skillName: "fishbone-progress skill",
   viewSkill: "View skill",
   installing: "Installing…",
   loadingSettings: "Loading settings…",
@@ -345,47 +345,47 @@ export const messages: ProgressMessages = {
   historySaved: (path: string) => `Each run will be saved to ${path}.`,
   historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name: string) => `Use ${name}`,
-  launcherMissing: (path: string) => `Agents record progress with the tidemark command, which isn't installed yet. Installing adds it at ${path}`,
+  launcherMissing: (path: string) => `Agents record progress with the fishbone-progress command, which isn't installed yet. Installing adds it at ${path}`,
   launcherOutdated: (path: string) =>
-    `The tidemark command at ${path} is missing or out of date, or the orca-progress launcher beside it (the command's earlier name) still runs an earlier copy of the plugin.`,
+    `The fishbone-progress command at ${path} is missing or out of date, or a launcher under its retired names (tidemark, orca-progress) is still beside it. Updating writes fishbone-progress and removes those.`,
   launcherForeign: (path: string) =>
     `Something else already exists at ${path}, so the plugin won't install there. The README shows how to install it elsewhere.`,
-  launcherOffPath: (path: string) => `tidemark is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
-  launcherInstalled: (path: string) => `Installed tidemark at ${path}`,
+  launcherOffPath: (path: string) => `fishbone-progress is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
+  launcherInstalled: (path: string) => `Installed fishbone-progress at ${path}`,
   skillSkipped: (paths: string) => ` Something else is already at ${paths}, so the plugin leaves it alone.`,
   skillMissing: (paths: string, skipped: string) =>
-    `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
-  skillOutdated: (paths: string, skipped: string) => `The tidemark skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
+    `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
+  skillOutdated: (paths: string, skipped: string) => `The fishbone-progress skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
   skillLegacy: (paths: string, skipped: string) =>
-    `The skill in ${paths} still has its earlier name, orca-progress. Updating links it as tidemark and removes the old link.${skipped}`,
+    `The skill in ${paths} still has a retired name (tidemark or orca-progress). Updating links it as fishbone-progress and removes the old link.${skipped}`,
   questionForYouIn: (workspace: string) => `Question for you in ${workspace}`,
   skillshareMissing: (source: string) =>
-    `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
-  skillshareOutdated: (source: string) => `The tidemark skill in skillshare (${source}) needs an update or its target links need syncing.`,
-  skillshareForeign: (source: string) => `skillshare already has a tidemark skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
+    `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
+  skillshareOutdated: (source: string) => `The fishbone-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
+  skillshareForeign: (source: string) => `skillshare already has a fishbone-progress skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: "Setup",
-  setupHealthy: "The tidemark command, the agent skill and its sync are up to date.",
+  setupHealthy: "The fishbone-progress command, the agent skill and its sync are up to date.",
   setupUnreachable: "Couldn't check setup",
   setupUnreadable: (error) => `Couldn't read setup health: ${error}`,
   commandRow: "Agent command",
   skillRow: "Agent skill",
   syncRow: "Skill sync",
-  skillshareUnsynced: (source, targets) => `The tidemark skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
+  skillshareUnsynced: (source, targets) => `The fishbone-progress skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
   syncSkill: "Sync skill",
-  skillSynced: "Synced the tidemark skill to its agent folders.",
+  skillSynced: "Synced the fishbone-progress skill to its agent folders.",
   // The empty state's starter prompt and the raw commands/paths behind it.
   starterCopy: "Copy a starter prompt for an agent",
   starterCopied: "Copied the starter prompt. Paste it to your agent.",
   starterCopyFailed: "Couldn't copy the starter prompt. Open Commands and paths and copy the commands instead.",
   starterPrompt: () =>
-    `Record this work with the tidemark skill (or the tidemark command) in this worktree. The one workflow is in docs/workflow.md.\n` +
-    `- tidemark start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
-    `- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with tidemark ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".\n` +
-    `- Claim the step you are on: tidemark ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then tidemark ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with tidemark ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.\n` +
-    `- Always pass --ticket, and record on the step at least every 10 minutes: tidemark activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and tidemark deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.\n` +
-    `- Ask me instead of guessing: tidemark question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".\n` +
-    `- Close it with tidemark finish "<outcome>" --dashboard "<my worktree>".`,
+    `Record this work with the fishbone-progress skill (or the fishbone-progress command) in this worktree. The one workflow is in docs/workflow.md.\n` +
+    `- fishbone-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.\n` +
+    `- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with fishbone-progress ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".\n` +
+    `- Claim the step you are on: fishbone-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then fishbone-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with fishbone-progress ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.\n` +
+    `- Always pass --ticket, and record on the step at least every 10 minutes: fishbone-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and fishbone-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.\n` +
+    `- Ask me instead of guessing: fishbone-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".\n` +
+    `- Close it with fishbone-progress finish "<outcome>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifyQuestions: "Notify me when an agent asks a question",

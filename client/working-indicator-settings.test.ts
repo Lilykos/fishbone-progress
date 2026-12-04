@@ -70,11 +70,11 @@ function stubOrca(options: { tickets: unknown[]; agent: unknown; run: unknown })
           case "progress.whats-new.get":
             return null;
           case "progress.launcher.status":
-            return { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true };
+            return { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true };
           case "progress.tools.status":
             return { state: "unsupported" };
           case "progress.skill.status":
-            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] };
+            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] };
           case "progress.skill.read":
             return { markdown: "# tidemark", description: "Record progress" };
           default:

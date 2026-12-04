@@ -26,7 +26,7 @@ function stubOrca(options: { focused: string | null; progress: () => unknown }) 
         if (name === "progress.get") return options.progress();
         if (name === "adapter.workspace") return workspace;
         if (name === "adapter.workspaces") return [workspace];
-        if (name === "progress.launcher.status") return { path: "/Users/you/.local/bin/tidemark", state: "current", onPath: true };
+        if (name === "progress.launcher.status") return { path: "/Users/you/.local/bin/fishbone-progress", state: "current", onPath: true };
         if (name === "progress.skill.status") return { state: "current", targets: [] };
         if (name === "progress.tools.status") return { state: "unsupported" };
         if (name === "progress.needs-you") return { at: new Date().toISOString(), count: 0, remote: 0, workspaces: [] };

@@ -8360,13 +8360,13 @@ import { parseArgs } from "node:util";
 
 // server/launcher.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { readFile as readFile3 } from "node:fs/promises";
+import { readFile as readFile3, unlink as unlink3 } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
 import { basename as basename5, dirname as dirname5, join as join9, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "tidemark";
-var COMMAND_NAME = "tidemark";
-var LEGACY_COMMAND_NAME = "orca-progress";
+var COMMAND_NAME = "fishbone-progress";
+var RETIRED_COMMAND_NAMES = ["tidemark", "orca-progress"];
 function pluginRoot(from = dirname5(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join9(directory, "orca-plugin.json"))) {
@@ -8393,14 +8393,14 @@ const { spawnSync } = process.getBuiltinModule("node:child_process");
 const { existsSync } = process.getBuiltinModule("node:fs");
 const { join } = process.getBuiltinModule("node:path");
 
-const directory = process.env.TIDEMARK_PLUGIN_DIR || process.env.ORCA_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
+const directory = process.env.FISHBONE_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
 // Orca installs plugins from Git with the command already built in dist/.
 const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
-  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Tidemark panel in Orca.");
+  console.error("The ${PLUGIN_ID} plugin isn't installed in Orca any more (looked in " + directory + "). Install the command again from the Fishbone Progress panel in Orca.");
   process.exit(1);
 }
-const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit", env: { ...process.env, TIDEMARK_PROGRAM: ${JSON.stringify(name)} } });
+const run = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });
 process.exit(run.status === null ? 1 : run.status);
 `;
 }
@@ -8409,8 +8409,8 @@ var MARKERS = [MARKER2, "Written by the progress Orca plugin"];
 function defaultLauncherPath(home = homedir5()) {
   return join9(home, ".local", "bin", COMMAND_NAME);
 }
-function legacyLauncherPath(path) {
-  return join9(dirname5(path), LEGACY_COMMAND_NAME);
+function retiredLauncherPaths(path) {
+  return RETIRED_COMMAND_NAMES.map((name) => join9(dirname5(path), name));
 }
 function launcherFiles(path, platform) {
   const files = [{ path, content: launcherScript(void 0, basename5(path)) }];
@@ -8453,24 +8453,30 @@ async function installLauncher(path, platform = process.platform) {
   }
   return wrote;
 }
-async function legacyStates(path, platform) {
+async function retiredFiles(path, platform) {
   if (basename5(path) !== COMMAND_NAME) return [];
-  const files = await fileStates(legacyLauncherPath(path), platform);
-  return files.some((file) => file.state === "foreign") ? [] : files.filter((file) => file.state !== "missing");
+  const found = [];
+  for (const retired of retiredLauncherPaths(path)) {
+    for (const file of platform === "win32" ? [retired, `${retired}.cmd`] : [retired]) {
+      const text2 = await readFile3(file, "utf8").catch(() => null);
+      if (text2 !== null && MARKERS.some((marker) => text2.includes(marker))) found.push(file);
+    }
+  }
+  return found;
 }
 async function installLaunchers(path, platform = process.platform) {
   const wrote = await installLauncher(path, platform);
-  let alias = false;
-  for (const file of await legacyStates(path, platform)) {
-    if (file.state === "current") continue;
-    await writeFileIn(dirname5(file.path), basename5(file.path), file.content, { executable: true });
-    alias = true;
+  let removed = false;
+  for (const file of await retiredFiles(path, platform)) {
+    await unlink3(file);
+    removed = true;
   }
-  return wrote || alias;
+  return wrote || removed;
 }
 async function launcherStatus(path = defaultLauncherPath(), pathEnv = process.env.PATH ?? "", platform = process.platform) {
-  const files = [...await fileStates(path, platform), ...await legacyStates(path, platform)];
-  const states = files.map((file) => file.state);
+  const files = await fileStates(path, platform);
+  const retired = await retiredFiles(path, platform);
+  const states = [...files.map((file) => file.state), ...retired.map(() => "outdated")];
   const foreign = files.find((file) => file.state === "foreign");
   const state = foreign ? "foreign" : states.every((each) => each === "current") ? "current" : states.every((each) => each === "missing") ? "missing" : "outdated";
   const paths = platform === "win32" ? win32 : posix;
@@ -8669,7 +8675,7 @@ function moreLine(shown2, total, noun) {
 function recapText(options) {
   const { dashboard, nowMs, workspace, historical = false } = options;
   const files = options.files;
-  const command = options.command ?? "tidemark";
+  const command = options.command ?? "fishbone-progress";
   const lines = [];
   const run = dashboard.run;
   if (!run) {
@@ -8802,7 +8808,7 @@ function recapText(options) {
   lines.push(...next);
   return lines.join("\n");
 }
-function dashboardText(dashboard, nowMs, command = "tidemark") {
+function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
   if (!dashboard.run && !dashboard.tickets.length) return `No run yet. Start one with: ${command} start "<title>"`;
   const lines = [];
   const when = (iso) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;
@@ -8937,14 +8943,12 @@ async function lookupAgentPlacement(sessionId) {
 }
 var UsageError = class extends Error {
 };
-var PROGRAM_NAMES = ["tidemark", "orca-progress"];
-var USAGE_NAME = "tidemark";
-function programName(env = process.env, script = process.argv[1] ?? "") {
-  const named = (value) => PROGRAM_NAMES.find((name) => name === value);
-  return named(env.TIDEMARK_PROGRAM?.trim()) ?? named(basename6(script).replace(/\.(c?js|cmd)$/i, "")) ?? "tidemark";
+var USAGE_NAME = "fishbone-progress";
+function programName() {
+  return "fishbone-progress";
 }
 function dashboardFromEnv(env = process.env) {
-  return env.TIDEMARK_DASHBOARD?.trim() || env.ORCA_PROGRESS_DASHBOARD?.trim() || void 0;
+  return env.FISHBONE_PROGRESS_DASHBOARD?.trim() || void 0;
 }
 function takeDashboard(argv) {
   const rest = [];
@@ -8953,11 +8957,11 @@ function takeDashboard(argv) {
     const argument = argv[index];
     if (argument === "--dashboard") {
       const value = argv[++index];
-      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use TIDEMARK_DASHBOARD).");
+      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use FISHBONE_PROGRESS_DASHBOARD).");
       dashboard = value;
     } else if (argument.startsWith("--dashboard=")) {
       dashboard = argument.slice("--dashboard=".length);
-      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use TIDEMARK_DASHBOARD).");
+      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use FISHBONE_PROGRESS_DASHBOARD).");
     } else if (argument === "--") {
       rest.push(...argv.slice(index));
       break;
@@ -8968,8 +8972,8 @@ function takeDashboard(argv) {
   return { argv: rest, dashboard };
 }
 function dashboardTarget(options, dashboard, fromEnv) {
-  const source = fromEnv ? "TIDEMARK_DASHBOARD" : "--dashboard";
-  const hint = fromEnv ? " Unset TIDEMARK_DASHBOARD (or ORCA_PROGRESS_DASHBOARD) or pass --dashboard to choose another." : ` Pass the coordinator's worktree path as --dashboard "<path>".`;
+  const source = fromEnv ? "FISHBONE_PROGRESS_DASHBOARD" : "--dashboard";
+  const hint = fromEnv ? " Unset FISHBONE_PROGRESS_DASHBOARD or pass --dashboard to choose another." : ` Pass the coordinator's worktree path as --dashboard "<path>".`;
   let root;
   try {
     root = dashboardRoot(options.cwd, dashboard);
@@ -9301,7 +9305,7 @@ ${modeLine(mode)}`
     run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session && !terminalHandle)
-        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as TIDEMARK_AGENT_ID.");
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as FISHBONE_PROGRESS_AGENT_ID.");
       const reopened = ticket.status === "done";
       if (isSettled(ticket) && !reopened) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
@@ -9767,15 +9771,15 @@ function guessKind(target, isUrl, cwd) {
 var SHOW_SUMMARY = "Print the dashboard as text: what the user sees in the Fishbone Progress panel.";
 var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
-var INSTALL_SUMMARY = "Write the tidemark launcher (default ~/.local/bin/tidemark). It runs this command from the copy of the plugin Orca runs. A launcher named orca-progress, the command's earlier name, runs the same command.";
-var DEFAULT_LAUNCHER = "~/.local/bin/tidemark";
+var INSTALL_SUMMARY = "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs. Launchers this plugin wrote under the command's retired names (tidemark, orca-progress) in the same folder are removed.";
+var DEFAULT_LAUNCHER = "~/.local/bin/fishbone-progress";
 function help() {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
     "",
     `Records progress for this worktree, shown by the Fishbone Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or TIDEMARK_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Fishbone Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or FISHBONE_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Fishbone Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Fishbone Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, sized with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start) and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
@@ -9794,7 +9798,7 @@ function help() {
 async function runCli(argv, options) {
   const out = options.out ?? ((line) => console.log(line));
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
-  USAGE_NAME = options.program ?? "tidemark";
+  USAGE_NAME = options.program ?? "fishbone-progress";
   let args = argv;
   let flag;
   try {
@@ -9992,17 +9996,16 @@ function isMain() {
 }
 if (isMain()) {
   const migration = migrateStateOnStart();
-  if (migration?.state === "both" && migration.message) console.error(`tidemark: ${migration.message}`);
+  if (migration?.state === "both" && migration.message) console.error(`fishbone-progress: ${migration.message}`);
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
     program: programName(),
     // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
     // agent-launch hook sets the workspace for subagents in their own checkouts.
-    agentId: process.env.TIDEMARK_AGENT_ID || process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
+    agentId: process.env.FISHBONE_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || void 0,
     terminalHandle: process.env.ORCA_TERMINAL_HANDLE || void 0,
-    // PROGRESS_AGENT_CWD is what the launch hook sets (#162). The ORCA_ name is
-    // still read: the first version of the hook sent it, and Orca refused it.
-    agentCwd: process.env.PROGRESS_AGENT_CWD || process.env.ORCA_PROGRESS_AGENT_CWD || void 0,
+    // PROGRESS_AGENT_CWD is what the launch hook sets (#162).
+    agentCwd: process.env.PROGRESS_AGENT_CWD || void 0,
     // The dashboard the coordinator named (#90), when it did.
     dashboard: dashboardFromEnv(),
     // Where Orca's own CLI says this session is, which is what a ticket claim
@@ -11034,11 +11037,11 @@ async function handleSetHistoryFolder(input, _context) {
 // server/skill.ts
 import { lstat as lstat2, readFile as readFile7, readlink } from "node:fs/promises";
 import { homedir as homedir8 } from "node:os";
-import { basename as basename7, dirname as dirname8, join as join14, resolve as resolve7 } from "node:path";
+import { basename as basename8, dirname as dirname8, join as join14, resolve as resolve7 } from "node:path";
 
 // server/skillshare.ts
 import { readFile as readFile6 } from "node:fs/promises";
-import { dirname as dirname7, join as join13 } from "node:path";
+import { basename as basename7, dirname as dirname7, join as join13 } from "node:path";
 var runSkillshare = async (args) => {
   try {
     const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
@@ -11060,13 +11063,21 @@ async function sourceFolder(run) {
   const path = code2 === 0 ? json(stdout)?.source?.path : null;
   return typeof path === "string" && path ? path : null;
 }
-async function recordedSource(run) {
+async function recordedSource(run, name = SKILL_NAME) {
   const { code: code2, stdout } = await run(["list", "--json", "-g"]);
   if (code2 !== 0) return void 0;
   const entries = json(stdout);
   if (!Array.isArray(entries)) return void 0;
-  const entry = entries.find((item) => item?.name === SKILL_NAME);
+  const entry = entries.find((item) => item?.name === name);
   return entry ? typeof entry.source === "string" ? entry.source : "" : null;
+}
+async function retiredEntries(pluginDirectory, run) {
+  const found = [];
+  for (const name of LEGACY_SKILL_NAMES) {
+    const recorded = await recordedSource(run, name);
+    if (recorded && basename7(recorded) === name && await isCopyOfThisPlugin(dirname7(dirname7(recorded)), pluginDirectory)) found.push(name);
+  }
+  return found;
 }
 async function sameSkill(a, b) {
   const [left, right] = await Promise.all([a, b].map((folder) => readFile6(join13(folder, "SKILL.md"), "utf8").catch(() => null)));
@@ -11114,12 +11125,20 @@ async function skillshareStatus(pluginDirectory, run = runSkillshare) {
   }
   const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname7(dirname7(recorded)), pluginDirectory);
   if (!ours) return result("foreign");
+  const retired = await retiredEntries(pluginDirectory, run);
   const sourceCurrent = recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory));
   const diff = await syncDiff(run);
   const targets = [{ path, state: sourceCurrent ? "current" : "outdated" }];
   if (diff.state === "outdated") targets.push(...diff.paths.map((targetPath) => ({ path: targetPath, state: "outdated" })));
   if (diff.state === "unknown" && sourceCurrent) targets[0] = { path, state: "outdated" };
-  return { state: sourceCurrent && diff.state === "current" ? "current" : "outdated", targets, manager: "skillshare" };
+  targets.push(...retired.map((name) => ({ path: join13(source, name), state: "outdated" })));
+  return { state: sourceCurrent && diff.state === "current" && !retired.length ? "current" : "outdated", targets, manager: "skillshare" };
+}
+async function removeRetired(pluginDirectory, run) {
+  for (const name of await retiredEntries(pluginDirectory, run)) {
+    const removed = await run(["uninstall", name, "-g", "--json"]);
+    if (removed.code !== 0) throw new Error(`skillshare uninstall ${name} failed: ${(removed.stderr || removed.stdout).trim()}`);
+  }
 }
 async function installAndSync(pluginDirectory, run) {
   const install = await run(["install", skillSource(pluginDirectory), "--name", SKILL_NAME, "--update", "-g", "--json"]);
@@ -11138,8 +11157,9 @@ async function syncOnly(run) {
 async function installWithSkillshare(pluginDirectory, run = runSkillshare) {
   const status = await skillshareStatus(pluginDirectory, run);
   if (!status) throw new Error("skillshare isn't available.");
-  if (status.state === "foreign") throw new Error(`skillshare already has a tidemark skill that this plugin didn't install (${status.targets[0].path}).`);
+  if (status.state === "foreign") throw new Error(`skillshare already has a ${SKILL_NAME} skill that this plugin didn't install (${status.targets[0].path}).`);
   if (status.state !== "current") {
+    await removeRetired(pluginDirectory, run);
     if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
     else await installAndSync(pluginDirectory, run);
   }
@@ -11154,14 +11174,14 @@ async function refreshSkillshare(pluginDirectory, run = runSkillshare) {
 }
 
 // server/skill.ts
-var SKILL_NAME = "tidemark";
-var LEGACY_SKILL_NAME = "orca-progress";
+var SKILL_NAME = "fishbone-progress";
+var LEGACY_SKILL_NAMES = ["tidemark", "orca-progress"];
 var PLUGIN_IDS = ["tidemark", "progress"];
 function defaultSkillPaths(home = homedir8()) {
   return [".agents", ".claude", ".codex"].map((folder) => join14(home, folder, "skills", SKILL_NAME));
 }
 function legacySkillPaths(home = homedir8()) {
-  return defaultSkillPaths(home).map((path) => join14(dirname8(path), LEGACY_SKILL_NAME));
+  return defaultSkillPaths(home).flatMap((path) => LEGACY_SKILL_NAMES.map((name) => join14(dirname8(path), name)));
 }
 function skillSource(pluginDirectory) {
   return join14(pluginDirectory, "skills", SKILL_NAME);
@@ -11172,11 +11192,11 @@ async function skillState2(path, pluginDirectory) {
   if (!stats.isSymbolicLink()) return "foreign";
   const target = resolve7(dirname8(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  if (basename7(target) !== SKILL_NAME || basename7(dirname8(target)) !== "skills") return "foreign";
+  if (basename8(target) !== SKILL_NAME || basename8(dirname8(target)) !== "skills") return "foreign";
   return await isCopyOfThisPlugin(dirname8(dirname8(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (basename7(pluginDirectory) === "current" && dirname8(root) === dirname8(pluginDirectory)) return true;
+  if (basename8(pluginDirectory) === "current" && dirname8(root) === dirname8(pluginDirectory)) return true;
   const manifest = await readFile7(join14(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
@@ -11188,7 +11208,7 @@ async function relinkSkill(paths, pluginDirectory) {
   let wrote = false;
   for (const path of paths) {
     if (await skillState2(path, pluginDirectory) !== "outdated") continue;
-    await removeLinkIn(dirname8(path), basename7(path));
+    await removeLinkIn(dirname8(path), basename8(path));
     await link2(path, pluginDirectory);
     wrote = true;
   }
@@ -11206,13 +11226,13 @@ async function installSkill2(paths, pluginDirectory) {
   return wrote;
 }
 async function link2(path, pluginDirectory) {
-  await linkFolderIn(dirname8(path), basename7(path), skillSource(pluginDirectory));
+  await linkFolderIn(dirname8(path), basename8(path), skillSource(pluginDirectory));
 }
 async function isLegacyLink(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats?.isSymbolicLink()) return false;
   const target = resolve7(dirname8(path), await readlink(path));
-  if (basename7(target) !== LEGACY_SKILL_NAME || basename7(dirname8(target)) !== "skills") return false;
+  if (!LEGACY_SKILL_NAMES.includes(basename8(target)) || basename8(dirname8(target)) !== "skills") return false;
   const root = dirname8(dirname8(target));
   if (await isCopyOfThisPlugin(root, pluginDirectory)) return true;
   const gone = !await lstat2(target).catch(() => null);
@@ -11232,7 +11252,7 @@ async function removeLegacyLinks(legacy, pluginDirectory) {
   let removed = false;
   for (const path of legacy) {
     if (!await isLegacyLink(path, pluginDirectory)) continue;
-    await removeLinkIn(dirname8(path), basename7(path));
+    await removeLinkIn(dirname8(path), basename8(path));
     removed = true;
   }
   return removed;
@@ -11740,11 +11760,11 @@ var messages = {
   installCommandFailure: "Couldn't install the command.",
   installSkill: "Install skill",
   updateSkill: "Update skill",
-  skillForeign: "Something else already exists at every tidemark skill path, so the plugin won't install the skill.",
-  skillInstalled: "Installed the tidemark skill. New agent sessions will use it.",
+  skillForeign: "Something else already exists at every fishbone-progress skill path, so the plugin won't install the skill.",
+  skillInstalled: "Installed the fishbone-progress skill. New agent sessions will use it.",
   installSkillFailure: "Couldn't install the skill.",
   agentSkill: "Agent Skills",
-  skillName: "tidemark skill",
+  skillName: "fishbone-progress skill",
   viewSkill: "View skill",
   installing: "Installing\u2026",
   loadingSettings: "Loading settings\u2026",
@@ -11825,41 +11845,41 @@ var messages = {
   historySaved: (path) => `Each run will be saved to ${path}.`,
   historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name) => `Use ${name}`,
-  launcherMissing: (path) => `Agents record progress with the tidemark command, which isn't installed yet. Installing adds it at ${path}`,
-  launcherOutdated: (path) => `The tidemark command at ${path} is missing or out of date, or the orca-progress launcher beside it (the command's earlier name) still runs an earlier copy of the plugin.`,
+  launcherMissing: (path) => `Agents record progress with the fishbone-progress command, which isn't installed yet. Installing adds it at ${path}`,
+  launcherOutdated: (path) => `The fishbone-progress command at ${path} is missing or out of date, or a launcher under its retired names (tidemark, orca-progress) is still beside it. Updating writes fishbone-progress and removes those.`,
   launcherForeign: (path) => `Something else already exists at ${path}, so the plugin won't install there. The README shows how to install it elsewhere.`,
-  launcherOffPath: (path) => `tidemark is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
-  launcherInstalled: (path) => `Installed tidemark at ${path}`,
+  launcherOffPath: (path) => `fishbone-progress is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
+  launcherInstalled: (path) => `Installed fishbone-progress at ${path}`,
   skillSkipped: (paths) => ` Something else is already at ${paths}, so the plugin leaves it alone.`,
-  skillMissing: (paths, skipped) => `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
-  skillOutdated: (paths, skipped) => `The tidemark skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
-  skillLegacy: (paths, skipped) => `The skill in ${paths} still has its earlier name, orca-progress. Updating links it as tidemark and removes the old link.${skipped}`,
+  skillMissing: (paths, skipped) => `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
+  skillOutdated: (paths, skipped) => `The fishbone-progress skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
+  skillLegacy: (paths, skipped) => `The skill in ${paths} still has a retired name (tidemark or orca-progress). Updating links it as fishbone-progress and removes the old link.${skipped}`,
   questionForYouIn: (workspace) => `Question for you in ${workspace}`,
-  skillshareMissing: (source) => `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
-  skillshareOutdated: (source) => `The tidemark skill in skillshare (${source}) needs an update or its target links need syncing.`,
-  skillshareForeign: (source) => `skillshare already has a tidemark skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
+  skillshareMissing: (source) => `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
+  skillshareOutdated: (source) => `The fishbone-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
+  skillshareForeign: (source) => `skillshare already has a fishbone-progress skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: "Setup",
-  setupHealthy: "The tidemark command, the agent skill and its sync are up to date.",
+  setupHealthy: "The fishbone-progress command, the agent skill and its sync are up to date.",
   setupUnreachable: "Couldn't check setup",
   setupUnreadable: (error2) => `Couldn't read setup health: ${error2}`,
   commandRow: "Agent command",
   skillRow: "Agent skill",
   syncRow: "Skill sync",
-  skillshareUnsynced: (source, targets) => `The tidemark skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
+  skillshareUnsynced: (source, targets) => `The fishbone-progress skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
   syncSkill: "Sync skill",
-  skillSynced: "Synced the tidemark skill to its agent folders.",
+  skillSynced: "Synced the fishbone-progress skill to its agent folders.",
   // The empty state's starter prompt and the raw commands/paths behind it.
   starterCopy: "Copy a starter prompt for an agent",
   starterCopied: "Copied the starter prompt. Paste it to your agent.",
   starterCopyFailed: "Couldn't copy the starter prompt. Open Commands and paths and copy the commands instead.",
-  starterPrompt: () => `Record this work with the tidemark skill (or the tidemark command) in this worktree. The one workflow is in docs/workflow.md.
-- tidemark start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with tidemark ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
-- Claim the step you are on: tidemark ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then tidemark ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with tidemark ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.
-- Always pass --ticket, and record on the step at least every 10 minutes: tidemark activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and tidemark deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
-- Ask me instead of guessing: tidemark question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
-- Close it with tidemark finish "<outcome>" --dashboard "<my worktree>".`,
+  starterPrompt: () => `Record this work with the fishbone-progress skill (or the fishbone-progress command) in this worktree. The one workflow is in docs/workflow.md.
+- fishbone-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
+- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with fishbone-progress ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
+- Claim the step you are on: fishbone-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then fishbone-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with fishbone-progress ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.
+- Always pass --ticket, and record on the step at least every 10 minutes: fishbone-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and fishbone-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
+- Ask me instead of guessing: fishbone-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
+- Close it with fishbone-progress finish "<outcome>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifyQuestions: "Notify me when an agent asks a question",

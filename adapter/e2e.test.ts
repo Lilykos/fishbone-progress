@@ -1,4 +1,4 @@
-// The whole port, headless: the tidemark command writes a run, the bundled
+// The whole port, headless: the fishbone-progress command writes a run, the bundled
 // worker serves it, and upstream's index.client.tsx draws it through the host.
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";

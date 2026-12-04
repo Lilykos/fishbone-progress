@@ -1,10 +1,9 @@
 # Working with Fishbone Progress
 
 This is the one statement of the workflow. The agent skill
-(`skills/tidemark/SKILL.md`), the panel's starter prompt, the
-[dispatch template](dispatch-template.md) and `tidemark --help` quote it;
-change it here first. `orca-progress`, the command's earlier name, runs the
-same command: everything below works with either name.
+(`skills/fishbone-progress/SKILL.md`), the panel's starter prompt, the
+[dispatch template](dispatch-template.md) and `fishbone-progress --help` quote it;
+change it here first.
 
 ## What the panel shows from you
 
@@ -14,8 +13,8 @@ Record on your ticket (`ticket update` or `activity add --ticket`) at least ever
 
 ## Coordinator
 
-- `tidemark show` first: continue an open run, or `start "<title>"` a new one.
-- One ticket per unit of work: `tidemark ticket add "<title>" --points <1|2|3|5|8> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Size every ticket with `--points` 1, 2, 3, 5 or 8: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start. Points are relative size, not hours. The dashboard shows the percent done by points and the time worked on each ticket.
+- `fishbone-progress show` first: continue an open run, or `start "<title>"` a new one.
+- One ticket per unit of work: `fishbone-progress ticket add "<title>" --points <1|2|3|5|8> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Size every ticket with `--points` 1, 2, 3, 5 or 8: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start. Points are relative size, not hours. The dashboard shows the percent done by points and the time worked on each ticket.
 - Dispatch each worker with the ticket id and the dashboard to record on (your own worktree path), and tell it to claim first.
 - Never claim a ticket yourself, and leave workers' status and stage alone: their claims and updates set them.
 - When a review sends work back, dispatch the worker again with the findings: it claims with `--stage Fixes`, which reopens its ticket. A reviewer's note alone never reaches a worker that has finished.
@@ -23,8 +22,8 @@ Record on your ticket (`ticket update` or `activity add --ticket`) at least ever
 
 ## Worker
 
-- `tidemark ticket claim <id> --dashboard "<the dashboard's path>"` first. It records your agent and worktree and starts the ticket; work recorded before it shows as 0m. A claim names your Orca session, or in a terminal it records the terminal it runs in; only a claim refused for lacking both needs `TIDEMARK_AGENT_ID` (or its earlier name `ORCA_PROGRESS_AGENT_ID`) set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
-- Record from your own worktree, always with the same `--dashboard` (or `TIDEMARK_DASHBOARD`; `ORCA_PROGRESS_DASHBOARD` still works). Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
+- `fishbone-progress ticket claim <id> --dashboard "<the dashboard's path>"` first. It records your agent and worktree and starts the ticket; work recorded before it shows as 0m. A claim names your Orca session, or in a terminal it records the terminal it runs in; only a claim refused for lacking both needs `FISHBONE_PROGRESS_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
+- Record from your own worktree, always with the same `--dashboard` (or `FISHBONE_PROGRESS_DASHBOARD`). Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
 - `ticket update <id> --stage Build`, then `--stage Verify`, then `--status done`. Don't set Review yourself: a reviewer's claim sets it while a review is open.
 - `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable; `ticket update <id> --points <n>` when you learn more (nothing re-sizes a ticket for you; the rubric is the one above).
 - When a review sends work back, `ticket claim <id> --stage Fixes`: it reopens a done ticket. Finish with `--status done` again.
@@ -42,7 +41,7 @@ Each deliverable is Ready to review until the owner marks it Reviewed or Changes
 
 ## Dashboard targeting
 
-`--dashboard <path>` (or `TIDEMARK_DASHBOARD`; `ORCA_PROGRESS_DASHBOARD` still works) changes the log a command
+`--dashboard <path>` (or `FISHBONE_PROGRESS_DASHBOARD`) changes the log a command
 writes to, never where the command runs. A claim therefore still records the
 worker's real workspace, and the coordinator's dashboard shows the work.
 

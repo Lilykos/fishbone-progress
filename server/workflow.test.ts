@@ -29,7 +29,7 @@ test("these tests keep their dashboards out of the real state folder", () => {
   assert.ok(stateRoot().startsWith(`${HOME}/`), `the state root ${stateRoot()} is under the throwaway HOME`);
 });
 
-const SKILL = fileURLToPath(new URL("../skills/tidemark/SKILL.md", import.meta.url));
+const SKILL = fileURLToPath(new URL("../skills/fishbone-progress/SKILL.md", import.meta.url));
 const WORKFLOW = fileURLToPath(new URL("../docs/workflow.md", import.meta.url));
 const DISPATCH = fileURLToPath(new URL("../docs/dispatch-template.md", import.meta.url));
 const CLAUDE = fileURLToPath(new URL("../CLAUDE.md", import.meta.url));
@@ -105,12 +105,13 @@ test("a report a worker records from its own worktree is copied into the dashboa
   assert.match(((await previewDeliverable(coordinator, "D1")) as { markdown: string }).markdown, /Ship it\./);
 });
 
-test("TIDEMARK_DASHBOARD is the second way to name the dashboard, ORCA_PROGRESS_DASHBOARD still works, and the flag wins", () => {
-  assert.equal(dashboardFromEnv({ TIDEMARK_DASHBOARD: "/planner" }), "/planner");
-  assert.equal(dashboardFromEnv({ TIDEMARK_DASHBOARD: "/new", ORCA_PROGRESS_DASHBOARD: "/old" }), "/new", "the new name wins over its earlier one");
-  assert.equal(dashboardFromEnv({ ORCA_PROGRESS_DASHBOARD: "/planner" }), "/planner");
+test("FISHBONE_PROGRESS_DASHBOARD is the second way to name the dashboard, and the retired names are not read", () => {
+  assert.equal(dashboardFromEnv({ FISHBONE_PROGRESS_DASHBOARD: "/planner" }), "/planner");
+  assert.equal(dashboardFromEnv({ FISHBONE_PROGRESS_DASHBOARD: "  " }), undefined);
   assert.equal(dashboardFromEnv({}), undefined);
-  assert.equal(dashboardFromEnv({ ORCA_PROGRESS_DASHBOARD: "  " }), undefined);
+  // The command's retired names (tidemark, orca-progress) took their variables with them.
+  assert.equal(dashboardFromEnv({ TIDEMARK_DASHBOARD: "/planner" }), undefined, "TIDEMARK_DASHBOARD is retired");
+  assert.equal(dashboardFromEnv({ ORCA_PROGRESS_DASHBOARD: "/planner" }), undefined, "ORCA_PROGRESS_DASHBOARD is retired");
 });
 
 test("--dashboard refuses a typo, a plain folder, a file and Paseo's state", async (t) => {
@@ -153,14 +154,14 @@ test("a folder that already has a Progress dashboard is accepted from another wo
   assert.equal(existsSync(findStore(worker).directory), false, "nothing is written to the worker's own dashboard");
 });
 
-test("ORCA_PROGRESS_DASHBOARD is validated through the built CLI", async (t) => {
+test("FISHBONE_PROGRESS_DASHBOARD is validated through the built CLI", async (t) => {
   const built = fileURLToPath(new URL("../dist/server/cli.js", import.meta.url));
   const worker = await temp(t);
   const missing = join(worker, "typo");
   try {
     await promisify(execFile)(process.execPath, [built, "start", "Run"], {
       cwd: worker,
-      env: { ...process.env, ORCA_PROGRESS_DASHBOARD: missing },
+      env: { ...process.env, FISHBONE_PROGRESS_DASHBOARD: missing },
     });
     assert.fail("a nonexistent env dashboard must be refused");
   } catch (error) {
@@ -185,20 +186,20 @@ test("a stale env dashboard does not break help, only the commands that need it"
 
   const help = await run(directory, ["--help"], env);
   assert.equal(help.code, 0, help.text);
-  assert.match(help.text, /Usage: tidemark/);
+  assert.match(help.text, /Usage: fishbone-progress/);
   assert.doesNotMatch(help.text, /does not exist/, "help never resolves the dashboard");
 
   const commandHelp = await run(directory, ["ticket", "update", "--help"], env);
   assert.equal(commandHelp.code, 0, commandHelp.text);
-  assert.match(commandHelp.text, /Usage: tidemark ticket update/);
+  assert.match(commandHelp.text, /Usage: fishbone-progress ticket update/);
 
   const showHelp = await run(directory, ["show", "--help"], env);
   assert.equal(showHelp.code, 0, showHelp.text);
 
   const show = await run(directory, ["show"], env);
   assert.equal(show.code, 1, show.text);
-  assert.match(show.text, /TIDEMARK_DASHBOARD/);
-  assert.match(show.text, /Unset TIDEMARK_DASHBOARD \(or ORCA_PROGRESS_DASHBOARD\) or pass --dashboard/);
+  assert.match(show.text, /FISHBONE_PROGRESS_DASHBOARD/);
+  assert.match(show.text, /Unset FISHBONE_PROGRESS_DASHBOARD or pass --dashboard/);
 
   const start = await run(directory, ["start", "Run"], env);
   assert.equal(start.code, 1, start.text);
@@ -207,23 +208,23 @@ test("a stale env dashboard does not break help, only the commands that need it"
   const flag = await run(directory, ["show", "--dashboard", stale]);
   assert.equal(flag.code, 1, flag.text);
   assert.match(flag.text, /--dashboard/);
-  assert.doesNotMatch(flag.text, /TIDEMARK_DASHBOARD|ORCA_PROGRESS_DASHBOARD/);
+  assert.doesNotMatch(flag.text, /FISHBONE_PROGRESS_DASHBOARD/);
 
   const built = fileURLToPath(new URL("../dist/server/cli.js", import.meta.url));
   const builtHelp = await promisify(execFile)(process.execPath, [built, "--help"], {
     cwd: directory,
-    env: { ...process.env, ORCA_PROGRESS_DASHBOARD: stale },
+    env: { ...process.env, FISHBONE_PROGRESS_DASHBOARD: stale },
   });
-  assert.match(builtHelp.stdout, /Usage: tidemark/, "the built CLI also prints help with a stale env dashboard");
+  assert.match(builtHelp.stdout, /Usage: fishbone-progress/, "the built CLI also prints help with a stale env dashboard");
   try {
     await promisify(execFile)(process.execPath, [built, "show"], {
       cwd: directory,
-      env: { ...process.env, ORCA_PROGRESS_DASHBOARD: stale },
+      env: { ...process.env, FISHBONE_PROGRESS_DASHBOARD: stale },
     });
     assert.fail("the built CLI must refuse show with a stale env dashboard");
   } catch (error) {
     const failed = error as { stdout?: string; stderr?: string };
-    assert.match(`${failed.stdout ?? ""}${failed.stderr ?? ""}`, /ORCA_PROGRESS_DASHBOARD/);
+    assert.match(`${failed.stdout ?? ""}${failed.stderr ?? ""}`, /FISHBONE_PROGRESS_DASHBOARD/);
   }
 });
 
@@ -280,18 +281,17 @@ test("the skill is no longer than upstream's 71 lines and states the one workflo
 
 const KNOWN = new Set(["start", "finish", "show", "recap", "ticket", "question", "deliverable", "activity", "ticker", "stuck", "run", "--help", "install-launcher"]);
 
-// Every `tidemark ...` line in a text (or `orca-progress ...`, its earlier name,
-// #252), with a seed that makes it runnable.
-// Prose like "the tidemark command" is not an invocation: only a line that
+// Every `fishbone-progress ...` line in a text, with a seed that makes it runnable.
+// Prose like "the fishbone-progress command" is not an invocation: only a line that
 // starts one (or follows a shell `&&`) counts, and only a real command word.
 function commandsIn(text: string): string[] {
   const found: string[] = [];
   // Every occurrence is its own invocation: two commands can share a line.
-  // A backticked prose mention ("the `tidemark` command") has no space
+  // A backticked prose mention ("the `fishbone-progress` command") has no space
   // after the word, so it is not an invocation.
   let from = 0;
   while (true) {
-    const match = /\b(tidemark|orca-progress)/g;
+    const match = /\b(fishbone-progress)/g;
     match.lastIndex = from;
     const found_ = match.exec(text);
     if (!found_) break;
@@ -403,7 +403,7 @@ function needsDashboard(command: string): boolean {
 function assertWorkerCommandsNameDashboard(source: string, commands: string[]) {
   for (const command of commands) {
     if (!needsDashboard(command)) continue;
-    assert.match(command, /--dashboard/, `${source}: a worker command must pass --dashboard: tidemark ${command}`);
+    assert.match(command, /--dashboard/, `${source}: a worker command must pass --dashboard: fishbone-progress ${command}`);
   }
 }
 
@@ -424,8 +424,8 @@ async function executesEveryCommand(t: TestContext, source: string, commands: st
       agentCwd: directory,
       workspace: { id: "w-workflow", path: directory },
     });
-    assert.equal(result.code, 0, `${source}: tidemark ${command}\n${result.text}`);
-    assert.doesNotMatch(result.text, /Unknown command|Unknown option/, `${source}: tidemark ${command}`);
+    assert.equal(result.code, 0, `${source}: fishbone-progress ${command}\n${result.text}`);
+    assert.doesNotMatch(result.text, /Unknown command|Unknown option/, `${source}: fishbone-progress ${command}`);
   }
 }
 
@@ -459,8 +459,21 @@ test("every command the skill shows also runs against the built CLI", async (t) 
       });
     } catch (error) {
       const failure = error as { stdout?: string; stderr?: string };
-      assert.fail(`SKILL.md: tidemark ${command}\n${failure.stdout ?? ""}${failure.stderr ?? ""}`);
+      assert.fail(`SKILL.md: fishbone-progress ${command}\n${failure.stdout ?? ""}${failure.stderr ?? ""}`);
     }
+  }
+});
+
+// The command's retired names (tidemark, orca-progress) are gone: no copy an agent reads may
+// still tell it to run one, since nothing answers to them any more.
+test("no copy tells an agent to run a retired command name", async () => {
+  const skill = await readFile(new URL("../skills/fishbone-progress/SKILL.md", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../docs/workflow.md", import.meta.url), "utf8");
+  const dispatch = await readFile(new URL("../docs/dispatch-template.md", import.meta.url), "utf8");
+  const { messages } = await import("../client/locales/en.ts");
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["docs/dispatch-template.md", dispatch], ["starter prompt", messages.starterPrompt()]] as const) {
+    assert.doesNotMatch(text, /\b(?:tidemark|orca-progress) [a-z-]/, `${name} runs a retired name`);
+    assert.doesNotMatch(text, /TIDEMARK_|ORCA_PROGRESS_/, `${name} names a retired variable`);
   }
 });
 
@@ -544,7 +557,7 @@ test("every copy says Review is conditional and how a claim names its agent", as
   // #168: a terminal agent's claim records its terminal, so the env var is only a fallback.
   for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch]] as const) {
     assert.match(text, /records the terminal it runs in/, `${name} says a terminal agent's claim works as is`);
-    assert.match(text, /TIDEMARK_AGENT_ID/, `${name} keeps the variable as a fallback`);
+    assert.match(text, /FISHBONE_PROGRESS_AGENT_ID/, `${name} keeps the variable as a fallback`);
     assert.match(text, /orca agent list/, `${name} says where the session id comes from`);
   }
 });

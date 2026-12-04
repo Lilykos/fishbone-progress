@@ -43649,11 +43649,11 @@ var messages = {
   installCommandFailure: "Couldn't install the command.",
   installSkill: "Install skill",
   updateSkill: "Update skill",
-  skillForeign: "Something else already exists at every tidemark skill path, so the plugin won't install the skill.",
-  skillInstalled: "Installed the tidemark skill. New agent sessions will use it.",
+  skillForeign: "Something else already exists at every fishbone-progress skill path, so the plugin won't install the skill.",
+  skillInstalled: "Installed the fishbone-progress skill. New agent sessions will use it.",
   installSkillFailure: "Couldn't install the skill.",
   agentSkill: "Agent Skills",
-  skillName: "tidemark skill",
+  skillName: "fishbone-progress skill",
   viewSkill: "View skill",
   installing: "Installing\u2026",
   loadingSettings: "Loading settings\u2026",
@@ -43734,41 +43734,41 @@ var messages = {
   historySaved: (path) => `Each run will be saved to ${path}.`,
   historyInRepo: ["Each run is saved to ", " for every worktree of this repo."],
   useNamedFolder: (name) => `Use ${name}`,
-  launcherMissing: (path) => `Agents record progress with the tidemark command, which isn't installed yet. Installing adds it at ${path}`,
-  launcherOutdated: (path) => `The tidemark command at ${path} is missing or out of date, or the orca-progress launcher beside it (the command's earlier name) still runs an earlier copy of the plugin.`,
+  launcherMissing: (path) => `Agents record progress with the fishbone-progress command, which isn't installed yet. Installing adds it at ${path}`,
+  launcherOutdated: (path) => `The fishbone-progress command at ${path} is missing or out of date, or a launcher under its retired names (tidemark, orca-progress) is still beside it. Updating writes fishbone-progress and removes those.`,
   launcherForeign: (path) => `Something else already exists at ${path}, so the plugin won't install there. The README shows how to install it elsewhere.`,
-  launcherOffPath: (path) => `tidemark is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
-  launcherInstalled: (path) => `Installed tidemark at ${path}`,
+  launcherOffPath: (path) => `fishbone-progress is installed, but its folder isn't on the PATH Orca uses, so agents need the full path: ${path}`,
+  launcherInstalled: (path) => `Installed fishbone-progress at ${path}`,
   skillSkipped: (paths) => ` Something else is already at ${paths}, so the plugin leaves it alone.`,
-  skillMissing: (paths, skipped) => `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
-  skillOutdated: (paths, skipped) => `The tidemark skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
-  skillLegacy: (paths, skipped) => `The skill in ${paths} still has its earlier name, orca-progress. Updating links it as tidemark and removes the old link.${skipped}`,
+  skillMissing: (paths, skipped) => `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds a link in ${paths}.${skipped}`,
+  skillOutdated: (paths, skipped) => `The fishbone-progress skill in ${paths} points to a copy of the plugin Orca no longer runs.${skipped}`,
+  skillLegacy: (paths, skipped) => `The skill in ${paths} still has a retired name (tidemark or orca-progress). Updating links it as fishbone-progress and removes the old link.${skipped}`,
   questionForYouIn: (workspace) => `Question for you in ${workspace}`,
-  skillshareMissing: (source) => `Agents learn when to record progress from the tidemark skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
-  skillshareOutdated: (source) => `The tidemark skill in skillshare (${source}) needs an update or its target links need syncing.`,
-  skillshareForeign: (source) => `skillshare already has a tidemark skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
+  skillshareMissing: (source) => `Agents learn when to record progress from the fishbone-progress skill, which isn't installed yet. Installing adds it to skillshare (${source}), which links it for every agent it manages.`,
+  skillshareOutdated: (source) => `The fishbone-progress skill in skillshare (${source}) needs an update or its target links need syncing.`,
+  skillshareForeign: (source) => `skillshare already has a fishbone-progress skill in ${source} that this plugin didn't install, so the plugin leaves it alone.`,
   // Orca (#57): one setup checklist for the command, the skill source and its sync.
   setup: "Setup",
-  setupHealthy: "The tidemark command, the agent skill and its sync are up to date.",
+  setupHealthy: "The fishbone-progress command, the agent skill and its sync are up to date.",
   setupUnreachable: "Couldn't check setup",
   setupUnreadable: (error2) => `Couldn't read setup health: ${error2}`,
   commandRow: "Agent command",
   skillRow: "Agent skill",
   syncRow: "Skill sync",
-  skillshareUnsynced: (source, targets) => `The tidemark skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
+  skillshareUnsynced: (source, targets) => `The fishbone-progress skill in skillshare (${source}) hasn't reached ${targets} yet. Syncing links it into every agent skillshare manages.`,
   syncSkill: "Sync skill",
-  skillSynced: "Synced the tidemark skill to its agent folders.",
+  skillSynced: "Synced the fishbone-progress skill to its agent folders.",
   // The empty state's starter prompt and the raw commands/paths behind it.
   starterCopy: "Copy a starter prompt for an agent",
   starterCopied: "Copied the starter prompt. Paste it to your agent.",
   starterCopyFailed: "Couldn't copy the starter prompt. Open Commands and paths and copy the commands instead.",
-  starterPrompt: () => `Record this work with the tidemark skill (or the tidemark command) in this worktree. The one workflow is in docs/workflow.md.
-- tidemark start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
-- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with tidemark ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
-- Claim the step you are on: tidemark ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then tidemark ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with tidemark ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.
-- Always pass --ticket, and record on the step at least every 10 minutes: tidemark activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and tidemark deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
-- Ask me instead of guessing: tidemark question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
-- Close it with tidemark finish "<outcome>" --dashboard "<my worktree>".`,
+  starterPrompt: () => `Record this work with the fishbone-progress skill (or the fishbone-progress command) in this worktree. The one workflow is in docs/workflow.md.
+- fishbone-progress start "<what you are doing>" opens the run. A plain start refuses while an earlier run is unfinished: continue that run, or pass --replace only if I ask.
+- Size each step with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and add it with fishbone-progress ticket add "<step>" --points <n> --source <issue URL> when the step has an issue. Points are relative size, not hours; the dashboard shows the time worked on each ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen".
+- Claim the step you are on: fishbone-progress ticket claim <id> --dashboard "<my worktree>" (it also starts it). Then fishbone-progress ticket update <id> --stage Build --dashboard "<my worktree>", then --stage Verify, then --status done. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, claim the ticket again with --stage Fixes: that reopens a done ticket. Re-size with fishbone-progress ticket update <id> --points <n> --dashboard "<my worktree>" when you learn more. A working ticket with no update for over 30 minutes shows as Quiet.
+- Always pass --ticket, and record on the step at least every 10 minutes: fishbone-progress activity add "<what changed>" --ticket <id> --dashboard "<my worktree>" for milestones, and fishbone-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<my worktree>" for anything I can review.
+- Ask me instead of guessing: fishbone-progress question ask "<title>" "<question>" --option "A=<label> | <what it means>" --recommend <letter> --dashboard "<my worktree>".
+- Close it with fishbone-progress finish "<outcome>" --dashboard "<my worktree>".`,
   setupDetails: "Commands and paths",
   // Orca (#57): the panel's Notifications setting, over Orca's notifications.questions.
   notifyQuestions: "Notify me when an agent asks a question",
@@ -48757,7 +48757,7 @@ function skillNotice(status, m2 = messages) {
     case "missing":
       return { text: m2.skillMissing(folders("missing").join(m2.listSeparator), skipped), action: m2.installSkill };
     case "outdated": {
-      const legacy = status.targets.filter((target) => target.state === "outdated").every((target) => /[\\/]orca-progress$/.test(target.path));
+      const legacy = status.targets.filter((target) => target.state === "outdated").every((target) => /[\\/](?:tidemark|orca-progress)$/.test(target.path));
       return { text: (legacy ? m2.skillLegacy : m2.skillOutdated)(folders("outdated").join(m2.listSeparator), skipped), action: m2.updateSkill };
     }
     case "foreign":
@@ -48767,7 +48767,7 @@ function skillNotice(status, m2 = messages) {
   }
 }
 function folderOf(path) {
-  return path.replace(/[\\/](?:tidemark|orca-progress)$/, "");
+  return path.replace(/[\\/](?:fishbone-progress|tidemark|orca-progress)$/, "");
 }
 function setupRows(launcher, tools, skill, m2 = messages) {
   const rows = [];
@@ -49521,7 +49521,7 @@ function moreLine(shown, total, noun) {
 function recapText(options2) {
   const { dashboard, nowMs, workspace, historical = false } = options2;
   const files = options2.files;
-  const command = options2.command ?? "tidemark";
+  const command = options2.command ?? "fishbone-progress";
   const lines = [];
   const run = dashboard.run;
   if (!run) {
@@ -51139,8 +51139,8 @@ function EmptyState({ colors: colors3, hostId, workspaceId, file }) {
       }
     ),
     open2 ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { gap: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { backgroundColor: colors3.surface1, borderRadius: 6, padding: 10 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontFamily: mono2(), fontSize: 12, lineHeight: 18 }, children: `tidemark start "Build the export feature"
-tidemark ticket add "Export button" --points 3` }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { backgroundColor: colors3.surface1, borderRadius: 6, padding: 10 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { selectable: true, style: { color: colors3.foreground, fontFamily: mono2(), fontSize: 12, lineHeight: 18 }, children: `fishbone-progress start "Build the export feature"
+fishbone-progress ticket add "Export button" --points 3` }) }),
       tools === "off" ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foreground, fontWeight: "600" }, children: messages.toolsNote[0] }),
         " ",

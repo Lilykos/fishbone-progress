@@ -329,7 +329,7 @@ export interface ProgressMessages {
   skillSkipped: (paths: string) => string;
   skillMissing: (paths: string, skipped: string) => string;
   skillOutdated: (paths: string, skipped: string) => string;
-  // #252: a link under the skill's earlier name, orca-progress, that Install skill replaces.
+  // A link under one of the skill's retired names (tidemark, orca-progress) that Install skill replaces.
   skillLegacy: (paths: string, skipped: string) => string;
   // Orca (#1): the skill through skillshare.
   // Orca: the desktop notification for a new question.

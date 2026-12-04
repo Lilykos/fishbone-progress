@@ -164,7 +164,7 @@ export function recapText(options: RecapOptions): string {
   const { dashboard, nowMs, workspace, historical = false } = options;
   // `files` present means the run browser checked each deliverable's path.
   const files = options.files;
-  const command = options.command ?? "tidemark";
+  const command = options.command ?? "fishbone-progress";
   const lines: string[] = [];
   const run = dashboard.run;
   if (!run) {
@@ -311,7 +311,7 @@ export function recapText(options: RecapOptions): string {
 }
 
 // The dashboard as plain text, so an agent can check what the user sees.
-export function dashboardText(dashboard: Dashboard, nowMs: number, command = "tidemark"): string {
+export function dashboardText(dashboard: Dashboard, nowMs: number, command = "fishbone-progress"): string {
   if (!dashboard.run && !dashboard.tickets.length) return `No run yet. Start one with: ${command} start "<title>"`;
   const lines: string[] = [];
   const when = (iso: string) => `${formatClock(iso)} (${formatAgo(iso, nowMs)})`;

@@ -72,7 +72,7 @@ test("recap prints the handoff text for the current run and writes nothing", asy
     "What to do next",
     "Ask the owner to answer Q1",
     "Continue T01 (Build stage).",
-    "Record updates as you work with tidemark ticket update",
+    "Record updates as you work with fishbone-progress ticket update",
   ])
     assert.ok(text.includes(expected), `missing: ${expected}\n\n${text}`);
 
@@ -86,7 +86,7 @@ test("recap prints the handoff text for the current run and writes nothing", asy
   assert.match(help.text, /^ {2}recap \[--run <title, number, latest or #id>\]$/m);
   const own = await w.run("recap", "--help");
   assert.equal(own.code, 0);
-  assert.match(own.text, /Usage: tidemark recap/);
+  assert.match(own.text, /Usage: fishbone-progress recap/);
   assert.match(own.text, /plain.text/i, "the help says what the recap is for");
 });
 
@@ -100,7 +100,7 @@ test("recap still works on a finished run, and names what is left to start", asy
   const result = await w.run("recap");
   assert.equal(result.code, 0, "a closed run is still readable");
   assert.match(result.text, /Status: finished .*Shipped it/);
-  assert.match(result.text, /Start new work with: tidemark start/);
+  assert.match(result.text, /Start new work with: fishbone-progress start/);
 });
 
 test("recap --run reads an earlier run and says it is archived", async (t) => {
@@ -130,7 +130,7 @@ test("recap --run reads an earlier run and says it is archived", async (t) => {
   assert.equal(missing.code, 1);
   assert.match(missing.text, /No run matching "Nowhere"/);
   assert.match(missing.text, /First job/, "it says which runs it does have");
-  assert.match(missing.text, /Usage: tidemark recap/);
+  assert.match(missing.text, /Usage: fishbone-progress recap/);
 });
 
 test("recap --run takes latest or a number from the newest, and names the runs and window it searched", async (t) => {
@@ -164,7 +164,7 @@ test("recap --run takes latest or a number from the newest, and names the runs a
   assert.match(ambiguous.text, /More than one run matches "Second job"/);
   assert.match(ambiguous.text, /started /, "each match carries the time it started");
   assert.match(ambiguous.text, /--run latest, --run <number>/);
-  assert.match(ambiguous.text, /Usage: tidemark recap/);
+  assert.match(ambiguous.text, /Usage: fishbone-progress recap/);
 
   const missing = await w.run("recap", "--run", "Nowhere");
   assert.equal(missing.code, 1);
@@ -185,5 +185,5 @@ test("recap before any run says so instead of failing", async (t) => {
   assert.equal(result.code, 0);
   assert.match(result.text, new RegExp(`^Workspace: ${w.directory}$`, "m"));
   assert.match(result.text, /No run recorded in this workspace yet/);
-  assert.match(result.text, /tidemark start "<title>"/);
+  assert.match(result.text, /fishbone-progress start "<title>"/);
 });

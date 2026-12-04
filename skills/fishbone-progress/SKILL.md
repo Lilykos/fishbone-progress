@@ -1,20 +1,20 @@
 ---
-name: tidemark
-description: Keep the Fishbone Progress dashboard in Orca live with the tidemark command. Use when working through a spec or a set of tickets, on any job over 5 steps or 30 minutes, or when the user asks for a progress dashboard.
+name: fishbone-progress
+description: Keep the Fishbone Progress dashboard in Orca live with the fishbone-progress command. Use when working through a spec or a set of tickets, on any job over 5 steps or 30 minutes, or when the user asks for a progress dashboard.
 ---
 
 # Fishbone Progress
 
 The user watches a live dashboard in Orca for this worktree. Keep it live: record each change the moment it happens, so the dashboard is a side effect of the work. Write every line for a product manager, in plain words.
 
-`tidemark --help` is the reference for every command and flag. `orca-progress` is the same command under its earlier name.
+`fishbone-progress --help` is the reference for every command and flag.
 
 ## Working with Fishbone Progress
 
 - **Coordinator:** one ticket per unit of work, sized with `--points` (1, 2, 3, 5 or 8: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start), and `--source <issue URL>`; dispatch workers with the ticket id and the dashboard path; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.
-- **Worker:** `tidemark ticket claim <id> --dashboard "<the dashboard's path>"` first (it starts the ticket); then `--stage Build`, `--stage Verify`, `--status done`. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, `tidemark ticket claim <id> --stage Fixes --dashboard "<the dashboard's path>"` reopens the ticket. Record from your own worktree with `--dashboard`, never `cd`.
+- **Worker:** `fishbone-progress ticket claim <id> --dashboard "<the dashboard's path>"` first (it starts the ticket); then `--stage Build`, `--stage Verify`, `--status done`. Don't set Review yourself: a reviewer's claim sets it while a review is open. When a review sends work back, `fishbone-progress ticket claim <id> --stage Fixes --dashboard "<the dashboard's path>"` reopens the ticket. Record from your own worktree with `--dashboard`, never `cd`.
 - **Reviewer:** `ticket claim <id> --stage Review` when review starts, then record findings as activity or a deliverable on the ticket; mark it done if the review passes.
-- **Everyone:** always pass `--ticket` on activity and deliverables (the panel shows them only in their task's dialog), and record on your ticket at least every 10 minutes: after 15 quiet minutes the panel can warn the run may have stopped. A claim names your Orca session or records the terminal it runs in; only one refused for lacking both needs `TIDEMARK_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
+- **Everyone:** always pass `--ticket` on activity and deliverables (the panel shows them only in their task's dialog), and record on your ticket at least every 10 minutes: after 15 quiet minutes the panel can warn the run may have stopped. A claim names your Orca session or records the terminal it runs in; only one refused for lacking both needs `FISHBONE_PROGRESS_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
 
 ## 1. Set up
 
@@ -31,15 +31,15 @@ Claim the ticket you work before anything else (above). Time counts from the cla
 
 Move each ticket through `--stage Build`, then `--stage Verify`, then `--status done`. A ticket another session adds is part of the plan: work it in order. Along the way record what the user would want to see, always with `--ticket`: `deliverable add` for anything reviewable, `activity add` for milestones, and optionally `ticker set` for what you are doing right now (it shows until the next ticket update or activity).
 
-- Keep the size honest: points are relative size, not hours. The dashboard shows the time worked on each ticket: every minute it is working. When you learn more, re-size with `tidemark ticket update <id> --points <n> --dashboard "<the dashboard's path>"`; nothing re-sizes it for you. A working ticket with no update for over 30 minutes shows as Quiet: uncertainty, not a blocker, so keep recording.
+- Keep the size honest: points are relative size, not hours. The dashboard shows the time worked on each ticket: every minute it is working. When you learn more, re-size with `fishbone-progress ticket update <id> --points <n> --dashboard "<the dashboard's path>"`; nothing re-sizes it for you. A working ticket with no update for over 30 minutes shows as Quiet: uncertainty, not a blocker, so keep recording.
 - `--status blocked` and `stuck set` are for things outside the run, like a service that's down or missing access.
 - In a subagent's or dispatched worker's prompt, with the ticket id and the dashboard path filled in:
 
   ```text
   Record progress on the Fishbone Progress dashboard as you work, from your own worktree:
-  tidemark ticket claim T03 --dashboard "<the dashboard's path>"
-  tidemark ticket update T03 --stage <stage> --dashboard "<the dashboard's path>"
-  tidemark activity add "<what changed>" --ticket T03 --dashboard "<the dashboard's path>"
+  fishbone-progress ticket claim T03 --dashboard "<the dashboard's path>"
+  fishbone-progress ticket update T03 --stage <stage> --dashboard "<the dashboard's path>"
+  fishbone-progress activity add "<what changed>" --ticket T03 --dashboard "<the dashboard's path>"
   ```
 
 - An HTML deliverable previews in the panel as a static, offline page: keep its CSS inline and its images as `data:` URIs, with no scripts or `http(s)` resources (`deliverable add --help` has the details). A file outside the dashboard's worktree is copied into its attachments.
@@ -50,7 +50,7 @@ A deliverable is "Ready to review" until the owner says otherwise in the panel: 
 
 ## 3. Ask
 
-When a decision belongs to the user, ask it with `question ask`, lettered `--option`s and your `--recommend`. Read `tidemark question ask --help` before your first question; it defines a big question, marked with `--big "<the test it meets>"`.
+When a decision belongs to the user, ask it with `question ask`, lettered `--option`s and your `--recommend`. Read `fishbone-progress question ask --help` before your first question; it defines a big question, marked with `--big "<the test it meets>"`.
 
 The user picks the question mode in Orca's Settings, and `question ask` prints what that mode means for this question. Do what it prints. Record the reply with `question answer <id> <choice> --words "<their words>" --dashboard "<the dashboard's path>"`, and do what that prints too.
 
@@ -62,4 +62,4 @@ The job is over when every ticket is done or skipped, every question is answered
 
 Done when `show` says Finished with the right outcome.
 
-To hand the work to another agent, copy `tidemark recap`, or `tidemark recap --run "<title>"` for an earlier run.
+To hand the work to another agent, copy `fishbone-progress recap`, or `fishbone-progress recap --run "<title>"` for an earlier run.

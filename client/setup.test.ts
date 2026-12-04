@@ -11,7 +11,7 @@ import { openSettingsFromGear } from "./gear-test-support.ts";
 const WORKSPACE = "identity:setup:local";
 const DIRECTORY = "/tmp/setup-checkout";
 const PROGRESS_FILE = "/tmp/home/.local/state/tidemark/workspaces/x.jsonl";
-const SKILLSHARE_SOURCE = "/tmp/home/.config/skillshare/skills/tidemark";
+const SKILLSHARE_SOURCE = "/tmp/home/.config/skillshare/skills/fishbone-progress";
 const SKILL_TARGET = "/tmp/home/.claude/skills";
 
 type Stub = {
@@ -73,11 +73,11 @@ function stubOrca(stub: Stub) {
         return null;
       case "progress.launcher.status":
         if (stub.failLauncher?.()) throw new Error("Connection unavailable");
-        return stub.launcher ?? { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true };
+        return stub.launcher ?? { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true };
       case "progress.tools.status":
         return { state: stub.tools ?? "unsupported" };
       case "progress.skill.status":
-        return stub.skill ?? { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] };
+        return stub.skill ?? { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] };
       case "progress.skill.read":
         return { markdown: "# tidemark\n\nRecord progress for this worktree.", description: "Record progress" };
       case "progress.launcher.install":
@@ -148,10 +148,10 @@ test("Orca contribution registers no timeline or file panels", async () => {
 });
 
 test("first use: one setup checklist, a starter prompt, and details behind a press", async () => {
-  const launcherPath = "/tmp/home/.local/bin/tidemark";
+  const launcherPath = "/tmp/home/.local/bin/fishbone-progress";
   const { requests } = stubOrca({
     launcher: { path: launcherPath, state: "missing", onPath: false },
-    skill: { state: "missing", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "missing" }] },
+    skill: { state: "missing", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "missing" }] },
   });
   const view = await mount();
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
@@ -172,14 +172,14 @@ test("first use: one setup checklist, a starter prompt, and details behind a pre
   let copied = "";
   Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText: async (value: string) => void (copied = value) }, configurable: true });
   await view.press("Copy a starter prompt for an agent");
-  assert.match(copied, /tidemark start/);
+  assert.match(copied, /fishbone-progress start/);
   // #232: the starter prompt sizes each step with --points (was --estimate in minutes).
   assert.match(copied, /ticket add .*--points/);
   assert.match(copied, /ticket update <id> --stage Build/, "a claim starts the ticket, so no --status working");
   assert.match(copied, /question ask/);
   assert.match(copied, /deliverable add/);
   assert.match(copied, /ticket add .*--source/, "it tells the agent to attach a step's issue as --source");
-  assert.match(copied, /tidemark finish/);
+  assert.match(copied, /fishbone-progress finish/);
   assert.match(copied, /refuses while an earlier run is unfinished/i);
   assert.match(copied, /--replace/);
   const copiedToast = "Copied the starter prompt. Paste it to your agent.";
@@ -193,9 +193,9 @@ test("first use: one setup checklist, a starter prompt, and details behind a pre
 
 test("a healthy setup stays quiet and never installs, syncs or opens an agent", async () => {
   const { requests, settingWrites } = stubOrca({
-    launcher: { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true },
+    launcher: { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true },
     tools: "unsupported",
-    skill: { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] },
+    skill: { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] },
   });
   const view = await mount();
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
@@ -223,7 +223,7 @@ test("a partial failure shows only the unsynced skill row and repairs on a press
     ],
   };
   stubOrca({
-    launcher: { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true },
+    launcher: { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true },
     skill: status,
     installSkill: () => {
       installs++;
@@ -238,13 +238,13 @@ test("a partial failure shows only the unsynced skill row and repairs on a press
   assert.equal(installs, 0, "loading the panel syncs nothing");
   await view.press("Sync skill");
   assert.equal(installs, 1, "Sync skill repairs through the skill install, once, on a press");
-  await view.waitFor(new RegExp("Synced the tidemark skill to its agent folders."));
+  await view.waitFor(new RegExp("Synced the fishbone-progress skill to its agent folders."));
   await view.unmount();
 });
 
 test("a foreign skill source is reported and never replaced", async () => {
   stubOrca({
-    launcher: { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true },
+    launcher: { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true },
     skill: { state: "foreign", manager: "skillshare", targets: [{ path: SKILLSHARE_SOURCE, state: "foreign" }] },
   });
   const view = await mount();
@@ -259,7 +259,7 @@ test("a foreign skill source is reported and never replaced", async () => {
 
 test("a failed install keeps the repair row and says what happened", async () => {
   stubOrca({
-    launcher: { path: "/tmp/home/.local/bin/tidemark", state: "missing", onPath: false },
+    launcher: { path: "/tmp/home/.local/bin/fishbone-progress", state: "missing", onPath: false },
     installLauncher: () => {
       throw new Error("Could not write to /tmp/home/.local/bin");
     },
@@ -275,7 +275,7 @@ test("a failed install keeps the repair row and says what happened", async () =>
 });
 
 test("a failed copy explains how to get the prompt", async () => {
-  stubOrca({ launcher: { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true } });
+  stubOrca({ launcher: { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true } });
   const view = await mount();
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
   Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText: async () => Promise.reject(new Error("Document is not focused")) }, configurable: true });
@@ -302,14 +302,14 @@ test("a setup health read that fails in Settings says so and offers Reload", asy
   await act(async () => void reload.click());
   for (let wait = 0; wait < 160 && /Couldn't read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   assert.doesNotMatch(body(), /Couldn't read setup health/);
-  assert.match(body(), /The tidemark command, the agent skill and its sync are up to date/, "the reloaded read shows the healthy setup");
+  assert.match(body(), /The fishbone-progress command, the agent skill and its sync are up to date/, "the reloaded read shows the healthy setup");
   await view.unmount();
 });
 
 test("the panel says when setup couldn't be checked, and Reload recovers", async () => {
   let failing = true;
   stubOrca({
-    launcher: { path: "/tmp/home/.local/bin/tidemark", state: "missing", onPath: false },
+    launcher: { path: "/tmp/home/.local/bin/fishbone-progress", state: "missing", onPath: false },
     failLauncher: () => failing,
   });
   const view = await mount();
@@ -330,11 +330,11 @@ test("the panel says when setup couldn't be checked, and Reload recovers", async
 test("the cog's Settings shows setup failures with their repair actions", async () => {
   let installs = 0;
   stubOrca({
-    launcher: { path: "/tmp/home/.local/bin/tidemark", state: "missing", onPath: false },
-    skill: { state: "missing", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "missing" }] },
+    launcher: { path: "/tmp/home/.local/bin/fishbone-progress", state: "missing", onPath: false },
+    skill: { state: "missing", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "missing" }] },
     installLauncher: () => {
       installs++;
-      return { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true };
+      return { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true };
     },
   });
   const view = await mount();

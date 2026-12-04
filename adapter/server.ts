@@ -2,7 +2,7 @@
 // inside an Orca plugin worker. RPC handlers become `orca.panels.handle`
 // handlers, and registered settings read Orca's plugin settings.
 //
-// Orca agents use the `tidemark` command; it has no agent tool API.
+// Orca agents use the `fishbone-progress` command; it has no agent tool API.
 import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";

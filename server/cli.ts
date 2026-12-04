@@ -151,7 +151,7 @@ export interface CliOptions {
   terminalHandle?: string;
   agentCwd?: string;
   // The dashboard to record on (#90), from --dashboard or
-  // TIDEMARK_DASHBOARD: a worker can record on the coordinator's
+  // FISHBONE_PROGRESS_DASHBOARD: a worker can record on the coordinator's
   // dashboard from its own worktree, and its claim still records its own path.
   dashboard?: string;
   // The Orca workspace that session works in, for `ticket claim` (#74): its id
@@ -160,8 +160,7 @@ export interface CliOptions {
   // Where Orca says the session is, for `ticket claim` (#96). Left out, nothing
   // is looked up; the command's own entry point passes Orca's CLI.
   agentShow?: (sessionId: string) => Promise<AgentPlacement | null>;
-  // The name the command was started under (#252): tidemark, or its earlier
-  // name orca-progress. Only usage lines show it.
+  // The command's name, which usage lines and suggested commands show.
   program?: ProgramName;
   // Who is answering, for the panel's worker (#47). An agent's command leaves
   // this out, and its answer is the agent's.
@@ -207,24 +206,19 @@ interface RecordCommand extends Command {
   allowedWhenFinished?: boolean;
 }
 
-// Tidemark (#252): the command is `tidemark`; `orca-progress` is its permanent
-// second name, for agents and launchers that already call it. Both run this
-// file and behave the same; only the name in usage lines follows the one used.
-export const PROGRAM_NAMES = ["tidemark", "orca-progress"] as const;
+// Fishbone Progress: the command is `fishbone-progress`, its only name. The names
+// it had before (tidemark, and orca-progress before #252) are retired and no longer run.
+export const PROGRAM_NAMES = ["fishbone-progress"] as const;
 export type ProgramName = (typeof PROGRAM_NAMES)[number];
-let USAGE_NAME: ProgramName = "tidemark";
+let USAGE_NAME: ProgramName = "fishbone-progress";
 
-// The name the command was started under: the launcher says which one, and a
-// direct link or package bin is named by its file.
-export function programName(env: NodeJS.ProcessEnv = process.env, script = process.argv[1] ?? ""): ProgramName {
-  const named = (value: string | undefined) => PROGRAM_NAMES.find((name) => name === value);
-  return named(env.TIDEMARK_PROGRAM?.trim()) ?? named(basename(script).replace(/\.(c?js|cmd)$/i, "")) ?? "tidemark";
+export function programName(): ProgramName {
+  return "fishbone-progress";
 }
 
 // The dashboard the coordinator passed in the environment (#90), when it did.
-// TIDEMARK_DASHBOARD, or ORCA_PROGRESS_DASHBOARD, its name before #252.
 export function dashboardFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return env.TIDEMARK_DASHBOARD?.trim() || env.ORCA_PROGRESS_DASHBOARD?.trim() || undefined;
+  return env.FISHBONE_PROGRESS_DASHBOARD?.trim() || undefined;
 }
 
 // The one global flag: --dashboard <path>, before or after the command. It is
@@ -236,11 +230,11 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
     const argument = argv[index];
     if (argument === "--dashboard") {
       const value = argv[++index];
-      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use TIDEMARK_DASHBOARD).");
+      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use FISHBONE_PROGRESS_DASHBOARD).");
       dashboard = value;
     } else if (argument.startsWith("--dashboard=")) {
       dashboard = argument.slice("--dashboard=".length);
-      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use TIDEMARK_DASHBOARD).");
+      if (!dashboard.trim()) throw new UsageError("--dashboard needs a worktree path (or use FISHBONE_PROGRESS_DASHBOARD).");
     } else if (argument === "--") {
       // After --, nothing is a flag; the command's own parser decides.
       rest.push(...argv.slice(index));
@@ -256,9 +250,9 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
 // an existing folder with a git root or a Tidemark log already. A typo is a
 // refused command, not a brand-new dashboard nobody sees (#90 fix round 1).
 function dashboardTarget(options: CliOptions, dashboard: string, fromEnv: boolean): string {
-  const source = fromEnv ? "TIDEMARK_DASHBOARD" : "--dashboard";
+  const source = fromEnv ? "FISHBONE_PROGRESS_DASHBOARD" : "--dashboard";
   const hint = fromEnv
-    ? " Unset TIDEMARK_DASHBOARD (or ORCA_PROGRESS_DASHBOARD) or pass --dashboard to choose another."
+    ? " Unset FISHBONE_PROGRESS_DASHBOARD or pass --dashboard to choose another."
     : ' Pass the coordinator\'s worktree path as --dashboard "<path>".';
   let root: string;
   try {
@@ -671,7 +665,7 @@ const commands: Record<string, RecordCommand> = {
       // its terminal a handle from the start, which names the agent just as #155's
       // questions do. Only a claim with neither is refused.
       if (!session && !terminalHandle)
-        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as TIDEMARK_AGENT_ID.");
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as FISHBONE_PROGRESS_AGENT_ID.");
       // A skipped ticket is not work to pick up again; a done one is when a review
       // sends it back, so claiming it reopens it below.
       const reopened = ticket.status === "done";
@@ -1272,8 +1266,8 @@ const RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 const RECAP_SUMMARY =
   `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 const INSTALL_SUMMARY =
-  "Write the tidemark launcher (default ~/.local/bin/tidemark). It runs this command from the copy of the plugin Orca runs. A launcher named orca-progress, the command's earlier name, runs the same command.";
-const DEFAULT_LAUNCHER = "~/.local/bin/tidemark";
+  "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs. Launchers this plugin wrote under the command's retired names (tidemark, orca-progress) in the same folder are removed.";
+const DEFAULT_LAUNCHER = "~/.local/bin/fishbone-progress";
 
 function help(): string {
   return [
@@ -1281,7 +1275,7 @@ function help(): string {
     "",
     `Records progress for this worktree, shown by the Fishbone Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
     `Add --help after any command for its options.`,
-    `--dashboard <path>, or TIDEMARK_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Fishbone Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
+    `--dashboard <path>, or FISHBONE_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a Fishbone Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with Fishbone Progress (docs/workflow.md):`,
     `  Coordinator: one ticket per unit of work, sized with --points 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start) and --source; dispatch with the ticket id and the dashboard; never claim, and leave workers' status and stage to them; when a review sends work back, dispatch the worker again with the findings.`,
@@ -1301,7 +1295,7 @@ function help(): string {
 export async function runCli(argv: string[], options: CliOptions): Promise<number> {
   const out = options.out ?? ((line: string) => console.log(line));
   const now = options.now ?? (() => new Date());
-  USAGE_NAME = options.program ?? "tidemark";
+  USAGE_NAME = options.program ?? "fishbone-progress";
   let args = argv;
   let flag: string | undefined;
   try {
@@ -1501,17 +1495,16 @@ if (isMain()) {
   // When both folders exist, say once, on stderr, which one is used: stdout
   // stays what scripts and agents read.
   const migration = migrateStateOnStart();
-  if (migration?.state === "both" && migration.message) console.error(`tidemark: ${migration.message}`);
+  if (migration?.state === "both" && migration.message) console.error(`fishbone-progress: ${migration.message}`);
   runCli(process.argv.slice(2), {
     cwd: process.cwd(),
     program: programName(),
     // Orca gives every agent session ORCA_AGENT_SESSION_ID; the plugin's
     // agent-launch hook sets the workspace for subagents in their own checkouts.
-    agentId: process.env.TIDEMARK_AGENT_ID || process.env.ORCA_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
+    agentId: process.env.FISHBONE_PROGRESS_AGENT_ID || process.env.ORCA_AGENT_SESSION_ID || undefined,
     terminalHandle: process.env.ORCA_TERMINAL_HANDLE || undefined,
-    // PROGRESS_AGENT_CWD is what the launch hook sets (#162). The ORCA_ name is
-    // still read: the first version of the hook sent it, and Orca refused it.
-    agentCwd: process.env.PROGRESS_AGENT_CWD || process.env.ORCA_PROGRESS_AGENT_CWD || undefined,
+    // PROGRESS_AGENT_CWD is what the launch hook sets (#162).
+    agentCwd: process.env.PROGRESS_AGENT_CWD || undefined,
     // The dashboard the coordinator named (#90), when it did.
     dashboard: dashboardFromEnv(),
     // Where Orca's own CLI says this session is, which is what a ticket claim

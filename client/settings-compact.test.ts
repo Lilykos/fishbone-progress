@@ -78,11 +78,11 @@ function stubOrca(stored: Record<string, unknown>) {
           case "progress.whats-new.get":
             return null;
           case "progress.launcher.status":
-            return { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true };
+            return { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true };
           case "progress.tools.status":
             return { state: "unsupported" };
           case "progress.skill.status":
-            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] };
+            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] };
           case "progress.skill.read":
             return { markdown: "# tidemark\n\nRecord progress for this worktree.", description: "Record progress" };
           default:
@@ -164,7 +164,7 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     assert.match(group("questions")?.textContent ?? "", /What agents do while a question waits/, "Questions leads with what the choices do");
 
     // A healthy setup keeps to one quiet row and offers no repair buttons.
-    assert.match(group("setup")?.textContent ?? "", /The tidemark command, the agent skill and its sync are up to date\./);
+    assert.match(group("setup")?.textContent ?? "", /The fishbone-progress command, the agent skill and its sync are up to date\./);
     assert.equal(
       [...document.body.querySelectorAll<HTMLElement>("[role=button]")].filter((button) => /^(Install|Update|Sync) (command|skill)$/.test(button.textContent ?? "")).length,
       0,

@@ -266,7 +266,7 @@ test("the command says once on stderr when both folders exist, and stdout is unc
   const ran = await promisify(execFile)(process.execPath, [cli, "--help"], { env, cwd: where });
   const lines = ran.stderr.split("\n").filter((line) => line.includes("Both "));
   assert.equal(lines.length, 1, ran.stderr);
-  assert.match(lines[0], /^tidemark: Both .* Tidemark uses /);
+  assert.match(lines[0], /^fishbone-progress: Both .* Tidemark uses /);
   assert.doesNotMatch(ran.stdout, /Both /);
-  assert.match(ran.stdout, /^Usage: tidemark/);
+  assert.match(ran.stdout, /^Usage: fishbone-progress/);
 });

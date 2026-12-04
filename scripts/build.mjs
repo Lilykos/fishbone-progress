@@ -1,4 +1,4 @@
-// Builds what Orca runs, from source: the worker and the tidemark command.
+// Builds what Orca runs, from source: the worker and the fishbone-progress command.
 // Orca installs plugins from Git with no build step, so dist/ is committed.
 import { realpathSync } from "node:fs";
 import { ownsPackages } from "./own-packages.mjs";
@@ -32,7 +32,7 @@ async function buildAll() {
   requireOwnPackages();
   await build({ ...common, entryPoints: ["src/worker.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/worker.mjs" });
   // Upstream's own command build (its build:cli script), at the path its launcher runs.
-  // #252: a shebang, so the package's two bin names (tidemark, orca-progress) run it.
+  // A shebang, so the package's bin (fishbone-progress) runs it.
   await build({ ...common, entryPoints: ["server/cli.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/server/cli.js", banner: { js: "#!/usr/bin/env node" } });
 
   // The panel: upstream's React Native client on react-native-web, in one module

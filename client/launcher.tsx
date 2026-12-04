@@ -74,8 +74,8 @@ export function skillNotice(status: SkillStatus, m: ProgressMessages = messages)
     case "missing":
       return { text: m.skillMissing(folders("missing").join(m.listSeparator), skipped), action: m.installSkill };
     case "outdated": {
-      // #252: only links under the skill's earlier name are left to replace.
-      const legacy = status.targets.filter((target) => target.state === "outdated").every((target) => /[\\/]orca-progress$/.test(target.path));
+      // Only links under the skill's retired names (tidemark, orca-progress) are left to replace.
+      const legacy = status.targets.filter((target) => target.state === "outdated").every((target) => /[\\/](?:tidemark|orca-progress)$/.test(target.path));
       return { text: (legacy ? m.skillLegacy : m.skillOutdated)(folders("outdated").join(m.listSeparator), skipped), action: m.updateSkill };
     }
     case "foreign":
@@ -91,10 +91,10 @@ export type SetupRowKind = "command" | "skill" | "sync" | "read";
 // A row without an action (a foreign file) is reported but never replaced.
 export type SetupRow = { id: SetupRowKind; icon: string; title: string; text: string; action?: string; repair?: "command" | "skill" | "reload" };
 
-// The agent folder a skill path is in: the skill is named tidemark, or
-// orca-progress before #252.
+// The agent folder a skill path is in: the skill is named fishbone-progress, or one
+// of its retired names (tidemark, orca-progress).
 function folderOf(path: string) {
-  return path.replace(/[\\/](?:tidemark|orca-progress)$/, "");
+  return path.replace(/[\\/](?:fishbone-progress|tidemark|orca-progress)$/, "");
 }
 
 // #57: the one place that decides what setup needs attention. Empty when the

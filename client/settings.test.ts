@@ -66,11 +66,11 @@ function stubOrca() {
           case "progress.whats-new.get":
             return null;
           case "progress.launcher.status":
-            return { path: "/tmp/home/.local/bin/tidemark", state: "current", onPath: true };
+            return { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true };
           case "progress.tools.status":
             return { state: "unsupported" };
           case "progress.skill.status":
-            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/tidemark", state: "current" }] };
+            return { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] };
           case "progress.skill.read":
             return { markdown: "# tidemark\n\nRecord progress for this worktree.", description: "Record progress" };
           default:
@@ -109,7 +109,7 @@ test("the cog's Settings keeps a healthy setup quiet and toggles notifications o
   assert.match(settingsText(), /Keep building/, "the cog opens Progress's Settings");
 
   // A healthy setup says so once, quietly: no warning copy, no repair buttons.
-  assert.match(settingsText(), /The tidemark command, the agent skill and its sync are up to date\./);
+  assert.match(settingsText(), /The fishbone-progress command, the agent skill and its sync are up to date\./);
   assert.equal(
     [...document.body.querySelectorAll<HTMLElement>("[role=button]")].filter((button) => /^(Install|Update|Sync) (command|skill)$/.test(button.textContent ?? "")).length,
     0,

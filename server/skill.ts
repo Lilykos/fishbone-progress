@@ -5,10 +5,10 @@ import { launcherPluginDirectory, pluginRoot } from "./launcher.ts";
 import { installWithSkillshare, refreshSkillshare, skillshareStatus } from "./skillshare.ts";
 import { linkFolderIn, removeLinkIn } from "./system.ts";
 
-export const SKILL_NAME = "tidemark";
-// Tidemark (#252): the skill's name before the rename. A link by that name that
-// this plugin made is replaced by Install skill.
-export const LEGACY_SKILL_NAME = "orca-progress";
+export const SKILL_NAME = "fishbone-progress";
+// The skill's retired names: tidemark, and orca-progress before #252. A link by
+// either name that this plugin made is removed by Install skill.
+export const LEGACY_SKILL_NAMES = ["tidemark", "orca-progress"] as const;
 // The plugin's manifest id now, and before #252.
 const PLUGIN_IDS = ["tidemark", "progress"];
 
@@ -18,9 +18,9 @@ export function defaultSkillPaths(home = homedir()): string[] {
   return [".agents", ".claude", ".codex"].map((folder) => join(home, folder, "skills", SKILL_NAME));
 }
 
-// Where Install skill put the skill before #252.
+// Where Install skill put the skill under its retired names.
 export function legacySkillPaths(home = homedir()): string[] {
-  return defaultSkillPaths(home).map((path) => join(dirname(path), LEGACY_SKILL_NAME));
+  return defaultSkillPaths(home).flatMap((path) => LEGACY_SKILL_NAMES.map((name) => join(dirname(path), name)));
 }
 
 export function skillSource(pluginDirectory: string): string {
@@ -89,15 +89,15 @@ async function link(path: string, pluginDirectory: string) {
   await linkFolderIn(dirname(path), basename(path), skillSource(pluginDirectory));
 }
 
-// #252: whether a link at a legacy path (skills/orca-progress) is one this
-// plugin made before the rename. It leads into a copy of this plugin, or, once
+// Whether a link at a retired path (skills/tidemark, skills/orca-progress) is one
+// this plugin made under that name. It leads into a copy of this plugin, or, once
 // Orca has removed that copy, into this plugin's folder where Orca keeps plugins. A link elsewhere
 // or a real folder is someone else's and is never removed.
 export async function isLegacyLink(path: string, pluginDirectory: string): Promise<boolean> {
   const stats = await lstat(path).catch(() => null);
   if (!stats?.isSymbolicLink()) return false;
   const target = resolve(dirname(path), await readlink(path));
-  if (basename(target) !== LEGACY_SKILL_NAME || basename(dirname(target)) !== "skills") return false;
+  if (!(LEGACY_SKILL_NAMES as readonly string[]).includes(basename(target)) || basename(dirname(target)) !== "skills") return false;
   const root = dirname(dirname(target));
   if (await isCopyOfThisPlugin(root, pluginDirectory)) return true;
   // Once Orca has removed that copy, only its folder name is left to go by:

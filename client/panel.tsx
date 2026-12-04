@@ -236,7 +236,7 @@ function EmptyState({ colors, hostId, workspaceId, file }: { colors: Colors; hos
         <View style={{ gap: 10 }}>
           <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
-              {`tidemark start "Build the export feature"\ntidemark ticket add "Export button" --points 3`}
+              {`fishbone-progress start "Build the export feature"\nfishbone-progress ticket add "Export button" --points 3`}
             </Text>
           </View>
           {/* The other way to start, next to the command it replaces. */}
