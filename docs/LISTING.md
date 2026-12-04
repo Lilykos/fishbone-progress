@@ -74,7 +74,7 @@ The cover and screenshots as `orca-plugin.json` declares them. Sizes are the pix
 
 | # | File | Size | Caption | Alt text |
 | --- | --- | --- | --- | --- |
-| Cover | `docs/catalog/cover.webp` | 1600×1000 | (cover: no caption) | The fishbone Progress logo and name, the line A live progress dashboard for every worktree, and the fishbone Progress panel rising out of a sea-green wave. |
+| Cover | `docs/catalog/cover.webp` | 1600×1000 | (cover: no caption) | The fishbone Progress logo and wordmark, the line A live progress dashboard for every worktree, and the fishbone Progress panel rising out of a sea-green wave. |
 | 1 | `docs/catalog/1-dashboard.webp` | 1600×1000 | The panel mid-run: how much is done, time worked and left, and one bar segment per ticket. | The fishbone Progress panel mid-run: 3 of 9 tasks done, 1 stuck, Done ~36%, Worked 8h 4m, Left ~4h 21m, the bar, a question, a Stuck card and the Tasks list. |
 | 2 | `docs/catalog/2-questions.webp` | 1600×1000 | An agent's question, with lettered options, a recommendation and Record answer. | A question in the panel and its dialog: options A (recommended), B and C with their consequences, a field for your own answer and Record answer. |
 | 3 | `docs/catalog/3-points.webp` | 1600×1000 | Each ticket is sized in story points, and its time is every minute it is working. | The bar's tooltip over Task 04 (5 points, Review), ticket rows with their stage, agent, issue and running time, and Task 05's size, 3 points. |

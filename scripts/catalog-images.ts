@@ -199,10 +199,10 @@ function page(poster: Poster, wordmark: string, wordmarkDark: string) {
 
 // Where things sit in the 1000 px wide panel shots, in their own pixels: the run's
 // numbers and bar, the Questions card and Task 05's row.
-const NUMBERS = { x: 0, y: 334, width: 1000, height: 126 };
-const QUESTIONS = { x: 20, y: 490, width: 960, height: 242 };
-const TASK_05 = { x: 26, y: 1360, width: 949, height: 146 };
-const PANEL = { x: 0, y: 0, width: 1000, height: 2080 };
+const NUMBERS = { x: 0, y: 370, width: 1000, height: 126 };
+const QUESTIONS = { x: 20, y: 526, width: 960, height: 242 };
+const TASK_05 = { x: 26, y: 1396, width: 949, height: 146 };
+const PANEL = { x: 0, y: 0, width: 1000, height: 2116 };
 
 // Each screenshot pairs the panel element you see with what it opens or explains:
 // the element sits under the headline, the larger view rises out of the water.
@@ -215,9 +215,9 @@ function posters(deliverables: string, tooltip: { path: string; x: number; width
       kind: "cover",
       headline: "A live progress dashboard for every worktree",
       waterline: 660,
-      // Cut between the Stuck card (ends at 960) and the Tasks card (starts at 984), then
+      // Cut between the Stuck card (ends at 996) and the Tasks card (starts at 1020), then
       // white: the wave crosses blank panel, never a card's edge.
-      html: shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 976 }, left: 940, top: 96, width: 560, fill: "#ffffff", height: 700 }),
+      html: shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 1012 }, left: 940, top: 96, width: 560, fill: "#ffffff", height: 700 }),
     },
     {
       name: "1-dashboard",
@@ -245,7 +245,7 @@ function posters(deliverables: string, tooltip: { path: string; x: number; width
       html:
         // The header whole, and under it, at the same scale and right under where it opens,
         // the real tooltip over Task 04's segment.
-        shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 458 }, left: 760, top: 96, width: 760, z: 2 }) +
+        shotHtml({ src: s("panel-light.webp"), crop: { x: 0, y: 0, width: 1000, height: 494 }, left: 760, top: 96, width: 760, z: 2 }) +
         shotHtml({ src: `file://${tooltip.path}`, crop: { x: 0, y: 0, width: tooltip.width, height: tooltip.height }, sourceWidth: tooltip.width, left: Math.round(760 + tooltip.x * 0.76), top: 476, width: Math.round(tooltip.width * 0.76), z: 2, radius: 14 }) +
         shotHtml({ src: s("rows-light.webp"), crop: { x: 26, y: 156, width: 948, height: 511 }, left: 96, top: 470, width: 664, z: 1 }) +
         shotHtml({ src: s("ticket-dialog-light.webp"), crop: { x: 26, y: 128, width: 948, height: 216 }, left: 860, top: 700, width: 560, z: 1, radius: 14 }),
