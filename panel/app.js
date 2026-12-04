@@ -51239,9 +51239,10 @@ function DashboardView({
           margin: 12,
           marginBottom: 0,
           padding: 10,
-          borderWidth: 1,
-          borderColor: colors3.statusWarning,
-          borderRadius: 6
+          borderRadius: 6,
+          // Fishbone (guide §5.8): an attention callout is the state recipe, a tint and an inset ring.
+          ...stateTint(colors3.statusWarning),
+          ...stateRing(colors3.statusWarning)
         },
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: "TriangleAlert", size: 14, color: colors3.statusWarning }) }),
@@ -51348,36 +51349,39 @@ function Card2({
 var STUCK_ICON = { blocked: "Ban", manual: "Flag" };
 function StuckSection({ colors: colors3, items, now }) {
   const narrow = useNarrow();
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { margin: 12, marginBottom: 0, borderWidth: 1, borderColor: colors3.statusDanger, borderRadius: 6, overflow: "hidden" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
-      SectionTitle,
-      {
-        colors: colors3,
-        icon: "OctagonAlert",
-        title: messages.stuck,
-        color: stateInk(colors3.statusDanger, colors3),
-        style: { borderBottomWidth: 1, borderBottomColor: colors3.border }
-      }
-    ),
-    items.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
-      View_default,
-      {
-        style: { flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: index ? 1 : 0, borderTopColor: colors3.border },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: STUCK_ICON[item.kind], size: 14, color: colors3.statusDanger }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: item.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
-              item.kind === "blocked" ? messages.blockedSince(item.note, narrow) : null,
-              item.kind === "manual" ? `${item.ticketId ? `${item.reason}${messages.sentenceBreak}` : ""}${messages.flagged}` : null,
-              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(When, { colors: colors3, iso: item.since, now })
+  return (
+    // Fishbone (guide §5.8): the Stuck card is an attention callout, the state recipe in the danger colour.
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { margin: 12, marginBottom: 0, borderRadius: 6, overflow: "hidden", ...stateTint(colors3.statusDanger), ...stateRing(colors3.statusDanger) }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+        SectionTitle,
+        {
+          colors: colors3,
+          icon: "OctagonAlert",
+          title: messages.stuck,
+          color: stateInk(colors3.statusDanger, colors3),
+          style: { borderBottomWidth: 1, borderBottomColor: colors3.border }
+        }
+      ),
+      items.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+        View_default,
+        {
+          style: { flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: index ? 1 : 0, borderTopColor: colors3.border },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(View_default, { style: { paddingTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Icon2, { name: STUCK_ICON[item.kind], size: 14, color: colors3.statusDanger }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(View_default, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Text_default, { style: { color: colors3.foreground, fontSize: 13, lineHeight: 18 }, children: item.title }),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(Text_default, { style: { color: colors3.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: [
+                item.kind === "blocked" ? messages.blockedSince(item.note, narrow) : null,
+                item.kind === "manual" ? `${item.ticketId ? `${item.reason}${messages.sentenceBreak}` : ""}${messages.flagged}` : null,
+                /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(When, { colors: colors3, iso: item.since, now })
+              ] })
             ] })
-          ] })
-        ]
-      },
-      item.key
-    ))
-  ] });
+          ]
+        },
+        item.key
+      ))
+    ] })
+  );
 }
 function TicketList({
   colors: colors3,

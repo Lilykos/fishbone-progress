@@ -19,7 +19,7 @@ import { NeedsYouSection } from "./needs-you";
 import { Logo } from "./logo";
 import { BrandHeader, ErrorCallout, LoadingSkeleton } from "./brand-header";
 import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
-import { headerSurface, raised, stateInk } from "./surfaces";
+import { headerSurface, raised, stateInk, stateRing, stateTint } from "./surfaces";
 import { TintedIcon } from "./state-marks";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
@@ -442,9 +442,10 @@ function DashboardView({
               margin: 12,
               marginBottom: 0,
               padding: 10,
-              borderWidth: 1,
-              borderColor: colors.statusWarning,
               borderRadius: 6,
+              // Fishbone (guide §5.8): an attention callout is the state recipe, a tint and an inset ring.
+              ...stateTint(colors.statusWarning),
+              ...stateRing(colors.statusWarning),
             }}
           >
             {/* Optical: centers the 14px icon on the first 18px line. */}
@@ -588,7 +589,8 @@ const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", manual: 
 function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem[]; now: number }) {
   const narrow = useNarrow();
   return (
-    <View style={{ margin: 12, marginBottom: 0, borderWidth: 1, borderColor: colors.statusDanger, borderRadius: 6, overflow: "hidden" }}>
+    // Fishbone (guide §5.8): the Stuck card is an attention callout, the state recipe in the danger colour.
+    <View style={{ margin: 12, marginBottom: 0, borderRadius: 6, overflow: "hidden", ...stateTint(colors.statusDanger), ...stateRing(colors.statusDanger) }}>
       <SectionTitle
         colors={colors}
         icon="OctagonAlert"
