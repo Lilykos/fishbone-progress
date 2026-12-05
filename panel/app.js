@@ -43423,8 +43423,7 @@ var messages = {
     dots: "Dots",
     bars: "Bars",
     orbit: "Orbit",
-    pie: "Pie",
-    agent: "Agent's own"
+    pie: "Pie"
   },
   noteKinds: {
     new: "New",
@@ -46018,13 +46017,15 @@ var notificationsSettings = defineSettings({
   version: 1,
   schema: object({ questions: boolean2().default(true) })
 });
-var WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie", "agent"];
+var WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie"];
 var DEFAULT_WORKING_INDICATOR = "spinner";
 var workingIndicatorSettings = defineSettings({
   id: "display",
   scope: "host",
   version: 1,
-  schema: object({ workingIndicator: _enum(WORKING_INDICATORS).default(DEFAULT_WORKING_INDICATOR) })
+  // #276: a stored value this build does not offer (`agent`, or anything else) reads as the
+  // default instead of making the whole section invalid, so the dropdown still works.
+  schema: object({ workingIndicator: _enum(WORKING_INDICATORS).catch(DEFAULT_WORKING_INDICATOR) })
 });
 
 // client/agent-icons.ts
@@ -46358,17 +46359,8 @@ function AgentMark({ kind, color, size = 12 }) {
 var SPARKLE_FRAMES = ["\xB7", "\u2722", "\u2733", "\u2736", "\u273B", "\u273D"];
 var BRAILLE_FRAMES = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
 var GLYPH_MS = 120;
-function agentIndicatorOf(kind) {
-  const title = agentIconOf(kind)?.title;
-  if (title === "Claude") return "sparkle";
-  if (title === "Codex" || title === "Pi") return "braille";
-  return "spinner";
-}
-function workingIndicatorOf(style, agentKind) {
-  if (style === "spinner" || style === "sparkle" || style === "braille" || style === "pulse" || style === "dots") return style;
-  if (style === "bars" || style === "orbit" || style === "pie") return style;
-  if (style === "agent") return agentIndicatorOf(agentKind);
-  return DEFAULT_WORKING_INDICATOR;
+function workingIndicatorOf(style) {
+  return WORKING_INDICATORS.find((known) => known === style) ?? DEFAULT_WORKING_INDICATOR;
 }
 var easeInOut2;
 var EASE_IN_OUT = (t) => (easeInOut2 ??= Easing_default2.inOut(Easing_default2.ease))(t);
@@ -46553,13 +46545,12 @@ function WorkingIndicator({
   colors: colors3,
   surface = "surface0",
   restsOn = "surface0",
-  agentKind,
   size = 13,
   reduced: known
 }) {
   const motionReduced = useReducedMotion();
   const reduced = known ?? motionReduced;
-  const resolved = workingIndicatorOf(style, agentKind);
+  const resolved = workingIndicatorOf(style);
   const ink = useWorkingInk(colors3, surface, restsOn);
   const background = surfaceBackground(colors3, void 0, surface, restsOn) ?? void 0;
   const drawing = { ink, size, reduced };
@@ -47299,7 +47290,7 @@ function OwnerState({
   const badge2 = Math.min(13, size - 1);
   switch (ownerIndicator(presence)) {
     case "dots":
-      return ownerMark({ colors: colors3, agentKind, size, badge: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(WorkingIndicator, { style, colors: colors3, surface: "surface1", agentKind, size: badge2 }) });
+      return ownerMark({ colors: colors3, agentKind, size, badge: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(WorkingIndicator, { style, colors: colors3, surface: "surface1", size: badge2 }) });
     case "clock":
       return ownerMark({ colors: colors3, agentKind, size, badge: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(ClockBadge, { colors: colors3, surface: "surface1", size: badge2 }) });
     case "ring":
@@ -51672,7 +51663,7 @@ function IndicatorPreview({ colors: colors3, style }) {
     colors: colors3,
     agentKind: PREVIEW_AGENT,
     size: 14,
-    badge: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(WorkingIndicator, { style, colors: colors3, surface: "surface1", agentKind: PREVIEW_AGENT })
+    badge: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(WorkingIndicator, { style, colors: colors3, surface: "surface1" })
   });
 }
 function WorkingIndicatorSettings({ colors: colors3 }) {

@@ -532,17 +532,14 @@ test("the owner's chosen working style draws only while its owner works", () => 
   assert.deepEqual(unknown.working, [], "a session Orca can't place still draws no animation");
   assert.equal(unknown.plainDots, 1);
 
-  // Agent's own follows the brand of the owner Orca reports.
-  h.setIndicator("agent");
+  // #276: the owner's brand no longer picks the style; the chosen one is drawn for every brand.
+  h.setIndicator("sparkle");
   h.setAgent({ title: "Claude", agent: "claude", requiresAttention: false, attentionReason: null, status: "running" });
   const claude = render(h, ticket({ owner: { agentId: "agent-claude", claimed: false } }));
-  assert.deepEqual(claude.working, ["working-indicator-sparkle"], "Claude's own is the sparkle");
+  assert.deepEqual(claude.working, ["working-indicator-sparkle"], "Claude draws the chosen sparkle");
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   const pi = render(h, ticket({ owner: { agentId: "agent-pi", claimed: false } }));
-  assert.deepEqual(pi.working, ["working-indicator-braille"], "Pi's own is braille");
-  h.setAgent({ title: "OpenCode", agent: "opencode", requiresAttention: false, attentionReason: null, status: "running" });
-  const other = render(h, ticket({ owner: { agentId: "agent-opencode", claimed: false } }));
-  assert.deepEqual(other.working, ["working-indicator-spinner"], "any other brand keeps the spinner");
+  assert.deepEqual(pi.working, ["working-indicator-sparkle"], "Pi draws the chosen sparkle too");
 });
 
 // Owner extra: the state column is centered both ways against the whole row, so

@@ -1,6 +1,6 @@
 // #103: the owner picks how a working ticket's row draws its agent at work.
 // These are the marks themselves: each style, their fixed boxes and colours, the
-// still frame under reduced motion, and how "Agent's own" follows the brand.
+// still frame under reduced motion, and what a value this build doesn't offer draws (#276).
 // #111: the colour is the panel's ink — black on a light panel, white on a dark
 // one — for every style, the sparkle included, so a theme whose accent sinks into
 // its background still shows the mark.
@@ -147,13 +147,13 @@ test("every working style draws its own mark, and the dots stay the three dots (
     orbit: "working-indicator-orbit",
     pie: "working-indicator-pie",
   };
-  for (const style of WORKING_INDICATORS.filter((value) => value !== "agent")) {
+  for (const style of WORKING_INDICATORS) {
     const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: false }));
     assert.ok(view.container.querySelector(`[data-testid="${expected[style]}"]`), `${style} draws its own mark`);
     await view.stop();
   }
   // The issue's list of styles is what Settings offers.
-  assert.deepEqual([...WORKING_INDICATORS], ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie", "agent"]);
+  assert.deepEqual([...WORKING_INDICATORS], ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie"]);
   assert.equal(DEFAULT_WORKING_INDICATOR, "spinner", "the default is the spinner");
 });
 
@@ -199,52 +199,36 @@ test("glyph styles sit in a fixed box at the row's size, so text never shifts", 
 
 test("reduced motion shows a still frame for every style (#59)", async () => {
   for (const style of WORKING_INDICATORS) {
-    const moving = await mount(h(WorkingIndicator, { style, colors: LIGHT, agentKind: "claude", reduced: false }));
+    const moving = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: false }));
     const movingIds = [...moving.container.querySelectorAll<HTMLElement>("[data-testid]")].map((node) => node.dataset.testid ?? "");
     assert.ok(movingIds.some((id) => !id.endsWith("-still")), `${style} animates while motion is allowed`);
     await moving.stop();
 
-    const still = await mount(h(WorkingIndicator, { style, colors: LIGHT, agentKind: "claude", reduced: true }));
+    const still = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: true }));
     const stillIds = [...still.container.querySelectorAll<HTMLElement>("[data-testid]")].map((node) => node.dataset.testid ?? "");
     assert.ok(stillIds.length > 0 && stillIds.every((id) => id.endsWith("-still")), `${style} holds a still frame under reduced motion`);
     await still.stop();
   }
 });
 
-test("Agent's own follows the brand: sparkle for Claude, braille for Codex and Pi, spinner otherwise", () => {
-  const { agentIndicatorOf, workingIndicatorOf } = marks();
-  for (const kind of ["claude", "claude-agent-teams", "openclaude"]) {
-    assert.equal(agentIndicatorOf(kind), "sparkle", `${kind} reads as Claude`);
-  }
-  for (const kind of ["codex", "pi", "omp"]) {
-    assert.equal(agentIndicatorOf(kind), "braille", `${kind} reads as Codex or Pi`);
-  }
-  for (const kind of ["opencode", "opencode2", "gemini", "aider", null, undefined, ""]) {
-    assert.equal(agentIndicatorOf(kind), "spinner", `${String(kind)} keeps the plain spinner`);
-  }
-  // The row resolves the setting the same way.
-  assert.equal(workingIndicatorOf("agent", "claude"), "sparkle");
-  assert.equal(workingIndicatorOf("agent", "pi"), "braille");
-  assert.equal(workingIndicatorOf("agent", "opencode"), "spinner");
-  assert.equal(workingIndicatorOf("braille", "claude"), "braille", "an explicit style beats the agent's own");
-  // A stored value this build doesn't know is not allowed to break the row.
-  assert.equal(workingIndicatorOf("mystery" as never, "claude"), "spinner");
-});
+// #276: the agent-specific style is gone. A value this build does not offer, `agent`
+// included, draws the default spinner, whatever agent the row belongs to.
+test("a value this build doesn't offer draws the default spinner (#276)", async () => {
+  const { workingIndicatorOf } = marks();
+  for (const style of WORKING_INDICATORS) assert.equal(workingIndicatorOf(style), style, `${style} is drawn as itself`);
+  assert.equal(workingIndicatorOf(undefined), "spinner", "no value reads as the spinner");
+  assert.equal(workingIndicatorOf("agent" as never), "spinner", "the removed agent style reads as the spinner");
+  assert.equal(workingIndicatorOf("mystery" as never), "spinner", "a garbage value reads as the spinner");
 
-test("Agent's own renders the agent's mark for the row's agent kind", async () => {
-  const claude = await mount(h(WorkingIndicator, { style: "agent", colors: LIGHT, agentKind: "claude", reduced: true }));
-  assert.ok(claude.container.querySelector('[data-testid="working-indicator-sparkle-still"]'), "Claude gets the sparkle");
-  await claude.stop();
-  const pi = await mount(h(WorkingIndicator, { style: "agent", colors: LIGHT, agentKind: "pi", reduced: true }));
-  assert.ok(pi.container.querySelector('[data-testid="working-indicator-braille-still"]'), "Pi gets braille");
-  await pi.stop();
-  const unknown = await mount(h(WorkingIndicator, { style: "agent", colors: LIGHT, agentKind: null, reduced: true }));
-  assert.ok(unknown.container.querySelector('[data-testid="working-indicator-spinner-still"]'), "an unknown brand gets the spinner");
-  await unknown.stop();
+  for (const style of ["agent", "mystery"] as const) {
+    const view = await mount(h(WorkingIndicator, { style: style as never, colors: LIGHT, reduced: true }));
+    assert.ok(view.container.querySelector('[data-testid="working-indicator-spinner-still"]'), `${style} draws the spinner`);
+    await view.stop();
+  }
 });
 
 // #111: the owner reported working indicators disappearing against the panel.
-// Every working mark, the sparkle and Agent's own included, is drawn in the
+// Every working mark, the sparkle included, is drawn in the
 // panel's ink: black on a light panel and white on a dark one, whatever the
 // theme's accent is, and never a warm colour of the sparkle's own.
 test("every working mark is drawn in the panel's ink: black on a light panel, white on a dark one", async () => {
@@ -257,13 +241,7 @@ test("every working mark is drawn in the panel's ink: black on a light panel, wh
       assert.deepEqual(painted(view.container), [rgb(ink)], `${style} on the ${name} panel paints only the panel's ink`);
       await view.stop();
     }
-    // Agent's own resolves to a brand mark, and both brands are the same ink.
-    for (const agentKind of ["claude", "pi", "opencode"] as const) {
-      const agent = await mount(h(WorkingIndicator, { style: "agent", colors, agentKind, reduced: true }));
-      assert.deepEqual(painted(agent.container), [rgb(ink)], `Agent's own (${agentKind}) on the ${name} panel paints the ink`);
-      await agent.stop();
-    }
-    const contrast = contrastRatio(ink, colors.surface0);
+      const contrast = contrastRatio(ink, colors.surface0);
     assert.ok(contrast >= 4.5, `the ${name} panel's ink has ${contrast.toFixed(2)}:1 against its background`);
   }
 
@@ -294,7 +272,7 @@ test("the sparkle keeps its frames and draws in the panel's ink, with no warm ac
     assert.ok(contrastRatio(ink, colors.surface0) >= 3, `${name}: the sparkle clears a mark's 3:1`);
   }
   // And the amber that used to be drawn is gone from every working style.
-  for (const style of WORKING_INDICATORS.filter((value) => value !== "agent")) {
+  for (const style of WORKING_INDICATORS) {
     const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: true }));
     assert.equal(painted(view.container).includes(rgb("#f59e0b")), false, `${style} paints no warm amber`);
     await view.stop();

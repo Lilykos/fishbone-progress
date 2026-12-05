@@ -109,8 +109,8 @@ test("the manifest keeps only the settings that still exist, with no new access"
   );
   assert.deepEqual(
     manifest.contributes.settings.find((setting: { key: string }) => setting.key === "display.workingIndicator"),
-    { key: "display.workingIndicator", title: "Working indicator", type: "string", enum: ["spinner", "sparkle", "braille", "pulse", "dots", "agent"], default: "spinner" },
-    "one string setting with the six styles and the spinner as default (#103)",
+    { key: "display.workingIndicator", title: "Working indicator", type: "string", enum: ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie"], default: "spinner" },
+    "one string setting with the eight styles and the spinner as default (#103, #276)",
   );
   assert.deepEqual(manifest.capabilities, [
     { kind: "workspace:read" },

@@ -32,7 +32,6 @@ export const messages: ProgressMessages = {
     bars: "Bars",
     orbit: "Orbit",
     pie: "Pie",
-    agent: "Agent's own",
   },
   noteKinds: {
     new: "New",

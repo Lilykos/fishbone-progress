@@ -337,7 +337,7 @@ function OwnerState({
   presence: AgentPresence;
   colors: Colors;
   label: string;
-  // The owner's brand: the mark on the left, and "Agent's own" (#103).
+  // The owner's brand: the mark on the left.
   agentKind?: string | null;
   size: number;
 }) {
@@ -347,7 +347,7 @@ function OwnerState({
   const badge = Math.min(13, size - 1);
   switch (ownerIndicator(presence)) {
     case "dots":
-      return ownerMark({ colors, agentKind, size, badge: <WorkingIndicator style={style} colors={colors} surface="surface1" agentKind={agentKind} size={badge} /> });
+      return ownerMark({ colors, agentKind, size, badge: <WorkingIndicator style={style} colors={colors} surface="surface1" size={badge} /> });
     case "clock":
       return ownerMark({ colors, agentKind, size, badge: <ClockBadge colors={colors} surface="surface1" size={badge} /> });
     case "ring":
@@ -382,7 +382,7 @@ export function TicketStatusIcon({
   waiting: boolean;
   // What the ticket's owner is doing, when it has one (#74).
   presence: AgentPresence | null;
-  // The owner's brand, for the "Agent's own" working style (#103).
+  // The owner's brand, for its mark.
   agentKind?: string | null;
   size?: number;
 }) {

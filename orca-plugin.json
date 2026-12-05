@@ -68,7 +68,9 @@
           "braille",
           "pulse",
           "dots",
-          "agent"
+          "bars",
+          "orbit",
+          "pie"
         ],
         "default": "spinner"
       }

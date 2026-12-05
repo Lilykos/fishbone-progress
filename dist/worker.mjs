@@ -11251,13 +11251,15 @@ var notificationsSettings = defineSettings({
   version: 1,
   schema: object({ questions: boolean2().default(true) })
 });
-var WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie", "agent"];
+var WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie"];
 var DEFAULT_WORKING_INDICATOR = "spinner";
 var workingIndicatorSettings = defineSettings({
   id: "display",
   scope: "host",
   version: 1,
-  schema: object({ workingIndicator: _enum(WORKING_INDICATORS).default(DEFAULT_WORKING_INDICATOR) })
+  // #276: a stored value this build does not offer (`agent`, or anything else) reads as the
+  // default instead of making the whole section invalid, so the dropdown still works.
+  schema: object({ workingIndicator: _enum(WORKING_INDICATORS).catch(DEFAULT_WORKING_INDICATOR) })
 });
 
 // index.server.ts
@@ -11344,8 +11346,7 @@ var messages = {
     dots: "Dots",
     bars: "Bars",
     orbit: "Orbit",
-    pie: "Pie",
-    agent: "Agent's own"
+    pie: "Pie"
   },
   noteKinds: {
     new: "New",

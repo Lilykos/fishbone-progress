@@ -5,7 +5,7 @@ import React, { type ReactNode, useState } from "react";
 import { Text, View } from "react-native";
 import { DEFAULT_QUESTION_MODE, QUESTION_MODES } from "../shared/question-modes";
 import { readSkill } from "../shared/rpc";
-import { notificationsSettings, questionSettings, workingIndicatorSettings, WORKING_INDICATORS } from "../shared/settings";
+import { notificationsSettings, questionSettings, workingIndicatorSettings, WORKING_INDICATORS, type WorkingIndicatorStyle } from "../shared/settings";
 import { parseBlocks, withoutTitle } from "../shared/blocks";
 import { errorText } from "./errors";
 import { messages as m } from "./i18n";
@@ -130,15 +130,15 @@ function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
 // closed button shows the style it has now; opened, each style is listed with a live
 // preview (an agent mark wearing that style's badge). Picking one saves at once, to
 // Orca's own `display.workingIndicator`, the setting the panel reads for its rows.
-// Every saved value, old ones included, is an option.
+// A saved value this build does not offer (#276) reads as the spinner, so it shows there too.
 const PREVIEW_AGENT = "claude";
 
-function IndicatorPreview({ colors, style }: { colors: Colors; style: (typeof WORKING_INDICATORS)[number] }) {
+function IndicatorPreview({ colors, style }: { colors: Colors; style: WorkingIndicatorStyle }) {
   return ownerMark({
     colors,
     agentKind: PREVIEW_AGENT,
     size: 14,
-    badge: <WorkingIndicator style={style} colors={colors} surface="surface1" agentKind={PREVIEW_AGENT} />,
+    badge: <WorkingIndicator style={style} colors={colors} surface="surface1" />,
   });
 }
 
