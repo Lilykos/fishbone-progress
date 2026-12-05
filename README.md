@@ -64,6 +64,10 @@ Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tre
 
 ## Changelog
 
+### 1.0.2
+
+- [Fixed] **Working indicator.** Bars, orbit and pie can be chosen now: Orca refused them because the plugin's settings list was missing them. The agent-specific "Agent's own" option is removed, and a value saved earlier that is no longer offered shows as Spinner.
+
 ### 1.0.1
 
 - [Improved] **The website in Orca.** The plugin's description gives the address of the website and guide.
