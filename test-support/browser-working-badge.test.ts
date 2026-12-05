@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { WORKING_INDICATORS } from "../shared/settings.ts";
 
 const fixture = fileURLToPath(new URL("./browser-working-badge-fixture.tsx", import.meta.url));
 
-// Every style the setting offers.
-const STYLES = ["spinner", "braille", "sparkle", "pulse", "dots", "bars", "orbit", "pie"] as const;
+// Every style the setting offers, from the one list the manifest is checked against.
+const STYLES = WORKING_INDICATORS;
 
 // The badge as the page draws it right now: its outer HTML carries the glyph text
 // for the text styles and the animated transform and opacity for the others.
