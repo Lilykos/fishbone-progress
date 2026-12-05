@@ -28,14 +28,18 @@ export const notificationsSettings = defineSettings({
 // Owner request: the working mark is a badge on the agent's mark, and the choice is
 // one dropdown. `pulse` and `dots` keep their names and now draw the badge look;
 // `bars`, `orbit` and `pie` are additions. A value saved before, such as `sparkle`,
-// still reads and is still listed.
-export const WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie", "agent"] as const;
+// still reads and is still listed. #276: `agent` (the agent's own spinner) is gone.
+// This list is the only one: orca-plugin.json's enum must equal it
+// (shared/settings.test.ts), because Orca refuses any save outside that enum.
+export const WORKING_INDICATORS = ["spinner", "sparkle", "braille", "pulse", "dots", "bars", "orbit", "pie"] as const;
 export type WorkingIndicatorStyle = (typeof WORKING_INDICATORS)[number];
-export const DEFAULT_WORKING_INDICATOR: Exclude<WorkingIndicatorStyle, "agent"> = "spinner";
+export const DEFAULT_WORKING_INDICATOR: WorkingIndicatorStyle = "spinner";
 
 export const workingIndicatorSettings = defineSettings({
   id: "display",
   scope: "host",
   version: 1,
-  schema: z.object({ workingIndicator: z.enum(WORKING_INDICATORS).default(DEFAULT_WORKING_INDICATOR) }),
+  // #276: a stored value this build does not offer (`agent`, or anything else) reads as the
+  // default instead of making the whole section invalid, so the dropdown still works.
+  schema: z.object({ workingIndicator: z.enum(WORKING_INDICATORS).catch(DEFAULT_WORKING_INDICATOR) }),
 });

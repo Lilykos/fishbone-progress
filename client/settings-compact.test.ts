@@ -178,7 +178,7 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     assert.equal(display?.querySelector('[role="radiogroup"]'), null, "no compact chips or radio cards any more");
     assert.deepEqual(
       optionTexts(options).all,
-      ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie", "Agent's own"],
+      ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie"],
       "every style is listed by name",
     );
     assert.equal(optionTexts(options).selected, "Braille", "the stored braille is selected");

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { luminance } from "../client/surfaces.ts";
+import { WORKING_INDICATORS } from "../shared/settings.ts";
 import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-settings-fixture.tsx", import.meta.url));
@@ -119,7 +120,7 @@ const openList = (page: BrowserPage) =>
         if (trigger && trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
         return [...document.querySelectorAll('[role="option"]')].map((n) => ({ text: (n.textContent || '').trim().replace(/^[^A-Za-z]+/, ''), selected: n.getAttribute('aria-selected') === 'true' }));
       })()`),
-    (list) => list.length === 9,
+    (list) => list.length === WORKING_INDICATORS.length,
     "the working indicator's options to open",
     8_000,
   );
@@ -193,7 +194,7 @@ test("Settings keeps its headings, saving line and question rows at 430 and 320,
     const listed = await openList(page);
     assert.deepEqual(
       listed.map((option) => option.text),
-      ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie", "Agent's own"],
+      ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie"],
       "every style is listed by name",
     );
     assert.equal(listed.find((option) => option.selected)?.text, "Spinner", "the stored spinner is selected");
@@ -246,7 +247,7 @@ test("Settings keeps its headings, saving line and question rows at 430 and 320,
     assert.ok(contrast(dark.select!.ink, dark.select!.background) >= 4.5, `the dropdown reads in the dark theme (${dark.select!.ink} on ${dark.select!.background})`);
     const darkList = await openList(page);
     await shot(page, "settings-dark-list-430");
-    assert.equal(darkList.length, 9, "the list opens in the dark theme too");
+    assert.equal(darkList.length, WORKING_INDICATORS.length, "the list opens in the dark theme too");
     await page.press("Escape");
     assert.ok(contrast(dark.headingInk!, dark.dialogBackground!) >= 4.5, "and the headings read in the dark theme");
   });
@@ -287,6 +288,39 @@ test("the working indicator dropdown: keys move, Enter saves at once, Escape clo
       8_000,
     );
     assert.equal(focus, "button", "Escape closes the list and focus goes back to the button");
+  });
+  if (!ran) return t.skip("no Chrome installed");
+});
+
+// #276: every style the dropdown offers can be picked, saves to Orca's own setting, and
+// is drawn on the trigger. Orca refuses a save outside its manifest's enum, so this is the
+// panel's half of that guard; the manifest half is shared/settings.test.ts.
+test("every working indicator style can be picked, saves to Orca's setting, and draws (#276)", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
+  const ran = await withBrowser({ fixture, title: "Progress settings every indicator checks", signal: t.signal }, async (page) => {
+    await openSettingsFromGear(page);
+    await opened(page);
+    // The list opens on the saved style and one Arrow Down moves to the next, so each
+    // style after the spinner is picked by key, the way a person picks it.
+    for (const style of WORKING_INDICATORS.slice(1)) {
+      await openList(page);
+      await page.press("ArrowDown");
+      await page.press("Enter");
+      const state = await page.waitFor(
+        () =>
+          page.evaluate<{ saved: unknown; drawn: string[] }>(`(() => {
+            const trigger = document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]');
+            return {
+              saved: (globalThis.__settingsWrites || []).filter(([key]) => key === 'display.workingIndicator').at(-1) ?? null,
+              drawn: trigger ? [...trigger.querySelectorAll('[data-testid^="working-indicator-"]')].map((node) => node.dataset.testid || '') : [],
+            };
+          })()`),
+        (value) => Array.isArray(value.saved) && value.saved[1] === style && value.drawn.some((id) => id === `working-indicator-${style}` || id === `working-indicator-${style}-still`),
+        `${style} to be saved and drawn on the dropdown`,
+        8_000,
+      );
+      assert.deepEqual(state.saved, ["display.workingIndicator", style], `${style} saves to Orca's own setting`);
+      assert.ok(state.drawn.length > 0, `${style} is drawn on the dropdown`);
+    }
   });
   if (!ran) return t.skip("no Chrome installed");
 });

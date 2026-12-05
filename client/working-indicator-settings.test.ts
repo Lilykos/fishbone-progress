@@ -13,9 +13,10 @@ import { chooseOption, openListbox, optionTexts } from "./gear-test-support.ts";
 const WORKSPACE = "identity:working-indicator:local";
 const DIRECTORY = "/tmp/working-indicator-checkout";
 
-function stubOrca(options: { tickets: unknown[]; agent: unknown; run: unknown }) {
+function stubOrca(options: { tickets: unknown[]; agent: unknown; run: unknown; stored?: Record<string, unknown> }) {
   const writes: [string, unknown][] = [];
-  const settings: Record<string, unknown> = {};
+  // What Orca already holds, such as a value saved by an earlier build (#276).
+  const settings: Record<string, unknown> = { ...options.stored };
   const workspace = {
     id: WORKSPACE,
     projectId: "project",
@@ -160,7 +161,7 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   assert.ok(options.length, "the Display section offers the working indicator as a dropdown");
   assert.deepEqual(
     optionTexts(options).all,
-    ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie", "Agent's own"],
+    ["Spinner", "Sparkle", "Braille", "Pulse", "Dots", "Bars", "Orbit", "Pie"],
     "every style is listed by name",
   );
   assert.equal(optionTexts(options).selected, "Spinner", "the default spinner is selected");

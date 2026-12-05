@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { WORKING_INDICATORS } from "../shared/settings.ts";
 
 const fixture = fileURLToPath(new URL("./browser-settings-fixture.tsx", import.meta.url));
 
@@ -68,7 +69,7 @@ test("the working indicator list is on top of what is below it, even at a short 
     await page.setViewport(430, 520);
     await sleep(400);
     await page.evaluate(`document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]').click(); true`);
-    await page.waitFor(() => page.evaluate<number>(`document.querySelectorAll('[role="option"]').length`), (count) => count === 9, "the indicator options", 8_000);
+    await page.waitFor(() => page.evaluate<number>(`document.querySelectorAll('[role="option"]').length`), (count) => count === WORKING_INDICATORS.length, "the indicator options", 8_000);
     // A person can only scroll the list itself, so only the list is scrolled to each
     // option. scrollIntoView also scrolls a clipping ancestor, which no one can do by
     // hand: that is how a list cut off by its Settings card passed before (owner report).

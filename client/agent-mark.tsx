@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
 import { ownerKey, presenceOf, type AgentLookupQuery, type AgentOwnerLookup, type AgentPresence, type AgentSnapshot } from "../adapter/client-core";
 import type { Liveness } from "../shared/dashboard";
-import { DEFAULT_WORKING_INDICATOR, type WorkingIndicatorStyle } from "../shared/settings";
+import { DEFAULT_WORKING_INDICATOR, WORKING_INDICATORS, type WorkingIndicatorStyle } from "../shared/settings";
 import { agentIconOf, type AgentIcon } from "./agent-icons";
 import type { ProgressMessages } from "./messages";
 import { nativeDriver, useReducedMotion } from "./motion";
@@ -135,25 +135,10 @@ export const BRAILLE_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", 
 // One glyph every 120ms, the pace terminal agents use while thinking.
 const GLYPH_MS = 120;
 
-// What "Agent's own" resolves to, following the brand the mark already names, so
-// wrappers and forks (openclaude, omp, claude-agent-teams) come along.
-export function agentIndicatorOf(kind: string | null | undefined): Exclude<WorkingIndicatorStyle, "agent"> {
-  const title = agentIconOf(kind)?.title;
-  if (title === "Claude") return "sparkle";
-  if (title === "Codex" || title === "Pi") return "braille";
-  return "spinner";
-}
-
-// The style a row actually draws: the explicit choice, the agent's own, or the
-// default spinner for a value this build doesn't know.
-export function workingIndicatorOf(
-  style: WorkingIndicatorStyle | undefined,
-  agentKind: string | null | undefined,
-): Exclude<WorkingIndicatorStyle, "agent"> {
-  if (style === "spinner" || style === "sparkle" || style === "braille" || style === "pulse" || style === "dots") return style;
-  if (style === "bars" || style === "orbit" || style === "pie") return style;
-  if (style === "agent") return agentIndicatorOf(agentKind);
-  return DEFAULT_WORKING_INDICATOR;
+// The style a row actually draws: the owner's choice, or the default spinner for a
+// value this build doesn't offer (#276), so a stored value can never break a row.
+export function workingIndicatorOf(style: WorkingIndicatorStyle | undefined): WorkingIndicatorStyle {
+  return WORKING_INDICATORS.find((known) => known === style) ?? DEFAULT_WORKING_INDICATOR;
 }
 
 // The working badge (owner request): a small circle on the agent's mark's bottom-right
@@ -389,15 +374,13 @@ function PieBadge({ ink, size, reduced }: BadgeDrawing) {
 }
 
 // #103: the badge a working owner's mark carries while Orca reports it working. The
-// caller mounts it only for that state; `style` is the owner's choice, and `agentKind`
-// resolves "Agent's own". It is drawn in the panel's ink on the surface behind the
+// caller mounts it only for that state; `style` is the owner's choice. It is drawn in the panel's ink on the surface behind the
 // mark, so a theme whose accent sinks into its background cannot lose it (#111).
 export function WorkingIndicator({
   style,
   colors,
   surface = "surface0",
   restsOn = "surface0",
-  agentKind,
   size = 13,
   reduced: known,
 }: {
@@ -407,14 +390,13 @@ export function WorkingIndicator({
   surface?: PanelSurface;
   // What that surface is painted on, for a surface that paints nothing.
   restsOn?: PanelSurface;
-  agentKind?: string | null;
   size?: number;
   // The caller's reduced-motion reading, when it already has one.
   reduced?: boolean;
 }) {
   const motionReduced = useReducedMotion();
   const reduced = known ?? motionReduced;
-  const resolved = workingIndicatorOf(style, agentKind);
+  const resolved = workingIndicatorOf(style);
   // Kept current with the panel's theme (#111): Orca can switch it under a mounted row.
   const ink = useWorkingInk(colors, surface, restsOn);
   const background = surfaceBackground(colors, undefined, surface, restsOn) ?? undefined;
