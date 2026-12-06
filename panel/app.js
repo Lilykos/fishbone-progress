@@ -30686,6 +30686,15 @@ function useWorkspace(workspaceId, select, options2) {
   });
   return query.data ? select(query.data) : null;
 }
+function useWorkspaceByPath(path) {
+  const query = useQuery({
+    queryKey: ["adapter", "workspace-by-path", path ?? ""],
+    queryFn: async () => await request("adapter.workspace-by-path", { path }),
+    refetchInterval: SNAPSHOT_POLL_MS,
+    enabled: Boolean(path)
+  });
+  return query.data ?? null;
+}
 function lookupOf(owner) {
   return typeof owner === "string" ? { agentId: owner } : owner;
 }
@@ -46663,6 +46672,7 @@ function useOwnerPlace(ticket) {
   const claim2 = useWorkspace(workspaceId ?? "", (workspace) => ({ name: workspace.name, path: workspace.directory }), {
     enabled: Boolean(workspaceId)
   });
+  const listed = useWorkspaceByPath(workspaceId ? void 0 : recorded);
   if (session) {
     if (recorded && trimPath(recorded).startsWith(`${trimPath(session.path)}/.claude/worktrees/`)) {
       return { id: session.id, name: worktreeName(recorded), path: recorded };
@@ -46670,6 +46680,7 @@ function useOwnerPlace(ticket) {
     return { id: session.id, name: session.name, path: session.path };
   }
   if (workspaceId) return claim2 ? { id: workspaceId, name: claim2.name, path: claim2.path } : recorded ? { name: worktreeName(recorded), path: recorded } : null;
+  if (listed) return { id: listed.id, name: listed.name, path: listed.path };
   return recorded ? { name: worktreeName(recorded), path: recorded } : null;
 }
 function elsewhere(place, ownRoot) {
@@ -47193,6 +47204,24 @@ function ticketLines({
         },
         "chat"
       ) : /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { numberOfLines: 1, style: { ...style, flexShrink: 3, minWidth: 0, color: colors3.foregroundMuted }, children: chat }, "chat")
+    );
+  }
+  if (!chat && place && chatWorkspace && open2 && !omitChat) {
+    line2.push(
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+        RowLink,
+        {
+          colors: colors3,
+          text: place.name,
+          icon: "ArrowUpRight",
+          iconSide: "after",
+          shrink: true,
+          strong: large,
+          accessibilityLabel: messages.openWorkspace,
+          onPress: open2
+        },
+        "workspace"
+      )
     );
   }
   if (presence === "permission") {

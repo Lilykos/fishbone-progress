@@ -7,10 +7,11 @@ import test from "node:test";
 import { act, Fragment, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { orcaTheme } from "@getpaseo/plugin/client";
+import { orcaTheme, useAgentQuery } from "@getpaseo/plugin/client";
 import { PressableRow } from "./row.tsx";
 import { elsewhere, githubSource, RowLink, sourceName, sourceOpens, TicketWhere, useOwnerPlace, worktreeName } from "./ticket-origin.tsx";
 import { TicketStoryView } from "./ticket-dialog.tsx";
+import { ticketLines } from "./ticket-lines.tsx";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 
 const colors = orcaTheme.colors;
@@ -50,15 +51,26 @@ const liveAgents: Record<string, unknown> = {
     workspace: { id: "w-pi-ticket", name: "pi-ticket", path: "/repo/worktrees/pi-ticket" },
   },
 };
+// #279: live sessions keyed by the Orca agent id alone, for the tests that poll
+// one agent's session in and out, and the local workspaces Orca lists by path.
+const liveByAgentId: Record<string, unknown> = {};
+const listedByPath: Record<string, unknown> = {};
+// #279 review: while `hold` is set, the worker's by-path answer waits, as a slow
+// host call does, so a render can be checked before the answer lands.
+const pathAnswers: { hold: Promise<void> | null } = { hold: null };
 const requests: [string, any][] = [];
 
-async function mount(element: unknown) {
+async function mount(element: unknown, shared?: QueryClient) {
   (globalThis as Record<string, unknown>).orca = {
     plugin: {
       request: async (name: string, input: any) => {
         requests.push([name, input]);
         if (name === "adapter.workspace") return workspaces[input?.workspaceId] ?? null;
-        if (name === "adapter.agent") return liveAgents[`${input?.agentId}@${input?.workspaceId}`] ?? null;
+        if (name === "adapter.agent") return liveAgents[`${input?.agentId}@${input?.workspaceId}`] ?? liveByAgentId[input?.agentId] ?? null;
+        if (name === "adapter.workspace-by-path") {
+          await pathAnswers.hold;
+          return listedByPath[input?.path] ?? null;
+        }
         if (name === "adapter.open-workspace") return { opened: Boolean(workspaces[input?.workspaceId]) };
         return null;
       },
@@ -70,14 +82,31 @@ async function mount(element: unknown) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  // A shared client keeps the cache between mounts, as a re-mounted row has it (#279 review).
+  const client = shared ?? new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   const render = (next: unknown) =>
     act(async () => void root.render(h(QueryClientProvider, { client }, h(Fragment, null, next as never))));
   await render(element);
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   return {
     container,
+    client,
     text: () => container.textContent ?? "",
+    // One poll: every query refetches, as the panel's interval does (#279).
+    async poll() {
+      await act(async () => {
+        await client.refetchQueries();
+      });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    },
+    // A poll that starts its refetches and does not wait for the answers: the
+    // renders that follow are the ones a slow host call leaves on screen.
+    async pollWithoutWaiting() {
+      act(() => {
+        void client.refetchQueries();
+      });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    },
     async rerender(next: unknown) {
       await render(next);
       await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -168,6 +197,126 @@ test("the Open workspace button receives the plugin id the worker resolved (#96 
   assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "identity:wt2:local:ticket" }]);
   assert.deepEqual(requests.filter(([name]) => name === "adapter.workspace"), [], "still no workspace request for the claim's own id");
   delete liveAgents["pi-cli@@p-setup::/repo/worktrees/recorded-ticket"];
+});
+
+// #279: a claim that recorded only its path (Orca's CLI named no workspace when
+// it ran) links when Orca lists that path as a local workspace, through the
+// worker's by-path answer, which is that listed row and nothing else.
+test("a path-only claim whose path Orca lists links to that workspace (#279)", async (t) => {
+  requests.length = 0;
+  listedByPath["/repo/worktrees/ticket-search-filters"] = { id: "w-there", name: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters" };
+  t.after(() => delete listedByPath["/repo/worktrees/ticket-search-filters"]);
+  const Probe = ({ value }: { value: Ticket }) => h("span", null, JSON.stringify(useOwnerPlace(value)));
+  const Where = ({ value }: { value: Ticket }) => h(TicketWhere, { colors, ticket: value, place: useOwnerPlace(value) });
+  const claim = { agentId: "pi-path", path: "/repo/worktrees/ticket-search-filters", agentKind: "pi", claimed: true };
+  const probe = await mount(h(Probe, { value: ticket({ owner: claim }) }));
+  assert.deepEqual(JSON.parse(probe.text()), { id: "w-there", name: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters" }, "the listed workspace, so the row can open it");
+  await probe.unmount();
+  const view = await mount(h(Where, { value: ticket({ owner: claim }) }));
+  t.after(() => view.unmount());
+  assert.match(view.text(), /renamed-worktree/);
+  const open = [...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")) as HTMLElement | undefined;
+  assert.ok(open, "the listed workspace is one a person can show");
+  await act(async () => void open.click());
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "w-there" }]);
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.workspace"), [], "no request for a workspace id the claim never had");
+});
+
+test("a path-only claim whose path Orca does not list stays plain text, with no button (#279)", async () => {
+  const Where = ({ value }: { value: Ticket }) => h(TicketWhere, { colors, ticket: value, place: useOwnerPlace(value) });
+  const view = await mount(h(Where, { value: ticket({ owner: { agentId: "pi-unlisted", path: "/repo/worktrees/local-verify", claimed: true } }) }));
+  assert.match(view.text(), /local-verify/, "the worktree name, from the recorded path");
+  assert.equal([...view.container.querySelectorAll("[role=button]")].find((node) => /Open workspace/.test(node.textContent ?? "")), undefined, "nothing to open");
+  await view.unmount();
+});
+
+test("a live session wins over a path Orca lists for the claim (#279)", async (t) => {
+  listedByPath["/repo/worktrees/ticket-search-filters"] = { id: "w-there", name: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters" };
+  liveByAgentId["pi-live"] = {
+    title: "Pi live",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-session", name: "session-tree", path: "/repo/worktrees/session-tree" },
+  };
+  t.after(() => {
+    delete listedByPath["/repo/worktrees/ticket-search-filters"];
+    delete liveByAgentId["pi-live"];
+  });
+  const Probe = ({ value }: { value: Ticket }) => h("span", null, JSON.stringify(useOwnerPlace(value)));
+  const view = await mount(h(Probe, { value: ticket({ owner: { agentId: "pi-live", path: "/repo/worktrees/ticket-search-filters", agentKind: "pi", claimed: true } }) }));
+  assert.equal(JSON.parse(view.text()).id, "w-session", "where the agent actually is");
+  await view.unmount();
+});
+
+// #279 stability: the row's link must not flicker with the agent scan. A poll that
+// momentarily finds no live session keeps the link, because the path was already
+// resolved and is cached with the row's other queries.
+test("a row keeps its link across a poll that finds no live session, then finds it again (#279)", async (t) => {
+  listedByPath["/repo/worktrees/ticket-search-filters"] = { id: "w-there", name: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters" };
+  liveByAgentId["pi-flicker"] = {
+    title: "Pi owner",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-session", name: "session-tree", path: "/repo/worktrees/session-tree" },
+  };
+  t.after(() => {
+    delete listedByPath["/repo/worktrees/ticket-search-filters"];
+    delete liveByAgentId["pi-flicker"];
+  });
+  // The row's own line 2, as the panel builds it: the chat title when a live agent
+  // is found, and otherwise the worktree the ticket is worked in.
+  const Row = ({ value }: { value: Ticket }) => {
+    const place = useOwnerPlace(value);
+    const snapshot = useAgentQuery(value.owner ?? "").snapshot;
+    return h("div", null, ticketLines({ colors, ticket: value, now: 0, presence: null, snapshot, place }).line2);
+  };
+  // The session is already known when the row mounts (the panel's cache has it),
+  // so the row's first render shows the live agent. A row that asks for the path
+  // only once there is no session would ask for it only later, after the session
+  // goes, and its answer would still be on its way.
+  const Warm = ({ value }: { value: Ticket }) => {
+    useAgentQuery(value.owner ?? "");
+    return null;
+  };
+  const claim = { agentId: "pi-flicker", path: "/repo/worktrees/ticket-search-filters", agentKind: "pi", claimed: true };
+  const warm = await mount(h(Warm, { value: ticket({ owner: claim }) }));
+  const cache = warm.client;
+  await warm.unmount();
+  const view = await mount(h(Row, { value: ticket({ owner: claim }) }), cache);
+  t.after(() => view.unmount());
+  const openLinks = () => [...view.container.querySelectorAll("[role=link]")].filter((node) => /Open workspace/.test(node.getAttribute("aria-label") ?? ""));
+  assert.equal(openLinks().length, 1, "tick 1: the live session's chat links to its workspace");
+  assert.match(view.text(), /Pi owner/);
+  // The session goes this poll, and the worker's answer for the path is slow.
+  // The link must stay on screen before that answer lands.
+  let release!: () => void;
+  pathAnswers.hold = new Promise<void>((resolve) => (release = resolve));
+  delete liveByAgentId["pi-flicker"];
+  await view.pollWithoutWaiting();
+  assert.equal(openLinks().length, 1, "tick 2, before the slow answer: no live session, and the listed worktree still links");
+  assert.match(view.text(), /renamed-worktree/, "the worktree's name is the link's text");
+  assert.doesNotMatch(view.text(), /Pi owner/, "no chat title without a live session");
+  release();
+  pathAnswers.hold = null;
+  await view.poll();
+  assert.equal(openLinks().length, 1, "tick 2, settled: the listed worktree still links");
+  await act(async () => void (openLinks()[0] as HTMLElement).click());
+  assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "w-there" }]);
+  liveByAgentId["pi-flicker"] = {
+    title: "Pi owner",
+    agent: "pi",
+    requiresAttention: false,
+    attentionReason: null,
+    status: "running",
+    workspace: { id: "w-session", name: "session-tree", path: "/repo/worktrees/session-tree" },
+  };
+  await view.poll();
+  assert.equal(openLinks().length, 1, "tick 3: the session is back, and the link is still there");
+  assert.match(view.text(), /Pi owner/);
 });
 
 test("the owner's worktree comes from Orca's current name, or from the claim when Orca has forgotten it", async () => {

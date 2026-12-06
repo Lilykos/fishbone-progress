@@ -56,7 +56,7 @@ function harness(narrow = false) {
     "@getpaseo/plugin/client": {
       openExternalUrl: async () => {},
       useRpc: () => async () => null,
-      useWorkspace: () => null,
+      useWorkspace: () => null, useWorkspaceByPath: () => null,
       useAgentQueries: () => [],
       useAgentQuery: () => ({ pending: false, data: null }),
       useSettings: () => [null, () => {}],

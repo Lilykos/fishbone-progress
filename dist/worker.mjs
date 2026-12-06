@@ -8743,6 +8743,8 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
 import { homedir as homedir6 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 2e3;
+var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
+var AGENT_SHOW_BUDGET_MS = 5e3;
 var NATIVE_SESSION_ENV = {
   claude: "CLAUDE_CODE_SESSION_ID",
   codex: "CODEX_SESSION_ID",
@@ -8790,6 +8792,22 @@ async function lookupAgentPlacement(sessionId) {
     return placementOf(JSON.parse(stdout));
   } catch {
     return null;
+  }
+}
+async function lookupAgentPlacementWithRetries(sessionId, options) {
+  const lookup = options.agentShow;
+  const clock2 = options.monotonicMs ?? (() => performance.now());
+  const pause = options.sleep ?? ((ms) => new Promise((resolve8) => setTimeout(resolve8, ms)));
+  const started = clock2();
+  for (let retry = 0; ; retry += 1) {
+    try {
+      const place = await lookup(sessionId);
+      if (place) return place;
+    } catch {
+    }
+    const wait = AGENT_SHOW_RETRY_PAUSES_MS[retry];
+    if (wait === void 0 || clock2() - started + wait + AGENT_SHOW_TIMEOUT_MS > AGENT_SHOW_BUDGET_MS) return null;
+    await pause(wait);
   }
 }
 var UsageError = class extends Error {
@@ -9791,7 +9809,7 @@ ${command.summary}`);
     let agentPlace = null;
     if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
       try {
-        agentPlace = await options.agentShow(options.agentId);
+        agentPlace = await lookupAgentPlacementWithRetries(options.agentId, options);
       } catch {
         agentPlace = null;
       }
@@ -10207,6 +10225,16 @@ function registerOrcaRequests(orca) {
     const list = await orca.host.call("workspace.list", { includeStatus: true });
     const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
+  });
+  orca.panels.handle("adapter.workspace-by-path", async (input) => {
+    const { path } = input ?? {};
+    if (typeof path !== "string" || !path.trim()) return null;
+    const list = await orca.host.call("workspace.list", {});
+    const wanted = canonicalPath(path);
+    const row = list?.workspaces?.find(
+      (workspace) => (workspace.hostId === null || workspace.hostId === "local") && canonicalPath(workspace.path) === wanted
+    );
+    return row ? { id: row.id, name: row.name, path: row.path } : null;
   });
   orca.panels.handle("adapter.open-workspace", async (input) => {
     const { workspaceId } = input ?? {};

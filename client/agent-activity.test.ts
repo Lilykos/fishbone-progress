@@ -105,6 +105,8 @@ function harness(narrow = false) {
     // The claim's workspace, as Orca names it now (#74).
     useWorkspace: (_id: string, select: (workspace: { name: string; directory: string }) => unknown) =>
       select({ name: "ticket-search-filters", directory: "/repo/worktrees/ticket-search-filters" }),
+    // No path is listed for these claims (#279).
+    useWorkspaceByPath: () => null,
   };
   const h = clientHarness(directory, {
     react: {
@@ -829,14 +831,20 @@ test("a permission wait reads in the warning colour on line 2", () => {
   assert.deepEqual(colorOf(row, "waiting for your permission"), [`var(--fishbone-progress-ink, color-mix(in srgb, ${colors.statusWarning} 50%, ${colors.foreground}))`]);
 });
 
-test("an owner Orca has lost reads agent unavailable in words, with no chat and no press", () => {
+// #279: a lost owner has no chat to press, but the worktree its claim names is
+// still a listed workspace, so that worktree is the one press (a poll that misses
+// the agent for one tick keeps its link the same way).
+test("an owner Orca has lost reads agent unavailable in words, with no chat; its listed worktree is the one press", () => {
   const h = harness();
   h.setAgent(chat("Theatre polish"));
   render(h, ticket({ stage: "Build", owner: owned }));
   h.setAgent(null);
   const row = render(h, ticket({ stage: "Build", owner: owned, source: issue }));
-  assert.match(row.text, /Build · agent unavailable · #829/);
-  assert.equal(row.links.filter((link) => link.props.accessibilityLabel === "Open workspace").length, 0, "nothing to open");
+  assert.match(row.text, /Build · agent unavailable · ticket-search-filters · #829/);
+  assert.doesNotMatch(row.text, /Theatre polish/, "no chat title without a live agent");
+  const opens = row.links.filter((link) => link.props.accessibilityLabel === "Open workspace");
+  assert.equal(opens.length, 1, "the worktree opens its workspace");
+  assert.equal(opens[0].props.onPress !== undefined, true);
 });
 
 test("no owner means no chat and no agent words, only the task's own line 2", () => {

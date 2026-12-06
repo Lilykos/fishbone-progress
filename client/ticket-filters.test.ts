@@ -80,7 +80,7 @@ function harness({ narrow = true }: { narrow?: boolean } = {}) {
     },
     // The list asks the worker for the claimed worktree's name and opens a
     // ticket's write-up from its row (#74); neither is reached here.
-    "@getpaseo/plugin/client": { useRpc: () => async () => null, useWorkspace: () => null },
+    "@getpaseo/plugin/client": { useRpc: () => async () => null, useWorkspace: () => null, useWorkspaceByPath: () => null },
     // The list opens a ticket's write-up from its row (#74), which needs a toast.
     "@getpaseo/plugin/client/ui": { Icon: () => null, useToast: () => ({ show() {}, error() {}, success() {} }) },
   });

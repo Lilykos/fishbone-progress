@@ -192,6 +192,20 @@ export function useWorkspace<T>(workspaceId: string, select: (workspace: Workspa
   return query.data ? select(query.data) : null;
 }
 
+// #279: the local workspace Orca lists at a path a claim recorded, asked of the
+// worker and polled like useWorkspace. A failed answer keeps the last one, so a
+// poll that fails does not drop the row's link.
+export type ListedWorkspace = { id: string; name: string; path: string };
+export function useWorkspaceByPath(path: string | undefined): ListedWorkspace | null {
+  const query = useQuery({
+    queryKey: ["adapter", "workspace-by-path", path ?? ""],
+    queryFn: async () => (await request("adapter.workspace-by-path", { path })) as ListedWorkspace | null,
+    refetchInterval: SNAPSHOT_POLL_MS,
+    enabled: Boolean(path),
+  });
+  return query.data ?? null;
+}
+
 export function useAgent<T>(owner: string | AgentOwnerLookup, select: (agent: AgentSnapshot) => T): T | null {
   const { snapshot } = useAgentQuery(owner);
   return snapshot ? select(snapshot) : null;

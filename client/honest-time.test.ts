@@ -90,7 +90,7 @@ function harness() {
       useAgentQuery: () => answer,
       useAgentQueries: () => [],
       useAgent: () => null,
-      useWorkspace: () => null,
+      useWorkspace: () => null, useWorkspaceByPath: () => null,
       useSettings: () => [null, () => {}],
       useFileUrl: () => null,
       orcaFrame: () => null,

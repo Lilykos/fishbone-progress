@@ -1,4 +1,4 @@
-import { orcaFrame, type PluginWorkspacePanelProps, useAgentQuery, useWorkspace } from "@getpaseo/plugin/client";
+import { orcaFrame, type PluginWorkspacePanelProps, useAgentQuery, useWorkspace, useWorkspaceByPath } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Pressable, Text, View, type ViewStyle } from "react-native";
@@ -70,6 +70,11 @@ export function pluginWorkspaceId(workspaceId: string | undefined): string | und
 // the claim recorded, so a removed worktree still says where the work happened.
 // A ticket with no claim asks Orca for no workspace at all (#74).
 //
+// #279: a claim that recorded only its path (Orca's CLI named no workspace when it
+// ran) links when Orca lists that path as a local workspace, and the worker is asked
+// for it whatever the live session says, so a poll that momentarily finds no session
+// still shows the same link.
+//
 // The live session wins (#89): a worker runs in its own worktree, and the claim
 // can name the coordinator's checkout, or no workspace at all, when the command
 // was run from there. Orca's answer about where the session actually is beats
@@ -83,6 +88,7 @@ export function useOwnerPlace(ticket: Ticket): Place | null {
   const claim = useWorkspace(workspaceId ?? "", (workspace) => ({ name: workspace.name, path: workspace.directory }), {
     enabled: Boolean(workspaceId),
   });
+  const listed = useWorkspaceByPath(workspaceId ? undefined : recorded);
   if (session) {
     // #163: a Claude Code subagent shares its parent's session, so Orca reports the
     // parent's workspace. Its claim recorded its own checkout inside that workspace;
@@ -93,6 +99,7 @@ export function useOwnerPlace(ticket: Ticket): Place | null {
     return { id: session.id, name: session.name, path: session.path };
   }
   if (workspaceId) return claim ? { id: workspaceId, name: claim.name, path: claim.path } : recorded ? { name: worktreeName(recorded), path: recorded } : null;
+  if (listed) return { id: listed.id, name: listed.name, path: listed.path };
   return recorded ? { name: worktreeName(recorded), path: recorded } : null;
 }
 
