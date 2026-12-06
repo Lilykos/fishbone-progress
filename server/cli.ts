@@ -34,7 +34,13 @@ export interface AgentPlacement {
 
 // How long the claim's one lookup may take. A CLI that doesn't answer is no
 // answer, exactly like one that isn't installed.
-const AGENT_SHOW_TIMEOUT_MS = 2_000;
+// #279: one lookup can race the agent's launch, when Orca has not listed the
+// session yet. Each retry waits one of these pauses first (three retries, so four
+// lookups at most), and the whole lookup stays within the budget: a retry starts
+// only if its pause and one more full lookup still fit inside it.
+const AGENT_SHOW_TIMEOUT_MS = 1_000;
+const AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
+const AGENT_SHOW_BUDGET_MS = 3_000;
 
 // The environment each agent harness sets for its own resumable session id —
 // the id Orca's plugin API reports as a live agent's session (#96). Pi publishes
@@ -138,6 +144,27 @@ async function lookupAgentPlacement(sessionId: string): Promise<AgentPlacement |
   }
 }
 
+// #279: the claim's lookup, retried while Orca has not listed the session yet.
+// A placement ends the retries; a null answer or a failure is retried. Time is
+// read and waited through the options' seams, so a test never waits.
+async function lookupAgentPlacementWithRetries(sessionId: string, options: CliOptions): Promise<AgentPlacement | null> {
+  const lookup = options.agentShow!;
+  const clock = options.monotonicMs ?? (() => performance.now());
+  const pause = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const started = clock();
+  for (let retry = 0; ; retry += 1) {
+    try {
+      const place = await lookup(sessionId);
+      if (place) return place;
+    } catch {
+      // A lookup that throws is the same as one with no answer.
+    }
+    const wait = AGENT_SHOW_RETRY_PAUSES_MS[retry];
+    if (wait === undefined || clock() - started + wait + AGENT_SHOW_TIMEOUT_MS > AGENT_SHOW_BUDGET_MS) return null;
+    await pause(wait);
+  }
+}
+
 export interface CliOptions {
   cwd: string;
   now?: () => Date;
@@ -159,6 +186,10 @@ export interface CliOptions {
   // Where Orca says the session is, for `ticket claim` (#96). Left out, nothing
   // is looked up; the command's own entry point passes Orca's CLI.
   agentShow?: (sessionId: string) => Promise<AgentPlacement | null>;
+  // #279: the clock and pause the lookup's retries use. The defaults are the
+  // real time and a real timer; a test passes a fake pair and never waits.
+  monotonicMs?: () => number;
+  sleep?: (ms: number) => Promise<void>;
   // The command's name, which usage lines and suggested commands show.
   program?: ProgramName;
   // Who is answering, for the panel's worker (#47). An agent's command leaves
@@ -1435,7 +1466,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     let agentPlace: AgentPlacement | null = null;
     if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
       try {
-        agentPlace = await options.agentShow(options.agentId);
+        agentPlace = await lookupAgentPlacementWithRetries(options.agentId, options);
       } catch {
         agentPlace = null;
       }

@@ -117,7 +117,7 @@
   <h2 id="h-how"><a href="#how">How it works</a></h2>
   <ul>
     <li><strong>Agents record.</strong> Each change an agent records with <code>fishbone-progress</code> adds one line to the worktree's progress file. The panel reads it and updates by itself.</li>
-    <li><strong>Tasks.</strong> A coordinator adds one task per unit of work, sized in story points (1, 2, 3, 5 or 8). A worker claims a task and moves it through Build and Verify. A reviewer claims it for Review and marks it done.</li>
+    <li><strong>Tasks.</strong> A coordinator adds one task per unit of work, sized in story points (1, 2, 3, 5 or 8). A worker claims a task and moves it through Build and Verify. A reviewer claims it for Review and marks it done. A task's chat, or its worktree when no chat is live, opens that workspace in Orca while Orca still lists it; otherwise it is plain text.</li>
     <li><strong>The panel.</strong> It shows the focused workspace: how much is done, time worked and left, and each task with its stage, agent and issue. Press a task for its story.</li>
     <li><strong>Time.</strong> A task's time is every minute it is working. LEFT appears once three tasks are done.</li>
     <li><strong>Quiet and stuck.</strong> A working task with no update for over 30 minutes shows as Quiet. Blocked tasks show under Stuck with the reason.</li>

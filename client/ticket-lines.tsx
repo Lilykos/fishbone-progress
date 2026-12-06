@@ -204,6 +204,23 @@ export function ticketLines({
       ),
     );
   }
+  // #279: with no chat title (no live agent this poll), the worktree the ticket is
+  // worked in is the link: the same workspace the chat opens, found from the claim.
+  if (!chat && place && chatWorkspace && open && !omitChat) {
+    line2.push(
+      <RowLink
+        key="workspace"
+        colors={colors}
+        text={place.name}
+        icon="ArrowUpRight"
+        iconSide="after"
+        shrink
+        strong={large}
+        accessibilityLabel={m.openWorkspace}
+        onPress={open}
+      />,
+    );
+  }
   if (presence === "permission") {
     line2.push(
       <Text key="permission" numberOfLines={1} style={{ ...style, flexShrink: 1, minWidth: 0, color: stateInk(colors.statusWarning, colors) }}>

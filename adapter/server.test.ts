@@ -176,6 +176,54 @@ test("adapter.workspace answers the snapshot of the workspace the id names, with
   assert.equal(await request("adapter.workspace", { workspaceId: "gone" }), null);
 });
 
+// #279: a path-only claim (a ticket claimed where Orca's CLI gave no workspace)
+// links when Orca lists that path as a local workspace. The worker answers with
+// the listed row's own id, name and path, for that row and no other.
+test("adapter.workspace-by-path names the local workspace a path is, from Orca's list alone (#279)", async () => {
+  const real = await realpath(await tempFolder("orca-by-path-wt-"));
+  const linkDir = await realpath(await tempFolder("orca-by-path-link-"));
+  const link = join(linkDir, "linked-wt");
+  await symlink(real, link);
+  const request = fakeHost({
+    "workspace.list": () => ({
+      workspaces: [
+        { id: "identity:wt2:local:1", kind: "worktree", name: "ticket-tabs", path: `${real}${sep}`, branch: "ticket-tabs", hostId: "local", status: { state: "working" } },
+        { id: "identity:wt2:ssh:9", kind: "worktree", name: "remote-copy", path: "/remote/only", branch: "main", hostId: "ssh-1" },
+      ],
+    }),
+  });
+  const listed = { id: "identity:wt2:local:1", name: "ticket-tabs", path: `${real}${sep}` };
+  assert.deepEqual(await request("adapter.workspace-by-path", { path: real }), listed, "the path as the claim recorded it");
+  assert.deepEqual(await request("adapter.workspace-by-path", { path: `${real}${sep}` }), listed, "a trailing separator is the same workspace");
+  assert.deepEqual(await request("adapter.workspace-by-path", { path: link }), listed, "a symlink to the worktree is the same workspace");
+  assert.equal(await request("adapter.workspace-by-path", { path: "/remote/only" }), null, "a remote row is not a local workspace");
+  assert.equal(await request("adapter.workspace-by-path", { path: "/nowhere/listed" }), null, "a path Orca does not list");
+  assert.equal(await request("adapter.workspace-by-path", { path: "" }), null);
+  assert.equal(await request("adapter.workspace-by-path", { path: 42 }), null, "not a path");
+  assert.equal(await request("adapter.workspace-by-path", undefined), null, "no input");
+});
+
+test("adapter.workspace-by-path answers only with the listed row's id, name and path (#279)", async () => {
+  const request = fakeHost({
+    "workspace.list": () => ({
+      workspaces: [{ id: "identity:wt2:local:1", kind: "worktree", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs", branch: "ticket-tabs", hostId: null, status: { state: "done" } }],
+    }),
+  });
+  // The panel's own text is never echoed: the answer's path is the row's.
+  const answer = (await request("adapter.workspace-by-path", { path: "/repo/worktrees/ticket-tabs/", extra: "ignored" })) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(answer).sort(), ["id", "name", "path"]);
+  assert.deepEqual(answer, { id: "identity:wt2:local:1", name: "ticket-tabs", path: "/repo/worktrees/ticket-tabs" });
+});
+
+test("adapter.workspace-by-path fails when Orca's list fails, so the panel keeps the link it had (#279)", async () => {
+  const request = fakeHost({
+    "workspace.list": () => {
+      throw new Error("host busy");
+    },
+  });
+  await assert.rejects(async () => request("adapter.workspace-by-path", { path: "/repo/worktrees/ticket-tabs" }), /host busy/, "a failed list is not an answer of no workspace");
+});
+
 // #96: `agents.list` publishes each agent's own resumable session id (Claude's
 // CLAUDE_CODE_SESSION_ID, Pi's session file), never the Orca session id a ticket
 // records, so a claim's native id is what these fakes key on.

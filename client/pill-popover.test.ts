@@ -162,7 +162,7 @@ function arrowSize(layout: { compact: boolean; platform: "ios" | "android" | "we
       useRef: (current: unknown) => ({ current }),
     },
     "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text" },
-    "@getpaseo/plugin/client": { useWorkspace: () => "/work", useRpc: () => async () => ({}), useAgent: () => null },
+    "@getpaseo/plugin/client": { useWorkspace: () => "/work", useWorkspaceByPath: () => null, useRpc: () => async () => ({}), useAgent: () => null },
     "@tanstack/react-query": {
       useQuery: () => ({ data: { configured: true, root: "/work", dashboard } }),
       useQueryClient: () => ({ getQueryData: () => undefined }),

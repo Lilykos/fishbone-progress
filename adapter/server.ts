@@ -185,6 +185,20 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
   });
+  // #279: the local workspace Orca lists at a recorded path, so a claim that
+  // recorded only its path can link. Only the listed row's own id, name and path
+  // are answered, and only for a local row. A failed list throws rather than
+  // answering null, so the panel keeps the link it already shows.
+  orca.panels.handle("adapter.workspace-by-path", async (input) => {
+    const { path } = (input ?? {}) as { path?: unknown };
+    if (typeof path !== "string" || !path.trim()) return null;
+    const list = (await orca.host.call("workspace.list", {})) as { workspaces?: OrcaWorkspaceRow[] } | undefined;
+    const wanted = canonicalPath(path);
+    const row = list?.workspaces?.find(
+      (workspace) => (workspace.hostId === null || workspace.hostId === "local") && canonicalPath(workspace.path) === wanted,
+    );
+    return row ? { id: row.id, name: row.name, path: row.path } : null;
+  });
   // Shows another workspace in Orca, as clicking it in the sidebar does (#74).
   // Only a deliberate press reaches this: nothing moves the owner's window by
   // itself, and a workspace Orca no longer lists is refused.

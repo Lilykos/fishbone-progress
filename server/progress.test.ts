@@ -100,6 +100,8 @@ async function worktree(t: TestContext) {
         agentCwd?: string;
         workspace?: { id?: string; path?: string };
         agentShow?: (sessionId: string) => Promise<{ workspaceId?: string; path?: string; agentKind?: string } | null>;
+        sleep?: (ms: number) => Promise<void>;
+        monotonicMs?: () => number;
       },
       ...argv: string[]
     ) {
@@ -1365,6 +1367,151 @@ test("a claim still works when Orca can't say where the session is, recording wh
     assert.equal(owner?.path, w.directory, "the worktree the command resolved");
     assert.equal(owner?.agentKind, undefined, "no kind is guessed");
   }
+});
+
+// #279: Orca can answer its CLI a moment after a worker starts, so the first
+// claim can race the launch. The lookup is retried; the test's clock is fake, so
+// the pauses cost nothing and the budget is checked against the fake time.
+function lookupClock() {
+  let now = 0;
+  const sleeps: number[] = [];
+  return {
+    sleeps,
+    spend: (ms: number) => void (now += ms),
+    seam: {
+      monotonicMs: () => now,
+      sleep: async (ms: number) => {
+        sleeps.push(ms);
+        now += ms;
+      },
+    },
+    elapsed: () => now,
+  };
+}
+
+test("a claim whose first lookups find nothing still records the full owner, after short retries (#279)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  let calls = 0;
+  const claimed = await w.runWith(
+    {
+      agentId: "51c9abe0-race",
+      ...clock.seam,
+      agentShow: async () => {
+        calls += 1;
+        return calls < 3 ? null : { workspaceId: "w-claude::/repo/worktrees/claude", path: "/repo/worktrees/claude", agentKind: "claude" };
+      },
+    },
+    "ticket",
+    "claim",
+    "T01",
+  );
+  assert.equal(claimed.code, 0, claimed.text);
+  assert.equal(calls, 3, "the lookup is tried again until it answers");
+  assert.equal(clock.sleeps.length, 2, "one pause before each retry");
+  for (const pause of clock.sleeps) assert.ok(pause >= 500 && pause <= 800, `a pause of ${pause} ms is between 500 and 800`);
+  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  assert.equal(owner?.workspaceId, "w-claude::/repo/worktrees/claude", "the workspace the lookup found");
+  assert.equal(owner?.agentKind, "claude", "the kind the lookup found");
+  assert.equal(owner?.path, "/repo/worktrees/claude", "the path the lookup found");
+});
+
+test("a lookup that never answers gives up after its retries and records the path-only claim (#279)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  let calls = 0;
+  const claimed = await w.runWith({ agentId: "51c9abe0-gone", ...clock.seam, agentShow: async () => (calls += 1, null) }, "ticket", "claim", "T01");
+  assert.equal(claimed.code, 0, "a lookup that never answers never fails the claim");
+  assert.equal(calls, 4, "the first lookup and three retries");
+  assert.deepEqual(clock.sleeps.length, 3);
+  assert.ok(clock.elapsed() <= 3_000, `the retries took ${clock.elapsed()} ms, over the 3 s budget`);
+  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  assert.equal(owner?.workspaceId, undefined, "nothing invented");
+  assert.equal(owner?.agentKind, undefined, "no kind is guessed");
+  assert.equal(owner?.path, w.directory, "the path-only claim, as before");
+});
+
+test("a lookup that hangs stops retrying once the budget is spent (#279)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  let calls = 0;
+  // Each lookup takes its full second before it gives up (the CLI's timeout).
+  const claimed = await w.runWith(
+    {
+      agentId: "51c9abe0-hang",
+      ...clock.seam,
+      agentShow: async () => {
+        calls += 1;
+        clock.spend(1_000);
+        return null;
+      },
+    },
+    "ticket",
+    "claim",
+    "T01",
+  );
+  assert.equal(claimed.code, 0);
+  assert.ok(calls < 4, `retrying a hung lookup stops early (made ${calls} calls)`);
+  assert.ok(clock.elapsed() <= 3_000, `the hung lookups took ${clock.elapsed()} ms, over the 3 s budget`);
+});
+
+test("a lookup that answers first time sleeps not at all (#279)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  let calls = 0;
+  await w.runWith({ agentId: "51c9abe0-fast", ...clock.seam, agentShow: async () => (calls += 1, { workspaceId: "w-pi", agentKind: "pi" }) }, "ticket", "claim", "T01");
+  assert.equal(calls, 1);
+  assert.deepEqual(clock.sleeps, []);
+});
+
+test("no session id means no lookup and no retry (#279)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  let calls = 0;
+  await w.runWith({ ...clock.seam, agentShow: async () => (calls += 1, null) }, "ticket", "claim", "T01");
+  assert.equal(calls, 0);
+  assert.deepEqual(clock.sleeps, []);
+});
+
+test("question ask retries its lookup the same way (#279)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  const clock = lookupClock();
+  let calls = 0;
+  const asked = await w.runWith(
+    {
+      agentId: "51c9abe0-asker",
+      ...clock.seam,
+      agentShow: async () => {
+        calls += 1;
+        return calls < 2 ? null : { workspaceId: "w-asker", agentKind: "claude" };
+      },
+    },
+    "question",
+    "ask",
+    "Format",
+    "CSV or JSON?",
+    "--recommend",
+    "CSV",
+  );
+  assert.equal(asked.code, 0, asked.text);
+  assert.equal(calls, 2);
+  assert.equal(clock.sleeps.length, 1);
+  // The dashboard's question does not carry who asked; the logged event does.
+  const log = (await readFile(join(w.store, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  const ask = log.find((event) => event.type === "question.ask");
+  assert.equal(ask?.byWorkspaceId, "w-asker", "the asker's workspace, found on the retry");
+  assert.equal(ask?.byAgentKind, "claude");
 });
 
 test("a claim records the agent's own session id when its environment has one (#96)", async (t) => {
