@@ -64,6 +64,10 @@ Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tre
 
 ## Changelog
 
+### 1.0.5
+
+- [Fixed] **A task's agent while Orca is busy.** When many agents start at once, Orca can take a few seconds to say who an agent is. A claim then recorded no agent, and its task row showed no agent icon. A claim now waits longer for Orca's answer. If it still gets none, the agent's next update fills the agent in, without changing the task's status, stage or time.
+
 ### 1.0.4
 
 - [Fixed] **The command and skill in an installed copy.** In a copy installed from Git or the catalog, the `fishbone-progress` command, the skill and the panel's skill and release notes now find the plugin. Orca names the version it runs in a `current` file, which 1.0.3 read as a folder. The command reads it each time it runs, so it keeps working after updates. If you installed 1.0.3, press Install and Install skill once in the panel after updating.
