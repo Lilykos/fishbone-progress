@@ -143,6 +143,19 @@ export const eventSchema = z.discriminatedUnion("type", [
     // Additive and optional, so an older reader keeps the claim's other fields.
     terminalId: text.optional(),
   }),
+  // #285: the owner fields a claim recorded without, filled in by the same session
+  // through its next command when Orca answers late. It fills only what the claim
+  // lacks, and moves nothing else: no status, stage, time or history. A reader
+  // older than this one reports the line and keeps the rest of the log.
+  z.object({
+    ...base,
+    type: z.literal("ticket.owner"),
+    id: text,
+    workspaceId: text.optional(),
+    path: text.optional(),
+    agentKind: text.optional(),
+    nativeAgentId: text.optional(),
+  }),
   z.object({ ...base, type: z.literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
   z.object({ ...base, type: z.literal("stuck.set"), id: text, reason: text, ticket: text.optional() }),

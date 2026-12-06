@@ -35,17 +35,19 @@ export interface AgentPlacement {
 // How long the claim's one lookup may take. A CLI that doesn't answer is no
 // answer, exactly like one that isn't installed.
 // #279: one lookup can race the agent's launch, when Orca has not listed the
-// session yet, so a claim retries it. Measured `orca agent show` latency on this
-// machine (30 runs): 0.39-0.42 s in 27 runs, then 0.46, 0.50, 0.61 and 0.77 s. A
-// per-lookup limit of 2 s leaves more than twice the slowest run, so a slow but
-// successful lookup is never abandoned on a loaded machine. Each retry waits one
-// of the pauses first (three retries, four lookups at most). A retry starts only
-// if its pause and one more full lookup fit in the budget, so the whole claim
-// stays within 5 s: a lookup that answers in 0.4 s and never finds the owner gets
-// three lookups (2.35 s), and one that hangs gets two (4.5 s).
-const AGENT_SHOW_TIMEOUT_MS = 2_000;
+// session yet, so a claim retries it. Each retry waits one of the pauses first
+// (three retries, four lookups at most).
+// #285: on a busy machine Orca answers later. With 22 agents running, `orca agent
+// show` took 1.06 to 3.49 s and `orca status` 1.1 to 2.2 s, so the 2 s limit of
+// #279 gave up on answers Orca still gave, and a claim recorded no agent. A lookup
+// now gets 8 s, more than twice the slowest measured answer, and a claim gets a
+// 15 s budget. A retry starts only if its pause and one more full lookup fit in
+// the budget: a lookup that answers in 0.4 s and never finds the owner gets four
+// lookups (3.55 s), and one that hangs gets one (8 s), since a second would end at
+// 16.5 s. The claim runs once per ticket, so seconds cost far less than the owner.
+export const AGENT_SHOW_TIMEOUT_MS = 8_000;
 const AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
-const AGENT_SHOW_BUDGET_MS = 5_000;
+export const AGENT_SHOW_BUDGET_MS = 15_000;
 
 // The environment each agent harness sets for its own resumable session id —
 // the id Orca's plugin API reports as a live agent's session (#96). Pi publishes
@@ -168,6 +170,27 @@ async function lookupAgentPlacementWithRetries(sessionId: string, options: CliOp
     if (wait === undefined || clock() - started + wait + AGENT_SHOW_TIMEOUT_MS > AGENT_SHOW_BUDGET_MS) return null;
     await pause(wait);
   }
+}
+
+// #285: the tickets a claim made by this session left without an agent: this
+// session claimed them, they are still open, and the claim came from a session
+// rather than a terminal. Nothing else qualifies, so a normal command finds none
+// and looks nothing up. A finished run records nothing more, so it has none either.
+function unownedClaims(dashboard: Dashboard, session: string | undefined): Ticket[] {
+  if (!session || dashboard.run?.finished) return [];
+  return dashboard.tickets.filter((ticket) => {
+    const owner = ticket.owner;
+    return owner?.claimed === true && owner.agentId === session && !owner.agentKind && !owner.terminalId;
+  });
+}
+
+// The `ticket.owner` events that fill what those claims lack, from the owner Orca
+// gave this session (the fields a claim records). A lookup that found nothing
+// gives no fields, so nothing is written.
+function ownerRepairs(dashboard: Dashboard, session: string | undefined, owner: ReturnType<typeof ownerOf>): EventDraft[] {
+  const fields = Object.fromEntries(Object.entries(owner).filter(([, value]) => value !== undefined));
+  if (!Object.keys(fields).length) return [];
+  return unownedClaims(dashboard, session).map((ticket) => ({ type: "ticket.owner" as const, id: ticket.id, ...fields }));
 }
 
 export interface CliOptions {
@@ -1480,6 +1503,17 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from: AnswerFrom = options.answerFrom ?? "agent";
+    // #285: a claim this session made without its agent is repaired by this
+    // command, with one lookup (the claim's own retries). A command that has no
+    // such claim looks nothing up. A claim writes its own owner, so it never repairs.
+    let repair: ReturnType<typeof ownerOf> | undefined;
+    if (command !== commands["ticket claim"] && options.agentId && options.agentShow) {
+      const { dashboard } = await readProgress(store.directory, now());
+      if (unownedClaims(dashboard, options.agentId).length) {
+        const place = agentPlace ?? (await lookupAgentPlacementWithRetries(options.agentId, options));
+        if (place) repair = ownerOf({ cwd: options.cwd, root, agentCwd: options.agentCwd, workspace: options.workspace, agentPlace: place });
+      }
+    }
     const message = await appendProgress(
       store.directory,
       now,
@@ -1493,6 +1527,9 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         if (finished && command !== commands.start && !command.allowedWhenFinished) {
           throw new UsageError(`The run "${state.dashboard.run!.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
+        // The repairs come first, from the log as it is before this command, so a
+        // command that removes the ticket still leaves its owner's repair valid.
+        const repairs = repair ? ownerRepairs(state.dashboard, options.agentId, repair) : [];
         const { event, message: summary } = await command.run({
           positionals: parsed.positionals,
           values: parsed.values,
@@ -1509,7 +1546,8 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
         const by = <T extends EventDraft>(draft: T) => ({ ...draft, by: options.agentId });
-        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        const own = event === null ? [] : Array.isArray(event) ? event : [event];
+        const drafted = repairs.length || own.length ? [...repairs, ...own].map(by) : null;
         return { event: drafted, result: `${summary}${added}` };
       },
       (text) => saveRunCopy(root, text),

@@ -796,6 +796,35 @@ test("an owner that moves to another workspace is found again rather than pinned
   assert.deepEqual(((await request("adapter.agent", claim)) as { workspace: { id: string } }).workspace.id, "w-moved");
 });
 
+// #285: a claim whose lookup missed its agent is repaired by the session's next
+// command, and the panel then finds the live agent by the repaired owner fields.
+// The fake scopes `agents.list` by workspace and publishes the agent's native id.
+test("a claim repaired after a slow lookup lets the panel find its live agent (#285)", async (t) => {
+  const { root } = await gitDir(t);
+  const previous = process.env.CLAUDE_CODE_SESSION_ID;
+  process.env.CLAUDE_CODE_SESSION_ID = claudeSession;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+    else process.env.CLAUDE_CODE_SESSION_ID = previous;
+  });
+  // Orca answers nothing in time: each lookup gives up at once, with no real pauses.
+  const slow = { monotonicMs: () => 0, sleep: async () => {}, agentShow: async () => null };
+  const claude = { ...liveOwner, agent: "claude", title: "Claude owner", sessionId: claudeSession };
+  const { request } = scopedOrca({ workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")], agents: { "w-ticket": [claude] } });
+  await runCli(["start", "Run"], { cwd: root, out: () => {}, agentId: "coord" });
+  await runCli(["ticket", "add", "One", "--points", "2"], { cwd: root, out: () => {}, agentId: "coord" });
+  await runCli(["ticket", "claim", "T01"], { cwd: root, out: () => {}, agentId: "51c9abe0-late", ...slow });
+  const store = findStore(root).directory;
+  const ownerOf = async () => (await readProgress(store, new Date())).dashboard.tickets[0].owner;
+  const panelFinds = async (owner: Awaited<ReturnType<typeof ownerOf>>) =>
+    (await request("adapter.agent", { agentId: owner?.agentId, nativeAgentId: owner?.nativeAgentId, workspaceId: owner?.workspaceId, agentKind: owner?.agentKind, path: owner?.path })) as { title: string } | null;
+  assert.equal(await panelFinds(await ownerOf()), null, "before the repair the panel has no agent to show");
+  // The session's next command finds Orca's answer and repairs the claim.
+  const answered = { monotonicMs: () => 0, sleep: async () => {}, agentShow: async () => ({ workspaceId: "w-ticket", agentKind: "claude" }) };
+  await runCli(["activity", "add", "Working on it", "--ticket", "T01"], { cwd: root, out: () => {}, agentId: "51c9abe0-late", ...answered });
+  assert.equal((await panelFinds(await ownerOf()))?.title, "Claude owner", "after the repair the panel shows the live agent");
+});
+
 // #54: Orca has no plugin route that focuses a native chat, and a chat has no
 // terminal to focus, so the supported route is the workspace the chat lives in.
 // The session is found by its Orca session id, never by title or agent kind.

@@ -479,7 +479,9 @@ export function reduceProgress(
   let updatedAt: string | null = null;
 
   for (const { line, event } of events) {
-    updatedAt = event.ts;
+    // #285: an owner repair is bookkeeping, not work, so it is no activity: it moves
+    // neither the run's last update nor any quiet gap (see `timed` below).
+    if (event.type !== "ticket.owner") updatedAt = event.ts;
     switch (event.type) {
       case "run.start":
         run = { title: event.title, subtitle: event.subtitle, itemLabel: ITEM_LABEL, startedAt: event.ts };
@@ -581,6 +583,21 @@ export function reduceProgress(
           ...(event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}),
         });
         ticket.lastUpdateAt = event.ts;
+        break;
+      }
+      // #285: fills the owner fields a claim recorded without, and only for the
+      // session that made that claim. Nothing else moves: not the status, stage,
+      // time or history, so the ticket is exactly as it was apart from its owner.
+      case "ticket.owner": {
+        const claim = claims.get(event.id);
+        if (!claim || !event.by || claim.agentId !== event.by) break;
+        claims.set(event.id, {
+          ...claim,
+          ...(claim.workspaceId === undefined && event.workspaceId ? { workspaceId: event.workspaceId } : {}),
+          ...(claim.path === undefined && event.path ? { path: event.path } : {}),
+          ...(claim.agentKind === undefined && event.agentKind ? { agentKind: event.agentKind } : {}),
+          ...(claim.nativeAgentId === undefined && event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}),
+        });
         break;
       }
       case "ticket.remove":
@@ -745,8 +762,10 @@ export function reduceProgress(
   const stuck = stuckItems(list, [...manualStuck.values()]);
   // #229: each ticket carries the run's closed quiet gaps; the open tail needs the last
   // event, and only while the run is not finished.
-  const quietGaps = quietGapsOf(events);
-  const lastEventAt = events.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).reduce<number | undefined>((max, at) => (max === undefined || at > max ? at : max), undefined);
+  // #285: owner repairs are left out of the run's timing, as the loop above leaves them out of `updatedAt`.
+  const timed = events.filter(({ event }) => event.type !== "ticket.owner");
+  const quietGaps = quietGapsOf(timed);
+  const lastEventAt = timed.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).reduce<number | undefined>((max, at) => (max === undefined || at > max ? at : max), undefined);
   for (const ticket of list) {
     if (quietGaps.length) ticket.quietGaps = quietGaps;
     if (!finished && lastEventAt !== undefined) ticket.runLastEventAt = new Date(lastEventAt).toISOString();

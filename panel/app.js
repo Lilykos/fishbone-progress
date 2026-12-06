@@ -43100,6 +43100,19 @@ var eventSchema = discriminatedUnion("type", [
     // Additive and optional, so an older reader keeps the claim's other fields.
     terminalId: text2.optional()
   }),
+  // #285: the owner fields a claim recorded without, filled in by the same session
+  // through its next command when Orca answers late. It fills only what the claim
+  // lacks, and moves nothing else: no status, stage, time or history. A reader
+  // older than this one reports the line and keeps the rest of the log.
+  object({
+    ...base,
+    type: literal("ticket.owner"),
+    id: text2,
+    workspaceId: text2.optional(),
+    path: text2.optional(),
+    agentKind: text2.optional(),
+    nativeAgentId: text2.optional()
+  }),
   object({ ...base, type: literal("ticket.remove"), id: text2 }),
   // A blocker that is not a ticket status, like a failing external service.
   object({ ...base, type: literal("stuck.set"), id: text2, reason: text2, ticket: text2.optional() }),
