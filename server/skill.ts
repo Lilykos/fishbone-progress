@@ -1,13 +1,15 @@
 import { lstat, readFile, readlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { launcherPluginDirectory, pluginRoot } from "./launcher.ts";
+import { pluginRoot } from "./launcher.ts";
 import { installWithSkillshare, refreshSkillshare, skillshareStatus } from "./skillshare.ts";
 import { linkFolderIn, removeLinkIn } from "./system.ts";
 
 export const SKILL_NAME = "fishbone-progress";
 // The plugin's manifest id.
 const PLUGIN_IDS = ["fishbone-progress"];
+// The name of an installed version: Orca names each one by its content hash.
+const HASH_FOLDER = /^[0-9a-f]{64}$/;
 
 // The same three folders Paseo installs its own skills into: the shared
 // ~/.agents folder plus Claude Code's and Codex's own.
@@ -35,12 +37,11 @@ export async function skillState(path: string, pluginDirectory: string): Promise
 }
 
 // Orca: a link is this plugin's only when it leads into a copy of it: a folder
-// whose manifest is this plugin's, or an earlier version beside Orca's
-// `current` copy (Orca deletes those, so their manifest may be gone). Another
-// tool's skills/fishbone-progress folder, a skill manager's say, is never
-// taken over.
+// whose manifest is this plugin's, or an earlier version beside the copy Orca
+// runs (Orca deletes those, so their manifest may be gone). Another tool's
+// skills/fishbone-progress folder, a skill manager's say, is never taken over.
 export async function isCopyOfThisPlugin(root: string, pluginDirectory: string): Promise<boolean> {
-  if (basename(pluginDirectory) === "current" && dirname(root) === dirname(pluginDirectory)) return true;
+  if (HASH_FOLDER.test(basename(pluginDirectory)) && dirname(root) === dirname(pluginDirectory)) return true;
   const manifest = await readFile(join(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && PLUGIN_IDS.includes((JSON.parse(manifest) as { id?: unknown }).id as string);
@@ -95,10 +96,11 @@ export async function skillStatus(paths: string[], pluginDirectory: string) {
   return { state, targets };
 }
 
-// The copy of the plugin Orca runs. An installed copy is named by Orca's
-// `current` folder, which follows updates, so links made once stay current.
+// The copy of the plugin this code runs from: an installed version folder (Orca's
+// `current` file names it, and is not a folder), or a development folder. Links
+// made to it follow updates through relinkSkill.
 export async function findPluginDirectory(): Promise<string> {
-  return launcherPluginDirectory(pluginRoot());
+  return pluginRoot();
 }
 
 // Runs once per load, when the server starts: an update reloads the bundle.
@@ -132,8 +134,12 @@ export function skillDocument(text: string): { markdown: string; description: st
   return { markdown: text.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }
 
+export async function readSkill(pluginDirectory: string) {
+  return skillDocument(await readFile(join(skillSource(pluginDirectory), "SKILL.md"), "utf8"));
+}
+
 export async function handleReadSkill() {
-  return skillDocument(await readFile(join(skillSource(await findPluginDirectory()), "SKILL.md"), "utf8"));
+  return readSkill(await findPluginDirectory());
 }
 
 // Runs only when the user presses Install skill. Links that only need to

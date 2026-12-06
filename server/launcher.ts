@@ -22,10 +22,11 @@ export function pluginRoot(from = dirname(fileURLToPath(import.meta.url))): stri
 }
 
 // Orca installs each version of a plugin in its own folder, named by a content
-// hash, beside a `current` that always names the one Orca runs. The launcher
-// names `current`, so updates keep working. A development folder is named as is.
+// hash, under plugins/<key>. The launcher names the key folder, which every
+// version shares, and finds the version Orca runs when it runs (see
+// launcherScript). A development folder is named as is.
 export function launcherPluginDirectory(root: string): string {
-  return root.replace(/([\\/]plugins[\\/][^\\/]+[\\/])[0-9a-f]{64}$/, "$1current");
+  return root.replace(/([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/, "$1");
 }
 
 // Orca's CLI doesn't say where a plugin lives, so unlike Paseo's launcher this
@@ -44,10 +45,22 @@ if (major < 22 || (major === 22 && minor < 18)) {
 }
 // Not require: a package.json with "type": "module" above this folder makes Node load it as ESM.
 const { spawnSync } = process.getBuiltinModule("node:child_process");
-const { existsSync } = process.getBuiltinModule("node:fs");
+const { existsSync, readFileSync, statSync } = process.getBuiltinModule("node:fs");
 const { join } = process.getBuiltinModule("node:path");
 
-const directory = process.env.FISHBONE_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
+// Orca's \`current\` is a file holding the name of the version it runs, and is read
+// on every run so an update needs no new launcher. A folder named \`current\` is
+// taken as the copy itself. A development folder has no \`current\`: it is used as is.
+function runningCopy(folder) {
+  try {
+    const current = join(folder, "current");
+    return statSync(current).isDirectory() ? current : join(folder, readFileSync(current, "utf8").trim());
+  } catch {
+    return folder;
+  }
+}
+
+const directory = process.env.FISHBONE_PROGRESS_PLUGIN_DIR || runningCopy(${JSON.stringify(directory)});
 // Orca installs plugins from Git with the command already built in dist/.
 const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
@@ -75,8 +88,8 @@ type LauncherFile = { path: string; content: string };
 // folder first, where a repo could have put its own. Orca runs plugin
 // workers on its own app in Node mode, which the variable turns on. A % in the
 // path is doubled so cmd.exe reads it as written.
-function launcherFiles(path: string, platform: NodeJS.Platform): LauncherFile[] {
-  const files = [{ path, content: launcherScript(undefined, basename(path)) }];
+function launcherFiles(path: string, platform: NodeJS.Platform, directory?: string): LauncherFile[] {
+  const files = [{ path, content: launcherScript(directory, basename(path)) }];
   if (platform === "win32") {
     const node = process.execPath.replaceAll("%", "%%");
     const asNode = process.versions.electron ? `set "ELECTRON_RUN_AS_NODE=1"\r\n` : "";
@@ -95,16 +108,16 @@ async function fileState(file: LauncherFile): Promise<LauncherState> {
   return current.includes(MARKER) ? "outdated" : "foreign";
 }
 
-async function fileStates(path: string, platform: NodeJS.Platform) {
-  const files = launcherFiles(path, platform);
+async function fileStates(path: string, platform: NodeJS.Platform, directory?: string) {
+  const files = launcherFiles(path, platform, directory);
   const states = await Promise.all(files.map(fileState));
   return files.map((file, index) => ({ ...file, state: states[index] }));
 }
 
 // Writes the launcher files that are missing or out of date. Never replaces a
 // file something else put there. Returns whether it wrote.
-export async function installLauncher(path: string, platform: NodeJS.Platform = process.platform): Promise<boolean> {
-  const files = await fileStates(path, platform);
+export async function installLauncher(path: string, platform: NodeJS.Platform = process.platform, directory?: string): Promise<boolean> {
+  const files = await fileStates(path, platform, directory);
   const foreign = files.find((file) => file.state === "foreign");
   if (foreign) throw new Error(`${foreign.path} already exists and was not written by this plugin. Move it, or pass another path.`);
   let wrote = false;
@@ -118,8 +131,8 @@ export async function installLauncher(path: string, platform: NodeJS.Platform = 
 
 // For the panel: whether agents on this computer can run `fishbone-progress`.
 // When something else is in the way, path names that file.
-export async function launcherStatus(path = defaultLauncherPath(), pathEnv = process.env.PATH ?? "", platform: NodeJS.Platform = process.platform) {
-  const files = await fileStates(path, platform);
+export async function launcherStatus(path = defaultLauncherPath(), pathEnv = process.env.PATH ?? "", platform: NodeJS.Platform = process.platform, directory?: string) {
+  const files = await fileStates(path, platform, directory);
   const states = files.map((file) => file.state);
   const foreign = files.find((file) => file.state === "foreign");
   const state: LauncherState = foreign
