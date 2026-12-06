@@ -8275,7 +8275,9 @@ const { join } = process.getBuiltinModule("node:path");
 function runningCopy(folder) {
   try {
     const current = join(folder, "current");
-    return statSync(current).isDirectory() ? current : join(folder, readFileSync(current, "utf8").trim());
+    if (statSync(current).isDirectory()) return current;
+    const hash = readFileSync(current, "utf8").trim();
+    return /^[0-9a-f]{64}$/.test(hash) ? join(folder, hash) : folder;
   } catch {
     return folder;
   }

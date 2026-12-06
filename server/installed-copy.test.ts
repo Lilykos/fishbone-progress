@@ -68,6 +68,36 @@ test("a launcher whose `current` names a copy that is gone says where it looked"
   assert.match(failure.stderr, new RegExp(`isn't installed in Orca any more \\(looked in .*${HASH.c}\\)`));
 });
 
+test("a `current` that doesn't hold a content hash never runs another folder's command", async (t) => {
+  const home = await tempHome(t);
+  const launcher = join(home, "bin", "fishbone-progress");
+  // A sibling folder with a working command, which a path in `current` must not reach.
+  await mkdir(join(home, "plugins", "other", "dist", "server"), { recursive: true });
+  await writeFile(join(home, "plugins", "other", "dist", "server", "cli.js"), `console.log("wrong copy");\n`);
+  await installCopy(home, HASH.a);
+  await installLauncher(launcher, "darwin", keyFolder(home));
+  await writeFile(join(keyFolder(home), "current"), "../other");
+  const failure = await run(process.execPath, [launcher, "--help"], { env }).then(
+    () => assert.fail("the launcher should not run another folder's command"),
+    (error: { code: number; stdout: string; stderr: string }) => error,
+  );
+  assert.equal(failure.code, 1);
+  assert.equal(failure.stdout, "", "the other folder's command did not run");
+  assert.match(failure.stderr, new RegExp(`isn't installed in Orca any more \\(looked in ${keyFolder(home).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\)`));
+});
+
+test("a `current` file with a trailing newline or spaces around the hash runs the copy", async (t) => {
+  const home = await tempHome(t);
+  const launcher = join(home, "bin", "fishbone-progress");
+  await installCopy(home, HASH.a);
+  await installLauncher(launcher, "darwin", keyFolder(home));
+  for (const content of [`${HASH.a}\n`, `  ${HASH.a} \r\n`]) {
+    await writeFile(join(keyFolder(home), "current"), content);
+    const { stdout } = await run(process.execPath, [launcher, "--help"], { env });
+    assert.equal(stdout.trim(), JSON.stringify({ copy: HASH.a, args: ["--help"] }), `current holding ${JSON.stringify(content)}`);
+  }
+});
+
 test("a `current` folder is taken as the copy itself, for layouts Orca doesn't make", async (t) => {
   // Orca never makes `current` a folder (#282). It is a folder here on purpose: a
   // folder named current is kept as the copy so that other layouts keep working.
