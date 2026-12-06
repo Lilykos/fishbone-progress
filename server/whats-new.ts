@@ -139,11 +139,16 @@ export async function whatsNew({ version, readme }: Release, home = homedir()): 
 // is. Read once per load: an update reloads the bundle, which starts over.
 let release: Promise<Release> | null = null;
 
-function currentRelease(): Promise<Release> {
-  release ??= findPluginDirectory().then(async (directory) => ({
+// The version and README of the plugin copy in `directory`.
+export async function readRelease(directory: string): Promise<Release> {
+  return {
     version: packageSchema.parse(JSON.parse(await readFile(join(directory, "package.json"), "utf8"))).version,
     readme: await readFile(join(directory, "README.md"), "utf8").catch(() => null),
-  }));
+  };
+}
+
+function currentRelease(): Promise<Release> {
+  release ??= findPluginDirectory().then(readRelease);
   release.catch(() => {
     release = null;
   });

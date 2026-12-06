@@ -4,7 +4,6 @@ import { openPanel, pluginKey } from "./open-panel.ts";
 
 test("the plugin key comes from Orca's install folder, else it's a development folder", () => {
   assert.equal(pluginKey(`/Users/j/Library/Application Support/orca/plugins/lilykos.fishbone-progress/${"a".repeat(64)}`), "lilykos.fishbone-progress");
-  assert.equal(pluginKey("/Users/j/Library/Application Support/orca/plugins/lilykos.fishbone-progress/current"), "lilykos.fishbone-progress");
   assert.equal(pluginKey("/Users/j/code/fishbone-progress"), "local.fishbone-progress");
 });
 

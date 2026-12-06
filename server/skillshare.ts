@@ -1,7 +1,7 @@
 // Orca: the skill through skillshare (https://github.com/runkids/skillshare),
 // when it's on this computer. skillshare keeps one source of skills and links it
 // into every agent it manages, so the skill goes into that source, installed
-// from Orca's `current` copy of the plugin (updates follow it), and a sync links
+// from the copy of the plugin that runs (Orca's version folder; updates follow it), and a sync links
 // it everywhere. Only skillshare's CLI is used, never its files or config.
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

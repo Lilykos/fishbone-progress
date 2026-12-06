@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { HASH, installCopy, removeCopy, setCurrent } from "../test-support/orca-install.ts";
 import { skillSource } from "./skill.ts";
 import { installWithSkillshare, refreshSkillshare, skillshareStatus, type SkillshareRun } from "./skillshare.ts";
 
@@ -49,8 +50,9 @@ async function fakeSkillshare(t: TestContext, { failSync = false, missing = fals
     }
     return { code: 1, stdout: "", stderr: `unknown ${command}` };
   };
-  const plugin = join(home, "plugins", "local.fishbone-progress", "current");
-  await mkdir(skillSource(plugin), { recursive: true });
+  // Orca's installed copy (#282): a version folder named by its hash, beside a `current` file.
+  const plugin = await installCopy(home, HASH.a);
+  await setCurrent(home, HASH.a);
   await writeFile(join(skillSource(plugin), "SKILL.md"), "---\nname: fishbone-progress\n---\nv1\n");
   return { home, source, entries, calls, run, plugin, setDiff: (value: { code: number; stdout: string; stderr: string }) => { diff = value; }, setSyncFails: (value: boolean) => { syncFails = value; }, setSyncRepairsTargets: (value: boolean) => { syncRepairsTargets = value; } };
 }
@@ -73,12 +75,17 @@ test("Install puts the skill in skillshare's source and syncs it to every agent"
 test("a plugin update makes the skill outdated, and the next start refreshes and syncs it", async (t) => {
   const s = await fakeSkillshare(t);
   await installWithSkillshare(s.plugin, s.run);
-  await writeFile(join(skillSource(s.plugin), "SKILL.md"), "---\nname: fishbone-progress\n---\nv2\n");
-  assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "outdated");
-  assert.equal(await refreshSkillshare(s.plugin, s.run), true);
+  // The update (#282): a new version folder, `current` rewritten, the old folder deleted.
+  const next = await installCopy(s.home, HASH.b);
+  await setCurrent(s.home, HASH.b);
+  await writeFile(join(skillSource(next), "SKILL.md"), "---\nname: fishbone-progress\n---\nv2\n");
+  await removeCopy(s.home, HASH.a);
+  assert.equal((await skillshareStatus(next, s.run))?.state, "outdated", "skillshare's source names the deleted copy");
+  assert.equal(await refreshSkillshare(next, s.run), true);
   assert.match(await readFile(join(s.source, "fishbone-progress", "SKILL.md"), "utf8"), /v2/);
-  assert.equal((await skillshareStatus(s.plugin, s.run))?.state, "current");
-  assert.equal(await refreshSkillshare(s.plugin, s.run), false, "nothing to do when current");
+  assert.equal(s.entries.get("fishbone-progress"), skillSource(next), "now installed from the new copy");
+  assert.equal((await skillshareStatus(next, s.run))?.state, "current");
+  assert.equal(await refreshSkillshare(next, s.run), false, "nothing to do when current");
 });
 
 test("a skill already in skillshare's source from another copy of this plugin is taken over", async (t) => {

@@ -7,10 +7,10 @@ export type Run = (command: string, args: string[]) => Promise<string>;
 const runProgram: Run = (command, args) =>
   new Promise((resolve, reject) => execFile(command, args, { timeout: 10_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))));
 
-// Orca installs a plugin under plugins/<key>/<content hash>, with `current`
-// naming the one it runs; a development folder loads as local.<id>.
+// Orca installs a plugin under plugins/<key>/<content hash>; a development
+// folder loads as local.<id>.
 export function pluginKey(root: string): string {
-  return /[\\/]plugins[\\/]([^\\/]+)[\\/](?:[0-9a-f]{64}|current)$/.exec(root)?.[1] ?? "local.fishbone-progress";
+  return /[\\/]plugins[\\/]([^\\/]+)[\\/][0-9a-f]{64}$/.exec(root)?.[1] ?? "local.fishbone-progress";
 }
 
 // Where Orca's CLI may be, in order. Orca names it in ORCA_CLI_COMMAND when it

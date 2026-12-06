@@ -16,6 +16,7 @@ import { RUN_REPLY_BYTES } from "./progress-file.ts";
 import { markPanelOpened, readLive, readProgress, readRuns } from "./progress-file.ts";
 import { formatMinutes, formatWorkDone } from "../shared/format.ts";
 import { finishedToFold, headlineText, livenessOf, statusLineState, ticketTime, type Ticket } from "../shared/dashboard.ts";
+import { HASH, installCopy, keyFolder, setCurrent } from "../test-support/orca-install.ts";
 import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus } from "./launcher.ts";
 import { defaultSkillPaths, installSkill, relinkSkill, skillDocument, skillSource, skillStatus } from "./skill.ts";
 import {
@@ -2490,16 +2491,18 @@ test("the launcher runs the command from the plugin folder it was installed from
   );
 });
 
-test("an installed copy's launcher follows Orca's current copy, and a development folder is used as is", () => {
+// #282: Orca's `current` is a file holding the hash, so the launcher names the plugin's
+// folder and reads `current` when it runs (see installed-copy.test.ts for that run).
+test("an installed copy's launcher names its plugin folder, and a development folder is used as is", () => {
   const hash = "a".repeat(64);
   assert.equal(
     launcherPluginDirectory(`/Users/j/Library/Application Support/orca/plugins/lilykos.progress/${hash}`),
-    "/Users/j/Library/Application Support/orca/plugins/lilykos.progress/current",
+    "/Users/j/Library/Application Support/orca/plugins/lilykos.progress",
   );
   assert.equal(launcherPluginDirectory("/Users/j/code/fishbone-progress"), "/Users/j/code/fishbone-progress");
   assert.equal(
     launcherPluginDirectory(`C:\\Users\\j\\AppData\\Roaming\\orca\\plugins\\lilykos.progress\\${hash}`),
-    "C:\\Users\\j\\AppData\\Roaming\\orca\\plugins\\lilykos.progress\\current",
+    "C:\\Users\\j\\AppData\\Roaming\\orca\\plugins\\lilykos.progress",
   );
 });
 
@@ -3635,16 +3638,19 @@ test("relinking repoints only links into a copy of this plugin", async (t) => {
   const skillshare = join(home, ".config", "skillshare", "skills", "fishbone-progress");
   await mkdir(skillshare, { recursive: true });
   await link(managed, skillshare);
-  // An earlier version beside Orca's `current` copy, already deleted by Orca.
-  const plugins = join(home, "orca", "plugins", "local.fishbone-progress");
-  await link(oldVersion, join(plugins, "0123abcd", "skills", "fishbone-progress"));
+  // Orca's installed copy (#282): a version folder named by its hash, beside a `current` file.
+  const orca = join(home, "orca");
+  await installCopy(orca, HASH.b);
+  await setCurrent(orca, HASH.b);
+  const current = join(keyFolder(orca), HASH.b);
+  // An earlier version beside it, already deleted by Orca: the link now dangles.
+  await link(oldVersion, join(keyFolder(orca), HASH.a, "skills", "fishbone-progress"));
   // Another copy of this plugin (a checkout), named by its manifest.
   const checkout = join(home, "checkout");
   await mkdir(join(checkout, "skills", "fishbone-progress"), { recursive: true });
   await writeFile(join(checkout, "orca-plugin.json"), JSON.stringify({ id: "fishbone-progress" }));
   await link(otherCopy, join(checkout, "skills", "fishbone-progress"));
 
-  const current = join(plugins, "current");
   assert.deepEqual(
     (await skillStatus([managed, oldVersion, otherCopy], current)).targets.map((target) => target.state),
     ["foreign", "outdated", "outdated"],

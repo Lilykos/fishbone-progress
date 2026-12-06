@@ -7160,7 +7160,7 @@ function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
   return directory;
 }
 function launcherPluginDirectory(root) {
-  return root.replace(/([\\/]plugins[\\/][^\\/]+[\\/])[0-9a-f]{64}$/, "$1current");
+  return root.replace(/([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/, "$1");
 }
 function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME) {
   return `#!/usr/bin/env node
@@ -7173,10 +7173,24 @@ if (major < 22 || (major === 22 && minor < 18)) {
 }
 // Not require: a package.json with "type": "module" above this folder makes Node load it as ESM.
 const { spawnSync } = process.getBuiltinModule("node:child_process");
-const { existsSync } = process.getBuiltinModule("node:fs");
+const { existsSync, readFileSync, statSync } = process.getBuiltinModule("node:fs");
 const { join } = process.getBuiltinModule("node:path");
 
-const directory = process.env.FISHBONE_PROGRESS_PLUGIN_DIR || ${JSON.stringify(directory)};
+// Orca's \`current\` is a file holding the name of the version it runs, and is read
+// on every run so an update needs no new launcher. A folder named \`current\` is
+// taken as the copy itself. A development folder has no \`current\`: it is used as is.
+function runningCopy(folder) {
+  try {
+    const current = join(folder, "current");
+    if (statSync(current).isDirectory()) return current;
+    const hash = readFileSync(current, "utf8").trim();
+    return /^[0-9a-f]{64}$/.test(hash) ? join(folder, hash) : folder;
+  } catch {
+    return folder;
+  }
+}
+
+const directory = process.env.FISHBONE_PROGRESS_PLUGIN_DIR || runningCopy(${JSON.stringify(directory)});
 // Orca installs plugins from Git with the command already built in dist/.
 const entry = [join(directory, "dist", "server", "cli.js"), join(directory, "server", "cli.ts")].find((path) => existsSync(path));
 if (!entry) {
@@ -7188,8 +7202,8 @@ process.exit(run.status === null ? 1 : run.status);
 `;
 }
 var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
-function launcherFiles(path, platform) {
-  const files = [{ path, content: launcherScript(void 0, basename2(path)) }];
+function launcherFiles(path, platform, directory) {
+  const files = [{ path, content: launcherScript(directory, basename2(path)) }];
   if (platform === "win32") {
     const node2 = process.execPath.replaceAll("%", "%%");
     const asNode = process.versions.electron ? `set "ELECTRON_RUN_AS_NODE=1"\r
@@ -7212,13 +7226,13 @@ async function fileState(file) {
   if (current === file.content) return "current";
   return current.includes(MARKER) ? "outdated" : "foreign";
 }
-async function fileStates(path, platform) {
-  const files = launcherFiles(path, platform);
+async function fileStates(path, platform, directory) {
+  const files = launcherFiles(path, platform, directory);
   const states = await Promise.all(files.map(fileState));
   return files.map((file, index) => ({ ...file, state: states[index] }));
 }
-async function installLauncher(path, platform = process.platform) {
-  const files = await fileStates(path, platform);
+async function installLauncher(path, platform = process.platform, directory) {
+  const files = await fileStates(path, platform, directory);
   const foreign = files.find((file) => file.state === "foreign");
   if (foreign) throw new Error(`${foreign.path} already exists and was not written by this plugin. Move it, or pass another path.`);
   let wrote = false;
