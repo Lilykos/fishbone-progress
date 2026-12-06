@@ -6253,6 +6253,19 @@ var eventSchema = discriminatedUnion("type", [
     // Additive and optional, so an older reader keeps the claim's other fields.
     terminalId: text.optional()
   }),
+  // #285: the owner fields a claim recorded without, filled in by the same session
+  // through its next command when Orca answers late. It fills only what the claim
+  // lacks, and moves nothing else: no status, stage, time or history. A reader
+  // older than this one reports the line and keeps the rest of the log.
+  object({
+    ...base,
+    type: literal("ticket.owner"),
+    id: text,
+    workspaceId: text.optional(),
+    path: text.optional(),
+    agentKind: text.optional(),
+    nativeAgentId: text.optional()
+  }),
   object({ ...base, type: literal("ticket.remove"), id: text }),
   // A blocker that is not a ticket status, like a failing external service.
   object({ ...base, type: literal("stuck.set"), id: text, reason: text, ticket: text.optional() }),
@@ -6520,7 +6533,7 @@ function reduceProgress(parsed, now) {
   const workingBy = /* @__PURE__ */ new Map();
   let updatedAt = null;
   for (const { line, event } of events) {
-    updatedAt = event.ts;
+    if (event.type !== "ticket.owner") updatedAt = event.ts;
     switch (event.type) {
       case "run.start":
         run = { title: event.title, subtitle: event.subtitle, itemLabel: ITEM_LABEL, startedAt: event.ts };
@@ -6616,6 +6629,21 @@ function reduceProgress(parsed, now) {
           ...event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}
         });
         ticket.lastUpdateAt = event.ts;
+        break;
+      }
+      // #285: fills the owner fields a claim recorded without, and only for the
+      // session that made that claim. Nothing else moves: not the status, stage,
+      // time or history, so the ticket is exactly as it was apart from its owner.
+      case "ticket.owner": {
+        const claim2 = claims.get(event.id);
+        if (!claim2 || !event.by || claim2.agentId !== event.by) break;
+        claims.set(event.id, {
+          ...claim2,
+          ...claim2.workspaceId === void 0 && event.workspaceId ? { workspaceId: event.workspaceId } : {},
+          ...claim2.path === void 0 && event.path ? { path: event.path } : {},
+          ...claim2.agentKind === void 0 && event.agentKind ? { agentKind: event.agentKind } : {},
+          ...claim2.nativeAgentId === void 0 && event.nativeAgentId ? { nativeAgentId: event.nativeAgentId } : {}
+        });
         break;
       }
       case "ticket.remove":
@@ -6760,8 +6788,9 @@ function reduceProgress(parsed, now) {
   const itemLabel = ITEM_LABEL;
   const finished = Boolean(run?.finished) || hasTicketsAndAllSettled(list);
   const stuck = stuckItems(list, [...manualStuck.values()]);
-  const quietGaps = quietGapsOf(events);
-  const lastEventAt = events.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).reduce((max, at) => max === void 0 || at > max ? at : max, void 0);
+  const timed = events.filter(({ event }) => event.type !== "ticket.owner");
+  const quietGaps = quietGapsOf(timed);
+  const lastEventAt = timed.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).reduce((max, at) => max === void 0 || at > max ? at : max, void 0);
   for (const ticket of list) {
     if (quietGaps.length) ticket.quietGaps = quietGaps;
     if (!finished && lastEventAt !== void 0) ticket.runLastEventAt = new Date(lastEventAt).toISOString();
@@ -8756,9 +8785,9 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
 // server/cli.ts
 import { homedir as homedir6 } from "node:os";
 import { promisify as promisify2 } from "node:util";
-var AGENT_SHOW_TIMEOUT_MS = 2e3;
+var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
-var AGENT_SHOW_BUDGET_MS = 5e3;
+var AGENT_SHOW_BUDGET_MS = 17e3;
 var NATIVE_SESSION_ENV = {
   claude: "CLAUDE_CODE_SESSION_ID",
   codex: "CODEX_SESSION_ID",
@@ -8823,6 +8852,30 @@ async function lookupAgentPlacementWithRetries(sessionId, options) {
     if (wait === void 0 || clock2() - started + wait + AGENT_SHOW_TIMEOUT_MS > AGENT_SHOW_BUDGET_MS) return null;
     await pause(wait);
   }
+}
+async function lookupAgentPlacementOnce(sessionId, options) {
+  try {
+    return await options.agentShow(sessionId) ?? null;
+  } catch {
+    return null;
+  }
+}
+function unownedClaims(dashboard, session) {
+  if (!session || dashboard.run?.finished) return [];
+  return dashboard.tickets.filter((ticket) => {
+    const owner = ticket.owner;
+    return owner?.claimed === true && owner.agentId === session && !owner.agentKind && !owner.terminalId;
+  });
+}
+function ownerRepairs(dashboard, session, owner) {
+  if (!owner.agentKind) return [];
+  const found = { workspaceId: owner.workspaceId, path: owner.path, agentKind: owner.agentKind, nativeAgentId: owner.nativeAgentId };
+  return unownedClaims(dashboard, session).flatMap((ticket) => {
+    const missing = Object.fromEntries(
+      Object.entries(found).filter(([key, value]) => value !== void 0 && ticket.owner?.[key] === void 0)
+    );
+    return Object.keys(missing).length ? [{ type: "ticket.owner", id: ticket.id, ...missing }] : [];
+  });
 }
 var UsageError = class extends Error {
 };
@@ -9277,6 +9330,7 @@ ${modeLine(mode)}`
     usage: `question answer <id> <choice> [--words "<what the user said>"]`,
     summary: "Record the user's answer. Choice is an option letter or the user's own short answer. An answer the user already recorded in the panel is never overwritten: the same choice records your acknowledgment, a different one asks you to check with them.",
     options: { words: { type: "string" } },
+    repairsOwner: false,
     run({ positionals, values, state, from }) {
       const question = existingQuestion(state, positionals[0]);
       const plan = planAnswer(question, required2(positionals[1], "choice"), stringOption(values.words), from);
@@ -9375,6 +9429,7 @@ ${modeLine(mode)}`
     summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before fishbone Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
+    repairsOwner: false,
     async run({ positionals, values, state, root }) {
       const wanted = required2(positionals[0], "deliverable id").toUpperCase();
       const { directory } = findStore(root);
@@ -9832,6 +9887,14 @@ ${command.summary}`);
     const store = await findStore(root);
     const mode = await readQuestionMode();
     const from = options.answerFrom ?? "agent";
+    let repair2;
+    if (command !== commands["ticket claim"] && command.repairsOwner !== false && options.agentId && options.agentShow) {
+      const { dashboard } = await readProgress(store.directory, now());
+      if (unownedClaims(dashboard, options.agentId).length) {
+        const place = agentPlace ?? await lookupAgentPlacementOnce(options.agentId, options);
+        if (place) repair2 = ownerOf({ cwd: options.cwd, root, agentCwd: options.agentCwd, workspace: options.workspace, agentPlace: place });
+      }
+    }
     const message = await appendProgress(
       store.directory,
       now,
@@ -9843,6 +9906,7 @@ ${command.summary}`);
         if (finished && command !== commands.start && !command.allowedWhenFinished) {
           throw new UsageError(`The run "${state.dashboard.run.title}" is finished. Start new work with: ${USAGE_NAME} start "<title>"`);
         }
+        const repairs = repair2 ? ownerRepairs(state.dashboard, options.agentId, repair2) : [];
         const { event, message: summary } = await command.run({
           positionals: parsed.positionals,
           values: parsed.values,
@@ -9859,7 +9923,8 @@ ${command.summary}`);
         });
         const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
         const by = (draft) => ({ ...draft, by: options.agentId });
-        const drafted = event === null ? null : Array.isArray(event) ? event.map(by) : by(event);
+        const own2 = event === null ? [] : Array.isArray(event) ? event : [event];
+        const drafted = repairs.length || own2.length ? [...repairs, ...own2].map(by) : null;
         return { event: drafted, result: `${summary}${added}` };
       },
       (text2) => saveRunCopy(root, text2)
