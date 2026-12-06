@@ -8787,7 +8787,7 @@ import { homedir as homedir6 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
-var AGENT_SHOW_BUDGET_MS = 15e3;
+var AGENT_SHOW_BUDGET_MS = 17e3;
 var NATIVE_SESSION_ENV = {
   claude: "CLAUDE_CODE_SESSION_ID",
   codex: "CODEX_SESSION_ID",
@@ -8853,6 +8853,13 @@ async function lookupAgentPlacementWithRetries(sessionId, options) {
     await pause(wait);
   }
 }
+async function lookupAgentPlacementOnce(sessionId, options) {
+  try {
+    return await options.agentShow(sessionId) ?? null;
+  } catch {
+    return null;
+  }
+}
 function unownedClaims(dashboard, session) {
   if (!session || dashboard.run?.finished) return [];
   return dashboard.tickets.filter((ticket) => {
@@ -8861,9 +8868,14 @@ function unownedClaims(dashboard, session) {
   });
 }
 function ownerRepairs(dashboard, session, owner) {
-  const fields = Object.fromEntries(Object.entries(owner).filter(([, value]) => value !== void 0));
-  if (!Object.keys(fields).length) return [];
-  return unownedClaims(dashboard, session).map((ticket) => ({ type: "ticket.owner", id: ticket.id, ...fields }));
+  if (!owner.agentKind) return [];
+  const found = { workspaceId: owner.workspaceId, path: owner.path, agentKind: owner.agentKind, nativeAgentId: owner.nativeAgentId };
+  return unownedClaims(dashboard, session).flatMap((ticket) => {
+    const missing = Object.fromEntries(
+      Object.entries(found).filter(([key, value]) => value !== void 0 && ticket.owner?.[key] === void 0)
+    );
+    return Object.keys(missing).length ? [{ type: "ticket.owner", id: ticket.id, ...missing }] : [];
+  });
 }
 var UsageError = class extends Error {
 };
@@ -9318,6 +9330,7 @@ ${modeLine(mode)}`
     usage: `question answer <id> <choice> [--words "<what the user said>"]`,
     summary: "Record the user's answer. Choice is an option letter or the user's own short answer. An answer the user already recorded in the panel is never overwritten: the same choice records your acknowledgment, a different one asks you to check with them.",
     options: { words: { type: "string" } },
+    repairsOwner: false,
     run({ positionals, values, state, from }) {
       const question = existingQuestion(state, positionals[0]);
       const plan = planAnswer(question, required2(positionals[1], "choice"), stringOption(values.words), from);
@@ -9416,6 +9429,7 @@ ${modeLine(mode)}`
     summary: "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before fishbone Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> \u2014 never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
+    repairsOwner: false,
     async run({ positionals, values, state, root }) {
       const wanted = required2(positionals[0], "deliverable id").toUpperCase();
       const { directory } = findStore(root);
@@ -9874,10 +9888,10 @@ ${command.summary}`);
     const mode = await readQuestionMode();
     const from = options.answerFrom ?? "agent";
     let repair2;
-    if (command !== commands["ticket claim"] && options.agentId && options.agentShow) {
+    if (command !== commands["ticket claim"] && command.repairsOwner !== false && options.agentId && options.agentShow) {
       const { dashboard } = await readProgress(store.directory, now());
       if (unownedClaims(dashboard, options.agentId).length) {
-        const place = agentPlace ?? await lookupAgentPlacementWithRetries(options.agentId, options);
+        const place = agentPlace ?? await lookupAgentPlacementOnce(options.agentId, options);
         if (place) repair2 = ownerOf({ cwd: options.cwd, root, agentCwd: options.agentCwd, workspace: options.workspace, agentPlace: place });
       }
     }

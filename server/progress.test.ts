@@ -1436,7 +1436,7 @@ test("a lookup that never answers gives up after its retries and records the pat
   assert.equal(owner?.path, w.directory, "the path-only claim, as before");
 });
 
-test("a lookup that hangs for its whole timeout gets one try, within the budget (#279, #285)", async (t) => {
+test("a lookup that hangs for its whole timeout gets two tries, within the budget (#279, #285)", async (t) => {
   const w = await worktree(t);
   await w.runAs("coord", "start", "Run");
   await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
@@ -1458,11 +1458,11 @@ test("a lookup that hangs for its whole timeout gets one try, within the budget 
     "T01",
   );
   assert.equal(claimed.code, 0);
-  // A second full lookup would end past the budget: timeout + pause + timeout > budget.
-  assert.equal(calls, 1, `a hung lookup is tried once (made ${calls} calls)`);
-  assert.deepEqual(clock.sleeps, []);
-  assert.equal(clock.elapsed(), AGENT_SHOW_TIMEOUT_MS, "the claim ends at one timeout");
-  assert.ok(clock.elapsed() <= AGENT_SHOW_BUDGET_MS, `the hung lookup took ${clock.elapsed()} ms, over the ${AGENT_SHOW_BUDGET_MS} ms budget`);
+  // Timeout + pause + timeout = 16.5 s fits the 17 s budget; a third would end at 25.15 s.
+  assert.equal(calls, 2, `a hung lookup is tried twice (made ${calls} calls)`);
+  assert.deepEqual(clock.sleeps, [500]);
+  assert.equal(clock.elapsed(), 2 * AGENT_SHOW_TIMEOUT_MS + 500, "the claim ends at 16.5 s");
+  assert.ok(clock.elapsed() <= AGENT_SHOW_BUDGET_MS, `the hung lookups took ${clock.elapsed()} ms, over the ${AGENT_SHOW_BUDGET_MS} ms budget`);
 });
 
 // #279 review: a lookup that answers in about 0.4 s, the measured norm, and never
@@ -1643,7 +1643,7 @@ test("an owner repair looks up only for this session's own unowned, unsettled cl
   await w.runWith({ agentId: "s-other", ...count }, "activity", "add", "Looking", "--ticket", "T02");
   assert.equal(looked, 0, "another session's claim is not this session's to repair");
   await w.runWith({ agentId: "s-late", ...count }, "ticket", "update", "T02", "--status", "done");
-  assert.equal(looked, 4, "the session's own unsettled claim is repaired with the claim's retries");
+  assert.equal(looked, 1, "the session's own unsettled claim is repaired with one lookup");
   looked = 0;
   await w.runWith({ agentId: "s-late", ...count }, "activity", "add", "After done", "--ticket", "T02");
   assert.equal(looked, 0, "a settled ticket has no owner to repair");
@@ -1661,6 +1661,87 @@ test("a failed owner repair changes nothing and never fails the command (#285)",
   const log = (await readFile(join(w.store, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(log.filter((event) => event.type === "ticket.owner").length, 0, "nothing was recorded");
   assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.agentKind, undefined);
+});
+
+// #285 review: the repair is one lookup. The claim's retries cover a launch race
+// that is over by a later command, so a null answer costs one lookup and no pause.
+test("an owner repair asks Orca once and never pauses (#285)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  await w.runWith({ agentId: "s-late", ...clock.seam, agentShow: async () => null }, "ticket", "claim", "T01");
+  const sleepsBefore = clock.sleeps.length;
+  let calls = 0;
+  const result = await w.runWith({ agentId: "s-late", ...clock.seam, agentShow: async () => (calls += 1, null) }, "activity", "add", "Still here", "--ticket", "T01");
+  assert.equal(result.code, 0, result.text);
+  assert.equal(calls, 1, "one lookup, however the answer comes");
+  assert.equal(clock.sleeps.length, sleepsBefore, "no pause before the repair's lookup");
+});
+
+// #285 review: a read-only command, and any command that can return no event, never
+// looks up an owner and never appends one.
+test("a read-only command never looks up or repairs an owner (#285)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  await w.runWith({ agentId: "s-late", ...clock.seam, agentShow: async () => null }, "ticket", "claim", "T01");
+  let calls = 0;
+  const shown = await w.runWith({ agentId: "s-late", ...clock.seam, agentShow: async () => (calls += 1, { workspaceId: "w-one", agentKind: "claude" }) }, "show");
+  assert.equal(shown.code, 0, shown.text);
+  assert.equal(calls, 0, "show looks nothing up");
+  const log = (await readFile(join(w.store, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(log.filter((event) => event.type === "ticket.owner").length, 0, "and writes nothing");
+});
+
+// #285 review: an answer that names no agent kind repairs nothing, since the claim
+// would stay unowned and be looked up again on every command.
+test("an owner repair writes nothing unless Orca names the agent's kind (#285)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  await w.runWith({ agentId: "s-late", ...clock.seam, agentShow: async () => null }, "ticket", "claim", "T01");
+  let calls = 0;
+  const result = await w.runWith(
+    { agentId: "s-late", ...clock.seam, agentShow: async () => (calls += 1, { workspaceId: "w-place", path: "/repo/worktrees/place" }) },
+    "activity",
+    "add",
+    "Working",
+    "--ticket",
+    "T01",
+  );
+  assert.equal(result.code, 0, result.text);
+  assert.equal(calls, 1, "the place is looked up once");
+  const log = (await readFile(join(w.store, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(log.filter((event) => event.type === "ticket.owner").length, 0, "no kind, no repair line");
+});
+
+// #285 review: a repair line carries only the fields its claim lacks. This claim
+// already has its workspace and path, so the repair writes the kind alone (and the
+// native id it implies, which this environment may or may not publish).
+test("an owner repair line carries only the fields its claim lacks (#285)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  await w.runWith({ agentId: "s-late", ...clock.seam, agentShow: async () => ({ workspaceId: "w-claim", path: "/repo/worktrees/claim" }) }, "ticket", "claim", "T01");
+  await w.runWith(
+    { agentId: "s-late", ...clock.seam, agentShow: async () => ({ workspaceId: "w-other", path: "/repo/worktrees/other", agentKind: "claude" }) },
+    "activity",
+    "add",
+    "Working",
+    "--ticket",
+    "T01",
+  );
+  const log = (await readFile(join(w.store, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  const repairs = log.filter((event) => event.type === "ticket.owner");
+  assert.equal(repairs.length, 1);
+  assert.equal(repairs[0].agentKind, "claude");
+  assert.equal(repairs[0].workspaceId, undefined, "the claim's own workspace is not rewritten");
+  assert.equal(repairs[0].path, undefined, "the claim's own path is not rewritten");
+  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.workspaceId, "w-claim", "and the claim keeps it");
 });
 
 test("a lookup that answers first time sleeps not at all (#279)", async (t) => {

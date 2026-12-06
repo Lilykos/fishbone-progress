@@ -41,13 +41,14 @@ export interface AgentPlacement {
 // show` took 1.06 to 3.49 s and `orca status` 1.1 to 2.2 s, so the 2 s limit of
 // #279 gave up on answers Orca still gave, and a claim recorded no agent. A lookup
 // now gets 8 s, more than twice the slowest measured answer, and a claim gets a
-// 15 s budget. A retry starts only if its pause and one more full lookup fit in
+// 17 s budget. A retry starts only if its pause and one more full lookup fit in
 // the budget: a lookup that answers in 0.4 s and never finds the owner gets four
-// lookups (3.55 s), and one that hangs gets one (8 s), since a second would end at
-// 16.5 s. The claim runs once per ticket, so seconds cost far less than the owner.
+// lookups (3.55 s), and one that hangs gets two (8 s + 0.5 s pause + 8 s = 16.5 s);
+// a third would end at 25.15 s, past the budget. The claim runs once per ticket, so
+// seconds cost far less than the owner.
 export const AGENT_SHOW_TIMEOUT_MS = 8_000;
 const AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
-export const AGENT_SHOW_BUDGET_MS = 15_000;
+export const AGENT_SHOW_BUDGET_MS = 17_000;
 
 // The environment each agent harness sets for its own resumable session id —
 // the id Orca's plugin API reports as a live agent's session (#96). Pi publishes
@@ -172,6 +173,17 @@ async function lookupAgentPlacementWithRetries(sessionId: string, options: CliOp
   }
 }
 
+// #285: a repair's one lookup. The launch race the claim's retries cover is over
+// by the time a later command runs, so one answer is asked for, and a failed or
+// missing answer is no answer.
+async function lookupAgentPlacementOnce(sessionId: string, options: CliOptions): Promise<AgentPlacement | null> {
+  try {
+    return (await options.agentShow!(sessionId)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // #285: the tickets a claim made by this session left without an agent: this
 // session claimed them, they are still open, and the claim came from a session
 // rather than a terminal. Nothing else qualifies, so a normal command finds none
@@ -185,12 +197,19 @@ function unownedClaims(dashboard: Dashboard, session: string | undefined): Ticke
 }
 
 // The `ticket.owner` events that fill what those claims lack, from the owner Orca
-// gave this session (the fields a claim records). A lookup that found nothing
-// gives no fields, so nothing is written.
+// gave this session. Only an answer that names the agent's kind repairs anything:
+// without it the claim would stay unowned and be repaired again on every command.
+// Each event carries only the fields its claim lacks, so a claim's own workspace or
+// path is never rewritten.
 function ownerRepairs(dashboard: Dashboard, session: string | undefined, owner: ReturnType<typeof ownerOf>): EventDraft[] {
-  const fields = Object.fromEntries(Object.entries(owner).filter(([, value]) => value !== undefined));
-  if (!Object.keys(fields).length) return [];
-  return unownedClaims(dashboard, session).map((ticket) => ({ type: "ticket.owner" as const, id: ticket.id, ...fields }));
+  if (!owner.agentKind) return [];
+  const found = { workspaceId: owner.workspaceId, path: owner.path, agentKind: owner.agentKind, nativeAgentId: owner.nativeAgentId };
+  return unownedClaims(dashboard, session).flatMap((ticket) => {
+    const missing = Object.fromEntries(
+      Object.entries(found).filter(([key, value]) => value !== undefined && ticket.owner?.[key as keyof typeof found] === undefined),
+    );
+    return Object.keys(missing).length ? [{ type: "ticket.owner" as const, id: ticket.id, ...missing }] : [];
+  });
 }
 
 export interface CliOptions {
@@ -235,6 +254,10 @@ interface State {
 interface Command {
   usage: string;
   summary: string;
+  // #285: false for a command that can return no event (an unchanged answer, a
+  // copy-only import). Whether it returns one is known only after it runs, and
+  // the owner lookup must come before the lock, so these never repair.
+  repairsOwner?: false;
   options?: Record<string, { type: "string" | "boolean"; multiple?: boolean }>;
   run(args: {
     positionals: string[];
@@ -840,6 +863,7 @@ const commands: Record<string, RecordCommand> = {
     summary:
       "Record the user's answer. Choice is an option letter or the user's own short answer. An answer the user already recorded in the panel is never overwritten: the same choice records your acknowledgment, a different one asks you to check with them.",
     options: { words: { type: "string" } },
+    repairsOwner: false,
     run({ positionals, values, state, from }) {
       const question = existingQuestion(state, positionals[0]);
       const plan = planAnswer(question, required(positionals[1], "choice"), stringOption(values.words), from);
@@ -944,6 +968,7 @@ const commands: Record<string, RecordCommand> = {
       "Copy a deliverable's file into this dashboard's attachments, so the panel can preview it. Use it for a deliverable recorded before fishbone Progress copied files from outside the dashboard's worktree (its row says it points outside this worktree). --source must be the path the run recorded, so the file being copied is one you saw and named, never one a log talked the command into: the log alone never picks a file. The file has to still be there, and only the file is copied, never a link. --run names an earlier run when the same id exists in the run the panel shows (1 is the newest run, as in recap; #<id> names one by its own id, the only unambiguous way when titles repeat). Its title, ticket and review stay. In the run the panel is showing, its path becomes the copy; a finished or earlier run keeps the path it recorded, and the panel reads the copy recorded for that run and deliverable. Every suggested command it prints is quoted so a shell runs it literally, and names the run by its own #<id> — never an ordinal or a title, which a new run or a repeated title would point elsewhere.",
     options: { source: { type: "string" }, run: { type: "string" } },
     allowedWhenFinished: true,
+    repairsOwner: false,
     async run({ positionals, values, state, root }) {
       const wanted = required(positionals[0], "deliverable id").toUpperCase();
       const { directory } = findStore(root);
@@ -1504,13 +1529,14 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     const mode = await readQuestionMode();
     const from: AnswerFrom = options.answerFrom ?? "agent";
     // #285: a claim this session made without its agent is repaired by this
-    // command, with one lookup (the claim's own retries). A command that has no
-    // such claim looks nothing up. A claim writes its own owner, so it never repairs.
+    // command, with one lookup and no retries (the launch race is over by now). A
+    // command that has no such claim looks nothing up. A claim writes its own owner,
+    // so it never repairs, and neither does a command that can return no event.
     let repair: ReturnType<typeof ownerOf> | undefined;
-    if (command !== commands["ticket claim"] && options.agentId && options.agentShow) {
+    if (command !== commands["ticket claim"] && command.repairsOwner !== false && options.agentId && options.agentShow) {
       const { dashboard } = await readProgress(store.directory, now());
       if (unownedClaims(dashboard, options.agentId).length) {
-        const place = agentPlace ?? (await lookupAgentPlacementWithRetries(options.agentId, options));
+        const place = agentPlace ?? (await lookupAgentPlacementOnce(options.agentId, options));
         if (place) repair = ownerOf({ cwd: options.cwd, root, agentCwd: options.agentCwd, workspace: options.workspace, agentPlace: place });
       }
     }
