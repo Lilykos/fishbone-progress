@@ -64,6 +64,10 @@ Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tre
 
 ## Changelog
 
+### 1.0.4
+
+- [Fixed] **The command and skill in an installed copy.** In a copy installed from Git or the catalog, the `fishbone-progress` command, the skill and the panel's skill and release notes now find the plugin. Orca names the version it runs in a `current` file, which 1.0.3 read as a folder. The command reads it each time it runs, so it keeps working after updates. If you installed 1.0.3, press Install and Install skill once in the panel after updating.
+
 ### 1.0.3
 
 - [Fixed] **Links to a task's workspace.** A task row links to the workspace it is worked in more reliably. A claim now retries the lookup of its agent for a few seconds, so an agent that has only just started is recorded, and the panel finds the workspace from the claim's recorded path, so the link stays when the agent cannot be found for a moment.
