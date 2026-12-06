@@ -203,6 +203,24 @@ test("adapter.workspace-by-path names the local workspace a path is, from Orca's
   assert.equal(await request("adapter.workspace-by-path", undefined), null, "no input");
 });
 
+// #279 review: a workspace is its own folder, so only the whole path matches. A
+// sibling that shares a prefix, a file inside the worktree and a sub-directory are
+// not that workspace.
+test("adapter.workspace-by-path matches whole paths only, never a prefix, a file or a sub-folder (#279)", async () => {
+  const bc = fakeHost({
+    "workspace.list": () => ({ workspaces: [{ id: "identity:wt2:local:bc", kind: "worktree", name: "bc", path: "/a/bc", branch: "bc", hostId: "local" }] }),
+  });
+  assert.equal(await bc("adapter.workspace-by-path", { path: "/a/b" }), null, "/a/b is not /a/bc");
+  assert.deepEqual(await bc("adapter.workspace-by-path", { path: "/a/bc" }), { id: "identity:wt2:local:bc", name: "bc", path: "/a/bc" });
+  const b = fakeHost({
+    "workspace.list": () => ({ workspaces: [{ id: "identity:wt2:local:b", kind: "worktree", name: "b", path: "/a/b", branch: "b", hostId: "local" }] }),
+  });
+  assert.equal(await b("adapter.workspace-by-path", { path: "/a/bc" }), null, "/a/bc is not /a/b");
+  assert.equal(await b("adapter.workspace-by-path", { path: "/a/b/src/x.ts" }), null, "a file inside the worktree is not the workspace");
+  assert.equal(await b("adapter.workspace-by-path", { path: "/a/b/src" }), null, "a sub-folder is not the workspace");
+  assert.deepEqual(await b("adapter.workspace-by-path", { path: "/a/b/" }), { id: "identity:wt2:local:b", name: "b", path: "/a/b" }, "the same folder, with a separator");
+});
+
 test("adapter.workspace-by-path answers only with the listed row's id, name and path (#279)", async () => {
   const request = fakeHost({
     "workspace.list": () => ({

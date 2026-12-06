@@ -8742,9 +8742,9 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
 // server/cli.ts
 import { homedir as homedir6 } from "node:os";
 import { promisify as promisify2 } from "node:util";
-var AGENT_SHOW_TIMEOUT_MS = 1e3;
+var AGENT_SHOW_TIMEOUT_MS = 2e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
-var AGENT_SHOW_BUDGET_MS = 3e3;
+var AGENT_SHOW_BUDGET_MS = 5e3;
 var NATIVE_SESSION_ENV = {
   claude: "CLAUDE_CODE_SESSION_ID",
   codex: "CODEX_SESSION_ID",

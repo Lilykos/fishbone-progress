@@ -1428,7 +1428,7 @@ test("a lookup that never answers gives up after its retries and records the pat
   assert.equal(claimed.code, 0, "a lookup that never answers never fails the claim");
   assert.equal(calls, 4, "the first lookup and three retries");
   assert.deepEqual(clock.sleeps.length, 3);
-  assert.ok(clock.elapsed() <= 3_000, `the retries took ${clock.elapsed()} ms, over the 3 s budget`);
+  assert.ok(clock.elapsed() <= 5_000, `the retries took ${clock.elapsed()} ms, over the 5 s budget`);
   const owner = (await w.dashboard()).dashboard.tickets[0].owner;
   assert.equal(owner?.workspaceId, undefined, "nothing invented");
   assert.equal(owner?.agentKind, undefined, "no kind is guessed");
@@ -1441,14 +1441,14 @@ test("a lookup that hangs stops retrying once the budget is spent (#279)", async
   await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
   const clock = lookupClock();
   let calls = 0;
-  // Each lookup takes its full second before it gives up (the CLI's timeout).
+  // Each lookup takes its full 2 s before the CLI's timeout gives up on it.
   const claimed = await w.runWith(
     {
       agentId: "51c9abe0-hang",
       ...clock.seam,
       agentShow: async () => {
         calls += 1;
-        clock.spend(1_000);
+        clock.spend(2_000);
         return null;
       },
     },
@@ -1457,8 +1457,41 @@ test("a lookup that hangs stops retrying once the budget is spent (#279)", async
     "T01",
   );
   assert.equal(claimed.code, 0);
-  assert.ok(calls < 4, `retrying a hung lookup stops early (made ${calls} calls)`);
-  assert.ok(clock.elapsed() <= 3_000, `the hung lookups took ${clock.elapsed()} ms, over the 3 s budget`);
+  // Lookup 1 (0-2 s), pause 500 ms, lookup 2 (2.5-4.5 s). A third would need
+  // 4.5 + 650 ms + one full 2 s lookup, which is past the 5 s budget.
+  assert.equal(calls, 2, `a hung lookup is tried twice (made ${calls} calls)`);
+  assert.deepEqual(clock.sleeps, [500]);
+  assert.equal(clock.elapsed(), 4_500, "the claim ends at 4.5 s");
+  assert.ok(clock.elapsed() <= 5_000, `the hung lookups took ${clock.elapsed()} ms, over the 5 s budget`);
+});
+
+// #279 review: a lookup that answers in about 0.4 s, the measured norm, and never
+// finds the owner. The budget allows three lookups here, not four: a fourth would
+// need 2.35 s + an 800 ms pause + one full 2 s lookup, which is past 5 s.
+test("a lookup that answers in 0.4 s and never finds the owner gets three lookups in 2.35 s (#279)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  let calls = 0;
+  const claimed = await w.runWith(
+    {
+      agentId: "51c9abe0-quick",
+      ...clock.seam,
+      agentShow: async () => {
+        calls += 1;
+        clock.spend(400);
+        return null;
+      },
+    },
+    "ticket",
+    "claim",
+    "T01",
+  );
+  assert.equal(claimed.code, 0);
+  assert.equal(calls, 3);
+  assert.deepEqual(clock.sleeps, [500, 650]);
+  assert.equal(clock.elapsed(), 2_350);
 });
 
 test("a lookup that answers first time sleeps not at all (#279)", async (t) => {

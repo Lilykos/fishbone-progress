@@ -55,16 +55,22 @@ const liveAgents: Record<string, unknown> = {
 // one agent's session in and out, and the local workspaces Orca lists by path.
 const liveByAgentId: Record<string, unknown> = {};
 const listedByPath: Record<string, unknown> = {};
+// #279 review: while `hold` is set, the worker's by-path answer waits, as a slow
+// host call does, so a render can be checked before the answer lands.
+const pathAnswers: { hold: Promise<void> | null } = { hold: null };
 const requests: [string, any][] = [];
 
-async function mount(element: unknown) {
+async function mount(element: unknown, shared?: QueryClient) {
   (globalThis as Record<string, unknown>).orca = {
     plugin: {
       request: async (name: string, input: any) => {
         requests.push([name, input]);
         if (name === "adapter.workspace") return workspaces[input?.workspaceId] ?? null;
         if (name === "adapter.agent") return liveAgents[`${input?.agentId}@${input?.workspaceId}`] ?? liveByAgentId[input?.agentId] ?? null;
-        if (name === "adapter.workspace-by-path") return listedByPath[input?.path] ?? null;
+        if (name === "adapter.workspace-by-path") {
+          await pathAnswers.hold;
+          return listedByPath[input?.path] ?? null;
+        }
         if (name === "adapter.open-workspace") return { opened: Boolean(workspaces[input?.workspaceId]) };
         return null;
       },
@@ -76,18 +82,28 @@ async function mount(element: unknown) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  // A shared client keeps the cache between mounts, as a re-mounted row has it (#279 review).
+  const client = shared ?? new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   const render = (next: unknown) =>
     act(async () => void root.render(h(QueryClientProvider, { client }, h(Fragment, null, next as never))));
   await render(element);
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   return {
     container,
+    client,
     text: () => container.textContent ?? "",
     // One poll: every query refetches, as the panel's interval does (#279).
     async poll() {
       await act(async () => {
         await client.refetchQueries();
+      });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    },
+    // A poll that starts its refetches and does not wait for the answers: the
+    // renders that follow are the ones a slow host call leaves on screen.
+    async pollWithoutWaiting() {
+      act(() => {
+        void client.refetchQueries();
       });
       await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     },
@@ -258,17 +274,36 @@ test("a row keeps its link across a poll that finds no live session, then finds 
     const snapshot = useAgentQuery(value.owner ?? "").snapshot;
     return h("div", null, ticketLines({ colors, ticket: value, now: 0, presence: null, snapshot, place }).line2);
   };
+  // The session is already known when the row mounts (the panel's cache has it),
+  // so the row's first render shows the live agent. A row that asks for the path
+  // only once there is no session would ask for it only later, after the session
+  // goes, and its answer would still be on its way.
+  const Warm = ({ value }: { value: Ticket }) => {
+    useAgentQuery(value.owner ?? "");
+    return null;
+  };
   const claim = { agentId: "pi-flicker", path: "/repo/worktrees/ticket-search-filters", agentKind: "pi", claimed: true };
-  const view = await mount(h(Row, { value: ticket({ owner: claim }) }));
+  const warm = await mount(h(Warm, { value: ticket({ owner: claim }) }));
+  const cache = warm.client;
+  await warm.unmount();
+  const view = await mount(h(Row, { value: ticket({ owner: claim }) }), cache);
   t.after(() => view.unmount());
   const openLinks = () => [...view.container.querySelectorAll("[role=link]")].filter((node) => /Open workspace/.test(node.getAttribute("aria-label") ?? ""));
   assert.equal(openLinks().length, 1, "tick 1: the live session's chat links to its workspace");
   assert.match(view.text(), /Pi owner/);
+  // The session goes this poll, and the worker's answer for the path is slow.
+  // The link must stay on screen before that answer lands.
+  let release!: () => void;
+  pathAnswers.hold = new Promise<void>((resolve) => (release = resolve));
   delete liveByAgentId["pi-flicker"];
-  await view.poll();
-  assert.equal(openLinks().length, 1, "tick 2: no live session this poll, the listed worktree still links");
+  await view.pollWithoutWaiting();
+  assert.equal(openLinks().length, 1, "tick 2, before the slow answer: no live session, and the listed worktree still links");
   assert.match(view.text(), /renamed-worktree/, "the worktree's name is the link's text");
   assert.doesNotMatch(view.text(), /Pi owner/, "no chat title without a live session");
+  release();
+  pathAnswers.hold = null;
+  await view.poll();
+  assert.equal(openLinks().length, 1, "tick 2, settled: the listed worktree still links");
   await act(async () => void (openLinks()[0] as HTMLElement).click());
   assert.deepEqual(requests.filter(([name]) => name === "adapter.open-workspace").at(-1), ["adapter.open-workspace", { workspaceId: "w-there" }]);
   liveByAgentId["pi-flicker"] = {

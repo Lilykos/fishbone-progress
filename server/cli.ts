@@ -35,12 +35,17 @@ export interface AgentPlacement {
 // How long the claim's one lookup may take. A CLI that doesn't answer is no
 // answer, exactly like one that isn't installed.
 // #279: one lookup can race the agent's launch, when Orca has not listed the
-// session yet. Each retry waits one of these pauses first (three retries, so four
-// lookups at most), and the whole lookup stays within the budget: a retry starts
-// only if its pause and one more full lookup still fit inside it.
-const AGENT_SHOW_TIMEOUT_MS = 1_000;
+// session yet, so a claim retries it. Measured `orca agent show` latency on this
+// machine (30 runs): 0.39-0.42 s in 27 runs, then 0.46, 0.50, 0.61 and 0.77 s. A
+// per-lookup limit of 2 s leaves more than twice the slowest run, so a slow but
+// successful lookup is never abandoned on a loaded machine. Each retry waits one
+// of the pauses first (three retries, four lookups at most). A retry starts only
+// if its pause and one more full lookup fit in the budget, so the whole claim
+// stays within 5 s: a lookup that answers in 0.4 s and never finds the owner gets
+// three lookups (2.35 s), and one that hangs gets two (4.5 s).
+const AGENT_SHOW_TIMEOUT_MS = 2_000;
 const AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
-const AGENT_SHOW_BUDGET_MS = 3_000;
+const AGENT_SHOW_BUDGET_MS = 5_000;
 
 // The environment each agent harness sets for its own resumable session id —
 // the id Orca's plugin API reports as a live agent's session (#96). Pi publishes
