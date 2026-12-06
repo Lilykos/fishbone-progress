@@ -36,6 +36,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     "adapter.record-answer",
     "adapter.record-review",
     "adapter.workspace",
+    "adapter.workspace-by-path",
     "progress.attention",
     "progress.deliverable.open",
     "progress.deliverable.piece",

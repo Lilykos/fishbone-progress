@@ -47,7 +47,7 @@ Orca lists what the plugin asks for before you approve it:
 
 | Access | What fishbone Progress uses it for |
 | --- | --- |
-| Read workspaces | Finding the workspace the panel shows |
+| Read workspaces | Finding the workspace the panel shows, and the one a task's recorded worktree path names |
 | Agent status, Past agent sessions | Naming each task's agent and seeing if it still runs |
 | Storage, Settings | Its own settings, and which questions it already notified |
 | Notifications | A desktop notification for each new question |
