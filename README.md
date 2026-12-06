@@ -64,6 +64,10 @@ Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tre
 
 ## Changelog
 
+### 1.0.3
+
+- [Fixed] **Links to a task's workspace.** A task row links to the workspace it is worked in more reliably. A claim now retries the lookup of its agent for a few seconds, so an agent that has only just started is recorded, and the panel finds the workspace from the claim's recorded path, so the link stays when the agent cannot be found for a moment.
+
 ### 1.0.2
 
 - [Fixed] **Working indicator.** Bars, orbit and pie can be chosen now: Orca refused them because the plugin's settings list was missing them. The agent-specific "Agent's own" option is removed, and a value saved earlier that is no longer offered shows as Spinner.
