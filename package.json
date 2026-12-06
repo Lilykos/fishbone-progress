@@ -1,6 +1,6 @@
 {
   "name": "fishbone-progress",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "fishbone Progress: a live progress dashboard per worktree for Orca, inspired by Paseo Progress by Steve Castaneda.",
   "keywords": [
     "orca",
