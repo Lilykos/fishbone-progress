@@ -5,7 +5,7 @@
 // it everywhere. Only skillshare's CLI is used, never its files or config.
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { isCopyOfThisPlugin, SKILL_NAME, type SkillState, skillSource } from "./skill.ts";
+import { isCopyOfThisPlugin, SKILL_NAME, type SkillRemoval, type SkillState, skillSource } from "./skill.ts";
 import { runProgram } from "./system.ts";
 
 export type SkillshareRun = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
@@ -145,4 +145,20 @@ export async function refreshSkillshare(pluginDirectory: string, run: Skillshare
   if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
   else await installAndSync(pluginDirectory, run);
   return true;
+}
+
+// #291: takes the skill out of skillshare's source and syncs it away, so every
+// agent skillshare manages loses it. Only an install this plugin made is
+// removed: something else's skill by that name is reported and left alone.
+export async function removeWithSkillshare(pluginDirectory: string, run: SkillshareRun = runSkillshare): Promise<SkillRemoval> {
+  const status = await skillshareStatus(pluginDirectory, run);
+  if (!status || status.state === "missing") return { removed: [], kept: [] };
+  const paths = status.targets.map((target) => target.path);
+  if (status.state === "foreign") return { removed: [], kept: paths };
+  // A name and not --all, and never --force: only this skill leaves, and
+  // skillshare's own audit still guards the source.
+  const uninstall = await run(["uninstall", SKILL_NAME, "--global", "--json"]);
+  if (uninstall.code !== 0) throw new Error(`skillshare uninstall failed: ${(uninstall.stderr || uninstall.stdout).trim()}`);
+  await syncOnly(run);
+  return { removed: paths, kept: [] };
 }

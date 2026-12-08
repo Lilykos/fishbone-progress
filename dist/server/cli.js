@@ -8,7 +8,7 @@ var __export = (target, all) => {
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
-import { basename as basename5, dirname as dirname5, join as join9, relative as relative4, resolve as resolve4 } from "node:path";
+import { basename as basename6, dirname as dirname7, join as join11, relative as relative4, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -3185,7 +3185,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve5) {
+function isRecursive(inst, stack, resolve6) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -3195,7 +3195,7 @@ function isRecursive(inst, stack, resolve5) {
   let result = NONE;
   const check = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve5);
+      const answer = isRecursive(child, stack, resolve6);
       if (answer > result)
         result = answer;
     }
@@ -3206,7 +3206,7 @@ function isRecursive(inst, stack, resolve5) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve5) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve6) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -3270,7 +3270,7 @@ function isRecursive(inst, stack, resolve5) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve5 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve6 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -4157,13 +4157,13 @@ function initializeContext(params) {
     external: params?.external ?? void 0
   };
 }
-function handleUnrepresentable(schema, ctx, json, params, message) {
+function handleUnrepresentable(schema, ctx, json2, params, message) {
   const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params.path, message }) : ctx.unrepresentable;
   if (result === "any")
     return false;
   if (result === void 0 || result === "throw")
     throw new Error(message);
-  Object.assign(json, result);
+  Object.assign(json2, result);
   return true;
 }
 function processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
@@ -4399,12 +4399,12 @@ function foldObjects(members2) {
   }
   return folded;
 }
-function foldIntersection(json) {
-  const allOf = json.allOf;
+function foldIntersection(json2) {
+  const allOf = json2.allOf;
   if (!Array.isArray(allOf) || allOf.length < 2)
     return;
   for (const key of FOLDABLE_KEYS)
-    if (key in json)
+    if (key in json2)
       return;
   const unions = allOf.filter((m) => UNION_KEYS.some((k) => Array.isArray(m[k])));
   let folded = null;
@@ -4423,8 +4423,8 @@ function foldIntersection(json) {
   }
   if (!folded)
     return;
-  delete json.allOf;
-  assignProps(json, folded);
+  delete json2.allOf;
+  assignProps(json2, folded);
 }
 function finalize(ctx, schema) {
   const root = ctx.seen.get(schema);
@@ -4506,20 +4506,20 @@ function finalize(ctx, schema) {
     if (ctx.intersections.length) {
       const carriers = /* @__PURE__ */ new Map();
       for (const seen of ctx.seen.values()) {
-        for (const json of [seen.schema, seen.def]) {
-          const allOf = json?.allOf;
+        for (const json2 of [seen.schema, seen.def]) {
+          const allOf = json2?.allOf;
           if (!Array.isArray(allOf))
             continue;
           const existing = carriers.get(allOf);
           if (existing)
-            existing.push(json);
+            existing.push(json2);
           else
-            carriers.set(allOf, [json]);
+            carriers.set(allOf, [json2]);
         }
       }
       for (const allOf of ctx.intersections) {
-        for (const json of carriers.get(allOf) ?? [])
-          foldIntersection(json);
+        for (const json2 of carriers.get(allOf) ?? [])
+          foldIntersection(json2);
       }
     }
   }
@@ -4754,29 +4754,29 @@ var exactPatterns = /* @__PURE__ */ new Map([
 ]);
 var exactPattern = (p) => exactPatterns.get(p) ?? p;
 var stringProcessor = (schema, ctx, _json, _params) => {
-  const json = _json;
-  json.type = "string";
+  const json2 = _json;
+  json2.type = "string";
   const { minimum, maximum, format, patterns, contentEncoding, laxFormat } = aggregateChecks(schema);
   if (typeof minimum === "number")
-    json.minLength = minimum;
+    json2.minLength = minimum;
   if (typeof maximum === "number")
-    json.maxLength = maximum;
+    json2.maxLength = maximum;
   if (format) {
-    json.format = formatMap[format] ?? format;
-    if (json.format === "")
-      delete json.format;
+    json2.format = formatMap[format] ?? format;
+    if (json2.format === "")
+      delete json2.format;
     if (format === "time" || laxFormat) {
-      delete json.format;
+      delete json2.format;
     }
   }
   if (contentEncoding)
-    json.contentEncoding = contentEncoding;
+    json2.contentEncoding = contentEncoding;
   if (patterns && patterns.size > 0) {
     const patternList = [...patterns].map(exactPattern);
     if (patternList.length === 1)
-      json.pattern = patternList[0].source;
+      json2.pattern = patternList[0].source;
     else if (patternList.length > 1) {
-      json.allOf = [
+      json2.allOf = [
         ...patternList.map((regex) => ({
           ...ctx.target === "draft-07" || ctx.target === "draft-04" || ctx.target === "openapi-3.0" ? { type: "string" } : {},
           pattern: regex.source
@@ -4786,31 +4786,31 @@ var stringProcessor = (schema, ctx, _json, _params) => {
   }
 };
 var numberProcessor = (schema, ctx, _json, params) => {
-  const json = _json;
+  const json2 = _json;
   const { minimum, maximum, multipleOf, exclusiveMaximum, exclusiveMinimum, isInt } = aggregateChecks(schema);
-  json.type = isInt ? "integer" : "number";
+  json2.type = isInt ? "integer" : "number";
   const exMin = typeof exclusiveMinimum === "number" && exclusiveMinimum >= (minimum ?? Number.NEGATIVE_INFINITY);
   const exMax = typeof exclusiveMaximum === "number" && exclusiveMaximum <= (maximum ?? Number.POSITIVE_INFINITY);
   const legacy = ctx.target === "draft-04" || ctx.target === "openapi-3.0";
   if (exMin) {
     if (legacy) {
-      json.minimum = exclusiveMinimum;
-      json.exclusiveMinimum = true;
+      json2.minimum = exclusiveMinimum;
+      json2.exclusiveMinimum = true;
     } else {
-      json.exclusiveMinimum = exclusiveMinimum;
+      json2.exclusiveMinimum = exclusiveMinimum;
     }
   } else if (typeof minimum === "number") {
-    json.minimum = minimum;
+    json2.minimum = minimum;
   }
   if (exMax) {
     if (legacy) {
-      json.maximum = exclusiveMaximum;
-      json.exclusiveMaximum = true;
+      json2.maximum = exclusiveMaximum;
+      json2.exclusiveMaximum = true;
     } else {
-      json.exclusiveMaximum = exclusiveMaximum;
+      json2.exclusiveMaximum = exclusiveMaximum;
     }
   } else if (typeof maximum === "number") {
-    json.maximum = maximum;
+    json2.maximum = maximum;
   }
   if (multipleOf) {
     const divisors = /* @__PURE__ */ new Set();
@@ -4818,49 +4818,49 @@ var numberProcessor = (schema, ctx, _json, params) => {
       if (Number.isFinite(divisor) && divisor !== 0)
         divisors.add(Math.abs(divisor));
       else
-        handleUnrepresentable(schema, ctx, json, params, `A multipleOf divisor of ${divisor} cannot be represented in JSON Schema`);
+        handleUnrepresentable(schema, ctx, json2, params, `A multipleOf divisor of ${divisor} cannot be represented in JSON Schema`);
     }
     const [first, ...rest] = divisors;
     if (first !== void 0)
-      json.multipleOf = first;
+      json2.multipleOf = first;
     if (rest.length)
-      json.allOf = [...json.allOf ?? [], ...rest.map((m) => ({ multipleOf: m }))];
+      json2.allOf = [...json2.allOf ?? [], ...rest.map((m) => ({ multipleOf: m }))];
   }
 };
-var booleanProcessor = (_schema, _ctx, json, _params) => {
-  json.type = "boolean";
+var booleanProcessor = (_schema, _ctx, json2, _params) => {
+  json2.type = "boolean";
 };
-var neverProcessor = (_schema, _ctx, json, _params) => {
-  json.not = {};
+var neverProcessor = (_schema, _ctx, json2, _params) => {
+  json2.not = {};
 };
 var unknownProcessor = (_schema, _ctx, _json, _params) => {
 };
-var enumProcessor = (schema, _ctx, json, _params) => {
+var enumProcessor = (schema, _ctx, json2, _params) => {
   const def = schema._zod.def;
   const values = getEnumValues(def.entries);
   if (values.length === 0) {
-    json.not = {};
+    json2.not = {};
     return;
   }
   if (values.every((v) => typeof v === "number"))
-    json.type = "number";
+    json2.type = "number";
   if (values.every((v) => typeof v === "string"))
-    json.type = "string";
-  json.enum = values;
+    json2.type = "string";
+  json2.enum = values;
 };
-var literalProcessor = (schema, ctx, json, params) => {
+var literalProcessor = (schema, ctx, json2, params) => {
   const def = schema._zod.def;
   if (def.values.length === 0) {
-    json.not = {};
+    json2.not = {};
     return;
   }
   const vals = [];
   for (const val of def.values) {
     if (val === void 0) {
-      if (handleUnrepresentable(schema, ctx, json, params, "Literal `undefined` cannot be represented in JSON Schema"))
+      if (handleUnrepresentable(schema, ctx, json2, params, "Literal `undefined` cannot be represented in JSON Schema"))
         return;
     } else if (typeof val === "bigint") {
-      if (handleUnrepresentable(schema, ctx, json, params, "BigInt literals cannot be represented in JSON Schema"))
+      if (handleUnrepresentable(schema, ctx, json2, params, "BigInt literals cannot be represented in JSON Schema"))
         return;
       vals.push(Number(val));
     } else {
@@ -4870,40 +4870,40 @@ var literalProcessor = (schema, ctx, json, params) => {
   if (vals.length === 0) {
   } else if (vals.length === 1) {
     const val = vals[0];
-    json.type = val === null ? "null" : typeof val;
+    json2.type = val === null ? "null" : typeof val;
     if (ctx.target === "draft-04" || ctx.target === "openapi-3.0") {
-      json.enum = [val];
+      json2.enum = [val];
     } else {
-      json.const = val;
+      json2.const = val;
     }
   } else {
     if (vals.every((v) => typeof v === "number"))
-      json.type = "number";
+      json2.type = "number";
     if (vals.every((v) => typeof v === "string"))
-      json.type = "string";
+      json2.type = "string";
     if (vals.every((v) => typeof v === "boolean"))
-      json.type = "boolean";
+      json2.type = "boolean";
     if (vals.every((v) => v === null))
-      json.type = "null";
-    json.enum = vals;
+      json2.type = "null";
+    json2.enum = vals;
   }
 };
-var customProcessor = (schema, ctx, json, params) => {
-  handleUnrepresentable(schema, ctx, json, params, "Custom types cannot be represented in JSON Schema");
+var customProcessor = (schema, ctx, json2, params) => {
+  handleUnrepresentable(schema, ctx, json2, params, "Custom types cannot be represented in JSON Schema");
 };
-var transformProcessor = (schema, ctx, json, params) => {
-  handleUnrepresentable(schema, ctx, json, params, "Transforms cannot be represented in JSON Schema");
+var transformProcessor = (schema, ctx, json2, params) => {
+  handleUnrepresentable(schema, ctx, json2, params, "Transforms cannot be represented in JSON Schema");
 };
 var arrayProcessor = (schema, ctx, _json, params) => {
-  const json = _json;
+  const json2 = _json;
   const def = schema._zod.def;
   const { minimum, maximum } = aggregateChecks(schema);
   if (typeof minimum === "number")
-    json.minItems = minimum;
+    json2.minItems = minimum;
   if (typeof maximum === "number")
-    json.maxItems = maximum;
-  json.type = "array";
-  json.items = processSchema(def.element, ctx, {
+    json2.maxItems = maximum;
+  json2.type = "array";
+  json2.items = processSchema(def.element, ctx, {
     ...params,
     path: [...params.path, "items"]
   });
@@ -4919,17 +4919,17 @@ function inputOptin(schema) {
   return schema._zod.optin;
 }
 var objectProcessor = (schema, ctx, _json, params) => {
-  const json = _json;
+  const json2 = _json;
   const def = schema._zod.def;
   const shape = def.shape;
   const symbolKeys = Object.getOwnPropertySymbols(shape);
-  if (symbolKeys.length && handleUnrepresentable(schema, ctx, json, params, "Symbol keys cannot be represented in JSON Schema")) {
+  if (symbolKeys.length && handleUnrepresentable(schema, ctx, json2, params, "Symbol keys cannot be represented in JSON Schema")) {
     return;
   }
-  json.type = "object";
-  json.properties = {};
+  json2.type = "object";
+  json2.properties = {};
   for (const key in shape) {
-    assignProp(json.properties, key, processSchema(shape[key], ctx, {
+    assignProp(json2.properties, key, processSchema(shape[key], ctx, {
       ...params,
       path: [...params.path, "properties", key]
     }));
@@ -4942,21 +4942,21 @@ var objectProcessor = (schema, ctx, _json, params) => {
     }
   }
   if (requiredKeys.length > 0) {
-    json.required = requiredKeys;
+    json2.required = requiredKeys;
   }
   if (def.catchall?._zod.def.type === "never") {
-    json.additionalProperties = false;
+    json2.additionalProperties = false;
   } else if (!def.catchall) {
     if (ctx.io === "output")
-      json.additionalProperties = false;
+      json2.additionalProperties = false;
   } else if (def.catchall) {
-    json.additionalProperties = processSchema(def.catchall, ctx, {
+    json2.additionalProperties = processSchema(def.catchall, ctx, {
       ...params,
       path: [...params.path, "additionalProperties"]
     });
   }
 };
-var unionProcessor = (schema, ctx, json, params) => {
+var unionProcessor = (schema, ctx, json2, params) => {
   const def = schema._zod.def;
   const isExclusive = def.inclusive === false;
   const options = def.options.map((x, i) => processSchema(x, ctx, {
@@ -4964,12 +4964,12 @@ var unionProcessor = (schema, ctx, json, params) => {
     path: [...params.path, isExclusive ? "oneOf" : "anyOf", i]
   }));
   if (isExclusive) {
-    json.oneOf = options;
+    json2.oneOf = options;
   } else {
-    json.anyOf = options;
+    json2.anyOf = options;
   }
 };
-var intersectionProcessor = (schema, ctx, json, params) => {
+var intersectionProcessor = (schema, ctx, json2, params) => {
   const def = schema._zod.def;
   const a = processSchema(def.left, ctx, {
     ...params,
@@ -4984,18 +4984,18 @@ var intersectionProcessor = (schema, ctx, json, params) => {
     ...isSimpleIntersection(a) ? a.allOf : [a],
     ...isSimpleIntersection(b) ? b.allOf : [b]
   ];
-  json.allOf = allOf;
+  json2.allOf = allOf;
   ctx.intersections.push(allOf);
 };
-var nullableProcessor = (schema, ctx, json, params) => {
+var nullableProcessor = (schema, ctx, json2, params) => {
   const def = schema._zod.def;
   const inner = processSchema(def.innerType, ctx, params);
   const seen = ctx.seen.get(schema);
   if (ctx.target === "openapi-3.0") {
     seen.ref = def.innerType;
-    json.nullable = true;
+    json2.nullable = true;
   } else {
-    json.anyOf = [inner, { type: "null" }];
+    json2.anyOf = [inner, { type: "null" }];
   }
 };
 var nonoptionalProcessor = (schema, ctx, _json, params) => {
@@ -5005,7 +5005,7 @@ var nonoptionalProcessor = (schema, ctx, _json, params) => {
   seen.ref = def.innerType;
 };
 var UNREPRESENTABLE_DEFAULT = Symbol();
-function serializeDefaultValue(value, schema, ctx, json, params) {
+function serializeDefaultValue(value, schema, ctx, json2, params) {
   let unrepresentable = false;
   const serialized = JSON.stringify(value, (_, val) => {
     if (typeof val !== "bigint")
@@ -5015,30 +5015,30 @@ function serializeDefaultValue(value, schema, ctx, json, params) {
   });
   if (!unrepresentable)
     return JSON.parse(serialized);
-  handleUnrepresentable(schema, ctx, json, params, "BigInt defaults cannot be represented in JSON Schema");
+  handleUnrepresentable(schema, ctx, json2, params, "BigInt defaults cannot be represented in JSON Schema");
   return UNREPRESENTABLE_DEFAULT;
 }
-var defaultProcessor = (schema, ctx, json, params) => {
+var defaultProcessor = (schema, ctx, json2, params) => {
   const def = schema._zod.def;
   processSchema(def.innerType, ctx, params);
   const seen = ctx.seen.get(schema);
   seen.ref = def.innerType;
-  const value = serializeDefaultValue(def.defaultValue, schema, ctx, json, params);
+  const value = serializeDefaultValue(def.defaultValue, schema, ctx, json2, params);
   if (value !== UNREPRESENTABLE_DEFAULT)
-    json.default = value;
+    json2.default = value;
 };
-var prefaultProcessor = (schema, ctx, json, params) => {
+var prefaultProcessor = (schema, ctx, json2, params) => {
   const def = schema._zod.def;
   processSchema(def.innerType, ctx, params);
   const seen = ctx.seen.get(schema);
   seen.ref = def.innerType;
   if (ctx.io !== "input")
     return;
-  const value = serializeDefaultValue(def.defaultValue, schema, ctx, json, params);
+  const value = serializeDefaultValue(def.defaultValue, schema, ctx, json2, params);
   if (value !== UNREPRESENTABLE_DEFAULT)
-    json._prefault = value;
+    json2._prefault = value;
 };
-var catchProcessor = (schema, ctx, json, params) => {
+var catchProcessor = (schema, ctx, json2, params) => {
   const def = schema._zod.def;
   processSchema(def.innerType, ctx, params);
   const seen = ctx.seen.get(schema);
@@ -5047,10 +5047,10 @@ var catchProcessor = (schema, ctx, json, params) => {
   try {
     catchValue = def.catchValue(void 0);
   } catch {
-    handleUnrepresentable(schema, ctx, json, params, "Dynamic catch values are not supported in JSON Schema");
+    handleUnrepresentable(schema, ctx, json2, params, "Dynamic catch values are not supported in JSON Schema");
     return;
   }
-  json.default = catchValue;
+  json2.default = catchValue;
 };
 var pipeProcessor = (schema, ctx, _json, params) => {
   const def = schema._zod.def;
@@ -5060,12 +5060,12 @@ var pipeProcessor = (schema, ctx, _json, params) => {
   const seen = ctx.seen.get(schema);
   seen.ref = innerType;
 };
-var readonlyProcessor = (schema, ctx, json, params) => {
+var readonlyProcessor = (schema, ctx, json2, params) => {
   const def = schema._zod.def;
   processSchema(def.innerType, ctx, params);
   const seen = ctx.seen.get(schema);
   seen.ref = def.innerType;
-  json.readOnly = true;
+  json2.readOnly = true;
 };
 var optionalProcessor = (schema, ctx, _json, params) => {
   const def = schema._zod.def;
@@ -5322,7 +5322,7 @@ var _ZodString = /* @__PURE__ */ $constructor(
   (inst, def) => {
     $ZodString.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => stringProcessor(inst, ctx, json, params);
+    inst._zod.processJSONSchema = (ctx, json2, params) => stringProcessor(inst, ctx, json2, params);
   },
   /* @__PURE__ */ util_exports.derived({
     format: (inst) => aggregateChecks(inst).format ?? null,
@@ -5566,7 +5566,7 @@ var ZodNumber = /* @__PURE__ */ $constructor(
   (inst, def) => {
     $ZodNumber.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => numberProcessor(inst, ctx, json, params);
+    inst._zod.processJSONSchema = (ctx, json2, params) => numberProcessor(inst, ctx, json2, params);
     inst.isFinite = true;
   },
   /* @__PURE__ */ util_exports.derived({
@@ -5644,7 +5644,7 @@ function int(params) {
 var ZodBoolean = /* @__PURE__ */ $constructor("ZodBoolean", (inst, def) => {
   $ZodBoolean.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => booleanProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => booleanProcessor(inst, ctx, json2, params);
 });
 function boolean2(params) {
   return _boolean(ZodBoolean, params);
@@ -5652,7 +5652,7 @@ function boolean2(params) {
 var ZodUnknown = /* @__PURE__ */ $constructor("ZodUnknown", (inst, def) => {
   $ZodUnknown.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => unknownProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => unknownProcessor(inst, ctx, json2, params);
 });
 function unknown() {
   return _unknown(ZodUnknown);
@@ -5660,7 +5660,7 @@ function unknown() {
 var ZodNever = /* @__PURE__ */ $constructor("ZodNever", (inst, def) => {
   $ZodNever.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => neverProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => neverProcessor(inst, ctx, json2, params);
 });
 function never(params) {
   return _never(ZodNever, params);
@@ -5669,7 +5669,7 @@ var ZodArray = /* @__PURE__ */ $constructor("ZodArray", (inst, def) => {
   _ensureDefaultMemoizer();
   $ZodArray.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => arrayProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => arrayProcessor(inst, ctx, json2, params);
   inst.element = def.element;
 }, {
   min(n, params) {
@@ -5695,7 +5695,7 @@ var ZodObject = /* @__PURE__ */ $constructor("ZodObject", (inst, def) => {
   _ensureDefaultMemoizer();
   $ZodObjectJIT.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => objectProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => objectProcessor(inst, ctx, json2, params);
   util_exports.installLazyProp(inst, "shape", (self) => self._zod.def.shape, false);
 }, {
   keyof() {
@@ -5752,7 +5752,7 @@ function object(shape, params) {
 var ZodUnion = /* @__PURE__ */ $constructor("ZodUnion", (inst, def) => {
   $ZodUnion.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => unionProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => unionProcessor(inst, ctx, json2, params);
   inst.options = def.options;
 });
 function union(options, params) {
@@ -5777,7 +5777,7 @@ function discriminatedUnion(discriminator, options, params) {
 var ZodIntersection = /* @__PURE__ */ $constructor("ZodIntersection", (inst, def) => {
   $ZodIntersection.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => intersectionProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => intersectionProcessor(inst, ctx, json2, params);
 });
 function intersection(left, right) {
   return new ZodIntersection({
@@ -5789,7 +5789,7 @@ function intersection(left, right) {
 var ZodEnum = /* @__PURE__ */ $constructor("ZodEnum", (inst, def) => {
   $ZodEnum.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => enumProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => enumProcessor(inst, ctx, json2, params);
   inst.enum = def.entries;
   inst.options = [...inst._zod.values];
   const keys = new Set(Object.keys(def.entries));
@@ -5835,7 +5835,7 @@ function _enum(values, params) {
 var ZodLiteral = /* @__PURE__ */ $constructor("ZodLiteral", (inst, def) => {
   $ZodLiteral.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => literalProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => literalProcessor(inst, ctx, json2, params);
   inst.values = new Set(def.values);
   Object.defineProperty(inst, "value", {
     get() {
@@ -5857,7 +5857,7 @@ var ZodTransform = /* @__PURE__ */ $constructor("ZodTransform", (inst, def) => {
   _ensureDefaultMemoizer();
   $ZodTransform.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => transformProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => transformProcessor(inst, ctx, json2, params);
   inst._zod.parse = (payload, _ctx) => {
     if (_ctx.direction === "backward") {
       throw new $ZodEncodeError(inst.constructor.name);
@@ -5896,7 +5896,7 @@ function transform(fn) {
 var ZodOptional = /* @__PURE__ */ $constructor("ZodOptional", (inst, def) => {
   $ZodOptional.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => optionalProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => optionalProcessor(inst, ctx, json2, params);
   inst.unwrap = () => inst._zod.def.innerType;
 });
 function optional(innerType) {
@@ -5908,7 +5908,7 @@ function optional(innerType) {
 var ZodExactOptional = /* @__PURE__ */ $constructor("ZodExactOptional", (inst, def) => {
   $ZodExactOptional.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => optionalProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => optionalProcessor(inst, ctx, json2, params);
   inst.unwrap = () => inst._zod.def.innerType;
 });
 function exactOptional(innerType) {
@@ -5920,7 +5920,7 @@ function exactOptional(innerType) {
 var ZodNullable = /* @__PURE__ */ $constructor("ZodNullable", (inst, def) => {
   $ZodNullable.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => nullableProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => nullableProcessor(inst, ctx, json2, params);
   inst.unwrap = () => inst._zod.def.innerType;
 });
 function nullable(innerType) {
@@ -5932,7 +5932,7 @@ function nullable(innerType) {
 var ZodDefault = /* @__PURE__ */ $constructor("ZodDefault", (inst, def) => {
   $ZodDefault.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => defaultProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => defaultProcessor(inst, ctx, json2, params);
   inst.unwrap = () => inst._zod.def.innerType;
   inst.removeDefault = inst.unwrap;
 });
@@ -5948,7 +5948,7 @@ function _default(innerType, defaultValue) {
 var ZodPrefault = /* @__PURE__ */ $constructor("ZodPrefault", (inst, def) => {
   $ZodPrefault.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => prefaultProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => prefaultProcessor(inst, ctx, json2, params);
   inst.unwrap = () => inst._zod.def.innerType;
 });
 function prefault(innerType, defaultValue) {
@@ -5963,7 +5963,7 @@ function prefault(innerType, defaultValue) {
 var ZodNonOptional = /* @__PURE__ */ $constructor("ZodNonOptional", (inst, def) => {
   $ZodNonOptional.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => nonoptionalProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => nonoptionalProcessor(inst, ctx, json2, params);
   inst.unwrap = () => inst._zod.def.innerType;
 });
 function nonoptional(innerType, params) {
@@ -5976,7 +5976,7 @@ function nonoptional(innerType, params) {
 var ZodCatch = /* @__PURE__ */ $constructor("ZodCatch", (inst, def) => {
   $ZodCatch.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => catchProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => catchProcessor(inst, ctx, json2, params);
   inst.unwrap = () => inst._zod.def.innerType;
   inst.removeCatch = inst.unwrap;
 });
@@ -5990,7 +5990,7 @@ function _catch(innerType, catchValue) {
 var ZodPipe = /* @__PURE__ */ $constructor("ZodPipe", (inst, def) => {
   $ZodPipe.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => pipeProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => pipeProcessor(inst, ctx, json2, params);
   inst.in = def.in;
   inst.out = def.out;
 });
@@ -6005,7 +6005,7 @@ function pipe(in_, out) {
 var ZodReadonly = /* @__PURE__ */ $constructor("ZodReadonly", (inst, def) => {
   $ZodReadonly.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => readonlyProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => readonlyProcessor(inst, ctx, json2, params);
   inst.unwrap = () => inst._zod.def.innerType;
 });
 function readonly(innerType) {
@@ -6017,7 +6017,7 @@ function readonly(innerType) {
 var ZodCustom = /* @__PURE__ */ $constructor("ZodCustom", (inst, def) => {
   $ZodCustom.init(inst, def);
   ZodType.init(inst, def);
-  inst._zod.processJSONSchema = (ctx, json, params) => customProcessor(inst, ctx, json, params);
+  inst._zod.processJSONSchema = (ctx, json2, params) => customProcessor(inst, ctx, json2, params);
 });
 function refine(fn, _params = {}) {
   return _refine(ZodCustom, fn, _params);
@@ -6335,23 +6335,23 @@ function parseProgress(text2) {
   text2.split("\n").slice(0, -1).forEach((raw, index) => {
     const line = index + 1;
     if (!raw.trim()) return;
-    let json;
+    let json2;
     try {
-      json = JSON.parse(raw);
+      json2 = JSON.parse(raw);
     } catch {
       issues.push({ line, reason: "not valid JSON" });
       return;
     }
-    const parsed = eventSchema.safeParse(json);
+    const parsed = eventSchema.safeParse(json2);
     if (parsed.success) events.push({ line, event: parsed.data });
-    else issues.push({ line, reason: describeInvalid(json) });
+    else issues.push({ line, reason: describeInvalid(json2) });
   });
   return { events, issues };
 }
-function describeInvalid(json) {
-  const version2 = typeof json === "object" && json !== null && "v" in json ? json.v : void 0;
+function describeInvalid(json2) {
+  const version2 = typeof json2 === "object" && json2 !== null && "v" in json2 ? json2.v : void 0;
   if (typeof version2 === "number" && version2 !== EVENT_VERSION) return `written by a newer version of the plugin (v${version2})`;
-  const type = typeof json === "object" && json !== null && "type" in json ? String(json.type) : null;
+  const type = typeof json2 === "object" && json2 !== null && "type" in json2 ? String(json2.type) : null;
   return type ? `invalid ${type} event` : "not a progress event";
 }
 var STALE_AFTER_MIN = 15;
@@ -6927,6 +6927,9 @@ async function makeFoldersIn(folder, name) {
 async function removeIn(folder, name, { recursive: recursive2 = false } = {}) {
   await rm(await placeIn(folder, name), { recursive: recursive2, force: true });
 }
+async function removeLinkIn(folder, name) {
+  await unlink(await placeIn(folder, name));
+}
 
 // server/lock.ts
 var RETRY_MS = 25;
@@ -6951,7 +6954,7 @@ async function withLock(folder, name, work) {
       }
       if (Date.now() - started > WAIT_MS)
         throw new Error(`Timed out waiting for ${lockPath}. If no other progress command is running, delete it.`, { cause: error2 });
-      await new Promise((resolve5) => setTimeout(resolve5, RETRY_MS + Math.random() * RETRY_MS));
+      await new Promise((resolve6) => setTimeout(resolve6, RETRY_MS + Math.random() * RETRY_MS));
     }
   }
   try {
@@ -7175,6 +7178,7 @@ function progressRoot(cwd, agentCwd) {
 // server/launcher.ts
 import { existsSync as existsSync2 } from "node:fs";
 import { readFile as readFile2 } from "node:fs/promises";
+import { homedir as homedir2 } from "node:os";
 import { basename as basename2, dirname as dirname3, join as join5, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "fishbone-progress";
@@ -7231,6 +7235,9 @@ process.exit(run.status === null ? 1 : run.status);
 `;
 }
 var MARKER = `Written by the ${PLUGIN_ID} Orca plugin`;
+function defaultLauncherPath(home = homedir2()) {
+  return join5(home, ".local", "bin", COMMAND_NAME);
+}
 function launcherFiles(path, platform, directory) {
   const files = [{ path, content: launcherScript(directory, basename2(path)) }];
   if (platform === "win32") {
@@ -7272,37 +7279,219 @@ async function installLauncher(path, platform = process.platform, directory) {
   }
   return wrote;
 }
+async function removeLauncher(path, platform = process.platform, directory) {
+  const files = await fileStates(path, platform, directory);
+  const removal = { removed: [], kept: [] };
+  for (const file of files) {
+    if (file.state === "missing") continue;
+    if (file.state === "foreign") {
+      removal.kept.push(file.path);
+      continue;
+    }
+    await removeIn(dirname3(file.path), basename2(file.path));
+    removal.removed.push(file.path);
+  }
+  return removal;
+}
+
+// server/remove.ts
+import { homedir as homedir4 } from "node:os";
+
+// server/skill.ts
+import { lstat as lstat2, readFile as readFile4, readlink } from "node:fs/promises";
+import { homedir as homedir3 } from "node:os";
+import { basename as basename3, dirname as dirname5, join as join7, resolve as resolve2 } from "node:path";
+
+// server/skillshare.ts
+import { readFile as readFile3 } from "node:fs/promises";
+import { dirname as dirname4, join as join6 } from "node:path";
+var runSkillshare = async (args) => {
+  try {
+    const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
+    return { code: 0, stdout, stderr };
+  } catch (error2) {
+    const failed = error2;
+    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "", stderr: failed.stderr || failed.message || "" };
+  }
+};
+function json(stdout) {
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+}
+async function sourceFolder(run) {
+  const { code, stdout } = await run(["status", "--json", "-g"]);
+  const path = code === 0 ? json(stdout)?.source?.path : null;
+  return typeof path === "string" && path ? path : null;
+}
+async function recordedSource(run) {
+  const { code, stdout } = await run(["list", "--json", "-g"]);
+  if (code !== 0) return void 0;
+  const entries = json(stdout);
+  if (!Array.isArray(entries)) return void 0;
+  const entry = entries.find((item) => item?.name === SKILL_NAME);
+  return entry ? typeof entry.source === "string" ? entry.source : "" : null;
+}
+async function sameSkill(a, b) {
+  const [left, right] = await Promise.all([a, b].map((folder) => readFile3(join6(folder, "SKILL.md"), "utf8").catch(() => null)));
+  return left !== null && left === right;
+}
+async function syncDiff(run) {
+  const { code, stdout } = await run(["diff", "--json", "-g"]);
+  if (code !== 0) return { state: "unknown", paths: [] };
+  const value = json(stdout);
+  if (!value || !Array.isArray(value.targets)) return { state: "unknown", paths: [] };
+  const paths = /* @__PURE__ */ new Set();
+  for (const target of value.targets) {
+    if (!target || typeof target !== "object") return { state: "unknown", paths: [] };
+    const { path, items } = target;
+    if (!Array.isArray(items)) return { state: "unknown", paths: [] };
+    for (const item of items) {
+      if (!item || typeof item !== "object") return { state: "unknown", paths: [] };
+      const entry = item;
+      if (typeof entry.name !== "string" || entry.name.length === 0) return { state: "unknown", paths: [] };
+      if (entry.name !== SKILL_NAME) continue;
+      if (typeof entry.kind !== "string") return { state: "unknown", paths: [] };
+      if (entry.kind !== "skill") continue;
+      if (typeof entry.is_sync !== "boolean" || typeof entry.action !== "string") return { state: "unknown", paths: [] };
+      if (entry.is_sync && entry.action.length > 0) {
+        if (typeof path !== "string") return { state: "unknown", paths: [] };
+        paths.add(path);
+      }
+    }
+  }
+  return { state: paths.size ? "outdated" : "current", paths: [...paths] };
+}
+async function skillshareStatus(pluginDirectory, run = runSkillshare) {
+  const source = await sourceFolder(run);
+  if (!source) return null;
+  const path = join6(source, SKILL_NAME);
+  const recorded = await recordedSource(run);
+  const result = (state) => ({ state, targets: [{ path, state }], manager: "skillshare" });
+  if (recorded === void 0) return null;
+  if (recorded === null) {
+    const there = await readFile3(join6(path, "SKILL.md")).then(
+      () => true,
+      () => false
+    );
+    return result(there ? "foreign" : "missing");
+  }
+  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname4(dirname4(recorded)), pluginDirectory);
+  if (!ours) return result("foreign");
+  const sourceCurrent = recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory));
+  const diff = await syncDiff(run);
+  const targets = [{ path, state: sourceCurrent ? "current" : "outdated" }];
+  if (diff.state === "outdated") targets.push(...diff.paths.map((targetPath) => ({ path: targetPath, state: "outdated" })));
+  if (diff.state === "unknown" && sourceCurrent) targets[0] = { path, state: "outdated" };
+  return { state: sourceCurrent && diff.state === "current" ? "current" : "outdated", targets, manager: "skillshare" };
+}
+async function syncOnly(run) {
+  const sync = await run(["sync", "-g", "--json"]);
+  if (sync.code !== 0) throw new Error(`skillshare sync failed: ${(sync.stderr || sync.stdout).trim()}`);
+}
+async function removeWithSkillshare(pluginDirectory, run = runSkillshare) {
+  const status = await skillshareStatus(pluginDirectory, run);
+  if (!status || status.state === "missing") return { removed: [], kept: [] };
+  const paths = status.targets.map((target) => target.path);
+  if (status.state === "foreign") return { removed: [], kept: paths };
+  const uninstall = await run(["uninstall", SKILL_NAME, "--global", "--json"]);
+  if (uninstall.code !== 0) throw new Error(`skillshare uninstall failed: ${(uninstall.stderr || uninstall.stdout).trim()}`);
+  await syncOnly(run);
+  return { removed: paths, kept: [] };
+}
+
+// server/skill.ts
+var SKILL_NAME = "fishbone-progress";
+var PLUGIN_IDS = ["fishbone-progress"];
+var HASH_FOLDER = /^[0-9a-f]{64}$/;
+function defaultSkillPaths(home = homedir3()) {
+  return [".agents", ".claude", ".codex"].map((folder) => join7(home, folder, "skills", SKILL_NAME));
+}
+function skillSource(pluginDirectory) {
+  return join7(pluginDirectory, "skills", SKILL_NAME);
+}
+async function skillState(path, pluginDirectory) {
+  const stats = await lstat2(path).catch(() => null);
+  if (!stats) return "missing";
+  if (!stats.isSymbolicLink()) return "foreign";
+  const target = resolve2(dirname5(path), await readlink(path));
+  if (target === skillSource(pluginDirectory)) return "current";
+  if (basename3(target) !== SKILL_NAME || basename3(dirname5(target)) !== "skills") return "foreign";
+  return await isCopyOfThisPlugin(dirname5(dirname5(target)), pluginDirectory) ? "outdated" : "foreign";
+}
+async function isCopyOfThisPlugin(root, pluginDirectory) {
+  if (HASH_FOLDER.test(basename3(pluginDirectory)) && dirname5(root) === dirname5(pluginDirectory)) return true;
+  const manifest = await readFile4(join7(root, "orca-plugin.json"), "utf8").catch(() => null);
+  try {
+    return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
+  } catch {
+    return false;
+  }
+}
+async function findPluginDirectory() {
+  return pluginRoot();
+}
+async function removeSkill(paths, pluginDirectory) {
+  const removal = { removed: [], kept: [] };
+  for (const path of paths) {
+    const state = await skillState(path, pluginDirectory);
+    if (state === "missing") continue;
+    if (state === "foreign") {
+      removal.kept.push(path);
+      continue;
+    }
+    await removeLinkIn(dirname5(path), basename3(path));
+    removal.removed.push(path);
+  }
+  return removal;
+}
+
+// server/remove.ts
+async function removeSetup({
+  home = homedir4(),
+  platform = process.platform,
+  launcherPath = defaultLauncherPath(home),
+  pluginDirectory,
+  run = runSkillshare
+} = {}) {
+  const launcher = await removeLauncher(launcherPath, platform);
+  const directory = pluginDirectory ?? await findPluginDirectory();
+  const skill = await skillshareStatus(directory, run) ? await removeWithSkillshare(directory, run) : await removeSkill(defaultSkillPaths(home), directory);
+  return { launcher, skill };
+}
 
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync as realpathSync2 } from "node:fs";
-import { readFile as readFile3, readdir, realpath, stat as stat3 } from "node:fs/promises";
-import { homedir as homedir2 } from "node:os";
-import { basename as basename3, join as join6, normalize, resolve as resolve2 } from "node:path";
+import { readFile as readFile5, readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { homedir as homedir5 } from "node:os";
+import { basename as basename4, join as join8, normalize, resolve as resolve3 } from "node:path";
 var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
 var SAVE_STATUS_NAME = "history-save.json";
 async function git(root, args) {
   try {
-    const { stdout } = await runProgram("git", ["-C", resolve2(root), ...args]);
+    const { stdout } = await runProgram("git", ["-C", resolve3(root), ...args]);
     return { code: 0, stdout };
   } catch (error2) {
     const failed = error2;
     return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "" };
   }
 }
-function stateRoot(home = homedir2()) {
-  return join6(home, ".local", "state", "fishbone-progress");
+function stateRoot(home = homedir5()) {
+  return join8(home, ".local", "state", "fishbone-progress");
 }
-function outsideDirectory(root, home = homedir2()) {
+function outsideDirectory(root, home = homedir5()) {
   let real = root;
   try {
     real = realpathSync2(root);
   } catch {
   }
   const hash = createHash("sha1").update(real).digest("hex").slice(0, 8);
-  return join6(stateRoot(home), `${basename3(real)}-${hash}`);
+  return join8(stateRoot(home), `${basename4(real)}-${hash}`);
 }
-function findStore(root, home = homedir2()) {
+function findStore(root, home = homedir5()) {
   const directory = outsideDirectory(root, home);
   return { directory, shown: directory.startsWith(home) ? `~${directory.slice(home.length)}` : directory };
 }
@@ -7313,7 +7502,7 @@ async function configFile(root) {
   if (!configFiles.has(root)) {
     const { code, stdout } = await git(root, ["rev-parse", "--git-common-dir"]);
     if (code !== 0) return null;
-    configFiles.set(root, join6(resolve2(root, stdout.trim()), "config"));
+    configFiles.set(root, join8(resolve3(root, stdout.trim()), "config"));
   }
   return configFiles.get(root);
 }
@@ -7382,7 +7571,7 @@ import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
 import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
-import { basename as basename4, dirname as dirname4, extname, join as join7, relative as relative3, resolve as resolve3 } from "node:path";
+import { basename as basename5, dirname as dirname6, extname, join as join9, relative as relative3, resolve as resolve4 } from "node:path";
 
 // server/safe-open.ts
 import { constants } from "node:fs";
@@ -7475,19 +7664,19 @@ function ownedFolder(worktree, name) {
   }
   const storeEntry = lstatSync(store, { throwIfNoEntry: false });
   if (storeEntry?.isSymbolicLink() || storeEntry && !storeEntry.isDirectory()) return null;
-  let realStore = join7(realRoot, basename4(store));
+  let realStore = join9(realRoot, basename5(store));
   if (storeEntry) {
     try {
       realStore = realpathSync3(store);
     } catch {
       return null;
     }
-    if (dirname4(realStore) !== realRoot || basename4(realStore) !== basename4(store)) return null;
+    if (dirname6(realStore) !== realRoot || basename5(realStore) !== basename5(store)) return null;
   }
-  const lexical = join7(store, name);
+  const lexical = join9(store, name);
   const entry = lstatSync(lexical, { throwIfNoEntry: false });
   if (entry?.isSymbolicLink() || entry && !entry.isDirectory()) return null;
-  const real = join7(realStore, name);
+  const real = join9(realStore, name);
   if (entry) {
     let resolved;
     try {
@@ -7505,7 +7694,7 @@ function attachmentsFolder(worktree) {
 function snapshotName(recorded) {
   const hash = createHash2("sha1").update(recorded).digest("hex").slice(0, 8);
   const extension2 = extname(recorded).replace(/[^A-Za-z0-9.]/g, "").slice(0, 12);
-  const stem = basename4(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
+  const stem = basename5(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
   return `${stem}-${hash}${extension2}`;
 }
 function snapshotNameFor(recorded, scope) {
@@ -7553,7 +7742,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
   }
   let realTarget = null;
   try {
-    realTarget = realpathSync3(resolve3(worktree, recorded));
+    realTarget = realpathSync3(resolve4(worktree, recorded));
   } catch {
     realTarget = null;
   }
@@ -7566,7 +7755,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
     for (const name of copyNames(recorded, scope)) {
       let repaired = null;
       try {
-        repaired = realpathSync3(join7(folder, name));
+        repaired = realpathSync3(join9(folder, name));
       } catch {
         repaired = null;
       }
@@ -7579,7 +7768,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
 async function writeOwnedFile(folder, name, content, trace) {
   const directory = await open3(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
   if (!directory) return null;
-  const temporary = join7(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
+  const temporary = join9(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
   let file = null;
   let placed = false;
   try {
@@ -7598,7 +7787,7 @@ async function writeOwnedFile(folder, name, content, trace) {
     file = null;
     const still = await realpath3(temporary).catch(() => null);
     if (!still || outside(relative3(folder.real, still))) return null;
-    const target = join7(folder.lexical, name);
+    const target = join9(folder.lexical, name);
     const took = await link(temporary, target).then(
       () => true,
       (error2) => {
@@ -7627,17 +7816,17 @@ async function writeOwnedFile(folder, name, content, trace) {
 }
 
 // server/question-mode.ts
-import { readFile as readFile4 } from "node:fs/promises";
-import { homedir as homedir3 } from "node:os";
-import { join as join8 } from "node:path";
+import { readFile as readFile6 } from "node:fs/promises";
+import { homedir as homedir6 } from "node:os";
+import { join as join10 } from "node:path";
 var mirrorSchema = object({ questionMode: _enum(QUESTION_MODES) });
 var SETTINGS_NAME = "settings.json";
-function questionModePath(home = homedir3()) {
-  return join8(stateRoot(home), SETTINGS_NAME);
+function questionModePath(home = homedir6()) {
+  return join10(stateRoot(home), SETTINGS_NAME);
 }
-async function readQuestionMode(home = homedir3()) {
+async function readQuestionMode(home = homedir6()) {
   try {
-    return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
+    return mirrorSchema.parse(JSON.parse(await readFile6(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }
@@ -8007,7 +8196,7 @@ function imageMimeType(path) {
 }
 
 // server/cli.ts
-import { homedir as homedir4 } from "node:os";
+import { homedir as homedir7 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
@@ -8064,7 +8253,7 @@ async function lookupAgentPlacement(sessionId) {
 async function lookupAgentPlacementWithRetries(sessionId, options) {
   const lookup = options.agentShow;
   const clock2 = options.monotonicMs ?? (() => performance.now());
-  const pause = options.sleep ?? ((ms) => new Promise((resolve5) => setTimeout(resolve5, ms)));
+  const pause = options.sleep ?? ((ms) => new Promise((resolve6) => setTimeout(resolve6, ms)));
   const started = clock2();
   for (let retry = 0; ; retry += 1) {
     try {
@@ -8206,7 +8395,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative4(workspace, resolve4(cwd))) ? void 0 : workspace;
+  return outside(relative4(workspace, resolve5(cwd))) ? void 0 : workspace;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -8700,7 +8889,7 @@ ${modeLine(mode)}`
           found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
         );
       }
-      const absolute = resolve4(root, deliverable.path);
+      const absolute = resolve5(root, deliverable.path);
       const canonical = sourceOfOrNull(absolute);
       const expected = canonical && canonical !== absolute ? canonical : deliverable.path;
       const source = stringOption(values.source);
@@ -8831,24 +9020,24 @@ function importHint(id, source, runId) {
   return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)} --run ${quoteArg(`#${runId}`)}`;
 }
 function rootRelative(target, cwd, root) {
-  const absolute = resolve4(cwd, target);
+  const absolute = resolve5(cwd, target);
   const inside = relative4(root, absolute);
   const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
 async function recordPath(target, cwd, root, id, scope) {
-  const absolute = resolve4(cwd, target);
+  const absolute = resolve5(cwd, target);
   const canonicalRoot = realpathSync4(root);
   const canonicalCwd = realpathSync4(cwd);
-  let lexicalRoot = resolve4(cwd);
+  let lexicalRoot = resolve5(cwd);
   while (realpathSync4(lexicalRoot) !== canonicalRoot) {
-    const parent = dirname5(lexicalRoot);
+    const parent = dirname7(lexicalRoot);
     if (parent === lexicalRoot) break;
     lexicalRoot = parent;
   }
   const fromRoot = relative4(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve4(canonicalRoot, fromRoot) : resolve4(canonicalCwd, target);
+  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve5(canonicalRoot, fromRoot) : resolve5(canonicalCwd, target);
   let canonical = rooted;
   try {
     canonical = realpathSync4(absolute);
@@ -8872,7 +9061,7 @@ async function recordPath(target, cwd, root, id, scope) {
     );
   let willBe = absolute;
   try {
-    willBe = join9(realpathSync4(dirname5(absolute)), basename5(absolute));
+    willBe = join11(realpathSync4(dirname7(absolute)), basename6(absolute));
   } catch {
     willBe = absolute;
   }
@@ -8916,7 +9105,7 @@ function quoteArg(value) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 function sourceOf(root, recorded) {
-  return sourceOfOrNull(resolve4(root, recorded)) ?? recorded;
+  return sourceOfOrNull(resolve5(root, recorded)) ?? recorded;
 }
 function sourceOfOrNull(absolute) {
   try {
@@ -8930,7 +9119,7 @@ function mib(bytes) {
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync2(resolve4(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync2(resolve5(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -8939,6 +9128,7 @@ var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 var INSTALL_SUMMARY = "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs.";
 var DEFAULT_LAUNCHER = "~/.local/bin/fishbone-progress";
+var UNINSTALL_SUMMARY = "Remove what Install wrote: the fishbone-progress launcher (default ~/.local/bin/fishbone-progress) and the agent skill links, or skillshare's copy of the skill. Only files this plugin wrote are removed; another tool's stay where they are. Progress history stays in ~/.local/state/fishbone-progress/. The plugin itself is removed in Orca: orca plugin uninstall lilykos.fishbone-progress.";
 function help() {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
@@ -8958,7 +9148,9 @@ function help() {
     `  ${RECAP_USAGE}`,
     `      ${RECAP_SUMMARY}`,
     `  install-launcher [path]`,
-    `      ${INSTALL_SUMMARY}`
+    `      ${INSTALL_SUMMARY}`,
+    `  uninstall [path]`,
+    `      ${UNINSTALL_SUMMARY}`
   ].join("\n");
 }
 async function runCli(argv, options) {
@@ -8996,7 +9188,7 @@ Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
     out(help());
     return first ? 0 : 1;
   }
-  if (first === "show" || first === "install-launcher" || first === "recap") {
+  if (first === "show" || first === "install-launcher" || first === "uninstall" || first === "recap") {
     const requested = args.slice(1);
     if (requested.includes("--help") || requested.includes("-h")) {
       if (first === "show") out(`Usage: ${USAGE_NAME} show
@@ -9005,6 +9197,9 @@ ${SHOW_SUMMARY}`);
       else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}
 
 ${RECAP_SUMMARY}`);
+      else if (first === "uninstall") out(`Usage: ${USAGE_NAME} uninstall [path]
+
+${UNINSTALL_SUMMARY}`);
       else out(`Usage: ${USAGE_NAME} install-launcher [path]
 
 ${INSTALL_SUMMARY}`);
@@ -9074,7 +9269,18 @@ ${modeLine(await readQuestionMode())}
 ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
-    const target = resolve4(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir4()));
+    if (first === "uninstall") {
+      const target2 = resolve5(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir7()));
+      const { launcher, skill } = await removeSetup({ launcherPath: target2 });
+      const removed = [...launcher.removed, ...skill.removed];
+      const kept = [...launcher.kept, ...skill.kept];
+      if (!removed.length) out("Nothing to remove: neither the command nor the skill at these paths was written by this plugin.");
+      for (const path of removed) out(`Removed ${path}`);
+      if (kept.length) out(`Left alone, because this plugin didn't write ${kept.length === 1 ? "it" : "them"}: ${kept.join(", ")}`);
+      out("Progress stays in ~/.local/state/fishbone-progress/. Remove the plugin itself in Orca: orca plugin uninstall lilykos.fishbone-progress");
+      return 0;
+    }
+    const target = resolve5(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir7()));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }

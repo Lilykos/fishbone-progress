@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeFileIn } from "./system.ts";
+import { writeFileIn, removeIn } from "./system.ts";
 
 export const PLUGIN_ID = "fishbone-progress";
 export const COMMAND_NAME = "fishbone-progress";
@@ -163,4 +163,23 @@ export async function handleInstallLauncher() {
   const path = defaultLauncherPath();
   await installLauncher(path);
   return launcherStatus(path);
+}
+
+// #291: what Install wrote, and nothing else. "kept" names a file something
+// else put at that path, which stays where it is.
+export type LauncherRemoval = { removed: string[]; kept: string[] };
+
+export async function removeLauncher(path: string, platform: NodeJS.Platform = process.platform, directory?: string): Promise<LauncherRemoval> {
+  const files = await fileStates(path, platform, directory);
+  const removal: LauncherRemoval = { removed: [], kept: [] };
+  for (const file of files) {
+    if (file.state === "missing") continue;
+    if (file.state === "foreign") {
+      removal.kept.push(file.path);
+      continue;
+    }
+    await removeIn(dirname(file.path), basename(file.path));
+    removal.removed.push(file.path);
+  }
+  return removal;
 }

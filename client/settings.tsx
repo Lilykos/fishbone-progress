@@ -9,7 +9,7 @@ import { notificationsSettings, questionSettings, workingIndicatorSettings, WORK
 import { parseBlocks, withoutTitle } from "../shared/blocks";
 import { errorText } from "./errors";
 import { messages as m } from "./i18n";
-import { useLauncher, useSkill, useToolsState, setupRows, type SetupRow } from "./launcher";
+import { useLauncher, useSetupRemoval, useSkill, useToolsState, setupInstalled, setupRows, type SetupRow } from "./launcher";
 import { BlockView } from "./blocks";
 import { ownerMark, WorkingIndicator } from "./agent-mark";
 import { Dropdown } from "./dropdown";
@@ -88,15 +88,19 @@ function Section({
 }
 
 // #57: the same checklist the panel draws, beside the settings that repair it.
-// A healthy setup keeps to one quiet line and offers no buttons.
+// A healthy setup keeps to one quiet line, and #291 adds the one action that
+// takes back what Install wrote outside the plugin.
 function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
   const launcher = useLauncher(hostId);
   const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
+  const removal = useSetupRemoval(hostId);
   const rows = setupRows(launcher.status, tools, skill.status, m);
   const pending = (row: SetupRow) => (row.repair === "command" ? launcher.pending : row.repair === "skill" ? skill.pending : false);
   const failed = launcher.error ?? skill.error;
   const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
+  // Nothing installed is nothing to remove: the rows above offer Install instead.
+  const installed = launcher.status && skill.status ? setupInstalled(launcher.status, skill.status) : false;
   return (
     <Section colors={colors} id="setup" icon="Wrench" title={m.setup}>
       {failed ? (
@@ -122,6 +126,15 @@ function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
       ) : (
         <SettingsRow first label={m.setupHealthy} />
       )}
+      {installed ? (
+        <SettingsAction
+          label={m.removeSetup}
+          hint={m.removeSetupHint}
+          actionLabel={removal.removing ? m.removing : m.remove}
+          disabled={removal.removing}
+          onPress={removal.remove}
+        />
+      ) : null}
     </Section>
   );
 }

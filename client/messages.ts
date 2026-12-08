@@ -239,6 +239,14 @@ export interface ProgressMessages {
   skillForeign: string;
   skillInstalled: string;
   installSkillFailure: string;
+  // #291: the one removal path for what Install wrote outside the plugin.
+  removeSetup: string;
+  removeSetupHint: string;
+  remove: string;
+  removing: string;
+  removeSetupFailure: string;
+  setupRemoved: (count: number) => string;
+  setupNothingRemoved: string;
   agentSkill: string;
   skillName: string;
   viewSkill: string;

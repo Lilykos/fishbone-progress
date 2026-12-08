@@ -9,6 +9,7 @@ import {
   handleSetHistoryFolder,
 } from "./server/dashboard";
 import { handleInstallLauncher, handleLauncherStatus } from "./server/launcher";
+import { handleRemoveSetup } from "./server/remove";
 import { handleCanOpenOnHost, handleOpenDeliverable, handlePreviewDeliverable, handleReadDeliverablePiece } from "./server/open";
 import { mirrorQuestionMode } from "./server/question-mode";
 import { handleInstallSkill, handleReadSkill, handleSkillStatus, repairSkill } from "./server/skill";
@@ -33,6 +34,7 @@ import {
   openDeliverable,
   previewDeliverable,
   readDeliverablePiece,
+  removeSetup,
   setHistoryFolder,
 } from "./shared/rpc";
 import { questionSettings } from "./shared/settings";
@@ -49,6 +51,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(readDeliverablePiece, handleReadDeliverablePiece);
   server.handle(getSkillStatus, handleSkillStatus);
   server.handle(installSkill, handleInstallSkill);
+  server.handle(removeSetup, handleRemoveSetup);
   server.handle(readSkill, handleReadSkill);
   server.handle(listFolders, handleListFolders);
   server.handle(setHistoryFolder, handleSetHistoryFolder);

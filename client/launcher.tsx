@@ -11,6 +11,7 @@ import {
   getToolsStatus,
   installLauncher,
   installSkill,
+  removeSetup,
   type LauncherStatus,
   type SkillStatus,
   type ToolsState,
@@ -184,6 +185,33 @@ export function useSkill(hostId: string) {
     pending: mutation.isPending,
     install: (sync = false) => mutation.mutate(sync),
   };
+}
+
+// #291: whether Install wrote anything Remove can take away: the command in
+// PATH, or the skill (in the agent folders, or skillshare's source).
+export function setupInstalled(launcher: LauncherStatus | null, skill: SkillStatus | null): boolean {
+  const written = (state?: string) => state === "current" || state === "outdated";
+  return Boolean(launcher && written(launcher.state)) || Boolean(skill && (written(skill.state) || skill.targets.some((target) => written(target.state))));
+}
+
+// #291: one Remove for what Install wrote outside the plugin, which the
+// directory's review asks for. The worker deletes only the files it wrote and
+// answers with each piece's state after, so the setup rows show Install again.
+export function useSetupRemoval(hostId: string) {
+  const remove = useRpc(removeSetup);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const mutation = useMutation({
+    mutationFn: () => remove({}),
+    onSuccess: (next) => {
+      queryClient.setQueryData(launcherQueryKey(hostId), next.launcher);
+      queryClient.setQueryData(skillQueryKey(hostId), next.skill);
+      if (next.removed.length) toast.show(m.setupRemoved(next.removed.length), { variant: "success" });
+      else toast.show(m.setupNothingRemoved);
+    },
+    onError: (error) => toast.error(errorText(error, m.removeSetupFailure)),
+  });
+  return { remove: () => mutation.mutate(), removing: mutation.isPending };
 }
 
 // The panel's one setup card: every row that needs work, with its repair.

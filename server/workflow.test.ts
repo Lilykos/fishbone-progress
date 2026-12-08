@@ -275,7 +275,7 @@ test("the skill is no longer than upstream's 71 lines and states the one workflo
   assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);
 });
 
-const KNOWN = new Set(["start", "finish", "show", "recap", "ticket", "question", "deliverable", "activity", "ticker", "stuck", "run", "--help", "install-launcher"]);
+const KNOWN = new Set(["start", "finish", "show", "recap", "ticket", "question", "deliverable", "activity", "ticker", "stuck", "run", "--help", "install-launcher", "uninstall"]);
 
 // Every `fishbone-progress ...` line in a text, with a seed that makes it runnable.
 // Prose like "the fishbone-progress command" is not an invocation: only a line that

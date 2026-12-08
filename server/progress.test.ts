@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, renameSync, symlinkSync } from "node:fs";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { appendFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
+import { appendFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -17,7 +17,7 @@ import { markPanelOpened, readLive, readProgress, readRuns } from "./progress-fi
 import { formatMinutes, formatWorkDone } from "../shared/format.ts";
 import { finishedToFold, headlineText, livenessOf, statusLineState, ticketTime, type Ticket } from "../shared/dashboard.ts";
 import { HASH, installCopy, keyFolder, setCurrent } from "../test-support/orca-install.ts";
-import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus } from "./launcher.ts";
+import { defaultLauncherPath, installLauncher, launcherPluginDirectory, launcherStatus, pluginRoot } from "./launcher.ts";
 import { defaultSkillPaths, installSkill, relinkSkill, skillDocument, skillSource, skillStatus } from "./skill.ts";
 import {
   canOpenFiles,
@@ -2738,6 +2738,68 @@ test("the launcher runs the command from the plugin folder it was installed from
     promisify(execFile)(target, ["show"], { cwd: w.directory, env: { ...env, FISHBONE_PROGRESS_PLUGIN_DIR: join(w.directory, "nowhere") } }),
     /isn't installed in Orca any more/,
   );
+});
+
+test("uninstall removes the command and the skill links the plugin wrote, and keeps progress", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-uninstall-"));
+  const w = await worktree(t);
+  const target = join(home, "bin", "fishbone-progress");
+  const skillPaths = defaultSkillPaths(home);
+  // What the panel's Install buttons write, and then the removal the directory's review asks for (#291).
+  await installLauncher(target);
+  await installSkill(skillPaths, pluginRoot());
+  // A temp home and a PATH without skillshare: this run is about the agent folders.
+  // The two are set in place, not by replacing process.env: os.homedir() reads the
+  // environment the process started with, and only a set value reaches it.
+  const { HOME, PATH } = process.env;
+  process.env.HOME = home;
+  process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+  try {
+    const output: string[] = [];
+    assert.equal(await runCli(["uninstall", target], { cwd: w.directory, out: (line) => output.push(line) }), 0);
+    for (const path of [target, ...skillPaths]) assert.ok(output.includes(`Removed ${path}`), `says it removed ${path}: ${output.join("\n")}`);
+    assert.match(output.join("\n"), /Progress stays in ~\/\.local\/state\/fishbone-progress\//, "it says where progress stays");
+    assert.match(output.join("\n"), /orca plugin uninstall lilykos\.fishbone-progress/, "and how to remove the plugin itself");
+    for (const path of [target, ...skillPaths]) await assert.rejects(lstat(path), `${path} is gone`);
+
+    const again: string[] = [];
+    assert.equal(await runCli(["uninstall", target], { cwd: w.directory, out: (line) => again.push(line) }), 0);
+    assert.match(again[0], /Nothing to remove/, "a second run finds nothing of this plugin's");
+
+    const help: string[] = [];
+    assert.equal(await runCli(["uninstall", "--help"], { cwd: w.directory, out: (line) => help.push(line) }), 0);
+    assert.match(help[0], /^Usage: fishbone-progress uninstall \[path\]/, "uninstall has its own usage");
+  } finally {
+    process.env.HOME = HOME;
+    process.env.PATH = PATH;
+  }
+});
+
+test("uninstall leaves a command and a skill this plugin didn't write", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "fishbone-progress-uninstall-foreign-"));
+  const w = await worktree(t);
+  const target = join(home, "bin", "fishbone-progress");
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, "#!/bin/sh\necho mine\n");
+  const skillPaths = defaultSkillPaths(home);
+  for (const path of skillPaths) {
+    await mkdir(path, { recursive: true });
+    await writeFile(join(path, "SKILL.md"), "theirs\n");
+  }
+  const { HOME, PATH } = process.env;
+  process.env.HOME = home;
+  process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+  try {
+    const output: string[] = [];
+    assert.equal(await runCli(["uninstall", target], { cwd: w.directory, out: (line) => output.push(line) }), 0);
+    assert.match(output[0], /Nothing to remove/, "nothing here was this plugin's");
+    assert.match(output.join("\n"), /Left alone, because this plugin didn't write them:/, "it names what it left");
+    assert.equal(await readFile(target, "utf8"), "#!/bin/sh\necho mine\n", "another tool's command stays");
+    for (const path of skillPaths) assert.equal(await readFile(join(path, "SKILL.md"), "utf8"), "theirs\n", "and so does another tool's skill");
+  } finally {
+    process.env.HOME = HOME;
+    process.env.PATH = PATH;
+  }
 });
 
 // #282: Orca's `current` is a file holding the hash, so the launcher names the plugin's

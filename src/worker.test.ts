@@ -51,6 +51,7 @@ test("the worker starts upstream's server and answers every upstream RPC", async
     "progress.panel.opened",
     "progress.run.get",
     "progress.runs",
+    "progress.setup.remove",
     "progress.skill.install",
     "progress.skill.read",
     "progress.skill.status",

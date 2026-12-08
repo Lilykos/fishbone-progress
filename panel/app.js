@@ -43311,6 +43311,11 @@ var installSkill = defineRpc({
   input: object({}),
   output: skillStatus
 });
+var removeSetup = defineRpc({
+  name: "progress.setup.remove",
+  input: object({}),
+  output: object({ launcher: launcherStatus, skill: skillStatus, removed: array(string2()) })
+});
 var readSkill = defineRpc({
   name: "progress.skill.read",
   input: object({}),
@@ -43673,6 +43678,13 @@ var messages = {
   skillForeign: "Something else already exists at every fishbone-progress skill path, so the plugin won't install the skill.",
   skillInstalled: "Installed the fishbone-progress skill. New agent sessions will use it.",
   installSkillFailure: "Couldn't install the skill.",
+  removeSetup: "Remove command and skill",
+  removeSetupHint: "Deletes only what this plugin wrote: the command in ~/.local/bin and the skill in your agent folders. The plugin itself is removed in Orca.",
+  remove: "Remove",
+  removing: "Removing\u2026",
+  removeSetupFailure: "Couldn't remove the command and skill.",
+  setupRemoved: (count) => `Removed ${count === 1 ? "1 file" : `${count} files`} this plugin wrote.`,
+  setupNothingRemoved: "Nothing to remove: neither the command nor the skill was written by fishbone Progress.",
   agentSkill: "Agent Skills",
   skillName: "fishbone-progress skill",
   viewSkill: "View skill",
@@ -48901,6 +48913,26 @@ function useSkill(hostId) {
     install: (sync = false) => mutation.mutate(sync)
   };
 }
+function setupInstalled(launcher, skill) {
+  const written = (state) => state === "current" || state === "outdated";
+  return Boolean(launcher && written(launcher.state)) || Boolean(skill && (written(skill.state) || skill.targets.some((target) => written(target.state))));
+}
+function useSetupRemoval(hostId) {
+  const remove = useRpc(removeSetup);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const mutation = useMutation({
+    mutationFn: () => remove({}),
+    onSuccess: (next) => {
+      queryClient.setQueryData(launcherQueryKey(hostId), next.launcher);
+      queryClient.setQueryData(skillQueryKey(hostId), next.skill);
+      if (next.removed.length) toast.show(messages.setupRemoved(next.removed.length), { variant: "success" });
+      else toast.show(messages.setupNothingRemoved);
+    },
+    onError: (error2) => toast.error(errorText(error2, messages.removeSetupFailure))
+  });
+  return { remove: () => mutation.mutate(), removing: mutation.isPending };
+}
 function SetupChecklist({ colors: colors3, hostId }) {
   const launcher = useLauncher(hostId);
   const tools = useToolsState(hostId);
@@ -51680,24 +51712,38 @@ function SetupSettings({ colors: colors3, hostId }) {
   const launcher = useLauncher(hostId);
   const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
+  const removal = useSetupRemoval(hostId);
   const rows = setupRows(launcher.status, tools, skill.status, messages);
   const pending = (row) => row.repair === "command" ? launcher.pending : row.repair === "skill" ? skill.pending : false;
   const failed = launcher.error ?? skill.error;
   const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
-  return /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Section, { colors: colors3, id: "setup", icon: "Wrench", title: messages.setup, children: failed ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(SettingsAction, { first: true, label: messages.setupUnreadable(errorText(failed, messages.unknownError)), actionLabel: messages.reload, onPress: reload }) : !launcher.status || !skill.status ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(SettingsRow, { first: true, label: messages.loadingSettings }) : rows.length ? rows.map(
-    (row, index) => row.action ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+  const installed = launcher.status && skill.status ? setupInstalled(launcher.status, skill.status) : false;
+  return /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(Section, { colors: colors3, id: "setup", icon: "Wrench", title: messages.setup, children: [
+    failed ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(SettingsAction, { first: true, label: messages.setupUnreadable(errorText(failed, messages.unknownError)), actionLabel: messages.reload, onPress: reload }) : !launcher.status || !skill.status ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(SettingsRow, { first: true, label: messages.loadingSettings }) : rows.length ? rows.map(
+      (row, index) => row.action ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+        SettingsAction,
+        {
+          first: index === 0,
+          label: row.title,
+          hint: row.text,
+          actionLabel: pending(row) ? messages.installing : row.action,
+          disabled: pending(row),
+          onPress: () => row.repair === "command" ? launcher.install() : skill.install(row.id === "sync")
+        },
+        row.id
+      ) : /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(SettingsRow, { first: index === 0, label: row.title, hint: row.text }, row.id)
+    ) : /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(SettingsRow, { first: true, label: messages.setupHealthy }),
+    installed ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
       SettingsAction,
       {
-        first: index === 0,
-        label: row.title,
-        hint: row.text,
-        actionLabel: pending(row) ? messages.installing : row.action,
-        disabled: pending(row),
-        onPress: () => row.repair === "command" ? launcher.install() : skill.install(row.id === "sync")
-      },
-      row.id
-    ) : /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(SettingsRow, { first: index === 0, label: row.title, hint: row.text }, row.id)
-  ) : /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(SettingsRow, { first: true, label: messages.setupHealthy }) });
+        label: messages.removeSetup,
+        hint: messages.removeSetupHint,
+        actionLabel: removal.removing ? messages.removing : messages.remove,
+        disabled: removal.removing,
+        onPress: removal.remove
+      }
+    ) : null
+  ] });
 }
 var PREVIEW_AGENT = "claude";
 function IndicatorPreview({ colors: colors3, style }) {

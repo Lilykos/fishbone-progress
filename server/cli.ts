@@ -13,6 +13,7 @@ import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot, subagentCh
 
 export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
+import { removeSetup } from "./remove.ts";
 import { findStore, saveRunCopy } from "./store.ts";
 import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName, snapshotNameFor } from "./snapshot.ts";
 import { type ExpectedFile } from "./safe-open.ts";
@@ -1356,6 +1357,10 @@ const RECAP_SUMMARY =
 const INSTALL_SUMMARY =
   "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs.";
 const DEFAULT_LAUNCHER = "~/.local/bin/fishbone-progress";
+// #291: the removal path the directory's review asks for: what Install wrote,
+// and nothing else. The plugin itself is Orca's to uninstall.
+const UNINSTALL_SUMMARY =
+  "Remove what Install wrote: the fishbone-progress launcher (default ~/.local/bin/fishbone-progress) and the agent skill links, or skillshare's copy of the skill. Only files this plugin wrote are removed; another tool's stay where they are. Progress history stays in ~/.local/state/fishbone-progress/. The plugin itself is removed in Orca: orca plugin uninstall lilykos.fishbone-progress.";
 
 function help(): string {
   return [
@@ -1377,6 +1382,8 @@ function help(): string {
     `      ${RECAP_SUMMARY}`,
     `  install-launcher [path]`,
     `      ${INSTALL_SUMMARY}`,
+    `  uninstall [path]`,
+    `      ${UNINSTALL_SUMMARY}`,
   ].join("\n");
 }
 
@@ -1416,11 +1423,12 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     out(help());
     return first ? 0 : 1;
   }
-  if (first === "show" || first === "install-launcher" || first === "recap") {
+  if (first === "show" || first === "install-launcher" || first === "uninstall" || first === "recap") {
     const requested = args.slice(1);
     if (requested.includes("--help") || requested.includes("-h")) {
       if (first === "show") out(`Usage: ${USAGE_NAME} show\n\n${SHOW_SUMMARY}`);
       else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}\n\n${RECAP_SUMMARY}`);
+      else if (first === "uninstall") out(`Usage: ${USAGE_NAME} uninstall [path]\n\n${UNINSTALL_SUMMARY}`);
       else out(`Usage: ${USAGE_NAME} install-launcher [path]\n\n${INSTALL_SUMMARY}`);
       return 0;
     }
@@ -1488,6 +1496,17 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       const { dashboard } = await readProgress(store.directory, now());
       const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
       out(`Worktree: ${root}\n${modeLine(await readQuestionMode())}\n\n${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
+      return 0;
+    }
+    if (first === "uninstall") {
+      const target = resolve(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
+      const { launcher, skill } = await removeSetup({ launcherPath: target });
+      const removed = [...launcher.removed, ...skill.removed];
+      const kept = [...launcher.kept, ...skill.kept];
+      if (!removed.length) out("Nothing to remove: neither the command nor the skill at these paths was written by this plugin.");
+      for (const path of removed) out(`Removed ${path}`);
+      if (kept.length) out(`Left alone, because this plugin didn't write ${kept.length === 1 ? "it" : "them"}: ${kept.join(", ")}`);
+      out("Progress stays in ~/.local/state/fishbone-progress/. Remove the plugin itself in Orca: orca plugin uninstall lilykos.fishbone-progress");
       return 0;
     }
     const target = resolve(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));

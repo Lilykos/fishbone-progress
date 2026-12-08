@@ -7,7 +7,7 @@ var __export = (target, all) => {
 // adapter/server.ts
 import { realpathSync as realpathSync6 } from "node:fs";
 import { realpath as realpath4 } from "node:fs/promises";
-import { relative as relative6, resolve as resolve6 } from "node:path";
+import { relative as relative6, resolve as resolve7 } from "node:path";
 
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
@@ -8260,7 +8260,7 @@ async function handleCanOpenOnHost(_input, _context) {
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, realpathSync as realpathSync5, statSync as statSync2 } from "node:fs";
-import { basename as basename6, dirname as dirname6, join as join10, relative as relative5, resolve as resolve5 } from "node:path";
+import { basename as basename7, dirname as dirname8, join as join12, relative as relative5, resolve as resolve6 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -8389,28 +8389,305 @@ async function handleInstallLauncher() {
   await installLauncher(path);
   return launcherStatus(path);
 }
+async function removeLauncher(path, platform = process.platform, directory) {
+  const files = await fileStates(path, platform, directory);
+  const removal = { removed: [], kept: [] };
+  for (const file of files) {
+    if (file.state === "missing") continue;
+    if (file.state === "foreign") {
+      removal.kept.push(file.path);
+      continue;
+    }
+    await removeIn(dirname5(file.path), basename5(file.path));
+    removal.removed.push(file.path);
+  }
+  return removal;
+}
+
+// server/remove.ts
+import { homedir as homedir6 } from "node:os";
+
+// server/skill.ts
+import { lstat as lstat2, readFile as readFile5, readlink } from "node:fs/promises";
+import { homedir as homedir5 } from "node:os";
+import { basename as basename6, dirname as dirname7, join as join10, resolve as resolve5 } from "node:path";
+
+// server/skillshare.ts
+import { readFile as readFile4 } from "node:fs/promises";
+import { dirname as dirname6, join as join9 } from "node:path";
+var runSkillshare = async (args) => {
+  try {
+    const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
+    return { code: 0, stdout, stderr };
+  } catch (error2) {
+    const failed = error2;
+    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "", stderr: failed.stderr || failed.message || "" };
+  }
+};
+function json(stdout) {
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+}
+async function sourceFolder(run) {
+  const { code, stdout } = await run(["status", "--json", "-g"]);
+  const path = code === 0 ? json(stdout)?.source?.path : null;
+  return typeof path === "string" && path ? path : null;
+}
+async function recordedSource(run) {
+  const { code, stdout } = await run(["list", "--json", "-g"]);
+  if (code !== 0) return void 0;
+  const entries = json(stdout);
+  if (!Array.isArray(entries)) return void 0;
+  const entry = entries.find((item) => item?.name === SKILL_NAME);
+  return entry ? typeof entry.source === "string" ? entry.source : "" : null;
+}
+async function sameSkill(a, b) {
+  const [left, right] = await Promise.all([a, b].map((folder) => readFile4(join9(folder, "SKILL.md"), "utf8").catch(() => null)));
+  return left !== null && left === right;
+}
+async function syncDiff(run) {
+  const { code, stdout } = await run(["diff", "--json", "-g"]);
+  if (code !== 0) return { state: "unknown", paths: [] };
+  const value = json(stdout);
+  if (!value || !Array.isArray(value.targets)) return { state: "unknown", paths: [] };
+  const paths = /* @__PURE__ */ new Set();
+  for (const target of value.targets) {
+    if (!target || typeof target !== "object") return { state: "unknown", paths: [] };
+    const { path, items } = target;
+    if (!Array.isArray(items)) return { state: "unknown", paths: [] };
+    for (const item of items) {
+      if (!item || typeof item !== "object") return { state: "unknown", paths: [] };
+      const entry = item;
+      if (typeof entry.name !== "string" || entry.name.length === 0) return { state: "unknown", paths: [] };
+      if (entry.name !== SKILL_NAME) continue;
+      if (typeof entry.kind !== "string") return { state: "unknown", paths: [] };
+      if (entry.kind !== "skill") continue;
+      if (typeof entry.is_sync !== "boolean" || typeof entry.action !== "string") return { state: "unknown", paths: [] };
+      if (entry.is_sync && entry.action.length > 0) {
+        if (typeof path !== "string") return { state: "unknown", paths: [] };
+        paths.add(path);
+      }
+    }
+  }
+  return { state: paths.size ? "outdated" : "current", paths: [...paths] };
+}
+async function skillshareStatus(pluginDirectory, run = runSkillshare) {
+  const source = await sourceFolder(run);
+  if (!source) return null;
+  const path = join9(source, SKILL_NAME);
+  const recorded = await recordedSource(run);
+  const result = (state) => ({ state, targets: [{ path, state }], manager: "skillshare" });
+  if (recorded === void 0) return null;
+  if (recorded === null) {
+    const there = await readFile4(join9(path, "SKILL.md")).then(
+      () => true,
+      () => false
+    );
+    return result(there ? "foreign" : "missing");
+  }
+  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname6(dirname6(recorded)), pluginDirectory);
+  if (!ours) return result("foreign");
+  const sourceCurrent = recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory));
+  const diff = await syncDiff(run);
+  const targets = [{ path, state: sourceCurrent ? "current" : "outdated" }];
+  if (diff.state === "outdated") targets.push(...diff.paths.map((targetPath) => ({ path: targetPath, state: "outdated" })));
+  if (diff.state === "unknown" && sourceCurrent) targets[0] = { path, state: "outdated" };
+  return { state: sourceCurrent && diff.state === "current" ? "current" : "outdated", targets, manager: "skillshare" };
+}
+async function installAndSync(pluginDirectory, run) {
+  const install = await run(["install", skillSource(pluginDirectory), "--name", SKILL_NAME, "--update", "-g", "--json"]);
+  if (install.code !== 0) throw new Error(`skillshare install failed: ${(install.stderr || install.stdout).trim()}`);
+  const sync = await run(["sync", "-g", "--json"]);
+  if (sync.code !== 0) throw new Error(`skillshare sync failed: ${(sync.stderr || sync.stdout).trim()}`);
+}
+async function sourceIsCurrent(pluginDirectory, run, status) {
+  const path = status.targets[0]?.path;
+  return Boolean(path && await recordedSource(run) === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory)));
+}
+async function syncOnly(run) {
+  const sync = await run(["sync", "-g", "--json"]);
+  if (sync.code !== 0) throw new Error(`skillshare sync failed: ${(sync.stderr || sync.stdout).trim()}`);
+}
+async function installWithSkillshare(pluginDirectory, run = runSkillshare) {
+  const status = await skillshareStatus(pluginDirectory, run);
+  if (!status) throw new Error("skillshare isn't available.");
+  if (status.state === "foreign") throw new Error(`skillshare already has a ${SKILL_NAME} skill that this plugin didn't install (${status.targets[0].path}).`);
+  if (status.state !== "current") {
+    if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
+    else await installAndSync(pluginDirectory, run);
+  }
+  return await skillshareStatus(pluginDirectory, run) ?? status;
+}
+async function refreshSkillshare(pluginDirectory, run = runSkillshare) {
+  const status = await skillshareStatus(pluginDirectory, run);
+  if (status?.state !== "outdated") return false;
+  if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
+  else await installAndSync(pluginDirectory, run);
+  return true;
+}
+async function removeWithSkillshare(pluginDirectory, run = runSkillshare) {
+  const status = await skillshareStatus(pluginDirectory, run);
+  if (!status || status.state === "missing") return { removed: [], kept: [] };
+  const paths = status.targets.map((target) => target.path);
+  if (status.state === "foreign") return { removed: [], kept: paths };
+  const uninstall = await run(["uninstall", SKILL_NAME, "--global", "--json"]);
+  if (uninstall.code !== 0) throw new Error(`skillshare uninstall failed: ${(uninstall.stderr || uninstall.stdout).trim()}`);
+  await syncOnly(run);
+  return { removed: paths, kept: [] };
+}
+
+// server/skill.ts
+var SKILL_NAME = "fishbone-progress";
+var PLUGIN_IDS = ["fishbone-progress"];
+var HASH_FOLDER = /^[0-9a-f]{64}$/;
+function defaultSkillPaths(home = homedir5()) {
+  return [".agents", ".claude", ".codex"].map((folder) => join10(home, folder, "skills", SKILL_NAME));
+}
+function skillSource(pluginDirectory) {
+  return join10(pluginDirectory, "skills", SKILL_NAME);
+}
+async function skillState(path, pluginDirectory) {
+  const stats = await lstat2(path).catch(() => null);
+  if (!stats) return "missing";
+  if (!stats.isSymbolicLink()) return "foreign";
+  const target = resolve5(dirname7(path), await readlink(path));
+  if (target === skillSource(pluginDirectory)) return "current";
+  if (basename6(target) !== SKILL_NAME || basename6(dirname7(target)) !== "skills") return "foreign";
+  return await isCopyOfThisPlugin(dirname7(dirname7(target)), pluginDirectory) ? "outdated" : "foreign";
+}
+async function isCopyOfThisPlugin(root, pluginDirectory) {
+  if (HASH_FOLDER.test(basename6(pluginDirectory)) && dirname7(root) === dirname7(pluginDirectory)) return true;
+  const manifest = await readFile5(join10(root, "orca-plugin.json"), "utf8").catch(() => null);
+  try {
+    return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
+  } catch {
+    return false;
+  }
+}
+async function relinkSkill(paths, pluginDirectory) {
+  let wrote = false;
+  for (const path of paths) {
+    if (await skillState(path, pluginDirectory) !== "outdated") continue;
+    await removeLinkIn(dirname7(path), basename6(path));
+    await link2(path, pluginDirectory);
+    wrote = true;
+  }
+  return wrote;
+}
+async function installSkill(paths, pluginDirectory) {
+  const states = await Promise.all(paths.map((path) => skillState(path, pluginDirectory)));
+  if (states.every((state) => state === "foreign")) throw new Error(`${paths.join(", ")} already exist and were not linked by this plugin.`);
+  let wrote = await relinkSkill(paths, pluginDirectory);
+  for (const [index, path] of paths.entries()) {
+    if (states[index] !== "missing") continue;
+    await link2(path, pluginDirectory);
+    wrote = true;
+  }
+  return wrote;
+}
+async function link2(path, pluginDirectory) {
+  await linkFolderIn(dirname7(path), basename6(path), skillSource(pluginDirectory));
+}
+async function skillStatus(paths, pluginDirectory) {
+  const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState(path, pluginDirectory) })));
+  const states = targets.map((target) => target.state);
+  const state = states.includes("outdated") ? "outdated" : states.includes("missing") ? "missing" : states.includes("current") ? "current" : "foreign";
+  return { state, targets };
+}
+async function findPluginDirectory() {
+  return pluginRoot();
+}
+var repair = null;
+function repairSkill() {
+  repair ??= findPluginDirectory().then(async (directory) => [await relinkSkill(defaultSkillPaths(), directory), await refreshSkillshare(directory).catch(() => false)]).catch(() => {
+  });
+  return repair;
+}
+async function handleSkillStatus() {
+  await repairSkill();
+  const directory = await findPluginDirectory();
+  return await skillshareStatus(directory) ?? skillStatus(defaultSkillPaths(), directory);
+}
+function skillDocument(text2) {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text2);
+  const description = /^description:[ \t]*(.*)$/m.exec(frontmatter?.[1] ?? "")?.[1].trim().replace(/^(["'])(.*)\1$/, "$2") ?? "";
+  return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
+}
+async function readSkill(pluginDirectory) {
+  return skillDocument(await readFile5(join10(skillSource(pluginDirectory), "SKILL.md"), "utf8"));
+}
+async function handleReadSkill() {
+  return readSkill(await findPluginDirectory());
+}
+async function handleInstallSkill() {
+  await repairSkill();
+  const pluginDirectory = await findPluginDirectory();
+  if (await skillshareStatus(pluginDirectory)) return installWithSkillshare(pluginDirectory);
+  await installSkill(defaultSkillPaths(), pluginDirectory);
+  return skillStatus(defaultSkillPaths(), pluginDirectory);
+}
+async function removeSkill(paths, pluginDirectory) {
+  const removal = { removed: [], kept: [] };
+  for (const path of paths) {
+    const state = await skillState(path, pluginDirectory);
+    if (state === "missing") continue;
+    if (state === "foreign") {
+      removal.kept.push(path);
+      continue;
+    }
+    await removeLinkIn(dirname7(path), basename6(path));
+    removal.removed.push(path);
+  }
+  return removal;
+}
+
+// server/remove.ts
+async function removeSetup({
+  home = homedir6(),
+  platform = process.platform,
+  launcherPath = defaultLauncherPath(home),
+  pluginDirectory,
+  run = runSkillshare
+} = {}) {
+  const launcher = await removeLauncher(launcherPath, platform);
+  const directory = pluginDirectory ?? await findPluginDirectory();
+  const skill = await skillshareStatus(directory, run) ? await removeWithSkillshare(directory, run) : await removeSkill(defaultSkillPaths(home), directory);
+  return { launcher, skill };
+}
+async function handleRemoveSetup() {
+  const { launcher, skill } = await removeSetup();
+  const directory = await findPluginDirectory();
+  return {
+    launcher: await launcherStatus(),
+    skill: await skillshareStatus(directory) ?? await skillStatus(defaultSkillPaths(), directory),
+    removed: [...launcher.removed, ...skill.removed]
+  };
+}
 
 // server/question-mode.ts
-import { readFile as readFile4 } from "node:fs/promises";
-import { homedir as homedir5 } from "node:os";
-import { join as join9 } from "node:path";
+import { readFile as readFile6 } from "node:fs/promises";
+import { homedir as homedir7 } from "node:os";
+import { join as join11 } from "node:path";
 var mirrorSchema = object({ questionMode: _enum(QUESTION_MODES) });
 var SETTINGS_NAME = "settings.json";
-function questionModePath(home = homedir5()) {
-  return join9(stateRoot(home), SETTINGS_NAME);
+function questionModePath(home = homedir7()) {
+  return join11(stateRoot(home), SETTINGS_NAME);
 }
-async function readQuestionMode(home = homedir5()) {
+async function readQuestionMode(home = homedir7()) {
   try {
-    return mirrorSchema.parse(JSON.parse(await readFile4(questionModePath(home), "utf8"))).questionMode;
+    return mirrorSchema.parse(JSON.parse(await readFile6(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }
 }
-async function writeQuestionMode(mode, home = homedir5()) {
+async function writeQuestionMode(mode, home = homedir7()) {
   await writeFileIn(stateRoot(home), SETTINGS_NAME, `${JSON.stringify({ questionMode: mode })}
 `, { atomic: true });
 }
-function mirrorQuestionMode(settings, home = homedir5()) {
+function mirrorQuestionMode(settings, home = homedir7()) {
   let writes = Promise.resolve();
   let changed = false;
   const write = (state) => {
@@ -8783,7 +9060,7 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
 }
 
 // server/cli.ts
-import { homedir as homedir6 } from "node:os";
+import { homedir as homedir8 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
@@ -8981,7 +9258,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative5(workspace, resolve5(cwd))) ? void 0 : workspace;
+  return outside(relative5(workspace, resolve6(cwd))) ? void 0 : workspace;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -9475,7 +9752,7 @@ ${modeLine(mode)}`
           found.copy ? `${deliverable.id} already points at its copy in this dashboard's attachments, so there is nothing to copy.` : `${deliverable.id} already points inside this worktree, so there is nothing to copy.`
         );
       }
-      const absolute = resolve5(root, deliverable.path);
+      const absolute = resolve6(root, deliverable.path);
       const canonical = sourceOfOrNull(absolute);
       const expected = canonical && canonical !== absolute ? canonical : deliverable.path;
       const source = stringOption(values.source);
@@ -9606,24 +9883,24 @@ function importHint(id, source, runId) {
   return `${USAGE_NAME} deliverable import ${quoteArg(id)} --source ${quoteArg(source)} --run ${quoteArg(`#${runId}`)}`;
 }
 function rootRelative(target, cwd, root) {
-  const absolute = resolve5(cwd, target);
+  const absolute = resolve6(cwd, target);
   const inside = relative5(root, absolute);
   const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
 }
 async function recordPath(target, cwd, root, id, scope) {
-  const absolute = resolve5(cwd, target);
+  const absolute = resolve6(cwd, target);
   const canonicalRoot = realpathSync5(root);
   const canonicalCwd = realpathSync5(cwd);
-  let lexicalRoot = resolve5(cwd);
+  let lexicalRoot = resolve6(cwd);
   while (realpathSync5(lexicalRoot) !== canonicalRoot) {
-    const parent = dirname6(lexicalRoot);
+    const parent = dirname8(lexicalRoot);
     if (parent === lexicalRoot) break;
     lexicalRoot = parent;
   }
   const fromRoot = relative5(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync5(lexicalRoot) === canonicalRoot ? resolve5(canonicalRoot, fromRoot) : resolve5(canonicalCwd, target);
+  const rooted = !outside(fromRoot) && realpathSync5(lexicalRoot) === canonicalRoot ? resolve6(canonicalRoot, fromRoot) : resolve6(canonicalCwd, target);
   let canonical = rooted;
   try {
     canonical = realpathSync5(absolute);
@@ -9647,7 +9924,7 @@ async function recordPath(target, cwd, root, id, scope) {
     );
   let willBe = absolute;
   try {
-    willBe = join10(realpathSync5(dirname6(absolute)), basename6(absolute));
+    willBe = join12(realpathSync5(dirname8(absolute)), basename7(absolute));
   } catch {
     willBe = absolute;
   }
@@ -9691,7 +9968,7 @@ function quoteArg(value) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 function sourceOf(root, recorded) {
-  return sourceOfOrNull(resolve5(root, recorded)) ?? recorded;
+  return sourceOfOrNull(resolve6(root, recorded)) ?? recorded;
 }
 function sourceOfOrNull(absolute) {
   try {
@@ -9705,7 +9982,7 @@ function mib(bytes) {
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
-  if (target.endsWith("/") || statSync2(resolve5(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
+  if (target.endsWith("/") || statSync2(resolve6(cwd, target), { throwIfNoEntry: false })?.isDirectory()) return "folder";
   if (imageMimeType(target)) return "screenshot";
   return "file";
 }
@@ -9714,6 +9991,7 @@ var RECAP_USAGE = "recap [--run <title, number, latest or #id>]";
 var RECAP_SUMMARY = `Print a plain-text recap of the run to hand the work to another agent: where it stands, every ticket with its status, stage, source and last note, the open questions with their options, the answers and how far each reached the agent, the blockers, the deliverables and what to do next. It reads only the progress log, so it is the same text every time and needs no model. --run recaps an earlier run of this worktree: a title (or part of one), latest, a number counting back from the newest (2 is the run before the newest), or #<id> for one run's own id, among the newest ${MAX_RUNS} runs.`;
 var INSTALL_SUMMARY = "Write the fishbone-progress launcher (default ~/.local/bin/fishbone-progress). It runs this command from the copy of the plugin Orca runs.";
 var DEFAULT_LAUNCHER = "~/.local/bin/fishbone-progress";
+var UNINSTALL_SUMMARY = "Remove what Install wrote: the fishbone-progress launcher (default ~/.local/bin/fishbone-progress) and the agent skill links, or skillshare's copy of the skill. Only files this plugin wrote are removed; another tool's stay where they are. Progress history stays in ~/.local/state/fishbone-progress/. The plugin itself is removed in Orca: orca plugin uninstall lilykos.fishbone-progress.";
 function help() {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
@@ -9733,7 +10011,9 @@ function help() {
     `  ${RECAP_USAGE}`,
     `      ${RECAP_SUMMARY}`,
     `  install-launcher [path]`,
-    `      ${INSTALL_SUMMARY}`
+    `      ${INSTALL_SUMMARY}`,
+    `  uninstall [path]`,
+    `      ${UNINSTALL_SUMMARY}`
   ].join("\n");
 }
 async function runCli(argv, options) {
@@ -9771,7 +10051,7 @@ Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
     out(help());
     return first ? 0 : 1;
   }
-  if (first === "show" || first === "install-launcher" || first === "recap") {
+  if (first === "show" || first === "install-launcher" || first === "uninstall" || first === "recap") {
     const requested = args.slice(1);
     if (requested.includes("--help") || requested.includes("-h")) {
       if (first === "show") out(`Usage: ${USAGE_NAME} show
@@ -9780,6 +10060,9 @@ ${SHOW_SUMMARY}`);
       else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}
 
 ${RECAP_SUMMARY}`);
+      else if (first === "uninstall") out(`Usage: ${USAGE_NAME} uninstall [path]
+
+${UNINSTALL_SUMMARY}`);
       else out(`Usage: ${USAGE_NAME} install-launcher [path]
 
 ${INSTALL_SUMMARY}`);
@@ -9849,7 +10132,18 @@ ${modeLine(await readQuestionMode())}
 ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
-    const target = resolve5(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir6()));
+    if (first === "uninstall") {
+      const target2 = resolve6(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir8()));
+      const { launcher, skill } = await removeSetup({ launcherPath: target2 });
+      const removed = [...launcher.removed, ...skill.removed];
+      const kept = [...launcher.kept, ...skill.kept];
+      if (!removed.length) out("Nothing to remove: neither the command nor the skill at these paths was written by this plugin.");
+      for (const path of removed) out(`Removed ${path}`);
+      if (kept.length) out(`Left alone, because this plugin didn't write ${kept.length === 1 ? "it" : "them"}: ${kept.join(", ")}`);
+      out("Progress stays in ~/.local/state/fishbone-progress/. Remove the plugin itself in Orca: orca plugin uninstall lilykos.fishbone-progress");
+      return 0;
+    }
+    const target = resolve6(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir8()));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
@@ -10068,24 +10362,29 @@ var getToolsStatus = defineRpc({
   input: object({}),
   output: object({ state: _enum(TOOLS_STATES) })
 });
-var skillState = _enum(["missing", "current", "outdated", "foreign"]);
-var skillStatus = object({
-  state: skillState,
-  targets: array(object({ path: string2(), state: skillState })),
+var skillState2 = _enum(["missing", "current", "outdated", "foreign"]);
+var skillStatus2 = object({
+  state: skillState2,
+  targets: array(object({ path: string2(), state: skillState2 })),
   // Orca: "skillshare" when skillshare installs the skill for every agent (#1).
   manager: literal("skillshare").optional()
 });
 var getSkillStatus = defineRpc({
   name: "progress.skill.status",
   input: object({}),
-  output: skillStatus
+  output: skillStatus2
 });
-var installSkill = defineRpc({
+var installSkill2 = defineRpc({
   name: "progress.skill.install",
   input: object({}),
-  output: skillStatus
+  output: skillStatus2
 });
-var readSkill = defineRpc({
+var removeSetup2 = defineRpc({
+  name: "progress.setup.remove",
+  input: object({}),
+  output: object({ launcher: launcherStatus2, skill: skillStatus2, removed: array(string2()) })
+});
+var readSkill2 = defineRpc({
   name: "progress.skill.read",
   input: object({}),
   output: object({ markdown: string2(), description: string2() })
@@ -10517,7 +10816,7 @@ function registerOrcaRequests(orca) {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    const [root, file] = await Promise.all([realpath4(focused.directory), realpath4(resolve6(focused.directory, path)).catch(() => null)]);
+    const [root, file] = await Promise.all([realpath4(focused.directory), realpath4(resolve7(focused.directory, path)).catch(() => null)]);
     if (!file) return null;
     const inside = relative6(root, file);
     if (!inside || outside(inside)) return null;
@@ -10534,7 +10833,7 @@ function registerOrcaRequests(orca) {
       [focused.directory, workspaceReal, false],
       ...copies ? [[copies, copies, true]] : []
     ]) {
-      const opened = await openVerified(resolve6(root, path), { realRoot: rootReal });
+      const opened = await openVerified(resolve7(root, path), { realRoot: rootReal });
       if (opened.state === "opened") return { ...opened, copy };
       if (opened.state === "directory") return { state: "directory" };
       if (opened.state === "outside") continue;
@@ -10548,7 +10847,7 @@ function registerOrcaRequests(orca) {
     if (!focused) return null;
     const copies = attachmentsFolder(focused.directory)?.real;
     if (!copies) return null;
-    const file = await realpath4(resolve6(copies, path)).catch(() => null);
+    const file = await realpath4(resolve7(copies, path)).catch(() => null);
     if (!file || outside(relative6(copies, file))) return null;
     return file;
   };
@@ -10787,8 +11086,8 @@ function registerOrcaRequests(orca) {
 
 // server/dashboard.ts
 import { createHash as createHash3 } from "node:crypto";
-import { readFile as readFile5, stat as stat6 } from "node:fs/promises";
-import { join as join11 } from "node:path";
+import { readFile as readFile7, stat as stat6 } from "node:fs/promises";
+import { join as join13 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input, _context) {
   await markPanelOpened((await findStore(findRoot(input.workspaceDirectory))).directory);
@@ -10798,7 +11097,7 @@ async function handleGetDashboard(input, _context) {
   const root = findRoot(input.workspaceDirectory);
   const store = await findStore(root);
   const result = await readProgress(store.directory);
-  const file = join11(store.shown, PROGRESS_FILE_NAME);
+  const file = join13(store.shown, PROGRESS_FILE_NAME);
   const savedTo = await historyFolder(root);
   const inRepo = await inGitRepo(root);
   const lastSave = savedTo ? await lastSaveStatus(root) : null;
@@ -10990,223 +11289,10 @@ async function handleSetHistoryFolder(input, _context) {
   const root = findRoot(input.workspaceDirectory);
   const savedTo = await setHistoryFolder(root, input.folder);
   if (savedTo) {
-    const text2 = await readFile5(join11(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    const text2 = await readFile7(join13(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
     if (text2) await saveRunCopy(root, text2);
   }
   return { savedTo };
-}
-
-// server/skill.ts
-import { lstat as lstat2, readFile as readFile7, readlink } from "node:fs/promises";
-import { homedir as homedir7 } from "node:os";
-import { basename as basename7, dirname as dirname8, join as join13, resolve as resolve7 } from "node:path";
-
-// server/skillshare.ts
-import { readFile as readFile6 } from "node:fs/promises";
-import { dirname as dirname7, join as join12 } from "node:path";
-var runSkillshare = async (args) => {
-  try {
-    const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
-    return { code: 0, stdout, stderr };
-  } catch (error2) {
-    const failed = error2;
-    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "", stderr: failed.stderr || failed.message || "" };
-  }
-};
-function json(stdout) {
-  try {
-    return JSON.parse(stdout);
-  } catch {
-    return null;
-  }
-}
-async function sourceFolder(run) {
-  const { code, stdout } = await run(["status", "--json", "-g"]);
-  const path = code === 0 ? json(stdout)?.source?.path : null;
-  return typeof path === "string" && path ? path : null;
-}
-async function recordedSource(run) {
-  const { code, stdout } = await run(["list", "--json", "-g"]);
-  if (code !== 0) return void 0;
-  const entries = json(stdout);
-  if (!Array.isArray(entries)) return void 0;
-  const entry = entries.find((item) => item?.name === SKILL_NAME);
-  return entry ? typeof entry.source === "string" ? entry.source : "" : null;
-}
-async function sameSkill(a, b) {
-  const [left, right] = await Promise.all([a, b].map((folder) => readFile6(join12(folder, "SKILL.md"), "utf8").catch(() => null)));
-  return left !== null && left === right;
-}
-async function syncDiff(run) {
-  const { code, stdout } = await run(["diff", "--json", "-g"]);
-  if (code !== 0) return { state: "unknown", paths: [] };
-  const value = json(stdout);
-  if (!value || !Array.isArray(value.targets)) return { state: "unknown", paths: [] };
-  const paths = /* @__PURE__ */ new Set();
-  for (const target of value.targets) {
-    if (!target || typeof target !== "object") return { state: "unknown", paths: [] };
-    const { path, items } = target;
-    if (!Array.isArray(items)) return { state: "unknown", paths: [] };
-    for (const item of items) {
-      if (!item || typeof item !== "object") return { state: "unknown", paths: [] };
-      const entry = item;
-      if (typeof entry.name !== "string" || entry.name.length === 0) return { state: "unknown", paths: [] };
-      if (entry.name !== SKILL_NAME) continue;
-      if (typeof entry.kind !== "string") return { state: "unknown", paths: [] };
-      if (entry.kind !== "skill") continue;
-      if (typeof entry.is_sync !== "boolean" || typeof entry.action !== "string") return { state: "unknown", paths: [] };
-      if (entry.is_sync && entry.action.length > 0) {
-        if (typeof path !== "string") return { state: "unknown", paths: [] };
-        paths.add(path);
-      }
-    }
-  }
-  return { state: paths.size ? "outdated" : "current", paths: [...paths] };
-}
-async function skillshareStatus(pluginDirectory, run = runSkillshare) {
-  const source = await sourceFolder(run);
-  if (!source) return null;
-  const path = join12(source, SKILL_NAME);
-  const recorded = await recordedSource(run);
-  const result = (state) => ({ state, targets: [{ path, state }], manager: "skillshare" });
-  if (recorded === void 0) return null;
-  if (recorded === null) {
-    const there = await readFile6(join12(path, "SKILL.md")).then(
-      () => true,
-      () => false
-    );
-    return result(there ? "foreign" : "missing");
-  }
-  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname7(dirname7(recorded)), pluginDirectory);
-  if (!ours) return result("foreign");
-  const sourceCurrent = recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory));
-  const diff = await syncDiff(run);
-  const targets = [{ path, state: sourceCurrent ? "current" : "outdated" }];
-  if (diff.state === "outdated") targets.push(...diff.paths.map((targetPath) => ({ path: targetPath, state: "outdated" })));
-  if (diff.state === "unknown" && sourceCurrent) targets[0] = { path, state: "outdated" };
-  return { state: sourceCurrent && diff.state === "current" ? "current" : "outdated", targets, manager: "skillshare" };
-}
-async function installAndSync(pluginDirectory, run) {
-  const install = await run(["install", skillSource(pluginDirectory), "--name", SKILL_NAME, "--update", "-g", "--json"]);
-  if (install.code !== 0) throw new Error(`skillshare install failed: ${(install.stderr || install.stdout).trim()}`);
-  const sync = await run(["sync", "-g", "--json"]);
-  if (sync.code !== 0) throw new Error(`skillshare sync failed: ${(sync.stderr || sync.stdout).trim()}`);
-}
-async function sourceIsCurrent(pluginDirectory, run, status) {
-  const path = status.targets[0]?.path;
-  return Boolean(path && await recordedSource(run) === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory)));
-}
-async function syncOnly(run) {
-  const sync = await run(["sync", "-g", "--json"]);
-  if (sync.code !== 0) throw new Error(`skillshare sync failed: ${(sync.stderr || sync.stdout).trim()}`);
-}
-async function installWithSkillshare(pluginDirectory, run = runSkillshare) {
-  const status = await skillshareStatus(pluginDirectory, run);
-  if (!status) throw new Error("skillshare isn't available.");
-  if (status.state === "foreign") throw new Error(`skillshare already has a ${SKILL_NAME} skill that this plugin didn't install (${status.targets[0].path}).`);
-  if (status.state !== "current") {
-    if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
-    else await installAndSync(pluginDirectory, run);
-  }
-  return await skillshareStatus(pluginDirectory, run) ?? status;
-}
-async function refreshSkillshare(pluginDirectory, run = runSkillshare) {
-  const status = await skillshareStatus(pluginDirectory, run);
-  if (status?.state !== "outdated") return false;
-  if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
-  else await installAndSync(pluginDirectory, run);
-  return true;
-}
-
-// server/skill.ts
-var SKILL_NAME = "fishbone-progress";
-var PLUGIN_IDS = ["fishbone-progress"];
-var HASH_FOLDER = /^[0-9a-f]{64}$/;
-function defaultSkillPaths(home = homedir7()) {
-  return [".agents", ".claude", ".codex"].map((folder) => join13(home, folder, "skills", SKILL_NAME));
-}
-function skillSource(pluginDirectory) {
-  return join13(pluginDirectory, "skills", SKILL_NAME);
-}
-async function skillState2(path, pluginDirectory) {
-  const stats = await lstat2(path).catch(() => null);
-  if (!stats) return "missing";
-  if (!stats.isSymbolicLink()) return "foreign";
-  const target = resolve7(dirname8(path), await readlink(path));
-  if (target === skillSource(pluginDirectory)) return "current";
-  if (basename7(target) !== SKILL_NAME || basename7(dirname8(target)) !== "skills") return "foreign";
-  return await isCopyOfThisPlugin(dirname8(dirname8(target)), pluginDirectory) ? "outdated" : "foreign";
-}
-async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (HASH_FOLDER.test(basename7(pluginDirectory)) && dirname8(root) === dirname8(pluginDirectory)) return true;
-  const manifest = await readFile7(join13(root, "orca-plugin.json"), "utf8").catch(() => null);
-  try {
-    return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
-  } catch {
-    return false;
-  }
-}
-async function relinkSkill(paths, pluginDirectory) {
-  let wrote = false;
-  for (const path of paths) {
-    if (await skillState2(path, pluginDirectory) !== "outdated") continue;
-    await removeLinkIn(dirname8(path), basename7(path));
-    await link2(path, pluginDirectory);
-    wrote = true;
-  }
-  return wrote;
-}
-async function installSkill2(paths, pluginDirectory) {
-  const states = await Promise.all(paths.map((path) => skillState2(path, pluginDirectory)));
-  if (states.every((state) => state === "foreign")) throw new Error(`${paths.join(", ")} already exist and were not linked by this plugin.`);
-  let wrote = await relinkSkill(paths, pluginDirectory);
-  for (const [index, path] of paths.entries()) {
-    if (states[index] !== "missing") continue;
-    await link2(path, pluginDirectory);
-    wrote = true;
-  }
-  return wrote;
-}
-async function link2(path, pluginDirectory) {
-  await linkFolderIn(dirname8(path), basename7(path), skillSource(pluginDirectory));
-}
-async function skillStatus2(paths, pluginDirectory) {
-  const targets = await Promise.all(paths.map(async (path) => ({ path, state: await skillState2(path, pluginDirectory) })));
-  const states = targets.map((target) => target.state);
-  const state = states.includes("outdated") ? "outdated" : states.includes("missing") ? "missing" : states.includes("current") ? "current" : "foreign";
-  return { state, targets };
-}
-async function findPluginDirectory() {
-  return pluginRoot();
-}
-var repair = null;
-function repairSkill() {
-  repair ??= findPluginDirectory().then(async (directory) => [await relinkSkill(defaultSkillPaths(), directory), await refreshSkillshare(directory).catch(() => false)]).catch(() => {
-  });
-  return repair;
-}
-async function handleSkillStatus() {
-  await repairSkill();
-  const directory = await findPluginDirectory();
-  return await skillshareStatus(directory) ?? skillStatus2(defaultSkillPaths(), directory);
-}
-function skillDocument(text2) {
-  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text2);
-  const description = /^description:[ \t]*(.*)$/m.exec(frontmatter?.[1] ?? "")?.[1].trim().replace(/^(["'])(.*)\1$/, "$2") ?? "";
-  return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
-}
-async function readSkill2(pluginDirectory) {
-  return skillDocument(await readFile7(join13(skillSource(pluginDirectory), "SKILL.md"), "utf8"));
-}
-async function handleReadSkill() {
-  return readSkill2(await findPluginDirectory());
-}
-async function handleInstallSkill() {
-  await repairSkill();
-  const pluginDirectory = await findPluginDirectory();
-  if (await skillshareStatus(pluginDirectory)) return installWithSkillshare(pluginDirectory);
-  await installSkill2(defaultSkillPaths(), pluginDirectory);
-  return skillStatus2(defaultSkillPaths(), pluginDirectory);
 }
 
 // server/tool.ts
@@ -11216,7 +11302,7 @@ async function handleToolsStatus() {
 
 // server/whats-new.ts
 import { readdir as readdir3, readFile as readFile8 } from "node:fs/promises";
-import { homedir as homedir8 } from "node:os";
+import { homedir as homedir9 } from "node:os";
 import { join as join14 } from "node:path";
 
 // shared/whats-new.ts
@@ -11249,7 +11335,7 @@ function spans(text2) {
 var seenSchema = object({ seen: string2().regex(/^\d+\.\d+\.\d+$/) });
 var packageSchema = object({ version: string2() });
 var WHATS_NEW_NAME = "whats-new.json";
-function whatsNewPath(home = homedir8()) {
+function whatsNewPath(home = homedir9()) {
   return join14(stateRoot(home), WHATS_NEW_NAME);
 }
 function changelog(readme) {
@@ -11308,7 +11394,7 @@ async function readSeen(home) {
     return null;
   }
 }
-async function markWhatsNewSeen(version2, home = homedir8()) {
+async function markWhatsNewSeen(version2, home = homedir9()) {
   await writeFileIn(stateRoot(home), WHATS_NEW_NAME, `${JSON.stringify({ seen: version2 })}
 `, { atomic: true });
 }
@@ -11316,7 +11402,7 @@ async function usedBefore(home) {
   const entries = await readdir3(stateRoot(home), { withFileTypes: true }).catch(() => []);
   return entries.some((entry) => entry.isDirectory() && /-[0-9a-f]{8}$/.test(entry.name));
 }
-async function whatsNew({ version: version2, readme }, home = homedir8()) {
+async function whatsNew({ version: version2, readme }, home = homedir9()) {
   const seen = await readSeen(home);
   if (seen === version2) return null;
   if (seen === null && !await usedBefore(home)) {
@@ -11388,8 +11474,9 @@ function contribute(server) {
   server.handle(previewDeliverable2, handlePreviewDeliverable);
   server.handle(readDeliverablePiece2, handleReadDeliverablePiece);
   server.handle(getSkillStatus, handleSkillStatus);
-  server.handle(installSkill, handleInstallSkill);
-  server.handle(readSkill, handleReadSkill);
+  server.handle(installSkill2, handleInstallSkill);
+  server.handle(removeSetup2, handleRemoveSetup);
+  server.handle(readSkill2, handleReadSkill);
   server.handle(listFolders2, handleListFolders);
   server.handle(setHistoryFolder2, handleSetHistoryFolder);
   server.handle(listRuns, handleListRuns);
@@ -11688,6 +11775,13 @@ var messages = {
   skillForeign: "Something else already exists at every fishbone-progress skill path, so the plugin won't install the skill.",
   skillInstalled: "Installed the fishbone-progress skill. New agent sessions will use it.",
   installSkillFailure: "Couldn't install the skill.",
+  removeSetup: "Remove command and skill",
+  removeSetupHint: "Deletes only what this plugin wrote: the command in ~/.local/bin and the skill in your agent folders. The plugin itself is removed in Orca.",
+  remove: "Remove",
+  removing: "Removing\u2026",
+  removeSetupFailure: "Couldn't remove the command and skill.",
+  setupRemoved: (count) => `Removed ${count === 1 ? "1 file" : `${count} files`} this plugin wrote.`,
+  setupNothingRemoved: "Nothing to remove: neither the command nor the skill was written by fishbone Progress.",
   agentSkill: "Agent Skills",
   skillName: "fishbone-progress skill",
   viewSkill: "View skill",

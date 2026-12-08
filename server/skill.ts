@@ -152,3 +152,23 @@ export async function handleInstallSkill() {
   await installSkill(defaultSkillPaths(), pluginDirectory);
   return skillStatus(defaultSkillPaths(), pluginDirectory);
 }
+
+// #291: unlinks the folders this plugin linked, whether they lead to the copy
+// Orca runs now or to an older one. Anything else at those paths stays, and is
+// named in "kept".
+export type SkillRemoval = { removed: string[]; kept: string[] };
+
+export async function removeSkill(paths: string[], pluginDirectory: string): Promise<SkillRemoval> {
+  const removal: SkillRemoval = { removed: [], kept: [] };
+  for (const path of paths) {
+    const state = await skillState(path, pluginDirectory);
+    if (state === "missing") continue;
+    if (state === "foreign") {
+      removal.kept.push(path);
+      continue;
+    }
+    await removeLinkIn(dirname(path), basename(path));
+    removal.removed.push(path);
+  }
+  return removal;
+}

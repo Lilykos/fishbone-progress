@@ -227,6 +227,16 @@ export const installSkill = defineRpc({
   output: skillStatus,
 });
 
+// #291: the directory's review asks for a removal path for what Install writes
+// outside the plugin: the command in PATH and the agent skill. The output is
+// each piece's state after, so the setup card shows Install again, and the
+// paths that were actually removed (a file this plugin didn't write stays).
+export const removeSetup = defineRpc({
+  name: "progress.setup.remove",
+  input: z.object({}),
+  output: z.object({ launcher: launcherStatus, skill: skillStatus, removed: z.array(z.string()) }),
+});
+
 // The skill agents get: its SKILL.md without the frontmatter, and the
 // frontmatter's description.
 export const readSkill = defineRpc({

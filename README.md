@@ -26,6 +26,15 @@ macOS only. Needs Orca 1.4.274 or later, and Node.js 22.18 or later (or 23.6 or 
 2. Open the panel with **Progress: Open panel**, then press **Install command** and **Install skill**. Each shows where it writes first.
 3. Ask your agent to start a run, for example `fishbone-progress start "Checkout redesign"`.
 
+## Uninstall
+
+The plugin writes two things outside itself, and both have a removal path that deletes only the files it wrote:
+
+1. Open **Settings** (the gear) → **Setup**, and press **Remove**. It deletes the `fishbone-progress` command from `~/.local/bin` and the skill links in your agent folders (or, with skillshare, the copy in skillshare's source, synced away). A file another tool put there stays, and the panel says so. `fishbone-progress uninstall` does the same from a terminal.
+2. Remove the plugin itself: `orca plugin uninstall lilykos.fishbone-progress`.
+
+Progress history is yours and stays: it is in `~/.local/state/fishbone-progress/`, outside the repo. Delete that folder to remove it too.
+
 ## How it works
 
 - Agents record with the `fishbone-progress` command, and the agent skill teaches them when. `fishbone-progress --help` lists every command, and [docs/workflow.md](docs/workflow.md) states the workflow.
@@ -63,6 +72,10 @@ Some of Orca's approval texts are wider than this use. The [guide](https://lilyk
 Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda) (MIT). fishbone Progress began from its code and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records every change. The wordmark is set in Antonio (OFL); bundled third-party code and fonts are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed.
 
 ## Changelog
+
+### 1.0.7
+
+- [New] **Remove the command and the skill.** Settings → Setup has one **Remove** that takes back what **Install** wrote: the `fishbone-progress` command in `~/.local/bin` and the skill links in your agent folders, or skillshare's copy of the skill. It deletes only files this plugin wrote; another tool's file by the same name stays, and the panel names it. `fishbone-progress uninstall` does the same from a terminal. The Orca plugin directory's review asked for this removal path (#291).
 
 ### 1.0.6
 
