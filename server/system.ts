@@ -10,6 +10,9 @@
 // folder in the user's home, a worktree's real path) and a relative name
 // inside it. The name can't climb out with `..`, and no folder between the two
 // may be a link, which a cloned repo could commit to lead the change elsewhere.
+// For the writes that follow a final component (append, plain truncate) the
+// final component may not be a link either (#293): they reject it instead of
+// writing through it. An atomic write renames over the link, replacing it.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFile, chmod, lstat, mkdir, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
@@ -18,10 +21,16 @@ import { promisify } from "node:util";
 
 export const LAUNCH_FOLDER = dirname(process.execPath);
 
-export type RunOptions = { cwd?: string; timeout?: number };
+export type RunOptions = { cwd?: string; timeout?: number; maxBuffer?: number };
 
-export function runProgram(program: string, args: readonly string[], { cwd = LAUNCH_FOLDER, ...options }: RunOptions = {}) {
-  return promisify(execFile)(program, args, { ...options, cwd, encoding: "utf8" });
+// #293: every program started here is bounded. 30 s is a generous backstop for
+// the local programs this file launches (plutil, open); a caller that has
+// measured its program names its own limit instead (git 10 s in store.ts,
+// `orca agent show` 8 s in cli.ts, skillshare 60 s).
+export const RUN_PROGRAM_TIMEOUT_MS = 30_000;
+
+export function runProgram(program: string, args: readonly string[], { cwd = LAUNCH_FOLDER, timeout = RUN_PROGRAM_TIMEOUT_MS, ...options }: RunOptions = {}) {
+  return promisify(execFile)(program, args, { ...options, timeout, cwd, encoding: "utf8" });
 }
 
 function stepsOf(folder: string, name: string): string[] {
@@ -29,43 +38,57 @@ function stepsOf(folder: string, name: string): string[] {
   return name.split(sep);
 }
 
-async function placeIn(folder: string, name: string): Promise<string> {
+async function placeIn(folder: string, name: string, { rejectFinalLink = false }: { rejectFinalLink?: boolean } = {}): Promise<string> {
   const steps = stepsOf(folder, name);
   let step = folder;
   for (const part of steps.slice(0, -1)) {
     step = join(step, part);
     if ((await lstat(step).catch(() => null))?.isSymbolicLink()) throw new Error(`${step} is a link, so nothing was written through it.`);
   }
-  return join(folder, name);
+  const path = join(folder, name);
+  if (rejectFinalLink && (await lstat(path).catch(() => null))?.isSymbolicLink())
+    throw new Error(`${path} is a link, so nothing was written through it.`);
+  return path;
 }
 
 // `atomic` writes beside the file, then renames over it: readers see the old
 // file or the new one, never half of one, and a link at the file is replaced
-// instead of written through.
-export async function writeFileIn(folder: string, name: string, text: string, { atomic = false, executable = false } = {}): Promise<void> {
-  const path = await placeIn(folder, name);
+// instead of written through. A plain write refuses a link at the file
+// (#293). `mode` is the file's permission on creation, and tightens an
+// existing file to it afterwards (best effort: privacy must never fail the
+// write that asked for it).
+export async function writeFileIn(folder: string, name: string, text: string, { atomic = false, executable = false, mode }: { atomic?: boolean; executable?: boolean; mode?: number } = {}): Promise<void> {
+  const path = await placeIn(folder, name, { rejectFinalLink: !atomic });
   await mkdir(dirname(path), { recursive: true });
+  const fileOptions = mode === undefined ? undefined : { mode };
   if (!atomic) {
-    await writeFile(path, text);
+    await writeFile(path, text, fileOptions);
   } else {
     const temporary = `${path}.${randomUUID()}.tmp`;
     try {
-      await writeFile(temporary, text);
+      await writeFile(temporary, text, fileOptions);
       await rename(temporary, path);
     } finally {
       await rm(temporary, { force: true });
     }
   }
+  if (mode !== undefined && !executable) await chmod(path, mode).catch(() => {});
   if (executable) await chmod(path, 0o755);
 }
 
-export async function appendFileIn(folder: string, name: string, text: string): Promise<void> {
-  await appendFile(await placeIn(folder, name), text);
+export async function appendFileIn(folder: string, name: string, text: string, { mode }: { mode?: number } = {}): Promise<void> {
+  const path = await placeIn(folder, name, { rejectFinalLink: true });
+  await appendFile(path, text, mode === undefined ? undefined : { mode });
+  if (mode !== undefined) await chmod(path, mode).catch(() => {});
 }
 
-// The trusted folder itself, with any missing parents.
-export async function makeFolder(folder: string): Promise<void> {
-  await mkdir(folder, { recursive: true });
+// The trusted folder itself, with any missing parents. With `mode`, folders
+// are created private and an existing folder is tightened to it on open, so
+// an upgrade closes a folder an older version left world-readable (#293).
+// The tightening is best effort, like the file mode above.
+export async function makeFolder(folder: string, { mode }: { mode?: number } = {}): Promise<void> {
+  await mkdir(folder, { recursive: true, ...(mode === undefined ? {} : { mode }) });
+  if (mode !== undefined) await chmod(folder, mode).catch(() => {});
 }
 
 // Fails with EEXIST when the folder is already there, so only one caller makes it.

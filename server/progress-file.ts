@@ -2,8 +2,8 @@
 // the command appends to and the panel-opened marker. Each function takes the
 // folder that holds them, which `findStore` in store.ts picks. The command and
 // the panel's RPC handlers go through here, so they agree on how they're read.
-import { access, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { access, chmod, readFile, stat } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { EMPTY_DASHBOARD, isSettled, latestRun, parseProgress, reduceProgress, type Dashboard, type FileIssue, type NextIds, type ParsedLine } from "../shared/dashboard.ts";
 import { EVENT_VERSION, eventSchema, PANEL_OPENED_NAME, PROGRESS_FILE_NAME, type ProgressEvent } from "../shared/events.ts";
 import type { RunSummary } from "../shared/rpc.ts";
@@ -15,6 +15,13 @@ const LOCK_NAME = `${PROGRESS_FILE_NAME}.lock`;
 // Orca (#50): how much of an earlier run travels with one reply. The selector
 // lists the newest runs; one run's activity is trimmed to its newest updates, and
 // the handler shrinks it further until the JSON fits below Orca's 1 MiB ceiling.
+//
+// Growth policy (#293): the log is kept whole on purpose — a run's id is its
+// start line, so rotating or truncating the head would renumber every saved
+// run and orphan the attachment copies named by those ids. Growth is bounded
+// per event (MAX_EVENT_TEXT_CHARS, below) and per listing (MAX_RUNS, here);
+// a log that outgrows comfortable parsing wants a renumbering migration, not
+// silent truncation on append.
 export const MAX_RUNS = 50;
 export const RUN_ACTIVITY_LIMIT = 40;
 export const RUN_REPLY_BYTES = 900 * 1024;
@@ -35,6 +42,11 @@ export interface ProgressRead {
 
 // The parsed file per folder, kept until its size or change time moves. The
 // file only grows, and the panel and pills read it every few seconds.
+// Bounded (#293): at most MAX_PARSED_FILES dashboards are retained, least
+// recently read first out — an evicted entry simply parses again on its next
+// read, so a long-lived worker cannot retain one parsed log per dashboard
+// it has ever polled.
+const MAX_PARSED_FILES = 32;
 const parsedFiles = new Map<string, { size: number; mtimeMs: number; ctimeMs: number; parsed: ReturnType<typeof parseProgress> }>();
 // Replaced file snapshots and their derived data can be collected together.
 const dashboards = new WeakMap<ReturnType<typeof parseProgress>, { dashboard: Dashboard; from: number; until: number }>();
@@ -159,6 +171,14 @@ export async function readRun(directory: string, id: number, now = new Date()): 
 // and no two hand out the same id. `write` may throw, or return no event, to
 // append nothing: a repeat of an answer that is already recorded writes nothing
 // (#47).
+//
+// `after` (the saved-run copy, which shells out to git) runs once the lock
+// has been released, with the whole file as it now is (#293): a slow save no
+// longer blocks other writers. The copy is rewritten from the full log by the
+// next command that appends, so two racing saves can at worst leave the copy
+// one command behind until then. `write` itself still runs inside the lock —
+// deciding an event (a deliverable copy) is part of the decision the lock
+// serializes, and the lock's heartbeat covers its length.
 export async function appendProgress<T>(
   directory: string,
   now: () => Date,
@@ -167,18 +187,17 @@ export async function appendProgress<T>(
   write: (state: { dashboard: Dashboard; nextIds: NextIds; events: ProgressEvent[] }) =>
     | { event: EventDraft | EventDraft[] | null; result: T }
     | Promise<{ event: EventDraft | EventDraft[] | null; result: T }>,
-  // Runs before the lock is released, with the whole file as it now is.
   after?: (text: string) => Promise<void>,
 ): Promise<T> {
-  await makeFolder(directory);
-  return withLock(directory, LOCK_NAME, async () => {
+  await ensurePrivateStore(directory);
+  const appended = await withLock(directory, LOCK_NAME, async () => {
     const text = (await readText(directory)) ?? "";
     const parsed = parseProgress(text);
     const { dashboard, nextIds } = reduceProgress(parsed, now());
     const { event, result } = await write({ dashboard, nextIds, events: latestRun(parsed.events).map((line) => line.event) });
     const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
     // Nothing changed, so the file and its saved copy stay as they are.
-    if (!drafts.length) return result;
+    if (!drafts.length) return { result, text: null as string | null };
     const at = now().toISOString();
     const lines = drafts.map((draft) => {
       assertBoundedText(draft);
@@ -191,10 +210,23 @@ export async function appendProgress<T>(
     // A line cut short (a killed command, a hand edit) would swallow this event, so start a new line.
     const lead = text && !text.endsWith("\n") ? "\n" : "";
     const line = `${lead}${lines.join("\n")}\n`;
-    await appendFileIn(directory, PROGRESS_FILE_NAME, line);
-    await after?.(text + line);
-    return result;
+    await appendFileIn(directory, PROGRESS_FILE_NAME, line, { mode: 0o600 });
+    return { result, text: text + line };
   });
+  if (appended.text !== null) await after?.(appended.text);
+  return appended.result;
+}
+
+// The store folder and — when the store sits in the plugin's state root, as
+// findStore puts it — the state root itself, created and kept private
+// (700, like the attachments, #293). Tightening happens on open for writing,
+// so an upgraded install closes folders an older version left at 755 on its
+// next command; reads never write. Best effort throughout: privacy must not
+// fail the command that asked for it.
+async function ensurePrivateStore(directory: string): Promise<void> {
+  await makeFolder(directory, { mode: 0o700 });
+  const parent = dirname(directory);
+  if (basename(parent) === "fishbone-progress") await chmod(parent, 0o700).catch(() => {});
 }
 
 // The most one free-text field may hold. The panel's reply budget is 900 KiB, and
@@ -219,7 +251,41 @@ function assertBoundedText(value: unknown, path = "event"): void {
 }
 
 export async function markPanelOpened(directory: string): Promise<void> {
-  await writeFileIn(directory, PANEL_OPENED_NAME, "");
+  await ensurePrivateStore(directory);
+  await writeFileIn(directory, PANEL_OPENED_NAME, "", { mode: 0o600 });
+}
+
+// #293: sessions Orca answered about without naming the agent's kind can
+// never repair a claim (ownerRepairs needs the kind), so asking again on
+// every command is a permanent tax of one bounded lookup each. The settled
+// outcome is recorded beside the log — session ids of past such answers,
+// newest last, capped — and the repair path skips sessions already recorded.
+// A lookup that answers nothing records nothing: the session may yet be
+// listed. Recording never fails a command, like the save status in store.ts.
+const REPAIR_UNAVAILABLE_NAME = "repair-unavailable.json";
+const MAX_REPAIR_RECORDS = 64;
+
+export async function repairUnavailable(directory: string, session: string): Promise<boolean> {
+  return (await repairRecords(directory)).includes(session);
+}
+
+export async function recordRepairUnavailable(directory: string, session: string): Promise<void> {
+  try {
+    const records = await repairRecords(directory);
+    if (records.includes(session)) return;
+    await ensurePrivateStore(directory);
+    const kept = [...records, session].slice(-MAX_REPAIR_RECORDS);
+    await writeFileIn(directory, REPAIR_UNAVAILABLE_NAME, JSON.stringify(kept), { atomic: true, mode: 0o600 });
+  } catch {}
+}
+
+async function repairRecords(directory: string): Promise<string[]> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(join(directory, REPAIR_UNAVAILABLE_NAME), "utf8"));
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 async function readText(directory: string): Promise<string | null> {
@@ -241,7 +307,12 @@ async function readParsed(directory: string): Promise<ReturnType<typeof parsePro
     return null;
   }
   const cached = parsedFiles.get(directory);
-  if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs && cached.ctimeMs === info.ctimeMs) return cached.parsed;
+  if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs && cached.ctimeMs === info.ctimeMs) {
+    // A hit counts as used: move the entry to the newest end (#293 eviction).
+    parsedFiles.delete(directory);
+    parsedFiles.set(directory, cached);
+    return cached.parsed;
+  }
   // Stat before reading: if the file grows in between, the next stat won't match and it's read again.
   const text = await readText(directory);
   if (text === null) {
@@ -250,6 +321,11 @@ async function readParsed(directory: string): Promise<ReturnType<typeof parsePro
   }
   const parsed = parseProgress(text);
   parsedFiles.set(directory, { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, parsed });
+  while (parsedFiles.size > MAX_PARSED_FILES) {
+    const oldest = parsedFiles.keys().next().value;
+    if (oldest === undefined) break;
+    parsedFiles.delete(oldest);
+  }
   return parsed;
 }
 

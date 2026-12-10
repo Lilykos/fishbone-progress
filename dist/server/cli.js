@@ -8,7 +8,7 @@ var __export = (target, all) => {
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
-import { basename as basename6, dirname as dirname7, join as join11, relative as relative4, resolve as resolve5 } from "node:path";
+import { basename as basename7, dirname as dirname8, join as join11, relative as relative4, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -6859,11 +6859,12 @@ var EMPTY_DASHBOARD = {
 };
 
 // server/progress-file.ts
-import { access, readFile, stat as stat2 } from "node:fs/promises";
-import { join as join3 } from "node:path";
+import { access, chmod as chmod2, readFile as readFile2, stat as stat2 } from "node:fs/promises";
+import { basename, dirname as dirname2, join as join3 } from "node:path";
 
 // server/lock.ts
-import { stat } from "node:fs/promises";
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { readFile, stat, utimes } from "node:fs/promises";
 import { join as join2 } from "node:path";
 
 // server/system.ts
@@ -6873,43 +6874,55 @@ import { appendFile, chmod, lstat, mkdir, rename, rm, symlink, unlink, writeFile
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { promisify } from "node:util";
 var LAUNCH_FOLDER = dirname(process.execPath);
-function runProgram(program, args, { cwd = LAUNCH_FOLDER, ...options } = {}) {
-  return promisify(execFile)(program, args, { ...options, cwd, encoding: "utf8" });
+var RUN_PROGRAM_TIMEOUT_MS = 3e4;
+function runProgram(program, args, { cwd = LAUNCH_FOLDER, timeout = RUN_PROGRAM_TIMEOUT_MS, ...options } = {}) {
+  return promisify(execFile)(program, args, { ...options, timeout, cwd, encoding: "utf8" });
 }
 function stepsOf(folder, name) {
   if (isAbsolute(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
   return name.split(sep);
 }
-async function placeIn(folder, name) {
+async function placeIn(folder, name, { rejectFinalLink = false } = {}) {
   const steps = stepsOf(folder, name);
   let step = folder;
   for (const part of steps.slice(0, -1)) {
     step = join(step, part);
     if ((await lstat(step).catch(() => null))?.isSymbolicLink()) throw new Error(`${step} is a link, so nothing was written through it.`);
   }
-  return join(folder, name);
+  const path = join(folder, name);
+  if (rejectFinalLink && (await lstat(path).catch(() => null))?.isSymbolicLink())
+    throw new Error(`${path} is a link, so nothing was written through it.`);
+  return path;
 }
-async function writeFileIn(folder, name, text2, { atomic = false, executable = false } = {}) {
-  const path = await placeIn(folder, name);
+async function writeFileIn(folder, name, text2, { atomic = false, executable = false, mode } = {}) {
+  const path = await placeIn(folder, name, { rejectFinalLink: !atomic });
   await mkdir(dirname(path), { recursive: true });
+  const fileOptions = mode === void 0 ? void 0 : { mode };
   if (!atomic) {
-    await writeFile(path, text2);
+    await writeFile(path, text2, fileOptions);
   } else {
     const temporary = `${path}.${randomUUID()}.tmp`;
     try {
-      await writeFile(temporary, text2);
+      await writeFile(temporary, text2, fileOptions);
       await rename(temporary, path);
     } finally {
       await rm(temporary, { force: true });
     }
   }
+  if (mode !== void 0 && !executable) await chmod(path, mode).catch(() => {
+  });
   if (executable) await chmod(path, 493);
 }
-async function appendFileIn(folder, name, text2) {
-  await appendFile(await placeIn(folder, name), text2);
+async function appendFileIn(folder, name, text2, { mode } = {}) {
+  const path = await placeIn(folder, name, { rejectFinalLink: true });
+  await appendFile(path, text2, mode === void 0 ? void 0 : { mode });
+  if (mode !== void 0) await chmod(path, mode).catch(() => {
+  });
 }
-async function makeFolder(folder) {
-  await mkdir(folder, { recursive: true });
+async function makeFolder(folder, { mode } = {}) {
+  await mkdir(folder, { recursive: true, ...mode === void 0 ? {} : { mode } });
+  if (mode !== void 0) await chmod(folder, mode).catch(() => {
+  });
 }
 async function createFolderIn(folder, name) {
   await mkdir(await placeIn(folder, name));
@@ -6933,10 +6946,16 @@ async function removeLinkIn(folder, name) {
 
 // server/lock.ts
 var RETRY_MS = 25;
-var WAIT_MS = 1e4;
-var STALE_MS = 2 * 6e4;
-async function withLock(folder, name, work) {
+var LOCK_WAIT_MS = 1e4;
+var LOCK_STALE_MS = 2 * 6e4;
+var OWNER_NAME = "owner";
+async function withLock(folder, name, work, options = {}) {
+  const staleMs = options.staleMs ?? LOCK_STALE_MS;
+  const waitMs = options.waitMs ?? LOCK_WAIT_MS;
+  const retryMs = options.retryMs ?? RETRY_MS;
+  const heartbeatMs = options.heartbeatMs ?? Math.max(10, Math.floor(staleMs / 3));
   const lockPath = join2(folder, name);
+  const ownerPath = join2(lockPath, OWNER_NAME);
   const started = Date.now();
   while (true) {
     try {
@@ -6944,24 +6963,60 @@ async function withLock(folder, name, work) {
       break;
     } catch (error2) {
       if (error2.code !== "EEXIST") throw error2;
-      const since = await stat(lockPath).then(
-        (info) => Date.now() - info.mtimeMs,
-        () => 0
-      );
-      if (since > STALE_MS) {
-        await removeIn(folder, name, { recursive: true });
+      const held = await stat(lockPath).catch(() => null);
+      if (!held) continue;
+      if (Date.now() - held.mtimeMs > staleMs) {
+        const tokenBefore = await readOwner(ownerPath);
+        const again = await stat(lockPath).catch(() => null);
+        const tokenAfter = again ? await readOwner(ownerPath) : void 0;
+        if (again && again.dev === held.dev && again.ino === held.ino && again.mtimeMs === held.mtimeMs && tokenBefore === tokenAfter) {
+          await removeIn(folder, name, { recursive: true }).catch(() => {
+          });
+        }
         continue;
       }
-      if (Date.now() - started > WAIT_MS)
+      if (Date.now() - started > waitMs)
         throw new Error(`Timed out waiting for ${lockPath}. If no other progress command is running, delete it.`, { cause: error2 });
-      await new Promise((resolve6) => setTimeout(resolve6, RETRY_MS + Math.random() * RETRY_MS));
+      await new Promise((resolve6) => setTimeout(resolve6, retryMs + Math.random() * retryMs));
     }
   }
+  const token = `${process.pid}:${randomUUID2()}`;
+  try {
+    await writeFileIn(folder, join2(name, OWNER_NAME), token, { mode: 384 });
+  } catch (error2) {
+    await removeIn(folder, name, { recursive: true }).catch(() => {
+    });
+    throw error2;
+  }
+  const acquired = await stat(lockPath).catch(() => null);
+  const heartbeat = setInterval(() => {
+    void (async () => {
+      if (await readOwner(ownerPath) !== token) return;
+      const now = /* @__PURE__ */ new Date();
+      await utimes(lockPath, now, now).catch(() => {
+      });
+    })();
+  }, heartbeatMs);
+  heartbeat.unref?.();
   try {
     return await work();
   } finally {
-    await removeIn(folder, name, { recursive: true });
+    clearInterval(heartbeat);
+    await release(folder, name, lockPath, ownerPath, token, acquired).catch(() => {
+    });
   }
+}
+async function readOwner(ownerPath) {
+  const text2 = await readFile(ownerPath, "utf8").catch(() => null);
+  return text2?.trim() ?? null;
+}
+async function release(folder, name, lockPath, ownerPath, token, acquired) {
+  if (await readOwner(ownerPath) !== token) return;
+  if (acquired) {
+    const current = await stat(lockPath).catch(() => null);
+    if (!current || current.dev !== acquired.dev || current.ino !== acquired.ino) return;
+  }
+  await removeIn(folder, name, { recursive: true });
 }
 
 // server/progress-file.ts
@@ -6970,6 +7025,7 @@ var MAX_RUNS = 50;
 var RUN_REPLY_BYTES = 900 * 1024;
 var InvalidEvent = class extends Error {
 };
+var MAX_PARSED_FILES = 32;
 var parsedFiles = /* @__PURE__ */ new Map();
 var dashboards = /* @__PURE__ */ new WeakMap();
 async function readProgress(directory, now = /* @__PURE__ */ new Date()) {
@@ -7043,14 +7099,14 @@ async function readRun(directory, id, now = /* @__PURE__ */ new Date()) {
   return { summary: summarize(slice, dashboard), dashboard };
 }
 async function appendProgress(directory, now, write, after) {
-  await makeFolder(directory);
-  return withLock(directory, LOCK_NAME, async () => {
+  await ensurePrivateStore(directory);
+  const appended = await withLock(directory, LOCK_NAME, async () => {
     const text2 = await readText(directory) ?? "";
     const parsed = parseProgress(text2);
     const { dashboard, nextIds: nextIds2 } = reduceProgress(parsed, now());
     const { event, result } = await write({ dashboard, nextIds: nextIds2, events: latestRun(parsed.events).map((line2) => line2.event) });
     const drafts = event === null ? [] : Array.isArray(event) ? event : [event];
-    if (!drafts.length) return result;
+    if (!drafts.length) return { result, text: null };
     const at = now().toISOString();
     const lines = drafts.map((draft) => {
       assertBoundedText(draft);
@@ -7063,9 +7119,16 @@ async function appendProgress(directory, now, write, after) {
     const lead = text2 && !text2.endsWith("\n") ? "\n" : "";
     const line = `${lead}${lines.join("\n")}
 `;
-    await appendFileIn(directory, PROGRESS_FILE_NAME, line);
-    await after?.(text2 + line);
-    return result;
+    await appendFileIn(directory, PROGRESS_FILE_NAME, line, { mode: 384 });
+    return { result, text: text2 + line };
+  });
+  if (appended.text !== null) await after?.(appended.text);
+  return appended.result;
+}
+async function ensurePrivateStore(directory) {
+  await makeFolder(directory, { mode: 448 });
+  const parent = dirname2(directory);
+  if (basename(parent) === "fishbone-progress") await chmod2(parent, 448).catch(() => {
   });
 }
 var MAX_EVENT_TEXT_CHARS = 64e3;
@@ -7080,9 +7143,32 @@ function assertBoundedText(value, path = "event") {
   }
   if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) assertBoundedText(item, `${path}.${key}`);
 }
+var REPAIR_UNAVAILABLE_NAME = "repair-unavailable.json";
+var MAX_REPAIR_RECORDS = 64;
+async function repairUnavailable(directory, session) {
+  return (await repairRecords(directory)).includes(session);
+}
+async function recordRepairUnavailable(directory, session) {
+  try {
+    const records = await repairRecords(directory);
+    if (records.includes(session)) return;
+    await ensurePrivateStore(directory);
+    const kept = [...records, session].slice(-MAX_REPAIR_RECORDS);
+    await writeFileIn(directory, REPAIR_UNAVAILABLE_NAME, JSON.stringify(kept), { atomic: true, mode: 384 });
+  } catch {
+  }
+}
+async function repairRecords(directory) {
+  try {
+    const parsed = JSON.parse(await readFile2(join3(directory, REPAIR_UNAVAILABLE_NAME), "utf8"));
+    return Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === "string") : [];
+  } catch {
+    return [];
+  }
+}
 async function readText(directory) {
   try {
-    return await readFile(join3(directory, PROGRESS_FILE_NAME), "utf8");
+    return await readFile2(join3(directory, PROGRESS_FILE_NAME), "utf8");
   } catch (error2) {
     if (error2.code === "ENOENT") return null;
     throw error2;
@@ -7098,7 +7184,11 @@ async function readParsed(directory) {
     return null;
   }
   const cached2 = parsedFiles.get(directory);
-  if (cached2 && cached2.size === info.size && cached2.mtimeMs === info.mtimeMs && cached2.ctimeMs === info.ctimeMs) return cached2.parsed;
+  if (cached2 && cached2.size === info.size && cached2.mtimeMs === info.mtimeMs && cached2.ctimeMs === info.ctimeMs) {
+    parsedFiles.delete(directory);
+    parsedFiles.set(directory, cached2);
+    return cached2.parsed;
+  }
   const text2 = await readText(directory);
   if (text2 === null) {
     parsedFiles.delete(directory);
@@ -7106,6 +7196,11 @@ async function readParsed(directory) {
   }
   const parsed = parseProgress(text2);
   parsedFiles.set(directory, { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, parsed });
+  while (parsedFiles.size > MAX_PARSED_FILES) {
+    const oldest = parsedFiles.keys().next().value;
+    if (oldest === void 0) break;
+    parsedFiles.delete(oldest);
+  }
   return parsed;
 }
 async function exists(path) {
@@ -7123,7 +7218,7 @@ function withoutUndefined(value) {
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname as dirname2, isAbsolute as isAbsolute2, join as join4, relative, resolve, sep as sep2 } from "node:path";
+import { basename as basename2, dirname as dirname3, isAbsolute as isAbsolute2, join as join4, relative, resolve, sep as sep2 } from "node:path";
 function outside(inside) {
   return inside === ".." || inside.startsWith(`..${sep2}`) || isAbsolute2(inside);
 }
@@ -7137,7 +7232,7 @@ function findRoot(cwd) {
   let directory = resolve(cwd);
   while (true) {
     if (hasGitEntry(directory)) return directory;
-    const parent = dirname2(directory);
+    const parent = dirname3(directory);
     if (parent === directory) return resolve(cwd);
     directory = parent;
   }
@@ -7168,8 +7263,8 @@ function dashboardRoot(cwd, dashboard) {
 }
 function subagentCheckoutOf(cwd) {
   const root = findRoot(cwd);
-  const folder = dirname2(root);
-  return basename(folder) === "worktrees" && basename(dirname2(folder)) === ".claude" ? root : void 0;
+  const folder = dirname3(root);
+  return basename2(folder) === "worktrees" && basename2(dirname3(folder)) === ".claude" ? root : void 0;
 }
 function progressRoot(cwd, agentCwd) {
   return agentCwd && subagentCheckoutOf(cwd) ? findRoot(agentCwd) : findRoot(cwd);
@@ -7177,17 +7272,17 @@ function progressRoot(cwd, agentCwd) {
 
 // server/launcher.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { readFile as readFile2 } from "node:fs/promises";
+import { readFile as readFile3 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
-import { basename as basename2, dirname as dirname3, join as join5, posix, win32 } from "node:path";
+import { basename as basename3, dirname as dirname4, join as join5, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_ID = "fishbone-progress";
 var COMMAND_NAME = "fishbone-progress";
-function pluginRoot(from = dirname3(fileURLToPath(import.meta.url))) {
+function pluginRoot(from = dirname4(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join5(directory, "orca-plugin.json"))) {
-    const parent = dirname3(directory);
-    if (parent === directory) return dirname3(from);
+    const parent = dirname4(directory);
+    if (parent === directory) return dirname4(from);
     directory = parent;
   }
   return directory;
@@ -7239,7 +7334,7 @@ function defaultLauncherPath(home = homedir2()) {
   return join5(home, ".local", "bin", COMMAND_NAME);
 }
 function launcherFiles(path, platform, directory) {
-  const files = [{ path, content: launcherScript(directory, basename2(path)) }];
+  const files = [{ path, content: launcherScript(directory, basename3(path)) }];
   if (platform === "win32") {
     const node2 = process.execPath.replaceAll("%", "%%");
     const asNode = process.versions.electron ? `set "ELECTRON_RUN_AS_NODE=1"\r
@@ -7247,9 +7342,9 @@ function launcherFiles(path, platform, directory) {
     files.push({
       path: `${path}.cmd`,
       content: `@echo off\r
-rem ${MARKER}. Lets PowerShell and cmd run ${basename2(path)}.\r
+rem ${MARKER}. Lets PowerShell and cmd run ${basename3(path)}.\r
 setlocal\r
-${asNode}"${node2}" "%~dp0${basename2(path)}" %*\r
+${asNode}"${node2}" "%~dp0${basename3(path)}" %*\r
 exit /b %errorlevel%\r
 `
     });
@@ -7257,7 +7352,7 @@ exit /b %errorlevel%\r
   return files;
 }
 async function fileState(file) {
-  const current = await readFile2(file.path, "utf8").catch(() => null);
+  const current = await readFile3(file.path, "utf8").catch(() => null);
   if (current === null) return "missing";
   if (current === file.content) return "current";
   return current.includes(MARKER) ? "outdated" : "foreign";
@@ -7274,7 +7369,7 @@ async function installLauncher(path, platform = process.platform, directory) {
   let wrote = false;
   for (const file of files) {
     if (file.state === "current") continue;
-    await writeFileIn(dirname3(file.path), basename2(file.path), file.content, { executable: true });
+    await writeFileIn(dirname4(file.path), basename3(file.path), file.content, { executable: true });
     wrote = true;
   }
   return wrote;
@@ -7288,7 +7383,7 @@ async function removeLauncher(path, platform = process.platform, directory) {
       removal.kept.push(file.path);
       continue;
     }
-    await removeIn(dirname3(file.path), basename2(file.path));
+    await removeIn(dirname4(file.path), basename3(file.path));
     removal.removed.push(file.path);
   }
   return removal;
@@ -7298,13 +7393,13 @@ async function removeLauncher(path, platform = process.platform, directory) {
 import { homedir as homedir4 } from "node:os";
 
 // server/skill.ts
-import { lstat as lstat2, readFile as readFile4, readlink } from "node:fs/promises";
+import { lstat as lstat2, readFile as readFile5, readlink } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename3, dirname as dirname5, join as join7, resolve as resolve2 } from "node:path";
+import { basename as basename4, dirname as dirname6, join as join7, resolve as resolve2 } from "node:path";
 
 // server/skillshare.ts
-import { readFile as readFile3 } from "node:fs/promises";
-import { dirname as dirname4, join as join6 } from "node:path";
+import { readFile as readFile4 } from "node:fs/promises";
+import { dirname as dirname5, join as join6 } from "node:path";
 var runSkillshare = async (args) => {
   try {
     const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
@@ -7335,7 +7430,7 @@ async function recordedSource(run) {
   return entry ? typeof entry.source === "string" ? entry.source : "" : null;
 }
 async function sameSkill(a, b) {
-  const [left, right] = await Promise.all([a, b].map((folder) => readFile3(join6(folder, "SKILL.md"), "utf8").catch(() => null)));
+  const [left, right] = await Promise.all([a, b].map((folder) => readFile4(join6(folder, "SKILL.md"), "utf8").catch(() => null)));
   return left !== null && left === right;
 }
 async function syncDiff(run) {
@@ -7372,13 +7467,13 @@ async function skillshareStatus(pluginDirectory, run = runSkillshare) {
   const result = (state) => ({ state, targets: [{ path, state }], manager: "skillshare" });
   if (recorded === void 0) return null;
   if (recorded === null) {
-    const there = await readFile3(join6(path, "SKILL.md")).then(
+    const there = await readFile4(join6(path, "SKILL.md")).then(
       () => true,
       () => false
     );
     return result(there ? "foreign" : "missing");
   }
-  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname4(dirname4(recorded)), pluginDirectory);
+  const ours = recorded === skillSource(pluginDirectory) || recorded !== "" && await isCopyOfThisPlugin(dirname5(dirname5(recorded)), pluginDirectory);
   if (!ours) return result("foreign");
   const sourceCurrent = recorded === skillSource(pluginDirectory) && await sameSkill(path, skillSource(pluginDirectory));
   const diff = await syncDiff(run);
@@ -7416,14 +7511,14 @@ async function skillState(path, pluginDirectory) {
   const stats = await lstat2(path).catch(() => null);
   if (!stats) return "missing";
   if (!stats.isSymbolicLink()) return "foreign";
-  const target = resolve2(dirname5(path), await readlink(path));
+  const target = resolve2(dirname6(path), await readlink(path));
   if (target === skillSource(pluginDirectory)) return "current";
-  if (basename3(target) !== SKILL_NAME || basename3(dirname5(target)) !== "skills") return "foreign";
-  return await isCopyOfThisPlugin(dirname5(dirname5(target)), pluginDirectory) ? "outdated" : "foreign";
+  if (basename4(target) !== SKILL_NAME || basename4(dirname6(target)) !== "skills") return "foreign";
+  return await isCopyOfThisPlugin(dirname6(dirname6(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (HASH_FOLDER.test(basename3(pluginDirectory)) && dirname5(root) === dirname5(pluginDirectory)) return true;
-  const manifest = await readFile4(join7(root, "orca-plugin.json"), "utf8").catch(() => null);
+  if (HASH_FOLDER.test(basename4(pluginDirectory)) && dirname6(root) === dirname6(pluginDirectory)) return true;
+  const manifest = await readFile5(join7(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
   } catch {
@@ -7442,7 +7537,7 @@ async function removeSkill(paths, pluginDirectory) {
       removal.kept.push(path);
       continue;
     }
-    await removeLinkIn(dirname5(path), basename3(path));
+    await removeLinkIn(dirname6(path), basename4(path));
     removal.removed.push(path);
   }
   return removal;
@@ -7465,14 +7560,15 @@ async function removeSetup({
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync as realpathSync2 } from "node:fs";
-import { readFile as readFile5, readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { readFile as readFile6, readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
-import { basename as basename4, join as join8, normalize, resolve as resolve3 } from "node:path";
+import { basename as basename5, join as join8, normalize, resolve as resolve3 } from "node:path";
 var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
 var SAVE_STATUS_NAME = "history-save.json";
+var GIT_TIMEOUT_MS = 1e4;
 async function git(root, args) {
   try {
-    const { stdout } = await runProgram("git", ["-C", resolve3(root), ...args]);
+    const { stdout } = await runProgram("git", ["-C", resolve3(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
     return { code: 0, stdout };
   } catch (error2) {
     const failed = error2;
@@ -7489,7 +7585,7 @@ function outsideDirectory(root, home = homedir5()) {
   } catch {
   }
   const hash = createHash("sha1").update(real).digest("hex").slice(0, 8);
-  return join8(stateRoot(home), `${basename4(real)}-${hash}`);
+  return join8(stateRoot(home), `${basename5(real)}-${hash}`);
 }
 function findStore(root, home = homedir5()) {
   const directory = outsideDirectory(root, home);
@@ -7560,18 +7656,18 @@ function saveProblem(error2) {
 async function recordSave(root, status) {
   const { directory } = findStore(root);
   try {
-    await makeFolder(directory);
-    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true });
+    await makeFolder(directory, { mode: 448 });
+    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true, mode: 384 });
   } catch {
   }
 }
 
 // server/snapshot.ts
 import { createHash as createHash2 } from "node:crypto";
-import { randomUUID as randomUUID2 } from "node:crypto";
+import { randomUUID as randomUUID3 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
 import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
-import { basename as basename5, dirname as dirname6, extname, join as join9, relative as relative3, resolve as resolve4 } from "node:path";
+import { basename as basename6, dirname as dirname7, extname, join as join9, relative as relative3, resolve as resolve4 } from "node:path";
 
 // server/safe-open.ts
 import { constants } from "node:fs";
@@ -7664,14 +7760,14 @@ function ownedFolder(worktree, name) {
   }
   const storeEntry = lstatSync(store, { throwIfNoEntry: false });
   if (storeEntry?.isSymbolicLink() || storeEntry && !storeEntry.isDirectory()) return null;
-  let realStore = join9(realRoot, basename5(store));
+  let realStore = join9(realRoot, basename6(store));
   if (storeEntry) {
     try {
       realStore = realpathSync3(store);
     } catch {
       return null;
     }
-    if (dirname6(realStore) !== realRoot || basename5(realStore) !== basename5(store)) return null;
+    if (dirname7(realStore) !== realRoot || basename6(realStore) !== basename6(store)) return null;
   }
   const lexical = join9(store, name);
   const entry = lstatSync(lexical, { throwIfNoEntry: false });
@@ -7694,7 +7790,7 @@ function attachmentsFolder(worktree) {
 function snapshotName(recorded) {
   const hash = createHash2("sha1").update(recorded).digest("hex").slice(0, 8);
   const extension2 = extname(recorded).replace(/[^A-Za-z0-9.]/g, "").slice(0, 12);
-  const stem = basename5(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
+  const stem = basename6(recorded, extname(recorded)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || "report";
   return `${stem}-${hash}${extension2}`;
 }
 function snapshotNameFor(recorded, scope) {
@@ -7768,7 +7864,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
 async function writeOwnedFile(folder, name, content, trace) {
   const directory = await open3(folder.lexical, constants2.O_RDONLY | constants2.O_NOFOLLOW).catch(() => null);
   if (!directory) return null;
-  const temporary = join9(folder.lexical, `.${name}.${randomUUID2()}.tmp`);
+  const temporary = join9(folder.lexical, `.${name}.${randomUUID3()}.tmp`);
   let file = null;
   let placed = false;
   try {
@@ -7816,7 +7912,7 @@ async function writeOwnedFile(folder, name, content, trace) {
 }
 
 // server/question-mode.ts
-import { readFile as readFile6 } from "node:fs/promises";
+import { readFile as readFile7 } from "node:fs/promises";
 import { homedir as homedir6 } from "node:os";
 import { join as join10 } from "node:path";
 var mirrorSchema = object({ questionMode: _enum(QUESTION_MODES) });
@@ -7826,7 +7922,7 @@ function questionModePath(home = homedir6()) {
 }
 async function readQuestionMode(home = homedir6()) {
   try {
-    return mirrorSchema.parse(JSON.parse(await readFile6(questionModePath(home), "utf8"))).questionMode;
+    return mirrorSchema.parse(JSON.parse(await readFile7(questionModePath(home), "utf8"))).questionMode;
   } catch {
     return DEFAULT_QUESTION_MODE;
   }
@@ -9032,7 +9128,7 @@ async function recordPath(target, cwd, root, id, scope) {
   const canonicalCwd = realpathSync4(cwd);
   let lexicalRoot = resolve5(cwd);
   while (realpathSync4(lexicalRoot) !== canonicalRoot) {
-    const parent = dirname7(lexicalRoot);
+    const parent = dirname8(lexicalRoot);
     if (parent === lexicalRoot) break;
     lexicalRoot = parent;
   }
@@ -9061,7 +9157,7 @@ async function recordPath(target, cwd, root, id, scope) {
     );
   let willBe = absolute;
   try {
-    willBe = join11(realpathSync4(dirname7(absolute)), basename6(absolute));
+    willBe = join11(realpathSync4(dirname8(absolute)), basename7(absolute));
   } catch {
     willBe = absolute;
   }
@@ -9320,9 +9416,11 @@ ${command.summary}`);
     const from = options.answerFrom ?? "agent";
     let repair;
     if (command !== commands["ticket claim"] && command.repairsOwner !== false && options.agentId && options.agentShow) {
+      const session = options.agentId;
       const { dashboard } = await readProgress(store.directory, now());
-      if (unownedClaims(dashboard, options.agentId).length) {
+      if (unownedClaims(dashboard, session).length && !await repairUnavailable(store.directory, session)) {
         const place = agentPlace ?? await lookupAgentPlacementOnce(options.agentId, options);
+        if (place && !place.agentKind) await recordRepairUnavailable(store.directory, session);
         if (place) repair = ownerOf({ cwd: options.cwd, root, agentCwd: options.agentCwd, workspace: options.workspace, agentPlace: place });
       }
     }

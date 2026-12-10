@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { LAUNCH_FOLDER, makeFoldersIn, runProgram, writeFileIn } from "./system.ts";
+import { appendFileIn, LAUNCH_FOLDER, makeFolder, makeFoldersIn, runProgram, writeFileIn } from "./system.ts";
 
 async function scratch(t: test.TestContext): Promise<string> {
   const folder = realpathSync(await mkdtemp(join(tmpdir(), "fishbone-progress-system-")));
@@ -39,4 +39,51 @@ test("a write never passes through a linked folder", async (t) => {
   assert.equal(await makeFoldersIn(join(folder, "repo"), join("linked", "runs")), null);
   assert.equal(existsSync(join(folder, "elsewhere", "file.txt")), false);
   assert.equal(existsSync(join(folder, "elsewhere", "runs")), false);
+});
+
+// #293: every subprocess through runProgram is bounded. A program that hangs
+// is killed at the caller's timeout, and output past maxBuffer is refused
+// instead of buffered without limit — both with the short values a test may
+// spend, not the production ones.
+test("a program is stopped at its timeout and its output is capped", async (t) => {
+  await assert.rejects(
+    runProgram(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], { timeout: 60 }),
+    "a hanging program does not run unbounded",
+  );
+  await assert.rejects(
+    runProgram(process.execPath, ["-e", "process.stdout.write('x'.repeat(200_000))"], { timeout: 5_000, maxBuffer: 64 * 1024 }),
+    "output past maxBuffer is refused",
+  );
+});
+
+// #293: the final component may not be a link for the paths that write
+// through it. Appending or truncating follows the link to its target; the
+// atomic rename replaces the link itself and leaves the target alone.
+test("appending and plain writes refuse a linked final file; an atomic write replaces it", async (t) => {
+  const folder = await scratch(t);
+  await mkdir(join(folder, "repo"));
+  await writeFile(join(folder, "target.txt"), "original");
+  await symlink(join(folder, "target.txt"), join(folder, "repo", "linked.txt"));
+  await assert.rejects(appendFileIn(join(folder, "repo"), "linked.txt", "appended"), /is a link/);
+  await assert.rejects(writeFileIn(join(folder, "repo"), "linked.txt", "replaced"), /is a link/);
+  assert.equal(await readFile(join(folder, "target.txt"), "utf8"), "original", "neither write reached through the link");
+  await writeFileIn(join(folder, "repo"), "linked.txt", "replaced", { atomic: true });
+  assert.equal(await readFile(join(folder, "target.txt"), "utf8"), "original", "the atomic write left the target alone");
+  assert.equal(await readFile(join(folder, "repo", "linked.txt"), "utf8"), "replaced", "and the link itself was replaced");
+});
+
+// #293: a folder made private stays private for a pre-existing folder too:
+// upgrading must not leave a world-readable state folder quietly in place.
+test("makeFolder with a mode tightens an existing folder as well as a new one", async (t) => {
+  if (process.platform === "win32") return;
+  const folder = await scratch(t);
+  const existing = join(folder, "store");
+  await mkdir(existing);
+  await chmod(existing, 0o755);
+  await makeFolder(existing, { mode: 0o700 });
+  assert.equal((await stat(existing)).mode & 0o777, 0o700);
+  const fresh = join(folder, "fresh", "store");
+  await makeFolder(fresh, { mode: 0o700 });
+  assert.equal((await stat(fresh)).mode & 0o777, 0o700);
+  assert.equal((await stat(join(folder, "fresh"))).mode & 0o777, 0o700);
 });
