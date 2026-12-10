@@ -236,7 +236,7 @@ test("run update fixes a wrong title, and a run's subtitle is no longer an optio
   assert.match(nothing.text, /Nothing to change/);
 
   const help = await run(directory, ["--help"]);
-  assert.doesNotMatch(help.text, /subtitle/i, "--help no longer offers a subtitle");
+  assert.match(help.text, /--subtitle is still accepted[^.]*ignored/, "--help documents --subtitle as accepted and ignored (#292), not as an option no longer offered silently");
 });
 
 test("no screen or text draws a run's subtitle any more (owner: it was overkill)", async () => {
@@ -300,14 +300,35 @@ function commandsIn(text: string): string[] {
   return found;
 }
 
-// The command stops where the prose resumes: an unquoted `;` or `,`, or a
-// trailing full stop. A command's own quoted values have none.
+// The command stops where the prose resumes: an unquoted `;` or `,`, a
+// trailing full stop, or prose right after a closing quote (`start "<title>"
+// opens the run` — #292 makes a stray positional an error, so the extractor
+// must not feed the prose to the command). A command's own quoted values are
+// followed by a flag, another quoted value, or `<...>`, never a bare word.
 function cutCommand(text: string): string {
   let quoted = false;
   for (let index = 0; index < text.length; index++) {
     const letter = text[index];
-    if (letter === '"') quoted = !quoted;
-    if (!quoted && (letter === ";" || letter === "," || letter === "`")) return text.slice(0, index).trim();
+    if (letter === '"') {
+      if (quoted && /^\s+[(A-Za-z]/.test(text.slice(index + 1))) return text.slice(0, index + 1).trim();
+      quoted = !quoted;
+      continue;
+    }
+    if (quoted) continue;
+    if (letter === ";" || letter === "," || letter === "`") return text.slice(0, index).trim();
+    // A full stop ending the sentence, or a lowercase prose word after a
+    // completed value (`<issue URL> when the step has an issue`): the prose
+    // resumes. A lowercase word right after a flag is that flag's value
+    // (`--run latest`), never the resumption.
+    if (letter === "." && /^\s+[A-Z]/.test(text.slice(index + 1))) return text.slice(0, index).trim();
+    if (letter === " ") {
+      const word = /^\s+([a-z][\w-]*)/.exec(text.slice(index));
+      if (!word) continue;
+      const before = text.slice(0, index).trimEnd();
+      const previous = before.split(/\s+/).pop() ?? "";
+      const completedValue = />$/.test(before) || /(?:^|\s)(?:[A-Z]+\d+|\d+|[\w./-]+\.[\w]+)$/.test(before);
+      if (!/^--[\w-]+$/.test(previous) && completedValue) return text.slice(0, index).trim();
+    }
   }
   return text.replace(/[.;,]$/, "").trim();
 }
@@ -653,7 +674,9 @@ test("every copy states the points rubric identically and none asks for minute e
     assert.match(text, rubric, `${name} states the rubric for sizes 1, 2, 3, 5 and 8`);
     assert.match(text, /--points/, `${name} sizes tickets with --points`);
     // `--estimate <minutes> is the old way` in --help is a compat note, not an instruction to estimate.
-    assert.doesNotMatch(text, /--estimate <minutes>(?! is the old way)|estimates? honest|honest guesses|honest `?--estimate|re-estimate|Suggested estimate|minute estimates?|estimate in minutes/i, `${name} asks for no minute estimate`);
+    // #292: the bracketed `[--estimate <minutes>]` in ticket add/update usage lists the deprecated
+    // flag the commands still accept; listing it (with its compat note) is not asking for estimates.
+    assert.doesNotMatch(text, /--estimate <minutes>(?! is the old way|\])|estimates? honest|honest guesses|honest `?--estimate|re-estimate|Suggested estimate|minute estimates?|estimate in minutes/i, `${name} asks for no minute estimate`);
     assert.match(text, /for over 30 minutes/, `${name} says quiet is for over 30 minutes`);
     assert.doesNotMatch(text, /longer than its estimate/, `${name} does not tie quiet to an estimate`);
   }
