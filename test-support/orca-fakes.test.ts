@@ -70,6 +70,24 @@ test("a worker-initiated host call is refused outside a panel request", async ()
   assert.ok(Array.isArray((list as { workspaces: unknown[] }).workspaces), "the panel's own request succeeds");
 });
 
+test("an opt-in hang never settles, and only for the named method (#300)", async () => {
+  const fake = fakeOrcaHost({
+    workspaces: [{ id: "w1", kind: "worktree", name: "main", path: "/repo/main" }],
+    focused: "w1",
+    hang: ["workspace.list"],
+  });
+  await fake.request(async () => {
+    const raced = await Promise.race([
+      fake.host.call("workspace.list").then(() => "settled"),
+      new Promise((resolve) => setTimeout(() => resolve("pending"), 50)),
+    ]);
+    assert.equal(raced, "pending", "a hanging host call does not answer");
+    const context = (await fake.host.call("workspace.readContext")) as { workspaceId: string };
+    assert.equal(context.workspaceId, "w1", "other methods still answer");
+  });
+  assert.deepEqual(fake.calls, ["workspace.list", "workspace.readContext"]);
+});
+
 test("the client harness filters a directory snapshot as a real directory does", async () => {
   const h = clientHarness(process.cwd());
   const pending = h.agents.list({ filter: { workspaceId: "w1", includeArchived: false } });

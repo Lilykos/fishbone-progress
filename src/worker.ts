@@ -1,9 +1,9 @@
 // The Orca plugin worker: runs upstream's index.server.ts through the adapter.
-import { createServerContext, registerOrcaRequests, resolveWorkspace, type OrcaServerApi, type PluginCleanup } from "@getpaseo/plugin/server";
+import { createServerContext, focusedWorkspaceId, HOST_CALL_TIMEOUT_MS, listWorkspaces, registerOrcaRequests, resolveWorkspace, type OrcaServerApi, type PluginCleanup } from "@getpaseo/plugin/server";
 import contribute from "../index.server.ts";
 import { pluginRoot } from "../server/launcher.ts";
 import { openPanel } from "./open-panel.ts";
-import { createAttentionWatcher, look, statusFor, RefusedHostCall, type AttentionWorkspace, type Look, type WorkspaceAttention, type WorkspaceList } from "./attention.ts";
+import { createAttentionWatcher, look, statusFor, RefusedHostCall, type Look, type WorkspaceAttention } from "./attention.ts";
 import { getNeedsYou, type NeedsYouReport } from "../shared/rpc.ts";
 import { handleGetAttention } from "../server/dashboard.ts";
 import { readProgress } from "../server/progress-file.ts";
@@ -46,42 +46,11 @@ let attentionRetryAt = 0;
 type Storage = { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
 type Events = { on(event: "workspace.changed", handler: () => void): { dispose(): void } };
 
-// Orca's workspace.list row, as far as the attention look needs it.
-type WorkspaceRow = {
-  id: string;
-  name: string;
-  path: string;
-  branch?: string | null;
-  hostId: string | null;
-  status?: { state?: AttentionWorkspace["state"]; lastActivityAt?: number | null };
-};
-
 // Every workspace Orca lists, with what its row says: branch, agent state and
-// whether it runs on another computer (#49). A cut list is passed on as
+// whether it runs on another computer (#49), through the one reader in
+// adapter/server.ts (#300). A cut (or unanswered) list is passed on as
 // truncated, so the report never looks complete when it isn't.
-async function workspacesOf(orca: OrcaServerApi): Promise<WorkspaceList> {
-  const list = (await orca.host.call("workspace.list", { includeStatus: true })) as
-    | { workspaces?: WorkspaceRow[]; truncated?: boolean; statusTruncated?: boolean }
-    | null;
-  return {
-    workspaces: (list?.workspaces ?? []).map((row) => ({
-      id: row.id,
-      name: row.name,
-      directory: row.path,
-      branch: row.branch ?? null,
-      state: row.status?.state,
-      lastActivityAt: row.status?.lastActivityAt ?? null,
-      remote: row.hostId !== null && row.hostId !== "local",
-    })),
-    truncated: Boolean(list?.truncated || list?.statusTruncated),
-  };
-}
-
-// The focused workspace, or null when none is focused. The panel's request and
-// the timer use the same host call; the timer's is logged when refused.
-async function focusedOf(orca: OrcaServerApi): Promise<string | null> {
-  return ((await orca.host.call("workspace.readContext", {})) as { workspaceId?: string } | null)?.workspaceId ?? null;
-}
+const workspacesOf = (orca: OrcaServerApi) => listWorkspaces(orca, { includeStatus: true });
 
 // #97 round 2: the panel's request updates the status bar from the same look.
 // It runs inside the request, where Orca accepts the worker's host calls; the
@@ -121,6 +90,26 @@ async function attentionOf(directory: string): Promise<WorkspaceAttention | null
 export default function activate(
   orca: OrcaServerApi & { hooks?: Hooks; commands?: { register(id: string, handler: () => unknown): unknown }; storage?: Storage; events?: Events },
 ): void {
+  // Re-activate without deactivate (a reload): undo the previous activation
+  // first, or its interval, hooks and in-flight guards leak into this one (#300).
+  if (attentionTimer) clearInterval(attentionTimer);
+  attentionTimer = undefined;
+  for (const registration of disposables.splice(0)) {
+    try {
+      registration.dispose();
+    } catch {
+      // Orca may have dropped it already.
+    }
+  }
+  if (stop) {
+    const previous = stop;
+    stop = undefined;
+    void Promise.resolve()
+      .then(() => previous())
+      .catch(() => {});
+  }
+  needsYouLook = null;
+  looking = null;
   stopping = false;
   needsYou = null;
   statusAt = 0;
@@ -142,7 +131,7 @@ export default function activate(
       const running = look({
         focused: async () => {
           try {
-            return await focusedOf(orca);
+            return await focusedWorkspaceId(orca);
           } catch {
             focusedFailed = true;
             return null;
@@ -172,7 +161,7 @@ export default function activate(
   // Paseo's composer pills, outside the panel: the status bar and notifications.
   if (orca.storage) {
     const looked = createAttentionWatcher({
-      focused: () => focusedOf(orca),
+      focused: () => focusedWorkspaceId(orca),
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void (await orca.host.call("notifications.show", notification)),
@@ -183,7 +172,7 @@ export default function activate(
     });
     const poll = () => {
       if (looking || stopping || Date.now() < attentionRetryAt) return;
-      looking = looked
+      const tick = looked
         .tick()
         .then(() => {
           attentionRetryAt = 0;
@@ -196,8 +185,13 @@ export default function activate(
             return;
           }
           orca.log(`attention: ${error instanceof Error ? error.message : error}`);
-        })
-        .finally(() => (looking = null));
+        });
+      looking = tick;
+      // Identity-checked (#300): a previous activation's tick finishing late
+      // must not clear this activation's guard.
+      void tick.finally(() => {
+        if (looking === tick) looking = null;
+      });
     };
     poll();
     attentionTimer = setInterval(poll, ATTENTION_POLL_MS);
@@ -234,6 +228,22 @@ export async function deactivate(): Promise<void> {
       // Orca may have dropped it already.
     }
   }
-  await looking;
+  // Await-or-abandon the look in flight (#300): a wedged host call must not
+  // hold deactivate for good. A healthy look finishes well inside the bound.
+  if (looking) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        looking,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, HOST_CALL_TIMEOUT_MS);
+        }),
+      ]);
+    } catch {
+      // Abandoned: stopping already keeps its writes out.
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
   await stop?.();
 }

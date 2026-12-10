@@ -14,11 +14,16 @@ import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
 import type { Question } from "../shared/dashboard.ts";
 import type { ProgressEvent } from "../shared/events.ts";
-import { MAX_PAGE_BYTES, type PageRead, type PageReply } from "../shared/page.ts";
+import { MAX_PAGE_BYTES, replyBytes, type PageRead, type PageReply } from "../shared/page.ts";
 import { planReview, reviewRequest, type ReviewReply } from "../shared/rpc.ts";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { PluginRpcContract, SettingsDefinition } from "./plugin.ts";
-import { agentSnapshot, answerReply, workspaceSnapshot, type AnswerUnavailable, type OrcaWorkspaceRow } from "./client-core.ts";
+import { agentSnapshot, answerReply, focusedWorkspaceId, HOST_TIMED_OUT, isLocalWorkspace, timedHostCall, workspaceSnapshot, type AnswerUnavailable, type OrcaWorkspaceRow } from "./client-core.ts";
+
+// The worker's workspace surface (#300): the one row type, local-host
+// predicate, host-call bound and focused reader — defined with client-core
+// (the panel side shares them) and re-exported here beside listWorkspaces.
+export { focusedWorkspaceId, HOST_CALL_TIMEOUT_MS, isLocalWorkspace, type OrcaWorkspaceRow } from "./client-core.ts";
 
 type Disposable = { dispose(): void };
 
@@ -65,14 +70,43 @@ export class RequestError extends Error {
   }
 }
 
-type WorkspaceRow = { id: string; name: string; path: string; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive" } };
-
 // A path as the filesystem means it, compared by string so a claim's pane
 // path meets the path `workspace.list` names (#96 F3): `canonicalForCompare`
 // in server/paths.ts (#296), the one implementation -- cache included, and
 // with no caching of a path that isn't there yet -- under the name the
 // workspace lookups in this file already use.
 const canonicalPath = canonicalForCompare;
+
+export type WorkspaceListPayload = {
+  workspaces: OrcaWorkspaceRow[];
+  truncated: boolean;
+  statusTruncated?: boolean;
+  // The call never answered: workspaces is empty and truncated, so callers
+  // read it as unknown rather than as a complete empty list.
+  timedOut?: boolean;
+};
+
+// Every workspace Orca lists, normalized to the one row type: branch and
+// hostId always present (null when Orca omits them). Unanswered degrades to
+// an empty, truncated list; refused throws.
+export async function listWorkspaces(
+  orca: OrcaServerApi,
+  { includeStatus = false }: { includeStatus?: boolean } = {},
+): Promise<WorkspaceListPayload> {
+  const listed = await timedHostCall(
+    orca.host.call("workspace.list", includeStatus ? { includeStatus: true } : {}) as Promise<{
+      workspaces?: Partial<OrcaWorkspaceRow>[];
+      truncated?: boolean;
+      statusTruncated?: boolean;
+    } | null>,
+  );
+  if (listed === HOST_TIMED_OUT) return { workspaces: [], truncated: true, timedOut: true };
+  return {
+    workspaces: (listed?.workspaces ?? []).filter((row) => typeof row?.id === "string" && typeof row.path === "string").map((row) => ({ ...row, name: row.name ?? row.id, branch: row.branch ?? null, hostId: row.hostId ?? null }) as OrcaWorkspaceRow),
+    truncated: Boolean(listed?.truncated),
+    ...(listed?.statusTruncated ? { statusTruncated: true } : {}),
+  };
+}
 
 // The directory of a workspace Orca lists on this computer. A panel names a
 // workspace by id, and the worker never reads a path the panel sends.
@@ -82,21 +116,23 @@ const canonicalPath = canonicalForCompare;
 // `fromOrcaEvent`, that form resolves to the listed local row with that path,
 // so the directory is still one Orca lists. A panel never gets that form: its
 // ids are the ones workspace.list names.
+//
+// A cut (or unanswered) list that doesn't name the workspace is "unknown" to
+// retry, never proof of absence and never remote: only a listed remote row
+// is remote (#300).
 export async function resolveWorkspace(
   orca: OrcaServerApi,
   workspaceId: string,
   { fromOrcaEvent = false }: { fromOrcaEvent?: boolean } = {},
-): Promise<{ directory: string } | { unavailable: "remote" | "unknown" }> {
-  const list = (await orca.host.call("workspace.list", {})) as { workspaces?: WorkspaceRow[] } | undefined;
-  const rows = list?.workspaces ?? [];
+): Promise<{ directory: string } | { unavailable: "remote" } | { unavailable: "unknown"; truncated?: boolean }> {
+  const list = await listWorkspaces(orca);
+  const rows = list.workspaces;
   const at = fromOrcaEvent ? workspaceId.indexOf("::") : -1;
   const row =
     rows.find((workspace) => workspace.id === workspaceId) ??
-    (at >= 0
-      ? rows.find((workspace) => (workspace.hostId === null || workspace.hostId === "local") && canonicalPath(workspace.path) === canonicalPath(workspaceId.slice(at + 2)))
-      : undefined);
-  if (!row) return { unavailable: "unknown" };
-  if (row.hostId !== null && row.hostId !== "local") return { unavailable: "remote" };
+    (at >= 0 ? rows.find((workspace) => isLocalWorkspace(workspace) && canonicalPath(workspace.path) === canonicalPath(workspaceId.slice(at + 2))) : undefined);
+  if (!row) return list.truncated ? { unavailable: "unknown", truncated: true } : { unavailable: "unknown" };
+  if (!isLocalWorkspace(row)) return { unavailable: "remote" };
   return { directory: row.path };
 }
 
@@ -114,7 +150,14 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
         const input = parsed.data as Record<string, unknown>;
         if (typeof input.workspaceId === "string") {
           const workspace = await resolveWorkspace(orca, input.workspaceId);
-          if ("unavailable" in workspace) throw new RequestError("unavailable", UNAVAILABLE[workspace.unavailable]);
+          if ("unavailable" in workspace) {
+            // A cut list couldn't confirm the workspace: a retry, not an absence (#300).
+            const message =
+              workspace.unavailable === "unknown" && workspace.truncated
+                ? "Orca couldn't confirm this workspace because its workspace list was cut short. Try again."
+                : UNAVAILABLE[workspace.unavailable];
+            throw new RequestError("unavailable", message);
+          }
           input.workspaceDirectory = workspace.directory;
         }
         // Paseo sends answers over a JSON transport; Orca accepts only plain
@@ -150,8 +193,9 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
   };
 }
 
-// Orca answers a request with at most 1 MiB. A page reply is budgeted in UTF-8
-// bytes of the complete JSON, with headroom for the transport's envelope.
+// Orca answers a request with at most 1 MiB. A page reply is budgeted by
+// replyBytes — the enveloped reply in UTF-8 bytes — against the one shared
+// budget (shared/page.ts, #298/#300).
 
 // Whether this Orca offers a host method (#54). `has` arrived with host API 1.2,
 // so an Orca older than that has no `has`: the route is then treated as present
@@ -164,22 +208,21 @@ const hostOffers = (orca: OrcaServerApi, method: string): boolean => (typeof orc
 export function registerOrcaRequests(orca: OrcaServerApi): void {
   orca.panels.handle("adapter.workspace", async (input) => {
     const { workspaceId } = (input ?? {}) as { workspaceId?: string };
-    const list = (await orca.host.call("workspace.list", { includeStatus: true })) as { workspaces?: OrcaWorkspaceRow[] } | undefined;
-    const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+    const list = await listWorkspaces(orca, { includeStatus: true });
+    const row = list.workspaces.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
   });
   // #279: the local workspace Orca lists at a recorded path, so a claim that
   // recorded only its path can link. Only the listed row's own id, name and path
-  // are answered, and only for a local row. A failed list throws rather than
-  // answering null, so the panel keeps the link it already shows.
+  // are answered, and only for a local row. A refused list throws rather than
+  // answering null, so the panel keeps the link it already shows; an unanswered
+  // one degrades to null within the host timeout (#300).
   orca.panels.handle("adapter.workspace-by-path", async (input) => {
     const { path } = (input ?? {}) as { path?: unknown };
     if (typeof path !== "string" || !path.trim()) return null;
-    const list = (await orca.host.call("workspace.list", {})) as { workspaces?: OrcaWorkspaceRow[] } | undefined;
+    const list = await listWorkspaces(orca);
     const wanted = canonicalPath(path);
-    const row = list?.workspaces?.find(
-      (workspace) => (workspace.hostId === null || workspace.hostId === "local") && canonicalPath(workspace.path) === wanted,
-    );
+    const row = list.workspaces.find((workspace) => isLocalWorkspace(workspace) && canonicalPath(workspace.path) === wanted);
     return row ? { id: row.id, name: row.name, path: row.path } : null;
   });
   // Shows another workspace in Orca, as clicking it in the sidebar does (#74).
@@ -188,7 +231,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   orca.panels.handle("adapter.open-workspace", async (input) => {
     const { workspaceId } = (input ?? {}) as { workspaceId?: unknown };
     if (typeof workspaceId !== "string" || !workspaceId) return { opened: false };
-    const list = (await orca.host.call("workspace.list", {}).catch(() => null)) as { workspaces?: { id: string }[] } | null;
+    const list = await listWorkspaces(orca).catch(() => null);
     if (!list?.workspaces?.some((workspace) => workspace.id === workspaceId)) return { opened: false };
     await orca.host.call("workspace.open", { workspaceId });
     return { opened: true };
@@ -516,12 +559,12 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // workspace that replaced it (#46); the worker still resolves the workspace
   // itself, and a relative path is relative to it (#12).
   const focusedWorkspace = async (pinned: unknown) => {
-    const context = (await orca.host.call("workspace.readContext", {}).catch(() => null)) as { workspaceId?: string } | null;
-    if (!context?.workspaceId) return null;
-    if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
-    const workspace = await resolveWorkspace(orca, context.workspaceId);
+    const workspaceId = await focusedWorkspaceId(orca).catch(() => null);
+    if (!workspaceId) return null;
+    if (typeof pinned === "string" && pinned && pinned !== workspaceId) return null;
+    const workspace = await resolveWorkspace(orca, workspaceId);
     if ("unavailable" in workspace) return null;
-    return { workspaceId: context.workspaceId, directory: workspace.directory };
+    return { workspaceId, directory: workspace.directory };
   };
   // The one core the three lookups below share (#296): a panel path against
   // the roots a caller names for the focused workspace, links resolved and
@@ -682,7 +725,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       return { error: page.state } satisfies PageReply;
     }
     const reply: PageReply = { html: page.html, name: page.name, path: page.path };
-    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
+    if (replyBytes(reply) > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
     return reply;
   });
   // A ticket's owner works in its own worktree, not in the workspace the panel
@@ -805,16 +848,15 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   const runScan = async (): Promise<AgentScan> => {
     const at = Date.now();
     const deadline = at + AGENT_SCAN_DEADLINE_MS;
-    const list = answered(
-      await answerInTime(
-        orca.host.call("workspace.list", { includeStatus: true }) as Promise<{ workspaces?: WorkspaceRow[]; truncated?: boolean } | null>,
-      ),
-    );
-    const rows = list ? (list.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local") : [];
+    // Refused or unanswered: no list, so nothing may be called gone — as a
+    // failed call always degraded (#300; unanswered is the timeout's null).
+    const payload = await listWorkspaces(orca, { includeStatus: true }).catch(() => null);
+    const list = payload && !payload.timedOut ? payload : null;
+    const rows = list ? list.workspaces.filter(isLocalWorkspace) : [];
     // A workspace with an agent busy in it is where a ticket's owner is most
     // likely to be, so it is read first; the rest keep Orca's order. This only
     // decides who is left out when the limit is reached.
-    const busy = (row: WorkspaceRow) => (row.status?.state === "working" || row.status?.state === "permission" ? 0 : 1);
+    const busy = (row: OrcaWorkspaceRow) => (row.status?.state === "working" || row.status?.state === "permission" ? 0 : 1);
     const ordered = rows
       .map((row, index) => ({ row, index }))
       .sort((a, b) => busy(a.row) - busy(b.row) || a.index - b.index)
@@ -831,7 +873,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     }
     // A few workspaces at a time, and never past the scan's deadline: a slow
     // workspace is left unread rather than holding every owner lookup.
-    const answers: { row: WorkspaceRow; agents: LiveAgent[] | null }[] = [];
+    const answers: { row: OrcaWorkspaceRow; agents: LiveAgent[] | null }[] = [];
     let next = 0;
     const readNext = async () => {
       while (next < scanned.length && Date.now() < deadline) {

@@ -4,6 +4,7 @@
 // #49 adds one aggregate over every local workspace: the Needs you view in the
 // panel reads the same look, so nothing is scanned twice.
 import { messages, type ProgressMessages } from "../client/i18n.ts";
+import { isLocalWorkspace, type OrcaWorkspaceRow } from "../adapter/client-core.ts";
 import type { NeedsYouItem, NeedsYouReport, NeedsYouWorkspace, RunState } from "../shared/rpc.ts";
 
 export type WorkspaceAttention = {
@@ -15,24 +16,15 @@ export type WorkspaceAttention = {
   blockers?: { id: string; title: string; since: string }[];
 };
 
-// One workspace Orca lists on this computer. `state` is Orca's own agent state
-// for it: "permission" while an agent waits for the user, "working" while it
-// works. Remote workspaces are listed so the view can say they are unsupported.
-export type AttentionWorkspace = {
-  id: string;
-  name: string;
-  directory: string;
-  branch?: string | null;
-  state?: "working" | "permission" | "done" | "active" | "inactive";
-  // When the workspace last did anything, in ms since the epoch, as Orca says.
-  lastActivityAt?: number | null;
-  remote?: boolean;
-};
+// One workspace a look reads is its OrcaWorkspaceRow (#300): `status.state`
+// is Orca's own agent state for it ("permission" while an agent waits for the
+// user, "working" while it works), and a remote row is counted, not read, so
+// the view can say it is unsupported.
 
 // What one look found for one workspace. `failed` is a read that threw: it is
 // unknown, not resolved, so the view must show it as such.
 export type NeedsReading = {
-  workspace: AttentionWorkspace;
+  workspace: OrcaWorkspaceRow;
   attention: WorkspaceAttention | null;
   failed?: boolean;
 };
@@ -42,7 +34,7 @@ export type NeedsReading = {
 // their statuses may be incomplete. Either makes the report unknown, never
 // complete (#49 fix round 1).
 export type WorkspaceList = {
-  workspaces: AttentionWorkspace[];
+  workspaces: OrcaWorkspaceRow[];
   truncated?: boolean;
   statusTruncated?: boolean;
 };
@@ -51,7 +43,7 @@ export type WorkspaceList = {
 // request does not.
 export type LookDeps = {
   focused?(): Promise<string | null>;
-  workspaces(): Promise<WorkspaceList | AttentionWorkspace[]>;
+  workspaces(): Promise<WorkspaceList | OrcaWorkspaceRow[]>;
   read(directory: string): Promise<WorkspaceAttention | null>;
 };
 
@@ -104,8 +96,8 @@ export function statusItem(report: WorkspaceAttention | null, m: ProgressMessage
 }
 
 // The "waiting" count for a workspace whose agent is waiting for the user.
-function permissionItem(workspace: AttentionWorkspace): NeedsYouItem {
-  return { kind: "permission", id: "permission", title: null, since: isoOrNull(workspace.lastActivityAt) };
+function permissionItem(workspace: OrcaWorkspaceRow): NeedsYouItem {
+  return { kind: "permission", id: "permission", title: null, since: isoOrNull(workspace.status?.lastActivityAt) };
 }
 
 function isoOrNull(ms: number | null | undefined): string | null {
@@ -121,7 +113,7 @@ export function needsReport(readings: NeedsReading[], at: string, truncated = fa
   let remote = 0;
   for (const reading of readings) {
     const { workspace } = reading;
-    if (workspace.remote) {
+    if (!isLocalWorkspace(workspace)) {
       remote++;
       continue;
     }
@@ -134,13 +126,13 @@ export function needsReport(readings: NeedsReading[], at: string, truncated = fa
       ...reading.attention.questions.map((question) => ({ kind: "question" as const, id: question.id, title: question.question, since: question.askedAt ?? null })),
       ...(reading.attention.blockers ?? []).map((blocker) => ({ kind: "blocker" as const, id: blocker.id, title: blocker.title, since: blocker.since })),
     ];
-    if (workspace.state === "permission") items.push(permissionItem(workspace));
+    if (workspace.status?.state === "permission") items.push(permissionItem(workspace));
     workspaces.push({
       workspaceId: workspace.id,
       name: workspace.name,
       branch: workspace.branch ?? null,
       state: "ok",
-      work: workspace.state === "working" ? "continuing" : "stopped",
+      work: workspace.status?.state === "working" ? "continuing" : "stopped",
       items,
     });
   }
@@ -168,14 +160,14 @@ export async function look(deps: LookDeps): Promise<Look> {
   for (const workspace of workspaces) {
     // A workspace Orca runs elsewhere can't be read from this computer; the
     // report counts it so the view can say it is unsupported (#49).
-    if (workspace.remote) {
+    if (!isLocalWorkspace(workspace)) {
       readings.push({ workspace, attention: null });
       continue;
     }
     let attention: WorkspaceAttention | null = null;
     let failed = false;
     try {
-      attention = await deps.read(workspace.directory);
+      attention = await deps.read(workspace.path);
     } catch {
       failed = true;
     }
@@ -204,7 +196,7 @@ export function statusFor(result: Look, m: ProgressMessages = messages): StatusI
 
 export type AttentionDeps = {
   focused(): Promise<string | null>;
-  workspaces(): Promise<WorkspaceList | AttentionWorkspace[]>;
+  workspaces(): Promise<WorkspaceList | OrcaWorkspaceRow[]>;
   read(directory: string): Promise<WorkspaceAttention | null>;
   notify(notification: { title: string; body: string }): Promise<void>;
   status(item: StatusItem): Promise<void>;

@@ -12,8 +12,7 @@ const encoder = new TextEncoder();
 // A reply's size as Orca's transport will encode it: the `{ output: value }`
 // envelope, in UTF-8 bytes. Envelope rather than the raw payload, because
 // the 1 MiB ceiling counts the envelope — a raw measure undercounts by its
-// bytes and is only safe through this budget's headroom, which is how the
-// page reply in adapter/server.ts is still measured until it adopts this.
+// bytes and is only safe through this budget's headroom.
 export function replyBytes(value: unknown): number {
   return encoder.encode(JSON.stringify({ output: value })).length;
 }

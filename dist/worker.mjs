@@ -10820,11 +10820,32 @@ var dismissWhatsNew = defineRpc({
 });
 
 // adapter/client-core.ts
+function isLocalWorkspace(row) {
+  return row.hostId == null || row.hostId === "local";
+}
+var HOST_CALL_TIMEOUT_MS = 2e3;
+var HOST_TIMED_OUT = Symbol("host call timed out");
+async function timedHostCall(call) {
+  let timer;
+  const late = new Promise((resolve8) => {
+    timer = setTimeout(() => resolve8(HOST_TIMED_OUT), HOST_CALL_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([call, late]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+async function focusedWorkspaceId(orca) {
+  const context = await timedHostCall(orca.host.call("workspace.readContext", {}));
+  if (context === HOST_TIMED_OUT) throw new Error(`workspace.readContext timed out after ${HOST_CALL_TIMEOUT_MS} ms`);
+  return context?.workspaceId ?? null;
+}
 function workspaceSnapshot(row) {
   const state = row.status?.state;
   return {
     id: row.id,
-    local: row.hostId == null || row.hostId === "local",
+    local: isLocalWorkspace(row),
     projectId: row.projectId ?? "",
     projectDisplayName: row.project ?? row.name,
     projectRootPath: row.path,
@@ -10860,13 +10881,24 @@ var RequestError = class extends Error {
   }
 };
 var canonicalPath = canonicalForCompare;
+async function listWorkspaces(orca, { includeStatus = false } = {}) {
+  const listed = await timedHostCall(
+    orca.host.call("workspace.list", includeStatus ? { includeStatus: true } : {})
+  );
+  if (listed === HOST_TIMED_OUT) return { workspaces: [], truncated: true, timedOut: true };
+  return {
+    workspaces: (listed?.workspaces ?? []).filter((row) => typeof row?.id === "string" && typeof row.path === "string").map((row) => ({ ...row, name: row.name ?? row.id, branch: row.branch ?? null, hostId: row.hostId ?? null })),
+    truncated: Boolean(listed?.truncated),
+    ...listed?.statusTruncated ? { statusTruncated: true } : {}
+  };
+}
 async function resolveWorkspace(orca, workspaceId, { fromOrcaEvent = false } = {}) {
-  const list = await orca.host.call("workspace.list", {});
-  const rows = list?.workspaces ?? [];
+  const list = await listWorkspaces(orca);
+  const rows = list.workspaces;
   const at = fromOrcaEvent ? workspaceId.indexOf("::") : -1;
-  const row = rows.find((workspace) => workspace.id === workspaceId) ?? (at >= 0 ? rows.find((workspace) => (workspace.hostId === null || workspace.hostId === "local") && canonicalPath(workspace.path) === canonicalPath(workspaceId.slice(at + 2))) : void 0);
-  if (!row) return { unavailable: "unknown" };
-  if (row.hostId !== null && row.hostId !== "local") return { unavailable: "remote" };
+  const row = rows.find((workspace) => workspace.id === workspaceId) ?? (at >= 0 ? rows.find((workspace) => isLocalWorkspace(workspace) && canonicalPath(workspace.path) === canonicalPath(workspaceId.slice(at + 2))) : void 0);
+  if (!row) return list.truncated ? { unavailable: "unknown", truncated: true } : { unavailable: "unknown" };
+  if (!isLocalWorkspace(row)) return { unavailable: "remote" };
   return { directory: row.path };
 }
 var UNAVAILABLE = {
@@ -10882,7 +10914,10 @@ function createServerContext(orca) {
         const input = parsed.data;
         if (typeof input.workspaceId === "string") {
           const workspace = await resolveWorkspace(orca, input.workspaceId);
-          if ("unavailable" in workspace) throw new RequestError("unavailable", UNAVAILABLE[workspace.unavailable]);
+          if ("unavailable" in workspace) {
+            const message = workspace.unavailable === "unknown" && workspace.truncated ? "Orca couldn't confirm this workspace because its workspace list was cut short. Try again." : UNAVAILABLE[workspace.unavailable];
+            throw new RequestError("unavailable", message);
+          }
           input.workspaceDirectory = workspace.directory;
         }
         const output = await handler(input, {});
@@ -10919,24 +10954,22 @@ var hostOffers = (orca, method) => typeof orca.host.has === "function" ? orca.ho
 function registerOrcaRequests(orca) {
   orca.panels.handle("adapter.workspace", async (input) => {
     const { workspaceId } = input ?? {};
-    const list = await orca.host.call("workspace.list", { includeStatus: true });
-    const row = list?.workspaces?.find((workspace) => workspace.id === workspaceId);
+    const list = await listWorkspaces(orca, { includeStatus: true });
+    const row = list.workspaces.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
   });
   orca.panels.handle("adapter.workspace-by-path", async (input) => {
     const { path } = input ?? {};
     if (typeof path !== "string" || !path.trim()) return null;
-    const list = await orca.host.call("workspace.list", {});
+    const list = await listWorkspaces(orca);
     const wanted = canonicalPath(path);
-    const row = list?.workspaces?.find(
-      (workspace) => (workspace.hostId === null || workspace.hostId === "local") && canonicalPath(workspace.path) === wanted
-    );
+    const row = list.workspaces.find((workspace) => isLocalWorkspace(workspace) && canonicalPath(workspace.path) === wanted);
     return row ? { id: row.id, name: row.name, path: row.path } : null;
   });
   orca.panels.handle("adapter.open-workspace", async (input) => {
     const { workspaceId } = input ?? {};
     if (typeof workspaceId !== "string" || !workspaceId) return { opened: false };
-    const list = await orca.host.call("workspace.list", {}).catch(() => null);
+    const list = await listWorkspaces(orca).catch(() => null);
     if (!list?.workspaces?.some((workspace) => workspace.id === workspaceId)) return { opened: false };
     await orca.host.call("workspace.open", { workspaceId });
     return { opened: true };
@@ -11124,12 +11157,12 @@ function registerOrcaRequests(orca) {
     }
   });
   const focusedWorkspace = async (pinned) => {
-    const context = await orca.host.call("workspace.readContext", {}).catch(() => null);
-    if (!context?.workspaceId) return null;
-    if (typeof pinned === "string" && pinned && pinned !== context.workspaceId) return null;
-    const workspace = await resolveWorkspace(orca, context.workspaceId);
+    const workspaceId = await focusedWorkspaceId(orca).catch(() => null);
+    if (!workspaceId) return null;
+    if (typeof pinned === "string" && pinned && pinned !== workspaceId) return null;
+    const workspace = await resolveWorkspace(orca, workspaceId);
     if ("unavailable" in workspace) return null;
-    return { workspaceId: context.workspaceId, directory: workspace.directory };
+    return { workspaceId, directory: workspace.directory };
   };
   const insideWithRoots = async (path, pinned, rootsFor, options = {}) => {
     if (typeof path !== "string" || !path) return null;
@@ -11231,7 +11264,7 @@ function registerOrcaRequests(orca) {
       return { error: page.state };
     }
     const reply = { html: page.html, name: page.name, path: page.path };
-    if (Buffer.byteLength(JSON.stringify(reply), "utf8") > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
+    if (replyBytes(reply) > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
     return reply;
   });
   const AGENT_SCAN_TTL_MS = 5e3;
@@ -11285,12 +11318,9 @@ function registerOrcaRequests(orca) {
   const runScan = async () => {
     const at = Date.now();
     const deadline = at + AGENT_SCAN_DEADLINE_MS;
-    const list = answered(
-      await answerInTime(
-        orca.host.call("workspace.list", { includeStatus: true })
-      )
-    );
-    const rows = list ? (list.workspaces ?? []).filter((row) => row.hostId === null || row.hostId === "local") : [];
+    const payload = await listWorkspaces(orca, { includeStatus: true }).catch(() => null);
+    const list = payload && !payload.timedOut ? payload : null;
+    const rows = list ? list.workspaces.filter(isLocalWorkspace) : [];
     const busy = (row) => row.status?.state === "working" || row.status?.state === "permission" ? 0 : 1;
     const ordered = rows.map((row, index) => ({ row, index })).sort((a, b) => busy(a.row) - busy(b.row) || a.index - b.index).map(({ row }) => row);
     const scanned = ordered.slice(0, AGENT_SCAN_LIMIT);
@@ -12320,7 +12350,7 @@ function statusItem(report, m = messages, more = {}) {
   };
 }
 function permissionItem(workspace) {
-  return { kind: "permission", id: "permission", title: null, since: isoOrNull(workspace.lastActivityAt) };
+  return { kind: "permission", id: "permission", title: null, since: isoOrNull(workspace.status?.lastActivityAt) };
 }
 function isoOrNull(ms) {
   return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
@@ -12330,7 +12360,7 @@ function needsReport(readings, at, truncated = false) {
   let remote = 0;
   for (const reading of readings) {
     const { workspace } = reading;
-    if (workspace.remote) {
+    if (!isLocalWorkspace(workspace)) {
       remote++;
       continue;
     }
@@ -12343,13 +12373,13 @@ function needsReport(readings, at, truncated = false) {
       ...reading.attention.questions.map((question) => ({ kind: "question", id: question.id, title: question.question, since: question.askedAt ?? null })),
       ...(reading.attention.blockers ?? []).map((blocker) => ({ kind: "blocker", id: blocker.id, title: blocker.title, since: blocker.since }))
     ];
-    if (workspace.state === "permission") items.push(permissionItem(workspace));
+    if (workspace.status?.state === "permission") items.push(permissionItem(workspace));
     workspaces.push({
       workspaceId: workspace.id,
       name: workspace.name,
       branch: workspace.branch ?? null,
       state: "ok",
-      work: workspace.state === "working" ? "continuing" : "stopped",
+      work: workspace.status?.state === "working" ? "continuing" : "stopped",
       items
     });
   }
@@ -12370,14 +12400,14 @@ async function look(deps) {
   const truncated = !Array.isArray(listed) && Boolean(listed.truncated || listed.statusTruncated);
   const readings = [];
   for (const workspace of workspaces) {
-    if (workspace.remote) {
+    if (!isLocalWorkspace(workspace)) {
       readings.push({ workspace, attention: null });
       continue;
     }
     let attention = null;
     let failed = false;
     try {
-      attention = await deps.read(workspace.directory);
+      attention = await deps.read(workspace.path);
     } catch {
       failed = true;
     }
@@ -12489,24 +12519,7 @@ function keep(registration) {
 var ATTENTION_POLL_MS = 3e3;
 var ATTENTION_BACKOFF_MS = 10 * 6e4;
 var attentionRetryAt = 0;
-async function workspacesOf(orca) {
-  const list = await orca.host.call("workspace.list", { includeStatus: true });
-  return {
-    workspaces: (list?.workspaces ?? []).map((row) => ({
-      id: row.id,
-      name: row.name,
-      directory: row.path,
-      branch: row.branch ?? null,
-      state: row.status?.state,
-      lastActivityAt: row.status?.lastActivityAt ?? null,
-      remote: row.hostId !== null && row.hostId !== "local"
-    })),
-    truncated: Boolean(list?.truncated || list?.statusTruncated)
-  };
-}
-async function focusedOf(orca) {
-  return (await orca.host.call("workspace.readContext", {}))?.workspaceId ?? null;
-}
+var workspacesOf = (orca) => listWorkspaces(orca, { includeStatus: true });
 async function updateStatus(orca, result) {
   const now = Date.now();
   if (now - statusAt < STATUS_UPDATE_MS) return;
@@ -12536,6 +12549,22 @@ async function attentionOf(directory) {
   };
 }
 function activate(orca) {
+  if (attentionTimer) clearInterval(attentionTimer);
+  attentionTimer = void 0;
+  for (const registration of disposables.splice(0)) {
+    try {
+      registration.dispose();
+    } catch {
+    }
+  }
+  if (stop) {
+    const previous = stop;
+    stop = void 0;
+    void Promise.resolve().then(() => previous()).catch(() => {
+    });
+  }
+  needsYouLook = null;
+  looking = null;
   stopping = false;
   needsYou = null;
   statusAt = 0;
@@ -12551,7 +12580,7 @@ function activate(orca) {
       const running = look({
         focused: async () => {
           try {
-            return await focusedOf(orca);
+            return await focusedWorkspaceId(orca);
           } catch {
             focusedFailed = true;
             return null;
@@ -12576,7 +12605,7 @@ function activate(orca) {
   keep(orca.commands?.register("fishbone-progress.open", () => openPanel(pluginRoot())));
   if (orca.storage) {
     const looked = createAttentionWatcher({
-      focused: () => focusedOf(orca),
+      focused: () => focusedWorkspaceId(orca),
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
@@ -12587,7 +12616,7 @@ function activate(orca) {
     });
     const poll = () => {
       if (looking || stopping || Date.now() < attentionRetryAt) return;
-      looking = looked.tick().then(() => {
+      const tick = looked.tick().then(() => {
         attentionRetryAt = 0;
       }).catch((error2) => {
         if (error2 instanceof RefusedHostCall) {
@@ -12595,7 +12624,11 @@ function activate(orca) {
           return;
         }
         orca.log(`attention: ${error2 instanceof Error ? error2.message : error2}`);
-      }).finally(() => looking = null);
+      });
+      looking = tick;
+      void tick.finally(() => {
+        if (looking === tick) looking = null;
+      });
     };
     poll();
     attentionTimer = setInterval(poll, ATTENTION_POLL_MS);
@@ -12620,7 +12653,20 @@ async function deactivate() {
     } catch {
     }
   }
-  await looking;
+  if (looking) {
+    let timer;
+    try {
+      await Promise.race([
+        looking,
+        new Promise((resolve8) => {
+          timer = setTimeout(resolve8, HOST_CALL_TIMEOUT_MS);
+        })
+      ]);
+    } catch {
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
   await stop?.();
 }
 export {

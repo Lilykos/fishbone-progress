@@ -177,7 +177,7 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
 // even when the timer's look is refused. `serving` stands in for a panel
 // request in flight: only calls made while it is true succeed.
 type NeedsPanelStatus = "ok" | "refused" | "pending";
-type NeedsPanelOptions = { focused?: "ok" | "refused"; status?: NeedsPanelStatus | (() => NeedsPanelStatus) };
+type NeedsPanelOptions = { focused?: "ok" | "refused"; status?: NeedsPanelStatus | (() => NeedsPanelStatus); hangList?: boolean; hangFocused?: boolean };
 async function needsPanel(t: { after: (fn: () => unknown) => void }, root: string, list: Record<string, unknown>, options: NeedsPanelOptions = {}) {
   const focused = options.focused ?? "ok";
   const status = options.status ?? "ok";
@@ -205,6 +205,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
         }
         served.push(method);
         if (method === "workspace.readContext") {
+          if (options.hangFocused) return new Promise(() => {});
           if (focused === "refused") throw new Error("plugin is not enabled with current consent");
           return { workspaceId: "w1" };
         }
@@ -214,7 +215,10 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
           if (current === "refused") throw new Error("plugin is not enabled with current consent");
           return {};
         }
-        if (method === "workspace.list") return { workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" }], ...list };
+        if (method === "workspace.list") {
+          if (options.hangList) return new Promise(() => {});
+          return { workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" }], ...list };
+        }
         return {};
       },
     },
@@ -580,4 +584,107 @@ test("a refused status update logs once until a success clears it", async (t) =>
   await settle();
   assert.equal(statusLogs(), 2, "a refusal after a success logs again");
   assert.equal(statusCalls(), 5);
+});
+
+// #300: a host call Orca never answers must not wedge the panel's Needs you
+// request: it settles degraded within the host timeout, and once the short
+// report cache expires the next request retries instead of sharing the hung
+// promise.
+test("a workspace.list that never answers settles the Needs you request degraded, then retries (#300)", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await tempFolder("fishbone-progress-needs-hang-");
+  t.after(() => (process.env.HOME = previous));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("fishbone-progress-needs-hang-wt-"));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs hang"], { cwd: root, out: () => {} });
+  const { request, served } = await needsPanel(t, root, {}, { hangList: true });
+  const lists = () => served.filter((method) => method === "workspace.list").length;
+  const report = await request();
+  assert.equal(report.truncated, true, "the hung list degrades to a cut list, not a hang");
+  assert.equal(report.count, 0);
+  assert.equal(lists(), 1, "the first look asked once");
+  await new Promise((resolve) => setTimeout(resolve, 2_100));
+  const again = await request();
+  assert.equal(again.truncated, true, "the retry settles degraded too");
+  assert.equal(lists(), 2, "the retry asked again, not the hung promise");
+});
+
+// #300: a focused-workspace read that never answers settles like a refusal:
+// the report still comes back from the list, and the last status bar text is
+// left alone.
+test("a workspace.readContext that never answers still answers the Needs you request (#300)", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await tempFolder("fishbone-progress-needs-hang-focus-");
+  t.after(() => (process.env.HOME = previous));
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const root = await realpath(await tempFolder("fishbone-progress-needs-hang-focus-wt-"));
+  await mkdir(join(root, ".git"));
+  const { runCli } = await import("../server/cli.ts");
+  await runCli(["start", "Needs hang focus"], { cwd: root, out: () => {} });
+  await runCli(["question", "ask", "Pick", "Which one?", "--option", "A=One | one", "--option", "B=Two | two", "--recommend", "A"], { cwd: root, out: () => {} });
+  const { request, calls, served } = await needsPanel(t, root, { truncated: false }, { hangFocused: true });
+  const report = await request();
+  assert.equal(report.count, 1, "the report still answered");
+  assert.ok(served.includes("workspace.list"), "the rest of the look still ran");
+  assert.equal(calls.filter(([method]) => method === "statusBar.update").length, 0, "the status bar is left alone");
+});
+
+// #300: a hanging attention poll must release its guard so the next poll can
+// run, and deactivate must settle instead of awaiting the hung look for good.
+test("a hanging attention poll releases its guard and deactivate settles (#300)", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await tempFolder("fishbone-progress-poll-hang-");
+  t.after(() => (process.env.HOME = previous));
+  const calls: string[] = [];
+  let changed: (() => void) | undefined;
+  activate({
+    panels: { handle: () => ({ dispose() {} }) },
+    host: {
+      call: async (method: string) => {
+        calls.push(method);
+        if (method === "workspace.list") return new Promise(() => {});
+        if (method === "workspace.readContext") return { workspaceId: "w1" };
+        return {};
+      },
+    },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    storage: { get: async () => null, set: async () => {} },
+    events: {
+      on: (_event: string, handler: () => void) => ((changed = handler), { dispose() {} }),
+    },
+    log: () => {},
+  } as never);
+  t.after(() => deactivate());
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  assert.equal(calls.filter((method) => method === "workspace.list").length, 1, "the first poll asked and settled degraded");
+  changed?.();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(calls.filter((method) => method === "workspace.list").length, 2, "the guard released, so the next poll asked again");
+});
+
+// #300: activating again without deactivate must not leak the first
+// activation's interval, hooks and look guard.
+test("activating again disposes the first activation's registrations (#300)", async (t) => {
+  const previous = process.env.HOME;
+  process.env.HOME = await tempFolder("fishbone-progress-reactivate-");
+  t.after(() => (process.env.HOME = previous));
+  const disposed: string[] = [];
+  const disposable = (name: string) => ({ dispose: () => void disposed.push(name) });
+  const orca = {
+    panels: { handle: () => ({ dispose() {} }) },
+    host: { call: async () => ({ workspaces: [] }) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    storage: { get: async () => null, set: async () => {} },
+    events: { on: () => disposable("workspace.changed") },
+    hooks: { on: () => disposable("agent.launch.before") },
+    commands: { register: () => disposable("fishbone-progress.open") },
+    log: () => {},
+  } as never;
+  activate(orca);
+  activate(orca);
+  assert.deepEqual(disposed.toSorted(), ["agent.launch.before", "fishbone-progress.open", "workspace.changed"], "the first activation was disposed on re-activate");
+  await deactivate();
+  assert.equal(disposed.length, 6, "each activation's registrations disposed exactly once");
 });

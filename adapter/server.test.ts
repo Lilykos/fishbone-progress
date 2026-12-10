@@ -7,7 +7,7 @@ import { tempFolder } from "../test-support/cleanup.ts";
 import { z } from "zod";
 import { defineRpc } from "@getpaseo/plugin";
 import { createServerContext, type OrcaServerApi } from "@getpaseo/plugin/server";
-import { resolveWorkspace } from "./server.ts";
+import { resolveWorkspace, type OrcaWorkspaceRow } from "./server.ts";
 import { getDashboard } from "../shared/rpc.ts";
 import { MAX_REVIEW_COMMENT_CHARS } from "../shared/events.ts";
 import { handleGetDashboard } from "../server/dashboard.ts";
@@ -16,8 +16,10 @@ import { questionSettings } from "../shared/settings.ts";
 import { findStore, stateRoot } from "../server/store.ts";
 import { readProgress } from "../server/progress-file.ts";
 import { orcaReply } from "../test-support/orca-transport.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { replyBytes } from "../shared/page.ts";
 
-type Row = { id: string; kind: "worktree" | "folder"; path: string; hostId: string | null };
+type Row = Pick<OrcaWorkspaceRow, "id" | "kind" | "path" | "hostId">;
 
 // A stand-in for the slice of Orca's worker API the adapter calls.
 function fakeOrca(workspaces: Row[], settings: Record<string, unknown> = {}) {
@@ -99,6 +101,57 @@ test("a launch event's <repoId>::<path> resolves to the listed row, and a panel'
   assert.deepEqual(await resolveWorkspace(orca, "repo-1::/repo/main", { fromOrcaEvent: true }), { directory: "/repo/main" });
   assert.deepEqual(await resolveWorkspace(orca, "repo-1::/repo/main"), { unavailable: "unknown" }, "the panel's ids are the ones workspace.list names");
   assert.deepEqual(await resolveWorkspace(orca, "repo-1::/repo/other", { fromOrcaEvent: true }), { unavailable: "unknown" }, "an unlisted path stays unknown");
+});
+
+// #300: a truncated list is unknown, not proof of absence: a listed workspace
+// still resolves, an unlisted one is the retry shape, and a listed remote one
+// stays remote.
+test("a truncated workspace list resolves a listed workspace and only unknowns an unlisted one (#300)", async () => {
+  const orcaWith = (workspaces: { id: string; path: string; hostId: string | null }[], truncated: boolean) =>
+    ({
+      host: { call: async (method: string) => (method === "workspace.list" ? { workspaces, truncated } : undefined) },
+    }) as unknown as OrcaServerApi;
+  const local = { id: "w", path: "/repo/main", hostId: "local" };
+  const remote = { id: "r", path: "/srv/repo", hostId: "ssh:box" };
+  assert.deepEqual(await resolveWorkspace(orcaWith([local], true), "w"), { directory: "/repo/main" }, "a listed workspace resolves from a cut list");
+  assert.deepEqual(await resolveWorkspace(orcaWith([local], true), "missing"), { unavailable: "unknown", truncated: true }, "an unlisted one is unknown, to retry");
+  assert.deepEqual(await resolveWorkspace(orcaWith([local], false), "missing"), { unavailable: "unknown" }, "a complete list's absence is plain unknown");
+  assert.deepEqual(await resolveWorkspace(orcaWith([remote], true), "r"), { unavailable: "remote" }, "a listed remote workspace stays remote");
+});
+
+test("a panel request a truncated list couldn't confirm is a retry, not an absence (#300)", async (t) => {
+  await gitDir(t);
+  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
+  const orca = {
+    panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose: () => handlers.delete(name) }) },
+    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: [], truncated: true } : undefined) },
+    settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
+    log: () => {},
+  } as unknown as OrcaServerApi;
+  createServerContext(orca).handle(getDashboard, handleGetDashboard);
+  const request = handlers.get("progress.get")!;
+  await assert.rejects(async () => request({ workspaceId: "missing", workspaceDirectory: "/repo/main" }, { panel: "p" }), (error: Error & { code?: string }) => {
+    assert.equal(error.code, "unavailable");
+    assert.match(error.message, /cut short|try again/i, "the message asks for a retry");
+    assert.doesNotMatch(error.message, /isn't a workspace Orca knows/, "it does not claim absence");
+    return true;
+  });
+});
+
+// #300: a workspace.list that never answers must settle degraded within the
+// host timeout, and a retry must ask again rather than share the hung promise.
+test("a workspace.list that never answers settles as unknown within the host timeout (#300)", async () => {
+  const fake = fakeOrcaHost({
+    workspaces: [{ id: "w", kind: "worktree", name: "w", path: "/repo/main" }],
+    focused: "w",
+    hang: ["workspace.list"],
+  });
+  const orca = { host: fake.host } as unknown as OrcaServerApi;
+  const first = await fake.request(() => resolveWorkspace(orca, "w"));
+  assert.deepEqual(first, { unavailable: "unknown", truncated: true }, "the hung list degrades to unknown, truncated");
+  const again = await fake.request(() => resolveWorkspace(orca, "w"));
+  assert.deepEqual(again, { unavailable: "unknown", truncated: true }, "a retry settles the same way");
+  assert.deepEqual(fake.calls, ["workspace.list", "workspace.list"], "the retry asked again, not the hung promise");
 });
 
 test("input that breaks the contract is refused with the schema's message", async () => {
@@ -1633,20 +1686,21 @@ test("adapter.read-page budgets the complete reply in UTF-8 bytes", async (t) =>
   assert.equal(wide.html?.length, 300_000);
   // 306,600 euro signs and 1,000 quotes: 920,800 bytes on disk, and only
   // 308,602 UTF-16 units of html, so the old `.length` guard passed it. Its
-  // JSON reply is 921,831 bytes, past the 900 KiB budget.
+  // enveloped reply ({ output: … }) is 921,842 bytes, past the 900 KiB budget.
   await write(join(root, "mixed.html"), "€".repeat(306_600) + '"'.repeat(1_000));
   const mixed = orcaReply(await request("adapter.read-page", { path: join(root, "mixed.html") })) as { error?: string };
   assert.equal(mixed.error, "too_large");
-  // The exact edge: the complete reply is 900 KiB, so it fits; one more byte
-  // doesn't. The raw file is under the old stat guard in both cases.
-  const overhead = Buffer.byteLength(JSON.stringify({ html: "", name: "edge.html", path: join(root, "edge.html") }), "utf8");
+  // The exact edge (#298 handoff, #300): the complete enveloped reply is
+  // 900 KiB, so it fits; one more byte doesn't. The raw file is under the old
+  // stat guard in both cases.
+  const overhead = Buffer.byteLength(JSON.stringify({ output: { html: "", name: "edge.html", path: join(root, "edge.html") } }), "utf8");
   const exact = 900 * 1024 - overhead;
   await write(join(root, "edge.html"), "a".repeat(exact));
   const edge = orcaReply(await request("adapter.read-page", { path: join(root, "edge.html") })) as { html?: string; name?: string; error?: string };
   assert.equal(edge.error, undefined, "exactly 900 KiB is accepted");
   assert.equal(edge.name, "edge.html");
   assert.equal(edge.html?.length, exact);
-  assert.equal(Buffer.byteLength(JSON.stringify(edge), "utf8"), 900 * 1024, "the accepted reply is the budget exactly");
+  assert.equal(replyBytes(edge), 900 * 1024, "the accepted envelope is the budget exactly");
   await write(join(root, "edge.html"), "a".repeat(exact + 1));
   assert.equal((orcaReply(await request("adapter.read-page", { path: join(root, "edge.html") })) as { error?: string }).error, "too_large", "one byte over is refused");
 });
