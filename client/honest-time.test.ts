@@ -139,7 +139,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
 test("a working row shows actual time beside its size in points, labelled (#230)", () => {
   const h = harness();
   h.remount();
-  const { TicketRow } = h.h.load("client/panel.tsx");
+  const { TicketRow } = h.h.load("client/ticket-row.tsx");
   const row = TicketRow({ colors, ticket: ticket(), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   assert.match(text(expand(row)), /Build/, "line 2 names the stage");
   assert.match(text(expand(row)), /Running 1h.*Updated 30m ago/, "line 3: the time since it started, and the last update");
@@ -156,7 +156,7 @@ test("a quiet worker's running ticket counts the whole hour", () => {
   const h = harness();
   h.setAgent({ title: "Pi", agent: "pi", requiresAttention: false, attentionReason: null, status: "running" });
   h.remount();
-  const { TicketRow } = h.h.load("client/panel.tsx");
+  const { TicketRow } = h.h.load("client/ticket-row.tsx");
   const row = TicketRow({ colors, ticket: ticket({ owner: { agentId: "agent-a", claimed: false }, lastUpdateAt: at(0), history: [{ at: at(0), status: "working" }], stage: undefined, stageSince: undefined }), liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   const spoken = findAll(row, (props) => typeof props.accessibilityLabel === "string").map((element) => String(element.props.accessibilityLabel));
   assert.ok(spoken.some((label) => /Active 1h, size 5 points/.test(label)), "the whole hour it has been working");
@@ -166,7 +166,7 @@ test("a quiet worker's running ticket counts the whole hour", () => {
 test("a done row says how long it took, the whole time it was working", () => {
   const h = harness();
   h.remount();
-  const { TicketRow } = h.h.load("client/panel.tsx");
+  const { TicketRow } = h.h.load("client/ticket-row.tsx");
   const done = ticket({
     status: "done",
     statusSince: at(60),
@@ -256,7 +256,7 @@ test("the percent-done line states that it is a share of the points (#230)", () 
 test("a done ticket with no usable estimate shows its time without inventing one", () => {
   const h = harness();
   h.remount();
-  const { TicketRow } = h.h.load("client/panel.tsx");
+  const { TicketRow } = h.h.load("client/ticket-row.tsx");
   const done = ticket({ points: 2, status: "done", statusSince: at(60), stage: undefined, stageSince: undefined, lastUpdateAt: at(60), history: [{ at: at(0), status: "working" }, { at: at(60), status: "done" }] });
   const row = TicketRow({ colors, ticket: done, liveness: "paused", now: clock(200), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" });
   assert.match(text(expand(row)), /Took 1h/);

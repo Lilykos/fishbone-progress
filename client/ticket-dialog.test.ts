@@ -11,7 +11,7 @@ import { act, Fragment, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { orcaTheme } from "@getpaseo/plugin/client";
-import { TicketRow } from "./panel.tsx";
+import { TicketRow } from "./ticket-row.tsx";
 import { TicketDialogs, TicketStoryView } from "./ticket-dialog.tsx";
 import { formatClientMinutes, formatClientTimeOfDay } from "./i18n.ts";
 import { type Activity, type Dashboard, type Deliverable, type Ticket, ticketTime } from "../shared/dashboard.ts";

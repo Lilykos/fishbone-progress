@@ -119,7 +119,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
 }
 
 function rowOf(t: Ticket) {
-  const { TicketRow } = harness().load("client/panel.tsx");
+  const { TicketRow } = harness().load("client/ticket-row.tsx");
   return expand(TicketRow({ colors, ticket: t, liveness: "running", now: clock(60), onOpen() {}, deliverables: 0, ownRoot: "/repo/main" }));
 }
 

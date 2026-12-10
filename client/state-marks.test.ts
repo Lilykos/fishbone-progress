@@ -9,7 +9,7 @@ import { act, createElement as h, Fragment } from "react";
 import { createRoot } from "react-dom/client";
 import { ICONS } from "../adapter/icons.ts";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
-import { FinishedRow } from "./panel.tsx";
+import { FinishedRow } from "./ticket-row.tsx";
 import { NarrowProvider } from "./narrow.tsx";
 import { ProgressBar } from "./progress-bar-view.tsx";
 import { chipTone, PointsChip, stageStyle, toneHue } from "./state-marks.tsx";

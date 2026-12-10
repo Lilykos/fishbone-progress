@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { View } from "react-native";
 import { NarrowProvider } from "../client/narrow.tsx";
-import { FinishedRow } from "../client/panel.tsx";
+import { FinishedRow } from "../client/ticket-row.tsx";
 import type { Ticket } from "../shared/dashboard.ts";
 import { cssVariableTheme } from "./orca-fakes.ts";
 

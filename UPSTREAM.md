@@ -44,6 +44,10 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 - **Shared time formatting (#299):** the floor/h/m decomposition and the zero-spent decision live once in
   `shared/format.ts` (`splitMinutes`, `isZeroSpent`), used by both the CLI (`show`) and the panel
   (`formatClientSpent`); each side keeps its own wording, and work-done takes a named options object in both.
+- **Client splits and larger targets (#303):** `client/panel.tsx`'s ticket rows and list, empty state, status
+  line and stuck section, and `client/preview.tsx`'s full-screen image and dialog actions, are mechanical moves
+  into their own `client/` modules (`panel.tsx` keeps composition and `DashboardView`); the listed small
+  rows/buttons/chips now carry 44px of padding or min-height instead of resting on `hitSlop` alone.
 - **Safety:** the worker resolves workspaces itself, keeps paths inside the focused workspace, fits replies to
   Orca's size limit, and caps what a log may hold. The append lock carries an owner token with a heartbeat so a
   live writer's lock is never stolen or deleted by its predecessor, subprocesses run under timeouts, state
