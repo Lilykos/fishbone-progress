@@ -10,6 +10,7 @@ import contribute from "../index.client.tsx";
 import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { settleUntil } from "../test-support/mount.tsx";
+import "../test-support/dom.ts";
 import { openListbox, optionTexts } from "../test-support/gear-test-support.ts";
 
 const WORKSPACE = "identity:working-indicator:local";
