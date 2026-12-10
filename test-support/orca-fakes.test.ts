@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clientHarness } from "./client-harness.mjs";
-import { cssVariableTheme, fakeOrcaHost, type FakeAgent } from "./orca-fakes.ts";
+import { cssVariableTheme, fakeOrcaHost, hostCallError, type FakeAgent } from "./orca-fakes.ts";
 
 const live: FakeAgent = {
   terminalId: "t1",
@@ -86,6 +86,36 @@ test("an opt-in hang never settles, and only for the named method (#300)", async
     assert.equal(context.workspaceId, "w1", "other methods still answer");
   });
   assert.deepEqual(fake.calls, ["workspace.list", "workspace.readContext"]);
+});
+
+test("a scripted answer wins over the built-ins, and an unmodeled method needs one (#304)", async () => {
+  const seen: [string, unknown][] = [];
+  const fake = fakeOrcaHost({
+    workspaces: [{ id: "w1", kind: "worktree", name: "main", path: "/repo/main" }],
+    focused: "w1",
+    allowWorkerCalls: true,
+    onCall: (method, params) => seen.push([method, params]),
+    answers: {
+      "statusBar.update": () => ({ updated: true }),
+      // A modeled method, scripted: the focused read refuses, as a timer's does (#97).
+      "workspace.readContext": () => {
+        throw hostCallError("not_permitted", "refused for this test");
+      },
+    },
+    has: ["statusBar.update"],
+  });
+  assert.deepEqual(await fake.host.call("statusBar.update", { id: "x" }), { updated: true }, "the scripted answer is the answer");
+  await assert.rejects(fake.host.call("workspace.readContext"), /refused for this test/);
+  // An unscripted, unmodeled method is refused loudly, never a silent undefined.
+  await assert.rejects(fake.host.call("terminal.sendText"), (error: { code?: string }) => error.code === "unknown_method");
+  assert.deepEqual(seen, [["statusBar.update", { id: "x" }], ["workspace.readContext", undefined], ["terminal.sendText", undefined]], "every attempt is observed, refused ones included");
+  assert.equal(fake.host.has?.("statusBar.update"), true, "host.has names the offered method");
+  assert.equal(fake.host.has?.("terminal.sendText"), false, "and no other");
+});
+
+test("a host without `has` offers none, as an older Orca does (#304)", async () => {
+  const fake = fakeOrcaHost({ workspaces: [] });
+  assert.equal("has" in fake.host, false);
 });
 
 test("the client harness filters a directory snapshot as a real directory does", async () => {

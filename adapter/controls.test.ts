@@ -4,18 +4,15 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { RadioCards, Switch } from "@getpaseo/plugin/client/ui";
 
 async function render(element: ReturnType<typeof h>) {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => root.render(element));
+  const view = await mount(element, { client: false, settleMs: 0 });
   return {
-    container,
-    rerender: (next: ReturnType<typeof h>) => act(async () => root.render(next)),
-    unmount: () => act(async () => root.unmount()),
+    container: view.container,
+    rerender: (next: ReturnType<typeof h>) => view.rerender(next, 0),
+    unmount: view.unmount,
   };
 }
 

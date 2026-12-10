@@ -2,24 +2,26 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test, { mock } from "node:test";
 import { tempFolder } from "../test-support/cleanup.ts";
+import { throwawayFileHome, throwawayHome } from "../test-support/home.ts";
 // The bundle Orca runs (npm test builds it first): upstream imports without extensions, as Paseo bundles it.
 import activate, { deactivate } from "../dist/worker.mjs";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 
 // One throwaway HOME for the whole file: a test that restores the real one in t.after
 // could otherwise let a late write by the worker land in ~/.local/state (#187 review).
-process.env.HOME = await tempFolder("fishbone-progress-worker-home-");
+await throwawayFileHome("fishbone-progress-worker-home-");
 
 test("the worker starts upstream's server and answers every upstream RPC", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-home-");
   const handled: string[] = [];
   const commands: string[] = [];
   activate({
     commands: { register: (id: string) => (commands.push(id), { dispose() {} }) },
     panels: { handle: (name: string) => (handled.push(name), { dispose() {} }) },
-    host: { call: async () => ({ workspaces: [] }) },
+    // The realistic host (#304): nothing here is called beyond a list answering
+    // empty; allowWorkerCalls because activation's own look runs outside a
+    // panel request in this test (the refusal path is needsPanel's, below).
+    host: fakeOrcaHost({ workspaces: [], allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
@@ -73,7 +75,9 @@ async function launchHook(workspaces: { path: string; hostId: string | null }[] 
   let hook: ((event: unknown, next: (event?: unknown) => unknown) => unknown) | undefined;
   const host =
     workspaces instanceof Error
-      ? { call: async () => Promise.reject(workspaces) }
+      ? // Deliberate failure injection (#304): workspace.list itself fails, as
+        // a refused host call does; scripted on the realistic fake.
+        fakeOrcaHost({ workspaces: [], allowWorkerCalls: true, answers: { "workspace.list": () => Promise.reject(workspaces) } }).host
       : // Orca refuses the worker's own host calls; a hook is not a panel request.
         fakeOrcaHost({
           workspaces: workspaces.map((row) => ({ id: listedId(row.path), kind: "worktree" as const, name: row.path, path: row.path, hostId: row.hostId })),
@@ -141,9 +145,7 @@ test("an agent outside a known local workspace starts unchanged", async () => {
 test("the worker puts the focused workspace's progress in Orca's status bar", async (t) => {
   const { mkdir, realpath } = await import("node:fs/promises");
   const { runCli } = await import("../server/cli.ts");
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-status-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-status-");
   const root = await realpath(await tempFolder("fishbone-progress-status-wt-"));
   await mkdir(join(root, ".git"));
   await runCli(["start", "Status"], { cwd: root, out: () => {} });
@@ -152,14 +154,16 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
   const stored = new Map<string, unknown>();
   activate({
     panels: { handle: () => ({ dispose() {} }) },
-    host: {
-      call: async (method: string, params: unknown) => {
-        calls.push([method, params]);
-        if (method === "workspace.readContext") return { workspaceId: "w" };
-        if (method === "workspace.list") return { workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] };
-        return {};
-      },
-    },
+    // The realistic host (#304), observed through onCall. allowWorkerCalls is
+    // deliberate here: the test watches the timer look's own status update,
+    // which a refusing host would deny (that refusal path is needsPanel's).
+    host: fakeOrcaHost({
+      workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }],
+      focused: "w",
+      allowWorkerCalls: true,
+      onCall: (method, params) => void calls.push([method, params]),
+      answers: { "statusBar.update": () => ({}) },
+    }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async (key: string) => stored.get(key) ?? null, set: async (key: string, value: unknown) => void stored.set(key, value) },
     log: () => {},
@@ -174,8 +178,10 @@ test("the worker puts the focused workspace's progress in Orca's status bar", as
 
 // #49 fix round 1: #97 shows real Orca refuses host calls the worker makes on a
 // timer. The panel's request must build the report itself, so the view works
-// even when the timer's look is refused. `serving` stands in for a panel
-// request in flight: only calls made while it is true succeed.
+// even when the timer's look is refused. The fake's request scope is that
+// gate (#304): timer calls are refused until `request` below serves the
+// panel's handler inside fake.request, and `serving` only classifies each
+// observed call as refused or served for the assertions.
 type NeedsPanelStatus = "ok" | "refused" | "pending";
 type NeedsPanelOptions = { focused?: "ok" | "refused"; status?: NeedsPanelStatus | (() => NeedsPanelStatus); hangList?: boolean; hangFocused?: boolean };
 async function needsPanel(t: { after: (fn: () => unknown) => void }, root: string, list: Record<string, unknown>, options: NeedsPanelOptions = {}) {
@@ -189,6 +195,27 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
   const logs: string[] = [];
   // Requests in flight: only calls made while one is running succeed.
   let serving = 0;
+  const fake = fakeOrcaHost({
+    workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" }],
+    focused: "w1",
+    truncated: list.truncated === true,
+    hang: [...(options.hangList ? ["workspace.list"] : []), ...(options.hangFocused ? ["workspace.readContext"] : [])],
+    onCall: (method, params) => {
+      calls.push([method, params]);
+      (serving > 0 ? served : refused).push(method);
+    },
+    answers: {
+      // A refused focused read, scripted: the look must leave the status bar alone.
+      ...(focused === "refused" ? { "workspace.readContext": () => { throw new Error("plugin is not enabled with current consent"); } } : {}),
+      "statusBar.update": () => {
+        const current = statusOf();
+        if (current === "pending") return new Promise(() => {});
+        if (current === "refused") throw new Error("plugin is not enabled with current consent");
+        return {};
+      },
+      "notifications.show": () => ({}),
+    },
+  });
   const started = activate({
     panels: {
       handle: (name: string, handler: (input: unknown) => Promise<unknown>) => {
@@ -196,32 +223,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
         return { dispose() {} };
       },
     },
-    host: {
-      call: async (method: string, params: unknown) => {
-        calls.push([method, params]);
-        if (serving === 0) {
-          refused.push(method);
-          throw new Error("plugin is not enabled with current consent");
-        }
-        served.push(method);
-        if (method === "workspace.readContext") {
-          if (options.hangFocused) return new Promise(() => {});
-          if (focused === "refused") throw new Error("plugin is not enabled with current consent");
-          return { workspaceId: "w1" };
-        }
-        if (method === "statusBar.update") {
-          const current = statusOf();
-          if (current === "pending") return new Promise(() => {});
-          if (current === "refused") throw new Error("plugin is not enabled with current consent");
-          return {};
-        }
-        if (method === "workspace.list") {
-          if (options.hangList) return new Promise(() => {});
-          return { workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: root, branch: "main", hostId: "local" }], ...list };
-        }
-        return {};
-      },
-    },
+    host: fake.host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => {} },
     events: { on: () => ({ dispose() {} }) },
@@ -236,7 +238,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
   const request = async () => {
     serving += 1;
     try {
-      return (await answer({})) as { at: string | null; count: number; truncated?: boolean; workspaces: { workspaceId: string; items: { kind: string }[] }[] };
+      return (await fake.request(() => answer({}))) as { at: string | null; count: number; truncated?: boolean; workspaces: { workspaceId: string; items: { kind: string }[] }[] };
     } finally {
       serving -= 1;
     }
@@ -245,9 +247,7 @@ async function needsPanel(t: { after: (fn: () => unknown) => void }, root: strin
 }
 
 test("the panel's request builds the Needs you report when the timer's calls are refused", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-wt-"));
   await mkdir(join(root, ".git"));
@@ -273,9 +273,7 @@ test("the panel's request builds the Needs you report when the timer's calls are
 });
 
 test("a truncated workspace list says some workspaces weren't checked", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-cut-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-cut-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-cut-wt-"));
   await mkdir(join(root, ".git"));
@@ -293,9 +291,7 @@ test("if Orca can't list workspaces, an agent still starts, unchanged", async ()
 // #14: after deactivate resolves, nothing the worker registered is left and
 // no tick still in flight calls Orca or writes storage.
 test("deactivate disposes what the worker registered and waits for a look in flight", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-stop-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-stop-");
   const disposed: string[] = [];
   const disposable = (name: string) => ({ dispose: () => void disposed.push(name) });
   let release!: () => void;
@@ -304,13 +300,22 @@ test("deactivate disposes what the worker registered and waits for a look in fli
   const late: string[] = [];
   activate({
     panels: { handle: () => ({ dispose() {} }) },
-    host: {
-      call: async (method: string) => {
-        if (stopped) late.push(method);
-        if (method === "workspace.list") await listing;
-        return method === "workspace.list" ? { workspaces: [] } : {};
+    // The realistic host (#304): the list waits on the test's release, and
+    // every call attempt is observed so a late one is seen. allowWorkerCalls
+    // because the in-flight look runs outside a panel request in this test.
+    host: fakeOrcaHost({
+      workspaces: [],
+      allowWorkerCalls: true,
+      onCall: (method) => void (stopped && late.push(method)),
+      answers: {
+        "workspace.list": async () => {
+          await listing;
+          return { workspaces: [] };
+        },
+        "statusBar.update": () => ({}),
+        "notifications.show": () => ({}),
       },
-    },
+    }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => void (stopped && late.push("storage.set")) },
     events: { on: () => disposable("workspace.changed") },
@@ -336,12 +341,18 @@ test("the worker logs a refused timer host call once per call and reason", async
   let changed: (() => void) | undefined;
   activate({
     panels: { handle: () => ({ dispose() {} }) },
-    host: {
-      call: async (method: string) => {
-        if (method === "workspace.readContext") throw new Error("plugin is not enabled with current consent");
-        return {};
+    // The realistic host (#304) with the focused read scripted refused, as
+    // Orca refuses a timer's call (#97); allowWorkerCalls so the refusal
+    // under test is this scripted one, not the fake's request gate.
+    host: fakeOrcaHost({
+      workspaces: [],
+      allowWorkerCalls: true,
+      answers: {
+        "workspace.readContext": () => { throw new Error("plugin is not enabled with current consent"); },
+        "statusBar.update": () => ({}),
+        "notifications.show": () => ({}),
       },
-    },
+    }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => {} },
     events: { on: (_event: string, handler: () => void) => ((changed = handler), { dispose() {} }) },
@@ -360,9 +371,7 @@ test("the worker logs a refused timer host call once per call and reason", async
 // #97 round 2: the panel's request is served while Orca accepts the worker's
 // host calls, so the same look keeps the Progress status bar current there.
 test("the panel's request keeps the status bar current, throttled to one update", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-status-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-status-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-status-wt-"));
   await mkdir(join(root, ".git"));
@@ -386,13 +395,19 @@ test("a refused timer look backs off instead of retrying every poll", async (t) 
   let changed: (() => void) | undefined;
   activate({
     panels: { handle: () => ({ dispose() {} }) },
-    host: {
-      call: async (method: string) => {
-        calls.push(method);
-        if (method === "workspace.readContext") throw new Error("plugin is not enabled with current consent");
-        return {};
+    // The realistic host (#304) with the focused read scripted refused, as
+    // Orca refuses a timer's call (#97); allowWorkerCalls so the refusal
+    // under test is this scripted one, not the fake's request gate.
+    host: fakeOrcaHost({
+      workspaces: [],
+      allowWorkerCalls: true,
+      onCall: (method) => void calls.push(method),
+      answers: {
+        "workspace.readContext": () => { throw new Error("plugin is not enabled with current consent"); },
+        "statusBar.update": () => ({}),
+        "notifications.show": () => ({}),
       },
-    },
+    }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => {} },
     events: { on: (_event: string, handler: () => void) => ((changed = handler), { dispose() {} }) },
@@ -411,9 +426,7 @@ test("a refused timer look backs off instead of retrying every poll", async (t) 
 // #97 round 3: a refused focused read must leave the last status bar text
 // alone; the panel's report still comes back.
 test("a refused focused read keeps the last status bar text", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-focus-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-focus-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-focus-wt-"));
   await mkdir(join(root, ".git"));
@@ -429,9 +442,7 @@ test("a refused focused read keeps the last status bar text", async (t) => {
 
 // #97 round 3: the panel's reply must not wait for the status bar host call.
 test("the panel's reply does not wait for the status bar update", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-pending-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-pending-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-pending-wt-"));
   await mkdir(join(root, ".git"));
@@ -445,9 +456,7 @@ test("the panel's reply does not wait for the status bar update", async (t) => {
 
 // #97 round 3: a refused statusBar.update is contained and named once.
 test("a refused statusBar.update is contained and logged once", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-status-refused-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-status-refused-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-status-refused-wt-"));
   await mkdir(join(root, ".git"));
@@ -471,9 +480,7 @@ test("the status bar update is throttled to three seconds", async (t) => {
   mock.timers.enable({ apis: ["Date"] });
   mock.timers.setTime(1_000_000);
   t.after(() => mock.timers.reset());
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-throttle-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-throttle-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-throttle-wt-"));
   await mkdir(join(root, ".git"));
@@ -502,18 +509,24 @@ test("the timer resumes after a successful call following a refusal", async (t) 
   const calls: string[] = [];
   activate({
     panels: { handle: () => ({ dispose() {} }) },
-    host: {
-      call: async (method: string) => {
-        calls.push(method);
-        if (method === "workspace.readContext") {
+    // The realistic host (#304): the focused read refuses once, then answers,
+    // scripted on the fake; allowWorkerCalls so that scripted refusal is the
+    // one under test (the request gate is needsPanel's).
+    host: fakeOrcaHost({
+      workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: "/repo/main" }],
+      focused: "w1",
+      allowWorkerCalls: true,
+      onCall: (method) => void calls.push(method),
+      answers: {
+        "workspace.readContext": () => {
           focusCalls += 1;
           if (focusCalls === 1) throw new Error("plugin is not enabled with current consent");
           return { workspaceId: "w1" };
-        }
-        if (method === "workspace.list") return { workspaces: [] };
-        return {};
+        },
+        "statusBar.update": () => ({}),
+        "notifications.show": () => ({}),
       },
-    },
+    }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => {} },
     events: { on: (_event: string, handler: () => void) => ((changed = handler), { dispose() {} }) },
@@ -543,9 +556,7 @@ test("a refused status update logs once until a success clears it", async (t) =>
   mock.timers.enable({ apis: ["Date"] });
   mock.timers.setTime(1_000_000);
   t.after(() => mock.timers.reset());
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-refused-once-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-refused-once-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-refused-once-wt-"));
   await mkdir(join(root, ".git"));
@@ -591,9 +602,7 @@ test("a refused status update logs once until a success clears it", async (t) =>
 // report cache expires the next request retries instead of sharing the hung
 // promise.
 test("a workspace.list that never answers settles the Needs you request degraded, then retries (#300)", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-hang-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-hang-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-hang-wt-"));
   await mkdir(join(root, ".git"));
@@ -615,9 +624,7 @@ test("a workspace.list that never answers settles the Needs you request degraded
 // the report still comes back from the list, and the last status bar text is
 // left alone.
 test("a workspace.readContext that never answers still answers the Needs you request (#300)", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-needs-hang-focus-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-needs-hang-focus-");
   const { mkdir, realpath } = await import("node:fs/promises");
   const root = await realpath(await tempFolder("fishbone-progress-needs-hang-focus-wt-"));
   await mkdir(join(root, ".git"));
@@ -634,21 +641,21 @@ test("a workspace.readContext that never answers still answers the Needs you req
 // #300: a hanging attention poll must release its guard so the next poll can
 // run, and deactivate must settle instead of awaiting the hung look for good.
 test("a hanging attention poll releases its guard and deactivate settles (#300)", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-poll-hang-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-poll-hang-");
   const calls: string[] = [];
   let changed: (() => void) | undefined;
   activate({
     panels: { handle: () => ({ dispose() {} }) },
-    host: {
-      call: async (method: string) => {
-        calls.push(method);
-        if (method === "workspace.list") return new Promise(() => {});
-        if (method === "workspace.readContext") return { workspaceId: "w1" };
-        return {};
-      },
-    },
+    // The realistic host (#304): the list hangs (the fake's hang, #300) and
+    // the focused read answers from its workspace list.
+    host: fakeOrcaHost({
+      workspaces: [{ id: "w1", kind: "worktree", name: "w1", path: "/repo/main" }],
+      focused: "w1",
+      allowWorkerCalls: true,
+      hang: ["workspace.list"],
+      onCall: (method) => void calls.push(method),
+      answers: { "statusBar.update": () => ({}), "notifications.show": () => ({}) },
+    }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => {} },
     events: {
@@ -667,14 +674,15 @@ test("a hanging attention poll releases its guard and deactivate settles (#300)"
 // #300: activating again without deactivate must not leak the first
 // activation's interval, hooks and look guard.
 test("activating again disposes the first activation's registrations (#300)", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-reactivate-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-reactivate-");
   const disposed: string[] = [];
   const disposable = (name: string) => ({ dispose: () => void disposed.push(name) });
   const orca = {
     panels: { handle: () => ({ dispose() {} }) },
-    host: { call: async () => ({ workspaces: [] }) },
+    // The realistic host (#304): nothing here is called beyond a list answering
+    // empty; allowWorkerCalls because activation's own look runs outside a
+    // panel request in this test (the refusal path is needsPanel's, below).
+    host: fakeOrcaHost({ workspaces: [], allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     storage: { get: async () => null, set: async () => {} },
     events: { on: () => disposable("workspace.changed") },

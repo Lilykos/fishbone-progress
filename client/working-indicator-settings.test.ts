@@ -7,8 +7,10 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { openSettingsFromGear } from "./gear-test-support.ts";
-import { chooseOption, openListbox, optionTexts } from "./gear-test-support.ts";
+import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { settleUntil } from "../test-support/mount.tsx";
+import { chooseOption, openListbox, optionTexts } from "../test-support/gear-test-support.ts";
 
 const WORKSPACE = "identity:working-indicator:local";
 const DIRECTORY = "/tmp/working-indicator-checkout";
@@ -83,7 +85,10 @@ function stubOrca(options: { tickets: unknown[]; agent: unknown; run: unknown; s
         }
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined) },
+    // The panel's host, realistic (#90): scoped agents.list, no silent undefined
+    // for a method Orca refuses. allowWorkerCalls because mounting the panel is
+    // serving its request; its effects call the host outside any one handler.
+    host: fakeOrcaHost({ workspaces: [{ id: WORKSPACE, kind: "worktree", name: "working-indicator-checkout", path: DIRECTORY }], focused: WORKSPACE, allowWorkerCalls: true }).host,
     settings: {
       get: async (key: string) => settings[key],
       set: async (key: string, value: unknown) => {
@@ -107,9 +112,6 @@ function ink(mark: Element | null): string[] {
     : [];
 }
 
-async function settle(predicate: () => boolean) {
-  for (let wait = 0; wait < 80 && !predicate(); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
-}
 
 // #103: the working indicator is one more Orca setting. It defaults to the
 // spinner, round-trips through `display.workingIndicator`, offers each style
@@ -142,9 +144,9 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   const panelText = () => element.textContent ?? "";
-  await settle(() => /T01: Signed URLs/.test(panelText()));
+  await settleUntil(() => /Task 01: Signed URLs/.test(panelText()));
   // The owner poll and the settings read both answer after the first paint.
-  await settle(() => Boolean(element.querySelector('[data-testid="working-indicator-spinner"]')));
+  await settleUntil(() => Boolean(element.querySelector('[data-testid="working-indicator-spinner"]')));
 
   // The default: the spinner, and the words on the row, so the animation is
   // never the only signal.
@@ -155,7 +157,7 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   );
 
   await openSettingsFromGear(element);
-  await settle(() => /Working indicator/.test(document.body.textContent ?? ""));
+  await settleUntil(() => /Working indicator/.test(document.body.textContent ?? ""));
   // Owner request: a one-line dropdown listing every style by name.
   let options = await openListbox(document.body, "Working indicator");
   assert.ok(options.length, "the Display section offers the working indicator as a dropdown");
@@ -169,9 +171,9 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   // Picking braille writes Orca's own setting, and the mounted row changes mark
   // without a reload (the panel reads the same store).
   await chooseOption(options, "Braille");
-  await settle(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "braille"));
+  await settleUntil(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "braille"));
   assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "braille"), "one write, to Orca's own setting");
-  await settle(() => Boolean(element.querySelector('[data-testid="working-indicator-braille"]')));
+  await settleUntil(() => Boolean(element.querySelector('[data-testid="working-indicator-braille"]')));
   assert.ok(element.querySelector('[data-testid="working-indicator-braille"]'), "the row follows the saved style live");
   assert.equal(element.querySelector('[data-testid="working-indicator-spinner"]'), null, "and stops drawing the old one");
   assert.ok(
@@ -182,7 +184,7 @@ test("the working indicator round-trips and the mounted rows follow it live (#10
   // Dots is still a choice, and it draws the new badge look.
   options = await openListbox(document.body, "Working indicator");
   await chooseOption(options, "Dots");
-  await settle(() => Boolean(element.querySelector('[data-testid="working-indicator-dots"]')));
+  await settleUntil(() => Boolean(element.querySelector('[data-testid="working-indicator-dots"]')));
   assert.ok(element.querySelector('[data-testid="working-indicator-dots"]'), "dots is a choice, drawn as the dots badge");
   assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "dots"));
   await act(async () => void unmount());
@@ -229,7 +231,7 @@ test("a mounted panel's working ink follows Orca switching the theme's variables
     // behind) draws the same ink; the three dots paint it three times.
     const rowMark = () => element.querySelector('[data-testid^="working-indicator-"]');
     const painted = () => [...new Set(ink(rowMark()))];
-    await settle(() => Boolean(rowMark()));
+    await settleUntil(() => Boolean(rowMark()));
     assert.ok(rowMark(), "the row draws its working mark");
     assert.deepEqual(painted(), ["rgb(255, 255, 255)"], "a dark panel paints the row's mark white");
 
@@ -237,7 +239,7 @@ test("a mounted panel's working ink follows Orca switching the theme's variables
       themeVariable("--orca-background", "#ffffff");
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    await settle(() => painted()[0] === "rgb(0, 0, 0)");
+    await settleUntil(() => painted()[0] === "rgb(0, 0, 0)");
     assert.deepEqual(painted(), ["rgb(0, 0, 0)"], "the same mounted row turns black with the panel");
 
     // A theme that paints its background instead of naming a variable counts too.
@@ -246,7 +248,7 @@ test("a mounted panel's working ink follows Orca switching the theme's variables
       root.style.backgroundColor = "#0b0b0d";
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    await settle(() => painted()[0] === "rgb(255, 255, 255)");
+    await settleUntil(() => painted()[0] === "rgb(255, 255, 255)");
     assert.deepEqual(painted(), ["rgb(255, 255, 255)"], "a painted dark theme turns it white again");
   } finally {
     clearThemeVariables();

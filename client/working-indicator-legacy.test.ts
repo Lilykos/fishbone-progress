@@ -8,8 +8,10 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { openSettingsFromGear } from "./gear-test-support.ts";
-import { openListbox, optionTexts } from "./gear-test-support.ts";
+import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { settleUntil } from "../test-support/mount.tsx";
+import { openListbox, optionTexts } from "../test-support/gear-test-support.ts";
 
 const WORKSPACE = "identity:working-indicator:local";
 const DIRECTORY = "/tmp/working-indicator-checkout";
@@ -84,7 +86,10 @@ function stubOrca(options: { tickets: unknown[]; agent: unknown; run: unknown; s
         }
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined) },
+    // The panel's host, realistic (#90): scoped agents.list, no silent undefined
+    // for a method Orca refuses. allowWorkerCalls because mounting the panel is
+    // serving its request; its effects call the host outside any one handler.
+    host: fakeOrcaHost({ workspaces: [{ id: WORKSPACE, kind: "worktree", name: "working-indicator-checkout", path: DIRECTORY }], focused: WORKSPACE, allowWorkerCalls: true }).host,
     settings: {
       get: async (key: string) => settings[key],
       set: async (key: string, value: unknown) => {
@@ -98,9 +103,6 @@ function stubOrca(options: { tickets: unknown[]; agent: unknown; run: unknown; s
   return { writes };
 }
 
-async function settle(predicate: () => boolean) {
-  for (let wait = 0; wait < 80 && !predicate(); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
-}
 
 for (const stored of ["agent"]) {
   test(`a stored working indicator of "${stored}" reads as the spinner in the row and the dropdown (#276)`, async () => {
@@ -131,13 +133,13 @@ for (const stored of ["agent"]) {
     document.body.append(element);
     let unmount!: () => void;
     await act(async () => void (unmount = mountClient(contribute, element)));
-    await settle(() => /T01: Legacy value/.test(element.textContent ?? ""));
-    await settle(() => Boolean(element.querySelector('[data-testid="working-indicator-spinner"]')));
+    await settleUntil(() => /Legacy value/.test(element.textContent ?? ""));
+    await settleUntil(() => Boolean(element.querySelector('[data-testid="working-indicator-spinner"]')));
     assert.ok(element.querySelector('[data-testid="working-indicator-spinner"]'), "the row draws the spinner");
     assert.equal(element.querySelector(`[data-testid="working-indicator-${stored}"]`), null, "and never the stored value");
 
     await openSettingsFromGear(element);
-    await settle(() => /Working indicator/.test(document.body.textContent ?? ""));
+    await settleUntil(() => /Working indicator/.test(document.body.textContent ?? ""));
     const options = await openListbox(document.body, "Working indicator");
     assert.ok(options.length, "the dropdown still opens");
     assert.equal(optionTexts(options).selected, "Spinner", "and shows Spinner as the selected style");

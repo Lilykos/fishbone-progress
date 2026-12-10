@@ -4,6 +4,7 @@ import { appendFile, mkdir, readFile, readdir, realpath, symlink } from "node:fs
 import { join, sep } from "node:path";
 import test from "node:test";
 import { tempFolder } from "../test-support/cleanup.ts";
+import { throwawayFileHome, throwawayHome } from "../test-support/home.ts";
 import { z } from "zod";
 import { defineRpc } from "@getpaseo/plugin";
 import { createServerContext, type OrcaServerApi } from "@getpaseo/plugin/server";
@@ -27,7 +28,11 @@ function fakeOrca(workspaces: Row[], settings: Record<string, unknown> = {}) {
   const listeners: ((change: { key: string }) => void)[] = [];
   const orca: OrcaServerApi = {
     panels: { handle: (name, handler) => (handlers.set(name, handler), { dispose: () => handlers.delete(name) }) },
-    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces, truncated: false } : undefined) },
+    // The realistic host (#90, #304): workspace.list answers the rows given.
+    // allowWorkerCalls because `request` below invokes handlers directly, as
+    // Orca does inside a panel request. (Row names are the ids: nothing reads
+    // a listed row's name, and listWorkspaces normalizes a missing one so.)
+    host: fakeOrcaHost({ workspaces: workspaces.map((row) => ({ ...row, name: row.id })), allowWorkerCalls: true }).host,
     settings: {
       get: async (key: string) => settings[key],
       onDidChange: (listener) => (listeners.push(listener), { dispose: () => listeners.splice(listeners.indexOf(listener), 1) }),
@@ -47,12 +52,9 @@ function fakeOrca(workspaces: Row[], settings: Record<string, unknown> = {}) {
 }
 
 async function gitDir(t: test.TestContext) {
-  const home = await tempFolder("fishbone-progress-home-");
+  const home = await throwawayHome(t, "fishbone-progress-home-");
   const root = await realpath(await tempFolder("fishbone-progress-wt-"));
   await mkdir(join(root, ".git"));
-  const previous = process.env.HOME;
-  process.env.HOME = home;
-  t.after(() => (process.env.HOME = previous));
   return { home, root };
 }
 
@@ -95,7 +97,7 @@ test("a workspace on another host is refused with a message saying so", async (t
 // panel can't name a workspace by a form its own list never gave it.
 test("a launch event's <repoId>::<path> resolves to the listed row, and a panel's request does not", async () => {
   const orca = {
-    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: [{ id: "identity:wt2:local:1", path: "/repo/main", hostId: "local" }] } : undefined) },
+    host: fakeOrcaHost({ workspaces: [{ id: "identity:wt2:local:1", kind: "worktree", name: "main", path: "/repo/main", hostId: "local" }], allowWorkerCalls: true }).host,
   } as unknown as OrcaServerApi;
   assert.deepEqual(await resolveWorkspace(orca, "identity:wt2:local:1"), { directory: "/repo/main" });
   assert.deepEqual(await resolveWorkspace(orca, "repo-1::/repo/main", { fromOrcaEvent: true }), { directory: "/repo/main" });
@@ -109,7 +111,7 @@ test("a launch event's <repoId>::<path> resolves to the listed row, and a panel'
 test("a truncated workspace list resolves a listed workspace and only unknowns an unlisted one (#300)", async () => {
   const orcaWith = (workspaces: { id: string; path: string; hostId: string | null }[], truncated: boolean) =>
     ({
-      host: { call: async (method: string) => (method === "workspace.list" ? { workspaces, truncated } : undefined) },
+      host: fakeOrcaHost({ workspaces: workspaces.map((row) => ({ ...row, kind: "worktree" as const, name: row.id })), truncated, allowWorkerCalls: true }).host,
     }) as unknown as OrcaServerApi;
   const local = { id: "w", path: "/repo/main", hostId: "local" };
   const remote = { id: "r", path: "/srv/repo", hostId: "ssh:box" };
@@ -124,7 +126,7 @@ test("a panel request a truncated list couldn't confirm is a retry, not an absen
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
   const orca = {
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose: () => handlers.delete(name) }) },
-    host: { call: async (method: string) => (method === "workspace.list" ? { workspaces: [], truncated: true } : undefined) },
+    host: fakeOrcaHost({ workspaces: [], truncated: true, allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   } as unknown as OrcaServerApi;
@@ -201,15 +203,19 @@ import { registerOrcaRequests } from "@getpaseo/plugin/server";
 
 // One throwaway HOME for the whole file: a test that restores the real one in t.after
 // could otherwise let a late write by the worker land in ~/.local/state (#187 review).
-process.env.HOME = await tempFolder("fishbone-progress-server-home-");
+await throwawayFileHome("fishbone-progress-server-home-");
 
 function fakeHost(calls: Record<string, (params: any) => unknown>, logs: string[] = [], has?: (method: string) => boolean) {
   const handlers = new Map<string, (input: unknown) => unknown>();
   const orca = {
     panels: { handle: (name: string, handler: (input: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
     // #54: `has` is Orca's own feature detection, host API 1.2. A host without it
-    // (older Orca) leaves it out, as the real one does.
-    host: { call: async (method: string, params: unknown) => calls[method]?.(params), ...(has ? { has } : {}) },
+    // (older Orca) leaves it out, as the real one does. The scripted answers ride
+    // the realistic fake (#304): a method a test did not script gets the fake's
+    // scoped built-in answer (or its refusal), never a silent undefined.
+    // allowWorkerCalls because `request` below invokes handlers directly, as
+    // Orca does inside a panel request.
+    host: fakeOrcaHost({ workspaces: [], allowWorkerCalls: true, answers: calls, ...(has ? { has } : {}) }).host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: (message: string) => void logs.push(message),
   } as unknown as OrcaServerApi;

@@ -5,9 +5,10 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, Fragment, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, createElement as h } from "react";
+import { QueryClient } from "@tanstack/react-query";
+import { mount as mountTree } from "../test-support/mount.tsx";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { ReviewControls, ReviewState } from "./review.tsx";
 import { MAX_REVIEW_COMMENT_CHARS } from "../shared/events.ts";
@@ -27,7 +28,10 @@ async function panel(replies: Reply) {
         return replies(name, input);
       },
     },
-    host: { call: async () => undefined },
+    // The realistic host (#90, #304): no method here is ever called, and one
+    // that were refused loudly instead of answering undefined. allowWorkerCalls
+    // because the mounted tree is the panel request being served.
+    host: fakeOrcaHost({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: "/w" }], focused: "w", allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -43,16 +47,12 @@ async function mount(element: unknown) {
     validated.push(filters);
     return invalidate(filters as never);
   }) as typeof client.invalidateQueries;
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => void root.render(h(QueryClientProvider, { client }, h(Fragment, null, element as never))));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  const view = await mountTree(element as never, { client, settleMs: 10 });
   return {
-    container,
+    container: view.container,
     validated,
-    text: () => container.textContent ?? "",
-    unmount: () => act(async () => root.unmount()),
+    text: view.text,
+    unmount: view.unmount,
   };
 }
 

@@ -6,13 +6,13 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount as mountTree, settleUntil } from "../test-support/mount.tsx";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { mountClient } from "./host.tsx";
 import contribute from "../index.client.tsx";
 import { EMPTY_DASHBOARD } from "../shared/dashboard.ts";
 import { LoadingSkeleton } from "../client/brand-header.tsx";
-import { waitFor, WAIT_STEP_MS } from "../test-support/wait.ts";
 
 const WORKSPACE = "identity:wt2:local:states";
 const DIRECTORY = "/work/shop/states";
@@ -33,7 +33,10 @@ function stubOrca(options: { focused: string | null; progress: () => unknown }) 
         return null;
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: options.focused } : method === "agents.list" ? { agents: [] } : undefined) },
+    // The realistic host (#90, #304): no focused workspace answers null, as
+    // Orca's readContext does with none open. allowWorkerCalls because
+    // mounting the panel is serving its request.
+    host: fakeOrcaHost({ workspaces: options.focused ? [{ id: options.focused, kind: "worktree", name: "states", path: DIRECTORY }] : [], focused: options.focused, allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -46,8 +49,7 @@ async function mount(t: test.TestContext) {
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   t.after(() => act(async () => unmount()));
-  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
-  const when = (done: () => boolean, label: string) => waitFor(async () => (await settle(), done()), Boolean, label, { step: 0 });
+  const when = (done: () => boolean, label: string) => settleUntil(done, label);
   return { element, when };
 }
 
@@ -107,15 +109,12 @@ test("with no workspace focused, the panel still shows the header and says what 
 });
 
 test("loading shows nothing for its first second, then blocks in the dashboard's shape, named for a screen reader", async () => {
-  document.body.innerHTML = "";
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => void root.render(h(LoadingSkeleton, { colors: orcaTheme.colors, delayMs: 60 })));
+  const view = await mountTree(h(LoadingSkeleton, { colors: orcaTheme.colors, delayMs: 60 }), { client: false, settleMs: 0 });
+  const container = view.container;
   const bar = container.querySelector('[role="progressbar"]') as HTMLElement;
   assert.equal(bar?.getAttribute("aria-label"), "Loading progress");
   assert.equal(getComputedStyle(bar).opacity, "0", "hidden at first: a fast load never flashes");
   await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
   assert.equal(getComputedStyle(container.querySelector('[role="progressbar"]') as HTMLElement).opacity, "1", "then shown");
-  await act(async () => root.unmount());
+  await view.unmount();
 });

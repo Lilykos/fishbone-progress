@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { WORDMARK_SVG } from "./wordmark-svg.ts";
 import { BrandLockup, LOCKUP_GAP, LOGO_SIZE, Wordmark, wordmarkSize } from "./wordmark.tsx";
@@ -15,12 +15,8 @@ import { BrandLockup, LOCKUP_GAP, LOGO_SIZE, Wordmark, wordmarkSize } from "./wo
 const colors = orcaTheme.colors;
 
 async function render(element: React.ReactElement) {
-  document.body.innerHTML = "";
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => void root.render(element));
-  return { container, stop: () => act(async () => root.unmount()) };
+  const view = await mount(element, { client: false, clearBody: true, settleMs: 0 });
+  return { container: view.container, stop: view.unmount };
 }
 
 test("the panel's wordmark is branding/fishbone/wordmark.svg, byte for byte", async () => {

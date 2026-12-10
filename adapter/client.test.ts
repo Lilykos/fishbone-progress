@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { agentSnapshot, createFocusStore, createSettingsStore, workspaceSnapshot, type OrcaFrame } from "./client-core.ts";
 import { questionSettings } from "../shared/settings.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 
 // A stand-in for an Orca panel's global `orca`.
 function fakeFrame(settings: Record<string, unknown> = {}, context: unknown = null) {
@@ -19,7 +20,17 @@ function fakeFrame(settings: Record<string, unknown> = {}, context: unknown = nu
       },
       onDidChange: (listener) => (settingListeners.push(listener), { dispose: () => settingListeners.splice(settingListeners.indexOf(listener), 1) }),
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? context : undefined) },
+    // The realistic host (#90, #304): the focused read answers from the fake's
+    // workspace list, as Orca answers it; no workspace in context is none
+    // focused. allowWorkerCalls: the focus store's load is the panel's own
+    // read, as a mounted panel's effects are.
+    host: fakeOrcaHost({
+      workspaces: (context as { workspaceId?: string } | null)?.workspaceId
+        ? [{ id: (context as { workspaceId: string }).workspaceId, kind: "worktree", name: (context as { displayName?: string }).displayName ?? "main", path: "/repo/main", branch: (context as { branch?: string }).branch }]
+        : [],
+      focused: (context as { workspaceId?: string } | null)?.workspaceId ?? null,
+      allowWorkerCalls: true,
+    }).host,
     on: (event: string, handler: (payload: unknown) => void) => {
       eventListeners.set(event, [...(eventListeners.get(event) ?? []), handler]);
       return { dispose() {} };

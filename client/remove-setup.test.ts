@@ -7,7 +7,9 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { openSettingsFromGear } from "./gear-test-support.ts";
+import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { settleUntil } from "../test-support/mount.tsx";
 
 const WORKSPACE = "identity:remove-setup:local";
 const DIRECTORY = "/tmp/remove-setup-checkout";
@@ -95,7 +97,10 @@ function stubOrca({ launcher: initial = "current" as State, skill: initialSkill 
         }
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined) },
+    // The panel's host, realistic (#90): scoped agents.list, no silent undefined
+    // for a method Orca refuses. allowWorkerCalls because mounting the panel is
+    // serving its request; its effects call the host outside any one handler.
+    host: fakeOrcaHost({ workspaces: [{ id: WORKSPACE, kind: "worktree", name: "remove-setup-checkout", path: DIRECTORY }], focused: WORKSPACE, allowWorkerCalls: true }).host,
     settings: {
       get: async (key: string) => settings[key],
       set: async (key: string, value: unknown) => void (settings[key] = value),
@@ -106,9 +111,6 @@ function stubOrca({ launcher: initial = "current" as State, skill: initialSkill 
   return { requests };
 }
 
-async function settle(predicate: () => boolean) {
-  for (let wait = 0; wait < 80 && !predicate(); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
-}
 
 const buttons = () => [...document.body.querySelectorAll<HTMLElement>("[role=button]")];
 const setup = () => document.body.querySelector<HTMLElement>('[data-testid="settings-group-setup"]');
@@ -119,9 +121,9 @@ test("Settings removes the command and the skill, and only on a press", async ()
   document.body.append(element);
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
-  await settle(() => /No progress recorded yet/.test(element.textContent ?? ""));
+  await settleUntil(() => /No progress recorded yet/.test(element.textContent ?? ""));
   await openSettingsFromGear(element);
-  await settle(() => /When an agent asks you a question/.test(document.body.textContent ?? ""));
+  await settleUntil(() => /What agents do while a question waits/.test(document.body.textContent ?? ""));
 
   assert.match(setup()?.textContent ?? "", /up to date/, "the installed setup reads as healthy");
   assert.equal(requests.filter((name) => name === "progress.setup.remove").length, 0, "opening the screen removes nothing");
@@ -129,7 +131,7 @@ test("Settings removes the command and the skill, and only on a press", async ()
   const remove = buttons().find((button) => button.textContent === "Remove");
   assert.ok(remove, "the installed setup offers a Remove");
   await act(async () => void remove.click());
-  await settle(() => /Install command/.test(document.body.textContent ?? ""));
+  await settleUntil(() => /Install command/.test(document.body.textContent ?? ""));
 
   assert.equal(requests.filter((name) => name === "progress.setup.remove").length, 1, "one Remove call, on the press");
   assert.match(document.body.textContent ?? "", /Install command/, "the removed command shows as installable again");
@@ -144,9 +146,9 @@ test("nothing installed: Settings offers the installs and no Remove", async () =
   document.body.append(element);
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
-  await settle(() => /No progress recorded yet/.test(element.textContent ?? ""));
+  await settleUntil(() => /No progress recorded yet/.test(element.textContent ?? ""));
   await openSettingsFromGear(element);
-  await settle(() => /When an agent asks you a question/.test(document.body.textContent ?? ""));
+  await settleUntil(() => /What agents do while a question waits/.test(document.body.textContent ?? ""));
 
   const labels = buttons().map((button) => button.textContent);
   assert.ok(labels.includes("Install command"), "the missing command is offered");

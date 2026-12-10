@@ -14,6 +14,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { throwawayFileHome } from "../test-support/home.ts";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { runCli, type CliOptions } from "./cli.ts";
@@ -24,9 +25,7 @@ import { findStore } from "./store.ts";
 // workflow.test.ts, so the real state folder is never touched.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-cli-args-home-")));
-process.env.HOME = HOME;
-test.after(() => rm(HOME, { recursive: true, force: true }));
+const HOME = await throwawayFileHome("fishbone-progress-cli-args-home-");
 
 const BUILT = fileURLToPath(new URL("../dist/server/cli.js", import.meta.url));
 const PACKAGE_VERSION = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version as string;

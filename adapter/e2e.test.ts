@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { tempFolder } from "../test-support/cleanup.ts";
+import { throwawayFileHome, throwawayHome } from "../test-support/home.ts";
+import { settled, settleAct } from "../test-support/mount.tsx";
 import { act } from "react";
 import { runCli } from "../server/cli.ts";
 import { findStore } from "../server/store.ts";
@@ -15,32 +17,32 @@ import { mountClient } from "./host.tsx";
 import contribute from "../index.client.tsx";
 import { orcaReply } from "../test-support/orca-transport.ts";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
-import { WAIT_STEP_MS, waitFor } from "../test-support/wait.ts";
+import { waitFor } from "../test-support/wait.ts";
 
 // Every dashboard these tests make lives under a throwaway HOME, set once for the whole
 // file: two tests that set none left e2e dashboards in the owner's real state folder
 // (56 found). A test that sets its own still may.
-process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
+const FILE_HOME = await throwawayFileHome("fishbone-progress-e2e-home-");
 
 test("these tests keep their dashboards out of the real state folder", () => {
-  assert.ok(findStore("/repo/x").directory.startsWith(`${process.env.HOME}/`), "the store resolves under the throwaway HOME");
+  assert.ok(findStore("/repo/x").directory.startsWith(`${FILE_HOME}/`), "the store resolves under the throwaway HOME");
 });
 
 const WORKSPACE = "identity:wt2:local:e2e";
+
+// The panel's own host (the realistic fake, #304), focused on this workspace:
+// mounting the panel is serving its request, so its host calls are allowed.
+const panelHost = (workspaces: Parameters<typeof fakeOrcaHost>[0]["workspaces"]) => fakeOrcaHost({ workspaces, focused: WORKSPACE, allowWorkerCalls: true }).host;
 
 // The panel settles on its own clock (a 3s poll), so a test waits for the state
 // it is about to assert instead of for a guessed number of sleeps (#101). Each
 // read settles one step under `act`, then checks; a wait ends at the first
 // matching read, and its timeout only bounds a state that never arrives.
 function panelWait(element: HTMLElement) {
-  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
-  const text = async () => {
-    await settle();
-    return element.textContent ?? "";
-  };
+  const text = async () => settled(() => element.textContent ?? "");
   const textWhen = (done: (text: string) => boolean, label: string) => waitFor(text, done, label, { step: 0 });
   const button = async (name: RegExp) => {
-    await settle();
+    await settled(() => undefined);
     // Buttons, and the tab strip's tabs (#59), which are how a task's dialog is read.
     // The label is matched on its own, so an anchored visible label and an
     // anchored aria-label both work.
@@ -54,9 +56,7 @@ function panelWait(element: HTMLElement) {
 }
 
 test("a run recorded with the command shows on upstream's dashboard in the Orca panel", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-e2e-home-");
   const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
@@ -86,7 +86,7 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   const panelRequests: string[] = [];
   (globalThis as Record<string, unknown>).orca = {
     plugin: { request: async (name: string, input: unknown) => (panelRequests.push(name), orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" }))) },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    host: panelHost([row]),
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -125,7 +125,7 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
   await panel.press(/^Use docs$/);
   const savedTo = await waitFor(
     async () => {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      await settleAct();
       return ((await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as { savedTo?: string }).savedTo;
     },
     Boolean,
@@ -136,9 +136,7 @@ test("a run recorded with the command shows on upstream's dashboard in the Orca 
 });
 
 test("a finished run's header reads the title, the workspace, the headline, Started, then Finished and its outcome", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-e2e-home-");
   const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
@@ -158,7 +156,7 @@ test("a finished run's header reads the title, the workspace, the headline, Star
   t.after(() => deactivate());
   (globalThis as Record<string, unknown>).orca = {
     plugin: { request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" })) },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    host: panelHost([row]),
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -189,9 +187,7 @@ test("a finished run's header reads the title, the workspace, the headline, Star
 // #17: a remote workspace says Progress isn't available there, and a workspace
 // that disappears while its panel is open stops showing its old dashboard.
 test("the panel for a remote workspace says so, and one whose workspace disappears drops its dashboard", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-e2e-home-");
   const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   await runCli(["start", "Soon gone"], { cwd: root, out: () => {} });
@@ -200,6 +196,7 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
   // The same array is mutated below, so the fake sees the workspace come and go.
   const fake = fakeOrcaHost({ workspaces: rows, allowWorkerCalls: true });
+  // (panelHost(rows) below passes that same array, so the panel's fake sees it too.)
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
     host: fake.host,
@@ -209,7 +206,7 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
   t.after(() => deactivate());
   (globalThis as Record<string, unknown>).orca = {
     plugin: { request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})), { panel: "p" })) },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    host: panelHost(rows),
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -242,9 +239,7 @@ test("the panel for a remote workspace says so, and one whose workspace disappea
 // #60: the fake transport is the headless Orca boundary. An over-budget reply is
 // refused there, the panel's real query retries, and the next (bounded) reply draws.
 test("an over-budget panel reply is refused and the next poll recovers", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-e2e-home-");
   const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   await runCli(["start", "Recovered run"], { cwd: root, out: () => {} });
@@ -283,7 +278,7 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
         return orcaReply(output);
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    host: panelHost([row]),
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -304,9 +299,7 @@ test("an over-budget panel reply is refused and the next poll recovers", async (
 // for deliverables. The review is recorded in the log as theirs — no agent is
 // messaged, started or credited, and no ticket moves.
 test("a deliverable's review lives in its task's Deliverables tab, and marking it reviewed records the owner's own review", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-e2e-home-");
   const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const cli = (...argv: string[]) => runCli(argv, { cwd: root, out: () => {} });
@@ -318,15 +311,10 @@ test("a deliverable's review lives in its task's Deliverables tab, and marking i
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
   const hostCalls: string[] = [];
   const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
-  const fake = fakeOrcaHost({ workspaces: [row], allowWorkerCalls: true });
+  const fake = fakeOrcaHost({ workspaces: [row], allowWorkerCalls: true, onCall: (method) => hostCalls.push(method) });
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
-    host: {
-      call: (method: string, params?: unknown) => {
-        hostCalls.push(method);
-        return fake.host.call(method, params);
-      },
-    },
+    host: fake.host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
@@ -346,7 +334,7 @@ test("a deliverable's review lives in its task's Deliverables tab, and marking i
         return orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" }));
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    host: panelHost([row]),
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -383,7 +371,7 @@ test("a deliverable's review lives in its task's Deliverables tab, and marking i
   // the state it last read, because it is the reread that changes it.
   await waitFor(
     async () => {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      await settleAct();
       return held.size;
     },
     (count) => count > 0,
@@ -421,9 +409,7 @@ test("a deliverable's review lives in its task's Deliverables tab, and marking i
 // the panel's sandboxed page reads the copy instead of saying it is outside the
 // focused workspace (the popover a page outside the workspace drew).
 test("an HTML report recorded from another worktree previews in the panel's sandboxed page", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-e2e-home-");
   const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const worker = await realpath(await tempFolder("fishbone-progress-e2e-worker-"));
@@ -440,7 +426,7 @@ test("an HTML report recorded from another worktree previews in the panel's sand
   const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
-    host: { call: (method: string, params?: unknown) => fake.host.call(method, params) },
+    host: fake.host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
@@ -449,7 +435,7 @@ test("an HTML report recorded from another worktree previews in the panel's sand
     plugin: {
       request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" })),
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    host: panelHost([row]),
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -467,7 +453,7 @@ test("an HTML report recorded from another worktree previews in the panel's sand
   // file's name, so waiting for the name would race the read.
   const frame = await waitFor(
     async () => {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      await settleAct();
       // The copy is named for its run and deliverable: one run's report is
       // never another run's file.
       return [...document.querySelectorAll("iframe")].find((node) => /^review-[0-9a-f]{8}-r\d+-D1\.html$/.test(node.getAttribute("title") ?? "")) ?? null;
@@ -489,9 +475,7 @@ test("an HTML report recorded from another worktree previews in the panel's sand
 // draws its links as links; pressing one asks the bundled worker to open the
 // file, and the worker hands Orca the path relative to the workspace.
 test("a local link in a Markdown deliverable's preview opens that file in an Orca tab", async (t) => {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-e2e-home-");
   const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   await mkdir(join(root, "docs"));
@@ -508,10 +492,10 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
   const row = { id: WORKSPACE, kind: "worktree" as const, name: "e2e", path: root, branch: "main", hostId: "local", status: { state: "working" as const } };
   // The panel's requests reach the worker's handler directly, as Orca does
   // inside a panel request, so the fake allows the worker's host calls.
-  const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
+  const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true, answers: { "editor.open": (params) => (opened.push(params), { opened: true }) } });
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
-    host: { call: async (method: string, params?: unknown) => (method === "editor.open" ? (opened.push(params), { opened: true }) : fake.host.call(method, params)) },
+    host: fake.host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
@@ -520,7 +504,7 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
     plugin: {
       request: async (name: string, input: unknown) => orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" })),
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    host: panelHost([row]),
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -536,7 +520,7 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
   await panel.press(/^Open Report$/);
   const link = await waitFor(
     async () => {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      await settleAct();
       return [...document.querySelectorAll("a")].find((node) => node.textContent === "the spec") ?? null;
     },
     (node) => Boolean(node),
@@ -546,7 +530,7 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
   await act(async () => void link!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   await waitFor(
     async () => {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      await settleAct();
       return opened;
     },
     (calls) => calls.length > 0,
@@ -563,9 +547,7 @@ test("a local link in a Markdown deliverable's preview opens that file in an Orc
 // live run reusing D1 — and its recovery actions have to be pressable while the
 // run browser is still open.
 async function archivedPagePanel(t: test.TestContext, html: string, extension = "html") {
-  const previous = process.env.HOME;
-  process.env.HOME = await tempFolder("fishbone-progress-e2e-home-");
-  t.after(() => (process.env.HOME = previous));
+  await throwawayHome(t, "fishbone-progress-e2e-home-");
   const root = await realpath(await tempFolder("fishbone-progress-e2e-"));
   execFileSync("git", ["init", "-q", root]);
   const scratch = await realpath(await tempFolder("fishbone-progress-e2e-scratch-"));
@@ -590,7 +572,7 @@ async function archivedPagePanel(t: test.TestContext, html: string, extension = 
   const fake = fakeOrcaHost({ workspaces: [row], focused: WORKSPACE, allowWorkerCalls: true });
   activate({
     panels: { handle: (name: string, handler: (input: unknown, context: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
-    host: { call: (method: string, params?: unknown) => fake.host.call(method, params) },
+    host: fake.host,
     settings: { get: async () => undefined, onDidChange: () => ({ dispose() {} }) },
     log: () => {},
   });
@@ -611,7 +593,7 @@ async function archivedPagePanel(t: test.TestContext, html: string, extension = 
         return orcaReply(await handlers.get(name)!(JSON.parse(JSON.stringify(input ?? {})) as never, { panel: "p" }));
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : undefined) },
+    host: panelHost([row]),
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -625,7 +607,7 @@ async function archivedPagePanel(t: test.TestContext, html: string, extension = 
   const sheetWhen = (done: (text: string) => boolean, label: string) =>
     waitFor(
       async () => {
-        await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+        await settleAct();
         return sheet();
       },
       done,
@@ -662,7 +644,7 @@ test("an archived run's repaired HTML report opens in the panel's page preview",
   await act(async () => void retry!.click());
   const frame = await waitFor(
     async () => {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+      await settleAct();
       return [...document.querySelectorAll("iframe")].find((node) => (node.getAttribute("srcdoc") ?? "").includes("Archived review")) ?? null;
     },
     (node) => Boolean(node),
@@ -721,7 +703,7 @@ test("an oversized archived page's Copy names the copy, not the recorded path", 
     assert.ok(copy, "the notice offers its path");
     assert.equal(copy!.closest("[inert]"), null, "and it is pressable above the run browser");
     await act(async () => void copy!.click());
-    await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+    await settleAct();
     const verified = await realpath(join(findStore(root).directory, "attachments"));
     assert.equal(copied.length, 1, "one path was copied");
     assert.ok(copied[0].startsWith(verified), `the copy is the file the worker read: ${copied[0]}`);
@@ -755,5 +737,5 @@ test("an oversized archived page's Copy names the copy, not the recorded path", 
 
 async function openArchivedRow(spot: Awaited<ReturnType<typeof archivedPagePanel>>) {
   await spot.panel.press(/^Open Review page$/);
-  await act(async () => new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS)));
+  await settleAct();
 }

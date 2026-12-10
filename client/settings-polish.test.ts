@@ -7,7 +7,9 @@ import { readFile } from "node:fs/promises";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { openSettingsFromGear } from "./gear-test-support.ts";
+import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { settleUntil } from "../test-support/mount.tsx";
 
 const WORKSPACE = "identity:settings-polish:local";
 const DIRECTORY = "/tmp/settings-polish-checkout";
@@ -82,7 +84,10 @@ function stubOrca(stored: Record<string, unknown> = {}) {
         }
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined) },
+    // The panel's host, realistic (#90): scoped agents.list, no silent undefined
+    // for a method Orca refuses. allowWorkerCalls because mounting the panel is
+    // serving its request; its effects call the host outside any one handler.
+    host: fakeOrcaHost({ workspaces: [{ id: WORKSPACE, kind: "worktree", name: "settings-polish-checkout", path: DIRECTORY }], focused: WORKSPACE, allowWorkerCalls: true }).host,
     settings: {
       get: async (key: string) => (reads.push(key), settings[key]),
       set: async (key: string, value: unknown) => {
@@ -96,9 +101,6 @@ function stubOrca(stored: Record<string, unknown> = {}) {
   return { reads, writes };
 }
 
-async function settle(predicate: () => boolean) {
-  for (let wait = 0; wait < 80 && !predicate(); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
-}
 
 test("the manifest keeps only the settings that still exist, with no new access", async () => {
   const manifest = JSON.parse(await readFile(new URL("../orca-plugin.json", import.meta.url), "utf8"));
@@ -131,12 +133,12 @@ test("Settings is English only, the notifications switch and the mode cards save
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   const panelText = () => element.textContent ?? "";
-  await settle(() => /No progress recorded yet/.test(panelText()));
+  await settleUntil(() => /No progress recorded yet/.test(panelText()));
   assert.match(panelText(), /No progress recorded yet/, "the panel is English even with zh-CN stored");
   assert.doesNotMatch(panelText(), /尚未记录进度/, "the stored language is ignored");
 
   await openSettingsFromGear(element);
-  await settle(() => /Keep building/.test(document.body.textContent ?? ""));
+  await settleUntil(() => /Keep building/.test(document.body.textContent ?? ""));
   const settingsText = () => document.body.textContent ?? "";
   assert.match(settingsText(), /Keep building/, "the cog opens Progress's Settings");
   assert.match(settingsText(), /Notify me when an agent asks a question/, "the settings copy is English");
@@ -156,9 +158,9 @@ test("Settings is English only, the notifications switch and the mode cards save
   assert.equal(toggle.getAttribute("aria-checked"), "true", "it shows the stored value");
   assert.equal(toggle.textContent, "", "the state is the knob, not On/Off text");
   await act(async () => void toggle.click());
-  await settle(() => writes.length >= 1);
+  await settleUntil(() => writes.length >= 1);
   assert.deepEqual(writes[0], ["notifications.questions", false], "one write, to Orca's own setting");
-  await settle(() => document.body.querySelector<HTMLElement>('[role="switch"]')?.getAttribute("aria-checked") === "false");
+  await settleUntil(() => document.body.querySelector<HTMLElement>('[role="switch"]')?.getAttribute("aria-checked") === "false");
   assert.equal(document.body.querySelector<HTMLElement>('[role="switch"]')?.getAttribute("aria-checked"), "false", "the switch shows the saved value");
 
   // The question mode: a radio-card group describing what the agent does.
@@ -174,9 +176,9 @@ test("Settings is English only, the notifications switch and the mode cards save
   assert.match(cards[1].textContent ?? "", /Work aroundAgents hold what your answer affects and keep working on the rest\./);
   assert.match(cards[2].textContent ?? "", /Keep buildingAgents build their recommended option while you decide/);
   await act(async () => void cards[2].click());
-  await settle(() => writes.length >= 2);
+  await settleUntil(() => writes.length >= 2);
   assert.deepEqual(writes[1], ["questions.mode", "keep-building"], "the same questions.mode value is saved");
-  await settle(() => [...group.querySelectorAll<HTMLElement>('[role="radio"]')][2]?.getAttribute("aria-checked") === "true");
+  await settleUntil(() => [...group.querySelectorAll<HTMLElement>('[role="radio"]')][2]?.getAttribute("aria-checked") === "true");
   assert.deepEqual(
     [...group.querySelectorAll<HTMLElement>('[role="radio"]')].map((card) => card.getAttribute("aria-checked")),
     ["false", "false", "true"],

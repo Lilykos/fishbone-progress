@@ -71,6 +71,22 @@ export type FakeOrcaHostOptions = {
   // `workspace.list` answers truncated: the list was cut, so a missing
   // workspace is unknown, not absent (#300).
   truncated?: boolean;
+  // A host method the fake does not model (`statusBar.update`, `editor.open`,
+  // `terminal.*`, `shell.openExternal`, …), or a modeled one whose answer a
+  // test must script (a refused `workspace.readContext`, a `workspace.list`
+  // that waits). Wins over the built-in answers below; may throw, reject or
+  // never settle, as the real call would. Naming the method here is the
+  // deliberate, grep-able way to need a kinder answer (#90, #304) — there is
+  // no blanket return-undefined host.
+  answers?: Record<string, (params?: unknown) => unknown>;
+  // Observe every call attempt, refused ones included, without changing any
+  // answer: the spy a test asserts on (method and params) instead of wrapping
+  // `host.call` itself (#304).
+  onCall?: (method: string, params?: unknown) => void;
+  // `host.has`, Orca's feature detection (host API 1.2): the methods this host
+  // offers, as a list or a predicate. Left out, the host has no `has` at all,
+  // as an older Orca does.
+  has?: string[] | ((method: string) => boolean);
 };
 
 export function fakeOrcaHost(options: FakeOrcaHostOptions) {
@@ -80,8 +96,10 @@ export function fakeOrcaHost(options: FakeOrcaHostOptions) {
 
   const call = async (method: string, params?: unknown): Promise<unknown> => {
     calls.push(method);
+    options.onCall?.(method, params);
     if (!inRequest) throw hostCallError("not_permitted", `${method} is only available while serving a panel request`);
     if (options.hang?.includes(method)) return new Promise<never>(() => {});
+    if (method in (options.answers ?? {})) return options.answers![method](params);
     if (method === "workspace.list") {
       return { workspaces: options.workspaces.map((row) => ({ hostId: "local", ...row })), ...(options.truncated ? { truncated: true } : {}) };
     }
@@ -122,5 +140,7 @@ export function fakeOrcaHost(options: FakeOrcaHostOptions) {
     }
   }
 
-  return { host: { call }, request, calls };
+  const offers = typeof options.has === "function" ? options.has : options.has?.includes.bind(options.has);
+  const host = { call, ...(offers ? { has: offers } : {}) };
+  return { host, request, calls };
 }

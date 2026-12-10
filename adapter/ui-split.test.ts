@@ -6,15 +6,12 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { BorderedButton, borderedButtonStyle, ensurePageStyle, Modal, useReducedMotion } from "@getpaseo/plugin/client/ui";
 
 async function render(element: ReturnType<typeof h>) {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => root.render(element));
-  return { container, unmount: () => act(async () => root.unmount()) };
+  const view = await mount(element, { client: false, settleMs: 0 });
+  return { container: view.container, unmount: view.unmount };
 }
 
 test("the modal close button's hit area is at least 44px", async () => {

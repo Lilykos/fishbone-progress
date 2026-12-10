@@ -3,15 +3,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement as h } from "react";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { copyText, Icon, Markdown, Modal, pageDocument, type PageTarget, ToastHost, useToast } from "@getpaseo/plugin/client/ui";
 
 async function render(element: ReturnType<typeof h>) {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => root.render(element));
-  return { container, rerender: (next: ReturnType<typeof h>) => act(async () => root.render(next)), unmount: () => act(async () => root.unmount()) };
+  const view = await mount(element, { client: false, settleMs: 0 });
+  return { container: view.container, rerender: (next: ReturnType<typeof h>) => view.rerender(next, 0), unmount: view.unmount };
 }
 
 // The panel's global `orca`, recording what the UI asks of it.
@@ -19,7 +17,10 @@ function stubOrca() {
   const calls: unknown[][] = [];
   (globalThis as Record<string, unknown>).orca = {
     plugin: { request: async (...args: unknown[]) => void calls.push(["request", ...args]) },
-    host: { call: async (...args: unknown[]) => void calls.push(["host", ...args]) },
+    // Recorded through the fake's onCall (#304), its answers realistic:
+    // shell.openExternal is a void host method, scripted to resolve as Orca's
+    // own call does; anything else the UI asked of the host would refuse.
+    host: fakeOrcaHost({ workspaces: [], allowWorkerCalls: true, onCall: (method, params) => void calls.push(params === undefined ? ["host", method] : ["host", method, params]), answers: { "shell.openExternal": () => undefined } }).host,
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
@@ -658,7 +659,9 @@ test("a Markdown link to an HTML page opens the panel's preview instead of a tab
 test("a malformed or refused Markdown link shows a toast", async () => {
   (globalThis as Record<string, unknown>).orca = {
     plugin: { request: async () => ({ opened: false }) },
-    host: { call: async () => undefined },
+    // No host method is called here (links go through the worker); the fake
+    // refuses any that were, instead of answering undefined (#90, #304).
+    host: fakeOrcaHost({ workspaces: [], allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };

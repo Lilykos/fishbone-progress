@@ -6,6 +6,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { throwawayFileHome } from "../test-support/home.ts";
 import { fileURLToPath } from "node:url";
 import { readProgress } from "./progress-file.ts";
 import { runCli, type CliOptions } from "./cli.ts";
@@ -14,9 +15,7 @@ import { dashboardText } from "../shared/show.ts";
 import { headlineText, parseProgress, reduceProgress } from "../shared/dashboard.ts";
 import { taskTitle } from "../shared/task.ts";
 
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "task-titles-home-")));
-process.env.HOME = HOME;
-test.after(() => rm(HOME, { recursive: true, force: true }));
+const HOME = await throwawayFileHome("task-titles-home-");
 
 async function temp(t: TestContext): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "task-titles-"));

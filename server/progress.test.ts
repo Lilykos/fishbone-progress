@@ -7,6 +7,7 @@ import { appendFile, chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, 
 import { hostname, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { swapHome, throwawayFileHome } from "../test-support/home.ts";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
@@ -55,9 +56,7 @@ import { parseBlocks } from "../shared/blocks.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-home-")));
-process.env.HOME = HOME;
-test.after(() => rm(HOME, { recursive: true, force: true }));
+const HOME = await throwawayFileHome("fishbone-progress-home-");
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd })).stdout;
 
@@ -2860,8 +2859,8 @@ test("uninstall removes the command and the skill links the plugin wrote, and ke
   // A temp home and a PATH without skillshare: this run is about the agent folders.
   // The two are set in place, not by replacing process.env: os.homedir() reads the
   // environment the process started with, and only a set value reaches it.
-  const { HOME, PATH } = process.env;
-  process.env.HOME = home;
+  const { PATH } = process.env;
+  const restoreHome = swapHome(home);
   process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
   try {
     const output: string[] = [];
@@ -2879,7 +2878,7 @@ test("uninstall removes the command and the skill links the plugin wrote, and ke
     assert.equal(await runCli(["uninstall", "--help"], { cwd: w.directory, out: (line) => help.push(line) }), 0);
     assert.match(help[0], /^Usage: fishbone-progress uninstall \[path\]/, "uninstall has its own usage");
   } finally {
-    process.env.HOME = HOME;
+    restoreHome();
     process.env.PATH = PATH;
   }
 });
@@ -2895,8 +2894,8 @@ test("uninstall leaves a command and a skill this plugin didn't write", async (t
     await mkdir(path, { recursive: true });
     await writeFile(join(path, "SKILL.md"), "theirs\n");
   }
-  const { HOME, PATH } = process.env;
-  process.env.HOME = home;
+  const { PATH } = process.env;
+  const restoreHome = swapHome(home);
   process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
   try {
     const output: string[] = [];
@@ -2906,7 +2905,7 @@ test("uninstall leaves a command and a skill this plugin didn't write", async (t
     assert.equal(await readFile(target, "utf8"), "#!/bin/sh\necho mine\n", "another tool's command stays");
     for (const path of skillPaths) assert.equal(await readFile(join(path, "SKILL.md"), "utf8"), "theirs\n", "and so does another tool's skill");
   } finally {
-    process.env.HOME = HOME;
+    restoreHome();
     process.env.PATH = PATH;
   }
 });

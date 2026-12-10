@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { clientHarness } from "../test-support/client-harness.mjs";
 // The real component, for the render under a reduced-motion preference.
 import { AgentMark } from "./agent-mark.tsx";
@@ -125,12 +125,10 @@ test("the dialog's timeline follows its ticket's owner, and the run only without
 
 // M8: the marks are the agents' own, monochrome, named on hover and to a reader.
 test("each kind draws its brand mark, named on hover and to a screen reader; unknown kinds keep the bot", async () => {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
+  const view = await mount(h(AgentMark, { kind: "claude", color: "#71717a" }), { client: false, settleMs: 10 });
+  const container = view.container;
   const draw = async (kind: string | null) => {
-    await act(async () => void root.render(h(AgentMark, { kind, color: "#71717a" })));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    await view.rerender(h(AgentMark, { kind, color: "#71717a" }), 10);
   };
   await draw("claude");
   const titled = container.querySelector("[title]") as HTMLElement;
@@ -147,5 +145,5 @@ test("each kind draws its brand mark, named on hover and to a screen reader; unk
   assert.equal(container.querySelector("[title]"), null, "the bot claims no brand");
   assert.ok(container.querySelector("svg"), "the bot is still a glyph");
   assert.equal(container.textContent, "");
-  await act(async () => root.unmount());
+  await view.unmount();
 });

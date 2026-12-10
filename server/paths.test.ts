@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { test, type TestContext } from "node:test";
+import { throwawayFileHome } from "../test-support/home.ts";
 import { canonicalForCompare, dashboardRoot, expandHome, isInside, outside, rootedPath } from "./paths.ts";
 
 // The composition every call site used before #296.
@@ -19,9 +20,7 @@ function wasInside(root: string, path: string): boolean {
 
 // A throwaway HOME so the Paseo-state refusal below never touches the real
 // ~/.local/state/paseo-progress, the same guard the other server tests use.
-const HOME = realpathSync(await mkdtemp(join(tmpdir(), "fishbone-progress-paths-home-")));
-process.env.HOME = HOME;
-test.after(() => rm(HOME, { recursive: true, force: true }));
+const HOME = await throwawayFileHome("fishbone-progress-paths-home-");
 
 async function temp(t: TestContext): Promise<string> {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-paths-")));

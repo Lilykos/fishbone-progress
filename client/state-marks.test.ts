@@ -6,7 +6,7 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, createElement as h, Fragment } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { ICONS } from "../adapter/icons.ts";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 import { FinishedRow } from "./ticket-row.tsx";
@@ -44,12 +44,8 @@ const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
 });
 
 async function render(element: React.ReactElement) {
-  document.body.innerHTML = "";
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => void root.render(element));
-  return { container, stop: () => act(async () => root.unmount()) };
+  const view = await mount(element, { client: false, clearBody: true, settleMs: 0 });
+  return { container: view.container, stop: view.unmount };
 }
 
 // What a Tab press reaches, in document order.

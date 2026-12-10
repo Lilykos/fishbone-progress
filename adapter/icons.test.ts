@@ -3,17 +3,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement as h } from "react";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { attachmentIcon, type Attachment } from "../shared/attachments.ts";
 import { ICONS } from "./icons.ts";
 
 async function render(name: string) {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => root.render(h(Icon, { name })));
-  return { container, unmount: () => act(async () => root.unmount()) };
+  const view = await mount(h(Icon, { name }), { client: false, settleMs: 0 });
+  return { container: view.container, unmount: view.unmount };
 }
 
 test("every attachment icon mapping has a registered glyph", () => {
