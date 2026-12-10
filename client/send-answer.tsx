@@ -202,18 +202,20 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
         ) : unavailable ? (
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{unavailable}</Text>
         ) : null}
+        {/* #303: each chip's transparent outer padding (9-11px) makes its target 44px tall around the unchanged tinted box inside. */}
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           {copyOnly || refused ? (
             <PressScale
               accessibilityRole="button"
               onPress={() => void copyAnswer()}
               hitSlop={4}
+              outerStyle={{ paddingVertical: 10 }}
               style={({ pressed }) => ({
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 4,
                 paddingHorizontal: 8,
-                paddingVertical: 14,
+                paddingVertical: 4,
                 borderRadius: 4,
                 ...raised(colors),
                 backgroundColor: pressed ? button.pressed : button.rest,
@@ -229,13 +231,14 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
               disabled={deliver.isPending || !target.data?.available}
               onPress={() => deliver.mutate()}
               hitSlop={4}
+              outerStyle={{ paddingVertical: 11 }}
               style={({ pressed }) => ({
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 4,
                 paddingLeft: 6,
                 paddingRight: 8,
-                paddingVertical: 14,
+                paddingVertical: 3,
                 borderRadius: 4,
                 ...raised(colors),
                 backgroundColor: pressed ? button.pressed : button.rest,
@@ -253,9 +256,10 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
               disabled={busy}
               onPress={() => onChanging(true)}
               hitSlop={4}
+              outerStyle={{ paddingVertical: 10 }}
               style={({ pressed }) => ({
                 paddingHorizontal: 8,
-                paddingVertical: 14,
+                paddingVertical: 4,
                 borderRadius: 4,
                 ...raised(colors),
                 backgroundColor: pressed ? button.pressed : button.rest,
@@ -303,10 +307,11 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
             disabled={busy}
             onPress={() => record.mutate(true)}
             hitSlop={4}
+            outerStyle={{ paddingVertical: 10 }}
             style={({ pressed }) => ({
               alignSelf: "flex-start",
               paddingHorizontal: 8,
-              paddingVertical: 14,
+              paddingVertical: 4,
               borderRadius: 4,
               ...raised(colors),
               backgroundColor: pressed ? button.pressed : button.rest,
@@ -322,12 +327,13 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
           disabled={!canRecord || busy}
           onPress={() => record.mutate(false)}
           hitSlop={4}
+          outerStyle={{ paddingVertical: 9 }}
           style={({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",
             gap: 4,
             paddingHorizontal: 10,
-            paddingVertical: 14,
+            paddingVertical: 5,
             borderRadius: 6,
             backgroundColor: pressed ? colors.accent : canRecord && !busy ? colors.accent : colors.surface2,
             opacity: canRecord && !busy ? 1 : 0.6,
@@ -343,7 +349,8 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
             accessibilityRole="button"
             onPress={() => onChanging(false)}
             hitSlop={4}
-            style={({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 14, borderRadius: 4, backgroundColor: pressed ? button.pressed : "transparent" })}
+            outerStyle={{ paddingVertical: 10 }}
+            style={({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? button.pressed : "transparent" })}
           >
             <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{m.cancel}</Text>
           </PressScale>

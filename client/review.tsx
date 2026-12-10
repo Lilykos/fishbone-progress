@@ -236,7 +236,8 @@ function ReviewButton({
   primary?: boolean;
   onPress(): void;
 }) {
-  // #303: the 16px label with 14px above and below is a 44px target.
+  // #303: transparent padding on the pressable around the unchanged tinted chip
+  // (16px label, 3px above and below) makes the whole target 44px tall.
   return (
     <PressScale
       accessibilityRole="button"
@@ -245,9 +246,10 @@ function ReviewButton({
       aria-disabled={disabled}
       onPress={onPress}
       hitSlop={4}
+      outerStyle={{ paddingVertical: 11 }}
       style={({ pressed }) => ({
         paddingHorizontal: 8,
-        paddingVertical: 14,
+        paddingVertical: 3,
         borderRadius: 4,
         ...raised(colors),
         backgroundColor: pressed ? colors.surface2 : primary ? colors.surface1 : colors.surface0,

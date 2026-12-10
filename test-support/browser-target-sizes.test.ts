@@ -1,8 +1,10 @@
 // #303: the listed small controls (the error Retry, Open workspace, the empty
 // state's disclosure, the review buttons and the answer chips) measure at least
 // 44px in both directions in a real browser, so the 44px target does not rest on
-// hitSlop alone. The conflict replace chip is reached by pressing Record answer,
-// which the fixture's worker refuses as a conflict.
+// hitSlop alone. The chips whose tint fills their box carry that 44px as
+// transparent padding around the unchanged visual chip, so their inner tinted
+// box (a button's first child) stays under 44px. The conflict replace chip is
+// reached by pressing Record answer, which the fixture's worker refuses.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,13 +12,15 @@ import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./brow
 
 const fixture = fileURLToPath(new URL("./browser-target-sizes-fixture.tsx", import.meta.url));
 
-type Measured = { text: string; label: string | null; width: number; height: number };
+type Measured = { text: string; label: string | null; width: number; height: number; childHeight: number | null };
 
-// Every button's words and box, by its own role.
+// Every button's words and box, by its own role, plus its first child's height:
+// for a PressScale chip that child is the tinted visual box inside the pressable.
 function measure(page: BrowserPage) {
   return page.evaluate<Measured[]>(`(() => [...document.querySelectorAll('[role="button"]')].map((node) => {
     const box = node.getBoundingClientRect();
-    return { text: node.textContent.trim(), label: node.getAttribute("aria-label"), width: box.width, height: box.height };
+    const child = node.firstElementChild?.getBoundingClientRect();
+    return { text: node.textContent.trim(), label: node.getAttribute("aria-label"), width: box.width, height: box.height, childHeight: child ? child.height : null };
   }))()`);
 }
 
@@ -35,12 +39,19 @@ const EXPECTED = [
   "Cancel",
 ] as const;
 
+// The tinted chips restructured to transparent outer padding: their visual box
+// (the first child) keeps its pre-#303 height, well under the 44px target.
+const INNER_UNCHANGED = new Set(["Mark reviewed", "Request changes", "Change", "Copy answer", "Change answer", "Type it into the terminal", "Record answer", "Cancel", "Record A instead"]);
+
 function assertAtLeast44(buttons: Measured[], text: string) {
   const found = buttons.filter((button) => button.text === text);
   assert.ok(found.length > 0, `${text}: drawn`);
   for (const button of found) {
     assert.ok(button.height >= 43.5, `${text}: at least 44px tall (${button.height.toFixed(1)}px)`);
     assert.ok(button.width >= 43.5, `${text}: at least 44px wide (${button.width.toFixed(1)}px)`);
+    if (INNER_UNCHANGED.has(text)) {
+      assert.ok(button.childHeight !== null && button.childHeight > 0 && button.childHeight < 44, `${text}: tinted box unchanged, under 44px (${button.childHeight?.toFixed(1)}px)`);
+    }
   }
   return found.length;
 }

@@ -45499,12 +45499,13 @@ function AnswerFlowIn({ question, colors: colors6, selected, text: text3, onText
             accessibilityRole: "button",
             onPress: () => void copyAnswer(),
             hitSlop: 4,
+            outerStyle: { paddingVertical: 10 },
             style: ({ pressed }) => ({
               flexDirection: "row",
               alignItems: "center",
               gap: 4,
               paddingHorizontal: 8,
-              paddingVertical: 14,
+              paddingVertical: 4,
               borderRadius: 4,
               ...raised(colors6),
               backgroundColor: pressed ? button.pressed : button.rest
@@ -45522,13 +45523,14 @@ function AnswerFlowIn({ question, colors: colors6, selected, text: text3, onText
             disabled: deliver.isPending || !target.data?.available,
             onPress: () => deliver.mutate(),
             hitSlop: 4,
+            outerStyle: { paddingVertical: 11 },
             style: ({ pressed }) => ({
               flexDirection: "row",
               alignItems: "center",
               gap: 4,
               paddingLeft: 6,
               paddingRight: 8,
-              paddingVertical: 14,
+              paddingVertical: 3,
               borderRadius: 4,
               ...raised(colors6),
               backgroundColor: pressed ? button.pressed : button.rest,
@@ -45547,9 +45549,10 @@ function AnswerFlowIn({ question, colors: colors6, selected, text: text3, onText
             disabled: busy,
             onPress: () => onChanging(true),
             hitSlop: 4,
+            outerStyle: { paddingVertical: 10 },
             style: ({ pressed }) => ({
               paddingHorizontal: 8,
-              paddingVertical: 14,
+              paddingVertical: 4,
               borderRadius: 4,
               ...raised(colors6),
               backgroundColor: pressed ? button.pressed : button.rest
@@ -45597,10 +45600,11 @@ function AnswerFlowIn({ question, colors: colors6, selected, text: text3, onText
           disabled: busy,
           onPress: () => record.mutate(true),
           hitSlop: 4,
+          outerStyle: { paddingVertical: 10 },
           style: ({ pressed }) => ({
             alignSelf: "flex-start",
             paddingHorizontal: 8,
-            paddingVertical: 14,
+            paddingVertical: 4,
             borderRadius: 4,
             ...raised(colors6),
             backgroundColor: pressed ? button.pressed : button.rest
@@ -45617,12 +45621,13 @@ function AnswerFlowIn({ question, colors: colors6, selected, text: text3, onText
           disabled: !canRecord || busy,
           onPress: () => record.mutate(false),
           hitSlop: 4,
+          outerStyle: { paddingVertical: 9 },
           style: ({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",
             gap: 4,
             paddingHorizontal: 10,
-            paddingVertical: 14,
+            paddingVertical: 5,
             borderRadius: 6,
             backgroundColor: pressed ? colors6.accent : canRecord && !busy ? colors6.accent : colors6.surface2,
             opacity: canRecord && !busy ? 1 : 0.6
@@ -45639,7 +45644,8 @@ function AnswerFlowIn({ question, colors: colors6, selected, text: text3, onText
           accessibilityRole: "button",
           onPress: () => onChanging(false),
           hitSlop: 4,
-          style: ({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 14, borderRadius: 4, backgroundColor: pressed ? button.pressed : "transparent" }),
+          outerStyle: { paddingVertical: 10 },
+          style: ({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? button.pressed : "transparent" }),
           children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 16 }, children: messages.cancel })
         }
       ) : null,
@@ -47658,9 +47664,10 @@ function ReviewButton({
       "aria-disabled": disabled,
       onPress,
       hitSlop: 4,
+      outerStyle: { paddingVertical: 11 },
       style: ({ pressed }) => ({
         paddingHorizontal: 8,
-        paddingVertical: 14,
+        paddingVertical: 3,
         borderRadius: 4,
         ...raised(colors6),
         backgroundColor: pressed ? colors6.surface2 : primary ? colors6.surface1 : colors6.surface0,

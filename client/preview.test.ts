@@ -27,7 +27,7 @@ function renderPreview(
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useState: (initial: unknown) => [initial, () => {}],
+      useState: (initial: unknown) => [typeof initial === "function" ? (initial as () => unknown)() : initial, () => {}],
       useRef: (current: unknown) => ({ current }),
       useEffect: (effect: () => void) => effect(),
       useMemo: (make: () => unknown) => make(),
@@ -161,7 +161,7 @@ function renderMarkdown({ markdown, truncated = false, ownScroll = false, latche
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useState: (initial: unknown) => [initial, () => {}],
+      useState: (initial: unknown) => [typeof initial === "function" ? (initial as () => unknown)() : initial, () => {}],
       useRef: (current: unknown) => ({ current }),
       useEffect: (effect: () => void) => effect(),
       useMemo: (make: () => unknown) => make(),
@@ -329,7 +329,7 @@ test("a preview asked for an earlier run names that run in its request", async (
   const h = clientHarness(directory, {
     react: {
       ...React,
-      useState: (initial: unknown) => [initial, () => {}],
+      useState: (initial: unknown) => [typeof initial === "function" ? (initial as () => unknown)() : initial, () => {}],
       useRef: (current: unknown) => ({ current }),
       useEffect: (effect: () => void) => effect(),
       useMemo: (make: () => unknown) => make(),
@@ -381,7 +381,7 @@ test("preview cache separates reused deliverables across runs and additions", as
   const pending: Promise<unknown>[] = [];
   const keys: unknown[][] = [];
   const h = clientHarness(directory, {
-    react: { ...React, useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f() },
+    react: { ...React, useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f() },
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
     "@tanstack/react-query": {
       useQueryClient: () => cache,
@@ -420,7 +420,7 @@ test("preview cache separates reused deliverables across runs and additions", as
 test("placeholder never carries a preview across runs", () => {
   let options: any;
   const h = clientHarness(directory, {
-    react: { ...React, useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f() },
+    react: { ...React, useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f() },
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
     "@tanstack/react-query": { useQueryClient: () => ({}), useQuery: (o: any) => { if (o.queryKey[1] === "preview") options = o; return { isPending: true }; } },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
