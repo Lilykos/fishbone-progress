@@ -88,7 +88,7 @@ test("a question's option is chosen, then one primary action records it before a
   const option = view.container.querySelectorAll("[role=radio]")[0] as HTMLElement;
   assert.equal(option.getAttribute("aria-checked"), "false");
   await act(async () => void option.click());
-  assert.equal(view.container.querySelectorAll("[role=radio]")[0].getAttribute("aria-checked"), "true", "the option is chosen, not sent");
+  assert.equal(view.container.querySelectorAll("[role=radio]")[0]!.getAttribute("aria-checked"), "true", "the option is chosen, not sent");
   const record = byText(view.container, /Record answer/)!;
   assert.ok(record, "one primary Record answer action");
   await act(async () => void record.click());

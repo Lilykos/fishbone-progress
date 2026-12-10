@@ -26,7 +26,7 @@ export function agentMarkOf(kind: string | null | undefined): AgentMarkChoice {
   const icon = agentIconOf(kind);
   if (icon) return { kind: "icon", icon, name: icon.title };
   const base = kind?.trim().toLowerCase();
-  const initial = base ? AGENT_INITIALS[base] ?? AGENT_INITIALS[base.split("-")[0]] : undefined;
+  const initial = base ? AGENT_INITIALS[base] ?? AGENT_INITIALS[base.split("-")[0]!] : undefined;
   return initial ? { kind: "initial", initial } : null;
 }
 

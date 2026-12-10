@@ -164,9 +164,9 @@ test("the header's stat tiles: Done, Worked and Left in that order, each with it
   try {
     assert.deepEqual(drawn.map((tile) => tile.id), ["stat-tile-done", "stat-tile-worked", "stat-tile-left"]);
     assert.deepEqual(drawn.map((tile) => tile.text), ["Done ~40%", "Worked 1h", "Left ~2h 10m"], "the words and their order stay");
-    assert.match(drawn[0].icon, /lucide-circle-check\b/, "Done is the circle check");
-    assert.match(drawn[1].icon, /lucide-timer\b/, "Worked is the timer");
-    assert.match(drawn[2].icon, /lucide-hourglass\b/, "Left is the hourglass");
+    assert.match(drawn[0]!.icon, /lucide-circle-check\b/, "Done is the circle check");
+    assert.match(drawn[1]!.icon, /lucide-timer\b/, "Worked is the timer");
+    assert.match(drawn[2]!.icon, /lucide-hourglass\b/, "Left is the hourglass");
     for (const tile of drawn) assert.equal(tile.hidden, "true", `${tile.id}: the icon is decorative`);
     assert.ok(container.querySelector("[aria-label='40% of the points done']"), "Done keeps its spoken sentence");
     const group = container.querySelector("[aria-label='worked 1h, about 2h 10m left']");
@@ -183,7 +183,7 @@ test("a finished run's tiles are Done and Took, with the timer", async () => {
   try {
     assert.deepEqual(drawn.map((tile) => tile.id), ["stat-tile-done", "stat-tile-took"]);
     assert.deepEqual(drawn.map((tile) => tile.text), ["Done 100%", "Took 2h 22m"]);
-    assert.match(drawn[1].icon, /lucide-timer\b/);
+    assert.match(drawn[1]!.icon, /lucide-timer\b/);
   } finally {
     await stop();
   }

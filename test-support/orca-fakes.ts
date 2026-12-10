@@ -99,7 +99,7 @@ export function fakeOrcaHost(options: FakeOrcaHostOptions) {
     options.onCall?.(method, params);
     if (!inRequest) throw hostCallError("not_permitted", `${method} is only available while serving a panel request`);
     if (options.hang?.includes(method)) return new Promise<never>(() => {});
-    if (method in (options.answers ?? {})) return options.answers![method](params);
+    if (method in (options.answers ?? {})) return options.answers![method]!(params);
     if (method === "workspace.list") {
       return { workspaces: options.workspaces.map((row) => ({ hostId: "local", ...row })), ...(options.truncated ? { truncated: true } : {}) };
     }

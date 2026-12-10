@@ -108,7 +108,7 @@ test("Copy recap copies the current run's handoff text and asks the worker for n
   await press(tree);
 
   assert.equal(copied.length, 1, "one press, one clipboard write");
-  const text = copied[0];
+  const text = copied[0]!;
   for (const expected of ["Workspace: /repo/worktree-a", "# Handoff recap: Second job", "T01 working, Build stage", "Q1 (Format)", "What to do next"]) {
     assert.ok(text.includes(expected), `the recap says "${expected}"\n\n${text}`);
   }
@@ -158,7 +158,7 @@ test("the run browser's copy says the run is archived and describes a missing fi
   assert.deepEqual(action!.props.files, [{ id: "D1", state: "missing" }], "the file check the browser already did");
   await elements(CopyRecapButton(action!.props)).find((element) => element.props?.accessibilityRole === "button")!.props.onPress();
   assert.equal(copied.length, 1);
-  const text = copied[0];
+  const text = copied[0]!;
   assert.match(text, /Archived run: .*read-only/im, "the archived run is named as such");
   assert.match(text, /Status: finished .*Shipped the archived run/);
   assert.match(text, /no file at that path any more/, "a missing deliverable is described, not claimed");

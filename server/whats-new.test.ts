@@ -92,7 +92,7 @@ test("the 1.4.0 entry leads with the question modes", async () => {
   const { readme } = await upstreamReadme();
   const notes = changelogNotes(readme, "1.4.0");
   assert.ok(notes && notes.length >= 4);
-  assert.equal(headline(notes[0]), "Choose what agents do while a question waits.");
+  assert.equal(headline(notes[0]!), "Choose what agents do while a question waits.");
 });
 
 const NOTES = [

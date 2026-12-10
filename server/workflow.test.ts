@@ -68,7 +68,7 @@ test("a worker in another worktree records on the named dashboard, and its claim
   assert.equal(claimed.code, 0, claimed.text);
 
   const dashboard = await dashboardOf(plannerDirectory);
-  const ticket = dashboard.tickets[0];
+  const ticket = dashboard.tickets[0]!;
   assert.equal(ticket.status, "working", "the claim on another worktree's ticket still starts it");
   assert.equal(ticket.owner?.agentId, "session-worker");
   assert.equal(ticket.owner?.workspaceId, "w-worker");
@@ -91,7 +91,7 @@ test("a report a worker records from its own worktree is copied into the dashboa
   assert.equal(added.code, 0, added.text);
   assert.match(added.text, /copied into this dashboard's attachments/);
   const dashboard = await dashboardOf(coordinator);
-  const recorded = dashboard.deliverables[0].path!;
+  const recorded = dashboard.deliverables[0]!.path!;
   assert.ok(recorded.startsWith(join(findStore(coordinator).directory, "attachments")), recorded);
   assert.ok(!recorded.startsWith(worker), "the panel reads the copy, never the worker's path");
   assert.equal(existsSync(findStore(worker).directory), false, "nothing is copied into the worker's own dashboard");
@@ -145,7 +145,7 @@ test("a folder that already has a Progress dashboard is accepted from another wo
   const worker = await temp(t);
   const added = await run(worker, ["ticket", "add", "Ticket 01: Added from the worker", "--estimate", "30", "--dashboard", coordinator]);
   assert.equal(added.code, 0, added.text);
-  assert.equal((await dashboardOf(coordinator)).tickets[0].title, "Added from the worker", "the stored title has no self-number (#172)");
+  assert.equal((await dashboardOf(coordinator)).tickets[0]!.title, "Added from the worker", "the stored title has no self-number (#172)");
   assert.equal(existsSync(findStore(worker).directory), false, "nothing is written to the worker's own dashboard");
 });
 
@@ -171,7 +171,7 @@ test("-- ends the global flags, so --dashboard can be a command's own text", asy
   await run(directory, ["start", "Run"]);
   const added = await run(directory, ["activity", "add", "--", "--dashboard"]);
   assert.equal(added.code, 0, added.text);
-  assert.equal((await dashboardOf(directory)).activity[0].text, "--dashboard");
+  assert.equal((await dashboardOf(directory)).activity[0]!.text, "--dashboard");
 });
 
 test("a stale env dashboard does not break help, only the commands that need it", async (t) => {
@@ -261,7 +261,7 @@ test("a log written before run update still loads", async (t) => {
   const dashboard = await dashboardOf(directory);
   assert.equal(dashboard.run?.title, "Older run");
   assert.equal(dashboard.run?.subtitle, "older subtitle");
-  assert.equal(dashboard.tickets[0].title, "Older ticket");
+  assert.equal(dashboard.tickets[0]!.title, "Older ticket");
 });
 
 test("the skill is no longer than upstream's 71 lines and states the one workflow", async () => {
@@ -290,11 +290,11 @@ function commandsIn(text: string): string[] {
     match.lastIndex = from;
     const found_ = match.exec(text);
     if (!found_) break;
-    from = found_.index + found_[1].length;
+    from = found_.index + found_[1]!.length;
     if (!/\s/.test(text[from] ?? "")) continue;
     const lineEnd = text.indexOf("\n", from);
     const command = cutCommand(text.slice(from, lineEnd === -1 ? text.length : lineEnd).trim());
-    if (KNOWN.has(words(command)[0])) found.push(command);
+    if (KNOWN.has(words(command)[0]!)) found.push(command);
   }
   return found;
 }
@@ -412,8 +412,10 @@ async function seed(t: TestContext, kind: "fresh" | "open" | "done" = "open") {
 // A worker command must name the coordinator's dashboard: run from its own
 // worktree with no env dashboard, an omitted flag is a failure (#90 fix round 1).
 function needsDashboard(command: string): boolean {
-  const [first, second] = words(command);
-  return (first === "finish") || (first === "ticket" && ["claim", "update"].includes(second)) || (first === "question" && ["answer", "update"].includes(second)) || (["activity", "deliverable"].includes(first) && second === "add") || (first === "ticker" && second === "set");
+  const parts = words(command);
+  const first = parts[0]!;
+  const second = parts[1]!;
+  return (first === "finish") || (first === "ticket" && ["claim", "update"].includes(second)) || (first === "question" && ["answer", "update"]!.includes(second)) || (["activity", "deliverable"]!.includes(first) && second === "add") || (first === "ticker" && second === "set");
 }
 
 function assertWorkerCommandsNameDashboard(source: string, commands: string[]) {
@@ -727,7 +729,7 @@ test("titles fold onto one line: line breaks and repeated spaces become one spac
   await run(directory, ["run", "update", "--title", "Checkout\n\nredesign, phase 2"]);
   const dashboard = await dashboardOf(directory);
   assert.equal(dashboard.run?.title, "Checkout redesign, phase 2");
-  assert.equal(dashboard.tickets[0].title, "Payment step with saved cards");
-  assert.equal(dashboard.questions.open[0].title, "Delivery dates");
-  assert.equal(dashboard.deliverables[0].title, "Payment report");
+  assert.equal(dashboard.tickets[0]!.title, "Payment step with saved cards");
+  assert.equal(dashboard.questions.open[0]!.title, "Delivery dates");
+  assert.equal(dashboard.deliverables[0]!.title, "Payment report");
 });

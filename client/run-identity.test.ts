@@ -73,7 +73,7 @@ function identity(workspace: { name: string; branch: string | null } | null, nar
 test("the run's identity is the workspace name alone, faded (owner: the branch is already known inside it)", () => {
   const drawn = identity({ name: "panel-hierarchy", branch: "Lilykos/panel-hierarchy" });
   assert.equal(drawn.text, "panel-hierarchy", "no branch");
-  const name = findAll(drawn.tree, (element) => element.type === "Text")[0];
+  const name = findAll(drawn.tree, (element) => element.type === "Text")[0]!;
   assert.equal(name.props.style.color, colors.foregroundMuted, "in the faded colour");
   assert.notEqual(name.props.style.fontWeight, "600", "and not bold");
   assert.equal(drawn.pressables.length, 0, "the identity is a line of text, not a control the keyboard must pass");
@@ -99,7 +99,10 @@ test("Started and every dated line share one label column, so their dates start 
 test("with a run, the line under the lockup is the title (the panel's heading), a dot, then the faded workspace name", () => {
   const drawn = identity({ name: "panel-hierarchy", branch: null }, false, "Checkout redesign");
   assert.equal(drawn.text, "Checkout redesign\u00a0· panel-hierarchy", "a no-break space keeps the dot with the title");
-  const [line, title, , name] = findAll(drawn.tree, (element) => element.type === "Text");
+  const texts = findAll(drawn.tree, (element) => element.type === "Text");
+  const line = texts[0]!;
+  const title = texts[1]!;
+  const name = texts[3]!;
   assert.equal(title.props.accessibilityRole, "header", "the run's title is still the panel's heading");
   assert.deepEqual(
     { color: title.props.style.color, fontSize: title.props.style.fontSize, lineHeight: title.props.style.lineHeight, fontWeight: title.props.style.fontWeight },
@@ -113,7 +116,7 @@ test("with a run, the line under the lockup is the title (the panel's heading), 
 
 test("a long title or workspace name wraps within the panel instead of widening it", () => {
   const long = identity({ name: "a-very-long-worktree-name-for-a-feature", branch: "Lilykos/a-very-long-branch-name" }, false, "A long run title that will not fit beside anything");
-  const line = findAll(long.tree, (element) => element.type === "Text")[0];
+  const line = findAll(long.tree, (element) => element.type === "Text")[0]!;
   assert.equal(line.props.numberOfLines, undefined, "one flow of text that wraps, not one clipped line");
   assert.equal(line.props.style.maxWidth, "100%", "never wider than the panel");
 });

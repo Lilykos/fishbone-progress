@@ -128,6 +128,6 @@ test("an option's Copy fallback drops its words at narrow widths and keeps them 
   assert.match(text(wide[0]), /Copy Q1 A/, "the wide Copy press names the choice in words");
   const narrow = copy(renderQuestion(question, "web", true));
   assert.equal(narrow.length, 1, "the narrow option keeps the Copy press");
-  assert.equal(narrow[0].props.accessibilityLabel, "Copy Q1 A for your agent", "and it keeps its name for a screen reader");
+  assert.equal(narrow[0]!.props.accessibilityLabel, "Copy Q1 A for your agent", "and it keeps its name for a screen reader");
   assert.equal(text(narrow[0]).trim(), "", "but it draws no words, so the label column keeps its width");
 });

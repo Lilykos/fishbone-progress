@@ -87,7 +87,7 @@ test("an unchanged reply keeps the dashboard the panel already has", async () =>
   };
   const options = dashboardQueryOptions(fetchDashboard, "host", "w", "/w", () => held);
   assert.equal(await options.queryFn(), held, "the same object, so nothing re-renders");
-  assert.equal(sent[0].since, "v1");
+  assert.equal(sent[0]!.since, "v1");
 });
 
 test("tapping a question reference copies it in the reply format", () => {

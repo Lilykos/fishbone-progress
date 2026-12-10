@@ -267,7 +267,7 @@ export function useAgentQuery(owner: string | AgentOwnerLookup): AgentQuery {
 // The run's working tickets can change between polls, which `useQueries` allows.
 export function useAgentQueries(owners: Array<string | AgentOwnerLookup>): AgentQuery[] {
   const queries = useQueries({ queries: owners.map(agentQuery) });
-  return queries.map((query, index) => answered(ownerKey(lookupOf(owners[index])), query));
+  return queries.map((query, index) => answered(ownerKey(lookupOf(owners[index]!)), query));
 }
 
 export async function openExternalUrl(url: string): Promise<void> {

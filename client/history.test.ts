@@ -149,7 +149,7 @@ test("a failed save says what went wrong and Retry asks for the same folder", as
     .filter((element) => element.props?.accessibilityRole === "alert")
     .map((element) => texts(element).join(""));
   assert.equal(alerts.length, 1, "the failure is announced once");
-  assert.match(alerts[0], /The last save failed: progress-history is a file or a link/);
+  assert.match(alerts[0]!, /The last save failed: progress-history is a file or a link/);
   assert.deepEqual(plain(requests), [], "showing a failure writes nothing");
 
   button(dialog, "Try again").props.onPress();

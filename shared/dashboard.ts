@@ -342,7 +342,7 @@ function quietGapsOf(events: ParsedLine[]): [string, string][] {
   const times = events.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).sort((a, b) => a - b);
   const gaps: [string, string][] = [];
   for (let index = 1; index < times.length; index++) {
-    if (times[index] - times[index - 1] > QUIET_GAP_MIN * 60_000) gaps.push([new Date(times[index - 1]).toISOString(), new Date(times[index]).toISOString()]);
+    if (times[index]! - times[index - 1]! > QUIET_GAP_MIN * 60_000) gaps.push([new Date(times[index - 1]!).toISOString(), new Date(times[index]!).toISOString()]);
   }
   return gaps;
 }
@@ -388,7 +388,7 @@ export function forecastLeftMin(tickets: Ticket[], nowMs: number): number | null
   if (done.length < FORECAST_MIN_DONE) return null;
   const perPoint = done.map((ticket) => ticketTime(ticket, nowMs).activeMin / ticket.points).sort((a, b) => a - b);
   const middle = Math.floor(perPoint.length / 2);
-  const median = perPoint.length % 2 ? perPoint[middle] : (perPoint[middle - 1] + perPoint[middle]) / 2;
+  const median = perPoint.length % 2 ? perPoint[middle]! : (perPoint[middle - 1]! + perPoint[middle]!) / 2;
   const remaining = tickets.filter((ticket) => !isSettled(ticket)).reduce((sum, ticket) => sum + ticket.points, 0);
   return Math.round(remaining * median);
 }

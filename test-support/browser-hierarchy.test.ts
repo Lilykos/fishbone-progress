@@ -123,7 +123,7 @@ test("the run identity and a question's options stay readable, themed and reacha
     // Keyboard: the options, their Copy fallbacks and the primary action are in
     // reading order, and the identity line is not in the way.
     await page.evaluate('document.querySelector(\'[role="radio"]\').click(); true');
-    await page.waitFor(() => layout(page), (drawn) => drawn.options[0].checked === "true", "the first option to be chosen");
+    await page.waitFor(() => layout(page), (drawn) => drawn.options[0]!.checked === "true", "the first option to be chosen");
     await page.evaluate('document.getElementById("before").focus(); true');
     const stops: Stop[] = [];
     // Six stops inside the card: the chosen answer, three Copy fallbacks, the

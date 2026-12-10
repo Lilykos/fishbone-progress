@@ -385,7 +385,7 @@ export function HistoryFolderPicker({
               })}
             >
               <Text numberOfLines={1} ellipsizeMode="middle" style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>
-                {at ? m.useNamedFolder(crumbs[crumbs.length - 1]) : m.useFolder}
+                {at ? m.useNamedFolder(crumbs[crumbs.length - 1]!) : m.useFolder}
               </Text>
             </PressScale>
           </View>

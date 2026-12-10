@@ -79,7 +79,7 @@ function tokenValue(value: string, root: PageStyle, body: PageStyle | null, dept
   // inherits, so its non-empty answer is the one CSS uses, transparent included.
   // Nothing is asked of the root again: a body that declares `initial` answers ""
   // and the fallback is what the browser paints, not the root's value.
-  const declared = ((body ?? root).getPropertyValue(name) ?? "").trim();
+  const declared = ((body ?? root).getPropertyValue(name!) ?? "").trim();
   if (declared) return declared;
   return fallback ? tokenValue(fallback.trim(), root, body, depth + 1) : null;
 }

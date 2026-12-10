@@ -724,7 +724,7 @@ test("a local workspace becoming remote at the same path hides its cached pill",
   const { requests } = stubOrca({ workspaceId: "w-1" }, {
     "adapter.workspace": async () => {
       const result = await fake.host.call("workspace.list", { includeStatus: true }) as { workspaces: typeof rows };
-      const snapshot = workspaceSnapshot(result.workspaces[0]);
+      const snapshot = workspaceSnapshot(result.workspaces[0]!);
       if (!snapshot.local) remoteSeen = true;
       return snapshot;
     },
@@ -736,14 +736,14 @@ test("a local workspace becoming remote at the same path hides its cached pill",
   // The pill takes two worker answers and a render to appear, so wait for it
   // rather than for a fixed delay that a loaded machine can overrun (#144).
   await untilDrawn(pillShown, "the local pill is visible");
-  rows[0].hostId = "ssh-box";
+  rows[0]!.hostId = "ssh-box";
   // The workspace is re-read on the host's three-second poll, so wait for the
   // remote snapshot and the pill's removal together.
   await untilDrawn(() => remoteSeen && !pillShown(), "the local pill to leave once the workspace is remote");
   assert.ok(remoteSeen, "the host has returned the remote snapshot");
   assert.ok(!pillShown(), "the local pill disappears");
   assert.equal(requests.filter(([name]) => name === "progress.attention").length, 1);
-  rows[0].hostId = "local";
+  rows[0]!.hostId = "local";
   await untilDrawn(pillShown, "the pill returns when the workspace is local again");
   assert.ok(pillShown(), "the pill returns when the workspace is local again");
 });

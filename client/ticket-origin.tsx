@@ -16,7 +16,7 @@ export type Place = { name: string; path: string; id?: string };
 export function githubSource(source: FileLink | undefined): { kind: "issue" | "pull"; number: string } | null {
   if (!source?.url) return null;
   const match = /^https?:\/\/(?:www\.)?github\.com\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)(?:[/?#]|$)/i.exec(source.url);
-  return match ? { kind: match[1].toLowerCase() === "pull" ? "pull" : "issue", number: match[2] } : null;
+  return match ? { kind: match[1]!.toLowerCase() === "pull" ? "pull" : "issue", number: match[2]! } : null;
 }
 
 // What a row calls a ticket's source (owner report: a bare "source" said nothing): an

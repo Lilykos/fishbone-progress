@@ -167,7 +167,7 @@ test("a hand-written log's raw comment is printed clean, on one line, in show an
     assert.doesNotMatch(printed, /\r/, `${name} prints no carriage return`);
     assert.ok(printed.includes(CLEAN_COMMENT), `${name} carries the readable words, once cleaned`);
     const section = printed.slice(printed.indexOf("Changes requested (1)"));
-    const line = section.split("\n")[1];
+    const line = section.split("\n")[1]!;
     assert.ok(line.includes(CLEAN_COMMENT), `${name}'s changes-requested line is the cleaned comment, not a broken line`);
   }
 });

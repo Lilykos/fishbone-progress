@@ -122,7 +122,7 @@ export function WhatsNewBanner({ colors, host }: { colors: Colors; host: PluginW
 // One version reads as before. After a skipped update, each version's notes sit
 // under its number, so it's clear which release brought what.
 function Releases({ colors, releases }: { colors: Colors; releases: WhatsNewRelease[] }) {
-  if (releases.length === 1) return <Notes colors={colors} notes={releases[0].notes} />;
+  if (releases.length === 1) return <Notes colors={colors} notes={releases[0]!.notes} />;
   return (
     <View style={{ gap: 40 }}>
       {releases.map((release) => (

@@ -82,7 +82,8 @@ test("every run is listed newest first with its title, date, outcome and unfinis
     ["Second job", "First job"],
     "newest first, one summary per start",
   );
-  const [second, first] = listed.runs;
+  const first = listed.runs[1]!;
+  const second = listed.runs[0]!;
   assert.deepEqual(
     {
       title: first.title,
@@ -160,7 +161,7 @@ test("an earlier run opens with its own tickets, questions and deliverables, nev
   assert.deepEqual(fromHandler.files, [{ id: "D1", state: "present" }]);
   assert.equal(fromHandler.activityTotal, fromHandler.dashboard.activity.length);
 
-  const current = await handleGetRun({ ...input, runId: listed.runs[0].id }, context);
+  const current = await handleGetRun({ ...input, runId: listed.runs[0]!.id }, context);
   assert.deepEqual(
     current.dashboard.deliverables.map((deliverable) => deliverable.path),
     ["notes/b.md"],
@@ -177,7 +178,7 @@ test("a deliverable whose file was removed or moved says so instead of failing",
   await w.run("deliverable", "add", "Report", reportPath);
   await w.run("deliverable", "add", "Docs", "https://example.com/progress");
   const input = { workspaceId: "ws-1", workspaceDirectory: w.directory };
-  const runId = (await readRuns(w.store)).runs[0].id;
+  const runId = (await readRuns(w.store)).runs[0]!.id;
   assert.deepEqual((await handleGetRun({ ...input, runId }, context)).files, [
     { id: "D2", state: "url" },
     { id: "D1", state: "present" },
@@ -223,11 +224,11 @@ test("local sibling and pending paths under a symlinked worktree stay local", as
   assert.equal(await run("deliverable", "add", "Pending folder", `${join(alias, "reports", "future")}/`), 0);
   assert.equal(await run("deliverable", "add", "Local parent link", join(alias, "local-link", "a.md")), 0);
   assert.equal(await run("deliverable", "add", "External parent link", join(alias, "external-link", "outside.md")), 0);
-  const runId = (await readRuns(w.store)).runs[0].id;
+  const runId = (await readRuns(w.store)).runs[0]!.id;
   const input = { workspaceId: "ws-1", workspaceDirectory: w.directory, runId };
   const dashboard = (await handleGetRun(input, context)).dashboard;
   const paths = dashboard.deliverables.map((d) => d.path!);
-  assert.equal(await readFile(paths[0], "utf8"), "external content");
+  assert.equal(await readFile(paths[0]!, "utf8"), "external content");
   assert.deepEqual(paths.slice(1), ["local-link/a.md", "reports/future/", "reports/a.md", "reports/pending.md", "reports/a.md"]);
   await unlink(join(w.directory, "reports", "a.md"));
   assert.deepEqual((await handleGetRun(input, context)).files.map((f) => f.state), ["present", "missing", "missing", "missing", "missing", "missing"]);
@@ -254,7 +255,7 @@ test("a malformed line is an issue of the run it sits in, and hides no run", asy
   const starts = lines.flatMap((text, index) => (JSON.parse(text).type === "run.start" ? [index] : []));
   assert.equal(starts.length, 2);
   // One cut line inside the first run, one inside the second.
-  lines.splice(starts[1], 0, '{"v":1,"ts":"2026-11-26T10:30:00.000Z","type":"ticket.ad');
+  lines.splice(starts[1]!, 0, '{"v":1,"ts":"2026-11-26T10:30:00.000Z","type":"ticket.ad');
   lines.push('{"half":');
   await writeFile(w.file, `${lines.join("\n")}\n`);
 
@@ -264,7 +265,8 @@ test("a malformed line is an issue of the run it sits in, and hides no run", asy
     ["Second job", "First job"],
     "a bad line hides no run",
   );
-  const [second, first] = listed.runs;
+  const first = listed.runs[1]!;
+  const second = listed.runs[0]!;
   const firstRun = await readRun(w.store, first.id);
   const secondRun = await readRun(w.store, second.id);
   assert.deepEqual(
@@ -286,7 +288,7 @@ test("a bad line before the first run still shows on the current run", async (t)
   await writeEvents(w, ['{"half":', event(minutes(0).toISOString(), "run.start", { title: "Run" })]);
   const listed = await readRuns(w.store);
   assert.equal(listed.runs.length, 1);
-  assert.deepEqual((await readRun(w.store, listed.runs[0].id))?.dashboard.issues.map((issue) => issue.line), [1]);
+  assert.deepEqual((await readRun(w.store, listed.runs[0]!.id))?.dashboard.issues.map((issue) => issue.line), [1]);
   assert.equal((await handleListRuns({ workspaceId: "ws-1", workspaceDirectory: w.directory }, context)).runs.length, 1);
 });
 
@@ -332,12 +334,12 @@ test("a run with a long history is trimmed to its newest activity and stays insi
   for (let index = 1; index <= 60; index++) lines.push(event(minutes(index).toISOString(), "activity.add", { id: `A${index}`, text: `${index} ${long}` }));
   await writeEvents(w, lines);
 
-  const runId = (await readRuns(w.store)).runs[0].id;
+  const runId = (await readRuns(w.store)).runs[0]!.id;
   const result = await handleGetRun({ workspaceId: "ws-1", workspaceDirectory: w.directory, runId }, context);
   assert.equal(result.activityTotal, 60, "the panel can say how much was left out");
   assert.ok(result.dashboard.activity.length > 0, "the newest updates are kept");
   assert.ok(result.dashboard.activity.length < RUN_ACTIVITY_LIMIT, "the reply shrank below the first trim");
-  assert.equal(result.dashboard.activity[0].id, "A60", "newest first");
+  assert.equal(result.dashboard.activity[0]!.id, "A60", "newest first");
   const bytes = Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
   assert.ok(bytes <= RUN_REPLY_BYTES, `the reply is ${bytes} bytes, under the ${RUN_REPLY_BYTES}-byte budget`);
   // The worker hands Orca plain JSON (adapter/server.ts), so check that shape.
@@ -355,7 +357,7 @@ test("a run whose ticket histories alone are too long keeps the newest updates a
   }
   await writeEvents(w, lines);
 
-  const runId = (await readRuns(w.store)).runs[0].id;
+  const runId = (await readRuns(w.store)).runs[0]!.id;
   const result = await handleGetRun({ workspaceId: "ws-1", workspaceDirectory: w.directory, runId }, context);
   const bytes = Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
   assert.ok(bytes <= RUN_REPLY_BYTES, `the reply is ${bytes} bytes, under the ${RUN_REPLY_BYTES}-byte budget`);
@@ -368,7 +370,7 @@ test("a run whose ticket histories alone are too long keeps the newest updates a
     assert.ok(ticket.history.length > 0, `${ticket.id} keeps at least its latest change`);
     assert.match(ticket.history.at(-1)!.note ?? "", /update 300 /, "the newest change first to go is kept");
   }
-  assert.equal(result.dashboard.tickets[0].history[0].note?.includes("update 1 "), false, "the oldest updates are the ones left out");
+  assert.equal(result.dashboard.tickets[0]!.history[0]!.note?.includes("update 1 "), false, "the oldest updates are the ones left out");
   assert.deepEqual(orcaReply(JSON.parse(JSON.stringify(result))).trimmed, JSON.parse(JSON.stringify(result)).trimmed, "plain JSON Orca can carry");
 });
 
@@ -380,7 +382,7 @@ test(`only the newest ${MAX_RUNS} runs are listed, with a flag that older ones e
   const listed = await readRuns(w.store);
   assert.equal(listed.runs.length, MAX_RUNS);
   assert.equal(listed.truncated, true);
-  assert.equal(listed.runs[0].title, `Run ${MAX_RUNS + 1}`);
+  assert.equal(listed.runs[0]!.title, `Run ${MAX_RUNS + 1}`);
   assert.equal(listed.runs.at(-1)?.title, "Run 2");
 });
 
@@ -402,12 +404,12 @@ test("dashboard returns the identity of its own live run", async (t) => {
   await w.run("start", "First");
   const first = await handleGetDashboard({ workspaceId: "w", workspaceDirectory: w.directory }, context);
   assert.ok("dashboard" in first);
-  assert.equal(first.runId, (await readRuns(w.store)).runs[0].id);
+  assert.equal(first.runId, (await readRuns(w.store)).runs[0]!.id);
   await w.run("finish", "Done");
   await w.run("start", "Second");
   const second = await handleGetDashboard({ workspaceId: "w", workspaceDirectory: w.directory }, context);
   assert.ok("dashboard" in second);
   assert.equal(second.dashboard.run?.title, "Second");
-  assert.equal(second.runId, (await readRuns(w.store)).runs[0].id);
+  assert.equal(second.runId, (await readRuns(w.store)).runs[0]!.id);
   assert.notEqual(first.runId, second.runId);
 });

@@ -159,14 +159,14 @@ test("posters are the cover and the three catalog screenshots, over their stated
     ],
   );
   const srcs = (poster: Poster) => [...poster.html.matchAll(/src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(srcs(all[0]), [expectPath("panel-light.webp")]);
-  assert.deepEqual(srcs(all[1]), [expectPath("panel-light.webp")]);
-  assert.deepEqual(srcs(all[2]), [expectPath("question-dark.webp"), expectPath("question-light.webp")]);
-  assert.deepEqual(srcs(all[3]), [expectPath("ticket-dialog-dark.webp"), expectPath("panel-light.webp")]);
+  assert.deepEqual(srcs(all[0]!), [expectPath("panel-light.webp")]);
+  assert.deepEqual(srcs(all[1]!), [expectPath("panel-light.webp")]);
+  assert.deepEqual(srcs(all[2]!), [expectPath("question-dark.webp"), expectPath("question-light.webp")]);
+  assert.deepEqual(srcs(all[3]!), [expectPath("ticket-dialog-dark.webp"), expectPath("panel-light.webp")]);
 });
 
 function expectPath(name: string): string {
-  return posters()[0].html.match(/src="([^"]+)"/)![1].replace("panel-light.webp", name);
+  return posters()[0]!.html.match(/src="([^"]+)"/)![1]!.replace("panel-light.webp", name);
 }
 
 test("catalogRow judges a poster against Orca's limits for its kind", () => {

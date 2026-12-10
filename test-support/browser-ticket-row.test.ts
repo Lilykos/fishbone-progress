@@ -235,7 +235,7 @@ function channels(color: string): number[] | null {
 function luminance(color: string): number | null {
   const rgb = channels(color);
   if (!rgb) return null;
-  const [r, g, b] = rgb.map((value) => {
+  const [r = 0, g = 0, b = 0] = rgb.map((value) => {
     const s = value / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   });
@@ -285,7 +285,7 @@ test("the working mark reads against the row's own surface, in every theme and a
       const drawn = await page.waitFor(() => mark(page), (state) => state.background === theme.background, `the ${theme.name} theme's surface`, 8_000);
       assert.deepEqual(drawn.background, theme.background, `the ${theme.name} row is painted on its own surface`);
       assert.deepEqual(drawn.ink, [theme.ink], `the ${theme.name} theme draws the working mark in one ink, ${theme.ink}`);
-      const ratio = contrast(drawn.ink[0], drawn.background!);
+      const ratio = contrast(drawn.ink[0]!, drawn.background!);
       assert.ok(ratio >= 4.5, `the ${theme.name} mark clears 4.5:1 on the surface it is drawn on (was ${ratio.toFixed(2)}:1)`);
       await page.evaluate('document.getElementById("theme").click(); true');
     }
@@ -293,7 +293,7 @@ test("the working mark reads against the row's own surface, in every theme and a
     // The switch back to light: a mounted row follows Orca's theme both ways.
     const back = await page.waitFor(() => mark(page), (state) => state.ink[0] === "rgb(0, 0, 0)", "the ink to follow the light theme back", 8_000);
     assert.deepEqual(back.background, "rgb(244, 244, 245)", "still on the row's own surface");
-    assert.ok(contrast(back.ink[0], back.background!) >= 4.5, "and still readable");
+    assert.ok(contrast(back.ink[0]!, back.background!) >= 4.5, "and still readable");
   });
   if (!ran) return t.skip("no Chrome installed");
 });
@@ -312,21 +312,21 @@ test("the mark keeps its contrast while the row is hovered and pressed", { timeo
     const hovered = await page.waitFor(() => mark(page), (state) => state.background === "rgb(238, 238, 238)", "the row's hover tint", 8_000);
     assert.equal(hovered.background, "rgb(238, 238, 238)", "the hovered working row paints surface2");
     assert.deepEqual(hovered.ink, ["rgb(0, 0, 0)"], "and the mark turns black there");
-    assert.ok(contrast(hovered.ink[0], hovered.background!) >= 4.5, `the hovered mark reads (was white at 1.16:1, now ${contrast(hovered.ink[0], hovered.background!).toFixed(2)}:1)`);
+    assert.ok(contrast(hovered.ink[0]!, hovered.background!) >= 4.5, `the hovered mark reads (was white at 1.16:1, now ${contrast(hovered.ink[0]!, hovered.background!).toFixed(2)}:1)`);
 
     // Press: the row tints to the border colour (#ffffff) under the pointer.
     await pointer(page, "down", point.x, point.y);
     const pressed = await page.waitFor(() => mark(page), (state) => state.background === "rgb(255, 255, 255)", "the row's press tint", 8_000);
     assert.equal(pressed.background, "rgb(255, 255, 255)", "the pressed working row paints the border colour");
     assert.deepEqual(pressed.ink, ["rgb(0, 0, 0)"], "and the mark is black there too");
-    assert.ok(contrast(pressed.ink[0], pressed.background!) >= 4.5, `the pressed mark reads (was white on white, now ${contrast(pressed.ink[0], pressed.background!).toFixed(2)}:1)`);
+    assert.ok(contrast(pressed.ink[0]!, pressed.background!) >= 4.5, `the pressed mark reads (was white on white, now ${contrast(pressed.ink[0]!, pressed.background!).toFixed(2)}:1)`);
 
     // Release and leave: back to the card and its white ink.
     await pointer(page, "up", point.x, point.y);
     await pointer(page, "move", 5, 400);
     const back = await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the row's resting card", 8_000);
     assert.deepEqual(back.ink, rest.ink, "the resting ink comes back with the resting card");
-    assert.ok(contrast(back.ink[0], back.background!) >= 4.5, "and still reads");
+    assert.ok(contrast(back.ink[0]!, back.background!) >= 4.5, "and still reads");
   });
   if (!ran) return t.skip("no Chrome installed");
 });
@@ -344,13 +344,13 @@ test("a theme variable set on the body wins over the root, as the browser paints
     const overridden = await page.waitFor(() => mark(page), (state) => state.background === "rgb(255, 255, 255)", "the body's own card colour", 8_000);
     assert.equal(overridden.background, "rgb(255, 255, 255)", "the row is painted with the body's card, not the root's");
     assert.deepEqual(overridden.ink, ["rgb(0, 0, 0)"], "so the ink is chosen from it");
-    assert.ok(contrast(overridden.ink[0], overridden.background!) >= 4.5, `and reads (was white on white, now ${contrast(overridden.ink[0], overridden.background!).toFixed(2)}:1)`);
+    assert.ok(contrast(overridden.ink[0]!, overridden.background!) >= 4.5, `and reads (was white on white, now ${contrast(overridden.ink[0]!, overridden.background!).toFixed(2)}:1)`);
 
     // Taking the override away puts the root's card back, and the ink with it.
     await page.evaluate('document.body.style.removeProperty("--orca-card"); true');
     const restored = await page.waitFor(() => mark(page), (state) => state.background === "rgb(80, 80, 80)", "the root's card to come back", 8_000);
     assert.deepEqual(restored.ink, ["rgb(255, 255, 255)"], "the root's dark card takes white again");
-    assert.ok(contrast(restored.ink[0], restored.background!) >= 4.5, "and still reads");
+    assert.ok(contrast(restored.ink[0]!, restored.background!) >= 4.5, "and still reads");
   });
   if (!ran) return t.skip("no Chrome installed");
 });
@@ -369,7 +369,7 @@ test("a cleared or empty card token resolves to the fallback the browser paints,
     const cleared = await page.waitFor(() => mark(page), (state) => state.background === "rgb(160, 160, 160)", "the fallback page colour", 8_000);
     assert.equal(cleared.background, "rgb(160, 160, 160)", "the row paints the page, the var()'s fallback");
     assert.deepEqual(cleared.ink, ["rgb(0, 0, 0)"], "and the ink is chosen from it");
-    assert.ok(contrast(cleared.ink[0], cleared.background!) >= 4.5, `it reads (the root's card put white on it, ${contrast("rgb(255, 255, 255)", cleared.background!).toFixed(2)}:1)`);
+    assert.ok(contrast(cleared.ink[0]!, cleared.background!) >= 4.5, `it reads (the root's card put white on it, ${contrast("rgb(255, 255, 255)", cleared.background!).toFixed(2)}:1)`);
 
     // A body card of `transparent` paints nothing, so the panel behind it does.
     await page.evaluate('document.body.style.setProperty("--orca-card", "transparent"); true');
@@ -382,7 +382,7 @@ test("a cleared or empty card token resolves to the fallback the browser paints,
     await page.evaluate('document.body.style.setProperty("--orca-card", "initial"); document.body.style.setProperty("--orca-background", "#ffffff"); true');
     const white = await page.waitFor(() => mark(page), (state) => state.background === "rgb(255, 255, 255)", "the white page", 8_000);
     assert.deepEqual(white.ink, ["rgb(0, 0, 0)"], "on a white surface the mark is black, not white");
-    assert.ok(contrast(white.ink[0], white.background!) >= 4.5, `and reads (white on white was 1:1)`);
+    assert.ok(contrast(white.ink[0]!, white.background!) >= 4.5, `and reads (white on white was 1:1)`);
 
     // Putting the tokens back restores the card's own ink.
     await page.evaluate('document.body.style.removeProperty("--orca-card"); document.body.style.removeProperty("--orca-background"); true');
@@ -409,7 +409,7 @@ test("a transparent hover tint resolves to the panel the row shows, not the card
     const seeThrough = await page.waitFor(() => mark(page), (state) => state.background === "rgb(255, 255, 255)", "the white panel under the transparent tint", 8_000);
     assert.equal(seeThrough.background, "rgb(255, 255, 255)", "the hovered row paints nothing and the white panel shows");
     assert.deepEqual(seeThrough.ink, ["rgb(0, 0, 0)"], "so the ink is the panel's, not the card's fallback");
-    assert.ok(contrast(seeThrough.ink[0], seeThrough.background!) >= 4.5, `and reads (the fallback card put white on white, 1:1)`);
+    assert.ok(contrast(seeThrough.ink[0]!, seeThrough.background!) >= 4.5, `and reads (the fallback card put white on white, 1:1)`);
 
     // The resting card is still the card's own ink once the tint comes back.
     await page.evaluate('document.body.style.removeProperty("--orca-muted"); document.body.style.removeProperty("--orca-background"); true');

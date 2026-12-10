@@ -78,7 +78,7 @@ export async function readLive(
   trace?.afterParse?.();
   if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, runId: null };
   const slices = runSlices(parsed);
-  return { configured: true, dashboard: dashboardAt(parsed, now), runId: slices.length ? slices[slices.length - 1].id : null };
+  return { configured: true, dashboard: dashboardAt(parsed, now), runId: slices.length ? slices[slices.length - 1]!.id : null };
 }
 
 // The dashboard at `now` for one parsed snapshot, kept until its stale or

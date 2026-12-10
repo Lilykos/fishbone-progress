@@ -156,7 +156,7 @@ export function entryRef(folderRef: string, path: string): string {
 }
 
 export function splitRef(ref: string): { base: string; inner: string } {
-  const [base, ...rest] = ref.split("/");
+  const [base = "", ...rest] = ref.split("/");
   return { base, inner: rest.join("/") };
 }
 

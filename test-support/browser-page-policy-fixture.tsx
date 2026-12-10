@@ -74,7 +74,7 @@ function App() {
   }, []);
   if (!base) return null;
   const pages = reports(base);
-  const page = pages.find((candidate) => candidate.name === name) ?? pages[0];
+  const page = pages.find((candidate) => candidate.name === name) ?? pages[0]!;
   return (
     <div id="frames">
       {/* Keyed by page: switching pages gives a fresh frame, as the panel does

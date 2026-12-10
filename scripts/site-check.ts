@@ -38,7 +38,7 @@ export function createSiteServer(docs = DOCS, base = BASE) {
       response.end(body);
     } catch {
       response.statusCode = 404;
-      response.setHeader("content-type", TYPES[".html"]);
+      response.setHeader("content-type", TYPES[".html"]!);
       response.end(await readFile(join(root, "404.html")));
     }
   });
@@ -182,7 +182,7 @@ if (invokedDirectly(import.meta.url)) {
       const { pathname, hash } = new URL(url);
       const response = await fetch(origin + pathname);
       // The missing page answers 404 on purpose; only its anchors are checked.
-      if (unexpectedLinkStatus(pathname, response.status, PAGES[2].path)) problems.push(`link ${pathname}: ${response.status}`);
+      if (unexpectedLinkStatus(pathname, response.status, PAGES[2]!.path)) problems.push(`link ${pathname}: ${response.status}`);
       if (hash) {
         if (!anchors.has(pathname)) {
           await open(page, origin + pathname);

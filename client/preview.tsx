@@ -120,11 +120,11 @@ export function PreviewContent({
     if (index < 0 || items.length < 2) return;
     const step = (lastIndex.current - index + items.length) % items.length === 1 ? -1 : 1;
     lastIndex.current = index;
-    const next = items[(index + step + items.length) % items.length];
+    const next = items[(index + step + items.length) % items.length]!;
     if (!isPieced(previewKind(next.path ?? ""))) void queryClient.prefetchQuery(previewQuery(next));
   }, [attachment.ref, items.length]);
   // Previous and Next, wrapping at the ends. Left and right arrows do the same.
-  const step = (offset: number) => gallery?.onSelect(items[(index + offset + items.length) % items.length]);
+  const step = (offset: number) => gallery?.onSelect(items[(index + offset + items.length) % items.length]!);
   const inGallery = index >= 0;
   const canStep = inGallery && items.length > 1;
   useArrowKeys(canStep ? step : null);

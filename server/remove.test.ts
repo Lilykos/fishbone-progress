@@ -44,16 +44,16 @@ async function fakeSkillshare(t: TestContext) {
     if (command === "list") return { code: 0, stdout: JSON.stringify([...entries].map(([name, from]) => ({ name, source: from }))), stderr: "" };
     if (command === "diff") return { code: 0, stdout: JSON.stringify({ targets: [] }), stderr: "" };
     if (command === "install") {
-      const from = rest[0];
-      const name = rest[rest.indexOf("--name") + 1];
+      const from = rest[0]!;
+      const name = rest[rest.indexOf("--name") + 1]!;
       await rm(join(source, name), { recursive: true, force: true });
       await cp(from, join(source, name), { recursive: true });
       entries.set(name, from);
       return { code: 0, stdout: "{}", stderr: "" };
     }
     if (command === "uninstall") {
-      entries.delete(rest[0]);
-      await rm(join(source, rest[0]), { recursive: true, force: true });
+      entries.delete(rest[0]!);
+      await rm(join(source, rest[0]!), { recursive: true, force: true });
       return { code: 0, stdout: "{}", stderr: "" };
     }
     if (command === "sync") return { code: 0, stdout: "{}", stderr: "" };

@@ -342,7 +342,7 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
   let dashboard: string | undefined;
   let seenCommandWord = false;
   for (let index = 0; index < argv.length; index++) {
-    const argument = argv[index];
+    const argument = argv[index]!;
     if (argument === "--dashboard") {
       const value = argv[++index];
       // Before any command word, a bare command word as the value is the
@@ -453,9 +453,9 @@ function listOption(value: unknown): string[] {
 function parseOption(raw: string) {
   const match = /^\s*([A-Za-z])\s*=\s*(.+)$/.exec(raw);
   if (!match) throw new UsageError(`--option must look like "A=<label> | <consequence>", got "${raw}".`);
-  const [label, ...rest] = match[2].split("|").map((part) => part.trim());
-  if (!label) throw new UsageError(`--option ${match[1].toUpperCase()} needs a label.`);
-  return { letter: match[1].toUpperCase(), label, consequence: rest.join(" | ") || undefined };
+  const [label, ...rest] = match[2]!.split("|").map((part) => part.trim());
+  if (!label) throw new UsageError(`--option ${match[1]!.toUpperCase()} needs a label.`);
+  return { letter: match[1]!.toUpperCase(), label, consequence: rest.join(" | ") || undefined };
 }
 
 const URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
@@ -1428,7 +1428,7 @@ function specialHelp(name: string): string {
 }
 
 function leafHelp(name: string): string {
-  const command = commands[name];
+  const command = commands[name]!;
   return `Usage: ${USAGE_NAME} ${command.usage}\n\n${command.summary}`;
 }
 
@@ -1444,7 +1444,7 @@ function groupHelp(group: string): string {
   return [
     `Usage: ${USAGE_NAME} ${group} <command> [options]`,
     "",
-    ...groupLeaves(group).flatMap((name) => [`  ${commands[name].usage}`, `      ${commands[name].summary}`]),
+    ...groupLeaves(group).flatMap((name) => [`  ${commands[name]!.usage}`, `      ${commands[name]!.summary}`]),
   ].join("\n");
 }
 
@@ -1566,20 +1566,20 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       out(help());
       return 0;
     }
-    if (path.length === 1 && SPECIAL_USAGE[path[0]]) {
-      out(specialHelp(path[0]));
+    if (path.length === 1 && SPECIAL_USAGE[path[0]!]) {
+      out(specialHelp(path[0]!));
       return 0;
     }
-    if (path.length === 1 && isGroup(path[0])) {
-      out(groupHelp(path[0]));
+    if (path.length === 1 && isGroup(path[0]!)) {
+      out(groupHelp(path[0]!));
       return 0;
     }
     if (path.length === 2 && commands[`${path[0]} ${path[1]}`]) {
       out(leafHelp(`${path[0]} ${path[1]}`));
       return 0;
     }
-    if (path.length === 1 && commands[path[0]]) {
-      out(leafHelp(path[0]));
+    if (path.length === 1 && commands[path[0]!]) {
+      out(leafHelp(path[0]!));
       return 0;
     }
     err(`Unknown command: ${[first, ...path].join(" ")}\n\n${help()}`);

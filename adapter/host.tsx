@@ -99,11 +99,11 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
         if (answer && "html" in answer) {
           page.set({ kind: "ready", page: { name: answer.name, html: answer.html, path: answer.path ?? path } });
         } else {
-          page.set({ kind: "error", notice: { path, target: named, verified: answer?.path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing) }, busy: false });
+          page.set({ kind: "error", notice: { path, target: named, verified: answer?.path, ...(PAGE_PROBLEM[answer?.error ?? "missing"] ?? PAGE_PROBLEM.missing!) }, busy: false });
         }
       })
       .catch(() => {
-        if (stillCurrent(openedIn, token)) page.set({ kind: "error", notice: { path, target: named, ...PAGE_PROBLEM.unreadable }, busy: false });
+        if (stillCurrent(openedIn, token)) page.set({ kind: "error", notice: { path, target: named, ...PAGE_PROBLEM.unreadable! }, busy: false });
       });
   };
   const pageAction = (notice: PageNotice, action: PageAction) => {

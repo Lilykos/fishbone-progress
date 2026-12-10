@@ -255,7 +255,7 @@ function DashboardView({
   // pending first poll, so the run holds still instead of claiming a stall (#74,
   // M1). Only owners Orca answers for decide: running keeps it alive, and a stale
   // run whose owners are all answered and stopped is possibly stalled.
-  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerKey(ownerLookups[index]), owner)));
+  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerKey(ownerLookups[index]!), owner)));
   const liveness = livenessOf(
     dashboard,
     states.includes("running"),

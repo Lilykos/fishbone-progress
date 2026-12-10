@@ -53,21 +53,21 @@ export function changelog(readme: string): WhatsNewRelease[] {
 
 function compareVersions(a: string, b: string): number {
   const [x, y] = [a, b].map((version) => version.split(".").map(Number));
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  return x![0]! - y![0]! || x![1]! - y![1]! || x![2]! - y![2]!;
 }
 
 // A bullet can open with a kind tag, like `[Fixed]`, and then a bold
 // sentence, like `**Title.** Detail.`, which is its title.
 function noteFromBullet(bullet: string): WhatsNewNote {
   const tag = /^\[([a-z]+)\]\s*(.*)$/i.exec(bullet);
-  const kind = tag ? noteKind(tag[1]) : undefined;
-  const rest = kind ? tag![2] : bullet;
+  const kind = tag ? noteKind(tag[1]!) : undefined;
+  const rest = kind ? tag![2]! : bullet;
   const text = rest
     .split(/(`[^`]+`)/)
     .map((part, index) => (index % 2 ? part : curly(part)))
     .join("");
   const lead = /^\*\*([^*]+?[.!?])\*\*\s*(.*)$/.exec(text);
-  return { ...(kind && { kind }), ...(lead ? { title: plain(lead[1]), body: lead[2] } : { body: text }) };
+  return { ...(kind && { kind }), ...(lead ? { title: plain(lead[1]!), body: lead[2]! } : { body: text }) };
 }
 
 function noteKind(tag: string): NoteKind | undefined {
@@ -128,7 +128,7 @@ export async function whatsNew({ version, readme }: Release, home = homedir()): 
   );
   if (!releases.length) return null;
   const notes = releases.flatMap((release) => release.notes);
-  return { version, headline: headline(notes.find((note) => note.kind === "new") ?? notes[0]), releases };
+  return { version, headline: headline(notes.find((note) => note.kind === "new") ?? notes[0]!), releases };
 }
 
 // The server bundle can't read files beside it, so ask Paseo where the plugin

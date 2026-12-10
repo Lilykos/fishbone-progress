@@ -65,7 +65,7 @@ test("an old log with itemLabel Ticket and numbered titles reads as Task NN", ()
   const { dashboard } = reduceProgress(parseProgress(text), new Date("2026-11-20T11:00:00.000Z"));
   assert.equal(dashboard.run?.itemLabel, "Task");
   assert.match(headlineText(dashboard), /0 of 2 tasks done/);
-  assert.equal(taskTitle(dashboard.tickets[0]), "Task 01: Archived auth");
-  assert.equal(taskTitle(dashboard.tickets[1]), "Task 02: Export");
+  assert.equal(taskTitle(dashboard.tickets[0]!), "Task 01: Archived auth");
+  assert.equal(taskTitle(dashboard.tickets[1]!), "Task 02: Export");
   assert.match(dashboardText(dashboard, Date.parse("2026-11-20T11:00:00.000Z")), /^Tasks$/m);
 });

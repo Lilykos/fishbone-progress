@@ -347,7 +347,7 @@ test("a GitHub source gets an Issue button that opens the source, and a file sou
       assert.ok(button!.textContent?.includes("Issue #172"), "it reads Issue #172");
       await act(async () => button!.click());
       assert.equal(opened.length, 1, "pressing it opens the source once");
-      assert.equal(opened[0].url, source.url, "the source itself");
+      assert.equal(opened[0]!.url, source.url, "the source itself");
     },
     { onOpenAttachment: (attachment) => opened.push(attachment as { url?: string }) },
   );
@@ -453,7 +453,7 @@ test("the tabs are Activity and Deliverables in that order, with no Write-up tab
     const tabs = [...mounted.container.querySelectorAll('[role="tab"]')] as HTMLElement[];
     assert.deepEqual(tabs.map((tab) => tab.getAttribute("aria-label") ?? tab.textContent?.replace(/\d+$/, "")), ["Activity", "Deliverables"]);
     assert.doesNotMatch(mounted.container.textContent ?? "", /Write-up/, "no write-up in the dialog");
-    assert.equal(tabs[0].getAttribute("aria-selected"), "true", "Activity is selected by default");
+    assert.equal(tabs[0]!.getAttribute("aria-selected"), "true", "Activity is selected by default");
     assert.equal(tabs.filter((tab) => tab.getAttribute("aria-selected") === "true").length, 1);
   } finally {
     await mounted.unmount();

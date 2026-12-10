@@ -32423,7 +32423,7 @@ function channels(color) {
 function luminance(color) {
   const rgb = channels(color);
   if (!rgb) return null;
-  const [r, g, b] = rgb.map((v) => {
+  const [r = 0, g = 0, b = 0] = rgb.map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
@@ -36967,12 +36967,12 @@ async function openLink(href) {
   } else {
     const suffix = href.search(/[?#]/);
     if (suffix >= 0) {
-      const delimiter = href[suffix];
+      const delimiter = href.charAt(suffix);
       rawPath = href.slice(0, suffix);
-      if (delimiter === "#") fragment = href.slice(suffix + 1).split("?")[0];
+      if (delimiter === "#") fragment = href.slice(suffix + 1).split("?")[0] ?? "";
       else {
         const hash2 = href.indexOf("#", suffix);
-        if (hash2 >= 0) fragment = href.slice(hash2 + 1).split("?")[0];
+        if (hash2 >= 0) fragment = href.slice(hash2 + 1).split("?")[0] ?? "";
       }
     }
   }
@@ -47940,7 +47940,7 @@ function TicketStoryView({
       ),
       /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(TabPanel, { idBase: `ticket-${ticket.id}-story`, selected: current.id, children: current.content })
     ] }) : current.content }) : null,
-    byTime && (current.id === "activity" || current.id === "questions") ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.byTimeHint(ticket.id, ITEM_LABEL) }) : null
+    byTime && current && (current.id === "activity" || current.id === "questions") ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.byTimeHint(ticket.id, ITEM_LABEL) }) : null
   ] });
 }
 var storyTabs = /* @__PURE__ */ new Map();

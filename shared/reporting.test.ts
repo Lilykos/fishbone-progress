@@ -26,7 +26,7 @@ test("a same-value ticket update is a sign of life", () => {
   const events = [start, working(), { type: "ticket.update", ts: at(50), id: "T01", status: "working", stage: "Build" }];
   const before = reduce(events, 79).dashboard;
   assert.deepEqual(before.reporting, [], "the update at minute 50 restarted the clock: 29 minutes later is inside the 30 minute quiet window");
-  assert.equal(before.tickets[0].lastUpdateAt, at(50));
+  assert.equal(before.tickets[0]!.lastUpdateAt, at(50));
 
   const after = reduce(events, 81).dashboard;
   assert.deepEqual(
@@ -63,8 +63,8 @@ test("a reporting gap starts one millisecond past the quiet window and ends the 
     past.reporting.map((gap) => gap.ticketId),
     ["T01"],
   );
-  assert.equal(past.reporting[0].since, at(0));
-  assert.equal("estimateMin" in past.reporting[0], false, "a gap carries no minute estimate any more (#230)");
+  assert.equal(past.reporting[0]!.since, at(0));
+  assert.equal("estimateMin" in past.reporting[0]!, false, "a gap carries no minute estimate any more (#230)");
 });
 
 test("finished work and a finished run never report a gap", () => {

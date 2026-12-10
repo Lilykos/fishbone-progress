@@ -314,7 +314,7 @@ export function agentIconOf(kind: string | null | undefined): AgentIcon | null {
   if (exact) return AGENT_ICONS[exact];
   for (let dash = wanted.lastIndexOf("-"); dash > 0; dash = wanted.lastIndexOf("-", dash - 1)) {
     const prefix = wanted.slice(0, dash);
-    if (Object.hasOwn(KIND_ICONS, prefix)) return AGENT_ICONS[KIND_ICONS[prefix]];
+    if (Object.hasOwn(KIND_ICONS, prefix)) return AGENT_ICONS[KIND_ICONS[prefix]!];
   }
   return null;
 }

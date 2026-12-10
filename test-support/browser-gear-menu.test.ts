@@ -90,7 +90,7 @@ test("the working indicator list is on top of what is below it, even at a short 
         `option ${index + 1} to be scrolled on top`,
         { timeout: 8_000 },
       );
-      assert.ok(list[index].top, `option ${index + 1} is on top and not clipped at 520px high`);
+      assert.ok(list[index]!.top, `option ${index + 1} is on top and not clipped at 520px high`);
     }
   });
   if (!ran) return t.skip("no Chrome installed");
@@ -205,7 +205,7 @@ test("the gear menu's card is opaque with a see-through card colour, in light an
         const style = getComputedStyle(menu);
         return { background: style.backgroundColor, image: style.backgroundImage };
       })()`);
-      const alpha = paint.background.match(/^rgba\(([^)]*)\)$/) ? Number(paint.background.match(/^rgba\(([^)]*)\)$/)![1].split(/[\s,]+/).pop()) : 1;
+      const alpha = paint.background.match(/^rgba\(([^)]*)\)$/) ? Number(paint.background.match(/^rgba\(([^)]*)\)$/)![1]!.split(/[\s,]+/).pop()!) : 1;
       assert.equal(alpha, 1, `${theme}: the menu's background is opaque (${paint.background})`);
       const card = theme === "dark" ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.04)";
       assert.ok(paint.image.includes(card), `${theme}: the card colour is the layer over the opaque background (${paint.image})`);

@@ -359,7 +359,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       // carrying it is the agent that asked (#155) — no other row can, since a
       // terminal runs one agent.
       const rows = snapshot.every.filter((candidate) => candidate.agent.terminalId === asked.byTerminalId);
-      placed = rows.length === 1 ? { row: rows[0] } : null;
+      placed = rows.length === 1 ? { row: rows[0]! } : null;
       certain = rows.length === 1;
     } else if (asked.byWorkspaceId && asked.byAgentKind) {
       placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
@@ -877,7 +877,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     let next = 0;
     const readNext = async () => {
       while (next < scanned.length && Date.now() < deadline) {
-        const row = scanned[next++];
+        const row = scanned[next++]!;
         answers.push({ row, agents: await listAgents(row.id) });
       }
     };
@@ -988,8 +988,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (workspace) {
       const candidates = [...snapshot.live.values()].filter((row) => row.place.id === workspace && sameKind(row.agent.agent, kind));
       if (candidates.length === 1) {
-        lastSeen.set(agentId, candidates[0]);
-        return { row: candidates[0] };
+        lastSeen.set(agentId, candidates[0]!);
+        return { row: candidates[0]! };
       }
       // Its workspace answered: several such agents can't be told apart, and none
       // means the agent has gone.
@@ -1045,7 +1045,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       // Orca reuses a terminal id after its agent exits (#150): a row of another
       // kind than the claim recorded is not the claimant (#169 review).
       const rows = snapshot.every.filter((row) => row.agent.terminalId === terminalId && (!agentKind || sameKind(row.agent.agent, agentKind)));
-      if (rows.length === 1) return { ...agentSnapshot(await titled(rows[0].agent, rows[0].place.id)), terminalId, workspace: rows[0].place };
+      if (rows.length === 1) return { ...agentSnapshot(await titled(rows[0]!.agent, rows[0]!.place.id)), terminalId, workspace: rows[0]!.place };
       // No row carries it. That is gone only when every workspace answered: a
       // workspace that didn't is where the terminal may still be.
       const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));

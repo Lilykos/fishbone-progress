@@ -488,13 +488,13 @@ test("a CSS-variable theme still gets a real Working blue, chosen from the panel
 // WCAG relative luminance and contrast, for the underline's non-text contrast.
 function contrastRatio(a: string, b: string): number {
   const luminance = (color: string) => {
-    const [r, g, bl] = [1, 3, 5].map((at) => {
+    const [r = 0, g = 0, bl = 0] = [1, 3, 5].map((at) => {
       const channel = parseInt(color.slice(at, at + 2), 16) / 255;
       return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
     });
     return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
   };
-  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const [high = 0, low = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (high + 0.05) / (low + 0.05);
 }
 

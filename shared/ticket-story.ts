@@ -53,7 +53,7 @@ export function ticketTimeline(ticket: Ticket, nowMs: number): TimelineStep[] {
     if (index === 0 || statusChanged || (stageChanged && status === "working")) {
       steps.push({ at: change.at, until: null, label: labelFor(status, stage, index === 0), status, notes: [], minutes: null });
     }
-    if (change.note) steps[steps.length - 1].notes.push(change.note);
+    if (change.note) steps[steps.length - 1]!.notes.push(change.note);
   });
   steps.forEach((step, index) => {
     const next = steps[index + 1];

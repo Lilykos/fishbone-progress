@@ -874,7 +874,7 @@ test("a claim repaired after a slow lookup lets the panel find its live agent (#
   await runCli(["ticket", "add", "One", "--points", "2"], { cwd: root, out: () => {}, agentId: "coord" });
   await runCli(["ticket", "claim", "T01"], { cwd: root, out: () => {}, agentId: "51c9abe0-late", ...slow });
   const store = findStore(root).directory;
-  const ownerOf = async () => (await readProgress(store, new Date())).dashboard.tickets[0].owner;
+  const ownerOf = async () => (await readProgress(store, new Date())).dashboard.tickets[0]!.owner;
   const panelFinds = async (owner: Awaited<ReturnType<typeof ownerOf>>) =>
     (await request("adapter.agent", { agentId: owner?.agentId, nativeAgentId: owner?.nativeAgentId, workspaceId: owner?.workspaceId, agentKind: owner?.agentKind, path: owner?.path })) as { title: string } | null;
   assert.equal(await panelFinds(await ownerOf()), null, "before the repair the panel has no agent to show");
@@ -1235,7 +1235,7 @@ test("a different answer is a visible conflict until the panel itself confirms t
   });
   assert.equal((await answerEvents(root)).length, 2);
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "B");
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "B");
 });
 
 test("the panel never takes over an answer the agent recorded", async (t) => {
@@ -1271,8 +1271,8 @@ test("adapter.deliver-answer types the recorded answer into the asker's terminal
   const events = await answerEvents(root);
   assert.deepEqual(events.at(-1).delivery, { state: "accepted" });
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.delivery?.state, "accepted");
-  assert.equal(dashboard.questions.answered[0].answer?.acknowledgedAt, undefined, "Orca taking the text is not the agent acting on it");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery?.state, "accepted");
+  assert.equal(dashboard.questions.answered[0]!.answer?.acknowledgedAt, undefined, "Orca taking the text is not the agent acting on it");
 });
 
 // #54: the agent that asked is a native chat (a live session with no terminal)
@@ -1297,12 +1297,12 @@ test("an answer is never typed into another agent's terminal for a native chat",
   assert.deepEqual(sent, [], "the lookalike's terminal is never a stand-in");
   assert.equal((await answerEvents(root)).length, 1, "the answer is saved; nothing claims a delivery");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "A");
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "A");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined);
   // #54: a chat's answer follows the same durable contract. Only the agent's own
   // `question answer` acknowledges it, and delivery is still never claimed.
   await runCli(["question", "answer", "Q1", "A"], { cwd: root, out: () => {}, agentId: "s1" });
-  const acknowledged = (await readProgress(findStore(root).directory)).dashboard.questions.answered[0].answer;
+  const acknowledged = (await readProgress(findStore(root).directory)).dashboard.questions.answered[0]!.answer;
   assert.equal(acknowledged?.choice, "A");
   assert.notEqual(acknowledged?.acknowledgedAt, undefined);
   assert.equal(acknowledged?.delivery, undefined);
@@ -1324,7 +1324,7 @@ test("an asker found only by its workspace and kind is not typed into: unconfirm
   assert.deepEqual(sent, [], "only an exact native id may be typed into");
   assert.equal((await answerEvents(root)).length, 1, "the answer is saved; nothing claims a delivery");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined);
 });
 
 // #54 fix 3 / R1: the asker ended and a same-kind agent is now the only one in
@@ -1534,7 +1534,7 @@ test("delivery to a closed agent types nothing, says why, and is not recorded as
   assert.deepEqual(sent, [], "another terminal is never a stand-in");
   assert.equal((await answerEvents(root)).length, 1, "only the answer is recorded");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined);
 });
 
 test("a transport failure is recorded as a failed delivery, and a retry can still deliver", async (t) => {
@@ -1549,13 +1549,13 @@ test("a transport failure is recorded as a failed delivery, and a retry can stil
   assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "failed", reason: "the terminal is gone" });
   let { dashboard } = await readProgress(findStore(root).directory);
   assert.deepEqual(
-    { state: dashboard.questions.answered[0].answer?.delivery?.state, reason: dashboard.questions.answered[0].answer?.delivery?.reason },
+    { state: dashboard.questions.answered[0]!.answer?.delivery?.state, reason: dashboard.questions.answered[0]!.answer?.delivery?.reason },
     { state: "failed", reason: "the terminal is gone" },
   );
   broken = false;
   assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
   ({ dashboard } = await readProgress(findStore(root).directory));
-  assert.equal(dashboard.questions.answered[0].answer?.delivery?.state, "accepted");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery?.state, "accepted");
   assert.equal(sent.length, 2, "the retry typed it once, the failure typed nothing");
 });
 
@@ -1590,8 +1590,8 @@ test("a terminal outside the focused workspace is refused as its own reason, and
   assert.ok(!made.includes("workspace.open") && !made.includes("terminal.focus"), "the worker never moves focus to the terminal itself");
   assert.equal((await answerEvents(root)).length, 1, "the refusal records no delivery: nothing was typed");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "A", "the answer stays saved");
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "no failed delivery is logged for a refusal");
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "A", "the answer stays saved");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined, "no failed delivery is logged for a refusal");
   // The user opens that agent's workspace in Orca, then presses again.
   focused = true;
   assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
@@ -1928,8 +1928,8 @@ test("an answer the user replaced while the text was in flight records no delive
   release();
   assert.deepEqual(await delivery, { state: "accepted" }, "the answer it typed was the one the user had recorded");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "B");
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "the answer it replaced is not marked delivered");
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "B");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined, "the answer it replaced is not marked delivered");
 });
 
 test("a later run that asks Q1 again while the text is in flight records no delivery against it", async (t) => {
@@ -1965,8 +1965,8 @@ test("a later run that asks Q1 again while the text is in flight records no deli
   release();
   assert.deepEqual(await delivery, { state: "accepted" }, "the old asker still got the answer it was waiting for");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.at, later(2), "the new run's Q1 is the one on the dashboard");
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "and it is not marked delivered");
+  assert.equal(dashboard.questions.answered[0]!.answer?.at, later(2), "the new run's Q1 is the one on the dashboard");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined, "and it is not marked delivered");
 });
 
 // #53: the owner's review of a deliverable. The panel names the state and a
@@ -2036,7 +2036,7 @@ test("adapter.record-review records Ready to review becoming Reviewed, attribute
   );
   assert.equal(events[0].ts, at.review.at, "the reply names the time the line carries");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.deliverables[0].review?.state, "reviewed", "the selected run shows it");
+  assert.equal(dashboard.deliverables[0]!.review?.state, "reviewed", "the selected run shows it");
   assert.deepEqual(calls, [], "recording a review messages no agent and opens nothing");
 });
 
@@ -2045,11 +2045,11 @@ test("adapter.record-review keeps Changes requested with its short comment, and 
   const request = reviewHost(root);
   await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "  Use the Orca mark  ", expectAddedAt: addedAt });
   let { dashboard } = await readProgress(findStore(root).directory);
-  assert.deepEqual(dashboard.deliverables[0].review?.comment, "Use the Orca mark", "the comment is trimmed, not stored with padding");
-  assert.equal(dashboard.deliverables[0].review?.state, "changes_requested");
+  assert.deepEqual(dashboard.deliverables[0]!.review?.comment, "Use the Orca mark", "the comment is trimmed, not stored with padding");
+  assert.equal(dashboard.deliverables[0]!.review?.state, "changes_requested");
   await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt });
   ({ dashboard } = await readProgress(findStore(root).directory));
-  assert.deepEqual(dashboard.deliverables[0].review, { state: "reviewed", at: dashboard.deliverables[0].review!.at }, "Reviewed drops the older request");
+  assert.deepEqual(dashboard.deliverables[0]!.review, { state: "reviewed", at: dashboard.deliverables[0]!.review!.at }, "Reviewed drops the older request");
   assert.equal((await reviewEvents(root)).length, 2, "both reviews stay in the log");
 });
 
@@ -2096,7 +2096,7 @@ test("a review never completes a ticket or starts an agent", async (t) => {
   const request = reviewHost(root, calls);
   await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Rename the header", expectAddedAt: addedAt });
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.tickets[0].status, "working", "the ticket is the agent's to finish, not the review's");
+  assert.equal(dashboard.tickets[0]!.status, "working", "the ticket is the agent's to finish, not the review's");
   assert.equal(dashboard.run?.finished, undefined, "the run stays open");
   assert.deepEqual(calls, [], "no terminal was written to, no agent polled, no file opened");
 });
@@ -2131,7 +2131,7 @@ test("a review carries the deliverable it drew: a new run's reused D1 refuses th
   // The panel that drew the new run's D1 can review it.
   assert.equal(((await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: fresh })) as { state: string }).state, "recorded");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.deliverables[0].review?.state, "reviewed");
+  assert.equal(dashboard.deliverables[0]!.review?.state, "reviewed");
 });
 
 // F6 (fix round 2): a review comment is printed into an agent's terminal by
@@ -2156,7 +2156,7 @@ test("a review comment is recorded clean of control characters and line breaks",
   assert.equal(recorded.comment, clean);
   assert.doesNotMatch(recorded.comment, /[\u0000-\u001f\u007f-\u009f]/, "no control character reaches the log");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.deliverables[0].review?.comment, clean);
+  assert.equal(dashboard.deliverables[0]!.review?.comment, clean);
 });
 
 test("a changes request made only of control characters is refused as empty", async (t) => {

@@ -185,7 +185,7 @@ test("Tab order is unchanged: the logo adds no stop, and the header's only stop 
   try {
     const stops = tabStops(container);
     assert.equal(stops.length, 1, "one stop: the Done row");
-    assert.equal(stops[0].getAttribute("role"), "button");
+    assert.equal(stops[0]!.getAttribute("role"), "button");
   } finally {
     await stop();
   }

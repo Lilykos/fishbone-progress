@@ -308,8 +308,8 @@ test("a tab's selected underline can take its own state color while unselected t
   cursor = 0;
   const tree: Element = TabStrip({ colors, tabs: [done, plainTab], selected: "done", onSelect: () => {}, overflow: "fit", idBase: "story" });
   const tabs: Element[] = tree.props.children;
-  assert.equal(tabs[0].props.entry.accent, "#15803d", "the entry keeps the color the underline draws");
-  assert.equal(tabs[1].props.entry.accent, undefined, "a neutral tab has none");
+  assert.equal(tabs[0]!.props.entry.accent, "#15803d", "the entry keeps the color the underline draws");
+  assert.equal(tabs[1]!.props.entry.accent, undefined, "a neutral tab has none");
 });
 
 test("a tab panel is labelled by the chosen tab and carries the matching id", () => {

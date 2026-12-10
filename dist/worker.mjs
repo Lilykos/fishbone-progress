@@ -7446,7 +7446,7 @@ function opensOnHost(path) {
   return kind !== null || AUDIO_EXTENSIONS.has(extension(path) ?? "");
 }
 function splitRef(ref) {
-  const [base2, ...rest] = ref.split("/");
+  const [base2 = "", ...rest] = ref.split("/");
   return { base: base2, inner: rest.join("/") };
 }
 
@@ -7574,7 +7574,7 @@ function scanLines(source) {
       line.kind = "blank";
     } else {
       const item = ITEM.test(rest);
-      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(rest)?.[1].length ?? 0;
+      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(rest)?.[1]?.length ?? 0;
       if (list && indent === 0 && !item && (previous?.kind === "blank" || heading)) list = false;
       const paragraphAbove = previous?.kind === "text" && !previous.headingLevel && !previous.definition;
       if (indent >= 4 && !list && !paragraphAbove) line.kind = "indented-code";
@@ -7665,7 +7665,7 @@ function rewriteTargets(source, where) {
       const name = tag[1].toLowerCase() === "img" ? "src" : "href";
       const attribute = new RegExp(`(?<=\\s)${name}[ \\t\\n]*=[ \\t\\n]*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i").exec(tag[0]);
       if (!attribute) continue;
-      const value = attribute[1] ?? attribute[2] ?? attribute[3];
+      const value = attribute[1] ?? attribute[2] ?? attribute[3] ?? "";
       const start = tag.index + attribute.index + attribute[0].length - value.length - (attribute[3] === void 0 ? 1 : 0);
       add(start, start + value.length, value, name === "src");
     }
@@ -7713,8 +7713,8 @@ function inlineDestination(text2, from) {
   } else {
     let depth = 0;
     for (; index < text2.length; index++) {
-      const character = text2[index];
-      if (character === "\\" && isPunctuation(text2[index + 1])) index++;
+      const character = text2.charAt(index);
+      if (character === "\\" && isPunctuation(text2.charAt(index + 1))) index++;
       else if (character === "(") depth++;
       else if (character === ")" && depth-- === 0) break;
       else if (/[\s\x00-\x1f]/.test(character)) break;
@@ -7737,7 +7737,7 @@ function definitionTarget(line) {
   const start = skipSpace(line, QUOTES.exec(line)[0].length + label[0].length);
   let end = start;
   if (line[start] === "<") end = angleEnd(line, start) + 1;
-  else while (end < line.length && !/\s/.test(line[end])) end++;
+  else while (end < line.length && !/\s/.test(line.charAt(end))) end++;
   if (end <= start) return null;
   const after = line.slice(end);
   if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
@@ -7745,23 +7745,23 @@ function definitionTarget(line) {
 }
 function angleEnd(text2, open4) {
   for (let index = open4 + 1; index < text2.length; index++) {
-    if (text2[index] === "\\") index++;
-    else if (text2[index] === ">") return index;
-    else if (text2[index] === "<" || text2[index] === "\n") return -1;
+    if (text2.charAt(index) === "\\") index++;
+    else if (text2.charAt(index) === ">") return index;
+    else if (text2.charAt(index) === "<" || text2.charAt(index) === "\n") return -1;
   }
   return -1;
 }
 function titleEnd(text2, open4) {
-  const close = text2[open4] === "(" ? ")" : text2[open4];
+  const close = text2.charAt(open4) === "(" ? ")" : text2.charAt(open4);
   for (let index = open4 + 1; index < text2.length; index++) {
-    if (text2[index] === "\\") index++;
-    else if (text2[index] === close) return index + 1;
+    if (text2.charAt(index) === "\\") index++;
+    else if (text2.charAt(index) === close) return index + 1;
   }
   return -1;
 }
 function skipSpace(text2, index) {
   let newlines = 0;
-  while (index < text2.length && /[ \t\n]/.test(text2[index]) && (text2[index] !== "\n" || newlines++ === 0)) index++;
+  while (index < text2.length && /[ \t\n]/.test(text2.charAt(index)) && (text2.charAt(index) !== "\n" || newlines++ === 0)) index++;
   return index;
 }
 function isPunctuation(character) {
@@ -8810,7 +8810,7 @@ async function handleSkillStatus() {
 }
 function skillDocument(text2) {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text2);
-  const description = /^description:[ \t]*(.*)$/m.exec(frontmatter?.[1] ?? "")?.[1].trim().replace(/^(["'])(.*)\1$/, "$2") ?? "";
+  const description = /^description:[ \t]*(.*)$/m.exec(frontmatter?.[1] ?? "")?.[1]?.trim().replace(/^(["'])(.*)\1$/, "$2") ?? "";
   return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }
 async function readSkill(pluginDirectory) {
