@@ -50,7 +50,10 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
   each live once in `shared/page.ts` / `shared/format.ts` (#298), and the fake transport imports the same
   1 MiB platform limit it models. Path containment in `server/` is one predicate (`isInside` in
   `server/paths.ts`, #296) with one case-fold and canonical spelling (`canonicalForCompare`); verified opens
-  keep their anchored-root and same-file guarantees unchanged.
+  keep their anchored-root and same-file guarantees unchanged. The three small JSON state files share one
+  schema-checked reader and one atomic writer, every subprocess result is unwrapped in one place
+  (`server/json-state.ts`, `server/system.ts`, #297), and the last-save status file now ends with a newline
+  like the others — its only reader parses JSON, so nothing depended on its absence.
 - **Tests:** realistic Orca fakes, headless browser checks for focus, layout and contrast, and an end-to-end test
   from the command through the worker to the panel.
 

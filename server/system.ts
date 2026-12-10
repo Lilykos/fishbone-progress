@@ -33,6 +33,33 @@ export function runProgram(program: string, args: readonly string[], { cwd = LAU
   return promisify(execFile)(program, args, { ...options, timeout, cwd, encoding: "utf8" });
 }
 
+export type ProgramResult = { code: number; stdout: string; stderr: string };
+
+// #297: the one {code, stdout, stderr} unwrap. `code` is the program's exit
+// code, or -1 when it never exited normally — it was missing, was stopped at
+// its timeout, or printed past maxBuffer. Output the program produced before
+// failing is kept; stderr falls back to the failure's own message when the
+// program printed nothing there (a spawn failure explains itself that way).
+//
+// This helper never throws, and that is a deliberate split: callers for whom
+// a failed program is data swallow here and read the code (store's git,
+// skillshare), while callers that must not proceed on failure keep
+// runProgram's throw — or turn a non-zero code back into one, as open-panel's
+// candidate loop and the CLI's agent lookup do at their own layer.
+export async function runProgramResult(program: string, args: readonly string[], options: RunOptions = {}): Promise<ProgramResult> {
+  try {
+    const { stdout, stderr } = await runProgram(program, args, options);
+    return { code: 0, stdout, stderr };
+  } catch (error) {
+    const failed = error as { code?: unknown; stdout?: unknown; stderr?: unknown; message?: unknown };
+    return {
+      code: typeof failed.code === "number" ? failed.code : -1,
+      stdout: typeof failed.stdout === "string" ? failed.stdout : "",
+      stderr: typeof failed.stderr === "string" && failed.stderr ? failed.stderr : typeof failed.message === "string" ? failed.message : "",
+    };
+  }
+}
+
 function stepsOf(folder: string, name: string): string[] {
   if (isAbsolute(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
   return name.split(sep);

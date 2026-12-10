@@ -6,7 +6,6 @@ var __export = (target, all) => {
 };
 
 // server/cli.ts
-import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, readFileSync, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
 import { basename as basename7, dirname as dirname8, join as join11, relative as relative2, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
@@ -6883,6 +6882,19 @@ var RUN_PROGRAM_TIMEOUT_MS = 3e4;
 function runProgram(program, args, { cwd = LAUNCH_FOLDER, timeout = RUN_PROGRAM_TIMEOUT_MS, ...options } = {}) {
   return promisify(execFile)(program, args, { ...options, timeout, cwd, encoding: "utf8" });
 }
+async function runProgramResult(program, args, options = {}) {
+  try {
+    const { stdout, stderr } = await runProgram(program, args, options);
+    return { code: 0, stdout, stderr };
+  } catch (error2) {
+    const failed = error2;
+    return {
+      code: typeof failed.code === "number" ? failed.code : -1,
+      stdout: typeof failed.stdout === "string" ? failed.stdout : "",
+      stderr: typeof failed.stderr === "string" && failed.stderr ? failed.stderr : typeof failed.message === "string" ? failed.message : ""
+    };
+  }
+}
 function stepsOf(folder, name) {
   if (isAbsolute(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
   return name.split(sep);
@@ -7440,15 +7452,7 @@ import { basename as basename4, dirname as dirname6, join as join7, resolve as r
 // server/skillshare.ts
 import { readFile as readFile4 } from "node:fs/promises";
 import { dirname as dirname5, join as join6 } from "node:path";
-var runSkillshare = async (args) => {
-  try {
-    const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
-    return { code: 0, stdout, stderr };
-  } catch (error2) {
-    const failed = error2;
-    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "", stderr: failed.stderr || failed.message || "" };
-  }
-};
+var runSkillshare = async (args) => runProgramResult("skillshare", args, { timeout: 6e4 });
 function json(stdout) {
   try {
     return JSON.parse(stdout);
@@ -7600,20 +7604,31 @@ async function removeSetup({
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync as realpathSync2 } from "node:fs";
-import { readFile as readFile6, readdir, realpath, stat as stat3 } from "node:fs/promises";
+import { readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
 import { basename as basename5, join as join8, normalize, resolve as resolve3 } from "node:path";
+
+// server/json-state.ts
+import { readFile as readFile6 } from "node:fs/promises";
+async function readJsonState(path, schema, fallback) {
+  try {
+    return schema.parse(JSON.parse(await readFile6(path, "utf8")));
+  } catch {
+    return fallback;
+  }
+}
+async function writeJsonState(folder, name, value, { mode } = {}) {
+  await writeFileIn(folder, name, `${JSON.stringify(value)}
+`, { atomic: true, mode });
+}
+
+// server/store.ts
 var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
 var SAVE_STATUS_NAME = "history-save.json";
 var GIT_TIMEOUT_MS = 1e4;
 async function git(root, args) {
-  try {
-    const { stdout } = await runProgram("git", ["-C", resolve3(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
-    return { code: 0, stdout };
-  } catch (error2) {
-    const failed = error2;
-    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "" };
-  }
+  const { code, stdout } = await runProgramResult("git", ["-C", resolve3(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+  return { code, stdout };
 }
 function stateRoot(home = homedir5()) {
   return join8(home, ".local", "state", "fishbone-progress");
@@ -7693,11 +7708,20 @@ function saveProblem(error2) {
   const code = error2?.code;
   return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
 }
+var saveStatusSchema = object({
+  folder: string2(),
+  ok: boolean2(),
+  at: string2().refine((at) => !Number.isNaN(Date.parse(at))),
+  problem: unknown().optional()
+}).transform(({ folder, ok, at, problem }) => {
+  if (ok) return { folder, ok: true, at };
+  return problem === "folderUnusable" || problem === "writeFailed" ? { folder, ok: false, at, problem } : { folder, ok: false, at };
+});
 async function recordSave(root, status) {
   const { directory } = findStore(root);
   try {
     await makeFolder(directory, { mode: 448 });
-    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true, mode: 384 });
+    await writeJsonState(directory, SAVE_STATUS_NAME, status, { mode: 384 });
   } catch {
   }
 }
@@ -7951,7 +7975,6 @@ async function writeOwnedFile(folder, name, content, trace) {
 }
 
 // server/question-mode.ts
-import { readFile as readFile7 } from "node:fs/promises";
 import { homedir as homedir6 } from "node:os";
 import { join as join10 } from "node:path";
 var mirrorSchema = object({ questionMode: _enum(QUESTION_MODES) });
@@ -7960,11 +7983,7 @@ function questionModePath(home = homedir6()) {
   return join10(stateRoot(home), SETTINGS_NAME);
 }
 async function readQuestionMode(home = homedir6()) {
-  try {
-    return mirrorSchema.parse(JSON.parse(await readFile7(questionModePath(home), "utf8"))).questionMode;
-  } catch {
-    return DEFAULT_QUESTION_MODE;
-  }
+  return (await readJsonState(questionModePath(home), mirrorSchema, { questionMode: DEFAULT_QUESTION_MODE })).questionMode;
 }
 
 // shared/format.ts
@@ -8334,7 +8353,6 @@ function imageMimeType(path) {
 }
 
 // server/cli.ts
-import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
 var AGENT_SHOW_BUDGET_MS = 17e3;
@@ -8378,10 +8396,11 @@ function placementOf(shown2) {
 async function lookupAgentPlacement(sessionId) {
   const command = process.env.ORCA_CLI_COMMAND?.trim() || "orca";
   try {
-    const { stdout } = await promisify2(execFile2)(command, ["agent", "show", sessionId, "--json"], {
+    const { code, stdout } = await runProgramResult(command, ["agent", "show", sessionId, "--json"], {
       timeout: AGENT_SHOW_TIMEOUT_MS,
       maxBuffer: 256 * 1024
     });
+    if (code !== 0) return null;
     return placementOf(JSON.parse(stdout));
   } catch {
     return null;

@@ -4,13 +4,15 @@
 // Only runs the user asks to save are written into the repo, one file per run.
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readFile, readdir, realpath, stat } from "node:fs/promises";
+import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, normalize, resolve } from "node:path";
+import * as z from "zod";
 import { latestRun, parseProgress } from "../shared/dashboard.ts";
 import type { SaveStatus } from "../shared/rpc.ts";
+import { readJsonState, writeJsonState } from "./json-state.ts";
 import { hasGitEntry, inGitFolder, outside } from "./paths.ts";
-import { makeFolder, makeFoldersIn, removeIn, runProgram, writeFileIn } from "./system.ts";
+import { makeFolder, makeFoldersIn, removeIn, runProgramResult, writeFileIn } from "./system.ts";
 
 const SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
 // Orca (#58): the result of the last save of the run, beside the working file
@@ -27,13 +29,8 @@ export type Store = { directory: string; shown: string };
 export const GIT_TIMEOUT_MS = 10_000;
 
 export async function git(root: string, args: string[]): Promise<{ code: number; stdout: string }> {
-  try {
-    const { stdout } = await runProgram("git", ["-C", resolve(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
-    return { code: 0, stdout };
-  } catch (error) {
-    const failed = error as { code?: number | string; stdout?: string };
-    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "" };
-  }
+  const { code, stdout } = await runProgramResult("git", ["-C", resolve(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+  return { code, stdout };
 }
 
 // The plugin's per-user folder on this computer. Deliberately not
@@ -190,22 +187,30 @@ function saveProblem(error: unknown): NonNullable<SaveStatus["problem"]> {
   return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
 }
 
+// The last save's status as its schema (#297, replacing the hand-rolled
+// field checks with the same accept/reject line, pinned in store.test.ts):
+// folder a string, ok a boolean, at a string a date parses — anything else
+// is no status. The problem is read loosely on purpose: on a failed save an
+// unknown problem (an older or newer version's, a hand edit) is dropped and
+// the failure still counts, and a success never carries one. Unknown fields
+// are left out either way.
+const saveStatusSchema = z
+  .object({
+    folder: z.string(),
+    ok: z.boolean(),
+    at: z.string().refine((at) => !Number.isNaN(Date.parse(at))),
+    problem: z.unknown().optional(),
+  })
+  .transform(({ folder, ok, at, problem }): SaveStatus => {
+    if (ok) return { folder, ok: true, at };
+    return problem === "folderUnusable" || problem === "writeFailed" ? { folder, ok: false, at, problem } : { folder, ok: false, at };
+  });
+
 // The last save of a run into the chosen folder, as the panel shows it. A
 // status file we can't read (an older or newer version's, a hand edit) is no
 // status rather than a crash.
 export async function lastSaveStatus(root: string): Promise<SaveStatus | null> {
-  const text = await readFile(join(findStore(root).directory, SAVE_STATUS_NAME), "utf8").catch(() => null);
-  if (!text) return null;
-  try {
-    const value = JSON.parse(text) as Partial<SaveStatus>;
-    if (typeof value.folder !== "string" || typeof value.ok !== "boolean" || typeof value.at !== "string") return null;
-    if (Number.isNaN(Date.parse(value.at))) return null;
-    if (value.ok) return { folder: value.folder, ok: true, at: value.at };
-    const problem = value.problem === "folderUnusable" || value.problem === "writeFailed" ? value.problem : undefined;
-    return { folder: value.folder, ok: false, at: value.at, ...(problem ? { problem } : {}) };
-  } catch {
-    return null;
-  }
+  return readJsonState(join(findStore(root).directory, SAVE_STATUS_NAME), saveStatusSchema, null);
 }
 
 // Drops the record of the last save. Nothing is saved after a stop, so the
@@ -222,7 +227,7 @@ async function recordSave(root: string, status: SaveStatus): Promise<void> {
   const { directory } = findStore(root);
   try {
     await makeFolder(directory, { mode: 0o700 });
-    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true, mode: 0o600 });
+    await writeJsonState(directory, SAVE_STATUS_NAME, status, { mode: 0o600 });
   } catch {}
 }
 
