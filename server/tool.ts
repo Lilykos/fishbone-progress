@@ -5,9 +5,9 @@
 // The Orca panel therefore no longer polls it or branches on the contract's
 // "on"/"off" states. Tracing every producer: this handler is the only one,
 // and the Orca worker is the only server host in this repo (there is no
-// Paseo host runtime here), so no supported host can produce them. Deleting
-// the registration itself would break
-// the retained contract for callers that still ask, so it stays, labelled.
+// Paseo host runtime here), so no supported host can produce them. The
+// registration stays, labelled, for the contract itself and the tests that
+// pin it (index-server, e2e, worker) — no in-repo caller asks any more.
 export async function handleToolsStatus(): Promise<{ state: "unsupported" }> {
   return { state: "unsupported" };
 }
