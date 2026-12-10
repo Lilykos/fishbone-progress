@@ -11,6 +11,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { messages } from "../client/locales/en.ts";
+import { QUIET_AFTER_MIN, STALE_AFTER_MIN } from "../shared/dashboard.ts";
+import { POINT_SIZES } from "../shared/events.ts";
 import { readProgress } from "./progress-file.ts";
 import { dashboardFromEnv, dashboardRoot, runCli, type CliOptions } from "./cli.ts";
 import { previewDeliverable } from "./open.ts";
@@ -268,6 +270,8 @@ test("the skill is no longer than upstream's 71 lines and states the one workflo
   const text = await readFile(SKILL, "utf8");
   const lines = text.replace(/\n$/, "").split("\n").length;
   assert.ok(lines <= 71, `the skill has ${lines} lines`);
+  assert.match(text, /given a ticket id and a dashboard path/, "the skill triggers for a dispatched single-ticket worker, not only long jobs (#308)");
+  assert.match(text, /Dispatched with a ticket id/, "the skill puts the role gate before setup (#308)");
   assert.match(text, /## Working with fishbone Progress/);
   assert.match(text, /ticket claim/);
   assert.match(text, /--dashboard/);
@@ -304,6 +308,13 @@ function commandsIn(text: string): string[] {
 // opens the run` — #292 makes a stray positional an error, so the extractor
 // must not feed the prose to the command). A command's own quoted values are
 // followed by a flag, another quoted value, or `<...>`, never a bare word.
+// Known limit (#292/#308): a stray lowercase word directly after a completed
+// value is cut as prose rather than flagged, so `ticket update T03 extra`
+// executes as `ticket update T03` and the stray word is never seen. Telling
+// that stray word from legitimate prose (`when you learn more`) is not
+// possible here, so copies must not rely on the cut hiding a broken command;
+// the fragment test below covers the flag-fragment shapes the cut would
+// otherwise hide.
 function cutCommand(text: string): string {
   let quoted = false;
   for (let index = 0; index < text.length; index++) {
@@ -354,9 +365,16 @@ function substitute(command: string, dashboard: string): string {
     "<question>": "CSV or JSON?",
     "<outcome>": "Shipped the workflow",
     "<workspace>": "workflow",
+    "<1|2|3|5|8>": "3",
+    "<choice>": "A",
+    "<question id>": "Q1",
   };
-  const named: Record<string, string> = { ...values, "<my worktree>": dashboard, "<this worktree>": dashboard, "<the dashboard's path>": dashboard };
-  return command.replace(/<[^>]+>/g, (token) => named[token] ?? "value");
+  const named: Record<string, string> = { ...values, "<the dashboard's path>": dashboard };
+  return command
+    .replace(/<[^>]+>/g, (token) => named[token] ?? "value")
+    .replaceAll("{TICKET}", "T03")
+    .replaceAll("{DASHBOARD}", dashboard)
+    .replaceAll("{REPORT_PATH}", "docs/workflow.md");
 }
 
 const words = (command: string) => command.split(/\s+/);
@@ -412,8 +430,11 @@ async function seed(t: TestContext, kind: "fresh" | "open" | "done" = "open") {
 // A worker command must name the coordinator's dashboard: run from its own
 // worktree with no env dashboard, an omitted flag is a failure (#90 fix round 1).
 function needsDashboard(command: string): boolean {
+  // Help prints without resolving any dashboard, so a `--help` mention is
+  // documentation, not a worker action that must name one (#308).
+  if (command.includes("--help")) return false;
   const [first, second] = words(command);
-  return (first === "finish") || (first === "ticket" && ["claim", "update"].includes(second)) || (first === "question" && ["answer", "update"].includes(second)) || (["activity", "deliverable"].includes(first) && second === "add") || (first === "ticker" && second === "set");
+  return (first === "finish") || (first === "ticket" && ["claim", "update", "add"].includes(second)) || (first === "question" && ["ask", "answer", "update"].includes(second)) || (["activity", "deliverable"].includes(first) && ["add", "import"].includes(second)) || (first === "ticker" && second === "set") || (first === "stuck" && second === "set");
 }
 
 function assertWorkerCommandsNameDashboard(source: string, commands: string[]) {
@@ -495,6 +516,48 @@ test("no copy tells an agent to run a retired command name", async () => {
 
 test("every command the starter prompt shows exists and parses", async (t) => {
   await executesEveryCommand(t, "starter prompt", commandsIn(messages.starterPrompt()));
+});
+
+// #308: the canonical text and the dispatch template workers copy literally
+// execute too, not only the skill and the starter prompt. Bare mentions the
+// executor cannot run stay bare by design (see the fragment test): the
+// coordinator's own-dashboard `finish`/`run update` in the Coordinator
+// section, and `deliverable import` in Report compatibility, which acts on
+// an older deliverable no seed can promise.
+test("every command docs/workflow.md shows runs as written against the CLI", async (t) => {
+  await executesEveryCommand(t, "docs/workflow.md", commandsIn(await readFile(WORKFLOW, "utf8")));
+});
+
+test("every command the dispatch template shows runs as written against the CLI", async (t) => {
+  await executesEveryCommand(t, "docs/dispatch-template.md", commandsIn(await readFile(DISPATCH, "utf8")));
+});
+
+// #308 acceptance: the snippet alone, run from a third worktree that is
+// neither the dashboard's nor a worker's known checkout, with only
+// --dashboard pointing at the run, closes its ticket on the coordinator's
+// dashboard and writes nothing to its own.
+test("the snippet alone, from a different cwd with only --dashboard, closes its ticket", async (t) => {
+  const coordinator = await planner(t);
+  const elsewhere = await temp(t);
+  await mkdir(join(elsewhere, "reports"));
+  await writeFile(join(elsewhere, "reports", "review.md"), "# Review\n\nShip it.\n");
+  const options = { agentId: "session-elsewhere", agentCwd: elsewhere, workspace: { id: "w-elsewhere", path: elsewhere } };
+  const claimed = await run(elsewhere, ["ticket", "claim", "T01", "--dashboard", coordinator], options);
+  assert.equal(claimed.code, 0, claimed.text);
+  assert.equal((await dashboardOf(coordinator)).tickets[0].owner?.path, elsewhere, "the claim still records where the work really happened");
+  for (const argv of [
+    ["ticket", "update", "T01", "--stage", "Build", "--dashboard", coordinator],
+    ["activity", "add", "Changed the claim path", "--ticket", "T01", "--dashboard", coordinator],
+    ["ticket", "update", "T01", "--stage", "Verify", "--dashboard", coordinator],
+    ["deliverable", "add", "Review", "reports/review.md", "--ticket", "T01", "--dashboard", coordinator],
+    ["ticket", "update", "T01", "--status", "done", "--dashboard", coordinator],
+  ]) {
+    const result = await run(elsewhere, argv, options);
+    assert.equal(result.code, 0, `${argv.slice(0, 2).join(" ")}: ${result.text}`);
+  }
+  const ticket = (await dashboardOf(coordinator)).tickets[0];
+  assert.equal(ticket.status, "done", "the ticket closed on the coordinator's dashboard");
+  assert.equal(existsSync(findStore(elsewhere).directory), false, "nothing was written under the different cwd");
 });
 
 test("the starter prompt, dispatch template, CLAUDE.md and --help agree with the canonical workflow", async () => {
@@ -663,7 +726,7 @@ test("every copy asks only for what the panel uses, and agrees on who closes a t
   // Who closes a ticket, said positively: the reviewer after a pass, never the
   // coordinator, who sends returned work back to the worker (review of this change).
   for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["--help", help.join("\n")]] as const) {
-    assert.match(text, /done if the review passes|review that passes: `ticket update <id> --status done`/i, `${name} says the reviewer closes a passing review`);
+    assert.match(text, /done if the review passes|review that passes: `(?:fishbone-progress )?ticket update <id> --status done/i, `${name} says the reviewer closes a passing review`);
     assert.match(text, /leave workers' status and stage/i, `${name} says the coordinator leaves status and stage alone`);
     assert.match(text, /dispatch the worker again/i, `${name} says the coordinator relays work a review sends back`);
   }
@@ -689,6 +752,50 @@ test("every copy states the points rubric identically and none asks for minute e
     assert.doesNotMatch(text, /--estimate <minutes>(?! is the old way|\])|estimates? honest|honest guesses|honest `?--estimate|re-estimate|Suggested estimate|minute estimates?|estimate in minutes/i, `${name} asks for no minute estimate`);
     assert.match(text, /for over 30 minutes/, `${name} says quiet is for over 30 minutes`);
     assert.doesNotMatch(text, /longer than its estimate/, `${name} does not tie quiet to an estimate`);
+  }
+});
+
+// #308: prose numbers drift independently of the code unless the test reads
+// both. Every copy that states Quiet, the stale warning or the point sizes
+// must state the numbers the constants carry, so changing a constant breaks
+// the copies' test until the prose follows.
+test("prose numbers agree with QUIET_AFTER_MIN, STALE_AFTER_MIN and POINT_SIZES", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const prompt = messages.starterPrompt();
+  const help: string[] = [];
+  assert.equal(await runCli(["--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
+  const quiet = new RegExp(`over ${QUIET_AFTER_MIN} minutes`);
+  const stale = new RegExp(`${STALE_AFTER_MIN} minutes`);
+  const sizes = `${POINT_SIZES.slice(0, -1).join(", ")} or ${POINT_SIZES.at(-1)}`;
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["--help", help.join("\n")]] as const) {
+    assert.match(text, quiet, `${name} says Quiet is over ${QUIET_AFTER_MIN} minutes`);
+    assert.match(text, stale, `${name} says the stale warning is ${STALE_AFTER_MIN} minutes`);
+    assert.match(text, /possibly stale/, `${name} names the stale warning`);
+    assert.ok(text.includes(sizes), `${name} lists the point sizes as ${sizes}`);
+  }
+});
+
+// #308: a worker who copies a flag-only fragment literally (`then
+// `--stage Verify``, a bare `--status done`, a resize with no prefix or
+// dashboard) records nothing or records on the wrong dashboard. Worker
+// action forms in these copies are full; the intentional bare mentions are
+// the coordinator's own-dashboard `finish`/`start`/`run update` in
+// docs/workflow.md's Coordinator section, `deliverable import` in Report
+// compatibility (above), SKILL §3's second `question answer`/`question
+// update` mentions (the full --dashboard forms are shown once in §3), and
+// CLAUDE.md's "In short" summary prose, which this test does not read.
+test("no worker copy shows a flag-only fragment a literal reader would run", async () => {
+  const skill = await readFile(SKILL, "utf8");
+  const workflow = await readFile(WORKFLOW, "utf8");
+  const dispatch = await readFile(DISPATCH, "utf8");
+  const prompt = messages.starterPrompt();
+  for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt]] as const) {
+    assert.doesNotMatch(text, /then `--(?:stage|status)/, `${name} shows no "then --stage/--status" fragment`);
+    assert.doesNotMatch(text, /`--(?:stage (?:Build|Verify|Fixes)|status (?:done|blocked))`/, `${name} shows no bare backticked stage/status fragment`);
+    assert.doesNotMatch(text, /`ticket (?:claim|update) <id>/, `${name} shows no bare ticket claim/update fragment`);
+    assert.doesNotMatch(text, /`ticket update <id> --points/, `${name} shows no bare resize fragment`);
   }
 });
 

@@ -4510,7 +4510,7 @@ test("the shipped skill teaches the fishbone-progress command only, with no Pase
   assert.match(text, /^name: fishbone-progress$/m);
   assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);
   assert.match(text, /fishbone-progress --help/);
-  assert.match(text, /fishbone-progress ticket update T03 --stage <stage>/, "the subagent prompt");
+  assert.match(text, /fishbone-progress ticket update T03 --stage Build/, "the subagent prompt (#308: the snippet spells out Build, Verify and done)");
   assert.match(text, /`start` refuses while a run is unfinished/, "the skill keeps an open run visible");
   assert.match(text, /`--replace` only when the user asks to abandon that run/, "replacement is the user's call");
 });
