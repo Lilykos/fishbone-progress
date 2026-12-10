@@ -3,7 +3,7 @@
 // main checkout's packages and adapter, so the build must refuse rather than write
 // bundles that are not this checkout's.
 import assert from "node:assert/strict";
-import { mkdir, readFile, symlink } from "node:fs/promises";
+import { mkdir, readFile, stat, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { removeFolder, tempFolder } from "../test-support/cleanup.ts";
@@ -50,6 +50,17 @@ test("the committed bundles are not minified: no line is longer than 10,000 char
     const longest = Math.max(...text.split("\n").map((line) => line.length));
     assert.ok(longest <= 10_000, `${path} has a line of ${longest} characters`);
   }
+});
+
+// #295: the package bin is dist/server/cli.js, so it must stay executable after
+// a rebuild (esbuild writes it non-executable) and in git (100755).
+test("the cli bundle is executable, so its shebang and the package bin work (#295)", async (t) => {
+  if (process.platform === "win32") {
+    t.skip("exec bits do not apply on win32");
+    return;
+  }
+  const { mode } = await stat(join(ROOT, "dist/server/cli.js"));
+  assert.ok(mode & 0o111, `dist/server/cli.js mode ${mode.toString(8)} has no exec bit`);
 });
 
 test("the committed bundles carry only the zod they use", async () => {

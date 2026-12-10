@@ -1,6 +1,7 @@
 // Builds what Orca runs, from source: the worker and the fishbone-progress command.
 // Orca installs plugins from Git with no build step, so dist/ is committed.
 import { realpathSync } from "node:fs";
+import { chmod } from "node:fs/promises";
 import { ownsPackages } from "./own-packages.mjs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -34,6 +35,10 @@ async function buildAll() {
   // Upstream's own command build (its build:cli script), at the path its launcher runs.
   // A shebang, so the package's bin (fishbone-progress) runs it.
   await build({ ...common, entryPoints: ["server/cli.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/server/cli.js", banner: { js: "#!/usr/bin/env node" } });
+  // esbuild writes the cli non-executable; it is the package bin, so restore the
+  // exec bit a rebuild would otherwise silently drop (#295). Byte-identical, so
+  // the committed-bundle freshness check in verify.mjs is unaffected.
+  if (process.platform !== "win32") await chmod(join(ROOT, "dist/server/cli.js"), 0o755);
 
   // The panel: upstream's React Native client on react-native-web, in one module
   // beside panel/index.html. Orca loads prebuilt files as they are; only files it
