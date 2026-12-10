@@ -76,10 +76,13 @@ export function withAlpha(color: string, alpha: number): string | null {
 // faint ring of the same hue (RING_SHARE), and the mark's ink is the hue pulled halfway to
 // the theme's foreground (INK_SHARE): dark in a light theme, light in a dark one, so the
 // text keeps 4.5:1 in any theme while it still reads as its colour (client/contrast.test.ts).
+// Exported for tests.
 export const TINT_SHARE = 0.14;
-export const RING_SHARE = 0.32;
+const RING_SHARE = 0.32;
+// Exported for tests.
 export const INK_SHARE = 0.5;
 // The run header's accent wash (#245): this much accent at its top, fading to nothing.
+// Exported for tests.
 export const WASH_SHARE = 0.06;
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;

@@ -27,7 +27,7 @@ export type Store = { directory: string; shown: string };
 // #293: bounded like every other subprocess — local git answers in
 // milliseconds, so 10 s (over the 8 s `orca agent show` precedent) is generous
 // headroom that still stops a hung git from stalling a panel poll or a save.
-export const GIT_TIMEOUT_MS = 10_000;
+const GIT_TIMEOUT_MS = 10_000;
 
 export async function git(root: string, args: string[]): Promise<{ code: number; stdout: string }> {
   const { code, stdout } = await runProgramResult("git", ["-C", resolve(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
@@ -100,7 +100,7 @@ export async function historyFolder(root: string): Promise<string | null> {
 }
 
 // A folder the user picked, as a clean path inside the worktree, or why not.
-export function checkFolder(raw: string): { folder: string } | { error: string } {
+function checkFolder(raw: string): { folder: string } | { error: string } {
   const trimmed = raw.trim().replace(/\/+$/, "");
   if (!trimmed) return { error: "Choose a folder" };
   const folder = normalize(trimmed);
@@ -130,6 +130,7 @@ export async function setHistoryFolder(root: string, raw: string | null): Promis
 // "20261001-064512-warn-when-scratch.jsonl": when the run started, then its
 // title as it was at the start, so the name never changes and two runs never
 // share one.
+// Exported for tests.
 export function runFileName(startedAt: string, title: string): string {
   const stamp = startedAt
     .replace(/\.\d+Z$/, "")

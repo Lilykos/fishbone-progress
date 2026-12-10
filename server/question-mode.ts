@@ -15,6 +15,7 @@ const mirrorSchema = z.object({ questionMode: z.enum(QUESTION_MODES) });
 
 const SETTINGS_NAME = "settings.json";
 
+// Exported for tests.
 export function questionModePath(home = homedir()): string {
   return join(stateRoot(home), SETTINGS_NAME);
 }
@@ -25,6 +26,7 @@ export async function readQuestionMode(home = homedir()): Promise<QuestionMode> 
   return (await readJsonState(questionModePath(home), mirrorSchema, { questionMode: DEFAULT_QUESTION_MODE })).questionMode;
 }
 
+// Exported for tests.
 export async function writeQuestionMode(mode: QuestionMode, home = homedir()): Promise<void> {
   await writeJsonState(stateRoot(home), SETTINGS_NAME, { questionMode: mode });
 }

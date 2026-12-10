@@ -14,9 +14,10 @@ export const LOCK_WAIT_MS = 10_000;
 // show` 8 s before the lock is taken). A waiter gives up sooner (LOCK_WAIT_MS)
 // and is told how to clear a lock nobody owns; the token below means even a
 // mistaken clear cannot be compounded by the old holder's release.
+// Exported for tests.
 export const LOCK_STALE_MS = 2 * 60_000;
 
-export type LockOptions = {
+type LockOptions = {
   // How long an untouched lock may sit before a waiter takes it over.
   staleMs?: number;
   // How long a waiter waits before giving up.

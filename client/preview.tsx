@@ -19,7 +19,7 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // The other previewable files beside this one (a question's images, a ticket's
 // screenshots), for Previous and Next. Only shown when there's more than one.
-export interface Gallery {
+interface Gallery {
   items: Attachment[];
   onSelect(attachment: Attachment): void;
 }
@@ -393,6 +393,7 @@ function estimatedHeight(
 // takes at least one line.
 const MIN_MARKDOWN_LINE = 12;
 
+// Exported for tests.
 export function markdownFloor(markdown: string): number {
   let lines = 0;
   for (const line of markdown.split("\n")) if (line.trim()) lines++;
@@ -441,6 +442,7 @@ function imageSize(uri: string): Promise<{ width: number | null; ratio: number |
 // Height the dialog has for the preview before it must scroll: Paseo caps the card
 // at 85% of the window (inside a 24px margin), less its header and padding, the
 // path caption (17px after an 8px gap) and the footer (30px after a 20px gap).
+// Exported for tests.
 export function roomForContent(windowHeight: number): number {
   return (windowHeight - 48) * 0.85 - 57 - 48 - (8 + 17) - (20 + 30);
 }

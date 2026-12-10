@@ -33,7 +33,7 @@ export type EventDraft = { [K in ProgressEvent["type"]]: Omit<Extract<ProgressEv
 // A draft the event schema rejects. The message names each bad field.
 export class InvalidEvent extends Error {}
 
-export interface ProgressRead {
+interface ProgressRead {
   // Whether the worktree has a progress file at all.
   configured: boolean;
   dashboard: Dashboard;
@@ -233,7 +233,7 @@ async function ensurePrivateStore(directory: string): Promise<void> {
 // The most one free-text field may hold. The panel's reply budget is 900 KiB, and
 // a field that fills it on its own would make a long run unreadable (#150 review):
 // real titles, notes, activity lines and question text are paragraphs, not books.
-export const MAX_EVENT_TEXT_CHARS = 64_000;
+const MAX_EVENT_TEXT_CHARS = 64_000;
 
 // Refuses an event whose free text is past that, naming the field, so the writer
 // learns now rather than when the panel stops loading. Only the write path is

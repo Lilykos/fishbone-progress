@@ -34,7 +34,7 @@ export function useHistorySave({ workspaceId, directory, onSaved }: { workspaceI
   });
 }
 
-export type HistorySave = ReturnType<typeof useHistorySave>;
+type HistorySave = ReturnType<typeof useHistorySave>;
 
 // Owner request: Save to repo is a gear-menu item that opens this dialog, not a row
 // in the footer. Run history stays on this computer unless the repo opts in; the
@@ -155,6 +155,7 @@ function parentOf(path: string): string {
 // name: it's made the first time a run is saved there. The suggested folder
 // is offered above the list, so a user can take it with one press without
 // browsing; folder rows still only open folders.
+// Exported for tests.
 export function HistoryFolderPicker({
   colors,
   workspaceId,

@@ -52,6 +52,7 @@ export async function isCopyOfThisPlugin(root: string, pluginDirectory: string):
 // Repoints each link this plugin made to an old copy at the copy Paseo runs
 // now. Paseo puts every update in a new folder, so this follows each update.
 // Returns whether it wrote.
+// Exported for tests.
 export async function relinkSkill(paths: string[], pluginDirectory: string): Promise<boolean> {
   let wrote = false;
   for (const path of paths) {
@@ -123,6 +124,7 @@ export async function handleSkillStatus() {
 }
 
 // SKILL.md's frontmatter holds one-line fields; only the description is shown.
+// Exported for tests.
 export function skillDocument(text: string): { markdown: string; description: string } {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   const description =

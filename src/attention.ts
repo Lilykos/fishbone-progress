@@ -24,7 +24,7 @@ export type WorkspaceAttention = {
 
 // What one look found for one workspace. `failed` is a read that threw: it is
 // unknown, not resolved, so the view must show it as such.
-export type NeedsReading = {
+type NeedsReading = {
   workspace: OrcaWorkspaceRow;
   attention: WorkspaceAttention | null;
   failed?: boolean;
@@ -34,7 +34,7 @@ export type NeedsReading = {
 // list was cut, so some workspaces were not checked; `statusTruncated` means
 // their statuses may be incomplete. Either makes the report unknown, never
 // complete (#49 fix round 1).
-export type WorkspaceList = {
+type WorkspaceList = {
   workspaces: OrcaWorkspaceRow[];
   truncated?: boolean;
   statusTruncated?: boolean;
@@ -42,7 +42,7 @@ export type WorkspaceList = {
 
 // What a look needs. `focused` is optional: the badge needs it, the panel's
 // request does not.
-export type LookDeps = {
+type LookDeps = {
   focused?(): Promise<string | null>;
   workspaces(): Promise<WorkspaceList | OrcaWorkspaceRow[]>;
   read(directory: string): Promise<WorkspaceAttention | null>;
@@ -54,10 +54,11 @@ export type Look = {
   report: NeedsYouReport;
 };
 
+// Exported for tests.
 export type StatusItem = { visible: boolean; text?: string; tone?: "neutral" | "warning" | "danger"; tooltip?: string };
 
 // What the badge counts beyond the focused workspace's own report (#49).
-export type StatusMore = {
+type StatusMore = {
   // Permission waits in the focused workspace, which its report doesn't count.
   permission?: number;
   // Items waiting in other workspaces on this computer.
@@ -70,6 +71,7 @@ export type StatusMore = {
   danger?: boolean;
 };
 
+// Exported for tests.
 export function statusItem(report: WorkspaceAttention | null, m: ProgressMessages = messages, more: StatusMore = {}): StatusItem {
   const questions = report?.questions.length ?? 0;
   const stuck = report?.stuck ?? 0;
@@ -109,6 +111,7 @@ function isoOrNull(ms: number | null | undefined): string | null {
 // with no Progress file is left out; a failed read is kept as an error; a
 // remote workspace is counted, not read. Exported so the aggregation can be
 // tested without timers.
+// Exported for tests.
 export function needsReport(readings: NeedsReading[], at: string, truncated = false): NeedsYouReport {
   const workspaces: NeedsYouWorkspace[] = [];
   let remote = 0;
@@ -195,7 +198,7 @@ export function statusFor(result: Look, m: ProgressMessages = messages): StatusI
   });
 }
 
-export type AttentionDeps = {
+type AttentionDeps = {
   focused(): Promise<string | null>;
   workspaces(): Promise<WorkspaceList | OrcaWorkspaceRow[]>;
   read(directory: string): Promise<WorkspaceAttention | null>;

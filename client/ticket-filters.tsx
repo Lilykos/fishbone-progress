@@ -14,7 +14,7 @@ type Counts = Record<TicketFilter, number>;
 type Messages = typeof m;
 
 // What a filter is called: All, Working, Waiting, Blocked or Done.
-export function ticketFilterName(m: Messages, filter: TicketFilter): string {
+function ticketFilterName(m: Messages, filter: TicketFilter): string {
   return { all: m.allItems, working: m.status.working, waiting: m.waiting, blocked: m.status.blocked, done: m.status.done }[filter];
 }
 

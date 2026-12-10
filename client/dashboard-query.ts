@@ -5,10 +5,12 @@ import { type DashboardResult, getDashboard } from "../shared/rpc";
 
 type FetchDashboard = (input: { workspaceId: string; workspaceDirectory: string; since?: string }) => Promise<RpcOutput<typeof getDashboard>>;
 
+// Exported for tests.
 export const POLL_MS = 3_000;
 
 // `previous` is what the cache already holds. Polls send its version, and an
 // "unchanged" reply keeps that same object, so nothing re-renders.
+// Exported for tests.
 export function dashboardQueryOptions(
   fetchDashboard: FetchDashboard,
   hostId: string,

@@ -7,8 +7,6 @@ export const NOTE_KINDS = {
   fixed: { label: "Fixed", tone: "amber" },
 } as const;
 
-export type NoteTone = (typeof NOTE_KINDS)[NoteKind]["tone"];
-
 export type NoteKind = keyof typeof NOTE_KINDS;
 
 export type WhatsNewNote = { kind?: NoteKind; title?: string; body: string };

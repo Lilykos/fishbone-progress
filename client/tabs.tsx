@@ -28,12 +28,14 @@ export interface TabEntry<Id extends string> {
 // The color under a tab: its own state color while chosen, the theme accent when
 // it has none, and a neutral rule on hover or press. Never color the unchosen
 // tabs: aria-selected still says which one is chosen.
+// Exported for tests.
 export function tabRuleColor(colors: Colors, entry: { accent?: string }, selected: boolean, active = false): string {
   return selected ? entry.accent ?? colors.accent : active ? colors.border : "transparent";
 }
 
 // The color of a tab's icon: the chosen tab's icon takes its state color, as its
 // underline does (#93); an unselected one stays muted, like its label.
+// Exported for tests.
 export function tabIconColor(colors: Colors, entry: { accent?: string }, selected: boolean): string {
   return selected ? entry.accent ?? colors.accent : colors.foregroundMuted;
 }
@@ -41,7 +43,7 @@ export function tabIconColor(colors: Colors, entry: { accent?: string }, selecte
 // What the row does when its tabs don't fit on one line: wrap onto a second line,
 // drop the icons first and wrap only if that's still not enough, or scroll
 // sideways in one row, as on phones, where a faded edge and an arrow show there's more.
-export type TabOverflow = "wrap" | "fit" | "scroll";
+type TabOverflow = "wrap" | "fit" | "scroll";
 
 // A row of tabs over a bottom rule, as in the panel's history card and the
 // ticket dialog. Narrow tightens the spacing so three tabs fit the 320px sidebar.

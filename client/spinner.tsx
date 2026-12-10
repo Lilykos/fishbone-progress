@@ -34,6 +34,7 @@ export function Spinner({ color, size = 12 }: { color: string; size?: number }) 
   );
 }
 
+// Exported for tests.
 export function StalledPulse({ color, size = 12 }: { color: string; size?: number }) {
   const opacity = useRef(new Animated.Value(1)).current;
   // The warning is the mark and its label; the pulse is decoration, so reduced

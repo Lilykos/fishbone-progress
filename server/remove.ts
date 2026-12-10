@@ -7,7 +7,7 @@ import { defaultLauncherPath, launcherStatus, removeLauncher, type LauncherRemov
 import { defaultSkillPaths, findPluginDirectory, removeSkill, skillStatus, type SkillRemoval } from "./skill.ts";
 import { removeWithSkillshare, runSkillshare, skillshareStatus, type SkillshareRun } from "./skillshare.ts";
 
-export type SetupRemoval = { launcher: LauncherRemoval; skill: SkillRemoval };
+type SetupRemoval = { launcher: LauncherRemoval; skill: SkillRemoval };
 
 // Removes the command and the skill this plugin wrote, and nothing else. Each
 // piece is judged on its own: a file another tool put there stays, and so does

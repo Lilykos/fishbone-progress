@@ -27,7 +27,7 @@ type Snapshot = ReturnType<typeof useOwnerPresence>["snapshot"];
 // the source; line 3 is the time. The dialog draws line 2 larger (`large`).
 const lineStyle = { fontSize: 12, lineHeight: 17 } as const;
 const largeLineStyle = { fontSize: 13, lineHeight: 18 } as const;
-export const rowLineStyle = { flexDirection: "row", alignItems: "center", minWidth: 0, overflow: "hidden" } as const;
+const rowLineStyle = { flexDirection: "row", alignItems: "center", minWidth: 0, overflow: "hidden" } as const;
 
 // The parts of a line, joined by the muted separator. Each part keeps its own
 // key; the separators take the first part's place in order.
@@ -317,7 +317,7 @@ export function ticketSpokenParts({
 // Progress last heard from it, in the warning colour once that has gone quiet
 // (#48); a done task's active time and when it was marked done (#85). A waiting or
 // skipped task has none.
-export function ticketFacts({
+function ticketFacts({
   m,
   ticket,
   now,

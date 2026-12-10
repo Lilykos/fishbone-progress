@@ -21,11 +21,11 @@ export const MAX_REVIEW_COMMENT_CHARS = 500;
 // line at all is Ready to review: the default, and what logs written before this
 // event already mean.
 export const REVIEW_STATES = ["reviewed", "changes_requested"] as const;
-export const reviewStateSchema = z.enum(REVIEW_STATES);
+const reviewStateSchema = z.enum(REVIEW_STATES);
 export type ReviewState = z.infer<typeof reviewStateSchema>;
 
 export const TICKET_STATUSES = ["not_started", "working", "blocked", "done", "skipped"] as const;
-export const ticketStatusSchema = z.enum(TICKET_STATUSES);
+const ticketStatusSchema = z.enum(TICKET_STATUSES);
 export type TicketStatus = z.infer<typeof ticketStatusSchema>;
 
 const text = z.string().trim().min(1);
@@ -51,7 +51,7 @@ export function pointsForMinutes(minutes: number): PointSize {
 // `by` is the Orca agent that wrote the event, absent when run outside Orca.
 const base = { v: z.literal(EVENT_VERSION), ts: z.iso.datetime(), by: text.optional() };
 
-export const questionOptionSchema = z.object({
+const questionOptionSchema = z.object({
   letter: z.string().regex(/^[A-Z]$/),
   label: text,
   consequence: text.optional(),
@@ -61,7 +61,7 @@ export type QuestionOption = z.infer<typeof questionOptionSchema>;
 const httpUrl = z.url().refine((value) => /^https?:\/\//i.test(value), "Use an HTTP or HTTPS URL");
 
 // Something attached to a question: a local path or a web link.
-export const fileLinkSchema = z
+const fileLinkSchema = z
   .object({ path: text.optional(), url: httpUrl.optional(), label: text.optional() })
   .refine((file) => Boolean(file.path) !== Boolean(file.url), "Give a path or a URL");
 export type FileLink = z.infer<typeof fileLinkSchema>;

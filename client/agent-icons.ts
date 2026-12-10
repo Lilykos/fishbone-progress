@@ -5,21 +5,21 @@
 // colour art needs blur filters, keeps `currentColor` so it follows the row on
 // both themes. Sources and licenses: THIRD-PARTY-ICONS.md (#74).
 
-export interface AgentIconStop {
+interface AgentIconStop {
   readonly offset?: string;
   readonly stopColor: string;
   readonly stopOpacity?: string;
 }
 
 // A gradient a colour mark needs, with React's SVG attribute names.
-export interface AgentIconGradient {
+interface AgentIconGradient {
   readonly id: string;
   readonly radial?: boolean;
   readonly props: Readonly<Record<string, string>>;
   readonly stops: readonly AgentIconStop[];
 }
 
-export interface AgentIconPath {
+interface AgentIconPath {
   readonly d: string;
   // A brand colour, `url(#…)` for a gradient, or absent to follow the row.
   readonly fill?: string;
@@ -35,6 +35,7 @@ export interface AgentIcon {
   readonly paths: readonly AgentIconPath[];
 }
 
+// Exported for tests.
 export const AGENT_ICONS = {
   claude: {
     title: "Claude",
@@ -266,7 +267,7 @@ export const AGENT_ICONS = {
   },
 } as const satisfies Record<string, AgentIcon>;
 
-export type AgentIconName = keyof typeof AGENT_ICONS;
+type AgentIconName = keyof typeof AGENT_ICONS;
 
 // Orca's agent kinds (`agents.list`'s `agent`) and the mark that names each one:
 // a wrapper or a fork runs the same agent, so it gets the same mark. A kind

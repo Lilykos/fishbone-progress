@@ -132,10 +132,8 @@ export const reviewRequest = z.object({
   // Only Changes requested is offered a comment by the panel (#53 fix round 1, F5).
   comment: z.string().trim().max(MAX_REVIEW_COMMENT_CHARS).optional(),
 });
-export type ReviewRequest = z.infer<typeof reviewRequest>;
-
 // What the log now holds for that deliverable.
-export type ReviewRecord = { state: ReviewState; comment?: string; at: string };
+type ReviewRecord = { state: ReviewState; comment?: string; at: string };
 export type ReviewReply = { state: "recorded"; review: ReviewRecord } | { state: "invalid"; message: string };
 
 // Why a review can't be recorded, or the comment to keep. Changes requested is
@@ -196,7 +194,7 @@ export const installLauncher = defineRpc({
 
 // Whether agents get the Progress tools: "unsupported" before Paseo 0.14, then
 // whether the host's "Enable Paseo tools" setting is "on" or "off".
-export const TOOLS_STATES = ["unsupported", "off", "on"] as const;
+const TOOLS_STATES = ["unsupported", "off", "on"] as const;
 export type ToolsState = (typeof TOOLS_STATES)[number];
 
 export const getToolsStatus = defineRpc({

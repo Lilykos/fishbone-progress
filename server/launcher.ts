@@ -27,6 +27,7 @@ export function pluginRoot(from = dirname(fileURLToPath(import.meta.url))): stri
 // hash, under plugins/<key>. The launcher names the key folder, which every
 // version shares, and finds the version Orca runs when it runs (see
 // launcherScript). A development folder is named as is.
+// Exported for tests.
 export function launcherPluginDirectory(root: string): string {
   return root.replace(PLUGIN_HASH_PATH_RE, "$1");
 }
@@ -36,6 +37,7 @@ export function launcherPluginDirectory(root: string): string {
 // (a development folder, or an install from another source), the panel shows
 // the launcher as out of date and Install writes it again.
 // `name` is the command it is installed as, which its messages use.
+// Exported for tests.
 export function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME): string {
   return `#!/usr/bin/env node
 // Written by the ${PLUGIN_ID} Orca plugin. Runs the ${name} command from the
@@ -82,7 +84,7 @@ export function defaultLauncherPath(home = homedir()): string {
   return join(home, ".local", "bin", COMMAND_NAME);
 }
 
-export type LauncherState = "missing" | "current" | "outdated" | "foreign";
+type LauncherState = "missing" | "current" | "outdated" | "foreign";
 
 type LauncherFile = { path: string; content: string };
 

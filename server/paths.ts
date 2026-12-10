@@ -35,6 +35,7 @@ export function findRoot(cwd: string): string {
 }
 
 // Paseo's own state, which this plugin never touches (#9, #90).
+// Exported for tests.
 export function paseoStateRoot(home = homedir()): string {
   return join(home, ".local", "state", "paseo-progress");
 }

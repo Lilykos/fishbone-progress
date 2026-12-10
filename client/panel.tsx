@@ -184,6 +184,7 @@ function useNow(intervalMs: number): number {
 // The run's headline: the done count as a pill, the questions and stuck parts
 // beside it. The pill's label is the whole sentence, so a screen reader hears
 // the same words the plain headline used to say (#84).
+// Exported for tests.
 export function RunHeadline({ colors, parts, separator }: { colors: Colors; parts: HeadlinePart[]; separator: string }) {
   const [done, ...rest] = parts;
   if (!done) return null;

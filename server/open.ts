@@ -34,12 +34,13 @@ import { type CopyScope, ownedFolder, resolveRecordedFile, writeOwnedFile } from
 import { findStore } from "./store.ts";
 import { runProgram } from "./system.ts";
 
-export type Opener = (path: string) => Promise<void>;
+type Opener = (path: string) => Promise<void>;
 
 // The command that opens `path` on this host: like a double-click, except
 // plain-text files go to the default browser (`browser` is its bundle id): the
 // Mac's default app for them is often an editor, or one that closes straight
 // away. The browser shows them as text.
+// Exported for tests.
 export function openCommand(path: string, platform: NodeJS.Platform, browser: string | null): [string, string[]] {
   if (platform === "win32") return ["explorer", [path]];
   const toBrowser = previewKind(path) === "text";
@@ -59,10 +60,12 @@ async function defaultBrowser(): Promise<string | null> {
 }
 
 // Progress opens files on macOS and Windows only; any other host refuses.
+// Exported for tests.
 export function canOpenFiles(platform: NodeJS.Platform): boolean {
   return platform === "darwin" || platform === "win32";
 }
 
+// Exported for tests.
 export function hostOpener(platform: NodeJS.Platform): Opener {
   return async (path) => {
     if (!canOpenFiles(platform)) throw new Error(`Can't open files on ${hostname()}`);
@@ -161,6 +164,7 @@ const HOST_OPEN_FOLDER = "opens";
 
 // The most a host-open copy may take. Opening is for looking at a file, not for
 // moving a large video; past this the path itself is the honest answer.
+// Exported for tests.
 export const MAX_HOST_OPEN_BYTES = 64 * 1024 * 1024;
 
 // How long a copy is kept for the app to read it. They are pruned whenever
@@ -225,19 +229,24 @@ async function pruneHostOpens(folder: string): Promise<void> {
 }
 
 // Large enough for full-page screenshots; the image travels over the socket.
+// Exported for tests.
 export const MAX_PREVIEW_BYTES = 720 * 1024;
 
 // Text past this is cut off in the preview; the full file is a click away.
+// Exported for tests.
 export const MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
 
+// Exported for tests.
 export const PIECED_LIMIT_BYTES: Record<PiecedKind, number> = {
   video: 200 * 1024 * 1024,
   pdf: 100 * 1024 * 1024,
 };
 
 // Small enough that one piece doesn't hold up the agent output sharing the socket.
+// Exported for tests.
 export const PIECE_BYTES = 512 * 1024;
 
+// Exported for tests.
 export const MAX_FOLDER_ENTRIES = 500;
 
 export type Preview =

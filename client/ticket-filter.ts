@@ -13,6 +13,7 @@ export type TicketCategory = "working" | "waiting" | "blocked" | "finished";
 
 // The same reading as the row's icon and the stuck list: a ticket that is blocked
 // only because it waits for another is waiting, not stuck.
+// Exported for tests.
 export function ticketCategory(ticket: Ticket): TicketCategory {
   if (isFinished(ticket)) return "finished";
   if (ticket.status === "working") return "working";
@@ -27,7 +28,7 @@ function compact(text: string): string {
 // Searches a ticket's title and its id, however the id is typed: "Ticket 03",
 // "ticket03", "03" and "3" all find Ticket 03. A query of only punctuation is
 // no query.
-export function matchesQuery(ticket: Ticket, query: string): boolean {
+function matchesQuery(ticket: Ticket, query: string): boolean {
   const words = query.trim().toLowerCase();
   if (!words) return true;
   if (ticket.title.toLowerCase().includes(words)) return true;
@@ -42,6 +43,7 @@ export function matchesQuery(ticket: Ticket, query: string): boolean {
   return Boolean(digits && String(Number(digits[1])) === String(Number(words)));
 }
 
+// Exported for tests.
 export function filterTickets(tickets: Ticket[], query: string, filter: TicketFilter): Ticket[] {
   return tickets.filter((ticket) => {
     const category = ticketCategory(ticket);
@@ -85,7 +87,7 @@ export function ticketRows(tickets: Ticket[], query: string, filter: TicketFilte
 // leaving the workspace don't lose them. A new run is a different set of tickets,
 // so the view belongs to the run it was made for and starts over when that changes:
 // ids such as "Ticket 01" are reused, and the old dialog would open on another ticket.
-export interface TicketView {
+interface TicketView {
   // The run this view belongs to (its startedAt), null before a run exists.
   run: string | null;
   query: string;
@@ -106,6 +108,7 @@ function isDefault(view: TicketView): boolean {
 
 // Only a view that differs from the default is held, so a workspace that is back
 // where it started leaves no entry behind.
+// Exported for tests.
 export function ticketView(workspaceId: string, run: string | null = null): TicketView {
   const held = views.get(workspaceId);
   if (!held) return defaultView(run);

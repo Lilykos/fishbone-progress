@@ -19,6 +19,7 @@ const packageSchema = z.object({ version: z.string() });
 
 const WHATS_NEW_NAME = "whats-new.json";
 
+// Exported for tests.
 export function whatsNewPath(home = homedir()): string {
   return join(stateRoot(home), WHATS_NEW_NAME);
 }
@@ -101,6 +102,7 @@ async function readSeen(home: string): Promise<string | null> {
   return (await readJsonState(whatsNewPath(home), seenSchema, null))?.seen ?? null;
 }
 
+// Exported for tests.
 export async function markWhatsNewSeen(version: string, home = homedir()): Promise<void> {
   await writeJsonState(stateRoot(home), WHATS_NEW_NAME, { seen: version });
 }
@@ -136,6 +138,7 @@ export async function whatsNew({ version, readme }: Release, home = homedir()): 
 let release: Promise<Release> | null = null;
 
 // The version and README of the plugin copy in `directory`.
+// Exported for tests.
 export async function readRelease(directory: string): Promise<Release> {
   return {
     version: packageSchema.parse(JSON.parse(await readFile(join(directory, "package.json"), "utf8"))).version,

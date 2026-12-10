@@ -56,7 +56,7 @@ export function worktreeName(path: string): string {
   return parts.at(-1) || path;
 }
 
-export function trimPath(path: string): string {
+function trimPath(path: string): string {
   return path.replace(/[\\/]+$/, "");
 }
 

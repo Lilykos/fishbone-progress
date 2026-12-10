@@ -35,7 +35,7 @@ function watchPanelTheme(onChange: () => void): () => void {
 const listeners = new Set<() => void>();
 let unwatch: (() => void) | null = null;
 
-export function subscribeToPanelTheme(listener: () => void): () => void {
+function subscribeToPanelTheme(listener: () => void): () => void {
   listeners.add(listener);
   unwatch ??= watchPanelTheme(() => {
     for (const mark of [...listeners]) mark();

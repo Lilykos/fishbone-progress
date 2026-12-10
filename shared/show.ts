@@ -49,7 +49,7 @@ export interface RecapFileState {
   state: "present" | "missing" | "outside" | "url";
 }
 
-export interface RecapOptions {
+interface RecapOptions {
   dashboard: Dashboard;
   nowMs: number;
   // The workspace the run was recorded in, as the user sees it.

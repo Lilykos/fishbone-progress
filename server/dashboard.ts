@@ -108,7 +108,7 @@ export async function handleGetRun(
 // is returned as it is: the transport refuses it rather than the worker pretending
 // a partial run is the whole record.
 type Trimmed = NonNullable<DashboardResult["trimmed"]>;
-export const hasTrim = (marks: Trimmed): boolean => Boolean(marks.activity || marks.history || marks.text || marks.items);
+const hasTrim = (marks: Trimmed): boolean => Boolean(marks.activity || marks.history || marks.text || marks.items);
 
 function fitDashboard(
   dashboard: Dashboard,
@@ -145,6 +145,7 @@ function fitDashboard(
 // unreachable, and `trimmed.text`/`trimmed.items` say that something was cut.
 const REPLY_TEXT_CHARS = 2_000;
 const NARROW_TEXT_CHARS = 200;
+// Exported for tests.
 export function boundReply<T extends { trimmed?: Trimmed }>(reply: T): T {
   // `capEverything` rebuilds plain objects, so the type is the caller's to keep.
   for (const [textChars, itemCap] of [

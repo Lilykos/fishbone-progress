@@ -22,6 +22,7 @@ type AttachmentContext = { workspaceId: string; workspaceDirectory: string; navi
 // What the dialog is showing. A preview keeps the files beside it for Previous and Next,
 // and whether its image fills the window. `leftFullScreen` puts focus back on the
 // Full screen button; it lives here because leaving can remount the preview.
+// Exported for tests.
 export type Step =
   | { kind: "ticket"; id: string }
   | { kind: "question"; id: string }

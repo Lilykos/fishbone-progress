@@ -18,6 +18,7 @@ const runCli: Run = async (command, args) => {
 
 // Orca installs a plugin under plugins/<key>/<content hash>; a development
 // folder loads as local.<id>.
+// Exported for tests.
 export function pluginKey(root: string): string {
   // PLUGIN_HASH_PATH_RE captures "/plugins/<key>"; the key is its last part.
   return PLUGIN_HASH_PATH_RE.exec(root)?.[1]?.split(/[\\/]/).at(-1) ?? `local.${PLUGIN_ID}`;

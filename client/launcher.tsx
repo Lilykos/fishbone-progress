@@ -20,15 +20,16 @@ import { errorText } from "./errors";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
-export function launcherQueryKey(hostId: string) {
+function launcherQueryKey(hostId: string) {
   return ["progress", "launcher", hostId];
 }
 
-export function skillQueryKey(hostId: string) {
+function skillQueryKey(hostId: string) {
   return ["progress", "skill", hostId];
 }
 
 // What the banner says, or null when agents can already run the command.
+// Exported for tests.
 export function launcherNotice(status: LauncherStatus, m: ProgressMessages = messages): { text: string; action?: string } | null {
   switch (status.state) {
     case "missing":
@@ -44,6 +45,7 @@ export function launcherNotice(status: LauncherStatus, m: ProgressMessages = mes
 
 // With Paseo tools on, the command is only a fallback: the banner offers an
 // install or update and stays quiet otherwise.
+// Exported for tests.
 export function setupNotice(status: LauncherStatus, tools: ToolsState, m: ProgressMessages = messages): { text: string; action?: string } | null {
   const notice = launcherNotice(status, m);
   if (tools !== "on") return notice;
@@ -59,6 +61,7 @@ export function useToolsState(hostId: string): ToolsState | null {
 }
 
 // What the skill banner says, or null when every agent folder has the skill.
+// Exported for tests.
 export function skillNotice(status: SkillStatus, m: ProgressMessages = messages): { text: string; action?: string } | null {
   const folders = (state: string) => [...new Set(status.targets.filter((target) => target.state === state).map((target) => folderOf(target.path)))];
   const skipped = folders("foreign").length ? m.skillSkipped(folders("foreign").join(m.listSeparator)) : "";
@@ -82,7 +85,7 @@ export function skillNotice(status: SkillStatus, m: ProgressMessages = messages)
   }
 }
 
-export type SetupRowKind = "command" | "skill" | "sync" | "read";
+type SetupRowKind = "command" | "skill" | "sync" | "read";
 
 // One row of the setup checklist: what is wrong, and the repair that fixes it.
 // A row without an action (a foreign file) is reported but never replaced.

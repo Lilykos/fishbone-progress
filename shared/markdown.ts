@@ -35,6 +35,7 @@ function sequenceLength(leadByte: number): number {
 
 // `path` is the daemon's node:path, passed in because Paseo refuses Node modules
 // in shared code.
+// Exported for tests.
 export interface FileLocation {
   root: string;
   folder: string;
@@ -369,6 +370,7 @@ function encodeTarget(path: string): string {
   return encoded;
 }
 
+// Exported for tests.
 export function flattenHeadings(markdown: string, level: number): string {
   let result = "";
   let last = 0;
@@ -381,6 +383,7 @@ export function flattenHeadings(markdown: string, level: number): string {
   return result + markdown.slice(last);
 }
 
+// Exported for tests.
 export function dropTitle(markdown: string): string {
   const lines = scanLines(markdown);
   let index = lines.findIndex((line) => line.kind !== "blank");
@@ -403,6 +406,7 @@ function isFrontMatter(markdown: string, line: Line | undefined): boolean {
 
 type Unit = { kind: "paragraph" | "item" | "fence" | "code"; start: number; end: number; visible: number; heading: boolean; lines: Line[] };
 
+// Exported for tests.
 export function markdownExcerpt(markdown: string, maxChars: number): { text: string; more: boolean } {
   const body = dropTitle(markdown);
   const { units, definitions } = blockUnits(body);
@@ -485,6 +489,7 @@ function visibleLength(body: string, unit: Unit, maxChars: number): number {
     .replace(/[*_`~[\]|\\]/g, "").length;
 }
 
+// Exported for tests.
 export function textExcerpt(text: string, maxChars: number): { text: string; more: boolean } {
   const whole = text.trimEnd();
   if (whole.length <= maxChars) return { text: whole, more: false };

@@ -21,7 +21,7 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // What a state is called, in the reader's words. No review line at all is Ready
 // to review, which is also how every log written before #53 reads.
-export function reviewLabel(m: ProgressMessages, state: ReviewStateName | undefined): string {
+function reviewLabel(m: ProgressMessages, state: ReviewStateName | undefined): string {
   if (state === "reviewed") return m.reviewReviewed;
   if (state === "changes_requested") return m.reviewChanges;
   return m.reviewReady;

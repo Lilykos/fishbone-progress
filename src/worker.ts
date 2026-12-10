@@ -217,6 +217,7 @@ export default function activate(
   }));
 }
 
+// Exported for tests.
 export async function deactivate(): Promise<void> {
   stopping = true;
   needsYou = null;

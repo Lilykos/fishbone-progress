@@ -9,7 +9,7 @@ import { isCopyOfThisPlugin, SKILL_NAME, type SkillRemoval, type SkillState, ski
 import { runProgramResult } from "./system.ts";
 
 export type SkillshareRun = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
-export type SkillshareStatus = { state: SkillState; targets: { path: string; state: SkillState }[]; manager: "skillshare" };
+type SkillshareStatus = { state: SkillState; targets: { path: string; state: SkillState }[]; manager: "skillshare" };
 type SyncDiff = { state: "current" | "outdated" | "unknown"; paths: string[] };
 
 // Bounded at 60 s (#293); the {code, stdout, stderr} unwrap is the shared
