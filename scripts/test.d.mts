@@ -14,10 +14,10 @@ export interface TestPass {
   files: string[];
 }
 
-/** The `*\/*.test.ts` files under `root`, split into the browser pass and the suite pass. */
+/** Every `*.test.ts` under `root`, recursively (node_modules and hidden folders skipped), split into the browser pass and the suite pass. */
 export function planTestRuns(root?: string): TestPass[];
 
-/** Runs each pass in turn with node --test; returns 0 only when every pass passed. */
+/** Runs each pass in turn with node --test; returns 0 only when every pass passed (the first failing pass's exit code wins). COVERAGE=1 asks node for its coverage report. */
 export function runTestPasses(
   runs: TestPass[],
   run?: (command: string, args: string[], options: { cwd: string; stdio: "inherit" }) => { status: number | null },

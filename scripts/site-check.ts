@@ -10,11 +10,11 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT } from "./root.mjs";
 import type { AddressInfo } from "node:net";
 import { sleep, withBrowser, type BrowserPage } from "../test-support/browser.ts";
 
-const DOCS = fileURLToPath(new URL("../docs/", import.meta.url));
+const DOCS = join(ROOT, "docs/");
 const BASE = "/fishbone-progress/";
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
 
@@ -49,7 +49,7 @@ const PAGES = [
 ];
 const problems: string[] = [];
 const SLICE = 2400;
-const fixture = fileURLToPath(new URL("./site-check-fixture.ts", import.meta.url));
+const fixture = join(ROOT, "scripts/site-check-fixture.ts");
 
 async function open(page: BrowserPage, url: string) {
   const loaded = page.cdp.once("Page.loadEventFired");

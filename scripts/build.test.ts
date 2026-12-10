@@ -8,6 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { removeFolder, tempFolder } from "../test-support/cleanup.ts";
 import { ROOT, requireOwnPackages } from "./build.mjs";
+import { ROOT as ROOT_FROM_ROOT, invokedDirectly } from "./root.mjs";
 
 test("a checkout without node_modules of its own is refused, and the fix is named", async (t) => {
   const root = await tempFolder("fishbone-progress-build-");
@@ -61,6 +62,19 @@ test("the cli bundle is executable, so its shebang and the package bin work (#29
   }
   const { mode } = await stat(join(ROOT, "dist/server/cli.js"));
   assert.ok(mode & 0o111, `dist/server/cli.js mode ${mode.toString(8)} has no exec bit`);
+});
+
+// #306: the checkout root is derived once, in scripts/root.mjs, and build.mjs re-exports it.
+test("build.mjs re-exports the one ROOT root.mjs derives, and it is this checkout", async () => {
+  assert.equal(ROOT, ROOT_FROM_ROOT);
+  const manifest = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as { name: string };
+  assert.equal(manifest.name, "fishbone-progress", "ROOT is the checkout root, not scripts/");
+});
+
+test("invokedDirectly recognises the running file and no other (#306)", () => {
+  // node --test runs each test file as argv[1], so this file is the entry point here.
+  assert.equal(invokedDirectly(import.meta.url), true);
+  assert.equal(invokedDirectly("file:///no/such/entry-point.mjs"), false);
 });
 
 test("the committed bundles carry only the zod they use", async () => {

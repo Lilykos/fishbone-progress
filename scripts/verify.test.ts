@@ -45,6 +45,7 @@ async function project(t: test.TestContext): Promise<string> {
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(script, join(root, "scripts", "verify.mjs"));
   await copyFile(join(dirname(script), "own-packages.mjs"), join(root, "scripts", "own-packages.mjs"));
+  await copyFile(join(dirname(script), "root.mjs"), join(root, "scripts", "root.mjs"));
   await mkdir(join(root, "adapter"));
   await mkdir(join(root, "node_modules", "@getpaseo"), { recursive: true });
   await symlink("../../adapter", join(root, "node_modules", "@getpaseo", "plugin"));
@@ -168,6 +169,7 @@ test("a checkout without its own node_modules is told to npm install, not report
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(script, join(root, "scripts", "verify.mjs"));
   await copyFile(join(dirname(script), "own-packages.mjs"), join(root, "scripts", "own-packages.mjs"));
+  await copyFile(join(dirname(script), "root.mjs"), join(root, "scripts", "root.mjs"));
   await mkdir(join(root, "dist"));
   await writeFile(join(root, "dist", "worker.mjs"), "committed");
   await writeFile(join(root, "package.json"), JSON.stringify({ scripts: { build: "node scripts/build.mjs" } }));

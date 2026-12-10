@@ -9,14 +9,11 @@
 // WebP by `cwebp`. Fonts come from Google Fonts, so this needs the network. Not part of
 // `npm run verify`: it only regenerates docs/catalog/.
 // Needs Chrome or Chromium (CHROME_PATH) and `cwebp` (CWEBP_PATH).
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT, encodeWebp } from "./root.mjs";
 import { sleep, withBrowser } from "../test-support/browser.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const fixture = join(ROOT, "scripts/screenshots-fixture.tsx");
 const SHOTS = join(ROOT, "docs/screenshots");
 const OUT = join(ROOT, "docs/catalog");
@@ -164,11 +161,6 @@ function webpSize(bytes: Buffer) {
   return { width: bytes.readUInt16LE(lossy + 14) & 0x3fff, height: bytes.readUInt16LE(lossy + 16) & 0x3fff };
 }
 
-// Lossless and exact, as the panel shots are: the posters are flat colour and text.
-function encode(png: string, out: string) {
-  execFileSync(process.env.CWEBP_PATH || "cwebp", ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", png, "-o", out], { stdio: "inherit" });
-}
-
 const work = await mkdtemp(join(tmpdir(), "fishbone-progress-catalog-"));
 try {
   await mkdir(OUT, { recursive: true });
@@ -192,7 +184,7 @@ try {
       const shot = (await browser.cdp.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: W, height: H, scale: 1 } })) as { data: string };
       const png = join(work, `${poster.name}.png`);
       await writeFile(png, Buffer.from(shot.data, "base64"));
-      encode(png, join(OUT, `${poster.name}.webp`));
+      encodeWebp(png, join(OUT, `${poster.name}.webp`));
     }
   });
   if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
