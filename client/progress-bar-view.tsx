@@ -4,7 +4,7 @@ import { Pressable, Text, View, type ViewStyle } from "react-native";
 import { workedMinutes, type Dashboard, type Liveness, type ProgressSegment, type ReportingGap, type Ticket } from "../shared/dashboard";
 import { barTooltip, barTooltipLeft, segmentSpokenLabel } from "./bar-tooltip";
 import { BAR_TOOLTIP_ROOM, BAR_TOOLTIP_WIDTH, BarTooltip } from "./bar-tooltip-view";
-import { formatClientMinutes, formatClientWorkDone, messages as m } from "./i18n";
+import { formatClientMinutes, formatClientSpent, formatClientWorkDone, messages as m } from "./i18n";
 import { useReducedMotion } from "./motion";
 import { segmentPaint, segmentState } from "./progress-bar";
 import { FACT_LABEL_SIZE } from "./type-sizes";
@@ -78,11 +78,11 @@ export function ProgressBar({
         })}
         {/* The time: what has been worked so far, running tickets included, and LEFT once the forecast
             exists (three finished tickets; work time, not wall-clock). Finished: what it took, alone. */}
-        <View role="group" accessibilityLabel={formatClientWorkDone(worked, progress.tookMin, progress.forecastLeftMin)} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: TILE_GAP, rowGap: 8 }}>
+        <View role="group" accessibilityLabel={formatClientWorkDone({ workedMin: worked, leftMin: progress.forecastLeftMin, tookMin: progress.tookMin })} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: TILE_GAP, rowGap: 8 }}>
           {[
             progress.tookMin !== undefined
-              ? { id: "took", icon: "Timer", hue: colors.accent, label: m.factTook, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) }
-              : { id: "worked", icon: "Timer", hue: colors.accent, label: m.factWorked, value: worked < 1 ? m.zeroMinutes : formatClientMinutes(worked) },
+              ? { id: "took", icon: "Timer", hue: colors.accent, label: m.factTook, value: formatClientSpent(worked) }
+              : { id: "worked", icon: "Timer", hue: colors.accent, label: m.factWorked, value: formatClientSpent(worked) },
             ...(progress.tookMin === undefined && progress.forecastLeftMin !== null
               ? [{ id: "left", icon: "Hourglass", hue: colors.statusWarning, label: m.factLeft, value: `~${formatClientMinutes(progress.forecastLeftMin)}` }]
               : []),

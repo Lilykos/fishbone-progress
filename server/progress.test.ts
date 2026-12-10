@@ -2022,7 +2022,7 @@ test("progress counts points: 56% of 18 points done (10 of them), 4h 30m worked,
   assert.equal(progress.donePoints, 10);
   assert.equal(progress.totalPoints, 18);
   assert.equal(progress.forecastLeftMin, null, "two finished tickets are not enough for a forecast");
-  assert.equal(formatWorkDone(270, progress.forecastLeftMin), "worked 4h 30m");
+  assert.equal(formatWorkDone({ workedMin: 270, leftMin: progress.forecastLeftMin }), "worked 4h 30m");
   assert.deepEqual(
     progress.segments.map(({ id, points, status }) => `${id}:${points}:${status}`),
     ["T01:5:done", "T02:5:done", "T03:5:working", "T04:3:not_started"],
@@ -2096,11 +2096,11 @@ test("display helpers format durations and hours the way the panel shows them", 
   assert.equal(formatMinutes(602), "10h 2m");
   assert.equal(formatMinutes(120), "2h");
   assert.equal(formatMinutes(66), "1h 6m", "a measured time reads exactly as counted");
-  assert.equal(formatWorkDone(10, null), "worked 10m", "no forecast: the time worked alone (#230)");
-  assert.equal(formatWorkDone(0, null), "worked 0m", "nothing worked yet reads 0m, never blank");
-  assert.equal(formatWorkDone(120, 30), "worked 2h, about 30m left", "the forecast's work time, not wall-clock");
-  assert.equal(formatWorkDone(120, 90), "worked 2h, about 1h 30m left");
-  assert.equal(formatWorkDone(120, null, 95), "took 1h 35m", "once done, what it took");
+  assert.equal(formatWorkDone({ workedMin: 10, leftMin: null }), "worked 10m", "no forecast: the time worked alone (#230)");
+  assert.equal(formatWorkDone({ workedMin: 0, leftMin: null }), "worked 0m", "nothing worked yet reads 0m, never blank");
+  assert.equal(formatWorkDone({ workedMin: 120, leftMin: 30 }), "worked 2h, about 30m left", "the forecast's work time, not wall-clock");
+  assert.equal(formatWorkDone({ workedMin: 120, leftMin: 90 }), "worked 2h, about 1h 30m left");
+  assert.equal(formatWorkDone({ workedMin: 120, leftMin: null, tookMin: 95 }), "took 1h 35m", "once done, what it took");
 });
 
 test("a working ticket shows its stage and when that stage started", async (t) => {

@@ -326,7 +326,7 @@ export function dashboardText(dashboard: Dashboard, nowMs: number, command = "fi
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalPoints) {
     lines.push(
-      `${dashboard.progress.percent}% of the points done, ${formatWorkDone(workedMinutes(dashboard.tickets, nowMs), dashboard.progress.forecastLeftMin, dashboard.progress.tookMin)}`,
+      `${dashboard.progress.percent}% of the points done, ${formatWorkDone({ workedMin: workedMinutes(dashboard.tickets, nowMs), leftMin: dashboard.progress.forecastLeftMin, tookMin: dashboard.progress.tookMin })}`,
     );
   }
   if (dashboard.issues.length) {

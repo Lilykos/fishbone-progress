@@ -8,7 +8,7 @@ import { type Liveness, type ReportingGap, ticketTime, type Ticket } from "../sh
 import type { TicketStatus } from "../shared/events";
 import { taskLabel } from "../shared/task.ts";
 import { DEFAULT_WORKING_INDICATOR, workingIndicatorSettings } from "../shared/settings";
-import { formatClientMinutes, formatClientPoints, formatClientTimeOfDay, messages as m } from "./i18n";
+import { formatClientMinutes, formatClientPoints, formatClientSpent, formatClientTimeOfDay, messages as m } from "./i18n";
 import { FACT_LABEL_SIZE } from "./type-sizes";
 import type { ProgressMessages } from "./messages";
 import { ClockBadge, ownerHasMark, ownerIndicator, ownerMark, useOwnerPresence, WorkingIndicator } from "./agent-mark";
@@ -299,7 +299,7 @@ export function ticketSpokenParts({
   const time = ticketTime(ticket, now);
   if (working && ticket.stage && ticket.stageSince) spoken.push(m.stageClock(ticket.stage, clock(ticket.stageSince), duration(ticket.stageSince)));
   // Active time beside the size in points (#230, #231), never wall-clock hours; a done task says took.
-  const active = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
+  const active = formatClientSpent(time.activeMin);
   spoken.push(ticket.status === "done" ? m.tookPoints(active, formatClientPoints(ticket.points)) : m.workedPoints(active, formatClientPoints(ticket.points)));
   if (working && ticket.workingSince) spoken.push(m.workingClock(clock(ticket.workingSince), duration(ticket.workingSince)));
   if (!working) return spoken;
@@ -326,7 +326,7 @@ export function ticketFacts({
   const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
   if (ticket.status === "done") {
     const time = ticketTime(ticket, now);
-    const took = time.activeMin < 1 ? m.zeroMinutes : formatClientMinutes(time.activeMin);
+    const took = formatClientSpent(time.activeMin);
     return [
       { label: m.factTook, value: took, warn: false },
       { label: m.factDone, value: formatClientTimeOfDay(ticket.statusSince, now), warn: false },

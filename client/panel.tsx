@@ -38,7 +38,7 @@ import {
 } from "../shared/dashboard";
 import { ownerKey, type AgentOwnerLookup } from "../adapter/client-core";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, messages as m } from "./i18n";
+import { clientHeadline, formatClientMinutes, formatClientSpent, messages as m } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
 import { FACT_LABEL_SIZE } from "./type-sizes";
 import { useDashboard } from "./dashboard-query";
@@ -696,7 +696,7 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
   const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
   // The row's name says what its icon and total show: how many are done, and how long they took (#208).
   const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
-  const named = done ? [label, m.tookFor(tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin))].join(m.listSeparator) : label;
+  const named = done ? [label, m.tookFor(formatClientSpent(tookMin))].join(m.listSeparator) : label;
   // A shortcut to Done: the row always points the way the list will move.
   const chevron = "ChevronRight";
   const narrow = useNarrow();
@@ -751,7 +751,7 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
         {done ? (
           <>
             <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }}>{`${m.factTook} `}</Text>
-            <Text style={{ fontWeight: "600", color: colors.foreground }}>{tookMin < 1 ? m.zeroMinutes : formatClientMinutes(tookMin)}</Text>
+            <Text style={{ fontWeight: "600", color: colors.foreground }}>{formatClientSpent(tookMin)}</Text>
           </>
         ) : null}
       </Text>

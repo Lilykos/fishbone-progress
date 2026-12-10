@@ -18,11 +18,28 @@ export function oneLine(value: string): string {
 
 // Durations in the compact style the other plugins and most dashboards use:
 // "45m", "2h", "2h 15m". Minutes are whole, so a measured time reads exactly as counted.
-export function formatMinutes(totalMin: number): string {
+// The floor/h/m decomposition lives here only (#299): the panel's formatters
+// in client/i18n.ts build on splitMinutes too, so the arithmetic cannot drift
+// between the compact CLI wording and the panel's catalog wording.
+export interface SplitMinutes {
+  hours: number;
+  minutes: number;
+  whole: number;
+}
+
+export function splitMinutes(totalMin: number): SplitMinutes {
   const whole = Math.max(0, Math.floor(totalMin));
+  return { whole, hours: Math.floor(whole / 60), minutes: whole % 60 };
+}
+
+// The spent-or-zero decision (#299): under a minute spent is zero spent.
+export function isZeroSpent(totalMin: number): boolean {
+  return totalMin < 1;
+}
+
+export function formatMinutes(totalMin: number): string {
+  const { hours, minutes, whole } = splitMinutes(totalMin);
   if (whole < 1) return "<1m";
-  const hours = Math.floor(whole / 60);
-  const minutes = whole % 60;
   if (!hours) return `${minutes}m`;
   return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
 }
@@ -30,7 +47,7 @@ export function formatMinutes(totalMin: number): string {
 // A measured duration, never "<1m" for nothing: a ticket that has not spent a
 // minute yet spent zero, and says so.
 export function formatSpent(totalMin: number): string {
-  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
+  return isZeroSpent(totalMin) ? "0m" : formatMinutes(totalMin);
 }
 
 // A ticket's size in points, the way a row or a recap says it: "3 points", "1 point".
@@ -48,8 +65,16 @@ export function formatActual(actualMin: number, points: number, done: boolean): 
 // The run's time in the headline (#230): once everything is done, how long it took:
 // "took 1h 20m". While work remains, the time worked so far, and when the forecast
 // exists, how much is left: "worked 1h 20m, about 2h left". The left time is work time,
-// not wall-clock: parallel workers finish sooner than it says.
-export function formatWorkDone(workedMin: number, leftMin: number | null, tookMin?: number): string {
+// not wall-clock: parallel workers finish sooner than it says. Named, so worked, left
+// and took can never be swapped at a call site (#299) — the panel's twin takes the
+// same options (client/i18n.ts).
+export interface FormatWorkDoneOptions {
+  workedMin: number;
+  leftMin: number | null;
+  tookMin?: number;
+}
+
+export function formatWorkDone({ workedMin, leftMin, tookMin }: FormatWorkDoneOptions): string {
   if (tookMin !== undefined) return `took ${formatSpent(tookMin)}`;
   const worked = `worked ${formatSpent(workedMin)}`;
   return leftMin === null ? worked : `${worked}, about ${formatSpent(leftMin)} left`;
@@ -63,6 +88,9 @@ export function formatBytes(size: number): string {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
 
+// Intentionally a different presentation from the panel's formatClientClock
+// (Intl) (#299): this compact terminal form and that panel form show the same
+// instant differently, on purpose — do not "fix" one into the other.
 export function formatClock(iso: string): string {
   const date = new Date(iso);
   const hours = date.getHours();

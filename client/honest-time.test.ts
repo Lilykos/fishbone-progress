@@ -249,8 +249,8 @@ test("the percent-done line states that it is a share of the points (#230)", () 
   const { messages, formatClientWorkDone } = h.h.load("client/i18n.ts");
   const en = messages;
   assert.equal(en.workDoneSpoken(57), "57% of the points done");
-  assert.equal(formatClientWorkDone(120, 95), "took 1h 35m");
-  assert.equal(formatClientWorkDone(30), "worked 30m");
+  assert.equal(formatClientWorkDone({ workedMin: 120, leftMin: null, tookMin: 95 }), "took 1h 35m");
+  assert.equal(formatClientWorkDone({ workedMin: 30, leftMin: null }), "worked 30m");
 });
 
 test("a done ticket with no usable estimate shows its time without inventing one", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatBytes, oneLine } from "./format.ts";
+import { formatBytes, isZeroSpent, oneLine, splitMinutes } from "./format.ts";
 
 // F6 (fix round 2): a comment reaches an agent's terminal through `show` and the
 // recap, so it must carry nothing a terminal would take as a key. One definition,
@@ -31,4 +31,23 @@ test("formatBytes shows KiB rounded up below a MiB and MiB to one decimal at and
   assert.equal(formatBytes(1024 * 1024), "1.0 MiB");
   assert.equal(formatBytes(32 * 1024 * 1024), "32.0 MiB", "the snapshot limit reads as mib() read it");
   assert.equal(formatBytes(32 * 1024 * 1024 + 1), "32.0 MiB", "one byte past it still reads the same, as mib() did");
+});
+
+// #299: the one floor/h/m decomposition both presentation layers build on.
+test("splitMinutes floors, clamps at zero and splits hours from minutes", () => {
+  assert.deepEqual(splitMinutes(-1), { whole: 0, hours: 0, minutes: 0 });
+  assert.deepEqual(splitMinutes(0), { whole: 0, hours: 0, minutes: 0 });
+  assert.deepEqual(splitMinutes(0.99), { whole: 0, hours: 0, minutes: 0 });
+  assert.deepEqual(splitMinutes(1), { whole: 1, hours: 0, minutes: 1 });
+  assert.deepEqual(splitMinutes(59.9), { whole: 59, hours: 0, minutes: 59 });
+  assert.deepEqual(splitMinutes(60), { whole: 60, hours: 1, minutes: 0 });
+  assert.deepEqual(splitMinutes(61), { whole: 61, hours: 1, minutes: 1 });
+  assert.deepEqual(splitMinutes(90), { whole: 90, hours: 1, minutes: 30 });
+  assert.deepEqual(splitMinutes(1440), { whole: 1440, hours: 24, minutes: 0 });
+  assert.deepEqual(splitMinutes(1441), { whole: 1441, hours: 24, minutes: 1 });
+});
+
+test("isZeroSpent is under a minute, and nothing at or over one", () => {
+  for (const minutes of [-1, 0, 0.5, 0.99]) assert.equal(isZeroSpent(minutes), true, `${minutes}`);
+  for (const minutes of [1, 59, 60, 1440]) assert.equal(isZeroSpent(minutes), false, `${minutes}`);
 });
