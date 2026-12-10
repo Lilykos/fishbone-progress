@@ -67,14 +67,16 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 - **Final sweep (#310):** the compiler flags `noUnusedLocals`, `noUnusedParameters`,
   `noFallthroughCasesInSwitch`, `forceConsistentCasingInFileNames` and
   `noUncheckedIndexedAccess` are on (`exactOptionalPropertyTypes` was measured at 125
-  errors combined and deliberately not adopted: fixing it would mean widening shared
+  errors combined with indexed access — 79 production, 46 test; an earlier
+  head-truncated probe undercounted it as 36 — and deliberately not adopted:
+  fixing it would mean widening shared
   optional types to `| undefined` or broad conditional-spread churn in `shared/dashboard.ts`
   and `server/cli.ts`). The indexed-access fixes in upstream files are guards or `charAt`
   on length-bounded loops — behaviour-identical. `any` casts outside `test-support/` are
   audited to labelled survivors, error-message extraction is one `messageOf` in
   `client/errors.ts` (also replacing `server/cli.ts`'s `(error as Error).message` casts),
   unused exports are de-exported (81) and test-only exports labelled (82; `server/cli.ts`'s
-  own are upstream's and left). The plugin id lives once in the new `shared/plugin-id.ts`
+  own are upstream's and are labelled in the #310 fixes round). The plugin id lives once in the new `shared/plugin-id.ts`
   (with the version-hash regexes); upstream's `PROGRAM_NAMES` vestige in `server/cli.ts`
   and the `fishbone-progress` defaults in `shared/show.ts` are deliberately left.
 

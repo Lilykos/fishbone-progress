@@ -210,6 +210,7 @@ export function RowLink({
 // A ticket's worktree in the dialog's details: its short name, an explicit way to
 // show it when Orca still lists that workspace, and the full selectable path. The
 // dialog labels it "Worktree". Nothing here switches the owner's window by itself (#74).
+// Exported for tests.
 export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket: Ticket; place: Place | null }) {
   if (!place) return null;
   // Only an id the worker or the plugin's own workspace API resolved: the raw id

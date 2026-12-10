@@ -6973,6 +6973,12 @@ function replyBytes(value) {
   return encoder.encode(JSON.stringify({ output: value })).length;
 }
 
+// shared/plugin-id.ts
+var PLUGIN_ID = "fishbone-progress";
+var COMMAND_NAME = PLUGIN_ID;
+var HASH_FOLDER_RE = /^[0-9a-f]{64}$/;
+var PLUGIN_HASH_PATH_RE = /([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/;
+
 // server/lock.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { readFile, stat, utimes } from "node:fs/promises";
@@ -7258,7 +7264,7 @@ async function appendProgress(directory, now, write, after) {
 async function ensurePrivateStore(directory) {
   await makeFolder(directory, { mode: 448 });
   const parent = dirname3(directory);
-  if (basename2(parent) === "fishbone-progress") await chmod2(parent, 448).catch(() => {
+  if (basename2(parent) === PLUGIN_ID) await chmod2(parent, 448).catch(() => {
   });
 }
 var MAX_EVENT_TEXT_CHARS = 64e3;
@@ -7896,12 +7902,6 @@ import { realpathSync as realpathSync2 } from "node:fs";
 import { readdir, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename3, join as join5, normalize, resolve as resolve2 } from "node:path";
-
-// shared/plugin-id.ts
-var PLUGIN_ID = "fishbone-progress";
-var COMMAND_NAME = PLUGIN_ID;
-var HASH_FOLDER_RE = /^[0-9a-f]{64}$/;
-var PLUGIN_HASH_PATH_RE = /([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/;
 
 // server/json-state.ts
 import { readFile as readFile3 } from "node:fs/promises";

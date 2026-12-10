@@ -30629,6 +30629,7 @@ function createFocusStore(frame) {
   let heard = false;
   frame.on("workspace.changed", (payload) => {
     heard = true;
+    if (payload === null || payload === void 0) return;
     set(payload.context);
   });
   return {

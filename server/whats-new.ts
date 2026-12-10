@@ -12,6 +12,7 @@ import { readJsonState, writeJsonState } from "./json-state.ts";
 import { findPluginDirectory } from "./skill.ts";
 import { stateRoot } from "./store.ts";
 
+// Exported for tests.
 export type Release = { version: string; readme: string | null };
 
 const seenSchema = z.object({ seen: z.string().regex(/^\d+\.\d+\.\d+$/) });

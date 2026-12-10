@@ -9,6 +9,7 @@ import { messageOf } from "../client/errors.ts";
 type Disposable = { dispose(): void };
 
 // The slice of an Orca HTML panel's global `orca` the adapter calls.
+// Exported for tests.
 export interface OrcaFrame {
   plugin: { request(name: string, input?: unknown, options?: { timeoutMs?: number }): Promise<unknown> };
   settings: {
@@ -142,6 +143,9 @@ export function createFocusStore(frame: OrcaFrame): Store<string | null> & { loa
   let heard = false;
   frame.on("workspace.changed", (payload: unknown) => {
     heard = true;
+    // A null payload names no workspace change: ignore it rather than
+    // clearing the focus the last real event set (#310 review).
+    if (payload === null || payload === undefined) return;
     set((payload as { context: { workspaceId?: string } | null }).context);
   });
   return {
@@ -301,6 +305,7 @@ export function presenceOf(agentId: string, query: AgentLookupQuery, seen: Set<s
   return agentActivityOf(query.snapshot);
 }
 
+// Exported for tests.
 export function agentActivityOf(snapshot: AgentSnapshot | null): AgentActivity {
   if (!snapshot) return "unavailable";
   if (snapshot.requiresAttention && snapshot.attentionReason === "permission") return "permission";
@@ -342,6 +347,7 @@ export function answerReply(question: { id: string; title: string }, choice: str
 // Whether any agent recorded on the run's working tickets is running now. This
 // is what the run-level "possibly stalled" check reads: another agent in the
 // workspace, or an unanswered first poll, is no evidence either way (#48).
+// Exported for tests.
 export function anyOwnerRunning(owners: Array<AgentSnapshot | null>): boolean {
   return owners.some((owner) => owner?.status === "running");
 }

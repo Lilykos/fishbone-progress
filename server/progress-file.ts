@@ -7,6 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { EMPTY_DASHBOARD, isSettled, latestRun, parseProgress, reduceProgress, type Dashboard, type FileIssue, type NextIds, type ParsedLine } from "../shared/dashboard.ts";
 import { EVENT_VERSION, eventSchema, PANEL_OPENED_NAME, PROGRESS_FILE_NAME, type ProgressEvent } from "../shared/events.ts";
 import { REPLY_BUDGET_BYTES } from "../shared/page.ts";
+import { PLUGIN_ID } from "../shared/plugin-id.ts";
 import type { RunSummary } from "../shared/rpc.ts";
 import { withLock } from "./lock.ts";
 import { appendFileIn, makeFolder, writeFileIn } from "./system.ts";
@@ -227,7 +228,7 @@ export async function appendProgress<T>(
 async function ensurePrivateStore(directory: string): Promise<void> {
   await makeFolder(directory, { mode: 0o700 });
   const parent = dirname(directory);
-  if (basename(parent) === "fishbone-progress") await chmod(parent, 0o700).catch(() => {});
+  if (basename(parent) === PLUGIN_ID) await chmod(parent, 0o700).catch(() => {});
 }
 
 // The most one free-text field may hold. The panel's reply budget is 900 KiB, and

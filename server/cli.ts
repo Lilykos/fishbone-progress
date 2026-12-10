@@ -52,8 +52,10 @@ export interface AgentPlacement {
 // typically the one measured answer. The repair lookup below is a single
 // bounded call, and a kind-less answer settles it for the session so later
 // commands pay neither phase for a repair that can never land.
+// Exported for tests.
 export const AGENT_SHOW_TIMEOUT_MS = 8_000;
 const AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
+// Exported for tests.
 export const AGENT_SHOW_BUDGET_MS = 17_000;
 
 // The environment each agent harness sets for its own resumable session id —
@@ -119,6 +121,7 @@ function ownerOf(input: {
 // What `orca agent show <session> --json` says about a session, in the shape the
 // claim records. A worktree's id carries its path after "::"; a folder's does
 // not, and Orca's workspace list names its path instead.
+// Exported for tests.
 export function placementOf(shown: unknown): AgentPlacement | null {
   const places = (shown as { result?: { places?: unknown[] } } | null)?.result?.places;
   if (!Array.isArray(places) || !places.length) return null;
@@ -221,6 +224,7 @@ function ownerRepairs(dashboard: Dashboard, session: string | undefined, owner: 
   });
 }
 
+// Exported for tests.
 export interface CliOptions {
   cwd: string;
   now?: () => Date;
@@ -310,6 +314,7 @@ export function programName(): ProgramName {
 }
 
 // The dashboard the coordinator passed in the environment (#90), when it did.
+// Exported for tests.
 export function dashboardFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return env.FISHBONE_PROGRESS_DASHBOARD?.trim() || undefined;
 }

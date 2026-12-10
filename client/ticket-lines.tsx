@@ -277,14 +277,14 @@ export function ticketLines({
   };
 }
 
-// The task's spoken facts (its row label): the same times as its third line, with
-// exact clock times, and the size in points (#85, #74, #231). Only a working or done task says the
-// times; every other task says its size alone.
 // The spoken pair both row builders share: how long since an instant, and
 // its clock time, at the row's own now (#310: was duplicated per component).
 const durationText = (iso: string, now: number) => unbroken(formatClientMinutes(minutesSince(iso, now)));
 const clockText = (iso: string, now: number) => formatClientTimeOfDay(iso, now);
 
+// The task's spoken facts (its row label): the same times as its third line, with
+// exact clock times, and the size in points (#85, #74, #231). Only a working or done task says the
+// times; every other task says its size alone.
 export function ticketSpokenParts({
   m,
   ticket,

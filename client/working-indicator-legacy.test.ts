@@ -2,6 +2,7 @@
 // the spinner in the mounted panel. The Settings dropdown still opens with Spinner selected,
 // instead of the section reporting the setting as invalid. A file of its own, because the
 // panel's settings store binds to the first Orca stub a file mounts.
+import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act } from "react";
@@ -10,7 +11,6 @@ import contribute from "../index.client.tsx";
 import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { settleUntil } from "../test-support/mount.tsx";
-import "../test-support/dom.ts";
 import { openListbox, optionTexts } from "../test-support/gear-test-support.ts";
 
 const WORKSPACE = "identity:working-indicator:local";
