@@ -8,8 +8,7 @@
 import { constants } from "node:fs";
 import { type Stats } from "node:fs";
 import { open, realpath, stat, type FileHandle } from "node:fs/promises";
-import { relative } from "node:path";
-import { outside } from "./paths.ts";
+import { isInside } from "./paths.ts";
 
 export type OpenedFile =
   | { state: "opened"; handle: FileHandle; real: string; info: Stats }
@@ -57,7 +56,7 @@ export async function openVerified(
   if ((options.realRoot !== undefined || options.root !== undefined) && !root) return { state: "missing" };
   const real = await realpath(path).catch(() => null);
   if (!real) return { state: "missing" };
-  if (root && outside(relative(root, real))) return { state: "outside" };
+  if (root && !isInside(root, real)) return { state: "outside" };
   // Confirmed before this open: the path may not have moved to another file.
   if (options.expect && options.expect.real !== real) return { state: "changed" };
   options.trace?.beforeOpen?.(real);
@@ -88,7 +87,7 @@ export async function openVerified(
     // is the only containment there is, so it is required too — a rootless open
     // (a source being copied) must not land on another path.
     const again = await realpath(real).catch(() => null);
-    if (!again || again !== real || (root && outside(relative(root, again)))) {
+    if (!again || again !== real || (root && !isInside(root, again))) {
       await close();
       return { state: "outside" };
     }
@@ -125,7 +124,7 @@ export async function openVerified(
 async function directoryAt(real: string, root: string | null): Promise<OpenedFile> {
   const again = await realpath(real).catch(() => null);
   if (!again) return { state: "missing" };
-  if (root && outside(relative(root, again))) return { state: "outside" };
+  if (root && !isInside(root, again)) return { state: "outside" };
   const info = await stat(again).catch(() => null);
   if (!info) return { state: "missing" };
   return info.isDirectory() ? { state: "directory", real: again, info } : { state: "missing" };

@@ -8,7 +8,7 @@ var __export = (target, all) => {
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, readFileSync, realpathSync as realpathSync4, statSync as statSync2 } from "node:fs";
-import { basename as basename7, dirname as dirname8, join as join11, relative as relative4, resolve as resolve5 } from "node:path";
+import { basename as basename7, dirname as dirname8, join as join11, relative as relative2, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -7247,10 +7247,47 @@ function paseoStateRoot(home = homedir()) {
 function caseFolded(path) {
   return process.platform === "darwin" || process.platform === "win32" ? path.toLowerCase() : path;
 }
+function isInside(root, path) {
+  return !outside(relative(caseFolded(root), caseFolded(path)));
+}
+var canonicalPaths = /* @__PURE__ */ new Map();
+function canonicalForCompare(path) {
+  const trimmed = path.replace(/[\\/]+$/, "") || path;
+  const cached2 = canonicalPaths.get(trimmed);
+  if (cached2 !== void 0) return cached2;
+  let resolved = trimmed;
+  let real = false;
+  try {
+    resolved = realpathSync(trimmed);
+    real = true;
+  } catch {
+  }
+  const compared = caseFolded(resolved.replace(/[\\/]+$/, "") || resolved);
+  if (real) {
+    if (canonicalPaths.size >= 512) canonicalPaths.clear();
+    canonicalPaths.set(trimmed, compared);
+  }
+  return compared;
+}
+function expandHome(target, home = homedir()) {
+  return target.replace(/^~(?=$|\/)/, () => home);
+}
+function rootedPath(root, cwd, target) {
+  const canonicalRoot = realpathSync(root);
+  const absolute = resolve(cwd, target);
+  let lexicalRoot = resolve(cwd);
+  while (canonicalForCompare(lexicalRoot) !== caseFolded(canonicalRoot)) {
+    const parent = dirname3(lexicalRoot);
+    if (parent === lexicalRoot) return resolve(realpathSync(cwd), target);
+    lexicalRoot = parent;
+  }
+  const fromRoot = relative(lexicalRoot, absolute);
+  return outside(fromRoot) ? resolve(realpathSync(cwd), target) : resolve(canonicalRoot, fromRoot);
+}
 function dashboardRoot(cwd, dashboard) {
   const target = dashboard?.trim();
   if (!target) return void 0;
-  const wanted = resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()));
+  const wanted = resolve(cwd, expandHome(target));
   let real;
   try {
     real = realpathSync(wanted);
@@ -7259,8 +7296,7 @@ function dashboardRoot(cwd, dashboard) {
   }
   if (!statSync(real).isDirectory()) throw new Error(`No dashboard at "${wanted}": it is not a folder. Give the coordinator's worktree path.`);
   const paseo = paseoStateRoot();
-  const fromPaseo = relative(caseFolded(paseo), caseFolded(real));
-  if (!outside(fromPaseo)) {
+  if (isInside(paseo, real)) {
     throw new Error(`Refusing dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
   }
   return findRoot(real);
@@ -7671,18 +7707,17 @@ import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
 import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
-import { basename as basename6, dirname as dirname7, extname, join as join9, relative as relative3, resolve as resolve4 } from "node:path";
+import { basename as basename6, dirname as dirname7, extname, join as join9, resolve as resolve4 } from "node:path";
 
 // server/safe-open.ts
 import { constants } from "node:fs";
 import { open as open2, realpath as realpath2, stat as stat4 } from "node:fs/promises";
-import { relative as relative2 } from "node:path";
 async function openVerified(path, options = {}) {
   const root = options.realRoot !== void 0 ? options.realRoot : options.root === void 0 ? null : await realpath2(options.root).catch(() => null);
   if ((options.realRoot !== void 0 || options.root !== void 0) && !root) return { state: "missing" };
   const real = await realpath2(path).catch(() => null);
   if (!real) return { state: "missing" };
-  if (root && outside(relative2(root, real))) return { state: "outside" };
+  if (root && !isInside(root, real)) return { state: "outside" };
   if (options.expect && options.expect.real !== real) return { state: "changed" };
   options.trace?.beforeOpen?.(real);
   let handle;
@@ -7704,7 +7739,7 @@ async function openVerified(path, options = {}) {
       return { state: "missing" };
     }
     const again = await realpath2(real).catch(() => null);
-    if (!again || again !== real || root && outside(relative2(root, again))) {
+    if (!again || again !== real || root && !isInside(root, again)) {
       await close();
       return { state: "outside" };
     }
@@ -7734,7 +7769,7 @@ async function openVerified(path, options = {}) {
 async function directoryAt(real, root) {
   const again = await realpath2(real).catch(() => null);
   if (!again) return { state: "missing" };
-  if (root && outside(relative2(root, again))) return { state: "outside" };
+  if (root && !isInside(root, again)) return { state: "outside" };
   const info = await stat4(again).catch(() => null);
   if (!info) return { state: "missing" };
   return info.isDirectory() ? { state: "directory", real: again, info } : { state: "missing" };
@@ -7819,7 +7854,7 @@ async function copyIntoAttachments(worktree, source, options = {}) {
     if (!info.isFile()) return { state: "missing" };
     const folder = attachmentsFolder(worktree);
     if (!folder) return { state: "unavailable" };
-    if (!outside(relative3(folder.real, real))) return { state: "inside", path: real };
+    if (isInside(folder.real, real)) return { state: "inside", path: real };
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
     trace?.afterCheck?.();
     mkdirSync(folder.lexical, { recursive: true, mode: 448 });
@@ -7846,10 +7881,10 @@ function resolveRecordedFile(worktree, recorded, scope) {
   } catch {
     realTarget = null;
   }
-  if (realTarget && !outside(relative3(realWorktree, realTarget)))
+  if (realTarget && isInside(realWorktree, realTarget))
     return { state: "present", real: realTarget, root: worktree, rootReal: realWorktree, copy: false, repaired: false };
   const folder = attachmentsFolder(worktree)?.real ?? null;
-  if (realTarget && folder && !outside(relative3(folder, realTarget)))
+  if (realTarget && folder && isInside(folder, realTarget))
     return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
   if (folder) {
     for (const name of copyNames(recorded, scope)) {
@@ -7859,7 +7894,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
       } catch {
         repaired = null;
       }
-      if (repaired && !outside(relative3(folder, repaired)))
+      if (repaired && isInside(folder, repaired))
         return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
     }
   }
@@ -7881,12 +7916,12 @@ async function writeOwnedFile(folder, name, content, trace) {
     const created = await file.stat().catch(() => null);
     const where = await realpath3(temporary).catch(() => null);
     const at = where ? await stat5(where).catch(() => null) : null;
-    if (!created || !where || outside(relative3(folder.real, where)) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
+    if (!created || !where || !isInside(folder.real, where) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
     await file.writeFile(content);
     await file.close();
     file = null;
     const still = await realpath3(temporary).catch(() => null);
-    if (!still || outside(relative3(folder.real, still))) return null;
+    if (!still || !isInside(folder.real, still)) return null;
     const target = join9(folder.lexical, name);
     const took = await link(temporary, target).then(
       () => true,
@@ -7899,7 +7934,7 @@ async function writeOwnedFile(folder, name, content, trace) {
     });
     placed = true;
     const final = await realpath3(target).catch(() => null);
-    if (!final || outside(relative3(folder.real, final))) return null;
+    if (!final || !isInside(folder.real, final)) return null;
     if (!took) {
       const existing = await stat5(final).catch(() => null);
       if (!existing?.isFile()) return null;
@@ -8299,7 +8334,6 @@ function imageMimeType(path) {
 }
 
 // server/cli.ts
-import { homedir as homedir7 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
@@ -8522,7 +8556,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative4(workspace, resolve5(cwd))) ? void 0 : workspace;
+  return isInside(workspace, resolve5(cwd)) ? workspace : void 0;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -9136,7 +9170,7 @@ function importHint(id, source, runId) {
 }
 function rootRelative(target, cwd, root) {
   const absolute = resolve5(cwd, target);
-  const inside = relative4(root, absolute);
+  const inside = relative2(root, absolute);
   const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
@@ -9145,20 +9179,13 @@ async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve5(cwd, target);
   const canonicalRoot = realpathSync4(root);
   const canonicalCwd = realpathSync4(cwd);
-  let lexicalRoot = resolve5(cwd);
-  while (realpathSync4(lexicalRoot) !== canonicalRoot) {
-    const parent = dirname8(lexicalRoot);
-    if (parent === lexicalRoot) break;
-    lexicalRoot = parent;
-  }
-  const fromRoot = relative4(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync4(lexicalRoot) === canonicalRoot ? resolve5(canonicalRoot, fromRoot) : resolve5(canonicalCwd, target);
+  const rooted = rootedPath(root, cwd, target);
   let canonical = rooted;
   try {
     canonical = realpathSync4(absolute);
   } catch {
   }
-  if (!outside(relative4(canonicalRoot, rooted)) && !outside(relative4(canonicalRoot, canonical)))
+  if (isInside(canonicalRoot, rooted) && isInside(canonicalRoot, canonical))
     return { path: rootRelative(target.endsWith("/") ? `${rooted}/` : rooted, canonicalCwd, canonicalRoot), note: "" };
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
@@ -9514,7 +9541,7 @@ ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
     if (first === "uninstall") {
-      const target2 = resolve5(options.cwd, (parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir7()));
+      const target2 = resolve5(options.cwd, expandHome(parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER));
       const { launcher, skill } = await removeSetup({ launcherPath: target2 });
       const removed = [...launcher.removed, ...skill.removed];
       const kept = [...launcher.kept, ...skill.kept];
@@ -9524,7 +9551,7 @@ ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       out("Progress stays in ~/.local/state/fishbone-progress/. Remove the plugin itself in Orca: orca plugin uninstall lilykos.fishbone-progress");
       return 0;
     }
-    const target = resolve5(options.cwd, (parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir7()));
+    const target = resolve5(options.cwd, expandHome(parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }

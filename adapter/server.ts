@@ -3,13 +3,12 @@
 // handlers, and registered settings read Orca's plugin settings.
 //
 // Orca agents use the `fishbone-progress` command; it has no agent tool API.
-import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
-import { findRoot, outside } from "../server/paths.ts";
+import { canonicalForCompare, findRoot, isInside } from "../server/paths.ts";
 import { appendProgress, readLatestRun, readProgress, type EventDraft } from "../server/progress-file.ts";
 import { deliverableFilePath, readDeliverablePage, readVerifiedPage } from "../server/open.ts";
-import { openVerified } from "../server/safe-open.ts";
+import { openVerified, type OpenedFile } from "../server/safe-open.ts";
 import { attachmentsFolder } from "../server/snapshot.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
@@ -68,28 +67,12 @@ export class RequestError extends Error {
 
 type WorkspaceRow = { id: string; name: string; path: string; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive" } };
 
-// A path as the filesystem means it: symlinks resolved when the path is there,
-// trailing separators gone, and the same case on a volume that ignores case.
-// Compared by string, so this is what lets a claim's pane path meet the path
-// `workspace.list` names (#96 F3). The cache is small and cleared rather than
-// grown: a claim names one workspace, and a scan lists a few.
-const canonicalPaths = new Map<string, string>();
-const canonicalPath = (path: string): string => {
-  const trimmed = path.replace(/[\\/]+$/, "");
-  const cached = canonicalPaths.get(trimmed);
-  if (cached !== undefined) return cached;
-  let resolved = trimmed;
-  try {
-    resolved = realpathSync(trimmed).replace(/[\\/]+$/, "");
-  } catch {
-    // A worktree that is gone, or a path this worker can't read: compare what
-    // was recorded, which only ever matches an identical record.
-  }
-  if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
-  if (canonicalPaths.size >= 512) canonicalPaths.clear();
-  canonicalPaths.set(trimmed, resolved);
-  return resolved;
-};
+// A path as the filesystem means it, compared by string so a claim's pane
+// path meets the path `workspace.list` names (#96 F3): `canonicalForCompare`
+// in server/paths.ts (#296), the one implementation -- cache included, and
+// with no caching of a path that isn't there yet -- under the name the
+// workspace lookups in this file already use.
+const canonicalPath = canonicalForCompare;
 
 // The directory of a workspace Orca lists on this computer. A panel names a
 // workspace by id, and the worker never reads a path the panel sends.
@@ -540,15 +523,51 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if ("unavailable" in workspace) return null;
     return { workspaceId: context.workspaceId, directory: workspace.directory };
   };
-  const insideFocused = async (path: unknown, pinned: unknown) => {
+  // The one core the three lookups below share (#296): a panel path against
+  // the roots a caller names for the focused workspace, links resolved and
+  // containment judged by `isInside`. What differs stays per caller, passed
+  // in rather than unified away: `verified` roots are read through
+  // `openVerified` with the caller's anchored real root (outside tries the
+  // next root, any other refusal refuses outright, exactly as the page
+  // preview always did), and `allowRoot` is the one lexical difference --
+  // opening a file refuses the root itself, a copies path handed to the
+  // editor may be the copies folder.
+  type FocusedRoot = { root: string; realRoot: string; copy: boolean };
+  type InsideResult =
+    | { state: "lexical"; workspaceId: string; file: string; inside: string; copy: boolean }
+    | (Extract<OpenedFile, { state: "opened" }> & { copy: boolean })
+    | { state: "directory" };
+  const insideWithRoots = async (
+    path: unknown,
+    pinned: unknown,
+    rootsFor: (focused: NonNullable<Awaited<ReturnType<typeof focusedWorkspace>>>) => Promise<FocusedRoot[]>,
+    options: { verified?: boolean; allowRoot?: boolean } = {},
+  ): Promise<InsideResult | null> => {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    const [root, file] = await Promise.all([realpath(focused.directory), realpath(resolve(focused.directory, path)).catch(() => null)]);
-    if (!file) return null;
-    const inside = relative(root, file);
-    if (!inside || outside(inside)) return null;
-    return { workspaceId: focused.workspaceId, file, inside };
+    const roots = await rootsFor(focused);
+    for (const { root, realRoot, copy } of roots) {
+      if (options.verified) {
+        const opened = await openVerified(resolve(root, path), { realRoot });
+        if (opened.state === "opened") return { ...opened, copy };
+        if (opened.state === "directory") return { state: "directory" };
+        if (opened.state === "outside") continue;
+        return null;
+      }
+      const file = await realpath(resolve(root, path)).catch(() => null);
+      if (!file || !isInside(realRoot, file)) continue;
+      const inside = relative(realRoot, file);
+      if (!inside && !options.allowRoot) continue;
+      return { state: "lexical", workspaceId: focused.workspaceId, file, inside, copy };
+    }
+    return null;
+  };
+  const insideFocused = async (path: unknown, pinned: unknown) => {
+    const found = await insideWithRoots(path, pinned, async (focused) => [
+      { root: focused.directory, realRoot: await realpath(focused.directory), copy: false },
+    ]);
+    return found?.state === "lexical" ? { workspaceId: found.workspaceId, file: found.file, inside: found.inside } : null;
   };
   // The page preview reads the focused workspace, and the one place outside it
   // the panel may read: this workspace's own Progress attachments, where a page
@@ -556,26 +575,24 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // from Orca and the panel's pin still holds, so a page of the workspace that
   // replaced it is refused like any other.
   const insideFocusedPage = async (path: unknown, pinned: unknown) => {
-    if (typeof path !== "string" || !path) return null;
-    const focused = await focusedWorkspace(pinned);
-    if (!focused) return null;
-    // Each root is resolved once, here, and handed to the open as the anchored
-    // real path: a folder renamed and replaced by a link after this point cannot
-    // become the root the read is measured against.
-    const workspaceReal = await realpath(focused.directory).catch(() => null);
-    if (!workspaceReal) return null;
-    const copies = attachmentsFolder(focused.directory)?.real;
-    for (const [root, rootReal, copy] of [
-      [focused.directory, workspaceReal, false],
-      ...(copies ? [[copies, copies, true] as const] : []),
-    ] as const) {
-      const opened = await openVerified(resolve(root, path), { realRoot: rootReal });
-      if (opened.state === "opened") return { ...opened, copy };
-      if (opened.state === "directory") return { state: "directory" as const };
-      if (opened.state === "outside") continue;
-      return null;
-    }
-    return null;
+    const found = await insideWithRoots(
+      path,
+      pinned,
+      async (focused) => {
+        // Each root is resolved once, here, and handed to the open as the anchored
+        // real path: a folder renamed and replaced by a link after this point cannot
+        // become the root the read is measured against.
+        const workspaceReal = await realpath(focused.directory).catch(() => null);
+        if (!workspaceReal) return [];
+        const copies = attachmentsFolder(focused.directory)?.real;
+        return [
+          { root: focused.directory, realRoot: workspaceReal, copy: false },
+          ...(copies ? [{ root: copies, realRoot: copies, copy: true }] : []),
+        ];
+      },
+      { verified: true },
+    );
+    return found && found.state !== "lexical" ? found : null;
   };
   // Paseo opens a local Markdown link in a tab; Orca opens it in an editor tab.
   // A deliverable copied into this dashboard's own attachments (#153): the panel
@@ -583,14 +600,16 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // workspace, so it is resolved against that folder, and Orca is given its real
   // path — the same verified file the panel previewed, in a folder the plugin owns.
   const attachmentCopy = async (path: unknown, pinned: unknown): Promise<string | null> => {
-    if (typeof path !== "string" || !path) return null;
-    const focused = await focusedWorkspace(pinned);
-    if (!focused) return null;
-    const copies = attachmentsFolder(focused.directory)?.real;
-    if (!copies) return null;
-    const file = await realpath(resolve(copies, path)).catch(() => null);
-    if (!file || outside(relative(copies, file))) return null;
-    return file;
+    const found = await insideWithRoots(
+      path,
+      pinned,
+      async (focused) => {
+        const copies = attachmentsFolder(focused.directory)?.real;
+        return copies ? [{ root: copies, realRoot: copies, copy: true }] : [];
+      },
+      { allowRoot: true },
+    );
+    return found?.state === "lexical" ? found.file : null;
   };
   orca.panels.handle("adapter.open-file", async (input) => {
     const { path, workspaceId, ref, runId, addedAt } = (input ?? {}) as {

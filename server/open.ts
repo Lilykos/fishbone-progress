@@ -9,7 +9,7 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { readdir, rm, stat as statFile, type FileHandle } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
-import nodePath, { basename, dirname, join, relative, resolve } from "node:path";
+import nodePath, { basename, dirname, join, resolve } from "node:path";
 import {
   findAttachment,
   type FolderEntry,
@@ -28,7 +28,7 @@ import { MAX_PAGE_BYTES, type PageRead } from "../shared/page.ts";
 import type { OpenedFile } from "./safe-open.ts";
 import { prepareMarkdown, previewText } from "../shared/markdown.ts";
 import { readLive, readRun } from "./progress-file.ts";
-import { findRoot, outside } from "./paths.ts";
+import { findRoot, isInside } from "./paths.ts";
 import { openVerified, readExactly, type OpenTrace } from "./safe-open.ts";
 import { type CopyScope, ownedFolder, resolveRecordedFile, writeOwnedFile } from "./snapshot.ts";
 import { findStore } from "./store.ts";
@@ -105,7 +105,7 @@ async function resolveAttachment(
   const folder = attachment?.path;
   if (!folder) throw new Error(`No local ${base.startsWith("Q") ? "attachment" : "deliverable"} ${base} in this worktree.`);
   const path = inner ? join(folder, inner) : folder;
-  if (outside(relative(resolve(worktree, folder), resolve(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  if (!isInside(resolve(worktree, folder), resolve(worktree, path))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
   // A deliverable's copy is looked up for the run the metadata came from.
   const scope: CopyScope | undefined = /^D\d+$/.test(base) && scopeRunId !== null ? { runId: scopeRunId, deliverableId: base } : undefined;
   const found = resolveRecordedFile(worktree, path, scope);
@@ -122,7 +122,7 @@ async function resolveAttachment(
     } catch {
       throw new Error(`${folder} no longer exists.`);
     }
-    if (outside(relative(folderReal, found.real))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+    if (!isInside(folderReal, found.real)) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
   }
   // A child of a recorded folder is verified against *that* folder, not only the
   // worktree: the check above can be raced by a swap, and the verified open is the

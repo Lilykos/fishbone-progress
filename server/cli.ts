@@ -9,7 +9,7 @@ import { isSettled, type Dashboard, type Deliverable, type NextIds, type Questio
 import { DEFAULT_POINTS, DELIVERABLE_KINDS, MAX_ANSWER_CHARS, POINT_SIZES, pointsForMinutes, TICKET_STATUSES, type FileLink, type PointSize, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, recordRepairUnavailable, repairUnavailable, type EventDraft } from "./progress-file.ts";
-import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot, subagentCheckoutOf } from "./paths.ts";
+import { dashboardRoot, expandHome, findRoot, hasGitEntry, isInside, outside, progressRoot, rootedPath, subagentCheckoutOf } from "./paths.ts";
 
 export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
@@ -21,7 +21,6 @@ import { readQuestionMode } from "./question-mode.ts";
 import { dashboardText, recapText } from "../shared/show.ts";
 import { formatBytes, formatClock, formatPoints, oneLine } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
-import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { ITEM_LABEL, stripSelfNumber } from "../shared/task.ts";
 
@@ -469,7 +468,7 @@ const URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd: string, agentCwd: string | undefined): string | undefined {
   if (!agentCwd) return undefined;
   const workspace = findRoot(agentCwd);
-  return outside(relative(workspace, resolve(cwd))) ? undefined : workspace;
+  return isInside(workspace, resolve(cwd)) ? workspace : undefined;
 }
 
 function parseFile(raw: string, cwd: string, root: string) {
@@ -1241,18 +1240,10 @@ async function recordPath(
   const absolute = resolve(cwd, target);
   const canonicalRoot = realpathSync(root);
   const canonicalCwd = realpathSync(cwd);
-  // Find the spelling of the worktree that contains cwd, even when an
-  // ancestor of that spelling is a symlink (for example /tmp on macOS).
-  let lexicalRoot = resolve(cwd);
-  while (realpathSync(lexicalRoot) !== canonicalRoot) {
-    const parent = dirname(lexicalRoot);
-    if (parent === lexicalRoot) break;
-    lexicalRoot = parent;
-  }
-  const fromRoot = relative(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync(lexicalRoot) === canonicalRoot
-    ? resolve(canonicalRoot, fromRoot)
-    : resolve(canonicalCwd, target);
+  // The spelling of the worktree that contains cwd, even when an ancestor of
+  // that spelling is a symlink (for example /tmp on macOS): `rootedPath` in
+  // paths.ts, where the spelling loop lives with the other path rules (#296).
+  const rooted = rootedPath(root, cwd, target);
   let canonical = rooted;
   try {
     canonical = realpathSync(absolute);
@@ -1260,7 +1251,7 @@ async function recordPath(
     // Pending in-worktree reports (and missing path components) have no
     // canonical location yet; retain their historical recordable behavior.
   }
-  if (!outside(relative(canonicalRoot, rooted)) && !outside(relative(canonicalRoot, canonical)))
+  if (isInside(canonicalRoot, rooted) && isInside(canonicalRoot, canonical))
     return { path: rootRelative(target.endsWith("/") ? `${rooted}/` : rooted, canonicalCwd, canonicalRoot), note: "" };
   // The copy is named for this run and deliverable, so another run recording the
   // same source gets a copy of its own instead of overwriting this one.
@@ -1676,7 +1667,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       return 0;
     }
     if (first === "uninstall") {
-      const target = resolve(options.cwd, (parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
+      const target = resolve(options.cwd, expandHome(parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER));
       const { launcher, skill } = await removeSetup({ launcherPath: target });
       const removed = [...launcher.removed, ...skill.removed];
       const kept = [...launcher.kept, ...skill.kept];
@@ -1686,7 +1677,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       out("Progress stays in ~/.local/state/fishbone-progress/. Remove the plugin itself in Orca: orca plugin uninstall lilykos.fishbone-progress");
       return 0;
     }
-    const target = resolve(options.cwd, (parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
+    const target = resolve(options.cwd, expandHome(parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER));
     out((await installLauncher(target)) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }

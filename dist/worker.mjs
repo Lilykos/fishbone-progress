@@ -5,9 +5,8 @@ var __export = (target, all) => {
 };
 
 // adapter/server.ts
-import { realpathSync as realpathSync6 } from "node:fs";
 import { realpath as realpath4 } from "node:fs/promises";
-import { relative as relative6, resolve as resolve7 } from "node:path";
+import { relative as relative3, resolve as resolve7 } from "node:path";
 
 // server/paths.ts
 import { existsSync, realpathSync, statSync } from "node:fs";
@@ -37,10 +36,47 @@ function paseoStateRoot(home = homedir()) {
 function caseFolded(path) {
   return process.platform === "darwin" || process.platform === "win32" ? path.toLowerCase() : path;
 }
+function isInside(root, path) {
+  return !outside(relative(caseFolded(root), caseFolded(path)));
+}
+var canonicalPaths = /* @__PURE__ */ new Map();
+function canonicalForCompare(path) {
+  const trimmed = path.replace(/[\\/]+$/, "") || path;
+  const cached2 = canonicalPaths.get(trimmed);
+  if (cached2 !== void 0) return cached2;
+  let resolved = trimmed;
+  let real = false;
+  try {
+    resolved = realpathSync(trimmed);
+    real = true;
+  } catch {
+  }
+  const compared = caseFolded(resolved.replace(/[\\/]+$/, "") || resolved);
+  if (real) {
+    if (canonicalPaths.size >= 512) canonicalPaths.clear();
+    canonicalPaths.set(trimmed, compared);
+  }
+  return compared;
+}
+function expandHome(target, home = homedir()) {
+  return target.replace(/^~(?=$|\/)/, () => home);
+}
+function rootedPath(root, cwd, target) {
+  const canonicalRoot = realpathSync(root);
+  const absolute = resolve(cwd, target);
+  let lexicalRoot = resolve(cwd);
+  while (canonicalForCompare(lexicalRoot) !== caseFolded(canonicalRoot)) {
+    const parent = dirname(lexicalRoot);
+    if (parent === lexicalRoot) return resolve(realpathSync(cwd), target);
+    lexicalRoot = parent;
+  }
+  const fromRoot = relative(lexicalRoot, absolute);
+  return outside(fromRoot) ? resolve(realpathSync(cwd), target) : resolve(canonicalRoot, fromRoot);
+}
 function dashboardRoot(cwd, dashboard) {
   const target = dashboard?.trim();
   if (!target) return void 0;
-  const wanted = resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()));
+  const wanted = resolve(cwd, expandHome(target));
   let real;
   try {
     real = realpathSync(wanted);
@@ -49,8 +85,7 @@ function dashboardRoot(cwd, dashboard) {
   }
   if (!statSync(real).isDirectory()) throw new Error(`No dashboard at "${wanted}": it is not a folder. Give the coordinator's worktree path.`);
   const paseo = paseoStateRoot();
-  const fromPaseo = relative(caseFolded(paseo), caseFolded(real));
-  if (!outside(fromPaseo)) {
+  if (isInside(paseo, real)) {
     throw new Error(`Refusing dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
   }
   return findRoot(real);
@@ -7306,7 +7341,7 @@ import { mkdirSync as mkdirSync2, realpathSync as realpathSync4 } from "node:fs"
 import { readdir as readdir2, rm as rm3, stat as statFile } from "node:fs/promises";
 import { randomUUID as randomUUID4 } from "node:crypto";
 import { homedir as homedir3, hostname } from "node:os";
-import nodePath, { basename as basename5, dirname as dirname5, join as join7, relative as relative4, resolve as resolve4 } from "node:path";
+import nodePath, { basename as basename5, dirname as dirname5, join as join7, resolve as resolve4 } from "node:path";
 
 // shared/attachments.ts
 function deliverableAttachment(deliverable) {
@@ -7724,10 +7759,10 @@ function localTarget(written, where, image) {
   if (!path) return null;
   const hash = written.indexOf("#");
   const fragment = image || hash < 0 ? "" : written.slice(hash + 1);
-  const { resolve: resolve8, relative: relative7, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
+  const { resolve: resolve8, relative: relative4, isAbsolute: isAbsolute3, sep: sep3 } = where.path;
   const decoded = decode2(path);
   const absolute = resolve8(where.folder, decoded);
-  const inside = relative7(where.root, absolute);
+  const inside = relative4(where.root, absolute);
   if (inside === ".." || inside.startsWith(`..${sep3}`) || isAbsolute3(inside)) return null;
   const folder = decoded.endsWith("/") || decoded.endsWith(sep3);
   const slashed = absolute.split(sep3).join("/") + (folder && !absolute.endsWith(sep3) ? "/" : "");
@@ -7757,13 +7792,12 @@ function encodeTarget(path) {
 // server/safe-open.ts
 import { constants } from "node:fs";
 import { open as open2, realpath, stat as stat3 } from "node:fs/promises";
-import { relative as relative2 } from "node:path";
 async function openVerified(path, options = {}) {
   const root = options.realRoot !== void 0 ? options.realRoot : options.root === void 0 ? null : await realpath(options.root).catch(() => null);
   if ((options.realRoot !== void 0 || options.root !== void 0) && !root) return { state: "missing" };
   const real = await realpath(path).catch(() => null);
   if (!real) return { state: "missing" };
-  if (root && outside(relative2(root, real))) return { state: "outside" };
+  if (root && !isInside(root, real)) return { state: "outside" };
   if (options.expect && options.expect.real !== real) return { state: "changed" };
   options.trace?.beforeOpen?.(real);
   let handle;
@@ -7785,7 +7819,7 @@ async function openVerified(path, options = {}) {
       return { state: "missing" };
     }
     const again = await realpath(real).catch(() => null);
-    if (!again || again !== real || root && outside(relative2(root, again))) {
+    if (!again || again !== real || root && !isInside(root, again)) {
       await close();
       return { state: "outside" };
     }
@@ -7815,7 +7849,7 @@ async function openVerified(path, options = {}) {
 async function directoryAt(real, root) {
   const again = await realpath(real).catch(() => null);
   if (!again) return { state: "missing" };
-  if (root && outside(relative2(root, again))) return { state: "outside" };
+  if (root && !isInside(root, again)) return { state: "outside" };
   const info = await stat3(again).catch(() => null);
   if (!info) return { state: "missing" };
   return info.isDirectory() ? { state: "directory", real: again, info } : { state: "missing" };
@@ -7836,7 +7870,7 @@ import { createHash as createHash2 } from "node:crypto";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { constants as constants2, lstatSync, mkdirSync, realpathSync as realpathSync3 } from "node:fs";
 import { link, open as open3, realpath as realpath3, rm as rm2, stat as stat5, unlink as unlink2 } from "node:fs/promises";
-import { basename as basename4, dirname as dirname4, extname, join as join6, relative as relative3, resolve as resolve3 } from "node:path";
+import { basename as basename4, dirname as dirname4, extname, join as join6, resolve as resolve3 } from "node:path";
 
 // server/store.ts
 import { createHash } from "node:crypto";
@@ -8058,7 +8092,7 @@ async function copyIntoAttachments(worktree, source, options = {}) {
     if (!info.isFile()) return { state: "missing" };
     const folder = attachmentsFolder(worktree);
     if (!folder) return { state: "unavailable" };
-    if (!outside(relative3(folder.real, real))) return { state: "inside", path: real };
+    if (isInside(folder.real, real)) return { state: "inside", path: real };
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
     trace?.afterCheck?.();
     mkdirSync(folder.lexical, { recursive: true, mode: 448 });
@@ -8085,10 +8119,10 @@ function resolveRecordedFile(worktree, recorded, scope) {
   } catch {
     realTarget = null;
   }
-  if (realTarget && !outside(relative3(realWorktree, realTarget)))
+  if (realTarget && isInside(realWorktree, realTarget))
     return { state: "present", real: realTarget, root: worktree, rootReal: realWorktree, copy: false, repaired: false };
   const folder = attachmentsFolder(worktree)?.real ?? null;
-  if (realTarget && folder && !outside(relative3(folder, realTarget)))
+  if (realTarget && folder && isInside(folder, realTarget))
     return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
   if (folder) {
     for (const name of copyNames(recorded, scope)) {
@@ -8098,7 +8132,7 @@ function resolveRecordedFile(worktree, recorded, scope) {
       } catch {
         repaired = null;
       }
-      if (repaired && !outside(relative3(folder, repaired)))
+      if (repaired && isInside(folder, repaired))
         return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
     }
   }
@@ -8120,12 +8154,12 @@ async function writeOwnedFile(folder, name, content, trace) {
     const created = await file.stat().catch(() => null);
     const where = await realpath3(temporary).catch(() => null);
     const at = where ? await stat5(where).catch(() => null) : null;
-    if (!created || !where || outside(relative3(folder.real, where)) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
+    if (!created || !where || !isInside(folder.real, where) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
     await file.writeFile(content);
     await file.close();
     file = null;
     const still = await realpath3(temporary).catch(() => null);
-    if (!still || outside(relative3(folder.real, still))) return null;
+    if (!still || !isInside(folder.real, still)) return null;
     const target = join6(folder.lexical, name);
     const took = await link(temporary, target).then(
       () => true,
@@ -8138,7 +8172,7 @@ async function writeOwnedFile(folder, name, content, trace) {
     });
     placed = true;
     const final = await realpath3(target).catch(() => null);
-    if (!final || outside(relative3(folder.real, final))) return null;
+    if (!final || !isInside(folder.real, final)) return null;
     if (!took) {
       const existing = await stat5(final).catch(() => null);
       if (!existing?.isFile()) return null;
@@ -8199,7 +8233,7 @@ async function resolveAttachment(directory, ref, verb, runId) {
   const folder = attachment?.path;
   if (!folder) throw new Error(`No local ${base2.startsWith("Q") ? "attachment" : "deliverable"} ${base2} in this worktree.`);
   const path = inner ? join7(folder, inner) : folder;
-  if (outside(relative4(resolve4(worktree, folder), resolve4(worktree, path)))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+  if (!isInside(resolve4(worktree, folder), resolve4(worktree, path))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
   const scope = /^D\d+$/.test(base2) && scopeRunId !== null ? { runId: scopeRunId, deliverableId: base2 } : void 0;
   const found = resolveRecordedFile(worktree, path, scope);
   if (found.state === "missing") throw new Error(`${path} no longer exists.`);
@@ -8211,7 +8245,7 @@ async function resolveAttachment(directory, ref, verb, runId) {
     } catch {
       throw new Error(`${folder} no longer exists.`);
     }
-    if (outside(relative4(folderReal, found.real))) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
+    if (!isInside(folderReal, found.real)) throw new Error(`${path} is outside ${folder}, so it was not ${verb}.`);
   }
   const rootReal = folderReal ?? found.rootReal;
   const where = folderReal && inner ? folder : "this worktree";
@@ -8405,7 +8439,7 @@ async function handleCanOpenOnHost(_input, _context) {
 // server/cli.ts
 import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, readFileSync, realpathSync as realpathSync5, statSync as statSync2 } from "node:fs";
-import { basename as basename8, dirname as dirname9, join as join12, relative as relative5, resolve as resolve6 } from "node:path";
+import { basename as basename8, dirname as dirname9, join as join12, relative as relative2, resolve as resolve6 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -9163,7 +9197,6 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
 }
 
 // server/cli.ts
-import { homedir as homedir8 } from "node:os";
 import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
@@ -9385,7 +9418,7 @@ var URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
 function sessionWorkspace(cwd, agentCwd) {
   if (!agentCwd) return void 0;
   const workspace = findRoot(agentCwd);
-  return outside(relative5(workspace, resolve6(cwd))) ? void 0 : workspace;
+  return isInside(workspace, resolve6(cwd)) ? workspace : void 0;
 }
 function parseFile(raw, cwd, root) {
   const isUrl = URL_PATTERN.test(raw);
@@ -9999,7 +10032,7 @@ function importHint(id, source, runId) {
 }
 function rootRelative(target, cwd, root) {
   const absolute = resolve6(cwd, target);
-  const inside = relative5(root, absolute);
+  const inside = relative2(root, absolute);
   const suffix = target.endsWith("/") || statSync2(absolute, { throwIfNoEntry: false })?.isDirectory() ? "/" : "";
   if (!inside) return "./";
   return outside(inside) ? absolute + suffix : inside + suffix;
@@ -10008,20 +10041,13 @@ async function recordPath(target, cwd, root, id, scope) {
   const absolute = resolve6(cwd, target);
   const canonicalRoot = realpathSync5(root);
   const canonicalCwd = realpathSync5(cwd);
-  let lexicalRoot = resolve6(cwd);
-  while (realpathSync5(lexicalRoot) !== canonicalRoot) {
-    const parent = dirname9(lexicalRoot);
-    if (parent === lexicalRoot) break;
-    lexicalRoot = parent;
-  }
-  const fromRoot = relative5(lexicalRoot, absolute);
-  const rooted = !outside(fromRoot) && realpathSync5(lexicalRoot) === canonicalRoot ? resolve6(canonicalRoot, fromRoot) : resolve6(canonicalCwd, target);
+  const rooted = rootedPath(root, cwd, target);
   let canonical = rooted;
   try {
     canonical = realpathSync5(absolute);
   } catch {
   }
-  if (!outside(relative5(canonicalRoot, rooted)) && !outside(relative5(canonicalRoot, canonical)))
+  if (isInside(canonicalRoot, rooted) && isInside(canonicalRoot, canonical))
     return { path: rootRelative(target.endsWith("/") ? `${rooted}/` : rooted, canonicalCwd, canonicalRoot), note: "" };
   const copied = await copyOrExplain(root, absolute, { name: scope ? snapshotNameFor(absolute, scope) : snapshotName(absolute) });
   if (copied.state === "copied")
@@ -10377,7 +10403,7 @@ ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
     if (first === "uninstall") {
-      const target2 = resolve6(options.cwd, (parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir8()));
+      const target2 = resolve6(options.cwd, expandHome(parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER));
       const { launcher, skill } = await removeSetup({ launcherPath: target2 });
       const removed = [...launcher.removed, ...skill.removed];
       const kept = [...launcher.kept, ...skill.kept];
@@ -10387,7 +10413,7 @@ ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       out("Progress stays in ~/.local/state/fishbone-progress/. Remove the plugin itself in Orca: orca plugin uninstall lilykos.fishbone-progress");
       return 0;
     }
-    const target = resolve6(options.cwd, (parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir8()));
+    const target = resolve6(options.cwd, expandHome(parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER));
     out(await installLauncher(target) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
   }
@@ -10821,21 +10847,7 @@ var RequestError = class extends Error {
     this.code = code;
   }
 };
-var canonicalPaths = /* @__PURE__ */ new Map();
-var canonicalPath = (path) => {
-  const trimmed = path.replace(/[\\/]+$/, "");
-  const cached2 = canonicalPaths.get(trimmed);
-  if (cached2 !== void 0) return cached2;
-  let resolved = trimmed;
-  try {
-    resolved = realpathSync6(trimmed).replace(/[\\/]+$/, "");
-  } catch {
-  }
-  if (process.platform === "darwin" || process.platform === "win32") resolved = resolved.toLowerCase();
-  if (canonicalPaths.size >= 512) canonicalPaths.clear();
-  canonicalPaths.set(trimmed, resolved);
-  return resolved;
-};
+var canonicalPath = canonicalForCompare;
 async function resolveWorkspace(orca, workspaceId, { fromOrcaEvent = false } = {}) {
   const list = await orca.host.call("workspace.list", {});
   const rows = list?.workspaces ?? [];
@@ -11107,44 +11119,61 @@ function registerOrcaRequests(orca) {
     if ("unavailable" in workspace) return null;
     return { workspaceId: context.workspaceId, directory: workspace.directory };
   };
-  const insideFocused = async (path, pinned) => {
+  const insideWithRoots = async (path, pinned, rootsFor, options = {}) => {
     if (typeof path !== "string" || !path) return null;
     const focused = await focusedWorkspace(pinned);
     if (!focused) return null;
-    const [root, file] = await Promise.all([realpath4(focused.directory), realpath4(resolve7(focused.directory, path)).catch(() => null)]);
-    if (!file) return null;
-    const inside = relative6(root, file);
-    if (!inside || outside(inside)) return null;
-    return { workspaceId: focused.workspaceId, file, inside };
-  };
-  const insideFocusedPage = async (path, pinned) => {
-    if (typeof path !== "string" || !path) return null;
-    const focused = await focusedWorkspace(pinned);
-    if (!focused) return null;
-    const workspaceReal = await realpath4(focused.directory).catch(() => null);
-    if (!workspaceReal) return null;
-    const copies = attachmentsFolder(focused.directory)?.real;
-    for (const [root, rootReal, copy] of [
-      [focused.directory, workspaceReal, false],
-      ...copies ? [[copies, copies, true]] : []
-    ]) {
-      const opened = await openVerified(resolve7(root, path), { realRoot: rootReal });
-      if (opened.state === "opened") return { ...opened, copy };
-      if (opened.state === "directory") return { state: "directory" };
-      if (opened.state === "outside") continue;
-      return null;
+    const roots = await rootsFor(focused);
+    for (const { root, realRoot, copy } of roots) {
+      if (options.verified) {
+        const opened = await openVerified(resolve7(root, path), { realRoot });
+        if (opened.state === "opened") return { ...opened, copy };
+        if (opened.state === "directory") return { state: "directory" };
+        if (opened.state === "outside") continue;
+        return null;
+      }
+      const file = await realpath4(resolve7(root, path)).catch(() => null);
+      if (!file || !isInside(realRoot, file)) continue;
+      const inside = relative3(realRoot, file);
+      if (!inside && !options.allowRoot) continue;
+      return { state: "lexical", workspaceId: focused.workspaceId, file, inside, copy };
     }
     return null;
   };
+  const insideFocused = async (path, pinned) => {
+    const found = await insideWithRoots(path, pinned, async (focused) => [
+      { root: focused.directory, realRoot: await realpath4(focused.directory), copy: false }
+    ]);
+    return found?.state === "lexical" ? { workspaceId: found.workspaceId, file: found.file, inside: found.inside } : null;
+  };
+  const insideFocusedPage = async (path, pinned) => {
+    const found = await insideWithRoots(
+      path,
+      pinned,
+      async (focused) => {
+        const workspaceReal = await realpath4(focused.directory).catch(() => null);
+        if (!workspaceReal) return [];
+        const copies = attachmentsFolder(focused.directory)?.real;
+        return [
+          { root: focused.directory, realRoot: workspaceReal, copy: false },
+          ...copies ? [{ root: copies, realRoot: copies, copy: true }] : []
+        ];
+      },
+      { verified: true }
+    );
+    return found && found.state !== "lexical" ? found : null;
+  };
   const attachmentCopy = async (path, pinned) => {
-    if (typeof path !== "string" || !path) return null;
-    const focused = await focusedWorkspace(pinned);
-    if (!focused) return null;
-    const copies = attachmentsFolder(focused.directory)?.real;
-    if (!copies) return null;
-    const file = await realpath4(resolve7(copies, path)).catch(() => null);
-    if (!file || outside(relative6(copies, file))) return null;
-    return file;
+    const found = await insideWithRoots(
+      path,
+      pinned,
+      async (focused) => {
+        const copies = attachmentsFolder(focused.directory)?.real;
+        return copies ? [{ root: copies, realRoot: copies, copy: true }] : [];
+      },
+      { allowRoot: true }
+    );
+    return found?.state === "lexical" ? found.file : null;
   };
   orca.panels.handle("adapter.open-file", async (input) => {
     const { path, workspaceId, ref, runId, addedAt } = input ?? {};
@@ -11594,7 +11623,7 @@ async function handleToolsStatus() {
 
 // server/whats-new.ts
 import { readdir as readdir3, readFile as readFile9 } from "node:fs/promises";
-import { homedir as homedir9 } from "node:os";
+import { homedir as homedir8 } from "node:os";
 import { join as join14 } from "node:path";
 
 // shared/whats-new.ts
@@ -11627,7 +11656,7 @@ function spans(text2) {
 var seenSchema = object({ seen: string2().regex(/^\d+\.\d+\.\d+$/) });
 var packageSchema = object({ version: string2() });
 var WHATS_NEW_NAME = "whats-new.json";
-function whatsNewPath(home = homedir9()) {
+function whatsNewPath(home = homedir8()) {
   return join14(stateRoot(home), WHATS_NEW_NAME);
 }
 function changelog(readme) {
@@ -11686,7 +11715,7 @@ async function readSeen(home) {
     return null;
   }
 }
-async function markWhatsNewSeen(version2, home = homedir9()) {
+async function markWhatsNewSeen(version2, home = homedir8()) {
   await writeFileIn(stateRoot(home), WHATS_NEW_NAME, `${JSON.stringify({ seen: version2 })}
 `, { atomic: true });
 }
@@ -11694,7 +11723,7 @@ async function usedBefore(home) {
   const entries = await readdir3(stateRoot(home), { withFileTypes: true }).catch(() => []);
   return entries.some((entry) => entry.isDirectory() && /-[0-9a-f]{8}$/.test(entry.name));
 }
-async function whatsNew({ version: version2, readme }, home = homedir9()) {
+async function whatsNew({ version: version2, readme }, home = homedir8()) {
   const seen = await readSeen(home);
   if (seen === version2) return null;
   if (seen === null && !await usedBefore(home)) {
