@@ -6,7 +6,7 @@ import type { PageReply, PageRequest } from "../shared/page.ts";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFocusedPill } from "../client/pills.tsx";
 import { messages } from "../client/i18n.ts";
 import { BrandLockup } from "../client/wordmark.tsx";
@@ -16,7 +16,7 @@ import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { orcaTheme, type PluginButton, type PluginClientContext, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "./client.tsx";
 import { createFocusStore, orcaFrame } from "./client-core.ts";
 import { callPluginRpc } from "./plugin.ts";
-import { copyText, Modal, PageFrame, setPageOpener, toastApi, ToastHost, type PageTarget } from "./ui.tsx";
+import { BorderedButton, copyText, Modal, PageFrame, setPageOpener, toastApi, ToastHost, type PageTarget } from "./ui.tsx";
 
 const colors = orcaTheme.colors;
 
@@ -347,15 +347,13 @@ function PanelHost({
       {shownNotice.actions.length ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           {shownNotice.actions.map((action) => (
-            <Pressable
+            <BorderedButton
               key={action.label}
-              accessibilityRole="button"
+              label={action.label}
               disabled={pageBusy}
               onPress={() => onPageAction(shownNotice, action)}
-              style={({ pressed }: { pressed: boolean }) => ({ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, opacity: pageBusy ? 0.6 : pressed ? 0.8 : 1 })}
-            >
-              <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{action.label}</Text>
-            </Pressable>
+              backgroundColor={colors.surface2}
+            />
           ))}
         </View>
       ) : null}
@@ -434,27 +432,15 @@ function PillStrip({
         const PillIcon = typeof pill.button.icon === "function" ? (pill.button.icon as ComponentType<any>) : null;
         const action = pill.button.behavior as { kind: "action"; onPress(): void } | { kind: "popover" } | undefined;
         return (
-          <Pressable
+          <BorderedButton
             key={pill.key}
-            accessibilityRole="button"
+            label={String(pill.button.label)}
             accessibilityLabel={String(pill.button.title ?? pill.button.label)}
             onPress={() => (action?.kind === "action" ? action.onPress() : popover.set(pill.key))}
-            style={({ pressed }: { pressed: boolean }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              paddingHorizontal: 10,
-              paddingVertical: 4,
-              borderRadius: 999,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.surface1,
-              opacity: pressed ? 0.8 : 1,
-            })}
-          >
-            {PillIcon ? <PillIcon {...surface} size={14} color={colors.foreground} workspaceId={workspaceId} agentId={pill.agentId} /> : null}
-            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{pill.button.label}</Text>
-          </Pressable>
+            pill
+            backgroundColor={colors.surface1}
+            icon={PillIcon ? <PillIcon {...surface} size={14} color={colors.foreground} workspaceId={workspaceId} agentId={pill.agentId} /> : undefined}
+          />
         );
       })}
       {/* Paseo draws the content in a popover at most 440px wide, padding included;
@@ -487,8 +473,8 @@ function PagePreview({ page }: { page: ShownPage }) {
       <PageFrame page={page} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}>
         <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>Static preview: scripts and links don't run here.</Text>
-        <Pressable
-          accessibilityRole="button"
+        <BorderedButton
+          label={copied ? "Copied" : "Copy path"}
           accessibilityLabel="Copy the page's path"
           onPress={() => {
             void copyText(page.path).then(
@@ -496,18 +482,8 @@ function PagePreview({ page }: { page: ShownPage }) {
               () => setCopied(false),
             );
           }}
-          style={({ pressed }: { pressed: boolean }) => ({
-            paddingHorizontal: 10,
-            paddingVertical: 4,
-            borderRadius: 6,
-            borderWidth: 1,
-            borderColor: colors.border,
-            backgroundColor: colors.surface2,
-            opacity: pressed ? 0.8 : 1,
-          })}
-        >
-          <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "500" }}>{copied ? "Copied" : "Copy path"}</Text>
-        </Pressable>
+          backgroundColor={colors.surface2}
+        />
       </View>
     </View>
   );
