@@ -48,6 +48,12 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
   line and stuck section, and `client/preview.tsx`'s full-screen image and dialog actions, are mechanical moves
   into their own `client/` modules (`panel.tsx` keeps composition and `DashboardView`); the listed small
   rows/buttons/chips now carry 44px of padding or min-height instead of resting on `hitSlop` alone.
+- **Dead Paseo-tools surface (#309):** the panel no longer polls `progress.tools.status` or branches on its
+  "on"/"off" states, which Orca's sole handler (`server/tool.ts`, still registered) can never produce — the
+  tools copy, the Settings row and the empty-state variants are deleted. In `adapter/`, the uncalled
+  `useFocusedWorkspace` hook and the never-supplied `navigation.openBrowser` are deleted (links open via
+  `shell.openExternal`), and the intentionally no-op file-panel/timeline contributions plus the
+  definition-only SDK types are labelled as Orca stand-ins. `--subtitle` stays accepted and ignored (#292).
 - **Safety:** the worker resolves workspaces itself, keeps paths inside the focused workspace, fits replies to
   Orca's size limit, and caps what a log may hold. The append lock carries an owner token with a heartbeat so a
   live writer's lock is never stolen or deleted by its predecessor, subprocesses run under timeouts, state

@@ -11923,17 +11923,7 @@ var messages = {
   noWorkspaceBody: "Open a workspace to see its progress.",
   unknownError: "something went wrong",
   noProgress: "No progress recorded yet",
-  emptyIntroTools: "An agent working in this worktree records progress with the Progress tools Paseo gives it. It shows up here as soon as the first run starts.",
   emptyIntroLead: "Copy the starter prompt into an agent working in this worktree; its progress shows up here as soon as the run starts.",
-  toolsOn: "Agents record progress with Paseo tools. The paseo-progress command is a fallback for agents without them.",
-  toolsNote: [
-    "Let agents record progress without the command.",
-    "Paseo can hand agents the Progress tools directly. Nothing to install, and every update shows which agent sent it. Turning this on also lets agents start, message and stop other agents. To turn it on, open Settings \u2192 your host \u2192 Agents \u2192 Enable Paseo tools, then start a new chat or reload one."
-  ],
-  agentTools: "Agent tools",
-  paseoTools: "Paseo tools",
-  toolsStateOn: "On",
-  toolsStateOff: "Off",
   finished: "Finished",
   lastUpdated: "Updated",
   activity: "Activity",

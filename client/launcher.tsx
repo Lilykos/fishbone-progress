@@ -8,13 +8,11 @@ import { raised } from "./surfaces";
 import {
   getLauncherStatus,
   getSkillStatus,
-  getToolsStatus,
   installLauncher,
   installSkill,
   removeSetup,
   type LauncherStatus,
   type SkillStatus,
-  type ToolsState,
 } from "../shared/rpc";
 import { messages, messages as m, type ProgressMessages } from "./i18n";
 import { errorText } from "./errors";
@@ -43,21 +41,13 @@ export function launcherNotice(status: LauncherStatus, m: ProgressMessages = mes
   }
 }
 
-// With Paseo tools on, the command is only a fallback: the banner offers an
-// install or update and stays quiet otherwise.
-export function setupNotice(status: LauncherStatus, tools: ToolsState, m: ProgressMessages = messages): { text: string; action?: string } | null {
-  const notice = launcherNotice(status, m);
-  if (tools !== "on") return notice;
-  return notice?.action ? { text: m.toolsOn, action: notice.action } : null;
-}
-
-// Whether agents get the Progress tools, or null until known. A Paseo that
-// can't say reads as 0.13: the command is how agents record progress.
-export function useToolsState(hostId: string): ToolsState | null {
-  const fetchStatus = useRpc(getToolsStatus);
-  const status = useQuery({ queryKey: ["progress", "tools", hostId], queryFn: () => fetchStatus({}), staleTime: 60_000, retry: false });
-  return status.data?.state ?? (status.isError ? "unsupported" : null);
-}
+// #309: the panel no longer polls progress.tools.status. Its only handler
+// (server/tool.ts, kept registered in index.server.ts for the setup RPC
+// contract) always answers "unsupported" under Orca — Orca has no agent
+// tools, so the "on"/"off" states the contract also names can never occur
+// here, and every branch on them was unreachable. The command is how agents
+// record progress in the one supported host, so the launcher's own notice
+// is the whole story.
 
 // What the skill banner says, or null when every agent folder has the skill.
 export function skillNotice(status: SkillStatus, m: ProgressMessages = messages): { text: string; action?: string } | null {
@@ -98,15 +88,12 @@ function folderOf(path: string) {
 // command, the skill source and its sync are all healthy.
 export function setupRows(
   launcher: LauncherStatus | null,
-  tools: ToolsState | null,
   skill: SkillStatus | null,
   m: ProgressMessages = messages,
 ): SetupRow[] {
   const rows: SetupRow[] = [];
   if (launcher) {
-    // The tools state decides whether the command is the fallback (#1); until
-    // it is known, judge the command on its own.
-    const notice = tools ? setupNotice(launcher, tools, m) : launcherNotice(launcher, m);
+    const notice = launcherNotice(launcher, m);
     if (notice) {
       rows.push({ id: "command", icon: "Terminal", title: m.commandRow, text: notice.text, action: notice.action, repair: notice.action ? "command" : undefined });
     }
@@ -218,9 +205,8 @@ export function useSetupRemoval(hostId: string) {
 // Healthy setup draws nothing, as the separate banners did before it.
 export function SetupChecklist({ colors, hostId }: { colors: Colors; hostId: string }) {
   const launcher = useLauncher(hostId);
-  const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
-  const rows = setupRows(launcher.status, tools, skill.status, m);
+  const rows = setupRows(launcher.status, skill.status, m);
   const failed = launcher.error ?? skill.error;
   const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
   // #57: a read that failed is not a healthy setup. Say so, with a way back.

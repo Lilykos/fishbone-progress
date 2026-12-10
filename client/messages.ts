@@ -25,14 +25,6 @@ export interface ProgressMessages {
   noProgress: string;
   // Orca (#57): one line under the starter prompt before an agent's first run.
   emptyIntroLead: string;
-  // Paseo 0.14 can hand agents the Progress tools. The note offers it while the host's setting is off.
-  toolsOn: string;
-  emptyIntroTools: string;
-  toolsNote: readonly [lead: string, body: string];
-  agentTools: string;
-  paseoTools: string;
-  toolsStateOn: string;
-  toolsStateOff: string;
   finished: string;
   lastUpdated: string;
   activity: string;

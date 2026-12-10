@@ -166,11 +166,11 @@ test("a failed request shows the handler's own words, without Paseo's log wrappe
 test("the install banner shows until the command is installed and reachable", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
   const { launcherNotice } = h.load("client/launcher.tsx");
-  const path = "/Users/s/.local/bin/paseo-progress";
+  const path = "/Users/s/.local/bin/fishbone-progress";
   assert.equal(launcherNotice({ path, state: "missing", onPath: true }).action, "Install command");
   assert.match(
     launcherNotice({ path, state: "missing", onPath: true }).text,
-    /isn't installed yet\. Installing adds it at \/Users\/s\/\.local\/bin\/paseo-progress/,
+    /isn't installed yet\. Installing adds it at \/Users\/s\/\.local\/bin\/fishbone-progress/,
   );
   assert.equal(launcherNotice({ path, state: "outdated", onPath: true }).action, "Update command");
   assert.equal(launcherNotice({ path, state: "foreign", onPath: true }).action, undefined, "never offers to replace another file");
@@ -203,20 +203,17 @@ test("with skillshare, the skill banner offers to add it to skillshare", () => {
   assert.equal(skillNotice(status("current")), null);
 });
 
-test("with Paseo tools on, the command banner only offers an optional install; on 0.13 or with tools off it reads as before", () => {
+// #309: upstream's tools-aware setup notice is gone with the tools polling.
+// Under Orca the handler can only ever say "unsupported", so the launcher's
+// own notice (covered above) is the setup checklist's whole command story:
+// a missing/outdated command always offers its repair, a foreign file never
+// does, and an off-PATH current command is always named.
+test("the launcher module no longer exports a tools-aware setup notice or tools polling", () => {
   const h = clientHarness(directory, { "@getpaseo/plugin/client/ui": {} });
-  const { launcherNotice, setupNotice } = h.load("client/launcher.tsx");
-  const path = "/Users/s/.local/bin/paseo-progress";
-  const states = ["missing", "outdated", "foreign", "current"].flatMap((state) => [true, false].map((onPath) => ({ path, state, onPath })));
-  for (const status of states) {
-    assert.deepEqual(setupNotice(status, "unsupported"), launcherNotice(status), `0.13, ${status.state}`);
-    assert.deepEqual(setupNotice(status, "off"), launcherNotice(status), `tools off, ${status.state}`);
-  }
-  const toolsOn = "Agents record progress with Paseo tools. The paseo-progress command is a fallback for agents without them.";
-  assert.deepEqual(plain(setupNotice({ path, state: "missing", onPath: true }, "on")), { text: toolsOn, action: "Install command" });
-  assert.deepEqual(plain(setupNotice({ path, state: "outdated", onPath: true }, "on")), { text: toolsOn, action: "Update command" });
-  assert.equal(setupNotice({ path, state: "current", onPath: false }, "on"), null, "the command's PATH matters less once agents have tools");
-  assert.equal(setupNotice({ path, state: "foreign", onPath: true }, "on"), null);
+  const launcher = h.load("client/launcher.tsx");
+  assert.equal(launcher.setupNotice, undefined, "setupNotice removed with the unreachable tools states");
+  assert.equal(launcher.useToolsState, undefined, "useToolsState removed: the panel must not poll progress.tools.status");
+  assert.deepEqual(plain(launcher.launcherNotice({ path: "/Users/s/.local/bin/fishbone-progress", state: "missing", onPath: true })).action, "Install command");
 });
 
 test("app-side code imports no Node modules, which Paseo refuses to bundle into the app", () => {

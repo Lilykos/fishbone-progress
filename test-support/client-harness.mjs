@@ -190,6 +190,12 @@ export function clientHarness(pluginDirectory, modules = {}) {
         entry.removed = true;
       };
     },
+    // #309 divergence from Orca: this harness implements real file-panel
+    // and timeline contributions (stored, removable) because upstream's
+    // tests exercise those registrations. Under Orca both are intentional
+    // no-ops (adapter/host.tsx): there are no file editors to contribute
+    // and no chat timeline. A test using these is checking upstream
+    // registration behaviour, not behaviour Orca ever shows.
     addFilePanel(panel) {
       const entry = { ...panel, removed: false };
       filePanels.push(entry);
@@ -207,6 +213,7 @@ export function clientHarness(pluginDirectory, modules = {}) {
     openPanel(id, options) {
       openedPanels.push({ id, ...options });
     },
+    // Real implementation here; intentional no-op under Orca (#309, see above).
     addTimelineTransformer(transformer) {
       const entry = { ...transformer, removed: false };
       timelineTransformers.push(entry);

@@ -6,7 +6,6 @@ import { useCallback, useSyncExternalStore, type ComponentType } from "react";
 import type { ZodType } from "zod";
 import { callPluginRpc, type PluginRpcContract, type SettingsDefinition } from "./plugin.ts";
 import {
-  createFocusStore,
   createSettingsStore,
   orcaFrame,
   ownerKey,
@@ -62,7 +61,11 @@ export interface PluginHostProps {
   layout: { compact: boolean; platform: "ios" | "android" | "web"; width?: number; height?: number };
 }
 export interface PluginNavigation {
-  readonly openBrowser?: (input: { readonly url: string; readonly workspaceId: string; readonly serverId?: string }) => void;
+  // #309: upstream's optional `openBrowser` is deliberately absent here.
+  // The Orca host (adapter/host.tsx) never supplied it — links open through
+  // `openExternalUrl` (`shell.openExternal`) instead — so the type member
+  // and its one caller branch (`client/attachments.tsx`) were unreachable
+  // under Orca and are removed rather than left as a silent dead path.
   // A terminal claim names its terminal instead of a session (#168).
   readonly openAgent: (input: { readonly agentId?: string; readonly terminalId?: string; readonly agentKind?: string; readonly serverId?: string }) => void;
   readonly openWorkspace: (input: { readonly workspaceId: string; readonly serverId?: string }) => void;
@@ -98,6 +101,11 @@ export interface PluginTimelineItemProps<Data = unknown> extends PluginHostProps
   item: { type: "plugin"; kind: string; version: number; data: Data };
   timestamp: Date;
 }
+// SDK stand-in, retained for upstream compat (#309): the shape of a
+// timeline transformer contribution. Nothing in this repo registers one
+// and `addTimelineTransformer` below takes `unknown`, so this type is
+// definition-only today; it stays because it names the Paseo SDK surface
+// the adapter stands in for, not because any caller uses it.
 export type PluginTimelineTransformerContribution<Item = unknown> = { id: string; query: unknown; transform(item: any): Item | null | undefined };
 export type PluginIcon = string | { svg: string };
 
@@ -136,8 +144,14 @@ export interface PluginClientContext {
     Component: ComponentType<PluginWorkspacePanelProps>;
   }): () => void;
   addCommandCenterItem(contribution: { id: string; title: string; icon?: PluginIcon; keywords?: string[]; context?: string; onSelect(input: { openPanel(id: string, options?: object): void }): void }): () => void;
+  // SDK stand-in, intentionally no-op under Orca (#309): accepted so
+  // upstream's contribution calls type-check and run, remembered nowhere
+  // (adapter/host.tsx). Orca's panel contributes no file editors.
   addFilePanel(contribution: { id: string; title: string; icon?: PluginIcon; files: { extensions: string[] }; Component: ComponentType<PluginFilePanelProps> }): () => void;
   addSettingsScreen(contribution: { id: string; title: string; icon?: PluginIcon; Component: ComponentType<PluginSurfaceProps> }): () => void;
+  // SDK stand-ins, intentionally no-op under Orca (#309): Orca agents run
+  // in terminals, so there is no chat timeline to transform or draw rows
+  // in. Nothing in production registers either.
   addTimelineTransformer(contribution: unknown): () => void;
   addTimelineRenderer(contribution: { kind: string; version: number; schema: unknown; Component: ComponentType<PluginTimelineItemProps<any>> }): () => void;
   addComposerPill(contribution: { id: string; workspaceId: string; agentId?: string; button: PluginButton }): PluginButtonRegistration;
@@ -167,16 +181,12 @@ export function useSettings<Schema extends ZodType>(definition: SettingsDefiniti
   return useSyncExternalStore(store.subscribe, store.get) as SettingsState<Schema>;
 }
 
-let focusStore: ReturnType<typeof createFocusStore> | undefined;
-
-// The workspace focused in Orca, by id; the panel host shows its progress.
-export function useFocusedWorkspace(): string | null {
-  if (!focusStore) {
-    focusStore = createFocusStore(orcaFrame());
-    void focusStore.load();
-  }
-  return useSyncExternalStore(focusStore.subscribe, focusStore.get);
-}
+// #309: upstream's `useFocusedWorkspace` hook is deleted — it had zero
+// callers in production or tests (the panel host tracks focus itself in
+// adapter/host.tsx). Its machinery is NOT deleted: `createFocusStore`
+// (client-core.ts) is still built by adapter/host.tsx and tested in
+// adapter/client.test.ts. (`useSettings` above shares only the `emitter`
+// helper with it, via the separate `createSettingsStore`.)
 
 const SNAPSHOT_POLL_MS = 3_000;
 

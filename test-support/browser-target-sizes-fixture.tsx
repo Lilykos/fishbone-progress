@@ -88,7 +88,7 @@ function App() {
         <View id="panel" style={{ backgroundColor: colors.surface0, width: "100%", padding: 12, gap: 16 }}>
           <ErrorCallout colors={colors} message="Reading progress failed" hint="The panel asks again on its own." onRetry={() => {}} />
           <TicketWhere colors={colors} ticket={ticket} place={{ id: "w-other", name: "other-worktree", path: "/repo/worktrees/other" }} />
-          <EmptyState colors={colors} hostId="host1" workspaceId="w" file="/repo/state.jsonl" />
+          <EmptyState colors={colors} workspaceId="w" file="/repo/state.jsonl" />
           <ReviewControls colors={colors} workspaceId="w" deliverableId="D1" title="Panel screenshot" addedAt="2026-11-26T09:00:00.000Z" />
           <ReviewControls
             colors={colors}

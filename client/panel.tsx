@@ -109,7 +109,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         <NeedsYouSection colors={colors} workspaceId={workspaceId} navigation={navigation} />
         {/* Fades in like the dashboard's sections instead of popping in after the spinner. */}
         <Presence show={Boolean(result && !result.configured)}>
-          {result && !result.configured ? <EmptyState colors={colors} hostId={host.id} workspaceId={workspaceId} file={result.file} /> : null}
+          {result && !result.configured ? <EmptyState colors={colors} workspaceId={workspaceId} file={result.file} /> : null}
         </Presence>
         {/* Keyed by run: a new run starts with fresh tabs, pages and dialogs. */}
         {result?.configured ? (
@@ -414,7 +414,6 @@ function DashboardView({
                   now={now}
                   workspaceId={workspaceId}
                   workspaceDirectory={workspaceDirectory}
-                  navigation={navigation}
                   view={view}
                 />
               )}

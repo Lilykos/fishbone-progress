@@ -173,7 +173,7 @@ export const markPanelOpened = defineRpc({
   output: z.object({}),
 });
 
-// The `paseo-progress` launcher on the daemon host. "foreign" means another
+// The `fishbone-progress` launcher on this host. "foreign" means another
 // file already sits at that path; the plugin leaves it alone.
 const launcherStatus = z.object({
   path: z.string(),
@@ -194,8 +194,12 @@ export const installLauncher = defineRpc({
   output: launcherStatus,
 });
 
-// Whether agents get the Progress tools: "unsupported" before Paseo 0.14, then
-// whether the host's "Enable Paseo tools" setting is "on" or "off".
+// Whether agents get the Progress tools. Upstream's contract names
+// "unsupported" (before Paseo 0.14) and the host's "Enable Paseo tools"
+// setting as "on" or "off"; under Orca the sole handler (server/tool.ts)
+// always answers "unsupported", so "on"/"off" are retained in the contract
+// for upstream compat but never produced, and the panel no longer polls
+// this RPC (#309).
 export const TOOLS_STATES = ["unsupported", "off", "on"] as const;
 export type ToolsState = (typeof TOOLS_STATES)[number];
 
@@ -205,7 +209,7 @@ export const getToolsStatus = defineRpc({
   output: z.object({ state: z.enum(TOOLS_STATES) }),
 });
 
-// The paseo-progress skill, linked into each agent's skills folder.
+// The fishbone-progress skill, linked into each agent's skills folder.
 const skillState = z.enum(["missing", "current", "outdated", "foreign"]);
 const skillStatus = z.object({
   state: skillState,

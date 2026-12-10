@@ -60,6 +60,11 @@ export interface PluginServerContext {
   registerSettings<Schema extends ZodType>(definition: SettingsDefinition<Schema>): PluginSettings<Schema>;
 
 }
+// SDK stand-in surface (#309): the shape of a server contribution (what
+// index.server.ts's default export is). No in-repo caller names this type —
+// the worker wires the contribution by importing the default — so it is
+// retained and labelled as part of the mirrored `@getpaseo/plugin/server`
+// surface rather than deleted on scan evidence alone.
 export type PluginServerContribution = (server: PluginServerContext) => PluginCleanup | void;
 // Orca hands a thrown error's `code` to the panel when it is a host error code.
 export class RequestError extends Error {

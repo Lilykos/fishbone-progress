@@ -9,7 +9,7 @@ import { notificationsSettings, questionSettings, workingIndicatorSettings, WORK
 import { parseBlocks, withoutTitle } from "../shared/blocks";
 import { errorText } from "./errors";
 import { messages as m } from "./i18n";
-import { useLauncher, useSetupRemoval, useSkill, useToolsState, setupInstalled, setupRows, type SetupRow } from "./launcher";
+import { useLauncher, useSetupRemoval, useSkill, setupInstalled, setupRows, type SetupRow } from "./launcher";
 import { BlockView } from "./blocks";
 import { ownerMark, WorkingIndicator } from "./agent-mark";
 import { Dropdown } from "./dropdown";
@@ -92,10 +92,9 @@ function Section({
 // takes back what Install wrote outside the plugin.
 function SetupSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
   const launcher = useLauncher(hostId);
-  const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
   const removal = useSetupRemoval(hostId);
-  const rows = setupRows(launcher.status, tools, skill.status, m);
+  const rows = setupRows(launcher.status, skill.status, m);
   const pending = (row: SetupRow) => (row.repair === "command" ? launcher.pending : row.repair === "skill" ? skill.pending : false);
   const failed = launcher.error ?? skill.error;
   const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
@@ -238,24 +237,19 @@ function QuestionsSettings({ colors }: { colors: Colors }) {
   );
 }
 
-// The agent side of Settings: the skill agents read (with its document), and how
-// Paseo 0.14 and later hand agents the Progress tools, when the host reports it.
+// The agent side of Settings: the skill agents read, with its document. (#309:
+// the Paseo-tools row that stood here only rendered for the "on"/"off" tools
+// states, which Orca's handler can never produce, so it is gone with them.)
 function AgentSettings({ colors, hostId }: { colors: Colors; hostId: string }) {
   const fetchSkill = useRpc(readSkill);
   const document = useQuery({ queryKey: ["progress", "skill-document", hostId], queryFn: () => fetchSkill({}), staleTime: 60_000 });
   const [open, setOpen] = useState(false);
   const blocks = document.data ? withoutTitle(parseBlocks(document.data.markdown)) : [];
-  const tools = useToolsState(hostId);
   return (
     <>
       <Section colors={colors} id="agent" icon="Sparkles" title={m.agentSkill}>
         {/* Installing and repairing the skill live in Setup; this row only reads it. */}
         <SettingsAction first label={m.skillName} hint={document.data?.description || undefined} actionLabel={m.viewSkill} onPress={() => setOpen(true)} />
-        {tools === "on" || tools === "off" ? (
-          <SettingsRow label={m.paseoTools} hint={tools === "on" ? m.toolsOn : m.toolsNote[1]}>
-            <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{tools === "on" ? m.toolsStateOn : m.toolsStateOff}</Text>
-          </SettingsRow>
-        ) : null}
       </Section>
       {/* Paseo draws the modal outside this tree, past the language context, so it only gets finished text. */}
       <Modal title={m.skillName} icon={<Icon name="Sparkles" size={16} color={colors.foregroundMuted} />} open={open} onOpenChange={setOpen}>
