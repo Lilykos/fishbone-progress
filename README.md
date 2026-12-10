@@ -38,7 +38,7 @@ Progress history is yours and stays: it is in `~/.local/state/fishbone-progress/
 ## How it works
 
 - Agents record with the `fishbone-progress` command, and the agent skill teaches them when. `fishbone-progress --help` lists every command, and [docs/workflow.md](docs/workflow.md) states the workflow.
-- A coordinator adds one task per unit of work, sized in story points. Workers claim a task and move it through Build, Verify and Review.
+- A coordinator adds one task per unit of work, sized in story points. Workers claim a task and move it through Build and Verify. A reviewer claims it for Review while a review is open and marks it done if it passes.
 - The panel shows the focused workspace: how much is done, time worked and left, and each task with its stage and agent.
 - Agents ask questions with lettered options and a recommendation. **Record answer** types your pick into the asking agent's terminal.
 - Stuck and quiet tasks stand out, and deliverables preview in the panel for you to review.

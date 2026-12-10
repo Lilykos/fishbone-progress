@@ -546,10 +546,21 @@ test("every copy says Review is conditional and how a claim names its agent", as
   assert.equal(await runCli(["--help"], { cwd: process.cwd(), out: (line) => help.push(line) }), 0);
 
   const review = /review is open|being reviewed|while a review/i;
+  // #294: broad enough to catch "through Build, Verify and Review" as well as
+  // "stages Build, Verify, Review" — Review is never a worker's next stage.
+  const retiredStage = /Build,\s*Verify\s*(?:,|and)\s*Review/i;
   for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch], ["the starter prompt", prompt], ["--help", help.join("\n")]] as const) {
     assert.match(text, review, `${name} says Review is only while a review is open`);
-    assert.doesNotMatch(text, /stages Build, Verify, Review/i, `${name} does not list Review as a normal stage`);
+    assert.doesNotMatch(text, retiredStage, `${name} does not list Review as a normal stage`);
   }
+  // #294: the owner-facing copies get the retired-stage prohibition only (full
+  // multi-copy alignment is Batch 5): they must not teach Review as a stage a
+  // worker moves through either.
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  const index = await readFile(new URL("../docs/index.html", import.meta.url), "utf8");
+  const guide = await readFile(new URL("../docs/guide.html", import.meta.url), "utf8");
+  for (const [name, text] of [["README.md", readme], ["docs/index.html", index], ["docs/guide.html", guide]] as const)
+    assert.doesNotMatch(text, retiredStage, `${name} does not list Review as a normal stage`);
   // #168: a terminal agent's claim records its terminal, so the env var is only a fallback.
   for (const [name, text] of [["SKILL.md", skill], ["docs/workflow.md", workflow], ["the dispatch template", dispatch]] as const) {
     assert.match(text, /records the terminal it runs in/, `${name} says a terminal agent's claim works as is`);
