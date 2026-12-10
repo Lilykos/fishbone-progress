@@ -326,7 +326,7 @@ const textOf = (node: unknown): string => {
 // The run browser reads an earlier run's deliverable, so the preview dialog has
 // to name that run: its D3 is not the live run's D3.
 test("a preview asked for an earlier run names that run in its request", async () => {
-  const calls: Array<{ name: string; input: Record<string, any> }> = [];
+  const calls: Array<{ name: string; input: { runId?: number; ref?: string } }> = [];
   const h = clientHarness(directory, {
     react: {
       ...React,
@@ -344,7 +344,7 @@ test("a preview asked for an earlier run names that run in its request", async (
       },
     },
     "@getpaseo/plugin/client": {
-      useRpc: (contract: { name: string }) => async (input: Record<string, any>) => {
+      useRpc: (contract: { name: string }) => async (input: { runId?: number }) => {
         calls.push({ name: contract.name, input });
         return {};
       },

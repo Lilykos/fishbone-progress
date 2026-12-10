@@ -62,7 +62,7 @@ test("every agent kind we ship a mark for resolves to one, and an unknown kind t
   assert.ok(gemini.paths.some((path: { fill?: string }) => /^url\(#orca-agent-gemini-/.test(path.fill ?? "")));
   assert.ok(gemini.gradients.every((gradient: { id: string }) => /^orca-agent-gemini-/.test(gradient.id)), "ids are ours, not Lobe's build ids");
   // Every vendored mark is a complete 24×24 path set with a name.
-  for (const [name, icon] of Object.entries(AGENT_ICONS) as [string, any][]) {
+  for (const [name, icon] of Object.entries(AGENT_ICONS) as [string, { paths: unknown[]; title: string }][]) {
     assert.ok(icon.paths.length, `${name} draws something`);
     assert.ok(icon.title.length, `${name} is named`);
   }

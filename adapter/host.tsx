@@ -424,12 +424,13 @@ function PillStrip({
   const open = useStore(popover);
   if (!pills.length) return null;
   const opened = pills.find((pill) => pill.key === open);
-  const candidate = opened?.button.behavior as { kind: string; Content?: ComponentType<any> } | undefined;
+  // ComponentType<any>: pill content components carry props this host does not model (adapter surface, #310).
+        const candidate = opened?.button.behavior as { kind: string; Content?: ComponentType<any> } | undefined;
   const behavior = candidate?.kind === "popover" && candidate.Content ? { Content: candidate.Content } : undefined;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingTop: 10 }}>
       {pills.map((pill) => {
-        const PillIcon = typeof pill.button.icon === "function" ? (pill.button.icon as ComponentType<any>) : null;
+        const PillIcon = typeof pill.button.icon === "function" ? (pill.button.icon as ComponentType<any>) : null; // ComponentType<any>: see candidate above.
         const action = pill.button.behavior as { kind: "action"; onPress(): void } | { kind: "popover" } | undefined;
         return (
           <BorderedButton

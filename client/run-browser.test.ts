@@ -62,10 +62,10 @@ const archived = [
 ].join("\n") + "\n";
 
 function runHarness() {
-  const requests: Array<{ name: string; input: Record<string, any> }> = [];
+  const requests: Array<{ name: string; input: { runId?: number; ref?: string } }> = [];
   // The page preview's opener: a row that is a page asks the host for exactly
   // this, once, and never also follows a Markdown link.
-  const pages: Array<Record<string, any>> = [];
+  const pages: Array<Record<string, unknown>> = [];
   const cache = new Map<string, { data?: unknown; error?: unknown; promise?: Promise<unknown> }>();
   const settling: Promise<unknown>[] = [];
   const slots: unknown[] = [];
@@ -90,7 +90,7 @@ function runHarness() {
     "@getpaseo/plugin/client": {
       useRpc:
         (contract: { name: string }) =>
-        async (input: Record<string, any>) => {
+        async (input: { runId?: number; ref?: string }) => {
           requests.push({ name: contract.name, input });
           if (contract.name === "progress.runs") return { configured: true, runs: [summary("Second job", { startedAt: currentStartedAt ?? at(60) }), summary("First job")], truncated: false };
           if (contract.name === "progress.run.get") return { ...fixture(archived, []), run: { ...fixture(archived, []).run, id: input.runId } };
@@ -127,7 +127,7 @@ function runHarness() {
       Icon: () => null,
       // The archived rows use the panel's own opener, which reads the toast API.
       useToast: () => ({ show: () => {}, error: () => {} }),
-      openPage: (target: Record<string, any>) => pages.push(target),
+      openPage: (target: Record<string, unknown>) => pages.push(target),
     },
   });
   messages = h.load("client/i18n.ts").messages;

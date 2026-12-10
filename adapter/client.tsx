@@ -139,6 +139,7 @@ export interface PluginClientContext {
   addFilePanel(contribution: { id: string; title: string; icon?: PluginIcon; files: { extensions: string[] }; Component: ComponentType<PluginFilePanelProps> }): () => void;
   addSettingsScreen(contribution: { id: string; title: string; icon?: PluginIcon; Component: ComponentType<PluginSurfaceProps> }): () => void;
   addTimelineTransformer(contribution: unknown): () => void;
+  // PluginTimelineItemProps<any>: the item type is the contributor's, erased at this SDK surface (#310).
   addTimelineRenderer(contribution: { kind: string; version: number; schema: unknown; Component: ComponentType<PluginTimelineItemProps<any>> }): () => void;
   addComposerPill(contribution: { id: string; workspaceId: string; agentId?: string; button: PluginButton }): PluginButtonRegistration;
   openPanel(id: string, options: { workspaceId: string; location?: string }): void;
@@ -155,6 +156,7 @@ export function useRpc<InputSchema extends ZodType, OutputSchema extends ZodType
   return useCallback((input: Parameters<typeof callPluginRpc<InputSchema, OutputSchema>>[2]) => callPluginRpc(contract, request, input), [contract]);
 }
 
+// createSettingsStore<any>: stores are keyed by definition identity, the schema type is erased (#310).
 const settingsStores = new Map<string, ReturnType<typeof createSettingsStore<any>>>();
 
 export function useSettings<Schema extends ZodType>(definition: SettingsDefinition<Schema>): SettingsState<Schema> {

@@ -64,6 +64,7 @@ function popover(questions: string[]) {
       onOpenAttachment() {},
     });
     const shown = find(tree, (props) => "question" in props && "onCopy" in props);
+    // The drawn button's props bag, as Element's above: fields are read ad hoc below.
     const button = (label: string): Record<string, any> => {
       const step = find(tree, (props) => props.label === label);
       return step ? (step.type as (props: unknown) => Element)(step.props).props : {};
