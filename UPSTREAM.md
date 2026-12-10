@@ -40,7 +40,9 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 - **The look** follows the fishbone family: Orca's theme through shared tokens, the fishbone header and wordmark,
   and every state (loading, empty, error, stale).
 - **Safety:** the worker resolves workspaces itself, keeps paths inside the focused workspace, fits replies to
-  Orca's size limit, and caps what a log may hold.
+  Orca's size limit, and caps what a log may hold. The 900 KiB reply budget, the measurer that counts a reply
+  as Orca encodes it and the byte-size formatter each live once in `shared/page.ts` / `shared/format.ts`
+  (#298), and the fake transport imports the same 1 MiB platform limit it models.
 - **Tests:** realistic Orca fakes, headless browser checks for focus, layout and contrast, and an end-to-end test
   from the command through the worker to the panel.
 

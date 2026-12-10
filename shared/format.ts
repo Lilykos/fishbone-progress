@@ -55,6 +55,14 @@ export function formatWorkDone(workedMin: number, leftMin: number | null, tookMi
   return leftMin === null ? worked : `${worked}, about ${formatSpent(leftMin)} left`;
 }
 
+// A byte size for a message: KiB rounded up below a MiB, MiB to one decimal
+// at and above it. One definition for the worker's and the command's too-large
+// errors (#298); the command only ever names sizes past its 32 MiB snapshot
+// limit with it, where it reads exactly as its old MiB-only helper did.
+export function formatBytes(size: number): string {
+  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
+}
+
 export function formatClock(iso: string): string {
   const date = new Date(iso);
   const hours = date.getHours();

@@ -23,6 +23,7 @@ import {
   videoMimeType,
 } from "../shared/attachments.ts";
 import type { Dashboard } from "../shared/dashboard.ts";
+import { formatBytes } from "../shared/format.ts";
 import { MAX_PAGE_BYTES, type PageRead } from "../shared/page.ts";
 import type { OpenedFile } from "./safe-open.ts";
 import { prepareMarkdown, previewText } from "../shared/markdown.ts";
@@ -297,10 +298,6 @@ async function listFolder(target: string): Promise<{ entries: FolderEntry[]; tru
 
 function tooLarge(path: string, size: number): string {
   return `${path} is ${formatBytes(size)}, too large to preview.`;
-}
-
-function formatBytes(size: number): string {
-  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
 
 // Both target forms arrive here only after their own authorization and verified open.

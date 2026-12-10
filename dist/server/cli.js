@@ -6862,6 +6862,11 @@ var EMPTY_DASHBOARD = {
 import { access, readFile, stat as stat2 } from "node:fs/promises";
 import { join as join3 } from "node:path";
 
+// shared/page.ts
+var ORCA_REPLY_LIMIT_BYTES = 1024 * 1024;
+var REPLY_BUDGET_BYTES = 900 * 1024;
+var encoder = new TextEncoder();
+
 // server/lock.ts
 import { stat } from "node:fs/promises";
 import { join as join2 } from "node:path";
@@ -6967,7 +6972,6 @@ async function withLock(folder, name, work) {
 // server/progress-file.ts
 var LOCK_NAME = `${PROGRESS_FILE_NAME}.lock`;
 var MAX_RUNS = 50;
-var RUN_REPLY_BYTES = 900 * 1024;
 var InvalidEvent = class extends Error {
 };
 var parsedFiles = /* @__PURE__ */ new Map();
@@ -7859,6 +7863,9 @@ function formatWorkDone(workedMin, leftMin, tookMin) {
   if (tookMin !== void 0) return `took ${formatSpent(tookMin)}`;
   const worked = `worked ${formatSpent(workedMin)}`;
   return leftMin === null ? worked : `${worked}, about ${formatSpent(leftMin)} left`;
+}
+function formatBytes(size) {
+  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 }
 function formatClock(iso) {
   const date3 = new Date(iso);
@@ -8923,7 +8930,7 @@ ${modeLine(mode)}`
       if (copied.state === "special") throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
       copyFailure(copied, deliverable.path);
       if (copied.state === "tooLarge")
-        throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
+        throw new UsageError(`${deliverable.path} is ${formatBytes(copied.bytes)}, too large to copy into this dashboard (the limit is ${formatBytes(MAX_SNAPSHOT_BYTES)}).`);
       const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
       if (!panelShowsThisRun)
         return {
@@ -9057,7 +9064,7 @@ async function recordPath(target, cwd, root, id, scope) {
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")
     throw new UsageError(
-      `${absolute} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`
+      `${absolute} is ${formatBytes(copied.bytes)}, too large to copy into this dashboard (the limit is ${formatBytes(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`
     );
   let willBe = absolute;
   try {
@@ -9113,9 +9120,6 @@ function sourceOfOrNull(absolute) {
   } catch {
     return null;
   }
-}
-function mib(bytes) {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";

@@ -1,7 +1,11 @@
 // The headless stand-in for Orca's panel transport. Orca JSON-encodes
 // `{ output: value }`, caps the whole reply at 1 MiB and accepts plain JSON only;
-// these checks make the fake transport enforce the same contract.
-export const ORCA_REPLY_BYTES = 1024 * 1024;
+// these checks make the fake transport enforce the same contract. The limit
+// is the shared platform constant (#298), so the fake cannot drift from the
+// ceiling it models; its measuring below stays independent of the plugin's.
+import { ORCA_REPLY_LIMIT_BYTES } from "../shared/page.ts";
+
+export const ORCA_REPLY_BYTES = ORCA_REPLY_LIMIT_BYTES;
 
 function reject(path: string, expected: string): never {
   throw new Error(`Orca answers must be plain JSON: ${path} is not ${expected}`);
