@@ -271,7 +271,8 @@ test("two ordinary starts at once cannot both win", async (t) => {
   const start = (title: string) =>
     promisify(execFile)(process.execPath, [cli, "start", title], { cwd: w.directory }).then(
       ({ stdout }) => ({ code: 0, text: stdout }),
-      (error: { code?: number; stdout?: string }) => ({ code: error.code ?? -1, text: error.stdout ?? "" }),
+      // A loser's refusal is a usage error: the built command prints it to stderr (#292).
+      (error: { code?: number; stdout?: string; stderr?: string }) => ({ code: error.code ?? -1, text: `${error.stdout ?? ""}${error.stderr ?? ""}` }),
     );
   const results = await Promise.all([start("Alpha"), start("Beta")]);
   assert.deepEqual(results.map((result) => result.code).sort(), [0, 1]);

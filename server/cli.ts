@@ -1,7 +1,7 @@
 // The command agents run to record progress. Each command appends one event
 // to the worktree's progress file and prints what it recorded.
 import { execFile } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -19,7 +19,7 @@ import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecord
 import { type ExpectedFile } from "./safe-open.ts";
 import { readQuestionMode } from "./question-mode.ts";
 import { dashboardText, recapText } from "../shared/show.ts";
-import { formatClock, formatPoints } from "../shared/format.ts";
+import { formatClock, formatPoints, oneLine } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
@@ -217,6 +217,10 @@ export interface CliOptions {
   cwd: string;
   now?: () => Date;
   out?: (line: string) => void;
+  // Where usage errors go: stderr in the built command. Left out, an explicit
+  // `out` sink also receives them (a caller's single capture, as the tests
+  // use); with neither, `runCli` sends them to console.error.
+  err?: (line: string) => void;
   // The Orca agent running the command, recorded on each event it writes.
   agentId?: string;
   // The terminal it runs in, when Orca names one: the only identity a terminal
@@ -304,14 +308,42 @@ export function dashboardFromEnv(env: NodeJS.ProcessEnv = process.env): string |
 
 // The one global flag: --dashboard <path>, before or after the command. It is
 // taken out here so every command takes it without declaring it again.
+const COMMAND_WORDS = new Set([
+  "start",
+  "finish",
+  "show",
+  "recap",
+  "ticket",
+  "question",
+  "deliverable",
+  "activity",
+  "ticker",
+  "stuck",
+  "run",
+  "install-launcher",
+  "uninstall",
+  "help",
+  "version",
+  "--help",
+  "-h",
+  "--version",
+  "-V",
+]);
+
 function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
   const rest: string[] = [];
   let dashboard: string | undefined;
+  let seenCommandWord = false;
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     if (argument === "--dashboard") {
       const value = argv[++index];
-      if (!value?.trim()) throw new UsageError("--dashboard needs a worktree path (or use FISHBONE_PROGRESS_DASHBOARD).");
+      // Before any command word, a bare command word as the value is the
+      // command with its path forgotten (`--dashboard ticket claim T01`):
+      // say so instead of swallowing the command and reporting the rest as
+      // unknown. The `--dashboard=<path>` form always names a path.
+      if (!value?.trim() || (!seenCommandWord && COMMAND_WORDS.has(value.trim())))
+        throw new UsageError("--dashboard needs a worktree path (or use FISHBONE_PROGRESS_DASHBOARD).");
       dashboard = value;
     } else if (argument.startsWith("--dashboard=")) {
       dashboard = argument.slice("--dashboard=".length);
@@ -321,6 +353,7 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
       rest.push(...argv.slice(index));
       break;
     } else {
+      seenCommandWord = true;
       rest.push(argument);
     }
   }
@@ -445,25 +478,25 @@ function parseFile(raw: string, cwd: string, root: string) {
   return { url: target, label };
 }
 
-function existingActivity(state: State, id: string | undefined) {
-  const wanted = required(id, "activity id").toUpperCase();
-  const entry = state.dashboard.activity.find((candidate) => candidate.id === wanted);
+// The one find-by-id-or-refuse behind the activity, question and ticket
+// lookups: the wanted id uppercased, the known ids listed when it is absent.
+function existingById<T extends { id: string }>(collection: readonly T[], id: string | undefined, label: string, listLabel: string): T {
+  const wanted = required(id, `${label} id`).toUpperCase();
+  const entry = collection.find((candidate) => candidate.id.toUpperCase() === wanted);
   if (!entry) {
-    const known = state.dashboard.activity.map((candidate) => candidate.id).join(", ") || "none";
-    throw new UsageError(`No activity ${wanted} in this run. Activity: ${known}.`);
+    const known = collection.map((candidate) => candidate.id).join(", ") || "none";
+    throw new UsageError(`No ${label} ${wanted} in this run. ${listLabel}: ${known}.`);
   }
   return entry;
 }
 
+function existingActivity(state: State, id: string | undefined) {
+  return existingById(state.dashboard.activity, id, "activity", "Activity");
+}
+
 function existingQuestion(state: State, id: string | undefined) {
-  const wanted = required(id, "question id").toUpperCase();
   const { open, answered } = state.dashboard.questions;
-  const question = [...open, ...answered].find((candidate) => candidate.id === wanted);
-  if (!question) {
-    const known = [...open, ...answered].map((candidate) => candidate.id).join(", ") || "none";
-    throw new UsageError(`No question ${wanted} in this run. Questions: ${known}.`);
-  }
-  return question;
+  return existingById([...open, ...answered], id, "question", "Questions");
 }
 
 // Who recorded an answer: the user's own click in the panel, or the agent's
@@ -550,20 +583,8 @@ function titleOption(value: unknown): string | undefined {
   return title === undefined ? undefined : stripSelfNumber(oneLine(title));
 }
 
-// A title is one line: line breaks, tabs and runs of spaces fold into one space, so every view
-// (the panel's rows, show, recap) draws it on one line.
-function oneLine(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
-
 function existingTicket(state: State, id: string | undefined) {
-  const wanted = required(id, "ticket id").toUpperCase();
-  const ticket = state.dashboard.tickets.find((candidate) => candidate.id.toUpperCase() === wanted);
-  if (!ticket) {
-    const known = state.dashboard.tickets.map((candidate) => candidate.id).join(", ") || "none";
-    throw new UsageError(`No ticket ${wanted} in this run. Tickets: ${known}.`);
-  }
-  return ticket;
+  return existingById(state.dashboard.tickets, id, "ticket", "Tickets");
 }
 
 // What still has to be settled before a run can finish.
@@ -635,7 +656,7 @@ const commands: Record<string, RecordCommand> = {
   start: {
     usage: `start "<title>" [--replace]`,
     summary:
-      "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over. --item-label is still accepted so old commands keep working, but it no longer changes the word: the panel and show always say Task.",
+      "Start a new run. Earlier runs stay in the file but leave the dashboard. Refuses while a run is unfinished; pass --replace to leave that run and start over. --item-label is still accepted so old commands keep working, but it no longer changes the word: the panel and show always say Task. --subtitle is still accepted so old commands keep working, but it is ignored: a run has no subtitle.",
     // --subtitle is accepted and ignored: older instructions still pass it.
     options: { subtitle: { type: "string" }, "item-label": { type: "string" }, replace: { type: "boolean" } },
     run({ positionals, values, state, mode }) {
@@ -671,7 +692,7 @@ const commands: Record<string, RecordCommand> = {
     },
   },
   "ticket add": {
-    usage: `ticket add "<title>" [--points <1|2|3|5|8>] [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
+    usage: `ticket add "<title>" [--points <1|2|3|5|8>] [--estimate <minutes>] [--status <status>] [--stage <name>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
     summary:
       "Add a ticket. Prints its id (T01, T02, ...). Titles carry no numbering: the panel shows each task as Task NN from its id, so \"Login screen\", not \"Ticket 03: Login screen\" (a leading self-number is dropped). --points sizes it in story points: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big, split it before you start. Points are relative size, not hours. Without --points the ticket is 2 points, and the output says so. --estimate <minutes> is the old way: it still works and converts to points (up to 15m is 1, 45m 2, 90m 3, 180m 5, more 8), with a note. The dashboard counts the time each ticket is worked. --stage names the step in progress when it starts as working, like Build. --waits-for names a ticket it can't start before; that is the order of work, not a blocker. --source is where the ticket is written up, like its spec file or issue link. The dashboard shows the time worked on each ticket: every minute it is working.",
     options: {
@@ -698,7 +719,7 @@ const commands: Record<string, RecordCommand> = {
     },
   },
   "ticket update": {
-    usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--points <1|2|3|5|8>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
+    usage: `ticket update <id> [--status <status>] [--stage <name>] [--title <text>] [--points <1|2|3|5|8>] [--estimate <minutes>] [--note <text>] [--waits-for <id>] [--source <path or http(s) URL>[=<label>]]`,
     summary: `Change a ticket. Titles carry no numbering: the panel shows each task as Task NN from its id, so --title takes "Login screen", not "Ticket 03: Login screen" (a leading self-number is dropped). Statuses: ${TICKET_STATUSES.join(", ")}. --points re-sizes it when you learn more (1, 2, 3, 5 or 8: the rubric is on ticket add); it is never rewritten for you. --estimate <minutes> is the old way and converts to points, with a note. The dashboard shows the time worked on each ticket: every minute it is working. --stage names the step in progress, like Build or Fixes ("" clears it). --waits-for names a ticket it can't start before ("" clears it); waiting is not stuck, so don't mark it blocked for that. --source is where the ticket is written up ("" clears it).`,
     options: {
       status: { type: "string" },
@@ -744,7 +765,7 @@ const commands: Record<string, RecordCommand> = {
   "ticket claim": {
     usage: `ticket claim <id> [--stage <stage>]`,
     summary:
-      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and another session's notes, stages and status changes never move it. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating.",
+      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and the claim is how the dashboard knows who is working it — another session's notes, stage or status changes can still move the ticket. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating.",
     options: { stage: { type: "string" } },
     run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
@@ -1361,13 +1382,101 @@ const DEFAULT_LAUNCHER = "~/.local/bin/fishbone-progress";
 // and nothing else. The plugin itself is Orca's to uninstall.
 const UNINSTALL_SUMMARY =
   "Remove what Install wrote: the fishbone-progress launcher (default ~/.local/bin/fishbone-progress) and the agent skill links, or skillshare's copy of the skill. Only files this plugin wrote are removed; another tool's stay where they are. Progress history stays in ~/.local/state/fishbone-progress/. The plugin itself is removed in Orca: orca plugin uninstall lilykos.fishbone-progress.";
+const VERSION_SUMMARY = "Print the fishbone-progress version.";
+
+// #292: the most positional arguments each recorded command takes. parseArgs
+// accepts any number, so without this cap a stray word was silently dropped
+// (`ticket remove T01 T02` removed T01 and exited 0).
+const MAX_POSITIONALS: Record<string, number> = {
+  start: 1,
+  "run update": 0,
+  finish: 1,
+  "ticket add": 1,
+  "ticket update": 1,
+  "ticket claim": 1,
+  "ticket remove": 1,
+  "question ask": 2,
+  "question answer": 2,
+  "question update": 1,
+  "question remove": 1,
+  "deliverable add": 2,
+  "deliverable import": 1,
+  "deliverable remove": 1,
+  "activity add": 1,
+  "activity update": 2,
+  "activity remove": 1,
+  "ticker set": 1,
+  "ticker clear": 0,
+  "stuck set": 1,
+  "stuck clear": 1,
+};
+
+// The commands that record nothing, with the usage and summary their --help
+// prints: one table for `show`, `recap`, the launcher pair and `--version`.
+const SPECIAL_USAGE: Record<string, string> = {
+  show: "show",
+  recap: RECAP_USAGE,
+  "install-launcher": "install-launcher [path]",
+  uninstall: "uninstall [path]",
+  version: "--version",
+};
+const SPECIAL_SUMMARY: Record<string, string> = {
+  show: SHOW_SUMMARY,
+  recap: RECAP_SUMMARY,
+  "install-launcher": INSTALL_SUMMARY,
+  uninstall: UNINSTALL_SUMMARY,
+  version: VERSION_SUMMARY,
+};
+
+function specialHelp(name: string): string {
+  return `Usage: ${USAGE_NAME} ${SPECIAL_USAGE[name]}\n\n${SPECIAL_SUMMARY[name]}`;
+}
+
+function leafHelp(name: string): string {
+  const command = commands[name];
+  return `Usage: ${USAGE_NAME} ${command.usage}\n\n${command.summary}`;
+}
+
+function groupLeaves(group: string): string[] {
+  return Object.keys(commands).filter((name) => name.startsWith(`${group} `));
+}
+
+function isGroup(name: string | undefined): boolean {
+  return Boolean(name) && groupLeaves(name!).length > 0;
+}
+
+function groupHelp(group: string): string {
+  return [
+    `Usage: ${USAGE_NAME} ${group} <command> [options]`,
+    "",
+    ...groupLeaves(group).flatMap((name) => [`  ${commands[name].usage}`, `      ${commands[name].summary}`]),
+  ].join("\n");
+}
+
+// The package version for --version, read from the package.json above this
+// file (one level up in source, two in the built bundle), never hardcoded.
+function packageVersion(): string {
+  let directory = dirname(fileURLToPath(import.meta.url));
+  for (let depth = 0; depth < 4; depth++) {
+    try {
+      const parsed = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as { name?: unknown; version?: unknown };
+      if (parsed.name === "fishbone-progress" && typeof parsed.version === "string" && parsed.version) return parsed.version;
+    } catch {
+      // No package.json here; keep walking up.
+    }
+    const parent = dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return "unknown";
+}
 
 function help(): string {
   return [
     `Usage: ${USAGE_NAME} <command> [--dashboard <path>]`,
     "",
     `Records progress for this worktree, shown by the fishbone Progress panel in Orca. The file lives outside the repo, so git never sees it.`,
-    `Add --help after any command for its options.`,
+    `Add --help after any command or group for its options.`,
     `--dashboard <path>, or FISHBONE_PROGRESS_DASHBOARD, records on that existing worktree's dashboard (a git worktree or one that already has a fishbone Progress log) instead: a worker can record on the coordinator's, and its claim still records its own workspace.`,
     "",
     `Working with fishbone Progress (docs/workflow.md):`,
@@ -1384,11 +1493,16 @@ function help(): string {
     `      ${INSTALL_SUMMARY}`,
     `  uninstall [path]`,
     `      ${UNINSTALL_SUMMARY}`,
+    `  --version`,
+    `      ${VERSION_SUMMARY}`,
+    `  version`,
+    `      ${VERSION_SUMMARY}`,
   ].join("\n");
 }
 
 export async function runCli(argv: string[], options: CliOptions): Promise<number> {
   const out = options.out ?? ((line: string) => console.log(line));
+  const err = options.err ?? (options.out ? out : (line: string) => console.error(line));
   const now = options.now ?? (() => new Date());
   USAGE_NAME = options.program ?? "fishbone-progress";
   let args = argv;
@@ -1397,7 +1511,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     ({ argv: args, dashboard: flag } = takeDashboard(argv));
   } catch (error) {
     if (error instanceof UsageError) {
-      out(`${error.message}\nUsage: ${USAGE_NAME} <command> [--dashboard <path>]`);
+      err(`${error.message}\nUsage: ${USAGE_NAME} <command> [--dashboard <path>]`);
       return 1;
     }
     throw error;
@@ -1412,35 +1526,96 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       return targetRoot();
     } catch (error) {
       if (error instanceof UsageError) {
-        out(error.message);
+        err(error.message);
         return null;
       }
       throw error;
     }
   };
   const [first, second] = args;
-  if (!first || first === "--help" || first === "-h" || first === "help") {
-    out(help());
-    return first ? 0 : 1;
+  // #292: --version (and its word form) prints the package version.
+  if (first === "--version" || first === "-V" || first === "version") {
+    let parsedVersion;
+    try {
+      parsedVersion = parseArgs({
+        args: args.slice(1),
+        options: { help: { type: "boolean", short: "h" } },
+        allowPositionals: true,
+        strict: true,
+      });
+    } catch (error) {
+      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} --version`);
+      return 1;
+    }
+    if (parsedVersion.values.help) {
+      out(specialHelp("version"));
+      return 0;
+    }
+    if (parsedVersion.positionals.length) {
+      err(`Too many arguments for "${first}".\nUsage: ${USAGE_NAME} --version`);
+      return 1;
+    }
+    out(`${USAGE_NAME} ${packageVersion()}`);
+    return 0;
+  }
+  if (!first) {
+    err(help());
+    return 1;
+  }
+  if (first === "--help" || first === "-h" || first === "help") {
+    // `help ticket claim` (and `--help ticket claim`) names the leaf whose
+    // help to print; a trailing word past a leaf is an unknown command.
+    const path = args.slice(1);
+    while (path[0] === "--help" || path[0] === "-h") path.shift();
+    if (!path.length) {
+      out(help());
+      return 0;
+    }
+    if (path.length === 1 && SPECIAL_USAGE[path[0]]) {
+      out(specialHelp(path[0]));
+      return 0;
+    }
+    if (path.length === 1 && isGroup(path[0])) {
+      out(groupHelp(path[0]));
+      return 0;
+    }
+    if (path.length === 2 && commands[`${path[0]} ${path[1]}`]) {
+      out(leafHelp(`${path[0]} ${path[1]}`));
+      return 0;
+    }
+    if (path.length === 1 && commands[path[0]]) {
+      out(leafHelp(path[0]));
+      return 0;
+    }
+    err(`Unknown command: ${[first, ...path].join(" ")}\n\n${help()}`);
+    return 1;
   }
   if (first === "show" || first === "install-launcher" || first === "uninstall" || first === "recap") {
     const requested = args.slice(1);
-    if (requested.includes("--help") || requested.includes("-h")) {
-      if (first === "show") out(`Usage: ${USAGE_NAME} show\n\n${SHOW_SUMMARY}`);
-      else if (first === "recap") out(`Usage: ${USAGE_NAME} ${RECAP_USAGE}\n\n${RECAP_SUMMARY}`);
-      else if (first === "uninstall") out(`Usage: ${USAGE_NAME} uninstall [path]\n\n${UNINSTALL_SUMMARY}`);
-      else out(`Usage: ${USAGE_NAME} install-launcher [path]\n\n${INSTALL_SUMMARY}`);
+    // One parseArgs pass, as for every other command (#292): --help is a
+    // parsed flag (so after `--` it is a positional, not help), an unknown
+    // flag is an error, and stray positionals are refused below.
+    const specialOptions: Record<string, { type: "string" | "boolean"; short?: string }> =
+      first === "recap" ? { run: { type: "string" }, help: { type: "boolean", short: "h" } } : { help: { type: "boolean", short: "h" } };
+    let parsedSpecial;
+    try {
+      parsedSpecial = parseArgs({ args: requested, options: specialOptions, allowPositionals: true, strict: true });
+    } catch (error) {
+      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
+      return 1;
+    }
+    if (parsedSpecial.values.help) {
+      out(specialHelp(first));
       return 0;
     }
+    const maxSpecial = first === "install-launcher" || first === "uninstall" ? 1 : 0;
+    if (parsedSpecial.positionals.length > maxSpecial) {
+      err(`Too many arguments for "${first}".\nUsage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
+      return 1;
+    }
     if (first === "recap") {
-      let wanted: string | undefined;
-      try {
-        // A title, not an internal id: the user reads run titles in the panel.
-        wanted = stringOption(parseArgs({ args: requested, options: { run: { type: "string" } }, allowPositionals: false, strict: true }).values.run);
-      } catch (error) {
-        out(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
-        return 1;
-      }
+      // A title, not an internal id: the user reads run titles in the panel.
+      const wanted = stringOption((parsedSpecial.values as Record<string, unknown>).run);
       const root = printedRoot();
       if (root === null) return 1;
       const store = await findStore(root);
@@ -1461,12 +1636,12 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       const index = /^\d+$/.test(title) ? Number(title) : undefined;
       let match = pickRun(runs, title);
       if (byId && !match) {
-        out(`No run #${byId[1]} among the newest ${MAX_RUNS} runs of this worktree.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        err(`No run #${byId[1]} among the newest ${MAX_RUNS} runs of this worktree.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
       if (index !== undefined && (!match || index < 1)) {
         const why = index < 1 ? `--run ${title} starts at 1 for the newest run.` : `This worktree has ${runs.length} run${runs.length === 1 ? "" : "s"} among the newest ${MAX_RUNS}.`;
-        out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        err(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
       // No `--run latest` and nothing matched exactly: the only answer left is the
@@ -1478,12 +1653,12 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
           matches.length > 1
             ? `More than one run matches "${title}". Runs: ${matches.map(listed).join(", ")}. Use --run latest, --run <number> (1 is the newest), or a longer title.`
             : `No run matching "${title}" among the newest ${MAX_RUNS} runs of this worktree. Runs: ${runs.map(listed).join(", ") || "none yet"}. Use --run latest or --run <number> (1 is the newest).`;
-        out(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        err(`${why}\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
       const run = await readRun(store.directory, match.id, recapAt);
       if (!run) {
-        out(`The run "${match.title}" is no longer in this worktree's progress file.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
+        err(`The run "${match.title}" is no longer in this worktree's progress file.\nUsage: ${USAGE_NAME} ${RECAP_USAGE}`);
         return 1;
       }
       out(recapText({ dashboard: run.dashboard, nowMs: recapAt.getTime(), workspace: root, historical: match.id !== runs[0]?.id, command: USAGE_NAME }));
@@ -1499,7 +1674,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       return 0;
     }
     if (first === "uninstall") {
-      const target = resolve(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
+      const target = resolve(options.cwd, (parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
       const { launcher, skill } = await removeSetup({ launcherPath: target });
       const removed = [...launcher.removed, ...skill.removed];
       const kept = [...launcher.kept, ...skill.kept];
@@ -1509,27 +1684,75 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       out("Progress stays in ~/.local/state/fishbone-progress/. Remove the plugin itself in Orca: orca plugin uninstall lilykos.fishbone-progress");
       return 0;
     }
-    const target = resolve(options.cwd, (argv[1] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
+    const target = resolve(options.cwd, (parsedSpecial.positionals[0] ?? DEFAULT_LAUNCHER).replace(/^~(?=$|\/)/, homedir()));
     out((await installLauncher(target)) ? `Installed the launcher at ${target}` : `The launcher at ${target} is already current`);
     return 0;
+  }
+  // A group on its own (`ticket`, `ticket --help`, `ticket bogus`) names no
+  // command to record with: --help prints the group's commands, and anything
+  // else is a usage error showing them (#292).
+  if (isGroup(first) && !commands[`${first} ${second}`]) {
+    let parsedGroup;
+    try {
+      parsedGroup = parseArgs({
+        args: args.slice(1),
+        options: { help: { type: "boolean", short: "h" } },
+        allowPositionals: true,
+        strict: true,
+      });
+    } catch (error) {
+      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${first} <command> [options]`);
+      return 1;
+    }
+    if (parsedGroup.values.help) {
+      const [leaf] = parsedGroup.positionals;
+      if (!leaf) {
+        out(groupHelp(first));
+        return 0;
+      }
+      if (parsedGroup.positionals.length === 1 && commands[`${first} ${leaf}`]) {
+        out(leafHelp(`${first} ${leaf}`));
+        return 0;
+      }
+      err(`Unknown command: ${first} ${parsedGroup.positionals.join(" ")}\n\n${groupHelp(first)}`);
+      return 1;
+    }
+    if (!parsedGroup.positionals.length) {
+      err(`No command given for "${first}".\n\n${groupHelp(first)}`);
+      return 1;
+    }
+    err(`Unknown command: ${first} ${parsedGroup.positionals.join(" ")}\n\n${groupHelp(first)}`);
+    return 1;
   }
   const twoWord = commands[`${first} ${second}`];
   const command = twoWord ?? commands[first];
   if (!command) {
-    out(`Unknown command: ${[first, second].filter(Boolean).join(" ")}\n\n${help()}`);
+    err(`Unknown command: ${[first, second].filter(Boolean).join(" ")}\n\n${help()}`);
     return 1;
   }
+  const commandName = twoWord ? `${first} ${second}` : first;
   const rest = args.slice(twoWord ? 2 : 1);
-  if (rest.includes("--help") || rest.includes("-h")) {
-    out(`Usage: ${USAGE_NAME} ${command.usage}\n\n${command.summary}`);
-    return 0;
-  }
   try {
     let parsed;
     try {
-      parsed = parseArgs({ args: rest, options: command.options ?? {}, allowPositionals: true, strict: true });
+      // --help is a parsed boolean (#292), so it stops at `--` and is not
+      // help when it is an option's value (`--note=--help`).
+      parsed = parseArgs({
+        args: rest,
+        options: { ...(command.options ?? {}), help: { type: "boolean", short: "h" } },
+        allowPositionals: true,
+        strict: true,
+      });
     } catch (error) {
       throw new UsageError((error as Error).message);
+    }
+    if (parsed.values.help) {
+      out(leafHelp(commandName));
+      return 0;
+    }
+    const maxPositionals = MAX_POSITIONALS[commandName];
+    if (maxPositionals !== undefined && parsed.positionals.length > maxPositionals) {
+      throw new UsageError(`Too many arguments for "${commandName}".`);
     }
     // #96, #54 fix 2: a claim and a question ask are the commands that have to say
     // where their session is, and Orca's CLI is the only thing that can. One
@@ -1601,7 +1824,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     return 0;
   } catch (error) {
     if (error instanceof UsageError || error instanceof InvalidEvent) {
-      out(`${error.message}\nUsage: ${USAGE_NAME} ${command.usage}`);
+      err(`${error.message}\nUsage: ${USAGE_NAME} ${command.usage}`);
       return 1;
     }
     throw error;
@@ -1644,6 +1867,7 @@ if (isMain()) {
     },
     (error) => {
       console.error(error instanceof Error ? error.message : error);
+      console.error(`Usage: ${programName()} <command> [--dashboard <path>]`);
       process.exitCode = 1;
     },
   );
