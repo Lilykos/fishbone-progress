@@ -147,25 +147,65 @@ export function createFocusStore(frame: OrcaFrame): Store<string | null> & { loa
     get: () => current ?? null,
     subscribe: changes.subscribe,
     async load() {
-      const context = (await frame.host.call("workspace.readContext", {}).catch(() => null)) as { workspaceId?: string } | null;
+      const workspaceId = await focusedWorkspaceId(frame).catch(() => null);
       // An event heard while reading is newer than the read.
-      if (!heard) set(context);
+      if (!heard) set(workspaceId ? { workspaceId } : null);
     },
   };
 }
 
-// Orca's workspace.list row, with includeStatus.
+// Orca's workspace.list row, with includeStatus: the one workspace row type
+// (#300). adapter/server.ts re-exports it on the worker surface beside
+// listWorkspaces; the worker, the attention look and the panel snapshot below
+// all read this shape, normalized by listWorkspaces (branch/hostId always
+// present, null when Orca omits them).
 export type OrcaWorkspaceRow = {
   id: string;
-  kind: "worktree" | "folder";
+  kind?: "worktree" | "folder";
   name: string;
   project?: string | null;
   projectId?: string | null;
   path: string;
-  branch: string | null;
+  branch?: string | null;
   hostId: string | null;
-  status?: { state: "working" | "permission" | "done" | "active" | "inactive" };
+  status?: { state: "working" | "permission" | "done" | "active" | "inactive"; lastActivityAt?: number | null };
 };
+
+// Whether Orca runs this workspace on this computer: the one local-host
+// predicate (#300), null host included.
+export function isLocalWorkspace(row: { hostId?: string | null }): boolean {
+  return row.hostId == null || row.hostId === "local";
+}
+
+// Orca's host calls have no timeout of their own, so one that never settles
+// would leave its caller waiting for good (#300): the panel request behind
+// resolveWorkspace, a Needs you look, the attention poll. A call races this
+// bound — the agent scan's 2 s precedent — and the caller degrades instead
+// of hanging. A refusal still throws, as it always did; only an unanswered
+// call is HOST_TIMED_OUT. Defined here so the panel's focus store and the
+// worker's readers share the one bound; adapter/server.ts re-exports it.
+export const HOST_CALL_TIMEOUT_MS = 2_000;
+
+export const HOST_TIMED_OUT = Symbol("host call timed out");
+export async function timedHostCall<T>(call: Promise<T>): Promise<T | typeof HOST_TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<typeof HOST_TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(HOST_TIMED_OUT), HOST_CALL_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([call, late]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// The focused workspace's id, the one reader (#300): unanswered throws like a
+// refusal, so callers keep their refused-focus handling; none focused is null.
+export async function focusedWorkspaceId(orca: { host: { call(method: string, params?: unknown): Promise<unknown> } }): Promise<string | null> {
+  const context = await timedHostCall(orca.host.call("workspace.readContext", {}) as Promise<{ workspaceId?: string } | null>);
+  if (context === HOST_TIMED_OUT) throw new Error(`workspace.readContext timed out after ${HOST_CALL_TIMEOUT_MS} ms`);
+  return context?.workspaceId ?? null;
+}
 
 // Paseo's workspace snapshot, as far as Orca can say. Upstream reads its
 // `directory` and whether its `status` is "running".
@@ -173,7 +213,7 @@ export function workspaceSnapshot(row: OrcaWorkspaceRow) {
   const state = row.status?.state;
   return {
     id: row.id,
-    local: row.hostId == null || row.hostId === "local",
+    local: isLocalWorkspace(row),
     projectId: row.projectId ?? "",
     projectDisplayName: row.project ?? row.name,
     projectRootPath: row.path,

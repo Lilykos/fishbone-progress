@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAttentionWatcher, look, needsReport, statusItem, type AttentionWorkspace, type StatusItem, type WorkspaceAttention } from "./attention.ts";
+import { createAttentionWatcher, look, needsReport, statusItem, type StatusItem, type WorkspaceAttention } from "./attention.ts";
+import type { OrcaWorkspaceRow } from "../adapter/client-core.ts";
 
 const report = (over: Partial<WorkspaceAttention> = {}): WorkspaceAttention => ({
   configured: true,
@@ -30,7 +31,7 @@ function harness(reports: Map<string, WorkspaceAttention>, settings: Record<stri
   const stored = new Map<string, unknown>(Object.entries(storage));
   const watcher = createAttentionWatcher({
     focused: async () => "w1",
-    workspaces: async () => [...reports.keys()].map((id) => ({ id, name: `ws ${id}`, directory: `/${id}` })),
+    workspaces: async () => [...reports.keys()].map((id) => ({ id, name: `ws ${id}`, path: `/${id}`, hostId: "local" })),
     read: async (directory) => reports.get(directory.slice(1)) ?? null,
     notify: async (notification) => void notified.push(notification),
     status: async (item) => void status.push(item),
@@ -77,7 +78,7 @@ test("a cut workspace list keeps the badge from looking resolved", async () => {
 });
 
 // A watcher over named rows, for the cross-workspace badge (#49).
-function needsHarness(rows: AttentionWorkspace[], reports: Map<string, WorkspaceAttention>, focus = "api") {
+function needsHarness(rows: OrcaWorkspaceRow[], reports: Map<string, WorkspaceAttention>, focus = "api") {
   const state = { focused: focus };
   const status: unknown[] = [];
   const watcher = createAttentionWatcher({
@@ -140,7 +141,7 @@ test("a question doesn't notify again after one failed read of its workspace", a
   const stored = new Map<string, unknown>();
   const watcher = createAttentionWatcher({
     focused: async () => "w1",
-    workspaces: async () => [{ id: "w1", name: "ws w1", directory: "/w1" }],
+    workspaces: async () => [{ id: "w1", name: "ws w1", path: "/w1", hostId: "local" }],
     read: async (directory) => {
       if (failing) throw new Error("EBUSY");
       return reports.get(directory.slice(1)) ?? null;
@@ -169,7 +170,7 @@ test("a stored zh-CN language setting no longer localizes the status bar or noti
   const status: unknown[] = [];
   const watcher = createAttentionWatcher({
     focused: async () => "w1",
-    workspaces: async () => [{ id: "w1", name: "ws w1", directory: "/w1" }],
+    workspaces: async () => [{ id: "w1", name: "ws w1", path: "/w1", hostId: "local" }],
     read: async (directory) => reports.get(directory.slice(1)) ?? null,
     notify: async (notification) => void notified.push(notification),
     status: async (item) => void status.push(item),
@@ -190,11 +191,11 @@ test("a stored zh-CN language setting no longer localizes the status bar or noti
 // #49: one report over every local workspace, so the panel can show what waits
 // elsewhere. A workspace with no Progress file is left out; a remote one is
 // counted as unsupported; a read that failed is unknown, never resolved.
-const API: AttentionWorkspace = { id: "api", name: "api", directory: "/api", branch: "main", state: "working" };
-const WEB: AttentionWorkspace = { id: "web", name: "web", directory: "/web", branch: "feat/web", state: "permission", lastActivityAt: Date.parse("2026-11-26T11:00:00.000Z") };
-const DONE: AttentionWorkspace = { id: "done", name: "done", directory: "/done", branch: "main", state: "done" };
-const BARE: AttentionWorkspace = { id: "bare", name: "bare", directory: "/bare", branch: null };
-const SSH: AttentionWorkspace = { id: "ssh", name: "ssh", directory: "/ssh", remote: true };
+const API: OrcaWorkspaceRow = { id: "api", name: "api", path: "/api", branch: "main", hostId: "local", status: { state: "working" } };
+const WEB: OrcaWorkspaceRow = { id: "web", name: "web", path: "/web", branch: "feat/web", hostId: "local", status: { state: "permission", lastActivityAt: Date.parse("2026-11-26T11:00:00.000Z") } };
+const DONE: OrcaWorkspaceRow = { id: "done", name: "done", path: "/done", branch: "main", hostId: "local", status: { state: "done" } };
+const BARE: OrcaWorkspaceRow = { id: "bare", name: "bare", path: "/bare", branch: null, hostId: "local" };
+const SSH: OrcaWorkspaceRow = { id: "ssh", name: "ssh", path: "/ssh", hostId: "ssh:box" };
 
 test("the needs report aggregates questions, blockers and permission waits by local workspace", () => {
   const readings = [
@@ -213,7 +214,7 @@ test("the needs report aggregates questions, blockers and permission waits by lo
     { workspace: DONE, attention: report({ questions: [], blockers: [], stuck: 0 }) },
     { workspace: BARE, attention: null },
     { workspace: SSH, attention: null },
-    { workspace: { ...DONE, id: "broken", name: "broken", directory: "/broken" }, attention: null, failed: true },
+    { workspace: { ...DONE, id: "broken", name: "broken", path: "/broken" }, attention: null, failed: true },
   ];
   assert.deepEqual(needsReport(readings, "2026-11-26T12:00:00.000Z"), {
     at: "2026-11-26T12:00:00.000Z",
@@ -273,7 +274,7 @@ test("a workspace that leaves the list stops counting", async () => {
     ["web", report({ questions: [{ id: "Q2", question: "Also?" }] })],
   ]);
   // A row without a permission wait, so the count is only the two questions.
-  const rows = [API, { ...WEB, state: "working" as const }];
+  const rows = [API, { ...WEB, status: { state: "working" as const } }];
   const { watcher, status } = needsHarness(rows, reports);
   await watcher.tick();
   assert.equal(watcher.report()?.count, 2);
@@ -356,7 +357,7 @@ test("the seen questions are stored only when they change", async () => {
   let writes = 0;
   const watcher = createAttentionWatcher({
     focused: async () => "w1",
-    workspaces: async () => [{ id: "w1", name: "ws w1", directory: "/w1" }],
+    workspaces: async () => [{ id: "w1", name: "ws w1", path: "/w1", hostId: "local" }],
     read: async (directory) => reports.get(directory.slice(1)) ?? null,
     notify: async () => {},
     status: async () => {},
@@ -418,7 +419,7 @@ test("a refused statusBar.update is logged once and the look still updates the r
   const reports = new Map([["w1", report()]]);
   const watcher = createAttentionWatcher({
     focused: async () => "w1",
-    workspaces: async () => [{ id: "w1", name: "ws w1", directory: "/w1" }],
+    workspaces: async () => [{ id: "w1", name: "ws w1", path: "/w1", hostId: "local" }],
     read: async (directory) => reports.get(directory.slice(1)) ?? null,
     notify: async () => {},
     status: async () => {

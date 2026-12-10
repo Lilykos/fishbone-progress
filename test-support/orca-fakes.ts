@@ -4,6 +4,7 @@
 // timer host calls succeeded where Orca refuses them. These are the defaults
 // new tests should reach for; a test that needs a kinder fake configures it.
 import type { PluginTheme } from "../adapter/client.tsx";
+import type { OrcaWorkspaceRow } from "../adapter/client-core.ts";
 
 // The real panel's theme arrives as CSS variables (adapter/client.tsx's
 // orcaTheme), never resolved hex. A fixture that uses hex hides a fallback bug.
@@ -37,15 +38,9 @@ export type FakeAgent = {
   task?: { title: string } | null;
 };
 
-export type FakeWorkspaceRow = {
-  id: string;
-  kind: "worktree" | "folder";
-  name: string;
-  path: string;
-  branch?: string | null;
-  hostId?: string | null;
-  status?: { state?: "working" | "permission" | "done" | "active" | "inactive" };
-};
+// A fixture row: the one production row type (adapter/server.ts's surface,
+// defined with client-core), with the fields a fixture may omit left optional.
+export type FakeWorkspaceRow = Partial<OrcaWorkspaceRow> & Pick<OrcaWorkspaceRow, "id" | "name" | "path">;
 
 // A rejected host call as Orca sends it: an Error that also carries a code.
 export type HostCallError = Error & { code: string; retryable: boolean };
@@ -69,6 +64,13 @@ export type FakeOrcaHostOptions = {
   // `agent.listSessions` rows, for the archived-title fallback (#96). Each names
   // its workspace, and the call answers only for the workspace it names (#262).
   sessions?: FakeSession[];
+  // Host methods whose call never settles (#300): Orca never answering, as an
+  // unbounded await would wedge on. Opt-in per test; a worker-side call outside
+  // a panel request is still refused first, as real Orca refuses it.
+  hang?: string[];
+  // `workspace.list` answers truncated: the list was cut, so a missing
+  // workspace is unknown, not absent (#300).
+  truncated?: boolean;
 };
 
 export function fakeOrcaHost(options: FakeOrcaHostOptions) {
@@ -79,8 +81,9 @@ export function fakeOrcaHost(options: FakeOrcaHostOptions) {
   const call = async (method: string, params?: unknown): Promise<unknown> => {
     calls.push(method);
     if (!inRequest) throw hostCallError("not_permitted", `${method} is only available while serving a panel request`);
+    if (options.hang?.includes(method)) return new Promise<never>(() => {});
     if (method === "workspace.list") {
-      return { workspaces: options.workspaces.map((row) => ({ hostId: "local", ...row })) };
+      return { workspaces: options.workspaces.map((row) => ({ hostId: "local", ...row })), ...(options.truncated ? { truncated: true } : {}) };
     }
     if (method === "workspace.readContext") {
       const workspace = options.workspaces.find((row) => row.id === options.focused);

@@ -30625,10 +30625,28 @@ function createFocusStore(frame) {
     get: () => current ?? null,
     subscribe: changes.subscribe,
     async load() {
-      const context = await frame.host.call("workspace.readContext", {}).catch(() => null);
-      if (!heard) set(context);
+      const workspaceId = await focusedWorkspaceId(frame).catch(() => null);
+      if (!heard) set(workspaceId ? { workspaceId } : null);
     }
   };
+}
+var HOST_CALL_TIMEOUT_MS = 2e3;
+var HOST_TIMED_OUT = Symbol("host call timed out");
+async function timedHostCall(call) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(HOST_TIMED_OUT), HOST_CALL_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([call, late]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+async function focusedWorkspaceId(orca) {
+  const context = await timedHostCall(orca.host.call("workspace.readContext", {}));
+  if (context === HOST_TIMED_OUT) throw new Error(`workspace.readContext timed out after ${HOST_CALL_TIMEOUT_MS} ms`);
+  return context?.workspaceId ?? null;
 }
 function ownerKey(owner) {
   if (typeof owner === "string") return owner;
