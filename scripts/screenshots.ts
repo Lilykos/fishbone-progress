@@ -7,15 +7,14 @@
 // lossless WebP (#256), encoded by libwebp's `cwebp`; the card stays PNG, which every
 // link preview reads. Needs Chrome or Chromium (CHROME_PATH overrides where to find it),
 // `cwebp` (CWEBP_PATH overrides it; `brew install webp`) and the network for the card's fonts.
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT, encodeWebp } from "./root.mjs";
 import { sleep, withBrowser, type BrowserPage } from "../test-support/browser.ts";
 
-const fixture = fileURLToPath(new URL("./screenshots-fixture.tsx", import.meta.url));
-const OUT = fileURLToPath(new URL("../docs/screenshots/", import.meta.url));
+const fixture = join(ROOT, "scripts/screenshots-fixture.tsx");
+const OUT = join(ROOT, "docs/screenshots");
 // Wide enough that the Tasks card keeps its filter tabs (All to Done) on one line;
 // 2x keeps the text crisp on a retina README.
 const WIDTH = 500;
@@ -42,7 +41,7 @@ async function writeWebp(png: Buffer, path: string) {
   try {
     const source = join(work, "shot.png");
     await writeFile(source, png);
-    execFileSync(process.env.CWEBP_PATH || "cwebp", ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", source, "-o", path], { stdio: "inherit" });
+    encodeWebp(source, path);
   } finally {
     await rm(work, { recursive: true, force: true });
   }
@@ -137,7 +136,6 @@ async function shootTheme(theme: "dark" | "light") {
 // The Open Graph card, 1200x630: the fishbone lockup and the light hero rising out of
 // the sea, as on the catalog cover. The page loads its fonts from Google Fonts.
 async function shootOgCard() {
-  const ROOT = fileURLToPath(new URL("../", import.meta.url));
   const work = await mkdtemp(join(tmpdir(), "fishbone-progress-og-"));
   try {
     const wave = (w: number, y: number) =>

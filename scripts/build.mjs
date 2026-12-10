@@ -1,13 +1,12 @@
 // Builds what Orca runs, from source: the worker and the fishbone-progress command.
 // Orca installs plugins from Git with no build step, so dist/ is committed.
-import { realpathSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import { ownsPackages } from "./own-packages.mjs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { ROOT, invokedDirectly } from "./root.mjs";
 import { build } from "esbuild";
 
-export const ROOT = fileURLToPath(new URL("..", import.meta.url));
+export { ROOT };
 
 /**
  * Refuses a checkout without node_modules of its own (#165). Its packages would then
@@ -60,5 +59,4 @@ async function buildAll() {
 }
 
 // Imported by the build test; run as a script it builds.
-const invoked = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : "";
-if (import.meta.url === invoked) await buildAll();
+if (invokedDirectly(import.meta.url)) await buildAll();

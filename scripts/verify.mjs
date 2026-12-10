@@ -3,15 +3,16 @@
 // It runs on the machine you are on: typecheck, build, committed-bundle freshness,
 // the test suite, a whitespace check, and the Orca manifest when the CLI is present.
 // Nothing here touches a live Orca window or installs anything.
+//
+// It verifies the working tree as it stands — uncommitted changes included — not HEAD:
+// bundle freshness is "the bytes in this tree before and after the build", so a green
+// run means this tree was verified, not that HEAD was (#306).
 import { spawnSync } from "node:child_process";
 import { ownsPackages } from "./own-packages.mjs";
-import { realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
+import { ROOT, invokedDirectly } from "./root.mjs";
 
 /** Every committed bundle file, relative to the checkout (dist/ plus panel/app.js). */
 async function bundleFiles(root) {
@@ -208,6 +209,4 @@ async function main(argv) {
   return 0;
 }
 
-// Compare real paths: macOS temp dirs are symlinked, and argv[1] may keep the symlink.
-const invoked = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : "";
-if (import.meta.url === invoked) process.exitCode = await main(process.argv.slice(2));
+if (invokedDirectly(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
