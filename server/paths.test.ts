@@ -10,7 +10,20 @@ import { tmpdir } from "node:os";
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { test, type TestContext } from "node:test";
-import { canonicalForCompare, dashboardRoot, expandHome, isInside, outside, rootedPath } from "./paths.ts";
+import {
+  canonicalForCompare,
+  dashboardRoot,
+  expandHome,
+  findRoot,
+  hasGitEntry,
+  inGitFolder,
+  isInside,
+  outside,
+  paseoStateRoot,
+  progressRoot,
+  rootedPath,
+  subagentCheckoutOf,
+} from "./paths.ts";
 
 // The composition every call site used before #296.
 function wasInside(root: string, path: string): boolean {
@@ -190,4 +203,92 @@ test("rootedPath: outside the root it roots at the cwd, and an absolute target i
   const absolute = join(root, "reports", "x.md");
   assert.equal(rootedPath(root, cwd, absolute), absolute);
   assert.equal(rootedPath(root, join(root, "sub"), join("..", "..", "escape.md")), resolve(join(root, "sub"), join("..", "..", "escape.md")), "climbing out of the root is rooted where it lands, for the caller to refuse");
+});
+
+// #307 gap-fill: `docs/workflow.md`'s dashboard-targeting rules, at the module
+// that decides them. The CLI-level refusals are pinned in workflow.test.ts (a
+// typo, a plain folder, a file and Paseo's state through `runCli`); these pin
+// the same answers where the path is resolved, plus the root walks above it.
+test("dashboardRoot: no dashboard named is no dashboard, however it is blanked", async (t) => {
+  const worker = await temp(t);
+  assert.equal(dashboardRoot(worker, undefined), undefined);
+  assert.equal(dashboardRoot(worker, ""), undefined);
+  assert.equal(dashboardRoot(worker, "   "), undefined, "a whitespace-only flag names nothing");
+});
+
+test("dashboardRoot refuses a path that does not exist, and says where to get one", async (t) => {
+  const worker = await temp(t);
+  const missing = join(worker, "no-such-dashboard");
+  assert.throws(
+    () => dashboardRoot(worker, missing),
+    (error: Error) => error.message === `No dashboard at "${missing}": that path does not exist. Give the coordinator's worktree path.`,
+  );
+});
+
+test("dashboardRoot refuses a file, not only a missing path", async (t) => {
+  const worker = await temp(t);
+  const file = join(worker, "not-a-folder.md");
+  await writeFile(file, "# Not a dashboard\n");
+  assert.throws(
+    () => dashboardRoot(worker, file),
+    (error: Error) => error.message === `No dashboard at "${file}": it is not a folder. Give the coordinator's worktree path.`,
+  );
+});
+
+test("dashboardRoot walks from a subfolder to the worktree root, and expands `~`", async (t) => {
+  const worker = await temp(t);
+  const coordinator = await temp(t);
+  await mkdir(join(coordinator, ".git"));
+  await mkdir(join(coordinator, "deep", "nested"), { recursive: true });
+  assert.equal(dashboardRoot(worker, join(coordinator, "deep", "nested")), coordinator, "a subfolder names its worktree");
+  const named = join(HOME, "named-dash");
+  await mkdir(named);
+  await mkdir(join(named, ".git"));
+  assert.equal(dashboardRoot(worker, "~/named-dash"), named, "a leading `~` is the throwaway HOME’s folder");
+});
+
+test("findRoot: the nearest `.git` entry wins, a `.git` file counts, and no repo means the folder itself", async (t) => {
+  const root = await temp(t);
+  await mkdir(join(root, "a", "b", "c"), { recursive: true });
+  assert.equal(findRoot(join(root, "a", "b", "c")), resolve(join(root, "a", "b", "c")), "outside any repo, the folder stands for itself");
+  await writeFile(join(root, "a", ".git"), "gitdir: elsewhere\n");
+  assert.equal(findRoot(join(root, "a", "b", "c")), join(root, "a"), "a linked worktree’s `.git` file is its root");
+  await mkdir(join(root, "a", "b", ".git"));
+  assert.equal(findRoot(join(root, "a", "b", "c")), join(root, "a", "b"), "the nearer checkout shadows the outer one");
+});
+
+test("inGitFolder and hasGitEntry: `.git` as a path step in any case, `.gitignore` is not one", async (t) => {
+  assert.equal(inGitFolder(".git"), true);
+  assert.equal(inGitFolder(join("a", ".git", "config")), true);
+  assert.equal(inGitFolder(join("a", ".GIT", "config")), true, "Windows and macOS match names in any case");
+  assert.equal(inGitFolder("a\\.git\\config"), true, "Windows writes either separator");
+  assert.equal(inGitFolder(".gitignore"), false);
+  assert.equal(inGitFolder(join("a", "git", "config")), false);
+  assert.equal(inGitFolder(""), false);
+  const root = await temp(t);
+  assert.equal(hasGitEntry(root), false);
+  await writeFile(join(root, ".git"), "gitdir: elsewhere\n");
+  assert.equal(hasGitEntry(root), true);
+});
+
+test("paseoStateRoot is the one Paseo folder this plugin never touches", () => {
+  assert.equal(paseoStateRoot(join(sep, "home", "tester")), join(sep, "home", "tester", ".local", "state", "paseo-progress"));
+});
+
+test("subagentCheckoutOf and progressRoot: only a `.claude/worktrees` checkout records on the agent’s dashboard", async (t) => {
+  const repo = await temp(t);
+  const checkout = join(repo, ".claude", "worktrees", "worker-1");
+  await mkdir(join(checkout, "src"), { recursive: true });
+  assert.equal(subagentCheckoutOf(checkout), checkout, "the shape alone decides, `.git` entry or not: findRoot falls back to the folder itself");
+  const agent = await temp(t);
+  await mkdir(join(agent, ".git"));
+  await writeFile(join(checkout, ".git"), "gitdir: ../../.git/worktrees/worker-1\n");
+  assert.equal(subagentCheckoutOf(join(checkout, "src")), checkout);
+  assert.equal(progressRoot(join(checkout, "src"), agent), agent, "a subagent’s progress goes to the agent’s workspace");
+  assert.equal(progressRoot(join(checkout, "src"), undefined), checkout, "with no agent folder named, the checkout stands");
+  assert.equal(progressRoot(agent, join(checkout, "src")), agent, "an ordinary checkout ignores the agent folder");
+  const plain = join(repo, "elsewhere");
+  await mkdir(plain);
+  await mkdir(join(plain, ".git"), { recursive: true });
+  assert.equal(subagentCheckoutOf(plain), undefined, "a checkout anywhere else is not a subagent’s");
 });

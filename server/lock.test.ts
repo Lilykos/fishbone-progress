@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { withLock } from "./lock.ts";
+import { LOCK_STALE_MS, LOCK_WAIT_MS, withLock } from "./lock.ts";
 import { appendProgress } from "./progress-file.ts";
 import { PROGRESS_FILE_NAME, type ProgressEvent } from "../shared/events.ts";
 
@@ -147,4 +147,66 @@ test("appendProgress runs its after-work outside the lock", async (t) => {
     },
   );
   assert.equal(result, "done");
+});
+
+// #307 gap-fill over the #293 tests above: the production constants every
+// injected SHORT above stands in for, the exact timeout shape, and the
+// release paths those checks did not reach.
+test("the production waits are 10 s to give up and 120 s to take over a silent lock", () => {
+  assert.equal(LOCK_WAIT_MS, 10_000);
+  assert.equal(LOCK_STALE_MS, 2 * 60_000);
+});
+
+test("the timeout error names the lock folder, how to clear it, and carries the contention as its cause", async (t) => {
+  const folder = await scratch(t);
+  const gate = deferred();
+  const held = withLock(folder, LOCK, async () => {
+    await gate.promise;
+  }, SHORT);
+  while (!existsSync(join(folder, LOCK, "owner"))) await pause(5);
+  const error: Error = await withLock(folder, LOCK, async () => "never", { ...SHORT, waitMs: 120 }).then(
+    () => assert.fail("a held lock must time out"),
+    (caught: unknown) => caught as Error,
+  );
+  assert.equal(error.message, `Timed out waiting for ${join(folder, LOCK)}. If no other progress command is running, delete it.`);
+  assert.equal((error.cause as NodeJS.ErrnoException)?.code, "EEXIST", "the timed-out try is the cause a caller can inspect");
+  gate.resolve();
+  await held;
+});
+
+test("work that throws gives its error back and leaves no lock behind", async (t) => {
+  const folder = await scratch(t);
+  const boom = new Error("the append failed");
+  await assert.rejects(
+    withLock(folder, LOCK, async () => {
+      throw boom;
+    }, SHORT),
+    (error: Error) => error === boom,
+    "the caller's own error comes back unchanged",
+  );
+  assert.equal(existsSync(join(folder, LOCK)), false, "the failed holder still releases");
+  assert.equal(await withLock(folder, LOCK, async () => "next", SHORT), "next", "the next holder enters at once");
+});
+
+test("a lock folder that cannot be created is an error, not contention to wait out", async (t) => {
+  const folder = await scratch(t);
+  const missing = join(folder, "no-such-parent");
+  await assert.rejects(
+    withLock(missing, LOCK, async () => "never", SHORT),
+    (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+    "only EEXIST means another holder; a missing parent folder fails fast",
+  );
+});
+
+test("a stale lock folder with no owner file yet is still taken over", async (t) => {
+  const folder = await scratch(t);
+  const lockPath = join(folder, LOCK);
+  await mkdir(lockPath);
+  const dead = new Date(Date.now() - 5_000);
+  await utimes(lockPath, dead, dead);
+  const seen = await withLock(folder, LOCK, async () => {
+    return readFile(join(lockPath, "owner"), "utf8");
+  }, SHORT);
+  assert.match(seen, new RegExp(`^${process.pid}:`), "the new holder writes its own owner token");
+  assert.equal(existsSync(lockPath), false, "and removes the lock when done");
 });

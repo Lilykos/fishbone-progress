@@ -8,6 +8,7 @@
 // link preview reads. Needs Chrome or Chromium (CHROME_PATH overrides where to find it),
 // `cwebp` (CWEBP_PATH overrides it; `brew install webp`) and the network for the card's fonts.
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,10 +19,10 @@ const fixture = fileURLToPath(new URL("./screenshots-fixture.tsx", import.meta.u
 const OUT = fileURLToPath(new URL("../docs/screenshots/", import.meta.url));
 // Wide enough that the Tasks card keeps its filter tabs (All to Done) on one line;
 // 2x keeps the text crisp on a retina README.
-const WIDTH = 500;
-const SCALE = 2;
+export const WIDTH = 500;
+export const SCALE = 2;
 
-type Box = { x: number; y: number; width: number; height: number };
+export type Box = { x: number; y: number; width: number; height: number };
 
 async function shoot(page: BrowserPage, name: string, clip: Box) {
   const result = (await page.cdp.send("Page.captureScreenshot", {
@@ -36,13 +37,24 @@ async function shoot(page: BrowserPage, name: string, clip: Box) {
   console.log(`wrote ${path}`);
 }
 
+// The encoder this script runs: `CWEBP_PATH` names it, or libwebp's `cwebp` on PATH.
+export function cwebpCommand(env: NodeJS.ProcessEnv = process.env): string {
+  return env.CWEBP_PATH || "cwebp";
+}
+
+// Lossless and exact, as the shots are encoded: the arguments, built in one
+// place so a check can pin them without encoding anything.
+export function webpArgs(source: string, out: string): string[] {
+  return ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", source, "-o", out];
+}
+
 // Lossless and exact: the WebP decodes to the very pixels Chrome captured.
 async function writeWebp(png: Buffer, path: string) {
   const work = await mkdtemp(join(tmpdir(), "fishbone-progress-shot-"));
   try {
     const source = join(work, "shot.png");
     await writeFile(source, png);
-    execFileSync(process.env.CWEBP_PATH || "cwebp", ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", source, "-o", path], { stdio: "inherit" });
+    execFileSync(cwebpCommand(), webpArgs(source, path), { stdio: "inherit" });
   } finally {
     await rm(work, { recursive: true, force: true });
   }
@@ -58,7 +70,13 @@ function box(page: BrowserPage, find: string) {
   })()`);
 }
 
-const byText = (text: string) => `() => [...document.querySelectorAll("*")].find((node) => [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim() === ${JSON.stringify(text)}))`;
+export const byText = (text: string) => `() => [...document.querySelectorAll("*")].find((node) => [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim() === ${JSON.stringify(text)}))`;
+
+// The clip a dialog is photographed in: the panel's width, from just above the
+// dialog to just below it, never above the page.
+export function dialogClip(dialog: Box): Box {
+  return { x: 0, y: Math.max(0, Math.floor(dialog.y) - 2), width: WIDTH, height: Math.ceil(dialog.height) + 12 };
+}
 
 // The panel's own height: the bottom of the last thing drawn inside #root.
 async function panelHeight(page: BrowserPage) {
@@ -101,7 +119,7 @@ async function shootDialog(page: BrowserPage, find: string, name: string) {
     for (const child of node.querySelectorAll("*")) { const r = child.getBoundingClientRect(); if (r.width > 200 && r.height) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); } }
     return { x: 0, y: top, width: innerWidth, height: bottom - top };
   })()`);
-  await shoot(page, name, { x: 0, y: Math.max(0, Math.floor(dialog.y) - 2), width: WIDTH, height: Math.ceil(dialog.height) + 12 });
+  await shoot(page, name, dialogClip(dialog));
   await closeDialog(page);
 }
 
@@ -134,14 +152,17 @@ async function shootTheme(theme: "dark" | "light") {
   if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
 }
 
+// The wave the Open Graph card's sea is cut by, across its width at a baseline.
+export function ogWave(w: number, y: number): string {
+  return `M0 ${y} C ${w * 0.14} ${y - 22}, ${w * 0.26} ${y - 18}, ${w * 0.4} ${y + 4} S ${w * 0.62} ${y + 22}, ${w * 0.76} ${y + 2} S ${w * 0.93} ${y - 18}, ${w} ${y - 6}`;
+}
+
 // The Open Graph card, 1200x630: the fishbone lockup and the light hero rising out of
 // the sea, as on the catalog cover. The page loads its fonts from Google Fonts.
 async function shootOgCard() {
   const ROOT = fileURLToPath(new URL("../", import.meta.url));
   const work = await mkdtemp(join(tmpdir(), "fishbone-progress-og-"));
   try {
-    const wave = (w: number, y: number) =>
-      `M0 ${y} C ${w * 0.14} ${y - 22}, ${w * 0.26} ${y - 18}, ${w * 0.4} ${y + 4} S ${w * 0.62} ${y + 22}, ${w * 0.76} ${y + 2} S ${w * 0.93} ${y - 18}, ${w} ${y - 6}`;
     const html = join(work, "og.html");
     await writeFile(
       html,
@@ -160,7 +181,7 @@ async function shootOgCard() {
       </style></head><body>
       <img class="sig" src="file://${join(ROOT, "docs/wordmark.svg")}" alt="">
       <div class="frame"><img src="file://${join(OUT, "panel-light.webp")}" alt=""></div>
-      <svg class="sea" viewBox="0 0 1200 230" aria-hidden="true"><path d="${wave(1200, 34)} V 230 H 0 Z" fill="#0e1a20"/><path d="${wave(1200, 34)}" fill="none" stroke="#2a7f6b" stroke-width="16"/></svg>
+      <svg class="sea" viewBox="0 0 1200 230" aria-hidden="true"><path d="${ogWave(1200, 34)} V 230 H 0 Z" fill="#0e1a20"/><path d="${ogWave(1200, 34)}" fill="none" stroke="#2a7f6b" stroke-width="16"/></svg>
       <p class="line">A live progress dashboard<br>for every worktree</p>
       </body></html>`,
     );
@@ -181,6 +202,19 @@ async function shootOgCard() {
   }
 }
 
-await mkdir(OUT, { recursive: true });
-for (const theme of ["dark", "light"] as const) await shootTheme(theme);
-await shootOgCard();
+// Run as a script it shoots; imported by a check it only lends its pure pieces
+// (#307), as scripts/verify.mjs and server/cli.ts guard their own entries.
+function isMain(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
+  await mkdir(OUT, { recursive: true });
+  for (const theme of ["dark", "light"] as const) await shootTheme(theme);
+  await shootOgCard();
+}
