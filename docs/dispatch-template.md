@@ -53,17 +53,15 @@ fishbone-progress ticket update {TICKET} --stage Build --dashboard "{DASHBOARD}"
 fishbone-progress activity add "<what changed>" --ticket {TICKET} --dashboard "{DASHBOARD}"
 ```
 
-Stages: Build, then Verify while testing, then `--status done`. Don't set Review
-yourself: a reviewer's claim sets it while a review is open. Sizes are `--points` 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start). Re-size with
-`ticket update {TICKET} --points <n>` when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. When a review sends work back, run
-`ticket claim {TICKET} --stage Fixes --dashboard "{DASHBOARD}"`: that reopens
-the ticket; finish with `--status done` again.
+Stages: Build, then Verify while testing, then done. Move with `fishbone-progress ticket update {TICKET} --stage Build --dashboard "{DASHBOARD}"`, `fishbone-progress ticket update {TICKET} --stage Verify --dashboard "{DASHBOARD}"`, then `fishbone-progress ticket update {TICKET} --status done --dashboard "{DASHBOARD}"`. Don't set Review yourself: a reviewer's claim sets it while a review is open. Sizes are `--points` 1, 2, 3, 5 or 8 (1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start). Re-size with
+`fishbone-progress ticket update {TICKET} --points <n> --dashboard "{DASHBOARD}"` when you learn more. A working ticket with no update for over 30 minutes shows as Quiet. After 15 minutes with nothing recorded the panel can show the run as possibly stale; deliverables and ticker set don't count as updates. When a review sends work back, run
+`fishbone-progress ticket claim {TICKET} --stage Fixes --dashboard "{DASHBOARD}"`; that reopens the ticket; finish with `fishbone-progress ticket update {TICKET} --status done --dashboard "{DASHBOARD}"` again.
 
 Never: push, open or merge PRs, close issues, reload the live plugin, use the
 owner's Orca window, install anything globally, touch Paseo files, add CI, add
 runtime dependencies, or publish.
 
-Record the report as a deliverable with `--ticket {TICKET} --dashboard "{DASHBOARD}"`; a file outside the
+Record the report as a deliverable with `fishbone-progress deliverable add "<title>" {REPORT_PATH} --ticket {TICKET} --dashboard "{DASHBOARD}"`; a file outside the
 dashboard's worktree is copied into the dashboard's attachments, so it previews
 there and survives your worktree.
 

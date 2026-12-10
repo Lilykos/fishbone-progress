@@ -16,26 +16,26 @@ Record on your ticket (`ticket update` or `activity add --ticket`) at least ever
 ## Coordinator
 
 - `fishbone-progress show` first: continue an open run, or `start "<title>"` a new one.
-- One ticket per unit of work: `fishbone-progress ticket add "<title>" --points <1|2|3|5|8> --source <issue URL>`, plus `--waits-for <id>` when it can't start before another. Size every ticket with `--points` 1, 2, 3, 5 or 8: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start. Points are relative size, not hours. The dashboard shows the percent done by points and the time worked on each ticket.
+- One ticket per unit of work: `fishbone-progress ticket add "<title>" --points <1|2|3|5|8> --source <issue URL> --dashboard "<the dashboard's path>"`, plus `--waits-for <id>` when it can't start before another. Size every ticket with `--points` 1, 2, 3, 5 or 8: 1 = a few edits; 2 = one or two files with tests; 3 = several files; 5 = large, with review rounds; 8 = too big: split it before you start. Points are relative size, not hours. The dashboard shows the percent done by points and the time worked on each ticket.
 - Dispatch each worker with the ticket id and the dashboard to record on (your own worktree path), and tell it to claim first.
 - Never claim a ticket yourself, and leave workers' status and stage alone: their claims and updates set them.
-- When a review sends work back, dispatch the worker again with the findings: it claims with `--stage Fixes`, which reopens its ticket. A reviewer's note alone never reaches a worker that has finished.
+- When a review sends work back, dispatch the worker again with the findings: it claims with `fishbone-progress ticket claim <id> --stage Fixes --dashboard "<the dashboard's path>"`, which reopens its ticket. A reviewer's note alone never reaches a worker that has finished.
 - `finish "<outcome>"` once every ticket is done or skipped, every question is answered and no blocker is still flagged (`stuck clear`). Fix a wrong run title with `run update --title "<text>"`.
 
 ## Worker
 
 - `fishbone-progress ticket claim <id> --dashboard "<the dashboard's path>"` first. It records your agent and worktree and starts the ticket; work recorded before it shows as 0m. A claim names your Orca session, or in a terminal it records the terminal it runs in; only a claim refused for lacking both needs `FISHBONE_PROGRESS_AGENT_ID` set to your `orcaSessionId` from `orca agent list --json`, on the claim itself.
 - Record from your own worktree, always with the same `--dashboard` (or `FISHBONE_PROGRESS_DASHBOARD`). Never `cd` into the coordinator's checkout: then your claim records the wrong workspace.
-- `ticket update <id> --stage Build`, then `--stage Verify`, then `--status done`. Don't set Review yourself: a reviewer's claim sets it while a review is open.
-- `activity add "<what changed>" --ticket <id>` at milestones; `deliverable add "<title>" <path> --ticket <id>` for anything reviewable; `ticket update <id> --points <n>` when you learn more (nothing re-sizes a ticket for you; the rubric is the one above).
-- When a review sends work back, `ticket claim <id> --stage Fixes`: it reopens a done ticket. Finish with `--status done` again.
-- Ask the user instead of guessing with `question ask` (read `question ask --help` first). `--status blocked` and `stuck set` are only for things outside the run, like a service that's down or missing access.
+- `fishbone-progress ticket update <id> --stage Build --dashboard "<the dashboard's path>"`, then `fishbone-progress ticket update <id> --stage Verify --dashboard "<the dashboard's path>"`, then `fishbone-progress ticket update <id> --status done --dashboard "<the dashboard's path>"`. Don't set Review yourself: a reviewer's claim sets it while a review is open.
+- `fishbone-progress activity add "<what changed>" --ticket <id> --dashboard "<the dashboard's path>"` at milestones; `fishbone-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<the dashboard's path>"` for anything reviewable; `fishbone-progress ticket update <id> --points <n> --dashboard "<the dashboard's path>"` when you learn more (nothing re-sizes a ticket for you; the rubric is the one above).
+- When a review sends work back, `fishbone-progress ticket claim <id> --stage Fixes --dashboard "<the dashboard's path>"`: it reopens a done ticket. Finish with `fishbone-progress ticket update <id> --status done --dashboard "<the dashboard's path>"` again.
+- Ask the user instead of guessing: `fishbone-progress question ask "<title>" "<question>" --option "A=<label> | <consequence>" --recommend <letter> --ticket <id> --dashboard "<the dashboard's path>"` (read `fishbone-progress question ask --help` first). `fishbone-progress ticket update <id> --status blocked --dashboard "<the dashboard's path>"` and `fishbone-progress stuck set "<reason>" --ticket <id> --dashboard "<the dashboard's path>"` are only for things outside the run, like a service that's down or missing access.
 
 ## Reviewer
 
-- `ticket claim <id> --stage Review --dashboard "<the dashboard's path>"` when review starts, so the panel names the reviewer and shows the review.
-- Record findings as `activity add --ticket <id>` or `deliverable add … --ticket <id>`, never by rewriting the worker's history.
-- A review that passes: `ticket update <id> --status done`. One that sends work back says so in an activity; the worker's `--stage Fixes` claim takes the ticket back.
+- `fishbone-progress ticket claim <id> --stage Review --dashboard "<the dashboard's path>"` when review starts, so the panel names the reviewer and shows the review.
+- Record findings as `fishbone-progress activity add "<what changed>" --ticket <id> --dashboard "<the dashboard's path>"` or `fishbone-progress deliverable add "<title>" <path> --ticket <id> --dashboard "<the dashboard's path>"`, never by rewriting the worker's history.
+- A review that passes: `fishbone-progress ticket update <id> --status done --dashboard "<the dashboard's path>"`. One that sends work back says so in an activity; the worker's Fixes claim takes the ticket back.
 
 ## The owner's verdict on a deliverable
 
