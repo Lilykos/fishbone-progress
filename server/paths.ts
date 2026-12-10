@@ -45,6 +45,75 @@ function caseFolded(path: string): string {
   return process.platform === "darwin" || process.platform === "win32" ? path.toLowerCase() : path;
 }
 
+// The one containment predicate (#296): whether `path` is `root` itself or
+// inside it. Every caller used to spell this `!outside(relative(root, path))`
+// by hand, and only the Paseo refusal folded case, so the same folder could
+// be inside in one module and out in another. Both paths are folded here, the
+// one place that decides case; callers pass resolved paths, so a symlink has
+// already been settled by the time this runs -- this says nothing about links.
+export function isInside(root: string, path: string): boolean {
+  return !outside(relative(caseFolded(root), caseFolded(path)));
+}
+
+// A path as the filesystem means it, for comparing two spellings by string:
+// links resolved when the path is there, trailing separators gone, and the
+// same case on a volume that ignores case. This is what lets a claim's pane
+// path meet the path `workspace.list` names (#96 F3). The cache is small and
+// cleared rather than grown: a claim names one workspace, and a scan lists a
+// few. Only a resolved path is cached -- a lexical fallback for a path that
+// isn't there yet would keep comparing it as its own spelling after it is
+// created, which is how a symlink spelling probed early used to mismatch the
+// folder it later named (#296).
+const canonicalPaths = new Map<string, string>();
+export function canonicalForCompare(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "") || path;
+  const cached = canonicalPaths.get(trimmed);
+  if (cached !== undefined) return cached;
+  let resolved = trimmed;
+  let real = false;
+  try {
+    resolved = realpathSync(trimmed);
+    real = true;
+  } catch {
+    // A worktree that is gone, or a path this worker can't read: compare what
+    // was recorded, which only ever matches an identical record.
+  }
+  const compared = caseFolded(resolved.replace(/[\\/]+$/, "") || resolved);
+  if (real) {
+    if (canonicalPaths.size >= 512) canonicalPaths.clear();
+    canonicalPaths.set(trimmed, compared);
+  }
+  return compared;
+}
+
+// A leading `~` alone or before a slash names the home folder; `~user` and a
+// `~` anywhere else are left as written. The one spelling of this (#296):
+// the dashboard, install and uninstall paths all expand it here.
+export function expandHome(target: string, home: string = homedir()): string {
+  return target.replace(/^~(?=$|\/)/, () => home);
+}
+
+// Where `target` is rooted for a containment check, when the target may not
+// exist yet and so has no canonical path of its own: the spelling of the
+// worktree that contains `cwd`, even when an ancestor of that spelling is a
+// symlink (for example /tmp on macOS), resolved under the root's canonical
+// path. Outside that root, the target rooted at the cwd's canonical path --
+// an absolute target is itself. This is the loop `recordPath` in cli.ts used
+// to hand-roll (#296); the caller still checks the result with `isInside`,
+// and a target that does exist is judged by its real path instead.
+export function rootedPath(root: string, cwd: string, target: string): string {
+  const canonicalRoot = realpathSync(root);
+  const absolute = resolve(cwd, target);
+  let lexicalRoot = resolve(cwd);
+  while (canonicalForCompare(lexicalRoot) !== caseFolded(canonicalRoot)) {
+    const parent = dirname(lexicalRoot);
+    if (parent === lexicalRoot) return resolve(realpathSync(cwd), target);
+    lexicalRoot = parent;
+  }
+  const fromRoot = relative(lexicalRoot, absolute);
+  return outside(fromRoot) ? resolve(realpathSync(cwd), target) : resolve(canonicalRoot, fromRoot);
+}
+
 // The worktree a command records progress for (#90): an explicit --dashboard
 // or FISHBONE_PROGRESS_DASHBOARD names the dashboard, so a worker in its own
 // worktree can record on the coordinator's without cd-ing there. The path is
@@ -55,7 +124,7 @@ function caseFolded(path: string): string {
 export function dashboardRoot(cwd: string, dashboard: string | undefined): string | undefined {
   const target = dashboard?.trim();
   if (!target) return undefined;
-  const wanted = resolve(cwd, target.replace(/^~(?=$|\/)/, homedir()));
+  const wanted = resolve(cwd, expandHome(target));
   let real: string;
   try {
     real = realpathSync(wanted);
@@ -64,8 +133,7 @@ export function dashboardRoot(cwd: string, dashboard: string | undefined): strin
   }
   if (!statSync(real).isDirectory()) throw new Error(`No dashboard at "${wanted}": it is not a folder. Give the coordinator's worktree path.`);
   const paseo = paseoStateRoot();
-  const fromPaseo = relative(caseFolded(paseo), caseFolded(real));
-  if (!outside(fromPaseo)) {
+  if (isInside(paseo, real)) {
     throw new Error(`Refusing dashboard "${wanted}": it is inside Paseo's state (${paseo}), which this plugin never touches. Give the coordinator's Orca worktree path.`);
   }
   return findRoot(real);

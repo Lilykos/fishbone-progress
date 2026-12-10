@@ -8,8 +8,8 @@ import { createHash } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { type FileHandle, link, open, realpath, rm, stat, unlink } from "node:fs/promises";
-import { basename, dirname, extname, join, relative, resolve } from "node:path";
-import { outside } from "./paths.ts";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import { isInside } from "./paths.ts";
 import { type ExpectedFile, openVerified, readExactly, type OpenTrace } from "./safe-open.ts";
 import { findStore, stateRoot } from "./store.ts";
 
@@ -157,7 +157,7 @@ export async function copyIntoAttachments(
     if (!info.isFile()) return { state: "missing" };
     const folder = attachmentsFolder(worktree);
     if (!folder) return { state: "unavailable" };
-    if (!outside(relative(folder.real, real))) return { state: "inside", path: real };
+    if (isInside(folder.real, real)) return { state: "inside", path: real };
     if (info.size > MAX_SNAPSHOT_BYTES) return { state: "tooLarge", bytes: info.size };
     trace?.afterCheck?.();
     mkdirSync(folder.lexical, { recursive: true, mode: 0o700 });
@@ -202,10 +202,10 @@ export function resolveRecordedFile(worktree: string, recorded: string, scope?: 
   } catch {
     realTarget = null;
   }
-  if (realTarget && !outside(relative(realWorktree, realTarget)))
+  if (realTarget && isInside(realWorktree, realTarget))
     return { state: "present", real: realTarget, root: worktree, rootReal: realWorktree, copy: false, repaired: false };
   const folder = attachmentsFolder(worktree)?.real ?? null;
-  if (realTarget && folder && !outside(relative(folder, realTarget)))
+  if (realTarget && folder && isInside(folder, realTarget))
     return { state: "present", real: realTarget, root: folder, rootReal: folder, copy: true, repaired: false };
   // The copy a repair made for a path outside the worktree: the run's record is
   // left as written, so the panel finds the file by the name the repair gave it.
@@ -220,7 +220,7 @@ export function resolveRecordedFile(worktree: string, recorded: string, scope?: 
       } catch {
         repaired = null;
       }
-      if (repaired && !outside(relative(folder, repaired)))
+      if (repaired && isInside(folder, repaired))
         return { state: "present", real: repaired, root: folder, rootReal: folder, copy: true, repaired: true };
     }
   }
@@ -254,12 +254,12 @@ export async function writeOwnedFile(folder: AttachmentsFolder, name: string, co
     const created = await file.stat().catch(() => null);
     const where = await realpath(temporary).catch(() => null);
     const at = where ? await stat(where).catch(() => null) : null;
-    if (!created || !where || outside(relative(folder.real, where)) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
+    if (!created || !where || !isInside(folder.real, where) || !at || at.dev !== created.dev || at.ino !== created.ino) return null;
     await file.writeFile(content);
     await file.close();
     file = null;
     const still = await realpath(temporary).catch(() => null);
-    if (!still || outside(relative(folder.real, still))) return null;
+    if (!still || !isInside(folder.real, still)) return null;
     const target = join(folder.lexical, name);
     // Immutable: a name already taken is not rewritten. The first copy made for
     // that run and deliverable stays the copy — publishing again links the new
@@ -274,7 +274,7 @@ export async function writeOwnedFile(folder: AttachmentsFolder, name: string, co
     await unlink(temporary).catch(() => {});
     placed = true;
     const final = await realpath(target).catch(() => null);
-    if (!final || outside(relative(folder.real, final))) return null;
+    if (!final || !isInside(folder.real, final)) return null;
     if (!took) {
       const existing = await stat(final).catch(() => null);
       if (!existing?.isFile()) return null;

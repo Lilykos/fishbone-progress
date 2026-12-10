@@ -38,6 +38,10 @@ export function sourceName(source: FileLink): string {
 
 // Whether the panel can open a ticket's source: a link always, a file only inside the
 // workspace this dashboard is read from, since the worker opens nothing outside it.
+// Deliberately not the worker's `isInside` (#296): this only decides whether the row
+// offers to open -- the panel has no filesystem to resolve links or fold case with,
+// and the worker re-checks every path it is handed -- so a spelling this test misses
+// merely hides a link the worker would have refused anyway, never opens one.
 export function sourceOpens(source: FileLink, ownRoot: string): boolean {
   if (source.url || !source.path) return true;
   // A relative path stays in the workspace unless it climbs out of it, which the worker refuses.
@@ -93,6 +97,8 @@ export function useOwnerPlace(ticket: Ticket): Place | null {
     // #163: a Claude Code subagent shares its parent's session, so Orca reports the
     // parent's workspace. Its claim recorded its own checkout inside that workspace;
     // name that, and keep the workspace Orca knows as the one to open.
+    // Display only, like `sourceOpens`: naming the subagent's own checkout under
+    // the session workspace's path, never a containment decision.
     if (recorded && trimPath(recorded).startsWith(`${trimPath(session.path)}/.claude/worktrees/`)) {
       return { id: session.id, name: worktreeName(recorded), path: recorded };
     }
