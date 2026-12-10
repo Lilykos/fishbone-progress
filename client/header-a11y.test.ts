@@ -12,6 +12,7 @@ import type { Ticket } from "../shared/dashboard.ts";
 import { Icon } from "../adapter/ui.tsx";
 import { DatedLine, RunStarted } from "./run-identity.tsx";
 import { Logo } from "./logo.tsx";
+import { BrandLockup } from "./wordmark.tsx";
 import { FinishedRow } from "./panel.tsx";
 import { ProgressBar } from "./progress-bar-view.tsx";
 import { ticketLines } from "./ticket-lines.tsx";
@@ -56,6 +57,32 @@ test("the logo is one image with the name fishbone Progress logo, and takes no t
     assert.equal(image.getAttribute("aria-label"), "fishbone Progress logo");
     assert.equal(image.hasAttribute("tabindex"), false, "no tabindex");
     assert.deepEqual(tabStops(container), [], "the logo and what it holds are not tab stops");
+    const svg = container.querySelector("svg");
+    assert.equal(svg?.getAttribute("aria-hidden"), "true", "the svg inside is not a second image (#302)");
+    assert.equal(svg?.getAttribute("focusable"), "false");
+    assert.equal(container.querySelector("title"), null, "no <title>: it would show as a tooltip");
+  } finally {
+    await stop();
+  }
+});
+
+test("the lockup announces the brand once: the wordmark names it and the logo beside it is decorative (#302)", async () => {
+  const { container, stop } = await render(h(BrandLockup, { colors }));
+  try {
+    const announced = [...container.querySelectorAll("[role='img']")].filter(
+      (element) => element.getAttribute("aria-hidden") !== "true" && !element.closest("[aria-hidden='true']"),
+    );
+    assert.deepEqual(
+      announced.map((element) => element.getAttribute("aria-label")),
+      ["fishbone Progress"],
+      "one brand announcement for the one conceptual mark",
+    );
+    const logoSvg = [...container.querySelectorAll("svg")].find((svg) => svg.getAttribute("viewBox") === "0 0 512 512");
+    assert.ok(logoSvg?.closest("[aria-hidden='true']"), "the logo is hidden from assistive tech");
+    assert.equal(logoSvg?.getAttribute("aria-hidden"), "true", "its svg is hidden too");
+    assert.equal(logoSvg?.getAttribute("focusable"), "false");
+    assert.equal(container.querySelector("title"), null, "neither mark keeps a <title>");
+    assert.deepEqual(tabStops(container), [], "the lockup adds no tab stop");
   } finally {
     await stop();
   }

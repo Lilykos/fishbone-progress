@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Animated, Easing, Platform, Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
+import { useReducedMotion } from "../adapter/reduced-motion.ts";
 
 // Read at render time, not import time. The native driver can't run on web,
 // and web is the only place filter blur renders.
@@ -10,44 +11,12 @@ export const nativeDriver = () => !isWeb();
 const easeOut = () => Easing.out(Easing.ease);
 const iconCurve = () => Easing.bezier(0.2, 0, 0, 1);
 
-// The platform's reduce-motion query, read at call time. On web it is read from
-// matchMedia here, not through react-native-web's AccessibilityInfo: that reads the
-// query once at import and resolves "reduced" whenever it could not, which froze
-// every working badge in Orca's panel (#170 report). A host that cannot answer the
-// query is not reduced.
-const REDUCE_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function webMedia(): MediaQueryList | null {
-  try {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
-    return window.matchMedia(REDUCE_MOTION_QUERY) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function useReducedMotion(): boolean {
-  // Read on each render (a matchMedia call is cheap); the effect below follows its changes.
-  const [reduced, setReduced] = useState(Platform.OS === "web" && webMedia()?.matches === true);
-  useEffect(() => {
-    if (Platform.OS !== "web") {
-      let live = true;
-      void AccessibilityInfo.isReduceMotionEnabled().then((value) => live && setReduced(value));
-      const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
-      return () => {
-        live = false;
-        subscription.remove();
-      };
-    }
-    const media = webMedia();
-    if (!media) return;
-    setReduced(media.matches === true);
-    const onChange = (event: { matches: boolean }) => setReduced(event.matches === true);
-    media.addEventListener?.("change", onChange);
-    return () => media.removeEventListener?.("change", onChange);
-  }, []);
-  return reduced;
-}
+// The platform's reduce-motion query (#170, #301/#302): the canonical hook
+// lives in the adapter (adapter/reduced-motion.ts) — web matchMedia read at
+// call time, never react-native-web's AccessibilityInfo on web, plus the
+// non-web AccessibilityInfo branch. This module re-exports it so client code
+// keeps importing from "./motion"; there is no second copy to drift.
+export { useReducedMotion };
 
 // A button that scales to 0.96 while pressed. `static` turns the scale off.
 export function PressScale({
@@ -220,17 +189,27 @@ function blurStyle(enter: Animated.Value, exit: Animated.Value) {
   return { filter: amount.interpolate({ inputRange: [0, 4], outputRange: ["blur(0px)", "blur(4px)"] }) };
 }
 
+// The one still dot (#302): a named progressbar whose filled dot holds still — the
+// semantics LoadingMark always had, now for every place motion stops (a reduced-motion
+// spinner, a paused or waiting row). One role, one name, one opacity (0.6); `size` is
+// the box, the filled dot half of it.
+export function StillDot({ color, label, size = 12, style }: { color: string; label?: string; size?: number; style?: StyleProp<ViewStyle> }) {
+  const dot = Math.round(size / 2);
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={label} style={[{ width: size, height: size, alignItems: "center", justifyContent: "center" }, style]}>
+      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 }} />
+    </View>
+  );
+}
+
 // A loading spinner that holds still under reduced motion: a dot still says
 // "loading" without revolving (#59 fix round 1). Used by the panel, history and
 // preview loading states.
 export function LoadingMark({ color, label, style, dot = 10 }: { color: string; label?: string; style?: StyleProp<ViewStyle>; dot?: number }) {
   const reduced = useReducedMotion();
   // The progressbar role and its name stay on the element the browser exposes:
-  // the indicator itself, or the still dot that stands in for it.
+  // the indicator itself, or the still dot that stands in for it. `dot` is the filled
+  // dot's diameter, so the still box is twice it (StillDot draws the dot at size / 2).
   if (!reduced) return <ActivityIndicator accessibilityLabel={label} color={color} style={style} />;
-  return (
-    <View accessibilityRole="progressbar" accessibilityLabel={label} style={[{ width: dot, height: dot, alignItems: "center", justifyContent: "center" }, style]}>
-      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 }} />
-    </View>
-  );
+  return <StillDot color={color} label={label} size={dot * 2} style={style} />;
 }

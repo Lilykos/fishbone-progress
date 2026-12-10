@@ -3,13 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- The fishbone family's shared tokens (--fb-*), a copy of fishbone-branding/fishbone-tokens.css.
-         The panel's own rules below come after it and win where they differ. -->
+    <!-- The fishbone family's status tokens (--fb-*), a copy of fishbone-branding/fishbone-tokens.css.
+         The panel's own rules below come after it and win where they differ. The focus ring's runtime
+         home is the adapter's injected styles (adapter/styles.ts, #301): every context the UI kit
+         renders in loads this one bundle, so the injection always lands. The inline scrollbar rule
+         below stays only so no scrollbar flashes before the bundle loads; app.js re-applies the same
+         rule at runtime. -->
     <link rel="stylesheet" href="./fishbone-tokens.css" />
     <style>
       html, body, #root { height: 100%; margin: 0; }
       /* The ScrollView is the one scroll container and keeps the room clear of Orca's
-         floating button itself, so the page adds none. */
+         floating button itself, so the page adds none. (The tokens file's old 56px page
+         padding contradicted this and silently lost; it is gone, #302.) */
       body { padding-bottom: 0; }
       body { background: var(--orca-background); color: var(--orca-foreground); font-family: var(--orca-font-sans, system-ui, sans-serif); }
       #root { display: flex; flex-direction: column; }

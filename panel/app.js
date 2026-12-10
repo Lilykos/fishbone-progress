@@ -44054,36 +44054,6 @@ var isWeb = () => Platform_default.OS === "web";
 var nativeDriver = () => !isWeb();
 var easeOut = () => Easing_default2.out(Easing_default2.ease);
 var iconCurve = () => Easing_default2.bezier(0.2, 0, 0, 1);
-var REDUCE_MOTION_QUERY2 = "(prefers-reduced-motion: reduce)";
-function webMedia2() {
-  try {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
-    return window.matchMedia(REDUCE_MOTION_QUERY2) ?? null;
-  } catch {
-    return null;
-  }
-}
-function useReducedMotion2() {
-  const [reduced, setReduced] = (0, import_react23.useState)(Platform_default.OS === "web" && webMedia2()?.matches === true);
-  (0, import_react23.useEffect)(() => {
-    if (Platform_default.OS !== "web") {
-      let live = true;
-      void AccessibilityInfo_default.isReduceMotionEnabled().then((value) => live && setReduced(value));
-      const subscription = AccessibilityInfo_default.addEventListener("reduceMotionChanged", setReduced);
-      return () => {
-        live = false;
-        subscription.remove();
-      };
-    }
-    const media = webMedia2();
-    if (!media) return;
-    setReduced(media.matches === true);
-    const onChange = (event3) => setReduced(event3.matches === true);
-    media.addEventListener?.("change", onChange);
-    return () => media.removeEventListener?.("change", onChange);
-  }, []);
-  return reduced;
-}
 function PressScale({
   static: isStatic,
   style,
@@ -44092,7 +44062,7 @@ function PressScale({
   ...props
 }) {
   const scale = (0, import_react23.useRef)(new Animated_default2.Value(1)).current;
-  const reduced = useReducedMotion2();
+  const reduced = useReducedMotion();
   const to = (toValue) => Animated_default2.timing(scale, { toValue, duration: 150, easing: easeOut(), useNativeDriver: nativeDriver() }).start();
   const [pressed, setPressed] = (0, import_react23.useState)(false);
   const [hovered, setHovered] = (0, import_react23.useState)(false);
@@ -44124,7 +44094,7 @@ function PressScale({
   );
 }
 function IconSwap({ swapKey, size, children }) {
-  const reduced = useReducedMotion2();
+  const reduced = useReducedMotion();
   const [shown, setShown] = (0, import_react23.useState)(swapKey);
   const [leaving, setLeaving] = (0, import_react23.useState)(null);
   const last = (0, import_react23.useRef)(children);
@@ -44163,7 +44133,7 @@ function StaggerRoot({ children }) {
 var ENTER_MS = 300;
 var STAGGER_MS = 60;
 function Presence({ show, order = 0, raised: raised2 = false, children }) {
-  const reduced = useReducedMotion2();
+  const reduced = useReducedMotion();
   const start = (0, import_react23.useContext)(StaggerStart);
   const [mounted, setMounted] = (0, import_react23.useState)(show);
   const last = (0, import_react23.useRef)(children);
@@ -44219,10 +44189,14 @@ function blurStyle(enter, exit) {
   const amount = Animated_default2.add(enter.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }), exit.interpolate({ inputRange: [0, 1], outputRange: [0, 4] }));
   return { filter: amount.interpolate({ inputRange: [0, 4], outputRange: ["blur(0px)", "blur(4px)"] }) };
 }
+function StillDot({ color, label, size = 12, style }) {
+  const dot = Math.round(size / 2);
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(View_default, { accessibilityRole: "progressbar", accessibilityLabel: label, style: [{ width: size, height: size, alignItems: "center", justifyContent: "center" }, style], children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(View_default, { style: { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 } }) });
+}
 function LoadingMark({ color, label, style, dot = 10 }) {
-  const reduced = useReducedMotion2();
+  const reduced = useReducedMotion();
   if (!reduced) return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(ActivityIndicator_default, { accessibilityLabel: label, color, style });
-  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(View_default, { accessibilityRole: "progressbar", accessibilityLabel: label, style: [{ width: dot, height: dot, alignItems: "center", justifyContent: "center" }, style], children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(View_default, { style: { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 } }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(StillDot, { color, label, size: dot * 2, style });
 }
 
 // client/spinner.tsx
@@ -44419,13 +44393,13 @@ function useWorkingInk(colors6, surface = "surface0", restsOn = "surface0") {
 // client/spinner.tsx
 var import_jsx_runtime10 = __toESM(require_jsx_runtime(), 1);
 function Spinner({ color, size = 12 }) {
-  const reduced = useReducedMotion2();
-  const dot = Math.max(4, Math.round(size / 2));
-  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(View_default, { accessibilityLabel: messages.status.working, style: { width: size, height: size, alignItems: "center", justifyContent: "center" }, children: reduced ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(View_default, { style: { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color } }) : Platform_default.OS === "ios" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ActivityIndicator_default, { size: "small", color, style: { transform: [{ scale: size / 20 }] } }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ActivityIndicator_default, { size, color }) });
+  const reduced = useReducedMotion();
+  if (reduced) return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(StillDot, { color, label: messages.status.working, size });
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(View_default, { accessibilityLabel: messages.status.working, style: { width: size, height: size, alignItems: "center", justifyContent: "center" }, children: Platform_default.OS === "ios" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ActivityIndicator_default, { size: "small", color, style: { transform: [{ scale: size / 20 }] } }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ActivityIndicator_default, { size, color }) });
 }
 function StalledPulse({ color, size = 12 }) {
   const opacity = (0, import_react26.useRef)(new Animated_default2.Value(1)).current;
-  const reduced = useReducedMotion2();
+  const reduced = useReducedMotion();
   (0, import_react26.useEffect)(() => {
     if (reduced) {
       opacity.setValue(1);
@@ -44441,10 +44415,6 @@ function StalledPulse({ color, size = 12 }) {
     return () => loop5.stop();
   }, [opacity, reduced]);
   return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Animated_default2.View, { accessibilityLabel: messages.possiblyStalled, style: { width: size, height: size, opacity }, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Icon2, { name: "TriangleAlert", size, color }) });
-}
-function StillDot({ color, label, size = 12 }) {
-  const dot = Math.round(size / 2);
-  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(View_default, { accessibilityLabel: label, style: { width: size, height: size, alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(View_default, { style: { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.5 } }) });
 }
 function WorkingIcon({ liveness, colors: colors6, surface = "surface0", size = 12 }) {
   const ink = useWorkingInk(colors6, surface);
@@ -46662,7 +46632,7 @@ function WorkingIndicator({
   size = 13,
   reduced: known
 }) {
-  const motionReduced = useReducedMotion2();
+  const motionReduced = useReducedMotion();
   const reduced = known ?? motionReduced;
   const resolved = workingIndicatorOf(style);
   const ink = useWorkingInk(colors6, surface, restsOn);
@@ -46897,7 +46867,7 @@ function TabStrip({
   const revealed = (0, import_react36.useRef)(null);
   const size = (0, import_react36.useRef)({ viewport: 0, content: 0, offset: 0 });
   const [hidden, setHidden] = (0, import_react36.useState)({ before: false, after: false });
-  const reduced = useReducedMotion2();
+  const reduced = useReducedMotion();
   const tabNodes = (0, import_react36.useRef)(/* @__PURE__ */ new Map());
   const panelId = `${idBase}-panel`;
   const scroll = overflow === "scroll";
@@ -48420,9 +48390,10 @@ var LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" wi
 
 // client/logo.tsx
 var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
-function Logo({ size }) {
-  const svg2 = LOGO_SVG.replace('width="512" height="512"', `width="${size}" height="${size}"`);
-  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { role: "img", "aria-label": "fishbone Progress logo", style: { width: size, height: size, flex: "none", display: "block" }, dangerouslySetInnerHTML: { __html: svg2 } });
+function Logo({ size, decorative = false }) {
+  const svg2 = LOGO_SVG.replace(/<title>[^<]*<\/title>/, "").replace(/\bwidth="512"/, `width="${size}"`).replace(/\bheight="512"/, `height="${size}"`).replace(/<svg\b/, `<svg aria-hidden="true" focusable="false"`);
+  const style = { width: size, height: size, flex: "none", display: "block" };
+  return decorative ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { "aria-hidden": "true", style, dangerouslySetInnerHTML: { __html: svg2 } }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { role: "img", "aria-label": "fishbone Progress logo", style, dangerouslySetInnerHTML: { __html: svg2 } });
 }
 
 // client/wordmark-svg.ts
@@ -48432,23 +48403,23 @@ var WORDMARK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 225.6 1
 var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
 var LOGO_SIZE = 37;
 var LOCKUP_GAP = 10;
-var [, viewWidth, viewHeight] = WORDMARK_SVG.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).map(Number);
+var VIEWBOX_FALLBACK = { width: 225.6, height: 109.23 };
+var viewBoxMatch = WORDMARK_SVG.match(/viewBox\s*=\s*["']0\s+0\s+([\d.]+)\s+([\d.]+)["']/);
+var viewWidth = Number(viewBoxMatch?.[1]) || VIEWBOX_FALLBACK.width;
+var viewHeight = Number(viewBoxMatch?.[2]) || VIEWBOX_FALLBACK.height;
 function wordmarkSize(logoHeight = LOGO_SIZE) {
   const round = (value) => Math.round(value * 100) / 100;
   return { width: round(logoHeight * viewWidth / 100), height: round(logoHeight * viewHeight / 100) };
 }
 function Wordmark({ colors: colors6, logoHeight = LOGO_SIZE }) {
   const { width, height } = wordmarkSize(logoHeight);
-  const svg2 = WORDMARK_SVG.replace(/<title>[^<]*<\/title>/, "").replace(
-    / role="img" aria-label="[^"]*"/,
-    ` width="${width}" height="${height}" aria-hidden="true" focusable="false" style="display:block"`
-  );
+  const svg2 = WORDMARK_SVG.replace(/<title>[^<]*<\/title>/, "").replace(/\srole="img"/, "").replace(/\saria-label="[^"]*"/, "").replace(/<svg\b/, `<svg width="${width}" height="${height}" aria-hidden="true" focusable="false" style="display:block"`);
   const style = { width, height, flex: "none", display: "block", color: colors6.foreground, "--fb-wm-faded": colors6.foregroundMuted };
   return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { role: "img", "aria-label": messages.productName, style, dangerouslySetInnerHTML: { __html: svg2 } });
 }
 function BrandLockup({ colors: colors6, gear, heading: heading2 = false }) {
   return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: LOCKUP_GAP }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Logo, { size: LOGO_SIZE }),
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Logo, { size: LOGO_SIZE, decorative: true }),
     heading2 ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(View_default, { accessibilityRole: "header", style: { flexShrink: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Wordmark, { colors: colors6 }) }) : /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Wordmark, { colors: colors6 }),
     gear ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(View_default, { style: { marginLeft: "auto", height: LOGO_SIZE, justifyContent: "center" }, children: gear }) : null
   ] });
@@ -50604,7 +50575,7 @@ function statTile({ colors: colors6, id: id2, icon, hue, label, value, spoken })
   );
 }
 function Segment({ colors: colors6, segment, quiet, running, label }) {
-  const reduced = useReducedMotion2();
+  const reduced = useReducedMotion();
   const state = segmentState(segment, quiet);
   const paint = segmentPaint(state, colors6, { reduced, running });
   return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(

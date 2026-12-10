@@ -204,7 +204,8 @@ test("the open gear menu is on top of the bar's section it hangs over", { timeou
 // above the sections below it, and the bar is raised with it only so its tooltip can paint over the
 // header's text. At rest it is not raised (z-index 0, RN-web's default for a View).
 const barSection = `(() => {
-  const logo = document.querySelector('[aria-label="fishbone Progress logo"]');
+  // #302: the lockup logo is decorative; its wrapper is found by the svg's 512 viewBox.
+  const logo = ([...document.querySelectorAll("svg")].find((node) => node.getAttribute("viewBox") === "0 0 512 512") || null)?.parentElement;
   let header = logo;
   while (header && getComputedStyle(header).zIndex !== "2") header = header.parentElement;
   const segment = document.querySelector("[data-testid^='progress-segment-']");

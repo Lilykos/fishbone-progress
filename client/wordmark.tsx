@@ -19,7 +19,13 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 export const LOGO_SIZE = 37;
 export const LOCKUP_GAP = 10;
 
-const [, viewWidth, viewHeight] = WORDMARK_SVG.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)!.map(Number);
+// Fail-soft (#302): a formatting change in the generated SVG defaults the size below
+// instead of crashing the panel on a non-null match. The fallbacks are the current
+// viewBox (225.6 x 109.23), so a miss draws the wordmark at exactly today's size.
+const VIEWBOX_FALLBACK = { width: 225.6, height: 109.23 };
+const viewBoxMatch = WORDMARK_SVG.match(/viewBox\s*=\s*["']0\s+0\s+([\d.]+)\s+([\d.]+)["']/);
+const viewWidth = Number(viewBoxMatch?.[1]) || VIEWBOX_FALLBACK.width;
+const viewHeight = Number(viewBoxMatch?.[2]) || VIEWBOX_FALLBACK.height;
 
 // The wordmark's box for a logo of `logoHeight` px.
 export function wordmarkSize(logoHeight: number = LOGO_SIZE): { width: number; height: number } {
@@ -32,21 +38,24 @@ export function wordmarkSize(logoHeight: number = LOGO_SIZE): { width: number; h
 // takes the theme's foreground (currentColor) and "fishbone" its muted one (--fb-wm-faded).
 export function Wordmark({ colors, logoHeight = LOGO_SIZE }: { colors: Colors; logoHeight?: number }) {
   const { width, height } = wordmarkSize(logoHeight);
-  const svg = WORDMARK_SVG.replace(/<title>[^<]*<\/title>/, "").replace(
-    / role="img" aria-label="[^"]*"/,
-    ` width="${width}" height="${height}" aria-hidden="true" focusable="false" style="display:block"`,
-  );
+  // Strip the svg's own image name attribute by attribute (order-insensitive, #302), then
+  // hide the svg itself: the wrapper div is the one image a screen reader hears.
+  const svg = WORDMARK_SVG.replace(/<title>[^<]*<\/title>/, "")
+    .replace(/\srole="img"/, "")
+    .replace(/\saria-label="[^"]*"/, "")
+    .replace(/<svg\b/, `<svg width="${width}" height="${height}" aria-hidden="true" focusable="false" style="display:block"`);
   const style = { width, height, flex: "none", display: "block", color: colors.foreground, "--fb-wm-faded": colors.foregroundMuted } as React.CSSProperties;
   return <div role="img" aria-label={m.productName} style={style} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 // The header's first row: the logo, the wordmark beside it with their tops aligned, and the
 // gear at the right, centred on the logo. With no run drawn the wordmark is the panel's
-// heading (`heading`); with a run, the run's title below is.
+// heading (`heading`); with a run, the run's title below is. The logo is decorative here
+// (#302): the wordmark alone announces the brand, once.
 export function BrandLockup({ colors, gear, heading = false }: { colors: Colors; gear?: React.ReactNode; heading?: boolean }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: LOCKUP_GAP }}>
-      <Logo size={LOGO_SIZE} />
+      <Logo size={LOGO_SIZE} decorative />
       {heading ? (
         <View accessibilityRole="header" style={{ flexShrink: 0 }}>
           <Wordmark colors={colors} />
