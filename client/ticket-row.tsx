@@ -31,7 +31,6 @@ export function TicketList({
   now,
   workspaceId,
   workspaceDirectory,
-  navigation,
   view,
 }: {
   colors: Colors;
@@ -40,12 +39,11 @@ export function TicketList({
   now: number;
   workspaceId: string;
   workspaceDirectory: string;
-  navigation: PluginWorkspacePanelProps["navigation"];
   view: TicketViewState;
 }) {
   const label = ITEM_LABEL;
   // A ticket's source opens from its row through the panel's attachment opener (#74).
-  const opener = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation });
+  const opener = useAttachmentOpener({ workspaceId, workspaceDirectory });
   const openSource = (ticket: Ticket) => {
     const attachment = ticketSourceAttachment(ticket);
     if (attachment) void opener.open(attachment);

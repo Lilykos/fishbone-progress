@@ -65,7 +65,9 @@ export function StackedDialog({
   const push = (step: Step) => setSteps((current) => [...current, step]);
   const replaceTop = (step: Step) => setSteps((current) => [...current.slice(0, -1), step]);
   const opener = useAttachmentOpener({
-    ...context,
+    workspaceId: context.workspaceId,
+    workspaceDirectory: context.workspaceDirectory,
+    runId: context.runId,
     onPreview: (attachment) => push({ kind: "preview", attachment, group: galleryFiles(group.current), fullScreen: false }),
   });
   const openAttachment = (attachment: Attachment, from: Attachment[]) => {

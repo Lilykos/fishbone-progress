@@ -2,7 +2,6 @@ import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import React, { useState } from "react";
 import { Platform, Text, View } from "react-native";
-import { useToolsState } from "./launcher";
 import { messages as m } from "./i18n";
 import { PressScale } from "./motion";
 
@@ -12,8 +11,7 @@ const mono = () => (Platform.OS === "ios" ? "Menlo" : "monospace");
 
 // #57: the empty state leads with the prompt to hand an agent. Raw commands
 // and the progress file's path stay behind one expandable details press.
-export function EmptyState({ colors, hostId, workspaceId, file }: { colors: Colors; hostId: string; workspaceId: string; file: string }) {
-  const tools = useToolsState(hostId);
+export function EmptyState({ colors, workspaceId, file }: { colors: Colors; workspaceId: string; file: string }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const copyStarter = async () => {
@@ -43,7 +41,7 @@ export function EmptyState({ colors, hostId, workspaceId, file }: { colors: Colo
         <Icon name="Copy" size={14} color={colors.accentForeground} />
         <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.starterCopy}</Text>
       </PressScale>
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{tools === "on" ? m.emptyIntroTools : m.emptyIntroLead}</Text>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{m.emptyIntroLead}</Text>
       <PressScale
         accessibilityRole="button"
         aria-expanded={open}
@@ -61,12 +59,6 @@ export function EmptyState({ colors, hostId, workspaceId, file }: { colors: Colo
               {`fishbone-progress start "Build the export feature"\nfishbone-progress ticket add "Export button" --points 3`}
             </Text>
           </View>
-          {/* The other way to start, next to the command it replaces. */}
-          {tools === "off" ? (
-            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-              <Text style={{ color: colors.foreground, fontWeight: "600" }}>{m.toolsNote[0]}</Text> {m.toolsNote[1]}
-            </Text>
-          ) : null}
           {/* So people know nothing lands in the repo. */}
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
             {m.savedOutside[0]}

@@ -18,7 +18,6 @@ const SKILL_TARGET = "/tmp/home/.claude/skills";
 
 type Stub = {
   launcher?: { path: string; state: string; onPath: boolean };
-  tools?: "unsupported" | "off" | "on";
   skill?: { state: string; targets: { path: string; state: string }[]; manager?: "skillshare" };
   installLauncher?: () => unknown;
   installSkill?: () => unknown;
@@ -77,7 +76,9 @@ function stubOrca(stub: Stub) {
         if (stub.failLauncher?.()) throw new Error("Connection unavailable");
         return stub.launcher ?? { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true };
       case "progress.tools.status":
-        return { state: stub.tools ?? "unsupported" };
+        // #309: the real worker keeps this handler registered and always
+        // answers "unsupported"; the panel must never ask (asserted below).
+        return { state: "unsupported" };
       case "progress.skill.status":
         return stub.skill ?? { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] };
       case "progress.skill.read":
@@ -195,7 +196,6 @@ test("first use: one setup checklist, a starter prompt, and details behind a pre
 test("a healthy setup stays quiet and never installs, syncs or opens an agent", async () => {
   const { requests, settingWrites } = stubOrca({
     launcher: { path: "/tmp/home/.local/bin/fishbone-progress", state: "current", onPath: true },
-    tools: "unsupported",
     skill: { state: "current", targets: [{ path: "/tmp/home/.claude/skills/fishbone-progress", state: "current" }] },
   });
   const view = await mount();
@@ -205,10 +205,11 @@ test("a healthy setup stays quiet and never installs, syncs or opens an agent", 
   assert.doesNotMatch(view.text(), /Setup/, "the panel does not announce a healthy setup");
   assert.ok(view.button("Copy a starter prompt for an agent"), "the starter prompt is still the empty state's lead");
   assert.deepEqual(
-    requests.map((request) => request.name).filter((name) => !/^(adapter\.workspaces?|progress\.(get|attention|needs-you|whats-new\.get|launcher\.status|tools\.status|skill\.status))$/.test(name)),
+    requests.map((request) => request.name).filter((name) => !/^(adapter\.workspaces?|progress\.(get|attention|needs-you|whats-new\.get|launcher\.status|skill\.status))$/.test(name)),
     [],
     "opening the panel only reads",
   );
+  assert.equal(requests.some((request) => request.name === "progress.tools.status"), false, "#309: the panel no longer polls the always-unsupported tools status");
   assert.deepEqual(settingWrites, [], "opening the panel writes no settings");
   await view.unmount();
 });

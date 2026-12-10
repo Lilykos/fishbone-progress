@@ -43562,17 +43562,7 @@ var messages = {
   noWorkspaceBody: "Open a workspace to see its progress.",
   unknownError: "something went wrong",
   noProgress: "No progress recorded yet",
-  emptyIntroTools: "An agent working in this worktree records progress with the Progress tools Paseo gives it. It shows up here as soon as the first run starts.",
   emptyIntroLead: "Copy the starter prompt into an agent working in this worktree; its progress shows up here as soon as the run starts.",
-  toolsOn: "Agents record progress with Paseo tools. The paseo-progress command is a fallback for agents without them.",
-  toolsNote: [
-    "Let agents record progress without the command.",
-    "Paseo can hand agents the Progress tools directly. Nothing to install, and every update shows which agent sent it. Turning this on also lets agents start, message and stop other agents. To turn it on, open Settings \u2192 your host \u2192 Agents \u2192 Enable Paseo tools, then start a new chat or reload one."
-  ],
-  agentTools: "Agent tools",
-  paseoTools: "Paseo tools",
-  toolsStateOn: "On",
-  toolsStateOff: "Off",
   finished: "Finished",
   lastUpdated: "Updated",
   activity: "Activity",
@@ -44659,7 +44649,6 @@ function absolutePath(path, root) {
 function useAttachmentOpener({
   workspaceId,
   workspaceDirectory,
-  navigation,
   runId,
   onPreview
 }) {
@@ -44696,8 +44685,7 @@ function useAttachmentOpener({
   async function open2(attachment) {
     if (attachment.url) {
       try {
-        if (navigation?.openBrowser) navigation.openBrowser({ url: attachment.url, workspaceId });
-        else await openExternalUrl(attachment.url);
+        await openExternalUrl(attachment.url);
       } catch {
         toast.error(messages.linkFailure);
       }
@@ -48025,7 +48013,9 @@ function StackedDialog({
   const push = (step) => setSteps((current) => [...current, step]);
   const replaceTop = (step) => setSteps((current) => [...current.slice(0, -1), step]);
   const opener = useAttachmentOpener({
-    ...context,
+    workspaceId: context.workspaceId,
+    workspaceDirectory: context.workspaceDirectory,
+    runId: context.runId,
     onPreview: (attachment) => push({ kind: "preview", attachment, group: galleryFiles(group.current), fullScreen: false })
   });
   const openAttachment = (attachment, from) => {
@@ -48561,7 +48551,8 @@ function mountClient(contribute2, root) {
     // The palette command lives in orca-plugin.json; the worker opens the panel.
     addCommandCenterItem: () => () => {
     },
-    // The panel contributes no file editors, so upstream's file-panel call is
+    // SDK stand-in, intentionally no-op under Orca (#309): the panel
+    // contributes no file editors, so upstream's file-panel call is
     // accepted and remembered nowhere: storing an editor nothing ever mounts was
     // dead state kept alive by its own plumbing (#150 review).
     addFilePanel: () => () => {
@@ -48574,7 +48565,8 @@ function mountClient(contribute2, root) {
         return { settings };
       });
     },
-    // Orca agents run in terminals: there is no chat timeline to draw rows in.
+    // SDK stand-ins, intentionally no-op under Orca (#309): Orca agents run
+    // in terminals: there is no chat timeline to draw rows in.
     addTimelineTransformer: () => () => {
     },
     addTimelineRenderer: () => () => {
@@ -48863,16 +48855,6 @@ function launcherNotice(status, m2 = messages) {
       return status.onPath ? null : { text: m2.launcherOffPath(status.path) };
   }
 }
-function setupNotice(status, tools, m2 = messages) {
-  const notice = launcherNotice(status, m2);
-  if (tools !== "on") return notice;
-  return notice?.action ? { text: m2.toolsOn, action: notice.action } : null;
-}
-function useToolsState(hostId) {
-  const fetchStatus = useRpc(getToolsStatus);
-  const status = useQuery({ queryKey: ["progress", "tools", hostId], queryFn: () => fetchStatus({}), staleTime: 6e4, retry: false });
-  return status.data?.state ?? (status.isError ? "unsupported" : null);
-}
 function skillNotice(status, m2 = messages) {
   const folders = (state) => [...new Set(status.targets.filter((target) => target.state === state).map((target) => folderOf(target.path)))];
   const skipped = folders("foreign").length ? m2.skillSkipped(folders("foreign").join(m2.listSeparator)) : "";
@@ -48897,10 +48879,10 @@ function skillNotice(status, m2 = messages) {
 function folderOf(path) {
   return path.replace(/[\\/]fishbone-progress$/, "");
 }
-function setupRows(launcher, tools, skill, m2 = messages) {
+function setupRows(launcher, skill, m2 = messages) {
   const rows = [];
   if (launcher) {
-    const notice = tools ? setupNotice(launcher, tools, m2) : launcherNotice(launcher, m2);
+    const notice = launcherNotice(launcher, m2);
     if (notice) {
       rows.push({ id: "command", icon: "Terminal", title: m2.commandRow, text: notice.text, action: notice.action, repair: notice.action ? "command" : void 0 });
     }
@@ -48995,9 +48977,8 @@ function useSetupRemoval(hostId) {
 }
 function SetupChecklist({ colors: colors6, hostId }) {
   const launcher = useLauncher(hostId);
-  const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
-  const rows = setupRows(launcher.status, tools, skill.status, messages);
+  const rows = setupRows(launcher.status, skill.status, messages);
   const failed = launcher.error ?? skill.error;
   const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
   if (!rows.length && failed) {
@@ -51143,8 +51124,7 @@ function clearButton(colors6, hint, text3, onPress) {
 var import_react55 = __toESM(require_react(), 1);
 var import_jsx_runtime47 = __toESM(require_jsx_runtime(), 1);
 var mono2 = () => Platform_default.OS === "ios" ? "Menlo" : "monospace";
-function EmptyState({ colors: colors6, hostId, workspaceId, file }) {
-  const tools = useToolsState(hostId);
+function EmptyState({ colors: colors6, workspaceId, file }) {
   const toast = useToast();
   const [open2, setOpen] = (0, import_react55.useState)(false);
   const copyStarter = async () => {
@@ -51173,7 +51153,7 @@ function EmptyState({ colors: colors6, hostId, workspaceId, file }) {
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: tools === "on" ? messages.emptyIntroTools : messages.emptyIntroLead }),
+    /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: messages.emptyIntroLead }),
     /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)(
       PressScale,
       {
@@ -51191,11 +51171,6 @@ function EmptyState({ colors: colors6, hostId, workspaceId, file }) {
     open2 ? /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)(View_default, { style: { gap: 10 }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(View_default, { style: { backgroundColor: colors6.surface1, borderRadius: 6, padding: 10 }, children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(Text_default, { selectable: true, style: { color: colors6.foreground, fontFamily: mono2(), fontSize: 12, lineHeight: 18 }, children: `fishbone-progress start "Build the export feature"
 fishbone-progress ticket add "Export button" --points 3` }) }),
-      tools === "off" ? /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(Text_default, { style: { color: colors6.foreground, fontWeight: "600" }, children: messages.toolsNote[0] }),
-        " ",
-        messages.toolsNote[1]
-      ] }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 18 }, children: [
         messages.savedOutside[0],
         /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(Text_default, { selectable: true, style: { color: colors6.foreground }, children: file }),
@@ -51263,11 +51238,10 @@ function TicketList({
   now,
   workspaceId,
   workspaceDirectory,
-  navigation,
   view
 }) {
   const label = ITEM_LABEL;
-  const opener = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation });
+  const opener = useAttachmentOpener({ workspaceId, workspaceDirectory });
   const openSource = (ticket) => {
     const attachment = ticketSourceAttachment(ticket);
     if (attachment) void opener.open(attachment);
@@ -51503,7 +51477,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(WhatsNewBanner, { colors: colors6, host }),
         /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(SetupChecklist, { colors: colors6, hostId: host.id }),
         /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(NeedsYouSection, { colors: colors6, workspaceId, navigation }),
-        /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(Presence, { show: Boolean(result && !result.configured), children: result && !result.configured ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(EmptyState, { colors: colors6, hostId: host.id, workspaceId, file: result.file }) : null }),
+        /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(Presence, { show: Boolean(result && !result.configured), children: result && !result.configured ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(EmptyState, { colors: colors6, workspaceId, file: result.file }) : null }),
         result?.configured ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
           DashboardView,
           {
@@ -51695,7 +51669,6 @@ function DashboardView({
                 now,
                 workspaceId,
                 workspaceDirectory,
-                navigation,
                 view
               }
             ),
@@ -51783,10 +51756,9 @@ function Section({
 }
 function SetupSettings({ colors: colors6, hostId }) {
   const launcher = useLauncher(hostId);
-  const tools = useToolsState(hostId);
   const skill = useSkill(hostId);
   const removal = useSetupRemoval(hostId);
-  const rows = setupRows(launcher.status, tools, skill.status, messages);
+  const rows = setupRows(launcher.status, skill.status, messages);
   const pending = (row) => row.repair === "command" ? launcher.pending : row.repair === "skill" ? skill.pending : false;
   const failed = launcher.error ?? skill.error;
   const reload = () => void Promise.all([launcher.reload(), skill.reload()]);
@@ -51883,12 +51855,8 @@ function AgentSettings({ colors: colors6, hostId }) {
   const document2 = useQuery({ queryKey: ["progress", "skill-document", hostId], queryFn: () => fetchSkill({}), staleTime: 6e4 });
   const [open2, setOpen] = (0, import_react57.useState)(false);
   const blocks = document2.data ? withoutTitle(parseBlocks(document2.data.markdown)) : [];
-  const tools = useToolsState(hostId);
   return /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(import_jsx_runtime52.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(Section, { colors: colors6, id: "agent", icon: "Sparkles", title: messages.agentSkill, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(SettingsAction, { first: true, label: messages.skillName, hint: document2.data?.description || void 0, actionLabel: messages.viewSkill, onPress: () => setOpen(true) }),
-      tools === "on" || tools === "off" ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(SettingsRow, { label: messages.paseoTools, hint: tools === "on" ? messages.toolsOn : messages.toolsNote[1], children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12 }, children: tools === "on" ? messages.toolsStateOn : messages.toolsStateOff }) }) : null
-    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Section, { colors: colors6, id: "agent", icon: "Sparkles", title: messages.agentSkill, children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(SettingsAction, { first: true, label: messages.skillName, hint: document2.data?.description || void 0, actionLabel: messages.viewSkill, onPress: () => setOpen(true) }) }),
     /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Modal, { title: messages.skillName, icon: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Icon2, { name: "Sparkles", size: 16, color: colors6.foregroundMuted }), open: open2, onOpenChange: setOpen, children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Modal.Content, { children: document2.error ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Text_default, { style: mutedText(colors6), children: messages.readError(errorText(document2.error, messages.unknownError)) }) : !document2.data ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Text_default, { style: mutedText(colors6), children: messages.loading }) : /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(View_default, { style: { gap: 8 }, children: blocks.map((block2, index) => /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(BlockView, { colors: colors6, block: block2, first: index === 0 }, index)) }) }) })
   ] });
 }

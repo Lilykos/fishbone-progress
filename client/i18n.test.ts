@@ -85,9 +85,10 @@ test("every catalog key is read somewhere, or is listed as deliberately kept", (
   for (const file of files) {
     for (const match of withoutComments(readFileSync(join(directory, file), "utf8")).matchAll(/\b(?:m|messages)\.([A-Za-z][A-Za-z0-9]*)/g)) read.add(match[1]);
   }
-  // Kept on purpose: the Paseo agent-tools copy. Orca reports that feature as
-  // unsupported, so these strings never render; they stay as upstream's words.
-  const kept = new Set(["agentTools"]);
+  // #309: no key is kept unread any more. The Paseo agent-tools copy that
+  // was kept here is deleted with the branches that read it, because Orca's
+  // tools handler can never produce the states that rendered it.
+  const kept = new Set<string>();
   const unread = Object.keys(messages).filter((key) => !read.has(key) && !kept.has(key));
   assert.deepEqual(unread, [], "a catalog key no screen reads should be deleted, not carried");
 });

@@ -8,6 +8,11 @@ export interface PluginRpcContract<InputSchema extends ZodType = ZodType, Output
   input: InputSchema;
   output: OutputSchema;
 }
+// SDK stand-in surface (#309): `RpcOutput` is used in-repo
+// (client/dashboard-query.ts); `RpcInput` is its symmetric sibling from the
+// Paseo SDK this file stands in for and currently has no in-repo caller.
+// Retained and labelled rather than deleted on scan evidence alone — it is
+// part of the named `@getpaseo/plugin` package surface this adapter mirrors.
 export type RpcInput<Contract extends PluginRpcContract> = ZodOutput<Contract["input"]>;
 export type RpcOutput<Contract extends PluginRpcContract> = ZodInput<Contract["output"]>;
 

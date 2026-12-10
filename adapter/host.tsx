@@ -145,7 +145,8 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
     },
     // The palette command lives in orca-plugin.json; the worker opens the panel.
     addCommandCenterItem: () => () => {},
-    // The panel contributes no file editors, so upstream's file-panel call is
+    // SDK stand-in, intentionally no-op under Orca (#309): the panel
+    // contributes no file editors, so upstream's file-panel call is
     // accepted and remembered nowhere: storing an editor nothing ever mounts was
     // dead state kept alive by its own plumbing (#150 review).
     addFilePanel: () => () => {},
@@ -158,7 +159,8 @@ export function mountClient(contribute: (client: PluginClientContext) => void | 
           return { settings };
         });
     },
-    // Orca agents run in terminals: there is no chat timeline to draw rows in.
+    // SDK stand-ins, intentionally no-op under Orca (#309): Orca agents run
+    // in terminals: there is no chat timeline to draw rows in.
     addTimelineTransformer: () => () => {},
     addTimelineRenderer: () => () => {},
     addComposerPill({ workspaceId, agentId, button }) {

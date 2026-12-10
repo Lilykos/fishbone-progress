@@ -13,7 +13,6 @@ import { orcaFrame } from "../adapter/client-core";
 export { type Attachment, attachmentIcon, deliverableAttachment, isPage, questionAttachments, shortName, ticketSourceAttachment } from "../shared/attachments";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
-type Navigation = PluginWorkspacePanelProps["navigation"];
 
 // Shown in Paseo's preview dialog rather than handed to another app.
 export function isPreviewable(attachment: Attachment): boolean {
@@ -43,13 +42,11 @@ export function absolutePath(path: string, root: string): string {
 export function useAttachmentOpener({
   workspaceId,
   workspaceDirectory,
-  navigation,
   runId,
   onPreview,
 }: {
   workspaceId: string;
   workspaceDirectory: string;
-  navigation?: Navigation;
   // Reading an earlier run's file: its deliverable ids live in that run.
   runId?: number;
   onPreview?(attachment: Attachment): void;
@@ -93,8 +90,10 @@ export function useAttachmentOpener({
   async function open(attachment: Attachment) {
     if (attachment.url) {
       try {
-        if (navigation?.openBrowser) navigation.openBrowser({ url: attachment.url, workspaceId });
-        else await openExternalUrl(attachment.url);
+        // #309: links open through the host's external opener. Upstream's
+        // `navigation.openBrowser` branch is gone: the Orca host never
+        // supplied it (adapter/host.tsx), so it could never run here.
+        await openExternalUrl(attachment.url);
       } catch {
         toast.error(m.linkFailure);
       }
