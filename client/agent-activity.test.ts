@@ -3,6 +3,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import { contextCurrentValue } from "../test-support/react-context.ts";
 import type { AgentSnapshot } from "../adapter/client-core.ts";
 import type { Ticket } from "../shared/dashboard.ts";
 import { LABEL_INK } from "./ticket-colors.ts";
@@ -12,6 +13,7 @@ import { LABEL_INK } from "./ticket-colors.ts";
 // about the ticket. Another agent in the workspace is not the ticket's owner.
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function findAll(node: unknown, matches: (props: Record<string, any>) => boolean): Element[] {
@@ -113,7 +115,7 @@ function harness(narrow = false) {
       ...React,
       // No provider is mounted, so every context reads its own default (#55). The narrow
       // context is the only one whose default is false, so only it takes the `narrow` switch.
-      useContext: (context: any) => (context?._currentValue === false ? narrow : (context?._currentValue ?? null)),
+      useContext: (context: unknown) => { const value = contextCurrentValue(context); return value === false ? narrow : (value ?? null); },
       useState(initial: unknown) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;

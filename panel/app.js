@@ -30525,6 +30525,16 @@ function minutesSince(iso, nowMs) {
   return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
 }
 
+// client/errors.ts
+function messageOf(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+function errorText(error2, fallback) {
+  const message = error2?.message;
+  if (typeof message !== "string") return fallback;
+  return message.replace(/^Request failed: /, "").replace(/ requestType=\S+(?: code=\S+)?$/, "").trim() || fallback;
+}
+
 // adapter/client-core.ts
 function orcaFrame() {
   const frame = globalThis.orca;
@@ -30569,7 +30579,7 @@ function createSettingsStore(frame, definition) {
     try {
       base2 = await read();
     } catch (error2) {
-      base2 = { status: "error", error: error2 instanceof Error ? error2.message : String(error2) };
+      base2 = { status: "error", error: messageOf(error2) };
     }
     publish();
   }
@@ -30581,7 +30591,7 @@ function createSettingsStore(frame, definition) {
       saveError = null;
       return true;
     } catch (error2) {
-      saveError = error2 instanceof Error ? error2.message : String(error2);
+      saveError = messageOf(error2);
       return false;
     } finally {
       saving = false;
@@ -30619,7 +30629,7 @@ function createFocusStore(frame) {
   let heard = false;
   frame.on("workspace.changed", (payload) => {
     heard = true;
-    set(payload?.context);
+    set(payload.context);
   });
   return {
     get: () => current ?? null,
@@ -44631,13 +44641,6 @@ function encodeTarget(path) {
     }
   }
   return encoded;
-}
-
-// client/errors.ts
-function errorText(error2, fallback) {
-  const message = error2?.message;
-  if (typeof message !== "string") return fallback;
-  return message.replace(/^Request failed: /, "").replace(/ requestType=\S+(?: code=\S+)?$/, "").trim() || fallback;
 }
 
 // client/attachments.tsx

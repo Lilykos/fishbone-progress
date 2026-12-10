@@ -59,12 +59,12 @@ const listedByPath: Record<string, unknown> = {};
 // #279 review: while `hold` is set, the worker's by-path answer waits, as a slow
 // host call does, so a render can be checked before the answer lands.
 const pathAnswers: { hold: Promise<void> | null } = { hold: null };
-const requests: [string, any][] = [];
+const requests: [string, unknown][] = [];
 
 async function mount(element: unknown, shared?: QueryClient) {
   (globalThis as Record<string, unknown>).orca = {
     plugin: {
-      request: async (name: string, input: any) => {
+      request: async (name: string, input: { workspaceId: string; agentId: string; path: string }) => {
         requests.push([name, input]);
         if (name === "adapter.workspace") return workspaces[input?.workspaceId] ?? null;
         if (name === "adapter.agent") return liveAgents[`${input?.agentId}@${input?.workspaceId}`] ?? liveByAgentId[input?.agentId] ?? null;

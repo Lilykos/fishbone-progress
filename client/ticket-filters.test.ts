@@ -7,6 +7,7 @@ import type { Ticket } from "../shared/dashboard.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function findAll(node: unknown, matches: (props: Record<string, any>) => boolean): Element[] {

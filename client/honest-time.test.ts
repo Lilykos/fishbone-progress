@@ -6,10 +6,12 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import { contextCurrentValue } from "../test-support/react-context.ts";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function findAll(node: unknown, matches: (props: Record<string, any>) => boolean): Element[] {
@@ -56,7 +58,7 @@ function harness() {
     react: {
       ...React,
       // No provider is mounted, so every context reads its own default (#55).
-      useContext: (context: any) => context?._currentValue ?? null,
+      useContext: (context: unknown) => contextCurrentValue(context) ?? null,
       useState(initial: unknown) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;

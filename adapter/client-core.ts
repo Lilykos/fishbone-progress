@@ -4,6 +4,7 @@
 import type { output as ZodOutput, ZodType } from "zod";
 import type { SettingsDefinition } from "./plugin.ts";
 import { oneLine } from "../shared/format.ts";
+import { messageOf } from "../client/errors.ts";
 
 type Disposable = { dispose(): void };
 
@@ -16,7 +17,7 @@ export interface OrcaFrame {
     onDidChange(listener: (change: { key: string }) => void): Disposable;
   };
   host: { call(method: string, params?: unknown): Promise<unknown> };
-  on(event: string, handler: (payload: any) => void): Disposable | void;
+  on(event: string, handler: (payload: unknown) => void): Disposable | void;
 }
 
 export function orcaFrame(): OrcaFrame {
@@ -85,7 +86,7 @@ export function createSettingsStore<Schema extends ZodType>(frame: OrcaFrame, de
     try {
       base = await read();
     } catch (error) {
-      base = { status: "error", error: error instanceof Error ? error.message : String(error) };
+      base = { status: "error", error: messageOf(error) };
     }
     publish();
   }
@@ -98,7 +99,7 @@ export function createSettingsStore<Schema extends ZodType>(frame: OrcaFrame, de
       saveError = null;
       return true;
     } catch (error) {
-      saveError = error instanceof Error ? error.message : String(error);
+      saveError = messageOf(error);
       return false;
     } finally {
       saving = false;
@@ -139,9 +140,9 @@ export function createFocusStore(frame: OrcaFrame): Store<string | null> & { loa
     changes.emit();
   };
   let heard = false;
-  frame.on("workspace.changed", (payload: { context: { workspaceId?: string } | null }) => {
+  frame.on("workspace.changed", (payload: unknown) => {
     heard = true;
-    set(payload?.context);
+    set((payload as { context: { workspaceId?: string } | null }).context);
   });
   return {
     get: () => current ?? null,

@@ -71,7 +71,7 @@ test("the panel polls only once the workspace directory is known and shares one 
   const stops = [first.subscribe(() => {}), second.subscribe(() => {})];
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(calls, 1);
-  assert.equal((first.getCurrentResult().data as any)?.dashboard.workspaceDirectory, "/w");
+  assert.equal((first.getCurrentResult().data as { dashboard?: { workspaceDirectory: string } } | undefined)?.dashboard?.workspaceDirectory, "/w");
   for (const stop of stops) stop();
   cache.clear();
 });

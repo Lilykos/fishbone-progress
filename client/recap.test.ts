@@ -5,9 +5,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import type { ProgressMessages } from "./i18n.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 const NOW = Date.parse("2026-11-26T12:00:00.000Z");
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function elements(node: unknown): Element[] {
@@ -44,7 +46,7 @@ function harness() {
   const toasts: string[] = [];
   const requests: string[] = [];
   let copyFails = false;
-  let messages: any;
+  let messages: ProgressMessages;
   const h = clientHarness(directory, {
     react: {
       ...React,
@@ -70,7 +72,7 @@ function harness() {
     "@tanstack/react-query": { useQuery: () => ({ data: undefined, isPending: true, error: null }) },
     "@getpaseo/plugin/client/ui": {
       Icon: () => null,
-      Modal: Object.assign(({ open, children }: any) => (open ? children : null), { Content: ({ children }: any) => children }),
+      Modal: Object.assign(({ open, children }: { open?: boolean; children?: React.ReactNode }) => (open ? children : null), { Content: ({ children }: { children?: React.ReactNode }) => children }),
       useToast: () => ({ show: (text: string) => toasts.push(text), error: (text: string) => toasts.push(text) }),
       copyText: async (text: string) => {
         if (copyFails) throw new Error("clipboard blocked");

@@ -7,10 +7,10 @@ import { mountClient } from "./host.tsx";
 import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { waitFor } from "../test-support/wait.ts";
 
-type Listener = (payload: any) => void;
+type Listener = (payload: unknown) => void;
 
 // An Orca panel's global `orca`: the focused workspace, and the worker's answers.
-function stubOrca(context: { workspaceId: string } | null, answers: Record<string, (input: any) => unknown> = {}) {
+function stubOrca(context: { workspaceId: string } | null, answers: Record<string, (input: unknown) => unknown> = {}) {
   const listeners = new Map<string, Listener[]>();
   const requests: [string, unknown][] = [];
   // An Orca panel bridge: the focused workspace comes from the realistic fake,
@@ -500,7 +500,7 @@ test("a failed copy stays in the preview dialog and can be retried", async () =>
 test("a late open result cannot replace a reopened preview", async () => {
   let finish!: (value: unknown) => void;
   stubOrca({ workspaceId: "w-1" }, {
-    "adapter.read-page": ({ path }) => path.endsWith("new.html") ? { html: "<h1>New</h1>", name: "new.html" } : { error: "too_large" },
+    "adapter.read-page": (input: unknown) => { const { path } = input as { path: string }; return path.endsWith("new.html") ? { html: "<h1>New</h1>", name: "new.html" } : { error: "too_large" }; },
     "adapter.open-file": () => new Promise((resolve) => (finish = resolve)),
   });
   const view = await mount(panelSays("progress of"));
@@ -678,8 +678,8 @@ test("focused attention ignores a delayed old workspace after switching and stop
   const old = new Promise((resolve) => { finishOld = resolve; });
   const report = (questions: number) => ({ configured: true, questions, stuck: 0, run: "ticketsLeft", panelOpened: true });
   const { emit, requests } = stubOrca({ workspaceId: "w-1" }, {
-    "adapter.workspace": ({ workspaceId }) => ({ id: workspaceId, directory: `/${workspaceId}`, status: "running" }),
-    "progress.attention": ({ workspaceId }) => workspaceId === "w-1" ? old : report(2),
+    "adapter.workspace": (input: unknown) => { const { workspaceId } = input as { workspaceId: string }; return { id: workspaceId, directory: `/${workspaceId}`, status: "running" }; },
+    "progress.attention": (input: unknown) => (input as { workspaceId: string }).workspaceId === "w-1" ? old : report(2),
   });
   const view = await mount(panelSays("progress of"));
   await act(async () => emit("workspace.changed", { context: { workspaceId: "w-2" } }));
@@ -692,7 +692,7 @@ test("focused attention ignores a delayed old workspace after switching and stop
   await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
   assert.doesNotMatch(view.root.textContent ?? "", /1 question/);
   assert.match(view.root.textContent ?? "", /2 questions/);
-  assert.deepEqual(requests.filter(([name]) => name === "progress.attention").map(([, input]: any) => input.workspaceId), ["w-1", "w-2"]);
+  assert.deepEqual(requests.filter(([name]) => name === "progress.attention").map(([, input]: [string, unknown]) => (input as { workspaceId: string }).workspaceId), ["w-1", "w-2"]);
   assert.ok(!requests.some(([name]) => name === "adapter.workspaces"));
   await view.unmount();
 });
@@ -701,7 +701,7 @@ test("opening the panel while attention is in flight suppresses the first-run nu
   let finish!: (value: unknown) => void;
   const pending = new Promise((resolve) => { finish = resolve; });
   stubOrca({ workspaceId: "w-1" }, {
-    "adapter.workspace": ({ workspaceId }) => ({ id: workspaceId, directory: "/repo", status: "running" }),
+    "adapter.workspace": (input: unknown) => { const { workspaceId } = input as { workspaceId: string }; return { id: workspaceId, directory: "/repo", status: "running" }; },
     "progress.attention": () => pending,
   });
   const view = await mount(panelSays("progress of"));

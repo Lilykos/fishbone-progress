@@ -6,6 +6,7 @@ import { clientHarness } from "../test-support/client-harness.mjs";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 const Markdown = () => null;
@@ -55,7 +56,7 @@ test("a PDF deliverable's row has no hidden link on the web, and one on a phone"
 // reference (so a copy in this dashboard's attachments opens), exactly once, and
 // the request carries the run and add time the panel knows.
 test("pressing a PDF's row on the web opens it by reference, once", async () => {
-  const requests: Array<[string, any]> = [];
+  const requests: Array<[string, unknown]> = [];
   const h = clientHarness(directory, {
     react: { ...React, useState: (initial: unknown) => [initial, () => {}] },
     "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text" },
@@ -64,7 +65,7 @@ test("pressing a PDF's row on the web opens it by reference, once", async () => 
   });
   // The opener reads the frame from the client-core module, as the panel does.
   const clientCore = h.load("adapter/client-core");
-  clientCore.orcaFrame = () => ({ plugin: { request: async (name: string, input: any) => (requests.push([name, input]), { opened: true }) } });
+  clientCore.orcaFrame = () => ({ plugin: { request: async (name: string, input: unknown) => (requests.push([name, input]), { opened: true }) } });
   const { useAttachmentOpener } = h.load("client/attachments.tsx");
   const opener = useAttachmentOpener({ workspaceId: "w", workspaceDirectory: "/repo", runId: 3 });
   await opener.open({ ref: "D1", title: "Report", path: "docs/report.pdf", addedAt: "2026-10-30T00:00:00Z" } as never);

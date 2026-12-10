@@ -6,9 +6,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import { contextCurrentValue } from "../test-support/react-context.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function findAll(node: unknown, match: (element: Element) => boolean): Element[] {
@@ -42,7 +44,7 @@ function harness(narrow = false) {
     react: {
       ...React,
       // The narrow context starts false (#55); the null-default contexts stay null.
-      useContext: (context: any) => (context?._currentValue === null ? null : narrow),
+      useContext: (context: unknown) => (contextCurrentValue(context) === null ? null : narrow),
     },
     "react-native": {
       Platform: { OS: "web" },

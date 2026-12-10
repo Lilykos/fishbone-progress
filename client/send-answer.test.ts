@@ -31,14 +31,14 @@ const question: Question = {
   askedAt: "2026-11-26T11:00:00Z",
 };
 
-type Reply = (name: string, input: any) => unknown;
+type Reply = (name: string, input: unknown) => unknown;
 
 // The panel's worker, answered as the test scripts it.
 async function panel(replies: Reply) {
-  const requests: [string, any][] = [];
+  const requests: [string, unknown][] = [];
   (globalThis as Record<string, unknown>).orca = {
     plugin: {
-      request: async (name: string, input: any) => {
+      request: async (name: string, input: unknown) => {
         requests.push([name, input]);
         return replies(name, input);
       },
@@ -248,7 +248,7 @@ test("a second click while the first is in flight records nothing twice", async 
 test("a different answer is shown as a conflict until the user replaces it deliberately", async () => {
   const requests = await panel((name, input) => {
     if (name === "adapter.answer-target") return liveTarget;
-    if (name === "adapter.record-answer") return input.replace ? { state: "recorded", answer: { choice: "B", source: "panel" } } : { state: "conflict", recorded: { choice: "A", source: "panel" } };
+    if (name === "adapter.record-answer") return (input as { replace?: boolean }).replace ? { state: "recorded", answer: { choice: "B", source: "panel" } } : { state: "conflict", recorded: { choice: "A", source: "panel" } };
     return { state: "accepted" };
   });
   const view = await mountPanel(chosen(question, "B"));

@@ -98,7 +98,7 @@ export interface PluginTimelineItemProps<Data = unknown> extends PluginHostProps
   item: { type: "plugin"; kind: string; version: number; data: Data };
   timestamp: Date;
 }
-export type PluginTimelineTransformerContribution<Item = unknown> = { id: string; query: unknown; transform(item: any): Item | null | undefined };
+export type PluginTimelineTransformerContribution<Item = unknown> = { id: string; query: unknown; transform(item: unknown): Item | null | undefined };
 export type PluginIcon = string | { svg: string };
 
 // Upstream's composer pills (client/pills.tsx). The host draws them as a strip
@@ -143,8 +143,8 @@ export interface PluginClientContext {
   addComposerPill(contribution: { id: string; workspaceId: string; agentId?: string; button: PluginButton }): PluginButtonRegistration;
   openPanel(id: string, options: { workspaceId: string; location?: string }): void;
   openSettings(id?: string): void;
-  rpc<C extends PluginRpcContract>(contract: C, input: unknown): Promise<any>;
-  [key: string]: any;
+  rpc<C extends PluginRpcContract>(contract: C, input: unknown): Promise<unknown>;
+  [key: string]: unknown;
 }
 
 function request(name: string, input: unknown): Promise<unknown> {

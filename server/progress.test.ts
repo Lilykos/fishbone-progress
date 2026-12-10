@@ -741,7 +741,7 @@ test("a reply over budget with nothing left to trim clamps the text and says so"
 test("the handler reads the requested workspace directory without calling Paseo", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
-  const paseo = new Proxy({} as PluginHandlerContext["paseo"], {
+  const paseo = new Proxy({} as object, {
     get() {
       throw new Error("must not call paseo");
     },

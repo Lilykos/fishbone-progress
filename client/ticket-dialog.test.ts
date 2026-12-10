@@ -75,7 +75,7 @@ type Mounted = { container: HTMLElement; unmount(): Promise<void> };
 async function mount(element: unknown): Promise<Mounted> {
   (globalThis as Record<string, unknown>).orca = {
     plugin: {
-      request: async (name: string, input: any) => {
+      request: async (name: string, input: { workspaceId: string; agentId?: string }) => {
         if (name === "adapter.workspace") return workspaces[input?.workspaceId] ?? null;
         if (name === "adapter.agent") return liveAgents[`${input?.agentId}@${input?.workspaceId}`] ?? null;
         if (name === "adapter.open-workspace") {

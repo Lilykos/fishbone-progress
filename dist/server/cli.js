@@ -8357,6 +8357,11 @@ function imageMimeType(path) {
   return IMAGE_TYPES[extension(path) ?? ""] ?? null;
 }
 
+// client/errors.ts
+function messageOf(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
 // server/cli.ts
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
@@ -8513,7 +8518,7 @@ function dashboardTarget(options, dashboard, fromEnv) {
   try {
     root = dashboardRoot(options.cwd, dashboard);
   } catch (error2) {
-    throw new UsageError(`${error2.message}${hint}`);
+    throw new UsageError(`${messageOf(error2)}${hint}`);
   }
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync3(store.directory)) {
@@ -9254,7 +9259,7 @@ async function copyOrExplain(worktree, source, options = {}) {
   try {
     return await copyIntoAttachments(worktree, source, options);
   } catch (error2) {
-    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${error2.message}. Record it from inside this worktree instead.`);
+    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${messageOf(error2)}. Record it from inside this worktree instead.`);
   }
 }
 function pickRun(runs, wanted) {
@@ -9438,7 +9443,7 @@ Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
         strict: true
       });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} --version`);
       return 1;
     }
@@ -9493,7 +9498,7 @@ ${help()}`);
     try {
       parsedSpecial = parseArgs({ args: requested, options: specialOptions, allowPositionals: true, strict: true });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
       return 1;
     }
@@ -9589,7 +9594,7 @@ ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
         strict: true
       });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} ${first} <command> [options]`);
       return 1;
     }
@@ -9639,7 +9644,7 @@ ${help()}`);
         strict: true
       });
     } catch (error2) {
-      throw new UsageError(error2.message);
+      throw new UsageError(messageOf(error2));
     }
     if (parsed.values.help) {
       out(leafHelp(commandName));
@@ -9750,7 +9755,7 @@ if (isMain()) {
       process.exitCode = code;
     },
     (error2) => {
-      console.error(error2 instanceof Error ? error2.message : error2);
+      console.error(messageOf(error2));
       console.error(`Usage: ${programName()} <command> [--dashboard <path>]`);
       process.exitCode = 1;
     }

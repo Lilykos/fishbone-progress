@@ -4,6 +4,7 @@
 // #49 adds one aggregate over every local workspace: the Needs you view in the
 // panel reads the same look, so nothing is scanned twice.
 import { messages, type ProgressMessages } from "../client/i18n.ts";
+import { messageOf } from "../client/errors.ts";
 import { isLocalWorkspace, type OrcaWorkspaceRow } from "../adapter/client-core.ts";
 import type { NeedsYouItem, NeedsYouReport, NeedsYouWorkspace, RunState } from "../shared/rpc.ts";
 
@@ -240,7 +241,7 @@ export function createAttentionWatcher(deps: AttentionDeps) {
     try {
       return await run();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = messageOf(error);
       const key = `${call}\u0000${message}`;
       if (!refused.has(key)) {
         refused.add(key);

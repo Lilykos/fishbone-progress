@@ -8,6 +8,7 @@ import { clientHarness } from "../test-support/client-harness.mjs";
 // in the panel gives way to it instead of playing anyway.
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 // Runs the panel the way Paseo's web app would, one function call per render,

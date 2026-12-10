@@ -205,7 +205,7 @@ import { registerOrcaRequests } from "@getpaseo/plugin/server";
 // could otherwise let a late write by the worker land in ~/.local/state (#187 review).
 await throwawayFileHome("fishbone-progress-server-home-");
 
-function fakeHost(calls: Record<string, (params: any) => unknown>, logs: string[] = [], has?: (method: string) => boolean) {
+function fakeHost(calls: Record<string, (params: unknown) => unknown>, logs: string[] = [], has?: (method: string) => boolean) {
   const handlers = new Map<string, (input: unknown) => unknown>();
   const orca = {
     panels: { handle: (name: string, handler: (input: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
@@ -396,8 +396,8 @@ function scopedOrca(options: {
   const request = fakeHost(
     {
       "workspace.list": () => (calls.push("workspace.list"), { workspaces: options.workspaces, truncated: options.truncated ?? false }),
-      "agents.list": (params: { workspaceId?: string } | undefined) => {
-        const id = params?.workspaceId;
+      "agents.list": (params: unknown) => {
+        const id = (params as { workspaceId?: string } | undefined)?.workspaceId;
         // The worker always names a workspace: that is what scopes the answer.
         if (!id) throw new Error("agents.list needs a workspaceId");
         calls.push(`agents.list:${id}`);
@@ -416,8 +416,8 @@ function scopedOrca(options: {
         });
       },
       // Orca answers for the workspace the call names, and only that one (#262).
-      "agent.listSessions": (params: { workspaceId?: string } | undefined) => {
-        const id = params?.workspaceId;
+      "agent.listSessions": (params: unknown) => {
+        const id = (params as { workspaceId?: string } | undefined)?.workspaceId;
         calls.push(id ? `agent.listSessions:${id}` : "agent.listSessions");
         // Orca refuses a workspace it does not list, as action_failed (#262).
         if (id !== undefined && !options.workspaces.some((workspace) => workspace.id === id)) throw new Error("action_failed: no workspace has this id");
@@ -1036,7 +1036,7 @@ test("a truncated workspace list is not proof that an agent's workspace is gone"
   let truncated = false;
   const request = fakeHost({
     "workspace.list": () => ({ workspaces: truncated ? [fakeWorkspace("other", "other")] : [fakeWorkspace("w", "feat"), fakeWorkspace("other", "other")], truncated }),
-    "agents.list": (params: { workspaceId?: string }) => (params?.workspaceId === "w" ? { agents: [terminalAgent] } : { agents: [] }),
+    "agents.list": (params: unknown) => ((params as { workspaceId?: string }).workspaceId === "w" ? { agents: [terminalAgent] } : { agents: [] }),
     "terminal.focus": (params) => (focused.push(params), { focused: true }),
   });
   assert.equal(((await request("adapter.agent", { agentId: "s-7" })) as { title?: string | null } | null)?.title, "Terminal");
@@ -1140,8 +1140,8 @@ function answerHost(
           ...Object.keys(others).map((id) => ({ id, kind: "worktree", name: id, path: `/repo/worktrees/${id}`, branch: id, hostId: "local" })),
         ],
       }),
-      "agents.list": (params: { workspaceId?: string } | undefined) => ({
-        agents: params?.workspaceId === "w" ? live() : (others[params?.workspaceId ?? ""] ?? []),
+      "agents.list": (params: unknown) => ({
+        agents: (params as { workspaceId?: string }).workspaceId === "w" ? live() : (others[(params as { workspaceId?: string }).workspaceId ?? ""] ?? []),
       }),
       "terminal.sendText": (params) => (sent.push(params), send ? send(params) : { accepted: true }),
       "workspace.open": () => ({ opened: true }),
@@ -1386,8 +1386,8 @@ test("an asker missing from a scan that couldn't read its workspace is not calle
       ],
       truncated: false,
     }),
-    "agents.list": (params: { workspaceId?: string } | undefined) => {
-      if (params?.workspaceId === "w-asker") throw new Error("agents.list failed for w-asker");
+    "agents.list": (params: unknown) => {
+      if ((params as { workspaceId?: string }).workspaceId === "w-asker") throw new Error("agents.list failed for w-asker");
       return { agents: [] };
     },
   });
@@ -1485,8 +1485,8 @@ test("an asker with no recorded workspace is not called gone over an unread one"
       ],
       truncated: false,
     }),
-    "agents.list": (params: { workspaceId?: string } | undefined) => {
-      if (params?.workspaceId === "w-other") throw new Error("agents.list failed for w-other");
+    "agents.list": (params: unknown) => {
+      if ((params as { workspaceId?: string }).workspaceId === "w-other") throw new Error("agents.list failed for w-other");
       return { agents: [] };
     },
   });
@@ -1568,7 +1568,7 @@ test("a terminal outside the focused workspace is refused as its own reason, and
   const sent: unknown[] = [];
   const made: string[] = [];
   let focused = false;
-  const calls: Record<string, (params: any) => unknown> = {
+  const calls: Record<string, (params: unknown) => unknown> = {
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
     "agents.list": () => ({ agents: [asker] }),
     // The host refuses like Orca does: the call rejects with its message.
@@ -1846,7 +1846,7 @@ test("adapter.open-file asks Orca once, with the path relative to the workspace"
   const request = fakeHost({
     "workspace.readContext": () => ({ workspaceId: "w" }),
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
-    "editor.open": (params: { path: string }) => {
+    "editor.open": (params: unknown) => {
       opened.push(params);
       throw new Error("not_found");
     },

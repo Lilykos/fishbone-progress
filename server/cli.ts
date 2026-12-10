@@ -22,6 +22,7 @@ import { dashboardText, recapText } from "../shared/show.ts";
 import { formatBytes, formatClock, formatPoints, oneLine } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { ITEM_LABEL, stripSelfNumber } from "../shared/task.ts";
+import { messageOf } from "../client/errors.ts";
 
 // Where Orca's CLI says a session is (#96): the workspace id `agents.list`
 // takes, the worktree path it encodes when it names one, and the agent kind.
@@ -379,7 +380,7 @@ function dashboardTarget(options: CliOptions, dashboard: string, fromEnv: boolea
   try {
     root = dashboardRoot(options.cwd, dashboard)!;
   } catch (error) {
-    throw new UsageError(`${(error as Error).message}${hint}`);
+    throw new UsageError(`${messageOf(error)}${hint}`);
   }
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync(store.directory)) {
@@ -1315,7 +1316,7 @@ async function copyOrExplain(
   try {
     return await copyIntoAttachments(worktree, source, options);
   } catch (error) {
-    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${(error as Error).message}. Record it from inside this worktree instead.`);
+    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${messageOf(error)}. Record it from inside this worktree instead.`);
   }
 }
 
@@ -1539,7 +1540,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         strict: true,
       });
     } catch (error) {
-      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} --version`);
+      err(`${messageOf(error)}\nUsage: ${USAGE_NAME} --version`);
       return 1;
     }
     if (parsedVersion.values.help) {
@@ -1596,7 +1597,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     try {
       parsedSpecial = parseArgs({ args: requested, options: specialOptions, allowPositionals: true, strict: true });
     } catch (error) {
-      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
+      err(`${messageOf(error)}\nUsage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
       return 1;
     }
     if (parsedSpecial.values.help) {
@@ -1696,7 +1697,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         strict: true,
       });
     } catch (error) {
-      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${first} <command> [options]`);
+      err(`${messageOf(error)}\nUsage: ${USAGE_NAME} ${first} <command> [options]`);
       return 1;
     }
     if (parsedGroup.values.help) {
@@ -1739,7 +1740,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         strict: true,
       });
     } catch (error) {
-      throw new UsageError((error as Error).message);
+      throw new UsageError(messageOf(error));
     }
     if (parsed.values.help) {
       out(leafHelp(commandName));
@@ -1866,7 +1867,7 @@ if (isMain()) {
       process.exitCode = code;
     },
     (error) => {
-      console.error(error instanceof Error ? error.message : error);
+      console.error(messageOf(error));
       console.error(`Usage: ${programName()} <command> [--dashboard <path>]`);
       process.exitCode = 1;
     },

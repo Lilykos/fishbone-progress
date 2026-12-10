@@ -5,9 +5,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import type { ProgressMessages } from "./i18n.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 const NOW = Date.parse("2026-11-26T12:00:00.000Z");
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 // Every string under an element tree, in order. The small presenters the rows
@@ -68,7 +70,7 @@ function runHarness() {
   const settling: Promise<unknown>[] = [];
   const slots: unknown[] = [];
   let cursor = 0;
-  let messages: any;
+  let messages: ProgressMessages;
   let inspected: string | null = null;
   let currentStartedAt: string | null = null;
   const h = clientHarness(directory, {
@@ -121,7 +123,7 @@ function runHarness() {
       Animated: { Value: class {}, View: "AnimatedView", loop: () => ({ start() {}, stop() {} }), sequence: () => ({}), timing: () => ({}) },
     },
     "@getpaseo/plugin/client/ui": {
-      Modal: Object.assign(({ open, children }: any) => (open ? children : null), { Content: ({ children }: any) => children }),
+      Modal: Object.assign(({ open, children }: { open?: boolean; children?: React.ReactNode }) => (open ? children : null), { Content: ({ children }: { children?: React.ReactNode }) => children }),
       Icon: () => null,
       // The archived rows use the panel's own opener, which reads the toast API.
       useToast: () => ({ show: () => {}, error: () => {} }),
@@ -144,7 +146,7 @@ function runHarness() {
     settle: async () => {
       await Promise.all(settling.splice(0));
     },
-    render: (component: (props: any) => unknown, props: Record<string, unknown> = {}) => {
+    render: (component: (props: Record<string, unknown>) => unknown, props: Record<string, unknown> = {}) => {
       cursor = 0;
       return component({ colors: {}, workspaceId: "ws-1", directory: "/repo", currentStartedAt, ...props });
     },
@@ -167,7 +169,7 @@ function fixture(text: string, files: Array<Record<string, unknown>>, activityTo
       finishedAt: run.finished?.at ?? null,
       outcome: run.finished?.outcome ?? null,
       tickets: dashboard.tickets.length,
-      unfinished: dashboard.tickets.filter((ticket: any) => ticket.status !== "done" && ticket.status !== "skipped").length,
+      unfinished: dashboard.tickets.filter((ticket: { status: string }) => ticket.status !== "done" && ticket.status !== "skipped").length,
       questions: dashboard.questions.open.length,
     },
     dashboard,
@@ -538,7 +540,7 @@ test("an archived deliverable that is still there opens the preview for its own 
     isPending: false,
     error: null,
     onBack: () => {},
-    onOpenDeliverable: (attachment: any, group: any[]) => opened.push({ ref: attachment.ref, group: group.map((item) => item.ref) }),
+    onOpenDeliverable: (attachment: { ref: string }, group: Array<{ ref: string }>) => opened.push({ ref: attachment.ref, group: group.map((item) => item.ref) }),
   };
   const tree = harness.render(RunDetail, props);
   const row = elements(tree).find((element) => element.props?.accessibilityRole === "button" && texts(element).join("").includes("Archived report"));

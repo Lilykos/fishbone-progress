@@ -12,6 +12,7 @@ import { openVerified, type OpenedFile } from "../server/safe-open.ts";
 import { attachmentsFolder } from "../server/snapshot.ts";
 import { findStore, saveRunCopy } from "../server/store.ts";
 import { planAnswer } from "../server/cli.ts";
+import { messageOf } from "../client/errors.ts";
 import type { Question } from "../shared/dashboard.ts";
 import type { ProgressEvent } from "../shared/events.ts";
 import { MAX_PAGE_BYTES, replyBytes, type PageRead, type PageReply } from "../shared/page.ts";
@@ -43,7 +44,7 @@ export interface OrcaServerApi {
 
 export type PluginCleanup = () => void | Promise<void>;
 export interface PluginHandlerContext {
-  paseo?: any;
+  paseo?: unknown;
 }
 export type PluginSettingsState<Schema extends ZodType> =
   | { status: "ready"; revision: string; values: ZodOutput<Schema> }
@@ -524,7 +525,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
         const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
         if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = messageOf(error);
         // #164: Orca refuses to type into a terminal outside the focused workspace.
         // That is a precondition, not a failed delivery: nothing was typed, so
         // nothing is logged, and the panel asks the user to open that workspace.
