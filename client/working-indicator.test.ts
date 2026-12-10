@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { clientHarness } from "../test-support/client-harness.mjs";
 // The real component, so the reduced-motion and glyph renders are the panel's.
 import { WorkingIndicator } from "./agent-mark.tsx";
@@ -81,20 +81,18 @@ function page(vars: Record<string, string> = {}, painted: Record<string, string>
   };
 }
 
-async function mount(element: React.ReactElement) {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => void root.render(element));
+async function mountIndicator(element: React.ReactElement) {
+  const view = await mount(element, { client: false, settleMs: 0 });
+  const container = view.container;
   const draw = () => container.firstElementChild as HTMLElement | null;
-  const text = () => container.textContent ?? "";
+  const text = view.text;
   return {
     container,
     draw,
     text,
     // The glyph styles put one character inside their fixed box.
     box: () => container.querySelector<HTMLElement>("[data-testid^=\"working-indicator-\"]:not([data-testid$=\"-still\"])") ?? container.querySelector<HTMLElement>("[data-testid^=\"working-indicator-\"]"),
-    stop: () => act(async () => root.unmount()),
+    stop: view.unmount,
   };
 }
 
@@ -148,7 +146,7 @@ test("every working style draws its own mark, and the dots stay the three dots (
     pie: "working-indicator-pie",
   };
   for (const style of WORKING_INDICATORS) {
-    const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: false }));
+    const view = await mountIndicator(h(WorkingIndicator, { style, colors: LIGHT, reduced: false }));
     assert.ok(view.container.querySelector(`[data-testid="${expected[style]}"]`), `${style} draws its own mark`);
     await view.stop();
   }
@@ -162,19 +160,19 @@ test("glyph styles cycle the sparkle and braille frames in the panel's ink (no C
   assert.deepEqual([...SPARKLE_FRAMES], ["·", "✢", "✳", "✶", "✻", "✽"], "the sparkle frames the issue names");
   assert.deepEqual([...BRAILLE_FRAMES], ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], "the classic terminal spinner");
 
-  const sparkle = await mount(h(WorkingIndicator, { style: "sparkle", colors: DARK, reduced: true }));
+  const sparkle = await mountIndicator(h(WorkingIndicator, { style: "sparkle", colors: DARK, reduced: true }));
   assert.equal(sparkle.text(), SPARKLE_FRAMES[0], "the first sparkle frame");
   const sparkleGlyph = sparkle.box()?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
   assert.equal(sparkleGlyph?.style.color, rgb("#ffffff"), "the sparkle is the panel's ink too, not a warm accent of its own");
   await sparkle.stop();
 
-  const braille = await mount(h(WorkingIndicator, { style: "braille", colors: DARK, reduced: true }));
+  const braille = await mountIndicator(h(WorkingIndicator, { style: "braille", colors: DARK, reduced: true }));
   assert.equal(braille.text(), BRAILLE_FRAMES[0], "the first braille frame");
   const brailleGlyph = braille.box()?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
   assert.equal(brailleGlyph?.style.color, rgb("#ffffff"), "braille follows the panel's own ink, not the accent");
   await braille.stop();
 
-  const lightBraille = await mount(h(WorkingIndicator, { style: "braille", colors: LIGHT, reduced: true }));
+  const lightBraille = await mountIndicator(h(WorkingIndicator, { style: "braille", colors: LIGHT, reduced: true }));
   const lightGlyph = lightBraille.box()?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
   assert.equal(lightGlyph?.style.color, rgb("#000000"), "and black on a light panel");
   await lightBraille.stop();
@@ -183,7 +181,7 @@ test("glyph styles cycle the sparkle and braille frames in the panel's ink (no C
 test("glyph styles sit in a fixed box at the row's size, so text never shifts", async () => {
   for (const style of ["sparkle", "braille"] as const) {
     for (const size of [14, 20]) {
-      const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, size, reduced: false }));
+      const view = await mountIndicator(h(WorkingIndicator, { style, colors: LIGHT, size, reduced: false }));
       const box = view.box();
       assert.ok(box, `${style} at ${size} draws`);
       assert.equal(box?.style.width, `${size}px`, `${style} keeps a fixed width`);
@@ -199,12 +197,12 @@ test("glyph styles sit in a fixed box at the row's size, so text never shifts", 
 
 test("reduced motion shows a still frame for every style (#59)", async () => {
   for (const style of WORKING_INDICATORS) {
-    const moving = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: false }));
+    const moving = await mountIndicator(h(WorkingIndicator, { style, colors: LIGHT, reduced: false }));
     const movingIds = [...moving.container.querySelectorAll<HTMLElement>("[data-testid]")].map((node) => node.dataset.testid ?? "");
     assert.ok(movingIds.some((id) => !id.endsWith("-still")), `${style} animates while motion is allowed`);
     await moving.stop();
 
-    const still = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: true }));
+    const still = await mountIndicator(h(WorkingIndicator, { style, colors: LIGHT, reduced: true }));
     const stillIds = [...still.container.querySelectorAll<HTMLElement>("[data-testid]")].map((node) => node.dataset.testid ?? "");
     assert.ok(stillIds.length > 0 && stillIds.every((id) => id.endsWith("-still")), `${style} holds a still frame under reduced motion`);
     await still.stop();
@@ -221,7 +219,7 @@ test("a value this build doesn't offer draws the default spinner (#276)", async 
   assert.equal(workingIndicatorOf("mystery" as never), "spinner", "a garbage value reads as the spinner");
 
   for (const style of ["agent", "mystery"] as const) {
-    const view = await mount(h(WorkingIndicator, { style: style as never, colors: LIGHT, reduced: true }));
+    const view = await mountIndicator(h(WorkingIndicator, { style: style as never, colors: LIGHT, reduced: true }));
     assert.ok(view.container.querySelector('[data-testid="working-indicator-spinner-still"]'), `${style} draws the spinner`);
     await view.stop();
   }
@@ -237,7 +235,7 @@ test("every working mark is drawn in the panel's ink: black on a light panel, wh
     ["dark", DARK, "#ffffff"],
   ] as const) {
     for (const style of ["spinner", "sparkle", "braille", "pulse", "dots"] as const) {
-      const view = await mount(h(WorkingIndicator, { style, colors, reduced: true }));
+      const view = await mountIndicator(h(WorkingIndicator, { style, colors, reduced: true }));
       assert.deepEqual(painted(view.container), [rgb(ink)], `${style} on the ${name} panel paints only the panel's ink`);
       await view.stop();
     }
@@ -248,7 +246,7 @@ test("every working mark is drawn in the panel's ink: black on a light panel, wh
   // The reported case: a theme whose accent sinks into its own background. The
   // mark must not be drawn in it.
   const sunk = { ...DARK, accent: "#0b0b0d" };
-  const view = await mount(h(WorkingIndicator, { style: "spinner", colors: sunk, reduced: true }));
+  const view = await mountIndicator(h(WorkingIndicator, { style: "spinner", colors: sunk, reduced: true }));
   assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a black accent on a dark panel never takes the working mark with it");
   await view.stop();
   assert.equal(contrastRatio(sunk.accent, sunk.surface0) < 1.2, true, "the accent really is invisible on that panel");
@@ -265,7 +263,7 @@ test("the sparkle keeps its frames and draws in the panel's ink, with no warm ac
     ["light", LIGHT, "#000000"],
     ["dark", DARK, "#ffffff"],
   ] as const) {
-    const view = await mount(h(WorkingIndicator, { style: "sparkle", colors, reduced: true }));
+    const view = await mountIndicator(h(WorkingIndicator, { style: "sparkle", colors, reduced: true }));
     assert.equal(view.text(), SPARKLE_FRAMES[0], `${name}: the first sparkle frame`);
     assert.deepEqual(painted(view.container), [rgb(ink)], `${name}: the sparkle paints the panel's ink and nothing else`);
     await view.stop();
@@ -273,7 +271,7 @@ test("the sparkle keeps its frames and draws in the panel's ink, with no warm ac
   }
   // And the amber that used to be drawn is gone from every working style.
   for (const style of WORKING_INDICATORS) {
-    const view = await mount(h(WorkingIndicator, { style, colors: LIGHT, reduced: true }));
+    const view = await mountIndicator(h(WorkingIndicator, { style, colors: LIGHT, reduced: true }));
     assert.equal(painted(view.container).includes(rgb("#f59e0b")), false, `${style} paints no warm amber`);
     await view.stop();
   }
@@ -306,7 +304,7 @@ test("a mid-gray panel gets the ink that actually reads on it, not a light-or-da
     const ink = workingIndicatorColor({ ...LIGHT, surface0: gray }, null);
     assert.ok(contrastRatio(ink, gray) >= 4.5, `${gray} takes ${ink} at ${contrastRatio(ink, gray).toFixed(2)}:1`);
   }
-  const mid = await mount(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0" }, reduced: true }));
+  const mid = await mountIndicator(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0" }, reduced: true }));
   assert.deepEqual(painted(mid.container), [rgb("#000000")], "on #a0a0a0 the mark is black");
   await mid.stop();
 });
@@ -381,7 +379,7 @@ test("the ink is chosen from the surface the mark is drawn on, not the page behi
   const white = page({ "--orca-background": "#ffffff", "--orca-card": "#505050" }, {}, "", { "--orca-background": "#ffffff" });
   assert.equal(workingIndicatorColor(THEMED, white, "surface1"), "#000000", "a white page under a cleared card takes black");
   // A mark mounted on a card is drawn in that card's ink, in every style.
-  const card = await mount(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0", surface1: "#505050" }, surface: "surface1", reduced: true }));
+  const card = await mountIndicator(h(WorkingIndicator, { style: "sparkle", colors: { ...LIGHT, surface0: "#a0a0a0", surface1: "#505050" }, surface: "surface1", reduced: true }));
   assert.deepEqual(painted(card.container), [rgb("#ffffff")], "on the dark card the mark is white");
   await card.stop();
 });
@@ -407,11 +405,11 @@ test("a mark inside a pressable row follows the surface the row paints under the
   // Sol's theme: card #505050, its hover step #eeeeee, its border #ffffff. Ink
   // fixed at the resting surface was white on #eeeeee (1.16:1) and on #ffffff (1:1).
   const colors = { ...LIGHT, surface1: "#505050", surface2: "#eeeeee", border: "#ffffff" };
-  const resting = await mount(h(WorkingIndicator, { style: "sparkle", colors, surface: "surface1", reduced: true }));
+  const resting = await mountIndicator(h(WorkingIndicator, { style: "sparkle", colors, surface: "surface1", reduced: true }));
   assert.deepEqual(painted(resting.container), [rgb("#ffffff")], "at rest on the dark card the mark is white");
   await resting.stop();
   for (const [surface, expected] of [["surface2", "#000000"], ["border", "#000000"]] as const) {
-    const view = await mount(h(RowSurfaceContext.Provider, { value: surface }, h(WorkingIndicator, { style: "sparkle", colors, surface: "surface1", reduced: true })));
+    const view = await mountIndicator(h(RowSurfaceContext.Provider, { value: surface }, h(WorkingIndicator, { style: "sparkle", colors, surface: "surface1", reduced: true })));
     assert.deepEqual(painted(view.container), [rgb(expected)], `on the row's ${surface} tint the mark is ${expected}`);
     await view.stop();
   }
@@ -420,7 +418,7 @@ test("a mark inside a pressable row follows the surface the row paints under the
 test("a mounted mark follows Orca changing the theme's variables, without remounting", async () => {
   try {
     themeVariable("--orca-background", "#101014");
-    const view = await mount(h(WorkingIndicator, { style: "spinner", colors: THEMED, reduced: true }));
+    const view = await mountIndicator(h(WorkingIndicator, { style: "spinner", colors: THEMED, reduced: true }));
     assert.deepEqual(painted(view.container), [rgb("#ffffff")], "a dark panel opens white");
     // Orca switches the panel to a light theme under the mounted row.
     await act(async () => {

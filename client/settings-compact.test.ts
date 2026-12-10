@@ -13,8 +13,10 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { openSettingsFromGear } from "./gear-test-support.ts";
-import { chooseOption, openListbox, optionTexts } from "./gear-test-support.ts";
+import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { settleUntil } from "../test-support/mount.tsx";
+import { chooseOption, openListbox, optionTexts } from "../test-support/gear-test-support.ts";
 
 const WORKSPACE = "identity:settings-compact:local";
 const DIRECTORY = "/tmp/settings-compact-checkout";
@@ -90,7 +92,10 @@ function stubOrca(stored: Record<string, unknown>) {
         }
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined) },
+    // The panel's host, realistic (#90): scoped agents.list, no silent undefined
+    // for a method Orca refuses. allowWorkerCalls because mounting the panel is
+    // serving its request; its effects call the host outside any one handler.
+    host: fakeOrcaHost({ workspaces: [{ id: WORKSPACE, kind: "worktree", name: "settings-compact-checkout", path: DIRECTORY }], focused: WORKSPACE, allowWorkerCalls: true }).host,
     settings: {
       get: async (key: string) => settings[key],
       set: async (key: string, value: unknown) => {
@@ -105,9 +110,6 @@ function stubOrca(stored: Record<string, unknown>) {
   return { writes, failures };
 }
 
-async function settle(predicate: () => boolean) {
-  for (let wait = 0; wait < 80 && !predicate(); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
-}
 
 const groups = () => [...document.body.querySelectorAll<HTMLElement>('[data-testid^="settings-group-"]')];
 const group = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="settings-group-${id}"]`);
@@ -123,9 +125,9 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
   document.body.append(element);
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
-  await settle(() => /No progress recorded yet/.test(element.textContent ?? ""));
+  await settleUntil(() => /No progress recorded yet/.test(element.textContent ?? ""));
   await openSettingsFromGear(element);
-  await settle(() => /Working indicator/.test(document.body.textContent ?? ""));
+  await settleUntil(() => /Working indicator/.test(document.body.textContent ?? ""));
 
   try {
     // Saving is immediate, so the screen says so once, the way Orca's own plugin
@@ -186,7 +188,7 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
 
     // Picking a style saves it at once, to Orca's own setting.
     await chooseOption(options, "Pulse");
-    await settle(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "pulse"));
+    await settleUntil(() => writes.some(([key, value]) => key === "display.workingIndicator" && value === "pulse"));
     assert.ok(writes.some(([key, value]) => key === "display.workingIndicator" && value === "pulse"), "one write, to Orca's own setting");
     // An old saved value, such as sparkle, is still selectable and still shown.
     const again = await openListbox(display ?? document.body, "Working indicator");
@@ -216,10 +218,10 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     assert.equal(toggle.getAttribute("aria-checked"), "true", "and shows Orca's own setting");
 
     await act(async () => void rows[2].click());
-    await settle(() => writes.some(([key]) => key === "questions.mode"));
+    await settleUntil(() => writes.some(([key]) => key === "questions.mode"));
     assert.deepEqual(writes.find(([key]) => key === "questions.mode"), ["questions.mode", "keep-building"], "the mode saves on its own");
     await act(async () => void toggle.click());
-    await settle(() => writes.some(([key]) => key === "notifications.questions"));
+    await settleUntil(() => writes.some(([key]) => key === "notifications.questions"));
     assert.deepEqual(writes.find(([key]) => key === "notifications.questions"), ["notifications.questions", false], "and so does the switch");
 
     // A rejected save is explained where the choice is: the row keeps the old
@@ -228,7 +230,7 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     const before = writes.length;
     await act(async () => void rows[0].click());
     const explained = group("questions")?.querySelector<HTMLElement>('[data-testid="settings-mode-error"]');
-    await settle(() => Boolean(explained?.textContent));
+    await settleUntil(() => Boolean(explained?.textContent));
     assert.match(group("questions")?.querySelector<HTMLElement>('[data-testid="settings-mode-error"]')?.textContent ?? "", /Orca refused this change/, "the mode's own group explains the refusal");
     assert.deepEqual(radiosIn(modeGroup).map((row) => row.getAttribute("aria-checked")), ["false", "false", "true"], "the selection stays where the stored mode is");
     assert.equal(writes.length, before, "nothing was written");

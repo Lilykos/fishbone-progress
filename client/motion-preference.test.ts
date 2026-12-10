@@ -6,7 +6,7 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { AccessibilityInfo } from "react-native";
 import { useReducedMotion } from "./motion.tsx";
 
@@ -16,13 +16,10 @@ function Probe() {
 }
 
 async function render() {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => root.render(h(Probe)));
+  const view = await mount(h(Probe), { client: false, settleMs: 0 });
   return {
-    text: () => container.querySelector('[data-testid="probe"]')?.textContent,
-    unmount: () => act(async () => root.unmount()),
+    text: () => view.container.querySelector('[data-testid="probe"]')?.textContent,
+    unmount: view.unmount,
   };
 }
 

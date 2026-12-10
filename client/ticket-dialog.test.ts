@@ -8,8 +8,8 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, Fragment, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mount as mountTree } from "../test-support/mount.tsx";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { TicketRow } from "./ticket-row.tsx";
 import { TicketDialogs, TicketStoryView } from "./ticket-dialog.tsx";
@@ -85,24 +85,15 @@ async function mount(element: unknown): Promise<Mounted> {
         return null;
       },
     },
-    host: { call: async () => undefined },
+    // The realistic host (#90, #304): no method here is ever called, and one
+    // that were refused loudly instead of answering undefined. allowWorkerCalls
+    // because the mounted tree is the panel request being served.
+    host: fakeOrcaHost({ workspaces: [{ id: "w-here", kind: "worktree", name: "main", path: "/repo/main" }, { id: "w-there", kind: "worktree", name: "renamed-worktree", path: "/repo/worktrees/ticket-search-filters" }], focused: "w-here", allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-  await act(async () => void root.render(h(QueryClientProvider, { client }, h(Fragment, null, element as never))));
-  await settle();
-  return {
-    container,
-    async unmount() {
-      await act(async () => root.unmount());
-      container.remove();
-    },
-  };
+  const view = await mountTree(element as never, { settleMs: 20 });
+  return { container: view.container, unmount: view.unmount };
 }
 
 // One row and one dialog header from the same ticket, in one tree.

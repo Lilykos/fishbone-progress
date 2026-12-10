@@ -5,7 +5,7 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 import { ProgressBar } from "./progress-bar-view.tsx";
 
@@ -64,14 +64,11 @@ function bar(ids: string[], keep: Ticket[], onTooltipOpen: (open: boolean) => vo
 }
 
 test("a segment dropped while its tooltip is open reports the tooltip closed", async () => {
-  document.body.innerHTML = "";
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
   const reports: boolean[] = [];
-  const onTooltipOpen = (open: boolean) => reports.push(open);
+  const onTooltipOpen = (open: boolean) => void reports.push(open);
+  const view = await mount(bar(["T01", "T02", "T03"], tickets, onTooltipOpen), { client: false, clearBody: true, settleMs: 0 });
+  const container = view.container;
   try {
-    await act(async () => void root.render(bar(["T01", "T02", "T03"], tickets, onTooltipOpen)));
     // The hover target of T02: the second of the transparent targets, one per segment.
     const targets = [...container.querySelectorAll<HTMLElement>('[aria-hidden] [tabindex="-1"]')];
     assert.equal(targets.length, 3, "one hover target per segment");
@@ -81,10 +78,10 @@ test("a segment dropped while its tooltip is open reports the tooltip closed", a
 
     // The refresh drops T02; the bar stays mounted, and the pointer's segment is gone.
     const kept = tickets.filter((t) => t.id !== "T02");
-    await act(async () => void root.render(bar(["T01", "T03"], kept, onTooltipOpen)));
+    await view.rerender(bar(["T01", "T03"], kept, onTooltipOpen), 0);
     assert.equal(container.querySelector('[data-testid="bar-tooltip"]'), null, "the dropped task's tooltip is not drawn");
     assert.equal(reports.at(-1), false, "the section is told the tooltip closed as soon as it is gone");
   } finally {
-    await act(async () => root.unmount());
+    await view.unmount();
   }
 });

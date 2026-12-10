@@ -5,8 +5,8 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, Fragment, createElement as h, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mount } from "../test-support/mount.tsx";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { WorkspaceIdContext } from "./orca-workspace.ts";
 import { ToastHost } from "@getpaseo/plugin/client/ui";
@@ -43,28 +43,23 @@ async function panel(replies: Reply) {
         return replies(name, input);
       },
     },
-    host: { call: async () => undefined },
+    // The realistic host (#90, #304): no method here is ever called, and one
+    // that were refused loudly instead of answering undefined. allowWorkerCalls
+    // because the mounted tree is the panel request being served.
+    host: fakeOrcaHost({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: "/w" }], focused: "w", allowWorkerCalls: true }).host,
     settings: { get: async () => undefined, set: async () => {}, onDidChange: () => ({ dispose() {} }) },
     on: () => ({ dispose() {} }),
   };
   return requests;
 }
 
-async function mount(element: unknown) {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  await act(async () => void root.render(h(QueryClientProvider, { client }, h(WorkspaceIdContext.Provider, { value: "w" }, h(Fragment, null, element as never)))));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+async function mountPanel(element: unknown) {
+  const view = await mount(element as never, { wrap: (node) => h(WorkspaceIdContext.Provider, { value: "w" }, node), settleMs: 20 });
   return {
-    container,
+    container: view.container,
     // The panel's poll would bring the recorded answer back; tests rerender instead.
-    async rerender(next: unknown) {
-      await act(async () => void root.render(h(QueryClientProvider, { client }, h(WorkspaceIdContext.Provider, { value: "w" }, h(Fragment, null, next as never)))));
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    },
-    unmount: () => act(async () => root.unmount()),
+    rerender: (next: unknown) => view.rerender(next as never, 10),
+    unmount: view.unmount,
   };
 }
 
@@ -89,7 +84,7 @@ test("a question's option is chosen, then one primary action records it before a
     if (name === "adapter.deliver-answer") return { state: "accepted" };
     return null;
   });
-  const view = await mount(h(QuestionView, { colors, question, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
+  const view = await mountPanel(h(QuestionView, { colors, question, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
   const option = view.container.querySelectorAll("[role=radio]")[0] as HTMLElement;
   assert.equal(option.getAttribute("aria-checked"), "false");
   await act(async () => void option.click());
@@ -112,7 +107,7 @@ test("a question's option is chosen, then one primary action records it before a
 
 test("the user's own words are the answer, up to the log's limit", async () => {
   const requests = await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.record-answer" ? { state: "recorded", answer: { choice: "Friday", source: "panel" } } : { state: "accepted" }));
-  const view = await mount(h(Draft, { draft: question }));
+  const view = await mountPanel(h(Draft, { draft: question }));
   const input = view.container.querySelector("input") as HTMLInputElement & { setValue?: (value: string) => void };
   assert.ok(input, "there is a field for the user's own answer");
   assert.equal(input.getAttribute("maxlength"), "500");
@@ -133,7 +128,7 @@ test("the user's own words are the answer, up to the log's limit", async () => {
 
 test("with no agent to type it into, the panel says why and still records the answer", async () => {
   const requests = await panel((name) => (name === "adapter.answer-target" ? { available: false, reason: "asker_gone" } : name === "adapter.record-answer" ? { state: "recorded", answer: { choice: "A", source: "panel" } } : { state: "unavailable", reason: "asker_gone" }));
-  const view = await mount(chosen(question, "B"));
+  const view = await mountPanel(chosen(question, "B"));
   assert.match(text(view.container), /The agent that asked isn't running in this workspace\./);
   assert.match(text(view.container), /Copy it instead\./);
   await act(async () => void byText(view.container, /Record answer/)!.click());
@@ -157,7 +152,7 @@ test("a question from a native chat is explained plainly, and the answer is stil
     if (name === "adapter.record-answer") return { state: "recorded", answer: { choice: "B", source: "panel" } };
     return null;
   });
-  const view = await mount(chosen(question, "B"));
+  const view = await mountPanel(chosen(question, "B"));
   assert.match(text(view.container), /native chat/);
   assert.match(text(view.container), /copy the answer and send it in the chat/);
   assert.equal(byText(view.container, /Type it into the terminal/), undefined, "a chat is offered no terminal route");
@@ -176,7 +171,7 @@ test("a recorded chat answer reads as saved and copies the reply for the chat", 
   Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
   await panel((name) => (name === "adapter.answer-target" ? chatTarget : null));
   const saved = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  const view = await mountPanel(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   assert.match(text(view.container), /Saved here\./);
   assert.match(text(view.container), /native chat/);
   assert.doesNotMatch(text(view.container), /isn't in the agent's terminal yet/, "the terminal-delivery line is not used for a chat");
@@ -195,7 +190,7 @@ test("an Orca with no terminal route also offers the saved answer as copy", asyn
   Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
   await panel((name) => (name === "adapter.answer-target" ? { available: false, reason: "no_host_route" } : null));
   const saved = { ...question, answer: { choice: "B", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  const view = await mountPanel(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   assert.match(text(view.container), /no way for a plugin to type into a terminal/);
   assert.match(text(view.container), /Copy it instead\./);
   assert.doesNotMatch(text(view.container), /native chat/, "the host's gap is not blamed on the agent's surface");
@@ -215,7 +210,7 @@ test("an unconfirmed asker offers the saved answer as copy", async () => {
   Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (value: string) => void copied.push(value) }, configurable: true });
   await panel((name) => (name === "adapter.answer-target" ? { available: false, reason: "unconfirmed" } : null));
   const saved = { ...question, answer: { choice: "B", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  const view = await mountPanel(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   assert.match(text(view.container), /Can't confirm this is the agent that asked\./);
   assert.match(text(view.container), /Copy it instead\./);
   assert.doesNotMatch(text(view.container), /native chat/, "an unconfirmed agent is not blamed on the surface");
@@ -238,7 +233,7 @@ test("a second click while the first is in flight records nothing twice", async 
     }
     return { state: "accepted" };
   });
-  const view = await mount(chosen(question, "A"));
+  const view = await mountPanel(chosen(question, "A"));
   const record = byText(view.container, /Record answer/)!;
   await act(async () => void record.click());
   await act(async () => void record.click());
@@ -256,7 +251,7 @@ test("a different answer is shown as a conflict until the user replaces it delib
     if (name === "adapter.record-answer") return input.replace ? { state: "recorded", answer: { choice: "B", source: "panel" } } : { state: "conflict", recorded: { choice: "A", source: "panel" } };
     return { state: "accepted" };
   });
-  const view = await mount(chosen(question, "B"));
+  const view = await mountPanel(chosen(question, "B"));
   await act(async () => void byText(view.container, /Record answer/)!.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   assert.match(text(view.container), /Q1 already has A recorded\./);
@@ -272,7 +267,7 @@ test("a different answer is shown as a conflict until the user replaces it delib
 test("a recorded answer reads as saved, delivered, and recorded by the agent, never mixed up", async () => {
   const replies: Reply = (name) => (name === "adapter.answer-target" ? liveTarget : null);
   const saved = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  const view = await mountPanel(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   assert.match(text(view.container), /Saved here\./);
   assert.doesNotMatch(text(view.container), /Delivered/);
   await view.rerender(h(AnswerFlow, { question: { ...saved, answer: { ...saved.answer, delivery: { state: "accepted", at: "2026-11-26T11:31:00Z" } } }, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
@@ -287,7 +282,7 @@ test("a recorded answer reads as saved, delivered, and recorded by the agent, ne
 test("a delivery that failed keeps the reason and offers a retry that only types it again", async () => {
   const requests = await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.deliver-answer" ? { state: "failed", reason: "the terminal is gone" } : null));
   const failed = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const, delivery: { state: "failed" as const, reason: "the terminal is gone", at: "2026-11-26T11:31:00Z" } } };
-  const view = await mount(h(AnswerFlow, { question: failed, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  const view = await mountPanel(h(AnswerFlow, { question: failed, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   assert.match(text(view.container), /Couldn't type it into the agent's terminal: the terminal is gone/);
   await act(async () => void byText(view.container, /Try again/)!.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -301,7 +296,7 @@ test("a delivery that failed keeps the reason and offers a retry that only types
 test("a terminal outside the focused workspace says to open its workspace and press again, and keeps the copy", async () => {
   await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.deliver-answer" ? { state: "unavailable", reason: "outside_focus" } : null));
   const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  const view = await mountPanel(h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   await act(async () => void byText(view.container, /Type it into the terminal/)!.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   const shown = text(view.container);
@@ -322,7 +317,7 @@ test("a delivery request that rejects never says nothing was saved", async () =>
     if (name === "adapter.deliver-answer") throw new Error("the rpc dropped");
     return null;
   });
-  const view = await mount(h(Fragment, null, h(ToastHost), h(QuestionView, { colors, question, now, root: "/repo", onCopy() {}, onOpenAttachment() {} })));
+  const view = await mountPanel(h(Fragment, null, h(ToastHost), h(QuestionView, { colors, question, now, root: "/repo", onCopy() {}, onOpenAttachment() {} })));
   await act(async () => void (view.container.querySelectorAll("[role=radio]")[0] as HTMLElement).click());
   await act(async () => void byText(view.container, /Record answer/)!.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
@@ -347,7 +342,7 @@ test("a retried delivery that rejects also avoids the recording message", async 
     return null;
   });
   const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(Fragment, null, h(ToastHost), h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} })));
+  const view = await mountPanel(h(Fragment, null, h(ToastHost), h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} })));
   await act(async () => void byText(view.container, /Type it into the terminal/)!.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
   const shown = text(view.container);
@@ -370,7 +365,7 @@ test("a target lookup that failed still offers the saved answer to copy", async 
     return null;
   });
   const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  const view = await mountPanel(h(AnswerFlow, { question: answered, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   assert.ok(lookup > 0, "the lookup was tried");
   assert.ok(byText(view.container, /Copy answer/), "the answer can still be copied");
   assert.match(text(view.container), /Couldn't check where the agent runs/);
@@ -380,7 +375,7 @@ test("a target lookup that failed still offers the saved answer to copy", async 
 test("an answer the user recorded can be changed, deliberately, until the agent confirms it", async () => {
   const requests = await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.record-answer" ? { state: "recorded", answer: { choice: "B", source: "panel" } } : { state: "accepted" }));
   const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(QuestionView, { colors, question: answered, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
+  const view = await mountPanel(h(QuestionView, { colors, question: answered, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
   await act(async () => void byText(view.container, /Change answer/)!.click());
   const option = view.container.querySelectorAll("[role=radio]")[1] as HTMLElement;
   assert.ok(option, "the options are choices again while changing the answer");
@@ -396,7 +391,7 @@ test("an answer the user recorded can be changed, deliberately, until the agent 
 
 test("an answer the agent already confirmed is not offered for changing in the panel", async () => {
   const answered = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const, acknowledgedAt: "2026-11-26T11:35:00Z" } };
-  const view = await mount(h(QuestionView, { colors, question: answered, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
+  const view = await mountPanel(h(QuestionView, { colors, question: answered, now, root: "/repo", onCopy() {}, onOpenAttachment() {} }));
   assert.equal(byText(view.container, /Change answer/), undefined);
   assert.equal(view.container.querySelectorAll("[role=radio]").length, 0, "the agent built it: the answer stands");
   await view.unmount();
@@ -405,7 +400,7 @@ test("an answer the agent already confirmed is not offered for changing in the p
 test("another panel already typing the answer is not reported as a failure", async () => {
   const requests = await panel((name) => (name === "adapter.answer-target" ? liveTarget : name === "adapter.deliver-answer" ? { state: "in_progress" } : null));
   const saved = { ...question, answer: { choice: "A", at: "2026-11-26T11:30:00Z", source: "panel" as const } };
-  const view = await mount(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
+  const view = await mountPanel(h(AnswerFlow, { question: saved, colors, selected: null, text: "", onText() {}, changing: false, onChanging() {} }));
   await act(async () => void byText(view.container, /Type it into the terminal/)!.click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   assert.doesNotMatch(text(view.container), /Couldn't type it into the agent's terminal/, "the other panel's typing is not this panel's failure");

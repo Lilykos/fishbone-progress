@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { Dropdown, type DropdownItem } from "./dropdown.tsx";
 
 const colors = {
@@ -24,14 +24,10 @@ const colors = {
   statusDanger: "#b91c1c",
 };
 
-async function mount(element: React.ReactElement) {
+async function mountDropdown(element: React.ReactElement) {
   // A failed check must not leave its list behind for the next one to find.
-  document.body.innerHTML = "";
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => void root.render(element));
-  return { container, stop: () => act(async () => root.unmount()) };
+  const view = await mount(element, { client: false, clearBody: true, settleMs: 0 });
+  return { container: view.container, stop: view.unmount };
 }
 
 type GearValue = "copy" | "runs" | "save" | "settings";
@@ -59,7 +55,7 @@ const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"
 const key = (target: Element, name: string) => act(async () => void target.dispatchEvent(new window.KeyboardEvent("keydown", { key: name, bubbles: true })));
 
 test("the trigger opens a menu under itself that lists every item with its hint", async () => {
-  const view = await mount(gearMenu());
+  const view = await mountDropdown(gearMenu());
   assert.equal(trigger().getAttribute("aria-expanded"), "false", "closed at first");
   assert.equal(document.querySelector('[role="menu"]'), null, "no list until it is opened");
   await act(async () => void trigger().click());
@@ -79,7 +75,7 @@ test("the trigger opens a menu under itself that lists every item with its hint"
 
 test("a press on an item runs its action, closes the menu and returns focus to the trigger", async () => {
   const chosen: string[] = [];
-  const view = await mount(gearMenu(chosen));
+  const view = await mountDropdown(gearMenu(chosen));
   await act(async () => void trigger().click());
   const save = items().find((item) => item.textContent?.includes("Save to repo"))!;
   await act(async () => void save.click());
@@ -90,7 +86,7 @@ test("a press on an item runs its action, closes the menu and returns focus to t
 });
 
 test("Escape closes the menu and returns focus to the trigger", async () => {
-  const view = await mount(gearMenu());
+  const view = await mountDropdown(gearMenu());
   await act(async () => void trigger().click());
   const first = items()[0];
   assert.equal(document.activeElement, first, "opening moves focus into the menu");
@@ -101,7 +97,7 @@ test("Escape closes the menu and returns focus to the trigger", async () => {
 });
 
 test("a press outside the dropdown closes it", async () => {
-  const view = await mount(gearMenu());
+  const view = await mountDropdown(gearMenu());
   await act(async () => void trigger().click());
   await act(async () => void document.body.dispatchEvent(new window.Event("pointerdown", { bubbles: true })));
   assert.equal(trigger().getAttribute("aria-expanded"), "false", "an outside press closes it");
@@ -110,7 +106,7 @@ test("a press outside the dropdown closes it", async () => {
 
 test("arrows move through the items and wrap, Home and End jump, and Space chooses", async () => {
   const chosen: string[] = [];
-  const view = await mount(gearMenu(chosen));
+  const view = await mountDropdown(gearMenu(chosen));
   await act(async () => void trigger().click());
   const all = items();
   await key(all[0], "ArrowDown");
@@ -129,7 +125,7 @@ test("arrows move through the items and wrap, Home and End jump, and Space choos
 
 test("a listbox marks its selected option and Space chooses one at once", async () => {
   const chosen: string[] = [];
-  const view = await mount(
+  const view = await mountDropdown(
     h(Dropdown<string>, {
       colors,
       role: "listbox",
@@ -170,7 +166,7 @@ test("More options is gone from the panel, its module and its messages", () => {
 // press on it does nothing, while the others still work.
 test("a disabled item does not run its action and reads as busy", async () => {
   const chosen: string[] = [];
-  const view = await mount(
+  const view = await mountDropdown(
     h(Dropdown<GearValue>, {
       colors,
       role: "menu",

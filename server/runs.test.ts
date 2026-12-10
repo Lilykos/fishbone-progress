@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { throwawayFileHome } from "../test-support/home.ts";
 import { promisify } from "node:util";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { runCli } from "./cli.ts";
@@ -21,9 +22,7 @@ import { orcaReply } from "../test-support/orca-transport.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-runs-home-")));
-process.env.HOME = HOME;
-test.after(() => rm(HOME, { recursive: true, force: true }));
+const HOME = await throwawayFileHome("fishbone-progress-runs-home-");
 
 const T0 = Date.parse("2026-11-26T10:00:00.000Z");
 const minutes = (count: number) => new Date(T0 + count * 60_000);

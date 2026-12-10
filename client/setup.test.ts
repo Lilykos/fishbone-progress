@@ -6,7 +6,9 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { openSettingsFromGear } from "./gear-test-support.ts";
+import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { settleUntil } from "../test-support/mount.tsx";
 
 const WORKSPACE = "identity:setup:local";
 const DIRECTORY = "/tmp/setup-checkout";
@@ -90,7 +92,10 @@ function stubOrca(stub: Stub) {
   };
   (globalThis as Record<string, unknown>).orca = {
     plugin: { request: answer },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined) },
+    // The panel's host, realistic (#90): scoped agents.list, no silent undefined
+    // for a method Orca refuses. allowWorkerCalls because mounting the panel is
+    // serving its request; its effects call the host outside any one handler.
+    host: fakeOrcaHost({ workspaces: [{ id: WORKSPACE, kind: "worktree", name: "setup-checkout", path: DIRECTORY }], focused: WORKSPACE, allowWorkerCalls: true }).host,
     settings: {
       get: async (key: string) => settings[key],
       set: async (key: string, value: unknown) => {
@@ -110,19 +115,15 @@ async function mount() {
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   const text = () => element.textContent ?? "";
-  const waitFor = async (pattern: RegExp, tries = 80) => {
-    for (let wait = 0; wait < tries && !pattern.test(text()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  const waitFor = async (pattern: RegExp) => {
+    await settleUntil(() => pattern.test(text()), `panel text matching ${pattern}`);
     return text();
   };
   const buttons = () => [...element.querySelectorAll<HTMLElement>("[role=button]")];
   const button = (label: string | RegExp) => buttons().find((candidate) => (typeof label === "string" ? candidate.textContent === label : label.test(candidate.textContent ?? "")));
   const press = async (label: string | RegExp) => {
-    let found = button(label);
-    for (let wait = 0; wait < 40 && !found; wait++) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
-      found = button(label);
-    }
-    assert.ok(found, `a button ${label} shows`);
+    await settleUntil(() => Boolean(button(label)), `a button ${label} to show`);
+    const found = button(label)!;
     await act(async () => void found.click());
   };
   return { element, text, waitFor, buttons, button, press, unmount: () => act(async () => unmount()) };
@@ -294,13 +295,13 @@ test("a setup health read that fails in Settings says so and offers Reload", asy
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
   await openSettingsFromGear(view.element);
   const body = () => document.body.textContent ?? "";
-  for (let wait = 0; wait < 160 && !/Couldn't read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => /Couldn't read setup health/.test(body()), "the Settings failure to show");
   assert.match(body(), /Couldn't read setup health: Connection unavailable/, "a failed read is not reported as healthy");
   const reload = [...document.body.querySelectorAll<HTMLElement>("[role=button]")].find((button) => button.textContent === "Reload");
   assert.ok(reload, "the failed read is recoverable");
   failing = false;
   await act(async () => void reload.click());
-  for (let wait = 0; wait < 160 && /Couldn't read setup health/.test(body()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => !/Couldn't read setup health/.test(body()), "the reloaded read to clear the failure");
   assert.doesNotMatch(body(), /Couldn't read setup health/);
   assert.match(body(), /The fishbone-progress command, the agent skill and its sync are up to date/, "the reloaded read shows the healthy setup");
   await view.unmount();
@@ -314,7 +315,7 @@ test("the panel says when setup couldn't be checked, and Reload recovers", async
   });
   const view = await mount();
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
-  for (let wait = 0; wait < 160 && !/Couldn't check setup/.test(view.text()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => /Couldn't check setup/.test(view.text()), "the panel to say setup couldn't be checked");
   assert.match(view.text(), /Couldn't check setup/, "a failed status read is not silent in the panel");
   assert.match(view.text(), /Couldn't read setup health: Connection unavailable/);
   assert.equal(view.button("Install command"), undefined, "no repair is offered before the read succeeds");
@@ -341,7 +342,7 @@ test("the cog's Settings shows setup failures with their repair actions", async 
   assert.match(await view.waitFor(/No progress recorded yet/), /No progress recorded yet/);
   await openSettingsFromGear(view.element);
   const settingsText = () => document.body.textContent ?? "";
-  for (let wait = 0; wait < 80 && !/When an agent asks you a question/.test(settingsText()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => /What agents do while a question waits/.test(settingsText()), "the Settings screen");
   assert.match(settingsText(), /Agent command/);
   assert.match(settingsText(), /Agent skill/);
   assert.doesNotMatch(settingsText(), /up to date/, "a broken setup is not reported as healthy");
@@ -349,7 +350,7 @@ test("the cog's Settings shows setup failures with their repair actions", async 
   const repair = [...document.body.querySelectorAll<HTMLElement>("[role=button]")].find((button) => button.textContent === "Install command");
   assert.ok(repair, "the settings screen offers the same repair");
   await act(async () => void repair.click());
-  for (let wait = 0; wait < 80 && !installs; wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => installs > 0, "the repair to run");
   assert.equal(installs, 1, "the repair runs on a press");
   await view.unmount();
 });

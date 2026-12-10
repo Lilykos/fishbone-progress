@@ -7,6 +7,7 @@ import { appendFile, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { throwawayFileHome } from "../test-support/home.ts";
 import { promisify } from "node:util";
 import { runCli } from "./cli.ts";
 import { readProgress } from "./progress-file.ts";
@@ -14,9 +15,7 @@ import { outsideDirectory } from "./store.ts";
 
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "answers-home-")));
-process.env.HOME = HOME;
-test.after(() => rm(HOME, { recursive: true, force: true }));
+const HOME = await throwawayFileHome("answers-home-");
 
 const BASE = Date.parse("2026-11-26T09:00:00Z");
 const minutes = (minute: number) => new Date(BASE + minute * 60_000);

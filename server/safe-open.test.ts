@@ -10,15 +10,14 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { throwawayFileHome } from "../test-support/home.ts";
 import { findStore } from "./store.ts";
 import { openVerified } from "./safe-open.ts";
 import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile, snapshotName, snapshotNameFor, writeOwnedFile } from "./snapshot.ts";
 
 // Working files live under the home folder, so each test run gets its own and
 // the real ~/.local/state/fishbone-progress is never touched.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-safe-open-home-")));
-process.env.HOME = HOME;
-test.after(() => rm(HOME, { recursive: true, force: true }));
+const HOME = await throwawayFileHome("fishbone-progress-safe-open-home-");
 
 async function roots(t: TestContext) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-root-")));

@@ -6,7 +6,7 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, createElement as h, Fragment } from "react";
-import { createRoot } from "react-dom/client";
+import { mount } from "../test-support/mount.tsx";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import type { Ticket } from "../shared/dashboard.ts";
 import { Icon } from "../adapter/ui.tsx";
@@ -22,12 +22,8 @@ const NOW = Date.parse("2026-11-30T12:00:00.000Z");
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 async function render(element: React.ReactElement) {
-  document.body.innerHTML = "";
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  await act(async () => void root.render(element));
-  return { container, stop: () => act(async () => root.unmount()) };
+  const view = await mount(element, { client: false, clearBody: true, settleMs: 0 });
+  return { container: view.container, stop: view.unmount };
 }
 
 const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({

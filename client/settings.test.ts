@@ -6,7 +6,9 @@ import test from "node:test";
 import { act } from "react";
 import { mountClient } from "../adapter/host.tsx";
 import contribute from "../index.client.tsx";
-import { openSettingsFromGear } from "./gear-test-support.ts";
+import { openSettingsFromGear } from "../test-support/gear-test-support.ts";
+import { fakeOrcaHost } from "../test-support/orca-fakes.ts";
+import { settleUntil } from "../test-support/mount.tsx";
 
 const WORKSPACE = "identity:settings:local";
 const DIRECTORY = "/tmp/settings-checkout";
@@ -78,7 +80,10 @@ function stubOrca() {
         }
       },
     },
-    host: { call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined) },
+    // The panel's host, realistic (#90): scoped agents.list, no silent undefined
+    // for a method Orca refuses. allowWorkerCalls because mounting the panel is
+    // serving its request; its effects call the host outside any one handler.
+    host: fakeOrcaHost({ workspaces: [{ id: WORKSPACE, kind: "worktree", name: "settings-checkout", path: DIRECTORY }], focused: WORKSPACE, allowWorkerCalls: true }).host,
     settings: {
       get: async (key: string) => (reads.push(key), settings[key]),
       set: async (key: string, value: unknown) => {
@@ -99,12 +104,12 @@ test("the cog's Settings keeps a healthy setup quiet and toggles notifications o
   let unmount!: () => void;
   await act(async () => void (unmount = mountClient(contribute, element)));
   const panelText = () => element.textContent ?? "";
-  for (let wait = 0; wait < 80 && !/No progress recorded yet/.test(panelText()); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => /No progress recorded yet/.test(panelText()), "the empty state");
   assert.match(panelText(), /No progress recorded yet/);
 
   await openSettingsFromGear(element);
   // #83: the question mode is a radio-card group now, so its options carry the text.
-  for (let wait = 0; wait < 80 && !/Keep building/.test(document.body.textContent ?? ""); wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => /Keep building/.test(document.body.textContent ?? ""), "the Settings screen");
   const settingsText = () => document.body.textContent ?? "";
   assert.match(settingsText(), /Keep building/, "the cog opens Progress's Settings");
 
@@ -122,9 +127,9 @@ test("the cog's Settings keeps a healthy setup quiet and toggles notifications o
   assert.equal(toggle.getAttribute("aria-checked"), "true", "the manifest default is on");
   assert.ok(reads.includes("notifications.questions"), "it reads Orca's notifications.questions setting");
   await act(async () => void toggle.click());
-  for (let wait = 0; wait < 80 && !writes.length; wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => writes.length > 0, "the saved setting");
   assert.deepEqual(writes, [["notifications.questions", false]], "one write, to Orca's own setting");
-  for (let wait = 0; wait < 80 && toggle.getAttribute("aria-checked") !== "false"; wait++) await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+  await settleUntil(() => toggle.getAttribute("aria-checked") === "false", "the toggle to show the saved value");
   assert.equal(toggle.getAttribute("aria-checked"), "false", "the toggle shows the saved value");
   await act(async () => void unmount());
 });

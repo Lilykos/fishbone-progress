@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { throwawayFileHome } from "../test-support/home.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -17,9 +18,7 @@ import { findStore, stateRoot } from "./store.ts";
 
 // Every dashboard these tests create lives under a throwaway HOME, so the real
 // state folder (~/.local/state/fishbone-progress) is never touched.
-const HOME = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-workflow-home-")));
-process.env.HOME = HOME;
-test.after(() => rm(HOME, { recursive: true, force: true }));
+const HOME = await throwawayFileHome("fishbone-progress-workflow-home-");
 
 // Before this throwaway HOME (150f759), every run of this file left a
 // workflow dashboard in the owner's real state folder:
