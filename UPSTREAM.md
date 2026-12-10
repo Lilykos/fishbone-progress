@@ -29,7 +29,9 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
   (`panel/`) and the manifest (`orca-plugin.json`) are new.
 - **The command and the skill** are `fishbone-progress`, with one workflow (`docs/workflow.md`) that the skill, the
   starter prompt, the dispatch template and `--help` all quote. Claims record the agent's Orca session or terminal,
-  and a worker can record on its coordinator's dashboard with `--dashboard`.
+  and a worker can record on its coordinator's dashboard with `--dashboard`. The command parses every branch through
+  one strict pass over the dashboard-stripped arguments (#292): extra positionals are refused, usage errors go to
+  stderr, group `--help` and `--version` exist, and titles fold through the shared control-safe `oneLine`.
 - **Tasks** are sized in story points; a task's time is every minute it is working, and a working task with no
   update for 30 minutes shows as Quiet. Rows show the stage, the agent and its workspace, with search and filters.
 - **Questions** have lettered options and a recommendation; **Record answer** types the pick into the asking
