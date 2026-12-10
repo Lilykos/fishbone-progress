@@ -9,6 +9,7 @@ import { View } from "react-native";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { FinishedRow } from "../client/ticket-row.tsx";
 import type { Ticket } from "../shared/dashboard.ts";
+import { agoIso } from "./clock.ts";
 import { cssVariableTheme } from "./orca-fakes.ts";
 
 const colors = cssVariableTheme.colors;
@@ -28,9 +29,8 @@ palette.textContent = `
 `;
 document.head.append(palette);
 
-// A fixed clock: the done tickets' minutes are whole, so the figure is exact on every run.
-const base = Date.parse("2026-11-26T12:00:00.000Z");
-const ago = (minutes: number) => new Date(base - minutes * 60_000).toISOString();
+// A fixed clock (clock.ts's BASE): the done tickets' minutes are whole, so the figure is exact on every run.
+const ago = agoIso;
 const finishedTicket = (id: string, workedMin: number, statusMinAgo: number, status: "done" | "skipped"): Ticket => ({
   id,
   title: `${id}: Finished work`,

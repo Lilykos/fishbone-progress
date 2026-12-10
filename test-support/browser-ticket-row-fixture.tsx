@@ -14,6 +14,7 @@ import { View } from "react-native";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { TicketRow } from "../client/ticket-row.tsx";
 import type { Ticket } from "../shared/dashboard.ts";
+import { BASE_MS } from "./clock.ts";
 import { cssVariableTheme } from "./orca-fakes.ts";
 
 const colors = cssVariableTheme.colors;
@@ -57,7 +58,7 @@ palette.textContent = `
 `;
 document.head.append(palette);
 
-const now = Date.parse("2026-11-26T12:00:00.000Z");
+const now = BASE_MS;
 
 // The row that lost its estimate: a working ticket with a long stage name, seven
 // minutes of work and a one-hour estimate (#55's meta line).

@@ -12,7 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-tooltip-stacking-fixture.tsx", import.meta.url));
 const THEMES = ["light", "dark"] as const;
@@ -78,31 +78,51 @@ async function moveTo(page: BrowserPage, x: number, y: number) {
   await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
 }
 
+// Two painted frames: a hover either opens its tooltip in the render the
+// pointer move schedules or it never will, so absence after two frames is the
+// observable end-state a negative check can wait for (no product timer runs
+// here; the hover's state update is synchronous).
+const paintedFrames = (page: BrowserPage) =>
+  page.evaluate<boolean>(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`);
+
 // Moves the bar to the top of the window by scrolling the panel (the nearest scrollable ancestor),
 // as a person would scroll it. The header then sits above the window and the task rows are under the bar.
+// Each poll scrolls again and the wait ends when the bar stops moving: the
+// panel is still growing into its full height after mounting, its scroll
+// can clamp short of BAR_AT_TOP on a narrow pane, and a settled position —
+// not a guessed pause — is what the probes below read their centres from.
 async function scrollBarToTop(page: BrowserPage) {
-  await page.evaluate(`(() => {
-    const bar = document.querySelector("[role='progressbar']:not([aria-valuemax])");
-    const top = bar.getBoundingClientRect().top;
-    let scroller = null;
-    for (let node = bar.parentElement; node && !scroller; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) scroller = node;
-    }
-    if (scroller) scroller.scrollTop += top - ${BAR_AT_TOP};
-    else window.scrollBy(0, top - ${BAR_AT_TOP});
-    return true;
-  })()`);
-  await sleep(300);
+  let lastTop = Number.NaN;
+  await page.waitFor(
+    () =>
+      page.evaluate<number>(`(() => {
+        const bar = document.querySelector("[role='progressbar']:not([aria-valuemax])");
+        const top = bar.getBoundingClientRect().top;
+        let scroller = null;
+        for (let node = bar.parentElement; node && !scroller; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) scroller = node;
+        }
+        if (scroller) scroller.scrollTop += top - ${BAR_AT_TOP};
+        else window.scrollBy(0, top - ${BAR_AT_TOP});
+        return bar.getBoundingClientRect().top;
+      })()`),
+    (top) => {
+      const settled = top === lastTop;
+      lastTop = top;
+      return settled;
+    },
+    "the bar to scroll to rest toward the top of the window",
+    { timeout: 8_000 },
+  );
 }
 
 async function load(page: BrowserPage, width: number) {
   // Each width starts at the top of the panel, whatever the last scroll left.
   await page.evaluate(`(() => { for (const node of document.querySelectorAll("*")) node.scrollTop = 0; window.scrollTo(0, 0); return true; })()`);
   await page.setViewport(width, HEIGHT);
-  await sleep(500);
+  await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === width, `the ${width}px viewport to apply`, { timeout: 8_000 });
   await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[data-testid^='progress-segment-']"))`), Boolean, "the whole panel's bar to mount", 10_000);
-  await sleep(300);
 }
 
 test("the open bar tooltip is on top of the header and the sections below it, above and below the bar, at 320, 360 and 430px", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
@@ -117,15 +137,21 @@ test("the open bar tooltip is on top of the header and the sections below it, ab
           for (const target of TARGETS) {
             const tag = `${placement} ${theme} ${width}px ${target}`;
             await moveTo(page, 4, HEIGHT - 6);
-            await sleep(100);
+            await paintedFrames(page);
             const before = await probe(page, target);
             assert.equal(before.tip, null, `${tag}: no tooltip before the pointer comes`);
 
             const at = before.segment.centre;
             await moveTo(page, at.x, at.y);
-            await page.waitFor(() => probe(page, target), (found) => found.tip !== null, `${tag}: the tooltip to open`, 4_000);
-            await sleep(150);
-            const open = await probe(page, target);
+            // The tooltip mounts a render before its section is raised over
+            // the header, so wait until the probe's grid is covered, not just
+            // until the tooltip exists.
+            const open = await page.waitFor(
+              () => probe(page, target),
+              (found) => found.tip !== null && found.points.length >= 25 && found.points.every((point) => point.ok),
+              `${tag}: the tooltip to open and paint on top`,
+              { timeout: 8_000 },
+            );
             assert.ok(open.tip, `${tag}: the tooltip is open`);
             const tip = open.tip!;
             // Saved before the checks below, so a failing placement still leaves its picture.
@@ -173,7 +199,7 @@ test("the open gear menu is on top of the bar's section it hangs over", { timeou
         `${width}px: the gear menu to open`,
         10_000,
       );
-      await sleep(400);
+      await page.waitFor(() => page.evaluate<boolean>(`[...document.querySelectorAll('[role="menuitem"]')].every((n) => n.getBoundingClientRect().height > 0)`), Boolean, `${width}px: the menu items to lay out`, { timeout: 8_000 });
       // The bar's section (the stat tiles and the bar): since the header's lockup (the fishbone
       // wordmark) the menu ends just above the bar itself, over the tiles of its section.
       const items = await page.evaluate<Array<{ text: string; overlapsBar: boolean; top: boolean }>>(`(() => {
@@ -191,7 +217,7 @@ test("the open gear menu is on top of the bar's section it hangs over", { timeou
         assert.ok(item.top, `${width}px: ${item.text} is on top of the bar where they overlap`);
       }
       await page.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
-      await sleep(200);
+      await page.waitFor(() => page.evaluate<boolean>(`document.querySelectorAll('[role="menuitem"]').length === 0`), Boolean, `${width}px: the menu to close`, { timeout: 8_000 });
     }
     // The guard only means something if the menu really hangs over the bar's section somewhere: its
     // last items do (the section's tiles sit under the menu's last rows).
@@ -224,11 +250,11 @@ test("the bar's section is raised only while a tooltip is open", { timeout: OVER
 
     const at = await page.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector("[data-testid^='progress-segment-T01-']").getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`);
     await moveTo(page, at.x, at.y);
-    await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[data-testid='bar-tooltip']"))`), Boolean, "the tooltip to open", 4_000);
+    await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[data-testid='bar-tooltip']"))`), Boolean, "the tooltip to open", { timeout: 8_000 });
     assert.equal(await zIndexOfBar(page), "2", "while a tooltip is open the bar's section is raised above the header");
 
     await moveTo(page, 4, HEIGHT - 6);
-    await page.waitFor(() => page.evaluate<boolean>(`!document.querySelector("[data-testid='bar-tooltip']")`), Boolean, "the tooltip to close", 4_000);
+    await page.waitFor(() => page.evaluate<boolean>(`!document.querySelector("[data-testid='bar-tooltip']")`), Boolean, "the tooltip to close", { timeout: 8_000 });
     assert.equal(await zIndexOfBar(page), "0", "after the pointer leaves, the bar's section is unraised again");
   });
   if (!ran) return t.skip("no Chrome installed");

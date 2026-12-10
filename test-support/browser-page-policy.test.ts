@@ -61,7 +61,17 @@ test("a report's page preview cannot reach the web from the panel's frame", { ti
       assert.ok(drawn!.hasContent || name === "anchor-link.html" || name === "svg-xlink.html", `the report itself is what the frame draws (${name})`);
     }
     // Give the frames time to try: a stylesheet, a script, an image, a fetch.
-    await new Promise((resolve) => setTimeout(resolve, bound(1_500)));
+    // The frames are sandboxed opaque origins, so the parent cannot read a
+    // load state inside them; the observable end-state for this negative
+    // check is the network staying silent for a full load window, and the
+    // elapsed window itself is the chance a broken policy would use.
+    const loadWindowStart = Date.now();
+    await page.waitFor(
+      () => reached.slice(),
+      (seen) => seen.length === 0 && Date.now() - loadWindowStart >= bound(1_500),
+      "a full load window with nothing reaching the network",
+      { timeout: bound(8_000) },
+    );
     assert.deepEqual(await reached.slice(), [], "nothing left any frame for the network");
   });
   if (!ran) t.skip("no Chrome or Chromium installed");
@@ -90,7 +100,19 @@ test("a click on a report's SVG link follows it raw and does nothing sanitized",
         frame.srcdoc = ${JSON.stringify(html)};
         document.body.append(frame);
       })()`);
-      await new Promise((resolve) => setTimeout(resolve, bound(600)));
+      // The unsandboxed (control) frame's page can be read, so wait for its
+      // text; a sandboxed frame is opaque, and its full-viewport box is all
+      // the parent can observe — enough, since the sanitizer removed the
+      // link whether or not its page has painted yet.
+      await browser.waitFor(
+        () =>
+          browser.evaluate<boolean>(
+            `(() => { const frame = document.getElementById("stage"); if (!frame) return false; const box = frame.getBoundingClientRect(); if (box.width < 100 || box.height < 100) return false; const doc = frame.contentDocument; return doc === null || Boolean(doc.querySelector("text")); })()`,
+          ),
+        Boolean,
+        "the staged frame to load its page",
+        { timeout: bound(8_000) },
+      );
     };
     // The control: the raw page, unsandboxed so its text can be measured, and
     // clicked on the glyphs of its link.
@@ -104,7 +126,7 @@ test("a click on a report's SVG link follows it raw and does nothing sanitized",
     })()`);
     assert.ok(at, "the raw page's link text can be measured");
     await browser.click(at!.x, at!.y);
-    await new Promise((resolve) => setTimeout(resolve, bound(800)));
+    await browser.waitFor(() => reached.slice(), (seen) => seen.includes("/nav-raw"), "the raw page's click to reach the server", { timeout: bound(8_000) });
     assert.deepEqual(await reached.slice(), ["/nav-raw"], "a click on the raw page follows its link");
     // The same page as the panel draws it, at the same size, clicked in the same
     // place: the sanitizer removed the link, so nothing happens.
@@ -113,7 +135,14 @@ test("a click on a report's SVG link follows it raw and does nothing sanitized",
     assert.match(clean, /<text/, "the report's own glyphs stay");
     await stage(clean, "");
     await browser.click(at!.x, at!.y);
-    await new Promise((resolve) => setTimeout(resolve, bound(800)));
+    // Negative: the click either follows a link in the render it schedules or
+    // never does, so two painted frames after it are the observable end-state.
+    await browser.waitFor(
+      () => browser.evaluate<boolean>(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`),
+      Boolean,
+      "the sanitized click to come to nothing",
+      { timeout: bound(8_000) },
+    );
     assert.deepEqual(await reached.slice(), ["/nav-raw"], "the sanitized page has nothing to follow");
   });
   if (!ran) t.skip("no Chrome or Chromium installed");

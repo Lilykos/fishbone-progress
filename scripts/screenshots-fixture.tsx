@@ -14,9 +14,9 @@
 // question and nothing stuck, so the Tasks card sits right under the header. It is
 // the hero shot. `scene=question` in the fragment (or the script's sessionStorage),
 // read once at load, adds an open question on Task 05 for the question shots.
-import { mountClient } from "../adapter/host.tsx";
-import contribute from "../index.client.tsx";
 import { parseProgress, reduceProgress } from "../shared/dashboard.ts";
+import { agoIso } from "../test-support/clock.ts";
+import { mountPanelFixture } from "../test-support/panel-fixture.ts";
 
 // A reload drops the fragment, so the script leaves the scene in sessionStorage.
 const scene = new URLSearchParams(location.hash.slice(1)).get("scene") ?? sessionStorage.getItem("scene");
@@ -41,7 +41,7 @@ class ShiftedDate extends RealDate {
 }
 (globalThis as Record<string, unknown>).Date = ShiftedDate;
 const now = Date.now();
-const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+const ago = (minutes: number) => agoIso(minutes, now);
 
 // Four agents in their own worktrees. Their Orca session ids are what `by` records.
 const AGENTS: Record<string, { title: string; agent: string; worktree: string }> = {
@@ -210,29 +210,9 @@ function agentReply(input: { agentId?: string }) {
   };
 }
 
-const settings: Record<string, unknown> = { "questions.mode": "work-around", "notifications.questions": true, "display.workingIndicator": "spinner" };
-
-(globalThis as Record<string, unknown>).orca = {
-  plugin: {
-    request: async (name: string, input?: unknown) => {
-      if (name === "adapter.agent") return agentReply((input ?? {}) as { agentId?: string });
-      if (name === "adapter.open-workspace") return { opened: true };
-      if (name in replies) return replies[name];
-      return null;
-    },
-  },
-  host: {
-    call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined),
-  },
-  settings: {
-    get: async (key: string) => settings[key],
-    set: async (key: string, value: unknown) => {
-      settings[key] = value;
-    },
-    onDidChange: () => ({ dispose() {} }),
-  },
-  on: () => ({ dispose() {} }),
-};
+// The host stand-in and the panel mount are the shared shell's
+// (test-support/panel-fixture.ts); this page only adds its per-agent replies,
+// its null answers to anything unlisted, and its own repainting palette below.
 
 const palette = document.createElement("style");
 // Only CSS variables change with the theme, so the fragment can switch it on a live page.
@@ -258,4 +238,12 @@ paint();
 addEventListener("hashchange", paint);
 document.head.append(palette);
 
-mountClient(contribute, document.getElementById("root")!);
+mountPanelFixture(replies, {
+  palette: false,
+  unknownReply: "null",
+  handleRequest: async (name, input) => {
+    if (name === "adapter.agent") return agentReply((input ?? {}) as { agentId?: string });
+    if (name === "adapter.open-workspace") return { opened: true };
+    return undefined;
+  },
+});

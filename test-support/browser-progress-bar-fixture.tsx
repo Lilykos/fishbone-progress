@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { ProgressBar } from "../client/progress-bar-view.tsx";
 import type { Dashboard, ReportingGap } from "../shared/dashboard.ts";
+import { atMin, BASE_MS } from "./clock.ts";
 import { cssVariableTheme } from "./orca-fakes.ts";
 
 const colors = cssVariableTheme.colors;
@@ -38,14 +39,14 @@ const progress: Dashboard["progress"] = {
   ],
 };
 
-const reporting: ReportingGap[] = [{ ticketId: "T03", title: "T03: Gap", since: "2026-11-26T10:00:00.000Z" }];
+const reporting: ReportingGap[] = [{ ticketId: "T03", title: "T03: Gap", since: atMin(-120) }];
 
 function App() {
   return (
     <NarrowProvider value={false}>
       <View id="panel" style={{ backgroundColor: colors.surface0, width: "100%" }}>
         <View id="bar-host">
-          <ProgressBar colors={colors} progress={progress} tickets={[]} now={Date.parse("2026-11-26T12:00:00.000Z")} liveness="running" reporting={reporting} />
+          <ProgressBar colors={colors} progress={progress} tickets={[]} now={BASE_MS} liveness="running" reporting={reporting} />
         </View>
       </View>
     </NarrowProvider>

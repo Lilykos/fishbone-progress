@@ -10,7 +10,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-header-fixture.tsx", import.meta.url));
 const TITLE = "Rebuild the signed-URL export flow with retries, an audit trail, a migration for the staging copies and the reviewers notes";
@@ -118,7 +118,7 @@ test("the run header holds on the light and dark palettes at 220, 320, 360 and 4
     for (const state of STATES) {
       // The fragment is read when the fixture loads, so reload the page with it.
       await page.cdp.send("Page.navigate", { url: `${origin}/#state=${state}` });
-      await sleep(200);
+      await page.waitFor(() => page.evaluate<string>("location.hash"), (hash) => hash === `#state=${state}`, `the ${state} fragment to apply`, { timeout: 8_000 });
       await page.cdp.send("Page.reload", { ignoreCache: true });
       await page.waitFor(() => page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify(TITLE)}) && Boolean(document.querySelector('[aria-label="fishbone Progress menu"]'))`), Boolean, `the ${state} header to mount`, 10_000);
 
@@ -127,8 +127,12 @@ test("the run header holds on the light and dark palettes at 220, 320, 360 and 4
         for (const width of WIDTHS) {
           const tag = `${state} ${theme} ${width}px`;
           await page.setViewport(width, 900);
-          await sleep(600);
-          const m = await page.waitFor(() => measure(page), (drawn) => drawn.title.text === TITLE, `${tag} to lay out`, 10_000);
+          const m = await page.waitFor(
+            () => measure(page),
+            (drawn) => drawn.clientWidth === width && drawn.title.text === TITLE && drawn.pair.length >= 1 && drawn.pair.every((fact) => /^(Worked|Took|Left)\b/.test(fact.label)),
+            `${tag} to lay out`,
+            { timeout: 10_000 },
+          );
 
           assert.ok(m.scrollWidth <= m.clientWidth, `${tag}: nothing overflows the page (${m.scrollWidth} > ${m.clientWidth})`);
           assert.ok(Math.abs(m.logo.width - 37) < 0.5 && Math.abs(m.logo.height - 37) < 0.5, `${tag}: the logo is 37px (${m.logo.width}x${m.logo.height})`);

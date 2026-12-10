@@ -2,7 +2,10 @@
 // mounted through the Orca host stand-in, with one working ticket whose owner is a live
 // agent, so the row draws the agent's mark with its badge at the corner. The working
 // style comes from sessionStorage ("spinner" by default), so a check picks a style and
-// reloads the page, the way a settings change is read on the next mount.
+// reloads the page, the way a settings change is read on the next mount. The mount
+// itself is the shared shell's (panel-fixture.ts); only this fixture's data
+// delta (the badge run, the sessionStorage style) stays here.
+import { mountPanelFixture } from "./panel-fixture.ts";
 
 const WORKSPACE = "identity:badge-browser:local";
 const DIRECTORY = "/tmp/badge-browser-checkout";
@@ -73,42 +76,10 @@ const replies: Record<string, unknown> = {
   "progress.skill.read": { markdown: "# fishbone-progress\n\nRecord progress for this worktree.", description: "Record progress" },
 };
 
-const settings: Record<string, unknown> = {
-  "questions.mode": "work-around",
-  "notifications.questions": true,
-  "display.workingIndicator": sessionStorage.getItem("working-style") ?? "spinner",
-};
-
-(globalThis as Record<string, unknown>).orca = {
-  plugin: {
-    request: async (name: string) => {
-      if (name in replies) return replies[name];
-      throw new Error(`Unexpected RPC ${name}`);
-    },
-  },
-  host: {
-    call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined),
-  },
+mountPanelFixture(replies, {
   settings: {
-    get: async (key: string) => settings[key],
-    set: async (key: string, value: unknown) => {
-      settings[key] = value;
-    },
-    onDidChange: () => ({ dispose() {} }),
+    "questions.mode": "work-around",
+    "notifications.questions": true,
+    "display.workingIndicator": sessionStorage.getItem("working-style") ?? "spinner",
   },
-  on: () => ({ dispose() {} }),
-};
-
-const palette = document.createElement("style");
-palette.textContent = `
-  :root {
-    --orca-background: #ffffff; --orca-card: #f8f8fa; --orca-muted: #eeeef2;
-    --orca-border: #d9d9de; --orca-foreground: #18181b; --orca-muted-foreground: #6b6b74;
-    --orca-primary: #2563eb; --orca-primary-foreground: #ffffff;
-  }
-`;
-document.head.append(palette);
-
-void Promise.all([import("../adapter/host.tsx"), import("../index.client.tsx")]).then(([host, client]) => {
-  host.mountClient(client.default, document.getElementById("root")!);
 });

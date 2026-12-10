@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 import { WORKING_INDICATORS } from "../shared/settings.ts";
 
 const fixture = fileURLToPath(new URL("./browser-settings-fixture.tsx", import.meta.url));
@@ -67,7 +67,7 @@ test("the working indicator list is on top of what is below it, even at a short 
       10_000,
     );
     await page.setViewport(430, 520);
-    await sleep(400);
+    await page.waitFor(() => page.evaluate<number>("innerHeight"), (applied) => applied === 520, "the short viewport to apply", { timeout: 8_000 });
     await page.evaluate(`document.querySelector('[aria-haspopup="listbox"][aria-label="Working indicator"]').click(); true`);
     await page.waitFor(() => page.evaluate<number>(`document.querySelectorAll('[role="option"]').length`), (count) => count === WORKING_INDICATORS.length, "the indicator options", 8_000);
     // A person can only scroll the list itself, so only the list is scrolled to each
@@ -84,9 +84,13 @@ test("the working indicator list is on top of what is below it, even at a short 
         else if (o.bottom > l.bottom) list.scrollTop += o.bottom - l.bottom;
         return true;
       })()`);
-      await sleep(60);
-      const [option] = (await onTop(page, '[role="option"]')).slice(index, index + 1);
-      assert.ok(option.top, `option ${index + 1} is on top and not clipped at 520px high`);
+      const list = await page.waitFor(
+        () => onTop(page, '[role="option"]'),
+        (found) => found[index]?.top === true,
+        `option ${index + 1} to be scrolled on top`,
+        { timeout: 8_000 },
+      );
+      assert.ok(list[index].top, `option ${index + 1} is on top and not clipped at 520px high`);
     }
   });
   if (!ran) return t.skip("no Chrome installed");
@@ -137,7 +141,7 @@ function headerBoxes(page: BrowserPage) {
 async function loadLongTitle(page: BrowserPage) {
   const origin = await page.evaluate<string>("location.origin");
   await page.cdp.send("Page.navigate", { url: `${origin}/#title=long` });
-  await sleep(200);
+  await page.waitFor(() => page.evaluate<string>("location.hash"), (hash) => hash === "#title=long", "the long-title fragment to apply", { timeout: 8_000 });
   await page.cdp.send("Page.reload", { ignoreCache: true });
 }
 
@@ -166,8 +170,17 @@ test("a long title under the lockup keeps the gear in view and its menu below th
       const items = await onTop(page, '[role="menuitem"]');
       assert.ok(items.length >= 4, `the menu lists its items at ${width}px (${items.length})`);
       for (const item of items) assert.ok(item.top, `${item.text} is on top where it is drawn at ${width}px`);
-      const menuTop = await page.evaluate<number>(`Math.min(...[...document.querySelectorAll('[role="menuitem"]')].map((n) => n.getBoundingClientRect().top))`);
-      assert.ok(menuTop >= gear.bottom - 1, `the menu hangs below the gear at ${width}px (menu top ${menuTop.toFixed(1)}px, gear bottom ${gear.bottom.toFixed(1)}px)`);
+      const settled = await page.waitFor(
+        () =>
+          page.evaluate<{ menuTop: number; gearBottom: number }>(`(() => {
+            const gearBox = document.querySelector('[aria-label="fishbone Progress menu"]').getBoundingClientRect();
+            return { menuTop: Math.min(...[...document.querySelectorAll('[role="menuitem"]')].map((n) => n.getBoundingClientRect().top)), gearBottom: gearBox.bottom };
+          })()`),
+        (found) => found.menuTop >= found.gearBottom - 1,
+        `the menu to hang below the gear at ${width}px`,
+        { timeout: 8_000 },
+      );
+      assert.ok(settled.menuTop >= settled.gearBottom - 1, `the menu hangs below the gear at ${width}px (menu top ${settled.menuTop.toFixed(1)}px, gear bottom ${settled.gearBottom.toFixed(1)}px)`);
     }
   });
   if (!ran) return t.skip("no Chrome installed");
@@ -186,7 +199,6 @@ test("the gear menu's card is opaque with a see-through card colour, in light an
     })()`);
     for (const theme of ["light", "dark"] as const) {
       await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme === "dark" ? "dark" : "")}; true`);
-      await sleep(200);
       await openGear(page);
       const paint = await page.evaluate<{ background: string; image: string }>(`(() => {
         const menu = document.querySelector('[role="menu"]');

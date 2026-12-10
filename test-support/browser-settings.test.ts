@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { luminance } from "../client/surfaces.ts";
 import { WORKING_INDICATORS } from "../shared/settings.ts";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-settings-fixture.tsx", import.meta.url));
 
@@ -165,7 +165,7 @@ test("Settings keeps its headings, saving line and question rows at 430 and 320,
   const ran = await withBrowser({ fixture, title: "Progress settings checks", signal: t.signal }, async (page) => {
     await openSettingsFromGear(page);
     const wide = await opened(page);
-    await sleep(300);
+    await page.waitFor(() => reading(page), (state) => Boolean(state.select?.box.height), "the Settings screen to lay out", { timeout: 8_000 });
     await shot(page, "settings-light-430");
 
     // One heading per group, each with its own line of purpose, and the one line
@@ -222,7 +222,7 @@ test("Settings keeps its headings, saving line and question rows at 430 and 320,
 
     // The narrow pane Orca hands the panel: the same dropdown and rows, unsqueezed.
     await page.setViewport(320, 1400);
-    await sleep(400);
+    await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === 320, "the 320px viewport to apply", { timeout: 8_000 });
     // A resize can close the Settings screen; a reader reopens it from the gear.
     if (!(await page.evaluate<boolean>("Boolean(document.querySelector('[role=dialog]'))"))) await openSettingsFromGear(page);
     const narrow = await opened(page);
@@ -239,7 +239,7 @@ test("Settings keeps its headings, saving line and question rows at 430 and 320,
     // Dark: the same screen, and the dropdown and headings keep their contrast.
     await page.setViewport(430, 1400, 1);
     await page.evaluate('document.documentElement.dataset.theme = "dark"; true');
-    await sleep(400);
+    await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === 430, "the 430px viewport to apply", { timeout: 8_000 });
     if (!(await page.evaluate<boolean>("Boolean(document.querySelector('[role=dialog]'))"))) await openSettingsFromGear(page);
     const dark = await opened(page);
     await shot(page, "settings-dark-430");
@@ -333,7 +333,7 @@ test("setup repairs keep their place beside the row they repair", { timeout: OVE
     // fixture, because a fragment-only navigation keeps the same document.
     const origin = await page.evaluate<string>("location.origin");
     await page.cdp.send("Page.navigate", { url: `${origin}/#setup=missing` });
-    await sleep(200);
+    await page.waitFor(() => page.evaluate<string>("location.hash"), (hash) => hash === "#setup=missing", "the missing-setup fragment to apply", { timeout: 8_000 });
     await page.cdp.send("Page.reload", { ignoreCache: true });
     await openSettingsFromGear(page);
     await page.waitFor(() => page.evaluate<boolean>('Boolean(document.querySelector("[role=dialog]"))'), Boolean, "the Settings screen to open again", 10_000);

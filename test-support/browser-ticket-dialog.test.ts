@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-ticket-dialog-fixture.tsx", import.meta.url));
 const CHAT_TITLE = "Gear menu and indicator dropdown, with a chat title long enough to be cut short at 360px";
@@ -47,8 +47,8 @@ test("the task dialog fits 360px: no sideways scroll, the chat title cut short, 
   const ran = await withBrowser({ fixture, title: "Progress task dialog checks", signal: t.signal }, async (page) => {
     await page.waitFor(() => measure(page), (drawn) => drawn.chat !== null && drawn.issue !== null, "the dialog's header to draw", 8_000);
     await page.setViewport(360, 700);
-    await sleep(250);
-    const drawn = await measure(page);
+    await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === 360, "the 360px viewport to apply", { timeout: 8_000 });
+    const drawn = await page.waitFor(() => measure(page), (found) => found.host !== null && found.chat !== null && found.issue !== null, "the dialog's header to lay out at 360px", { timeout: 8_000 });
     assert.ok(drawn.host && drawn.chat && drawn.issue, "the header's chat and issue are drawn at 360px");
     assert.ok(drawn.pageScroll <= 0.5, `the page does not scroll sideways at 360px (overflow ${drawn.pageScroll}px)`);
     assert.ok((drawn.hostOverflow ?? 0) <= 0.5, `the dialog body does not overflow its box at 360px (overflow ${drawn.hostOverflow}px)`);

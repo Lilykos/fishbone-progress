@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, bound, withBrowser, waitFor, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, bound, withBrowser, type BrowserPage } from "./browser.ts";
+import { waitFor } from "./wait.ts";
 
 const fixture = fileURLToPath(new URL("./browser-focus-fixture.tsx", import.meta.url));
 
@@ -34,7 +35,7 @@ test("real Tab, Shift+Tab, inert, Escape and focus restore work in a headless br
           };
         })()`);
       // Wait for the browser (or the handler) to settle focus instead of sleeping.
-      const focusedWhen = (done: (active: Active) => boolean, label: string) => waitFor(focused, done, label, bound(2_000));
+      const focusedWhen = (done: (active: Active) => boolean, label: string) => waitFor(focused, done, label, { timeout: bound(2_000) });
 
       await page.waitFor(() => page.evaluate<boolean>('Boolean(document.getElementById("opener"))'), Boolean, "the fixture to mount");
 

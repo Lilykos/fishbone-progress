@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-panel-order-fixture.tsx", import.meta.url));
 
@@ -32,7 +32,7 @@ function orderOf(page: BrowserPage) {
 
 async function assertOrder(page: BrowserPage, width: number) {
   await page.setViewport(width, 1400);
-  await sleep(600);
+  await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === width, `the ${width}px viewport to apply`, { timeout: 8_000 });
   const found = await orderOf(page);
   const shown = found.filter((entry) => ORDER.includes(entry.label));
   for (const entry of shown) assert.notEqual(entry.at, null, `${entry.label} is on the page at ${width}px`);
@@ -46,7 +46,12 @@ async function assertOrder(page: BrowserPage, width: number) {
 
 test("the panel's sections read in one order, and nothing follows the Tasks card, at wide and narrow widths", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress section order checks", signal: t.signal }, async (page) => {
-    await sleep(800);
+    await page.waitFor(
+      () => orderOf(page),
+      (found) => found.filter((entry) => ORDER.includes(entry.label)).every((entry) => entry.at !== null),
+      "the panel's sections to mount",
+      { timeout: 10_000 },
+    );
     await assertOrder(page, 1000);
     await assertOrder(page, 360);
   });

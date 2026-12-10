@@ -2,9 +2,10 @@
 // panel mounted through the Orca host stand-in, with a question, tickets, activity and a
 // deliverable, so a check reads the sections in the order the reader sees them. The palette is the shape
 // test-support/orca-fakes.ts stands in for — Orca's CSS variables, not hex — so
-// light, dark and a narrow pane paint what Orca would paint.
-import { mountClient } from "../adapter/host.tsx";
-import contribute from "../index.client.tsx";
+// light, dark and a narrow pane paint what Orca would paint. The mount itself
+// is the shared shell's (panel-fixture.ts); only this fixture's data delta
+// (the question, the deliverable, the activity) stays here.
+import { mountPanelFixture } from "./panel-fixture.ts";
 
 const WORKSPACE = "identity:settings-browser:local";
 const DIRECTORY = "/tmp/settings-browser-checkout";
@@ -102,49 +103,4 @@ const replies: Record<string, unknown> = {
 
 if (missingSetup) replies["progress.launcher.status"] = { path: "/tmp/home/.local/bin/fishbone-progress", state: "missing", onPath: false };
 
-const settings: Record<string, unknown> = { "questions.mode": "work-around", "notifications.questions": true, "display.workingIndicator": "spinner" };
-const writes: [string, unknown][] = [];
-// What the screen asked Orca's settings store to save, in order, for the checks.
-(globalThis as Record<string, unknown>).__settingsWrites = writes;
-
-(globalThis as Record<string, unknown>).orca = {
-  plugin: {
-    request: async (name: string) => {
-      if (name in replies) return replies[name];
-      throw new Error(`Unexpected RPC ${name}`);
-    },
-  },
-  host: {
-    call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined),
-  },
-  settings: {
-    get: async (key: string) => settings[key],
-    set: async (key: string, value: unknown) => {
-      writes.push([key, value]);
-      settings[key] = value;
-    },
-    onDidChange: () => ({ dispose() {} }),
-  },
-  on: () => ({ dispose() {} }),
-};
-
-// The palette Orca hands the panel: the same CSS variables, so every surface the
-// panel aliases (surface0/1/2, border, ink, accent) resolves as it would in Orca.
-const palette = document.createElement("style");
-palette.textContent = `
-  :root {
-    --orca-background: #ffffff; --orca-card: #f8f8fa; --orca-muted: #eeeef2;
-    --orca-border: #d9d9de; --orca-foreground: #18181b; --orca-muted-foreground: #6b6b74;
-    --orca-primary: #2563eb; --orca-primary-foreground: #ffffff;
-  }
-  :root[data-theme="dark"] {
-    --orca-background: #121216; --orca-card: #1a1a20; --orca-muted: #26262e;
-    --orca-border: #35353f; --orca-foreground: #ededef; --orca-muted-foreground: #a6a6b0;
-    --orca-primary: #7aa2ff; --orca-primary-foreground: #101014;
-  }
-`;
-document.head.append(palette);
-
-const root = document.getElementById("root")!;
-mountClient(contribute, root);
-
+mountPanelFixture(replies);

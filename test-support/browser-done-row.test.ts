@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-done-row-fixture.tsx", import.meta.url));
 const THEMES = ["light", "dark"] as const;
@@ -86,7 +86,7 @@ function measure(page: BrowserPage) {
 
 async function viewport(page: BrowserPage, width: number) {
   await page.setViewport(width, 900);
-  await sleep(300);
+  await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === width, `the ${width}px viewport to apply`, { timeout: 8_000 });
 }
 
 test("the folded Done row shows its count and Took figure in full at 320, 360 and 430px, light and dark", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
@@ -95,7 +95,7 @@ test("the folded Done row shows its count and Took figure in full at 320, 360 an
     for (const testCase of CASES) {
       // The fragment is read when the fixture loads, so reload the page with it.
       await page.cdp.send("Page.navigate", { url: `${origin}/${testCase.hash}` });
-      await sleep(200);
+      await page.waitFor(() => page.evaluate<string>("location.hash"), (hash) => hash === testCase.hash, `the ${testCase.name} fragment to apply`, { timeout: 8_000 });
       await page.cdp.send("Page.reload", { ignoreCache: true });
       await page.waitFor(() => measure(page), (drawn) => drawn.row !== null && drawn.label !== null && drawn.took !== null, `the ${testCase.name} Done row to draw`, 15_000);
 
@@ -104,7 +104,18 @@ test("the folded Done row shows its count and Took figure in full at 320, 360 an
         for (const width of WIDTHS) {
           const tag = `${testCase.name} ${theme} ${width}px`;
           await viewport(page, width);
-          const m = await page.waitFor(() => measure(page), (drawn) => drawn.row !== null && drawn.label !== null && drawn.took !== null && drawn.chevron !== null, `${tag} Done row to draw`, 10_000);
+          const m = await page.waitFor(
+            () => measure(page),
+            (drawn) =>
+              drawn.row !== null &&
+              drawn.label !== null &&
+              drawn.took !== null &&
+              drawn.chevron !== null &&
+              drawn.label.height <= LINE + 2 &&
+              Math.abs(drawn.took.height - LINE) <= 2,
+            `${tag} Done row to draw on one line`,
+            { timeout: 10_000 },
+          );
 
           assert.ok(m.scrollWidth <= m.clientWidth, `${tag}: nothing overflows the page (${m.scrollWidth} > ${m.clientWidth})`);
           const { row, label, took, chevron } = m as Measure & { row: Box; label: NonNullable<Measure["label"]>; took: NonNullable<Measure["took"]>; chevron: Box };
