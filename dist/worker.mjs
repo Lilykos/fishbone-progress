@@ -6929,6 +6929,15 @@ var EMPTY_DASHBOARD = {
   issues: []
 };
 
+// shared/page.ts
+var ORCA_REPLY_LIMIT_BYTES = 1024 * 1024;
+var REPLY_BUDGET_BYTES = 900 * 1024;
+var MAX_PAGE_BYTES = REPLY_BUDGET_BYTES;
+var encoder = new TextEncoder();
+function replyBytes(value) {
+  return encoder.encode(JSON.stringify({ output: value })).length;
+}
+
 // server/lock.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { readFile, stat, utimes } from "node:fs/promises";
@@ -7095,7 +7104,7 @@ async function release(folder, name, lockPath, ownerPath, token, acquired) {
 var LOCK_NAME = `${PROGRESS_FILE_NAME}.lock`;
 var MAX_RUNS = 50;
 var RUN_ACTIVITY_LIMIT = 40;
-var RUN_REPLY_BYTES = 900 * 1024;
+var RUN_REPLY_BYTES = REPLY_BUDGET_BYTES;
 var InvalidEvent = class extends Error {
 };
 var MAX_PARSED_FILES = 32;
@@ -7393,8 +7402,50 @@ function splitRef(ref) {
   return { base: base2, inner: rest.join("/") };
 }
 
-// shared/page.ts
-var MAX_PAGE_BYTES = 900 * 1024;
+// shared/format.ts
+var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function oneLine(value) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => /[\r\n\t]/.test(run) ? " " : "").replace(/ +/g, " ").trim();
+}
+function formatMinutes(totalMin) {
+  const whole = Math.max(0, Math.floor(totalMin));
+  if (whole < 1) return "<1m";
+  const hours = Math.floor(whole / 60);
+  const minutes2 = whole % 60;
+  if (!hours) return `${minutes2}m`;
+  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
+}
+function formatSpent(totalMin) {
+  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
+}
+function formatPoints(points2) {
+  return `${points2} ${points2 === 1 ? "point" : "points"}`;
+}
+function formatActual(actualMin, points2, done) {
+  if (done) return `took ${formatSpent(actualMin)}, ${formatPoints(points2)}`;
+  return actualMin >= 1 ? `${formatMinutes(actualMin)}, ${formatPoints(points2)}` : formatPoints(points2);
+}
+function formatWorkDone(workedMin, leftMin, tookMin) {
+  if (tookMin !== void 0) return `took ${formatSpent(tookMin)}`;
+  const worked = `worked ${formatSpent(workedMin)}`;
+  return leftMin === null ? worked : `${worked}, about ${formatSpent(leftMin)} left`;
+}
+function formatBytes(size) {
+  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
+}
+function formatClock(iso) {
+  const date3 = new Date(iso);
+  const hours = date3.getHours();
+  const minutes2 = String(date3.getMinutes()).padStart(2, "0");
+  return `${MONTHS[date3.getMonth()]} ${date3.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
+}
+function formatAgo(iso, nowMs) {
+  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
+  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
+}
+function minutesSince(iso, nowMs) {
+  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
+}
 
 // shared/markdown.ts
 var LINE_SEARCH_BYTES = 8 * 1024;
@@ -8283,9 +8334,6 @@ async function listFolder(target) {
 function tooLarge(path, size) {
   return `${path} is ${formatBytes(size)}, too large to preview.`;
 }
-function formatBytes(size) {
-  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
-}
 async function readVerifiedPage(opened, copy) {
   const { handle, real, info } = opened;
   try {
@@ -8807,48 +8855,6 @@ function mirrorQuestionMode(settings, home = homedir7()) {
       await removeIn(stateRoot(home), SETTINGS_NAME);
     }
   };
-}
-
-// shared/format.ts
-var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function oneLine(value) {
-  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => /[\r\n\t]/.test(run) ? " " : "").replace(/ +/g, " ").trim();
-}
-function formatMinutes(totalMin) {
-  const whole = Math.max(0, Math.floor(totalMin));
-  if (whole < 1) return "<1m";
-  const hours = Math.floor(whole / 60);
-  const minutes2 = whole % 60;
-  if (!hours) return `${minutes2}m`;
-  return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
-}
-function formatSpent(totalMin) {
-  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
-}
-function formatPoints(points2) {
-  return `${points2} ${points2 === 1 ? "point" : "points"}`;
-}
-function formatActual(actualMin, points2, done) {
-  if (done) return `took ${formatSpent(actualMin)}, ${formatPoints(points2)}`;
-  return actualMin >= 1 ? `${formatMinutes(actualMin)}, ${formatPoints(points2)}` : formatPoints(points2);
-}
-function formatWorkDone(workedMin, leftMin, tookMin) {
-  if (tookMin !== void 0) return `took ${formatSpent(tookMin)}`;
-  const worked = `worked ${formatSpent(workedMin)}`;
-  return leftMin === null ? worked : `${worked}, about ${formatSpent(leftMin)} left`;
-}
-function formatClock(iso) {
-  const date3 = new Date(iso);
-  const hours = date3.getHours();
-  const minutes2 = String(date3.getMinutes()).padStart(2, "0");
-  return `${MONTHS[date3.getMonth()]} ${date3.getDate()}, ${hours % 12 || 12}:${minutes2} ${hours < 12 ? "AM" : "PM"}`;
-}
-function formatAgo(iso, nowMs) {
-  const minutes2 = (nowMs - Date.parse(iso)) / 6e4;
-  return minutes2 < 1 ? "just now" : `${formatMinutes(minutes2)} ago`;
-}
-function minutesSince(iso, nowMs) {
-  return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
 }
 
 // shared/show.ts
@@ -9895,7 +9901,7 @@ ${modeLine(mode)}`
       if (copied.state === "special") throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
       copyFailure(copied, deliverable.path);
       if (copied.state === "tooLarge")
-        throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
+        throw new UsageError(`${deliverable.path} is ${formatBytes(copied.bytes)}, too large to copy into this dashboard (the limit is ${formatBytes(MAX_SNAPSHOT_BYTES)}).`);
       const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
       if (!panelShowsThisRun)
         return {
@@ -10029,7 +10035,7 @@ async function recordPath(target, cwd, root, id, scope) {
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")
     throw new UsageError(
-      `${absolute} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`
+      `${absolute} is ${formatBytes(copied.bytes)}, too large to copy into this dashboard (the limit is ${formatBytes(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`
     );
   let willBe = absolute;
   try {
@@ -10085,9 +10091,6 @@ function sourceOfOrNull(absolute) {
   } catch {
     return null;
   }
-}
-function mib(bytes) {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 }
 function guessKind(target, isUrl, cwd) {
   if (isUrl) return "link";
@@ -11535,9 +11538,6 @@ function capEverything(value, textChars, itemCap) {
 }
 function trimHistories(tickets, limit) {
   return tickets.map((ticket) => ticket.history.length > limit ? { ...ticket, history: ticket.history.slice(-limit) } : ticket);
-}
-function replyBytes(result) {
-  return Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
 }
 async function runFileStates(root, runId, deliverables) {
   const states = [];

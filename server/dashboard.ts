@@ -4,6 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { hasTicketsAndAllSettled, type Dashboard, type Deliverable } from "../shared/dashboard.ts";
 import { PROGRESS_FILE_NAME } from "../shared/events.ts";
+import { replyBytes } from "../shared/page.ts";
 import type { AttentionResult, DashboardResult, RunFileState, RunResult, RunState, RunsResult } from "../shared/rpc.ts";
 import { RUN_ACTIVITY_LIMIT, RUN_REPLY_BYTES, markPanelOpened, readProgress, readRun, readRuns } from "./progress-file.ts";
 import { findRoot } from "./paths.ts";
@@ -225,11 +226,6 @@ function capEverything(value: unknown, textChars: number, itemCap: number): { va
 // The newest `limit` changes of each ticket, oldest first out.
 function trimHistories(tickets: Dashboard["tickets"], limit: number): Dashboard["tickets"] {
   return tickets.map((ticket) => (ticket.history.length > limit ? { ...ticket, history: ticket.history.slice(-limit) } : ticket));
-}
-
-// The whole reply as Orca's transport would encode it.
-function replyBytes(result: unknown): number {
-  return Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
 }
 
 // Where each archived deliverable's file is now. A path that no longer resolves

@@ -19,7 +19,7 @@ import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecord
 import { type ExpectedFile } from "./safe-open.ts";
 import { readQuestionMode } from "./question-mode.ts";
 import { dashboardText, recapText } from "../shared/show.ts";
-import { formatClock, formatPoints, oneLine } from "../shared/format.ts";
+import { formatBytes, formatClock, formatPoints, oneLine } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
@@ -1113,7 +1113,7 @@ const commands: Record<string, RecordCommand> = {
       if (copied.state === "special") throw new UsageError(`${deliverable.path} isn't a regular file, so it can't be copied into this dashboard's attachments.`);
       copyFailure(copied, deliverable.path);
       if (copied.state === "tooLarge")
-        throw new UsageError(`${deliverable.path} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}).`);
+        throw new UsageError(`${deliverable.path} is ${formatBytes(copied.bytes)}, too large to copy into this dashboard (the limit is ${formatBytes(MAX_SNAPSHOT_BYTES)}).`);
       const panelShowsThisRun = earlier === "" && !state.dashboard.run?.finished;
       if (!panelShowsThisRun)
         return {
@@ -1276,7 +1276,7 @@ async function recordPath(
     throw new UsageError(`${absolute} is a folder outside this worktree, so this dashboard can't show it. Record the files instead, or record a folder inside this worktree.`);
   if (copied.state === "tooLarge")
     throw new UsageError(
-      `${absolute} is ${mib(copied.bytes)}, too large to copy into this dashboard (the limit is ${mib(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`,
+      `${absolute} is ${formatBytes(copied.bytes)}, too large to copy into this dashboard (the limit is ${formatBytes(MAX_SNAPSHOT_BYTES)}). Record it as a link, or from inside this worktree.`,
     );
   // The file isn't there yet, so its own canonical path can't be asked for; the
   // folder it will be in can be. Naming that form now is what the import asks
@@ -1364,10 +1364,6 @@ function sourceOfOrNull(absolute: string): string | null {
   } catch {
     return null;
   }
-}
-
-function mib(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 }
 
 function guessKind(target: string, isUrl: boolean, cwd: string): (typeof DELIVERABLE_KINDS)[number] {

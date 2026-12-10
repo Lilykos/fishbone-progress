@@ -6,6 +6,7 @@ import { access, chmod, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { EMPTY_DASHBOARD, isSettled, latestRun, parseProgress, reduceProgress, type Dashboard, type FileIssue, type NextIds, type ParsedLine } from "../shared/dashboard.ts";
 import { EVENT_VERSION, eventSchema, PANEL_OPENED_NAME, PROGRESS_FILE_NAME, type ProgressEvent } from "../shared/events.ts";
+import { REPLY_BUDGET_BYTES } from "../shared/page.ts";
 import type { RunSummary } from "../shared/rpc.ts";
 import { withLock } from "./lock.ts";
 import { appendFileIn, makeFolder, writeFileIn } from "./system.ts";
@@ -24,7 +25,7 @@ const LOCK_NAME = `${PROGRESS_FILE_NAME}.lock`;
 // silent truncation on append.
 export const MAX_RUNS = 50;
 export const RUN_ACTIVITY_LIMIT = 40;
-export const RUN_REPLY_BYTES = 900 * 1024;
+export const RUN_REPLY_BYTES = REPLY_BUDGET_BYTES;
 
 // An event as a command builds it; `append` stamps the version and time.
 export type EventDraft = { [K in ProgressEvent["type"]]: Omit<Extract<ProgressEvent, { type: K }>, "v" | "ts"> }[ProgressEvent["type"]];
