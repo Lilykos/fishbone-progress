@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { appendFileIn, LAUNCH_FOLDER, makeFolder, makeFoldersIn, runProgram, writeFileIn } from "./system.ts";
+import { appendFileIn, LAUNCH_FOLDER, makeFolder, makeFoldersIn, runProgram, runProgramResult, writeFileIn } from "./system.ts";
 
 async function scratch(t: test.TestContext): Promise<string> {
   const folder = realpathSync(await mkdtemp(join(tmpdir(), "fishbone-progress-system-")));
@@ -54,6 +54,31 @@ test("a program is stopped at its timeout and its output is capped", async (t) =
     runProgram(process.execPath, ["-e", "process.stdout.write('x'.repeat(200_000))"], { timeout: 5_000, maxBuffer: 64 * 1024 }),
     "output past maxBuffer is refused",
   );
+});
+
+// #297: the one unwrap every {code, stdout, stderr} caller shares. A program
+// that ran and failed reports its exit code and what it printed; a program
+// that never ran (missing, or stopped at its timeout) reports -1 instead of
+// throwing, with the failure's own words as stderr.
+test("runProgramResult reports the exit code and output without throwing", async () => {
+  assert.deepEqual(await runProgramResult(process.execPath, ["-e", "process.stdout.write('out'); process.stderr.write('err')"]), {
+    code: 0,
+    stdout: "out",
+    stderr: "err",
+  });
+  assert.deepEqual(
+    await runProgramResult(process.execPath, ["-e", "process.stdout.write('o'); process.stderr.write('e'); process.exit(3)"]),
+    { code: 3, stdout: "o", stderr: "e" },
+  );
+});
+
+test("runProgramResult reports a program that never ran as -1, never a throw", async () => {
+  const missing = await runProgramResult("fishbone-progress-no-such-program", []);
+  assert.equal(missing.code, -1);
+  assert.equal(missing.stdout, "");
+  assert.ok(missing.stderr.length > 0, "the spawn failure's own words");
+  const stopped = await runProgramResult(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], { timeout: 60 });
+  assert.equal(stopped.code, -1, "stopped at its timeout, like a program that never answered");
 });
 
 // #293: the final component may not be a link for the paths that write

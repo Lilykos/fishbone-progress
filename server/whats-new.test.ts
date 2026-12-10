@@ -211,6 +211,16 @@ test("a new install shows nothing, now or later, for its version", async (t) => 
   assert.equal(await whatsNew({ version: "2.0.0", readme: README }, home), null, "its first run doesn't make it look like an update");
 });
 
+// #297: the seen file is one JSON line ending in a newline, like the other
+// state files the shared JSON-state writer now writes.
+test("marking a version seen writes one JSON line ending in a newline", async (t) => {
+  const home = await fakeHome(t);
+  await markWhatsNewSeen("1.10.0", home);
+  const raw = await readFile(whatsNewPath(home), "utf8");
+  assert.ok(raw.endsWith("\n"));
+  assert.deepEqual(JSON.parse(raw), { seen: "1.10.0" });
+});
+
 test("a damaged seen file counts as missing", async (t) => {
   const home = await fakeHome(t);
   await markWhatsNewSeen("1.0.0", home);

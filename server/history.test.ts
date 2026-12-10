@@ -174,6 +174,19 @@ test("stopping saving keeps the files already written", async (t) => {
   assert.deepEqual(await repo.visible(), [`${SUGGESTED}/${SAVED_NAME}`], "the folder and its file stay in the repo");
 });
 
+// #297: the recorded status is one JSON line ending in a newline, like the
+// other state files. Only lastSaveStatus reads it (JSON.parse), so the
+// newline changes nothing for its reader; it is pinned here so the file's
+// shape is deliberate, not accidental.
+test("the recorded last-save status ends with a newline", async (t) => {
+  const repo = await newRepo(t);
+  await repo.start();
+  await repo.set(SUGGESTED);
+  const raw = await readFile(join(findStore(repo.directory).directory, "history-save.json"), "utf8");
+  assert.ok(raw.endsWith("\n"));
+  assert.equal(JSON.parse(raw).ok, true);
+});
+
 // Review 1 (I1): a folder that can't be made (a read-only parent, a full disk)
 // is a failed save like any other. It is recorded and never thrown, so the
 // agent's command still succeeds with its event saved.

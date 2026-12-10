@@ -6945,6 +6945,19 @@ var RUN_PROGRAM_TIMEOUT_MS = 3e4;
 function runProgram(program, args, { cwd = LAUNCH_FOLDER, timeout = RUN_PROGRAM_TIMEOUT_MS, ...options } = {}) {
   return promisify(execFile)(program, args, { ...options, timeout, cwd, encoding: "utf8" });
 }
+async function runProgramResult(program, args, options = {}) {
+  try {
+    const { stdout, stderr } = await runProgram(program, args, options);
+    return { code: 0, stdout, stderr };
+  } catch (error2) {
+    const failed = error2;
+    return {
+      code: typeof failed.code === "number" ? failed.code : -1,
+      stdout: typeof failed.stdout === "string" ? failed.stdout : "",
+      stderr: typeof failed.stderr === "string" && failed.stderr ? failed.stderr : typeof failed.message === "string" ? failed.message : ""
+    };
+  }
+}
 function stepsOf(folder, name) {
   if (isAbsolute2(name) || name.split(/[\\/]/).includes("..")) throw new Error(`${name} is not a name inside ${folder}.`);
   return name.split(sep2);
@@ -7790,20 +7803,31 @@ import { basename as basename4, dirname as dirname4, extname, join as join6, rel
 // server/store.ts
 import { createHash } from "node:crypto";
 import { realpathSync as realpathSync2 } from "node:fs";
-import { readFile as readFile3, readdir, realpath as realpath2, stat as stat4 } from "node:fs/promises";
+import { readdir, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename3, join as join5, normalize, resolve as resolve2 } from "node:path";
+
+// server/json-state.ts
+import { readFile as readFile3 } from "node:fs/promises";
+async function readJsonState(path, schema, fallback) {
+  try {
+    return schema.parse(JSON.parse(await readFile3(path, "utf8")));
+  } catch {
+    return fallback;
+  }
+}
+async function writeJsonState(folder, name, value, { mode } = {}) {
+  await writeFileIn(folder, name, `${JSON.stringify(value)}
+`, { atomic: true, mode });
+}
+
+// server/store.ts
 var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
 var SAVE_STATUS_NAME = "history-save.json";
 var GIT_TIMEOUT_MS = 1e4;
 async function git(root, args) {
-  try {
-    const { stdout } = await runProgram("git", ["-C", resolve2(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
-    return { code: 0, stdout };
-  } catch (error2) {
-    const failed = error2;
-    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "" };
-  }
+  const { code, stdout } = await runProgramResult("git", ["-C", resolve2(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+  return { code, stdout };
 }
 function stateRoot(home = homedir2()) {
   return join5(home, ".local", "state", "fishbone-progress");
@@ -7899,19 +7923,17 @@ function saveProblem(error2) {
   const code = error2?.code;
   return code === "ENOTDIR" || code === "EEXIST" ? "folderUnusable" : "writeFailed";
 }
+var saveStatusSchema = object({
+  folder: string2(),
+  ok: boolean2(),
+  at: string2().refine((at) => !Number.isNaN(Date.parse(at))),
+  problem: unknown().optional()
+}).transform(({ folder, ok, at, problem }) => {
+  if (ok) return { folder, ok: true, at };
+  return problem === "folderUnusable" || problem === "writeFailed" ? { folder, ok: false, at, problem } : { folder, ok: false, at };
+});
 async function lastSaveStatus(root) {
-  const text2 = await readFile3(join5(findStore(root).directory, SAVE_STATUS_NAME), "utf8").catch(() => null);
-  if (!text2) return null;
-  try {
-    const value = JSON.parse(text2);
-    if (typeof value.folder !== "string" || typeof value.ok !== "boolean" || typeof value.at !== "string") return null;
-    if (Number.isNaN(Date.parse(value.at))) return null;
-    if (value.ok) return { folder: value.folder, ok: true, at: value.at };
-    const problem = value.problem === "folderUnusable" || value.problem === "writeFailed" ? value.problem : void 0;
-    return { folder: value.folder, ok: false, at: value.at, ...problem ? { problem } : {} };
-  } catch {
-    return null;
-  }
+  return readJsonState(join5(findStore(root).directory, SAVE_STATUS_NAME), saveStatusSchema, null);
 }
 async function forgetSave(root) {
   try {
@@ -7923,7 +7945,7 @@ async function recordSave(root, status) {
   const { directory } = findStore(root);
   try {
     await makeFolder(directory, { mode: 448 });
-    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true, mode: 384 });
+    await writeJsonState(directory, SAVE_STATUS_NAME, status, { mode: 384 });
   } catch {
   }
 }
@@ -8355,7 +8377,6 @@ async function handleCanOpenOnHost(_input, _context) {
 }
 
 // server/cli.ts
-import { execFile as execFile2 } from "node:child_process";
 import { existsSync as existsSync3, readFileSync, realpathSync as realpathSync5, statSync as statSync2 } from "node:fs";
 import { basename as basename8, dirname as dirname9, join as join12, relative as relative5, resolve as resolve6 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
@@ -8512,15 +8533,7 @@ import { basename as basename7, dirname as dirname8, join as join10, resolve as 
 // server/skillshare.ts
 import { readFile as readFile5 } from "node:fs/promises";
 import { dirname as dirname7, join as join9 } from "node:path";
-var runSkillshare = async (args) => {
-  try {
-    const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 6e4 });
-    return { code: 0, stdout, stderr };
-  } catch (error2) {
-    const failed = error2;
-    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "", stderr: failed.stderr || failed.message || "" };
-  }
-};
+var runSkillshare = async (args) => runProgramResult("skillshare", args, { timeout: 6e4 });
 function json(stdout) {
   try {
     return JSON.parse(stdout);
@@ -8765,7 +8778,6 @@ async function handleRemoveSetup() {
 }
 
 // server/question-mode.ts
-import { readFile as readFile7 } from "node:fs/promises";
 import { homedir as homedir7 } from "node:os";
 import { join as join11 } from "node:path";
 var mirrorSchema = object({ questionMode: _enum(QUESTION_MODES) });
@@ -8774,15 +8786,10 @@ function questionModePath(home = homedir7()) {
   return join11(stateRoot(home), SETTINGS_NAME);
 }
 async function readQuestionMode(home = homedir7()) {
-  try {
-    return mirrorSchema.parse(JSON.parse(await readFile7(questionModePath(home), "utf8"))).questionMode;
-  } catch {
-    return DEFAULT_QUESTION_MODE;
-  }
+  return (await readJsonState(questionModePath(home), mirrorSchema, { questionMode: DEFAULT_QUESTION_MODE })).questionMode;
 }
 async function writeQuestionMode(mode, home = homedir7()) {
-  await writeFileIn(stateRoot(home), SETTINGS_NAME, `${JSON.stringify({ questionMode: mode })}
-`, { atomic: true });
+  await writeJsonState(stateRoot(home), SETTINGS_NAME, { questionMode: mode });
 }
 function mirrorQuestionMode(settings, home = homedir7()) {
   let writes = Promise.resolve();
@@ -9158,7 +9165,6 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
 
 // server/cli.ts
 import { homedir as homedir8 } from "node:os";
-import { promisify as promisify2 } from "node:util";
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
 var AGENT_SHOW_BUDGET_MS = 17e3;
@@ -9202,10 +9208,11 @@ function placementOf(shown2) {
 async function lookupAgentPlacement(sessionId) {
   const command = process.env.ORCA_CLI_COMMAND?.trim() || "orca";
   try {
-    const { stdout } = await promisify2(execFile2)(command, ["agent", "show", sessionId, "--json"], {
+    const { code, stdout } = await runProgramResult(command, ["agent", "show", sessionId, "--json"], {
       timeout: AGENT_SHOW_TIMEOUT_MS,
       maxBuffer: 256 * 1024
     });
+    if (code !== 0) return null;
     return placementOf(JSON.parse(stdout));
   } catch {
     return null;
@@ -11378,7 +11385,7 @@ function registerOrcaRequests(orca) {
 
 // server/dashboard.ts
 import { createHash as createHash3 } from "node:crypto";
-import { readFile as readFile8, stat as stat6 } from "node:fs/promises";
+import { readFile as readFile7, stat as stat6 } from "node:fs/promises";
 import { join as join13 } from "node:path";
 var versions = /* @__PURE__ */ new WeakMap();
 async function handleMarkPanelOpened(input, _context) {
@@ -11581,7 +11588,7 @@ async function handleSetHistoryFolder(input, _context) {
   const root = findRoot(input.workspaceDirectory);
   const savedTo = await setHistoryFolder(root, input.folder);
   if (savedTo) {
-    const text2 = await readFile8(join13(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
+    const text2 = await readFile7(join13(findStore(root).directory, PROGRESS_FILE_NAME), "utf8").catch(() => null);
     if (text2) await saveRunCopy(root, text2);
   }
   return { savedTo };
@@ -11593,7 +11600,7 @@ async function handleToolsStatus() {
 }
 
 // server/whats-new.ts
-import { readdir as readdir3, readFile as readFile9 } from "node:fs/promises";
+import { readdir as readdir3, readFile as readFile8 } from "node:fs/promises";
 import { homedir as homedir9 } from "node:os";
 import { join as join14 } from "node:path";
 
@@ -11680,15 +11687,10 @@ function headline2(note) {
   return /^.*?[.!?](?=\s|$)/.exec(body)?.[0] ?? body;
 }
 async function readSeen(home) {
-  try {
-    return seenSchema.parse(JSON.parse(await readFile9(whatsNewPath(home), "utf8"))).seen;
-  } catch {
-    return null;
-  }
+  return (await readJsonState(whatsNewPath(home), seenSchema, null))?.seen ?? null;
 }
 async function markWhatsNewSeen(version2, home = homedir9()) {
-  await writeFileIn(stateRoot(home), WHATS_NEW_NAME, `${JSON.stringify({ seen: version2 })}
-`, { atomic: true });
+  await writeJsonState(stateRoot(home), WHATS_NEW_NAME, { seen: version2 });
 }
 async function usedBefore(home) {
   const entries = await readdir3(stateRoot(home), { withFileTypes: true }).catch(() => []);
@@ -11711,8 +11713,8 @@ async function whatsNew({ version: version2, readme }, home = homedir9()) {
 var release2 = null;
 async function readRelease(directory) {
   return {
-    version: packageSchema.parse(JSON.parse(await readFile9(join14(directory, "package.json"), "utf8"))).version,
-    readme: await readFile9(join14(directory, "README.md"), "utf8").catch(() => null)
+    version: packageSchema.parse(JSON.parse(await readFile8(join14(directory, "package.json"), "utf8"))).version,
+    readme: await readFile8(join14(directory, "README.md"), "utf8").catch(() => null)
   };
 }
 function currentRelease() {
@@ -11784,8 +11786,11 @@ function contribute(server) {
 }
 
 // src/open-panel.ts
-import { execFile as execFile3 } from "node:child_process";
-var runProgram2 = (command, args) => new Promise((resolve8, reject) => execFile3(command, args, { timeout: 1e4 }, (error2, stdout) => error2 ? reject(error2) : resolve8(stdout)));
+var runCli2 = async (command, args) => {
+  const { code, stdout } = await runProgramResult(command, args, { timeout: 1e4 });
+  if (code !== 0) throw new Error(`${command} did not open the panel (exit ${code}).`);
+  return stdout;
+};
 function pluginKey(root) {
   return /[\\/]plugins[\\/]([^\\/]+)[\\/][0-9a-f]{64}$/.exec(root)?.[1] ?? "local.fishbone-progress";
 }
@@ -11794,7 +11799,7 @@ function cliCandidates(platform, env = process.env) {
   if (platform === "win32") return [...own2, "orca", ...env.LOCALAPPDATA ? [`${env.LOCALAPPDATA}\\Programs\\Orca\\resources\\bin\\orca.cmd`] : []];
   return [...own2, "orca", ...platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : []];
 }
-async function openPanel(root, run = runProgram2, platform = process.platform, env = process.env) {
+async function openPanel(root, run = runCli2, platform = process.platform, env = process.env) {
   const args = ["plugin", "open", pluginKey(root), "--panel", "fishbone-progress", "--json"];
   const commands2 = cliCandidates(platform, env);
   for (const command of commands2) {

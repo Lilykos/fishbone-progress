@@ -46,6 +46,10 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
   live writer's lock is never stolen or deleted by its predecessor, subprocesses run under timeouts, state
   folders and logs are private (`700`/`600`), and a session Orca cannot name a kind for is not re-asked on
   every command (`server/lock.ts`, `server/system.ts`, `server/progress-file.ts`, `server/store.ts`, #293).
+  The three small JSON state files share one schema-checked reader and one atomic writer, every subprocess
+  result is unwrapped in one place (`server/json-state.ts`, `server/system.ts`, #297), and the last-save
+  status file now ends with a newline like the others — its only reader parses JSON, so nothing depended on
+  its absence.
 - **Tests:** realistic Orca fakes, headless browser checks for focus, layout and contrast, and an end-to-end test
   from the command through the worker to the panel.
 

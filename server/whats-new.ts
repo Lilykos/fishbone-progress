@@ -8,9 +8,9 @@ import { join } from "node:path";
 import * as z from "zod";
 import { NOTE_KINDS, type NoteKind, type WhatsNew, type WhatsNewNote, type WhatsNewRelease } from "../shared/whats-new.ts";
 import { spans } from "../shared/blocks.ts";
+import { readJsonState, writeJsonState } from "./json-state.ts";
 import { findPluginDirectory } from "./skill.ts";
 import { stateRoot } from "./store.ts";
-import { writeFileIn } from "./system.ts";
 
 export type Release = { version: string; readme: string | null };
 
@@ -98,15 +98,11 @@ export function headline(note: WhatsNewNote): string {
 }
 
 async function readSeen(home: string): Promise<string | null> {
-  try {
-    return seenSchema.parse(JSON.parse(await readFile(whatsNewPath(home), "utf8"))).seen;
-  } catch {
-    return null;
-  }
+  return (await readJsonState(whatsNewPath(home), seenSchema, null))?.seen ?? null;
 }
 
 export async function markWhatsNewSeen(version: string, home = homedir()): Promise<void> {
-  await writeFileIn(stateRoot(home), WHATS_NEW_NAME, `${JSON.stringify({ seen: version })}\n`, { atomic: true });
+  await writeJsonState(stateRoot(home), WHATS_NEW_NAME, { seen: version });
 }
 
 // A worktree's folder (see outsideDirectory) means the plugin was in use

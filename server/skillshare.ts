@@ -6,21 +6,16 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isCopyOfThisPlugin, SKILL_NAME, type SkillRemoval, type SkillState, skillSource } from "./skill.ts";
-import { runProgram } from "./system.ts";
+import { runProgramResult } from "./system.ts";
 
 export type SkillshareRun = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
 export type SkillshareStatus = { state: SkillState; targets: { path: string; state: SkillState }[]; manager: "skillshare" };
 type SyncDiff = { state: "current" | "outdated" | "unknown"; paths: string[] };
 
-export const runSkillshare: SkillshareRun = async (args) => {
-  try {
-    const { stdout, stderr } = await runProgram("skillshare", args, { timeout: 60_000 });
-    return { code: 0, stdout, stderr };
-  } catch (error) {
-    const failed = error as { code?: number | string; stdout?: string; stderr?: string; message?: string };
-    return { code: typeof failed.code === "number" ? failed.code : -1, stdout: failed.stdout ?? "", stderr: failed.stderr || failed.message || "" };
-  }
-};
+// Bounded at 60 s (#293); the {code, stdout, stderr} unwrap is the shared
+// runProgramResult's (#297), so a skillshare that isn't there reads as -1
+// with its spawn failure as stderr, as before.
+export const runSkillshare: SkillshareRun = async (args) => runProgramResult("skillshare", args, { timeout: 60_000 });
 
 function json(stdout: string): unknown {
   try {

@@ -1,6 +1,5 @@
 // The command agents run to record progress. Each command appends one event
 // to the worktree's progress file and prints what it recorded.
-import { execFile } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +14,7 @@ export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
 import { removeSetup } from "./remove.ts";
 import { findStore, saveRunCopy } from "./store.ts";
+import { runProgramResult } from "./system.ts";
 import { copyIntoAttachments, type CopyResult, MAX_SNAPSHOT_BYTES, resolveRecordedFile, snapshotName, snapshotNameFor } from "./snapshot.ts";
 import { type ExpectedFile } from "./safe-open.ts";
 import { readQuestionMode } from "./question-mode.ts";
@@ -22,7 +22,6 @@ import { dashboardText, recapText } from "../shared/show.ts";
 import { formatClock, formatPoints, oneLine } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { homedir } from "node:os";
-import { promisify } from "node:util";
 import { ITEM_LABEL, stripSelfNumber } from "../shared/task.ts";
 
 // Where Orca's CLI says a session is (#96): the workspace id `agents.list`
@@ -149,10 +148,13 @@ export function placementOf(shown: unknown): AgentPlacement | null {
 async function lookupAgentPlacement(sessionId: string): Promise<AgentPlacement | null> {
   const command = process.env.ORCA_CLI_COMMAND?.trim() || "orca";
   try {
-    const { stdout } = await promisify(execFile)(command, ["agent", "show", sessionId, "--json"], {
+    // #297: through the shared runner now; the bounds are unchanged (8 s,
+    // 256 KiB) and anything but a clean JSON answer is still no answer.
+    const { code, stdout } = await runProgramResult(command, ["agent", "show", sessionId, "--json"], {
       timeout: AGENT_SHOW_TIMEOUT_MS,
       maxBuffer: 256 * 1024,
     });
+    if (code !== 0) return null;
     return placementOf(JSON.parse(stdout));
   } catch {
     return null;
