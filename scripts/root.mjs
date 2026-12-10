@@ -34,6 +34,14 @@ export function invokedDirectly(metaUrl) {
  * shots and catalog posters are flat colour and text, and lossless decodes to the very
  * pixels captured. `CWEBP_PATH` overrides the binary, as it always has.
  */
+export function cwebpCommand(env = process.env) {
+  return env.CWEBP_PATH || "cwebp";
+}
+
+export function webpArgs(source, out) {
+  return ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", source, "-o", out];
+}
+
 export function encodeWebp(pngPath, outPath) {
-  execFileSync(process.env.CWEBP_PATH || "cwebp", ["-quiet", "-lossless", "-exact", "-z", "9", "-metadata", "none", pngPath, "-o", outPath], { stdio: "inherit" });
+  execFileSync(cwebpCommand(), webpArgs(pngPath, outPath), { stdio: "inherit" });
 }

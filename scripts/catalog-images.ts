@@ -12,19 +12,19 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT, encodeWebp } from "./root.mjs";
+import { ROOT, encodeWebp, invokedDirectly } from "./root.mjs";
 import { sleep, withBrowser } from "../test-support/browser.ts";
 const fixture = join(ROOT, "scripts/screenshots-fixture.tsx");
 const SHOTS = join(ROOT, "docs/screenshots");
 const OUT = join(ROOT, "docs/catalog");
-const W = 1600;
-const H = 1000;
+export const W = 1600;
+export const H = 1000;
 // Orca's limits (stablyai/orca docs/reference/plugin-manifest.md) and the repo's own budget.
-const COVER_MAX = 1024 * 1024;
-const SHOT_MAX = 1536 * 1024;
-const DIR_BUDGET = 2.5 * 1024 * 1024;
+export const COVER_MAX = 1024 * 1024;
+export const SHOT_MAX = 1536 * 1024;
+export const DIR_BUDGET = 2.5 * 1024 * 1024;
 
-type Box = { x: number; y: number; width: number; height: number };
+export type Box = { x: number; y: number; width: number; height: number };
 
 // ---- The posters.
 
@@ -32,9 +32,9 @@ type Box = { x: number; y: number; width: number; height: number };
 // `sourceWidth` is the source image's own width (the panel shots are 1000 px); `fill` and
 // `height` extend a shot past its crop in the panel's own background, so the water can
 // cut through blank panel instead of through a card.
-type Shot = { src: string; crop: Box; left: number; top: number; width: number; z?: number; radius?: number; sourceWidth?: number; fill?: string; height?: number };
+export type Shot = { src: string; crop: Box; left: number; top: number; width: number; z?: number; radius?: number; sourceWidth?: number; fill?: string; height?: number };
 
-function shotHtml(shot: Shot) {
+export function shotHtml(shot: Shot) {
   const scale = shot.width / shot.crop.width;
   const height = Math.max(Math.round(shot.crop.height * scale), shot.height ?? 0);
   // The crop's own height, so a filled shot shows nothing of the source below its crop.
@@ -46,7 +46,7 @@ function shotHtml(shot: Shot) {
 }
 
 // The wave, repeated across the poster: the water line every shot rises out of.
-function wavePath(baseline: number) {
+export function wavePath(baseline: number) {
   const step = 200;
   let d = `M-40 ${baseline}`;
   for (let x = -40, up = true; x < W + 40; x += step, up = !up) {
@@ -56,7 +56,7 @@ function wavePath(baseline: number) {
   return d;
 }
 
-function water(baseline: number) {
+export function water(baseline: number) {
   const line = wavePath(baseline);
   return `<svg class="water" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">
     <path d="${line} L${W + 40} ${H + 40} L-40 ${H + 40} Z" fill="var(--sea)"/>
@@ -64,11 +64,11 @@ function water(baseline: number) {
   </svg>`;
 }
 
-type Poster = { name: string; kind: "cover" | "screenshot"; headline: string; html: string; waterline: number };
+export type Poster = { name: string; kind: "cover" | "screenshot"; headline: string; html: string; waterline: number };
 
 const FONTS = "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Schibsted+Grotesk:ital,wght@0,400..700;1,400&display=swap";
 
-function page(poster: Poster, wordmark: string, wordmarkDark: string) {
+export function page(poster: Poster, wordmark: string, wordmarkDark: string) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${poster.name}</title>
   <link rel="stylesheet" href="${FONTS}">
   <style>
@@ -106,7 +106,7 @@ const OPTION_A = { x: 72, y: 290, width: 856, height: 150 };
 const PANEL = { x: 0, y: 0, width: 1000, height: 1565 };
 
 // Each screenshot pairs a larger view rising out of the water with a detail under the headline.
-function posters(): Poster[] {
+export function posters(): Poster[] {
   const s = (name: string) => `file://${join(SHOTS, name)}`;
   return [
     {
@@ -149,7 +149,7 @@ function posters(): Poster[] {
 
 // ---- Encoding and the size table.
 
-function webpSize(bytes: Buffer) {
+export function webpSize(bytes: Buffer) {
   const at = bytes.indexOf("VP8X");
   if (at > 0) return { width: bytes.readUIntLE(at + 12, 3) + 1, height: bytes.readUIntLE(at + 15, 3) + 1 };
   const lossless = bytes.indexOf("VP8L");
@@ -161,54 +161,73 @@ function webpSize(bytes: Buffer) {
   return { width: bytes.readUInt16LE(lossy + 14) & 0x3fff, height: bytes.readUInt16LE(lossy + 16) & 0x3fff };
 }
 
-const work = await mkdtemp(join(tmpdir(), "fishbone-progress-catalog-"));
-try {
-  await mkdir(OUT, { recursive: true });
-  const wordmark = `file://${join(ROOT, "docs/wordmark.svg")}`;
-  const wordmarkDark = `file://${join(ROOT, "docs/wordmark-dark.svg")}`;
-  const ran = await withBrowser({ fixture, title: "fishbone Progress catalog" }, async (browser) => {
-    await browser.setViewport(W, H, 1);
-    await browser.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    for (const poster of posters()) {
-      const html = join(work, `${poster.name}.html`);
-      await writeFile(html, page(poster, wordmark, wordmarkDark));
-      const loaded = browser.cdp.once("Page.loadEventFired");
-      await browser.cdp.send("Page.navigate", { url: `file://${html}` });
-      await loaded;
-      // Load the faces outright: a check alone fails for a face nothing has asked for yet.
-      const fonts = await browser.evaluate<boolean>(`Promise.all([document.fonts.load('760 92px "Bricolage Grotesque"'), document.fonts.load('640 62px "Bricolage Grotesque"')])
-        .then(() => document.fonts.ready).then(() => Promise.all([...document.images].map((img) => img.decode())))
-        .then(() => document.fonts.check('760 92px "Bricolage Grotesque"') && document.fonts.check('640 62px "Bricolage Grotesque"'))`);
-      if (!fonts) throw new Error(`${poster.name}: the fonts did not load (this script needs the network)`);
-      await sleep(400);
-      const shot = (await browser.cdp.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: W, height: H, scale: 1 } })) as { data: string };
-      const png = join(work, `${poster.name}.png`);
-      await writeFile(png, Buffer.from(shot.data, "base64"));
-      encodeWebp(png, join(OUT, `${poster.name}.webp`));
-    }
-  });
-  if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
+// The encoder and its arguments live once in root.mjs (#306); a check pins
+// them through this re-export without encoding anything (#307).
+export { cwebpCommand, webpArgs } from "./root.mjs";
 
-  // Every file, its pixels and bytes against Orca's limits.
-  const rows: string[] = [];
-  let total = 0;
-  let failed = false;
-  for (const file of (await readdir(OUT)).filter((name) => name.endsWith(".webp")).sort()) {
-    const bytes = await readFile(join(OUT, file));
-    const { width, height } = webpSize(bytes);
-    const cover = file.startsWith("cover");
-    const max = cover ? COVER_MAX : SHOT_MAX;
-    const ok = width === W && height === H && bytes.length <= max;
-    failed ||= !ok;
-    total += (await stat(join(OUT, file))).size;
-    rows.push(`${file.padEnd(22)} ${`${width}x${height}`.padEnd(10)} ${(bytes.length / 1024).toFixed(0).padStart(5)} KB  limit ${max / 1024} KB  ${ok ? "ok" : "OVER"}`);
-  }
-  console.log(rows.join("\n"));
-  console.log(`docs/catalog/ total ${(total / 1024).toFixed(0)} KB (budget ${DIR_BUDGET / 1024} KB, Orca's 8192 KB for all images)`);
-  if (failed || total > DIR_BUDGET) {
-    process.exitCode = 1;
-    console.error("Some image is outside the limits above.");
-  }
-} finally {
-  await rm(work, { recursive: true, force: true });
+// One line of the closing size table: a poster's pixels and bytes against
+// Orca's limits (the cover's is the tighter one), and whether it is within them.
+export function catalogRow(file: string, width: number, height: number, bytes: number): { ok: boolean; text: string } {
+  const cover = file.startsWith("cover");
+  const max = cover ? COVER_MAX : SHOT_MAX;
+  const ok = width === W && height === H && bytes <= max;
+  const text = `${file.padEnd(22)} ${`${width}x${height}`.padEnd(10)} ${(bytes / 1024).toFixed(0).padStart(5)} KB  limit ${max / 1024} KB  ${ok ? "ok" : "OVER"}`;
+  return { ok, text };
 }
+
+// Run as a script it renders the posters; imported by a check it only lends
+// its pure pieces (#307), guarded by root.mjs's invokedDirectly (#306).
+
+async function main() {
+  const work = await mkdtemp(join(tmpdir(), "fishbone-progress-catalog-"));
+  try {
+    await mkdir(OUT, { recursive: true });
+    const wordmark = `file://${join(ROOT, "docs/wordmark.svg")}`;
+    const wordmarkDark = `file://${join(ROOT, "docs/wordmark-dark.svg")}`;
+    const ran = await withBrowser({ fixture, title: "fishbone Progress catalog" }, async (browser) => {
+      await browser.setViewport(W, H, 1);
+      await browser.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+      for (const poster of posters()) {
+        const html = join(work, `${poster.name}.html`);
+        await writeFile(html, page(poster, wordmark, wordmarkDark));
+        const loaded = browser.cdp.once("Page.loadEventFired");
+        await browser.cdp.send("Page.navigate", { url: `file://${html}` });
+        await loaded;
+        // Load the faces outright: a check alone fails for a face nothing has asked for yet.
+        const fonts = await browser.evaluate<boolean>(`Promise.all([document.fonts.load('760 92px "Bricolage Grotesque"'), document.fonts.load('640 62px "Bricolage Grotesque"')])
+          .then(() => document.fonts.ready).then(() => Promise.all([...document.images].map((img) => img.decode())))
+          .then(() => document.fonts.check('760 92px "Bricolage Grotesque"') && document.fonts.check('640 62px "Bricolage Grotesque"'))`);
+        if (!fonts) throw new Error(`${poster.name}: the fonts did not load (this script needs the network)`);
+        await sleep(400);
+        const shot = (await browser.cdp.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: W, height: H, scale: 1 } })) as { data: string };
+        const png = join(work, `${poster.name}.png`);
+        await writeFile(png, Buffer.from(shot.data, "base64"));
+        encodeWebp(png, join(OUT, `${poster.name}.webp`));
+      }
+    });
+    if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
+
+    // Every file, its pixels and bytes against Orca's limits.
+    const rows: string[] = [];
+    let total = 0;
+    let failed = false;
+    for (const file of (await readdir(OUT)).filter((name) => name.endsWith(".webp")).sort()) {
+      const bytes = await readFile(join(OUT, file));
+      const { width, height } = webpSize(bytes);
+      const row = catalogRow(file, width, height, bytes.length);
+      failed ||= !row.ok;
+      total += (await stat(join(OUT, file))).size;
+      rows.push(row.text);
+    }
+    console.log(rows.join("\n"));
+    console.log(`docs/catalog/ total ${(total / 1024).toFixed(0)} KB (budget ${DIR_BUDGET / 1024} KB, Orca's 8192 KB for all images)`);
+    if (failed || total > DIR_BUDGET) {
+      process.exitCode = 1;
+      console.error("Some image is outside the limits above.");
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+if (invokedDirectly(import.meta.url)) await main();

@@ -9,46 +9,71 @@
 import { createServer } from "node:http";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { extname, join, normalize } from "node:path";
-import { ROOT } from "./root.mjs";
+import { extname, join, normalize, sep } from "node:path";
+import { ROOT, invokedDirectly } from "./root.mjs";
 import type { AddressInfo } from "node:net";
 import { sleep, withBrowser, type BrowserPage } from "../test-support/browser.ts";
 
-const DOCS = join(ROOT, "docs/");
-const BASE = "/fishbone-progress/";
-const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
+export const DOCS = join(ROOT, "docs") + sep;
+export const BASE = "/fishbone-progress/";
+export const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
 
-// Like Pages: a folder serves its index.html, and anything missing serves 404.html with a 404.
-const server = createServer(async (request, response) => {
-  const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
-  if (!path.startsWith(BASE)) {
-    response.statusCode = 404;
-    return response.end("outside the site");
-  }
-  let file = normalize(join(DOCS, path.slice(BASE.length)));
-  if (file.endsWith("/")) file = join(file, "index.html");
-  try {
-    if (!file.startsWith(DOCS)) throw new Error("outside");
-    const body = await readFile(file);
-    response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
-    response.end(body);
-  } catch {
-    response.statusCode = 404;
-    response.setHeader("content-type", TYPES[".html"]);
-    response.end(await readFile(join(DOCS, "404.html")));
-  }
-});
-await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
-const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+// Like Pages: a folder serves its index.html, and anything missing serves
+// 404.html with a 404. Built here, listened to only by the run below, so a
+// check can serve a throwaway docs folder on an ephemeral port (#307).
+export function createSiteServer(docs = DOCS, base = BASE) {
+  const root = docs.endsWith(sep) ? docs : `${docs}${sep}`;
+  return createServer(async (request, response) => {
+    const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
+    if (!path.startsWith(base)) {
+      response.statusCode = 404;
+      return response.end("outside the site");
+    }
+    let file = normalize(join(root, path.slice(base.length)));
+    if (file.endsWith("/")) file = join(file, "index.html");
+    try {
+      if (!file.startsWith(root)) throw new Error("outside");
+      const body = await readFile(file);
+      response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
+      response.end(body);
+    } catch {
+      response.statusCode = 404;
+      response.setHeader("content-type", TYPES[".html"]);
+      response.end(await readFile(join(root, "404.html")));
+    }
+  });
+}
 
-const out = process.argv[2] ?? (await mkdtemp(join(tmpdir(), "fishbone-progress-site-")));
-const PAGES = [
+// Where the screenshots go: the first argument, or the caller's temp folder.
+export function outputFolder(argv: string[]): string | undefined {
+  return argv[2];
+}
+
+export const SLICE = 2400;
+
+// The vertical slices one tall page is photographed in: full slices, then the
+// remainder, and nothing for a page with no height.
+export function slices(height: number, sliceSize = SLICE): { y: number; height: number }[] {
+  const out: { y: number; height: number }[] = [];
+  for (let y = 0; y < height; y += sliceSize) out.push({ y, height: Math.min(sliceSize, height - y) });
+  return out;
+}
+
+// A local link that did not answer is a problem — except the missing page
+// this script checks on purpose, whose any status it already answered with.
+export function unexpectedLinkStatus(pathname: string, status: number, missingPath: string): boolean {
+  return status !== 200 && pathname !== missingPath;
+}
+
+// Run as a script it checks the site; imported by a check it only lends its
+// pure pieces (#307), guarded by root.mjs's invokedDirectly (#306).
+
+export const PAGES = [
   { name: "index", path: `${BASE}` },
   { name: "guide", path: `${BASE}guide.html` },
   { name: "404", path: `${BASE}no/such/page` },
 ];
 const problems: string[] = [];
-const SLICE = 2400;
 const fixture = join(ROOT, "scripts/site-check-fixture.ts");
 
 async function open(page: BrowserPage, url: string) {
@@ -124,49 +149,55 @@ const IN_PAGE = String.raw`(async () => {
 })()`;
 
 // Every local link, image and stylesheet on a page: where it points.
-const LINKS = `[...document.querySelectorAll("a[href], img[src], link[href]")].map((n) => n.href || n.src)`;
+export const LINKS = `[...document.querySelectorAll("a[href], img[src], link[href]")].map((n) => n.href || n.src)`;
 
-const ran = await withBrowser({ fixture, title: "site check" }, async (page) => {
-  const targets = new Set<string>();
-  for (const { name, path } of PAGES) {
-    for (const width of [360, 1280]) {
-      for (const theme of ["light", "dark"] as const) {
-        await page.setViewport(width, 900, 1);
-        await page.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await open(page, origin + path);
-        for (const line of await page.evaluate<string[]>(IN_PAGE)) problems.push(`${name} ${width} ${theme}: ${line}`);
-        // In slices: one shot of a long page at once is more than Chrome answers in time.
-        const height = await page.evaluate<number>("document.documentElement.scrollHeight");
-        for (let y = 0, part = 1; y < height; y += SLICE, part++) {
-          const clip = { x: 0, y, width, height: Math.min(SLICE, height - y), scale: 1 };
-          const shot = (await page.cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip })) as { data: string };
-          await writeFile(join(out, `${name}-${width}-${theme}-${part}.png`), Buffer.from(shot.data, "base64"));
+if (invokedDirectly(import.meta.url)) {
+  const server = createSiteServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const out = outputFolder(process.argv) ?? (await mkdtemp(join(tmpdir(), "fishbone-progress-site-")));
+  const ran = await withBrowser({ fixture, title: "site check" }, async (page) => {
+    const targets = new Set<string>();
+    for (const { name, path } of PAGES) {
+      for (const width of [360, 1280]) {
+        for (const theme of ["light", "dark"] as const) {
+          await page.setViewport(width, 900, 1);
+          await page.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+          await open(page, origin + path);
+          for (const line of await page.evaluate<string[]>(IN_PAGE)) problems.push(`${name} ${width} ${theme}: ${line}`);
+          // In slices: one shot of a long page at once is more than Chrome answers in time.
+          const height = await page.evaluate<number>("document.documentElement.scrollHeight");
+          for (const [index, slice] of slices(height).entries()) {
+            const clip = { x: 0, y: slice.y, width, height: slice.height, scale: 1 };
+            const shot = (await page.cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip })) as { data: string };
+            await writeFile(join(out, `${name}-${width}-${theme}-${index + 1}.png`), Buffer.from(shot.data, "base64"));
+          }
         }
       }
+      for (const url of await page.evaluate<string[]>(LINKS)) if (url.startsWith(origin)) targets.add(url);
     }
-    for (const url of await page.evaluate<string[]>(LINKS)) if (url.startsWith(origin)) targets.add(url);
-  }
-  // Each target answers, and each #anchor exists in the page it names.
-  const anchors = new Map<string, Set<string>>();
-  for (const url of targets) {
-    const { pathname, hash } = new URL(url);
-    const response = await fetch(origin + pathname);
-    // The missing page answers 404 on purpose; only its anchors are checked.
-    if (response.status !== 200 && pathname !== PAGES[2].path) problems.push(`link ${pathname}: ${response.status}`);
-    if (hash) {
-      if (!anchors.has(pathname)) {
-        await open(page, origin + pathname);
-        anchors.set(pathname, new Set(await page.evaluate<string[]>(`[...document.querySelectorAll("[id]")].map((n) => n.id)`)));
+    // Each target answers, and each #anchor exists in the page it names.
+    const anchors = new Map<string, Set<string>>();
+    for (const url of targets) {
+      const { pathname, hash } = new URL(url);
+      const response = await fetch(origin + pathname);
+      // The missing page answers 404 on purpose; only its anchors are checked.
+      if (unexpectedLinkStatus(pathname, response.status, PAGES[2].path)) problems.push(`link ${pathname}: ${response.status}`);
+      if (hash) {
+        if (!anchors.has(pathname)) {
+          await open(page, origin + pathname);
+          anchors.set(pathname, new Set(await page.evaluate<string[]>(`[...document.querySelectorAll("[id]")].map((n) => n.id)`)));
+        }
+        if (!anchors.get(pathname)!.has(decodeURIComponent(hash.slice(1)))) problems.push(`anchor ${pathname}${hash} does not exist`);
       }
-      if (!anchors.get(pathname)!.has(decodeURIComponent(hash.slice(1)))) problems.push(`anchor ${pathname}${hash} does not exist`);
     }
-  }
-  console.log(`checked ${PAGES.length} pages x 2 widths x 2 themes, ${targets.size} local links`);
-});
-server.close();
-if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
-console.log(`screenshots in ${out}`);
-if (problems.length) {
-  console.log(problems.join("\n"));
-  process.exitCode = 1;
-} else console.log("no problems found");
+    console.log(`checked ${PAGES.length} pages x 2 widths x 2 themes, ${targets.size} local links`);
+  });
+  server.close();
+  if (!ran) throw new Error("No Chrome or Chromium found; set CHROME_PATH to one");
+  console.log(`screenshots in ${out}`);
+  if (problems.length) {
+    console.log(problems.join("\n"));
+    process.exitCode = 1;
+  } else console.log("no problems found");
+}
