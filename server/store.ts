@@ -21,9 +21,14 @@ const SAVE_STATUS_NAME = "history-save.json";
 export type Store = { directory: string; shown: string };
 
 // Git runs in the worktree through -C, never from it: a cloned repo can commit a git.exe.
+// #293: bounded like every other subprocess — local git answers in
+// milliseconds, so 10 s (over the 8 s `orca agent show` precedent) is generous
+// headroom that still stops a hung git from stalling a panel poll or a save.
+export const GIT_TIMEOUT_MS = 10_000;
+
 export async function git(root: string, args: string[]): Promise<{ code: number; stdout: string }> {
   try {
-    const { stdout } = await runProgram("git", ["-C", resolve(root), ...args]);
+    const { stdout } = await runProgram("git", ["-C", resolve(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
     return { code: 0, stdout };
   } catch (error) {
     const failed = error as { code?: number | string; stdout?: string };
@@ -31,7 +36,12 @@ export async function git(root: string, args: string[]): Promise<{ code: number;
   }
 }
 
-// The plugin's per-user folder on this computer.
+// The plugin's per-user folder on this computer. Deliberately not
+// $XDG_STATE_HOME (#293): existing installs already live here, and the CLI,
+// panel worker and launcher must all name the same folder — honouring XDG
+// now would move the state out from under upgraded installs and read as
+// data loss. Adding XDG support later must arrive as a migration, not a
+// path change.
 export function stateRoot(home = homedir()): string {
   return join(home, ".local", "state", "fishbone-progress");
 }
@@ -211,8 +221,8 @@ async function forgetSave(root: string): Promise<void> {
 async function recordSave(root: string, status: SaveStatus): Promise<void> {
   const { directory } = findStore(root);
   try {
-    await makeFolder(directory);
-    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true });
+    await makeFolder(directory, { mode: 0o700 });
+    await writeFileIn(directory, SAVE_STATUS_NAME, JSON.stringify(status), { atomic: true, mode: 0o600 });
   } catch {}
 }
 

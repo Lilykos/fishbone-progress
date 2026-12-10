@@ -42,7 +42,10 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 - **The look** follows the fishbone family: Orca's theme through shared tokens, the fishbone header and wordmark,
   and every state (loading, empty, error, stale).
 - **Safety:** the worker resolves workspaces itself, keeps paths inside the focused workspace, fits replies to
-  Orca's size limit, and caps what a log may hold.
+  Orca's size limit, and caps what a log may hold. The append lock carries an owner token with a heartbeat so a
+  live writer's lock is never stolen or deleted by its predecessor, subprocesses run under timeouts, state
+  folders and logs are private (`700`/`600`), and a session Orca cannot name a kind for is not re-asked on
+  every command (`server/lock.ts`, `server/system.ts`, `server/progress-file.ts`, `server/store.ts`, #293).
 - **Tests:** realistic Orca fakes, headless browser checks for focus, layout and contrast, and an end-to-end test
   from the command through the worker to the panel.
 

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, renameSync, symlinkSync } from "node:fs";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { appendFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
+import { appendFile, chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -1719,6 +1719,45 @@ test("an owner repair writes nothing unless Orca names the agent's kind (#285)",
   assert.equal(log.filter((event) => event.type === "ticket.owner").length, 0, "no kind, no repair line");
 });
 
+// #293: that kind-less answer can never repair this session's claim, however
+// often Orca is asked again, so the tax stops: the outcome is recorded beside
+// the log and the next command does not look the session up at all. A lookup
+// that answers nothing records nothing, and may still be retried (above).
+test("a kind-less lookup answer settles the repair tax for that session (#293)", async (t) => {
+  const w = await worktree(t);
+  await w.runAs("coord", "start", "Run");
+  await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
+  const clock = lookupClock();
+  await w.runWith({ agentId: "s-kindless", ...clock.seam, agentShow: async () => null }, "ticket", "claim", "T01");
+  let calls = 0;
+  const first = await w.runWith(
+    { agentId: "s-kindless", ...clock.seam, agentShow: async () => (calls += 1, { workspaceId: "w-place", path: "/repo/worktrees/place" }) },
+    "activity",
+    "add",
+    "Working",
+    "--ticket",
+    "T01",
+  );
+  assert.equal(first.code, 0, first.text);
+  assert.equal(calls, 1, "the first repair looks the session up once");
+  const marker = join(w.store, "repair-unavailable.json");
+  assert.equal(existsSync(marker), true, "the settled outcome is recorded beside the log");
+  if (process.platform !== "win32") assert.equal((await stat(marker)).mode & 0o777, 0o600, "and kept private");
+  calls = 0;
+  const second = await w.runWith(
+    { agentId: "s-kindless", ...clock.seam, agentShow: async () => (calls += 1, { workspaceId: "w-kinded", agentKind: "claude" }) },
+    "activity",
+    "add",
+    "Still working",
+    "--ticket",
+    "T01",
+  );
+  assert.equal(second.code, 0, second.text);
+  assert.equal(calls, 0, "a session Orca answered without a kind is not looked up again");
+  const log = (await readFile(join(w.store, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(log.filter((event) => event.type === "ticket.owner").length, 0, "nothing was recorded in the log either time");
+});
+
 // #285 review: a repair line carries only the fields its claim lacks. This claim
 // already has its workspace and path, so the repair writes the kind alone (and the
 // native id it implies, which this environment may or may not publish).
@@ -2672,6 +2711,75 @@ test("a lock left behind by a crashed command is taken over", { timeout: 30_000 
   const old = new Date(Date.now() - 3 * 60_000);
   await utimes(lock, old, old);
   assert.equal((await w.run("start", "After crash")).code, 0);
+});
+
+// #293: the state root, each worktree's store and the log itself are private
+// (700/600, like the attachments), and a folder or log an older version left
+// world-readable is tightened by the next command instead of staying so.
+test("the state root, store and log are private, and an upgrade tightens them again (#293)", async (t) => {
+  if (process.platform === "win32") return;
+  const w = await worktree(t);
+  await w.run("start", "Private");
+  const log = join(w.store, "progress.jsonl");
+  const modeOf = async (path: string) => (await stat(path)).mode & 0o777;
+  assert.equal(await modeOf(dirname(w.store)), 0o700, "the state root");
+  assert.equal(await modeOf(w.store), 0o700, "the worktree store");
+  assert.equal(await modeOf(log), 0o600, "the log");
+  await chmod(dirname(w.store), 0o755);
+  await chmod(w.store, 0o755);
+  await chmod(log, 0o644);
+  await w.run("activity", "add", "Tighten on open");
+  assert.equal(await modeOf(dirname(w.store)), 0o700, "the state root is tightened on the next command");
+  assert.equal(await modeOf(w.store), 0o700, "the store is tightened on the next command");
+  assert.equal(await modeOf(log), 0o600, "the log is tightened on the next command");
+});
+
+// #293 acceptance: two CLI processes adding deliverables (whose copies run
+// inside the lock) in a loop against one dashboard hand out unique ids and
+// lose nothing.
+test("two processes copying deliverables in a loop keep unique ids (#293)", { timeout: 60_000 }, async (t) => {
+  const w = await worktree(t);
+  await w.run("start", "Copies");
+  const outside = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-sources-")));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  for (let index = 0; index < 6; index += 1) await writeFile(join(outside, `report-${index}.md`), `# Report ${index}\n`);
+  const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
+  const addLoop = async (indexes: number[]) => {
+    const ids: string[] = [];
+    for (const index of indexes) {
+      const { stdout } = await promisify(execFile)(process.execPath, [cli, "deliverable", "add", `Report ${index}`, join(outside, `report-${index}.md`)], { cwd: w.directory });
+      const match = /^Added (D\d+):/m.exec(stdout);
+      assert.ok(match, stdout);
+      ids.push(match[1]);
+    }
+    return ids;
+  };
+  const ids = [...(await Promise.all([addLoop([0, 1, 2]), addLoop([3, 4, 5])])).flat()];
+  assert.equal(new Set(ids).size, 6, "every copy got its own deliverable id");
+  const { dashboard } = await w.dashboard();
+  assert.equal(dashboard.deliverables.length, 6);
+  assert.equal(new Set(dashboard.deliverables.map((deliverable) => deliverable.id)).size, 6);
+  assert.deepEqual(dashboard.issues, []);
+});
+
+// #293: the worker's parsed-file cache is bounded, so a long-lived panel does
+// not retain one parsed log per dashboard forever. Evicted entries simply
+// parse again, so reads stay correct past the cap.
+test("reading more dashboards than the cache holds stays correct (#293)", async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-many-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const line = (title: string) => `${JSON.stringify({ v: 1, ts: "2026-12-10T10:00:00.000Z", type: "run.start", title })}\n`;
+  const folders: string[] = [];
+  for (let index = 0; index < 40; index += 1) {
+    const folder = join(root, `dash-${index}`);
+    await mkdir(folder);
+    await writeFile(join(folder, "progress.jsonl"), line(`Run ${index}`));
+    folders.push(folder);
+    assert.equal((await readProgress(folder)).dashboard.run?.title, `Run ${index}`);
+  }
+  // The first dashboard was evicted long ago; a changed log still reads fresh.
+  await writeFile(join(folders[0], "progress.jsonl"), line("Run zero, rewritten longer"));
+  assert.equal((await readProgress(folders[0])).dashboard.run?.title, "Run zero, rewritten longer");
 });
 
 // #155: a terminal agent is given its session id only after it reports, so its

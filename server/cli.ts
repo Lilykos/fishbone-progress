@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { isSettled, type Dashboard, type Deliverable, type NextIds, type Question, type Ticket } from "../shared/dashboard.ts";
 import { DEFAULT_POINTS, DELIVERABLE_KINDS, MAX_ANSWER_CHARS, POINT_SIZES, pointsForMinutes, TICKET_STATUSES, type FileLink, type PointSize, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
-import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, type EventDraft } from "./progress-file.ts";
+import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, recordRepairUnavailable, repairUnavailable, type EventDraft } from "./progress-file.ts";
 import { dashboardRoot, findRoot, hasGitEntry, outside, progressRoot, subagentCheckoutOf } from "./paths.ts";
 
 export { dashboardRoot } from "./paths.ts";
@@ -47,6 +47,12 @@ export interface AgentPlacement {
 // lookups (3.55 s), and one that hangs gets two (8 s + 0.5 s pause + 8 s = 16.5 s);
 // a third would end at 25.15 s, past the budget. The claim runs once per ticket, so
 // seconds cost far less than the owner.
+// #293: total claim latency is the sum of two independently bounded phases —
+// this lookup budget, then the append lock's 10 s wait (LOCK_WAIT_MS in
+// lock.ts), which starts only after the lookup ends: at most 27 s worst case,
+// typically the one measured answer. The repair lookup below is a single
+// bounded call, and a kind-less answer settles it for the session so later
+// commands pay neither phase for a repair that can never land.
 export const AGENT_SHOW_TIMEOUT_MS = 8_000;
 const AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
 export const AGENT_SHOW_BUDGET_MS = 17_000;
@@ -1774,11 +1780,16 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     // command, with one lookup and no retries (the launch race is over by now). A
     // command that has no such claim looks nothing up. A claim writes its own owner,
     // so it never repairs, and neither does a command that can return no event.
+    // #293: an answer that names no agent kind can never repair, so it is
+    // recorded for the session and not asked again on later commands; an
+    // answer of nothing records nothing and may still be retried next time.
     let repair: ReturnType<typeof ownerOf> | undefined;
     if (command !== commands["ticket claim"] && command.repairsOwner !== false && options.agentId && options.agentShow) {
+      const session = options.agentId;
       const { dashboard } = await readProgress(store.directory, now());
-      if (unownedClaims(dashboard, options.agentId).length) {
+      if (unownedClaims(dashboard, session).length && !(await repairUnavailable(store.directory, session))) {
         const place = agentPlace ?? (await lookupAgentPlacementOnce(options.agentId, options));
+        if (place && !place.agentKind) await recordRepairUnavailable(store.directory, session);
         if (place) repair = ownerOf({ cwd: options.cwd, root, agentCwd: options.agentCwd, workspace: options.workspace, agentPlace: place });
       }
     }
