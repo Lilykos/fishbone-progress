@@ -47373,14 +47373,16 @@ function ticketLines({
     ) : null
   };
 }
+var durationText = (iso, now) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+var clockText = (iso, now) => formatClientTimeOfDay(iso, now);
 function ticketSpokenParts({
   m: m2,
   ticket,
   now,
   reporting
 }) {
-  const duration3 = (iso) => unbroken(formatClientMinutes(minutesSince(iso, now)));
-  const clock = (iso) => formatClientTimeOfDay(iso, now);
+  const duration3 = (iso) => durationText(iso, now);
+  const clock = (iso) => clockText(iso, now);
   const spoken = [];
   const working = ticket.status === "working";
   if (!working && ticket.status !== "done") return [m2.sizePoints(formatClientPoints(ticket.points))];
@@ -47400,7 +47402,7 @@ function ticketFacts({
   now,
   reporting
 }) {
-  const duration3 = (iso) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+  const duration3 = (iso) => durationText(iso, now);
   if (ticket.status === "done") {
     const time3 = ticketTime(ticket, now);
     const took = formatClientSpent(time3.activeMin);
@@ -48374,10 +48376,13 @@ function StepButton({
   );
 }
 
+// shared/plugin-id.ts
+var PLUGIN_ID = "fishbone-progress";
+
 // client/pills.tsx
 var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
 function progressPanel() {
-  return { id: "fishbone-progress", location: "explorer" };
+  return { id: PLUGIN_ID, location: "explorer" };
 }
 function useFocusedPill(workspaceId, workspace) {
   const queryClient = useQueryClient();
@@ -48417,7 +48422,7 @@ function useFocusedPill(workspaceId, workspace) {
   };
 }
 function PillContent(props) {
-  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AttentionPopover, { ...props, openPanel: () => props.openPanel("fishbone-progress", { workspaceId: props.workspaceId, location: "explorer" }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AttentionPopover, { ...props, openPanel: () => props.openPanel(PLUGIN_ID, { workspaceId: props.workspaceId, location: "explorer" }) });
 }
 
 // client/logo-svg.ts

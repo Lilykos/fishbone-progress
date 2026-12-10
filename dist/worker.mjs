@@ -7897,6 +7897,12 @@ import { readdir, realpath as realpath2, stat as stat4 } from "node:fs/promises"
 import { homedir as homedir2 } from "node:os";
 import { basename as basename3, join as join5, normalize, resolve as resolve2 } from "node:path";
 
+// shared/plugin-id.ts
+var PLUGIN_ID = "fishbone-progress";
+var COMMAND_NAME = PLUGIN_ID;
+var HASH_FOLDER_RE = /^[0-9a-f]{64}$/;
+var PLUGIN_HASH_PATH_RE = /([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/;
+
 // server/json-state.ts
 import { readFile as readFile3 } from "node:fs/promises";
 async function readJsonState(path, schema, fallback) {
@@ -7912,7 +7918,7 @@ async function writeJsonState(folder, name, value, { mode } = {}) {
 }
 
 // server/store.ts
-var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
+var SAVE_RUNS_KEY = `${PLUGIN_ID}.saveRuns`;
 var SAVE_STATUS_NAME = "history-save.json";
 var GIT_TIMEOUT_MS = 1e4;
 async function git(root, args) {
@@ -7920,7 +7926,7 @@ async function git(root, args) {
   return { code, stdout };
 }
 function stateRoot(home = homedir2()) {
-  return join5(home, ".local", "state", "fishbone-progress");
+  return join5(home, ".local", "state", PLUGIN_ID);
 }
 function outsideDirectory(root, home = homedir2()) {
   let real = root;
@@ -8475,8 +8481,6 @@ import { readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
 import { basename as basename6, dirname as dirname6, join as join8, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-var PLUGIN_ID = "fishbone-progress";
-var COMMAND_NAME = "fishbone-progress";
 function pluginRoot(from = dirname6(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join8(directory, "orca-plugin.json"))) {
@@ -8487,7 +8491,7 @@ function pluginRoot(from = dirname6(fileURLToPath(import.meta.url))) {
   return directory;
 }
 function launcherPluginDirectory(root) {
-  return root.replace(/([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/, "$1");
+  return root.replace(PLUGIN_HASH_PATH_RE, "$1");
 }
 function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME) {
   return `#!/usr/bin/env node
@@ -8511,7 +8515,7 @@ function runningCopy(folder) {
     const current = join(folder, "current");
     if (statSync(current).isDirectory()) return current;
     const hash = readFileSync(current, "utf8").trim();
-    return /^[0-9a-f]{64}$/.test(hash) ? join(folder, hash) : folder;
+    return /${HASH_FOLDER_RE.source}/.test(hash) ? join(folder, hash) : folder;
   } catch {
     return folder;
   }
@@ -8737,9 +8741,8 @@ async function removeWithSkillshare(pluginDirectory, run = runSkillshare) {
 }
 
 // server/skill.ts
-var SKILL_NAME = "fishbone-progress";
-var PLUGIN_IDS = ["fishbone-progress"];
-var HASH_FOLDER = /^[0-9a-f]{64}$/;
+var SKILL_NAME = PLUGIN_ID;
+var PLUGIN_IDS = [PLUGIN_ID];
 function defaultSkillPaths(home = homedir5()) {
   return [".agents", ".claude", ".codex"].map((folder) => join10(home, folder, "skills", SKILL_NAME));
 }
@@ -8756,7 +8759,7 @@ async function skillState(path, pluginDirectory) {
   return await isCopyOfThisPlugin(dirname8(dirname8(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (HASH_FOLDER.test(basename7(pluginDirectory)) && dirname8(root) === dirname8(pluginDirectory)) return true;
+  if (HASH_FOLDER_RE.test(basename7(pluginDirectory)) && dirname8(root) === dirname8(pluginDirectory)) return true;
   const manifest = await readFile6(join10(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
@@ -11861,7 +11864,7 @@ var runCli2 = async (command, args) => {
   return stdout;
 };
 function pluginKey(root) {
-  return /[\\/]plugins[\\/]([^\\/]+)[\\/][0-9a-f]{64}$/.exec(root)?.[1] ?? "local.fishbone-progress";
+  return PLUGIN_HASH_PATH_RE.exec(root)?.[1]?.split(/[\\/]/).at(-1) ?? `local.${PLUGIN_ID}`;
 }
 function cliCandidates(platform, env = process.env) {
   const own2 = env.ORCA_CLI_COMMAND ? [env.ORCA_CLI_COMMAND] : [];
@@ -11869,7 +11872,7 @@ function cliCandidates(platform, env = process.env) {
   return [...own2, "orca", ...platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : []];
 }
 async function openPanel(root, run = runCli2, platform = process.platform, env = process.env) {
-  const args = ["plugin", "open", pluginKey(root), "--panel", "fishbone-progress", "--json"];
+  const args = ["plugin", "open", pluginKey(root), "--panel", PLUGIN_ID, "--json"];
   const commands2 = cliCandidates(platform, env);
   for (const command of commands2) {
     try {
@@ -12530,7 +12533,7 @@ async function updateStatus(orca, result) {
   if (now - statusAt < STATUS_UPDATE_MS) return;
   statusAt = now;
   try {
-    await orca.host.call("statusBar.update", { id: "fishbone-progress", ...statusFor(result) });
+    await orca.host.call("statusBar.update", { id: PLUGIN_ID, ...statusFor(result) });
     statusRefused.clear();
   } catch (error2) {
     const message = messageOf(error2);
@@ -12607,14 +12610,14 @@ function activate(orca) {
     }
     return needsYouLook;
   });
-  keep(orca.commands?.register("fishbone-progress.open", () => openPanel(pluginRoot())));
+  keep(orca.commands?.register(`${PLUGIN_ID}.open`, () => openPanel(pluginRoot())));
   if (orca.storage) {
     const looked = createAttentionWatcher({
       focused: () => focusedWorkspaceId(orca),
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
-      status: async (item) => void await orca.host.call("statusBar.update", { id: "fishbone-progress", ...item }),
+      status: async (item) => void await orca.host.call("statusBar.update", { id: PLUGIN_ID, ...item }),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
       log: (message) => orca.log(message)

@@ -280,6 +280,11 @@ export function ticketLines({
 // The task's spoken facts (its row label): the same times as its third line, with
 // exact clock times, and the size in points (#85, #74, #231). Only a working or done task says the
 // times; every other task says its size alone.
+// The spoken pair both row builders share: how long since an instant, and
+// its clock time, at the row's own now (#310: was duplicated per component).
+const durationText = (iso: string, now: number) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+const clockText = (iso: string, now: number) => formatClientTimeOfDay(iso, now);
+
 export function ticketSpokenParts({
   m,
   ticket,
@@ -291,8 +296,8 @@ export function ticketSpokenParts({
   now: number;
   reporting?: ReportingGap;
 }): string[] {
-  const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
-  const clock = (iso: string) => formatClientTimeOfDay(iso, now);
+  const duration = (iso: string) => durationText(iso, now);
+  const clock = (iso: string) => clockText(iso, now);
   const spoken: string[] = [];
   const working = ticket.status === "working";
   if (!working && ticket.status !== "done") return [m.sizePoints(formatClientPoints(ticket.points))];
@@ -323,7 +328,7 @@ export function ticketFacts({
   now: number;
   reporting?: ReportingGap;
 }): { label: string; value: string; warn: boolean }[] {
-  const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+  const duration = (iso: string) => durationText(iso, now);
   if (ticket.status === "done") {
     const time = ticketTime(ticket, now);
     const took = formatClientSpent(time.activeMin);

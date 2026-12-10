@@ -7328,8 +7328,14 @@ import { readFile as readFile3 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename3, dirname as dirname4, join as join5, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
+
+// shared/plugin-id.ts
 var PLUGIN_ID = "fishbone-progress";
-var COMMAND_NAME = "fishbone-progress";
+var COMMAND_NAME = PLUGIN_ID;
+var HASH_FOLDER_RE = /^[0-9a-f]{64}$/;
+var PLUGIN_HASH_PATH_RE = /([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/;
+
+// server/launcher.ts
 function pluginRoot(from = dirname4(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join5(directory, "orca-plugin.json"))) {
@@ -7340,7 +7346,7 @@ function pluginRoot(from = dirname4(fileURLToPath(import.meta.url))) {
   return directory;
 }
 function launcherPluginDirectory(root) {
-  return root.replace(/([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/, "$1");
+  return root.replace(PLUGIN_HASH_PATH_RE, "$1");
 }
 function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME) {
   return `#!/usr/bin/env node
@@ -7364,7 +7370,7 @@ function runningCopy(folder) {
     const current = join(folder, "current");
     if (statSync(current).isDirectory()) return current;
     const hash = readFileSync(current, "utf8").trim();
-    return /^[0-9a-f]{64}$/.test(hash) ? join(folder, hash) : folder;
+    return /${HASH_FOLDER_RE.source}/.test(hash) ? join(folder, hash) : folder;
   } catch {
     return folder;
   }
@@ -7542,9 +7548,8 @@ async function removeWithSkillshare(pluginDirectory, run = runSkillshare) {
 }
 
 // server/skill.ts
-var SKILL_NAME = "fishbone-progress";
-var PLUGIN_IDS = ["fishbone-progress"];
-var HASH_FOLDER = /^[0-9a-f]{64}$/;
+var SKILL_NAME = PLUGIN_ID;
+var PLUGIN_IDS = [PLUGIN_ID];
 function defaultSkillPaths(home = homedir3()) {
   return [".agents", ".claude", ".codex"].map((folder) => join7(home, folder, "skills", SKILL_NAME));
 }
@@ -7561,7 +7566,7 @@ async function skillState(path, pluginDirectory) {
   return await isCopyOfThisPlugin(dirname6(dirname6(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (HASH_FOLDER.test(basename4(pluginDirectory)) && dirname6(root) === dirname6(pluginDirectory)) return true;
+  if (HASH_FOLDER_RE.test(basename4(pluginDirectory)) && dirname6(root) === dirname6(pluginDirectory)) return true;
   const manifest = await readFile5(join7(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
@@ -7623,7 +7628,7 @@ async function writeJsonState(folder, name, value, { mode } = {}) {
 }
 
 // server/store.ts
-var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
+var SAVE_RUNS_KEY = `${PLUGIN_ID}.saveRuns`;
 var SAVE_STATUS_NAME = "history-save.json";
 var GIT_TIMEOUT_MS = 1e4;
 async function git(root, args) {
@@ -7631,7 +7636,7 @@ async function git(root, args) {
   return { code, stdout };
 }
 function stateRoot(home = homedir5()) {
-  return join8(home, ".local", "state", "fishbone-progress");
+  return join8(home, ".local", "state", PLUGIN_ID);
 }
 function outsideDirectory(root, home = homedir5()) {
   let real = root;

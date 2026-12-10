@@ -9,12 +9,13 @@ import { homedir } from "node:os";
 import { basename, join, normalize, resolve } from "node:path";
 import * as z from "zod";
 import { latestRun, parseProgress } from "../shared/dashboard.ts";
+import { PLUGIN_ID } from "../shared/plugin-id.ts";
 import type { SaveStatus } from "../shared/rpc.ts";
 import { readJsonState, writeJsonState } from "./json-state.ts";
 import { hasGitEntry, inGitFolder, outside } from "./paths.ts";
 import { makeFolder, makeFoldersIn, removeIn, runProgramResult, writeFileIn } from "./system.ts";
 
-const SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
+const SAVE_RUNS_KEY = `${PLUGIN_ID}.saveRuns`;
 // Orca (#58): the result of the last save of the run, beside the working file
 // and outside the repo, so the panel can say what actually happened.
 const SAVE_STATUS_NAME = "history-save.json";
@@ -40,7 +41,7 @@ export async function git(root: string, args: string[]): Promise<{ code: number;
 // data loss. Adding XDG support later must arrive as a migration, not a
 // path change.
 export function stateRoot(home = homedir()): string {
-  return join(home, ".local", "state", "fishbone-progress");
+  return join(home, ".local", "state", PLUGIN_ID);
 }
 
 // One folder per worktree on this computer, named so a person can tell which

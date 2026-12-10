@@ -1,6 +1,7 @@
 // "Progress: Open panel" in Orca's command palette. A worker can't open a panel
 // through the host API, so it asks Orca's CLI, as a person would.
 import { runProgramResult } from "../server/system.ts";
+import { PLUGIN_HASH_PATH_RE, PLUGIN_ID } from "../shared/plugin-id.ts";
 
 export type Run = (command: string, args: string[]) => Promise<string>;
 
@@ -18,7 +19,8 @@ const runCli: Run = async (command, args) => {
 // Orca installs a plugin under plugins/<key>/<content hash>; a development
 // folder loads as local.<id>.
 export function pluginKey(root: string): string {
-  return /[\\/]plugins[\\/]([^\\/]+)[\\/][0-9a-f]{64}$/.exec(root)?.[1] ?? "local.fishbone-progress";
+  // PLUGIN_HASH_PATH_RE captures "/plugins/<key>"; the key is its last part.
+  return PLUGIN_HASH_PATH_RE.exec(root)?.[1]?.split(/[\\/]/).at(-1) ?? `local.${PLUGIN_ID}`;
 }
 
 // Where Orca's CLI may be, in order. Orca names it in ORCA_CLI_COMMAND when it
@@ -35,7 +37,7 @@ export async function openPanel(
   platform: NodeJS.Platform = process.platform,
   env: Record<string, string | undefined> = process.env,
 ): Promise<string> {
-  const args = ["plugin", "open", pluginKey(root), "--panel", "fishbone-progress", "--json"];
+  const args = ["plugin", "open", pluginKey(root), "--panel", PLUGIN_ID, "--json"];
   const commands = cliCandidates(platform, env);
   for (const command of commands) {
     try {

@@ -4,9 +4,11 @@ import { homedir } from "node:os";
 import { basename, dirname, join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFileIn, removeIn } from "./system.ts";
+import { COMMAND_NAME, HASH_FOLDER_RE, PLUGIN_HASH_PATH_RE, PLUGIN_ID } from "../shared/plugin-id.ts";
 
-export const PLUGIN_ID = "fishbone-progress";
-export const COMMAND_NAME = "fishbone-progress";
+// The plugin's id and command name live once in shared/plugin-id.ts (#310);
+// re-exported here for the launcher's existing importers.
+export { COMMAND_NAME, HASH_FOLDER_RE, PLUGIN_HASH_PATH_RE, PLUGIN_ID };
 
 // The plugin folder this code runs from: the nearest folder above it with an
 // orca-plugin.json. The worker runs from dist/worker.mjs, the bundled command
@@ -26,7 +28,7 @@ export function pluginRoot(from = dirname(fileURLToPath(import.meta.url))): stri
 // version shares, and finds the version Orca runs when it runs (see
 // launcherScript). A development folder is named as is.
 export function launcherPluginDirectory(root: string): string {
-  return root.replace(/([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/, "$1");
+  return root.replace(PLUGIN_HASH_PATH_RE, "$1");
 }
 
 // Orca's CLI doesn't say where a plugin lives, so unlike Paseo's launcher this
@@ -56,7 +58,7 @@ function runningCopy(folder) {
     const current = join(folder, "current");
     if (statSync(current).isDirectory()) return current;
     const hash = readFileSync(current, "utf8").trim();
-    return /^[0-9a-f]{64}$/.test(hash) ? join(folder, hash) : folder;
+    return /${HASH_FOLDER_RE.source}/.test(hash) ? join(folder, hash) : folder;
   } catch {
     return folder;
   }
