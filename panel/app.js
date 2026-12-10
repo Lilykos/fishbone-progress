@@ -30488,16 +30488,21 @@ var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 function oneLine(value) {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => /[\r\n\t]/.test(run) ? " " : "").replace(/ +/g, " ").trim();
 }
-function formatMinutes(totalMin) {
+function splitMinutes(totalMin) {
   const whole = Math.max(0, Math.floor(totalMin));
+  return { whole, hours: Math.floor(whole / 60), minutes: whole % 60 };
+}
+function isZeroSpent(totalMin) {
+  return totalMin < 1;
+}
+function formatMinutes(totalMin) {
+  const { hours, minutes: minutes2, whole } = splitMinutes(totalMin);
   if (whole < 1) return "<1m";
-  const hours = Math.floor(whole / 60);
-  const minutes2 = whole % 60;
   if (!hours) return `${minutes2}m`;
   return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
 }
 function formatSpent(totalMin) {
-  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
+  return isZeroSpent(totalMin) ? "0m" : formatMinutes(totalMin);
 }
 function formatPoints(points2) {
   return `${points2} ${points2 === 1 ? "point" : "points"}`;
@@ -43886,19 +43891,20 @@ function taskTitle(ticket) {
 // client/i18n.ts
 var LOCALE = "en";
 function formatClientMinutes(totalMin) {
-  const whole = Math.max(0, Math.floor(totalMin));
+  const { hours, minutes: minutes2, whole } = splitMinutes(totalMin);
   if (whole < 1) return messages.lessThanMinute;
-  const hours = Math.floor(whole / 60);
-  const minutes2 = whole % 60;
   return !hours ? messages.minutes(minutes2) : minutes2 ? messages.hoursMinutes(hours, minutes2) : messages.hours(hours);
+}
+function formatClientSpent(totalMin) {
+  return isZeroSpent(totalMin) ? messages.zeroMinutes : formatClientMinutes(totalMin);
 }
 function formatClientPoints(points2) {
   return messages.pointsCount(points2);
 }
-function formatClientWorkDone(workedMin, tookMin, leftMin) {
+function formatClientWorkDone({ workedMin, leftMin, tookMin }) {
   if (tookMin !== void 0) return messages.tookTime(formatClientMinutes(tookMin));
-  const worked = messages.workedTime(workedMin < 1 ? messages.zeroMinutes : formatClientMinutes(workedMin));
-  return leftMin === void 0 || leftMin === null ? worked : `${worked}, ${messages.leftAbout(formatClientMinutes(leftMin))}`;
+  const worked = messages.workedTime(formatClientSpent(workedMin));
+  return leftMin === null ? worked : `${worked}, ${messages.leftAbout(formatClientMinutes(leftMin))}`;
 }
 function formatClientClock(iso) {
   return new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
@@ -47302,7 +47308,7 @@ function ticketSpokenParts({
   if (!working && ticket.status !== "done") return [m2.sizePoints(formatClientPoints(ticket.points))];
   const time3 = ticketTime(ticket, now);
   if (working && ticket.stage && ticket.stageSince) spoken.push(m2.stageClock(ticket.stage, clock(ticket.stageSince), duration3(ticket.stageSince)));
-  const active = time3.activeMin < 1 ? m2.zeroMinutes : formatClientMinutes(time3.activeMin);
+  const active = formatClientSpent(time3.activeMin);
   spoken.push(ticket.status === "done" ? m2.tookPoints(active, formatClientPoints(ticket.points)) : m2.workedPoints(active, formatClientPoints(ticket.points)));
   if (working && ticket.workingSince) spoken.push(m2.workingClock(clock(ticket.workingSince), duration3(ticket.workingSince)));
   if (!working) return spoken;
@@ -47319,7 +47325,7 @@ function ticketFacts({
   const duration3 = (iso) => unbroken(formatClientMinutes(minutesSince(iso, now)));
   if (ticket.status === "done") {
     const time3 = ticketTime(ticket, now);
-    const took = time3.activeMin < 1 ? m2.zeroMinutes : formatClientMinutes(time3.activeMin);
+    const took = formatClientSpent(time3.activeMin);
     return [
       { label: m2.factTook, value: took, warn: false },
       { label: m2.factDone, value: formatClientTimeOfDay(ticket.statusSince, now), warn: false }
@@ -47691,7 +47697,7 @@ function TicketStoryView({
   const cells = [
     ...started ? [{ label: messages.factStarted, value: formatClientTimeOfDay(started, now) }] : [],
     { label: messages.factSize, value: formatClientPoints(ticket.points) },
-    ...tookMin !== null ? [{ label: messages.factTook, value: tookMin < 1 ? messages.zeroMinutes : formatClientMinutes(tookMin) }] : []
+    ...tookMin !== null ? [{ label: messages.factTook, value: formatClientSpent(tookMin) }] : []
   ];
   const github = source ? githubSource(source) : null;
   const activityNotes = (index) => [...under.get(index) ?? []].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -50484,8 +50490,8 @@ function ProgressBar({
         value: progress.percent < 100 ? `~${progress.percent}%` : `${progress.percent}%`,
         spoken: messages.workDoneSpoken(progress.percent)
       }),
-      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(View_default, { role: "group", accessibilityLabel: formatClientWorkDone(worked, progress.tookMin, progress.forecastLeftMin), style: { flexDirection: "row", flexWrap: "wrap", columnGap: TILE_GAP, rowGap: 8 }, children: [
-        progress.tookMin !== void 0 ? { id: "took", icon: "Timer", hue: colors3.accent, label: messages.factTook, value: worked < 1 ? messages.zeroMinutes : formatClientMinutes(worked) } : { id: "worked", icon: "Timer", hue: colors3.accent, label: messages.factWorked, value: worked < 1 ? messages.zeroMinutes : formatClientMinutes(worked) },
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(View_default, { role: "group", accessibilityLabel: formatClientWorkDone({ workedMin: worked, leftMin: progress.forecastLeftMin, tookMin: progress.tookMin }), style: { flexDirection: "row", flexWrap: "wrap", columnGap: TILE_GAP, rowGap: 8 }, children: [
+        progress.tookMin !== void 0 ? { id: "took", icon: "Timer", hue: colors3.accent, label: messages.factTook, value: formatClientSpent(worked) } : { id: "worked", icon: "Timer", hue: colors3.accent, label: messages.factWorked, value: formatClientSpent(worked) },
         ...progress.tookMin === void 0 && progress.forecastLeftMin !== null ? [{ id: "left", icon: "Hourglass", hue: colors3.statusWarning, label: messages.factLeft, value: `~${formatClientMinutes(progress.forecastLeftMin)}` }] : []
       ].map((fact) => statTile({ colors: colors3, ...fact })) })
     ] }),
@@ -51528,7 +51534,7 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
   const skipped = tickets.length - done;
   const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
   const label = [done ? messages.doneCount(done) : "", skipped ? messages.skippedCount(skipped) : ""].filter(Boolean).join(messages.listSeparator);
-  const named = done ? [label, messages.tookFor(tookMin < 1 ? messages.zeroMinutes : formatClientMinutes(tookMin))].join(messages.listSeparator) : label;
+  const named = done ? [label, messages.tookFor(formatClientSpent(tookMin))].join(messages.listSeparator) : label;
   const chevron = "ChevronRight";
   const narrow = useNarrow();
   const tight = useTight();
@@ -51572,7 +51578,7 @@ function FinishedRow({ colors: colors3, tickets, onPress }) {
             },
             children: done ? /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
               /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { style: { fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }, children: `${messages.factTook} ` }),
-              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { style: { fontWeight: "600", color: colors3.foreground }, children: tookMin < 1 ? messages.zeroMinutes : formatClientMinutes(tookMin) })
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Text_default, { style: { fontWeight: "600", color: colors3.foreground }, children: formatClientSpent(tookMin) })
             ] }) : null
           }
         ),

@@ -3,6 +3,7 @@ import type { TimelineLabel } from "../shared/ticket-story";
 import type { ProgressMessages } from "./messages";
 import { messages } from "./locales/en";
 import { ITEM_LABEL, taskLabel } from "../shared/task.ts";
+import { isZeroSpent, splitMinutes, type FormatWorkDoneOptions } from "../shared/format";
 
 export type { ProgressMessages } from "./messages";
 export { messages };
@@ -13,12 +14,18 @@ export { messages };
 // reachable.
 const LOCALE = "en";
 
+// The arithmetic is shared/format.ts's (#299); only the wording is the
+// catalog's here.
 export function formatClientMinutes(totalMin: number): string {
-  const whole = Math.max(0, Math.floor(totalMin));
+  const { hours, minutes, whole } = splitMinutes(totalMin);
   if (whole < 1) return messages.lessThanMinute;
-  const hours = Math.floor(whole / 60);
-  const minutes = whole % 60;
   return !hours ? messages.minutes(minutes) : minutes ? messages.hoursMinutes(hours, minutes) : messages.hours(hours);
+}
+
+// A measured duration on the panel, never the less-than-a-minute word for
+// nothing (#299): under a minute spent is zero spent, in the catalog's words.
+export function formatClientSpent(totalMin: number): string {
+  return isZeroSpent(totalMin) ? messages.zeroMinutes : formatClientMinutes(totalMin);
 }
 
 // A ticket's size in points, as the panel says it (#230).
@@ -28,13 +35,18 @@ export function formatClientPoints(points: number): string {
 
 // The run's time, read aloud: how long it took once every ticket is done; else the time
 // worked so far, and the forecast's left time once one exists (#85, #230, #231). The left
-// time is work time, not wall-clock.
-export function formatClientWorkDone(workedMin: number, tookMin?: number, leftMin?: number | null): string {
+// time is work time, not wall-clock. Takes the same named options as the shared
+// formatWorkDone (#299), so the two can never be called with swapped arguments.
+export function formatClientWorkDone({ workedMin, leftMin, tookMin }: FormatWorkDoneOptions): string {
   if (tookMin !== undefined) return messages.tookTime(formatClientMinutes(tookMin));
-  const worked = messages.workedTime(workedMin < 1 ? messages.zeroMinutes : formatClientMinutes(workedMin));
-  return leftMin === undefined || leftMin === null ? worked : `${worked}, ${messages.leftAbout(formatClientMinutes(leftMin))}`;
+  const worked = messages.workedTime(formatClientSpent(workedMin));
+  return leftMin === null ? worked : `${worked}, ${messages.leftAbout(formatClientMinutes(leftMin))}`;
 }
 
+// Intentionally a different presentation from the terminal's formatClock
+// (shared/format.ts, manual MONTHS + AM/PM) (#299): this Intl panel form and
+// that compact form show the same instant differently, on purpose — do not
+// "fix" one into the other.
 export function formatClientClock(iso: string): string {
   return new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 }

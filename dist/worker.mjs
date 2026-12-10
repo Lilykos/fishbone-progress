@@ -8717,16 +8717,21 @@ var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 function oneLine(value) {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, (run) => /[\r\n\t]/.test(run) ? " " : "").replace(/ +/g, " ").trim();
 }
-function formatMinutes(totalMin) {
+function splitMinutes(totalMin) {
   const whole = Math.max(0, Math.floor(totalMin));
+  return { whole, hours: Math.floor(whole / 60), minutes: whole % 60 };
+}
+function isZeroSpent(totalMin) {
+  return totalMin < 1;
+}
+function formatMinutes(totalMin) {
+  const { hours, minutes: minutes2, whole } = splitMinutes(totalMin);
   if (whole < 1) return "<1m";
-  const hours = Math.floor(whole / 60);
-  const minutes2 = whole % 60;
   if (!hours) return `${minutes2}m`;
   return minutes2 ? `${hours}h ${minutes2}m` : `${hours}h`;
 }
 function formatSpent(totalMin) {
-  return totalMin < 1 ? "0m" : formatMinutes(totalMin);
+  return isZeroSpent(totalMin) ? "0m" : formatMinutes(totalMin);
 }
 function formatPoints(points2) {
   return `${points2} ${points2 === 1 ? "point" : "points"}`;
@@ -8735,7 +8740,7 @@ function formatActual(actualMin, points2, done) {
   if (done) return `took ${formatSpent(actualMin)}, ${formatPoints(points2)}`;
   return actualMin >= 1 ? `${formatMinutes(actualMin)}, ${formatPoints(points2)}` : formatPoints(points2);
 }
-function formatWorkDone(workedMin, leftMin, tookMin) {
+function formatWorkDone({ workedMin, leftMin, tookMin }) {
   if (tookMin !== void 0) return `took ${formatSpent(tookMin)}`;
   const worked = `worked ${formatSpent(workedMin)}`;
   return leftMin === null ? worked : `${worked}, about ${formatSpent(leftMin)} left`;
@@ -8994,7 +8999,7 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
   if (dashboard.stale && dashboard.updatedAt) lines.push(`POSSIBLY STALE: no update for ${formatMinutes(minutesSince(dashboard.updatedAt, nowMs))}.`);
   if (dashboard.progress.totalPoints) {
     lines.push(
-      `${dashboard.progress.percent}% of the points done, ${formatWorkDone(workedMinutes(dashboard.tickets, nowMs), dashboard.progress.forecastLeftMin, dashboard.progress.tookMin)}`
+      `${dashboard.progress.percent}% of the points done, ${formatWorkDone({ workedMin: workedMinutes(dashboard.tickets, nowMs), leftMin: dashboard.progress.forecastLeftMin, tookMin: dashboard.progress.tookMin })}`
     );
   }
   if (dashboard.issues.length) {

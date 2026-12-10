@@ -98,10 +98,10 @@ test("a ticket with no history still counts from workingSince", () => {
 });
 
 test("the run's done summary says how long it took, and the time left once it is forecast", () => {
-  assert.equal(formatWorkDone(120, null, 95), "took 1h 35m", "once everything is done, what it took");
-  assert.equal(formatWorkDone(30, null), "worked 30m", "while work remains, the time worked; no forecast before three tickets are done");
+  assert.equal(formatWorkDone({ workedMin: 120, leftMin: null, tookMin: 95 }), "took 1h 35m", "once everything is done, what it took");
+  assert.equal(formatWorkDone({ workedMin: 30, leftMin: null }), "worked 30m", "while work remains, the time worked; no forecast before three tickets are done");
   assert.equal(formatMinutes(30), "30m");
-  assert.equal(formatWorkDone(100, 35), "worked 1h 40m, about 35m left", "while work remains, the time worked and the forecast");
+  assert.equal(formatWorkDone({ workedMin: 100, leftMin: 35 }), "worked 1h 40m, about 35m left", "while work remains, the time worked and the forecast");
 });
 
 test("the run's worked time is what every started ticket has taken so far, running ones included, skipped ones left out", () => {

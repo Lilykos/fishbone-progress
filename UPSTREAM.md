@@ -39,6 +39,9 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
   view across workspaces.
 - **The look** follows the fishbone family: Orca's theme through shared tokens, the fishbone header and wordmark,
   and every state (loading, empty, error, stale).
+- **Shared time formatting (#299):** the floor/h/m decomposition and the zero-spent decision live once in
+  `shared/format.ts` (`splitMinutes`, `isZeroSpent`), used by both the CLI (`show`) and the panel
+  (`formatClientSpent`); each side keeps its own wording, and work-done takes a named options object in both.
 - **Safety:** the worker resolves workspaces itself, keeps paths inside the focused workspace, fits replies to
   Orca's size limit, and caps what a log may hold.
 - **Tests:** realistic Orca fakes, headless browser checks for focus, layout and contrast, and an end-to-end test

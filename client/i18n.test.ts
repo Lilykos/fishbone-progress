@@ -123,34 +123,113 @@ test("the English catalog covers statuses, modes and note kinds while preserving
   }
 });
 
+// #299 characterization, written before the shared-decomposition refactor and
+// pinned to the strings both stacks produce today: the refactor may move the
+// arithmetic, but these strings must not move with it. The two stacks are
+// pinned separately where they already differ (the client's took/left under a
+// minute read "<1m"; the shared spent form reads "0m").
 test("client duration boundaries stay English and match the shared CLI formatters", () => {
   const h = clientHarness(directory);
-  const { formatClientMinutes, formatClientWorkDone, formatClientAgo } = h.load("client/i18n.ts");
-  const { formatMinutes, formatWorkDone } = h.load("shared/format.ts");
+  const { formatClientMinutes, formatClientSpent, formatClientWorkDone, formatClientAgo } = h.load("client/i18n.ts");
+  const { formatMinutes, formatSpent, formatWorkDone } = h.load("shared/format.ts");
   const cases: Array<[number, string]> = [
     [-1, "<1m"],
     [0, "<1m"],
+    [0.5, "<1m"],
     [0.99, "<1m"],
     [1, "1m"],
+    [59, "59m"],
     [59.9, "59m"],
     [60, "1h"],
     [61, "1h 1m"],
+    [90, "1h 30m"],
     [120, "2h"],
+    [1440, "24h"],
+    [1441, "24h 1m"],
+    [1500, "25h"],
   ];
   for (const [minutes, text] of cases) {
-    assert.equal(formatClientMinutes(minutes), text);
-    assert.equal(formatMinutes(minutes), text);
+    assert.equal(formatClientMinutes(minutes), text, `client minutes for ${minutes}`);
+    assert.equal(formatMinutes(minutes), text, `shared minutes for ${minutes}`);
   }
-  assert.equal(formatClientWorkDone(0), "worked 0m", "nothing worked yet reads 0m, never blank");
-  assert.equal(formatClientWorkDone(45), "worked 45m", "while work remains: the time worked (#230: no estimate beside it)");
-  assert.equal(formatClientWorkDone(30, 62), "took 1h 2m", "the done summary is the time it took");
-  assert.equal(formatClientWorkDone(45, undefined, 130), "worked 45m, about 2h 10m left", "the forecast's left time follows the worked time (#231)");
-  assert.equal(formatClientWorkDone(45, undefined, null), "worked 45m", "no forecast, no left time");
-  assert.equal(formatClientWorkDone(30, 62, 130), "took 1h 2m", "a finished run never says left");
-  assert.equal(formatWorkDone(0, null), "worked 0m");
+  // The spent form: never "<1m" for nothing, in either stack. The client side
+  // of this table is what the inline zero-spent ternaries produced before
+  // #299; formatClientSpent is pinned against the same strings.
+  const spentCases: Array<[number, string]> = [
+    [-1, "0m"],
+    [0, "0m"],
+    [0.5, "0m"],
+    [0.99, "0m"],
+    [1, "1m"],
+    [59, "59m"],
+    [59.9, "59m"],
+    [60, "1h"],
+    [61, "1h 1m"],
+    [90, "1h 30m"],
+    [1440, "24h"],
+    [1441, "24h 1m"],
+  ];
+  for (const [minutes, text] of spentCases) {
+    assert.equal(formatSpent(minutes), text, `shared spent for ${minutes}`);
+    assert.equal(formatClientSpent(minutes), text, `client spent for ${minutes}`);
+    assert.equal(formatClientWorkDone({ workedMin: minutes, leftMin: null }), `worked ${text}`, `client worked (spent) for ${minutes}`);
+  }
+  // Shared work-done, by named options (#299). Took wins over left.
+  const sharedWorkDone: Array<[Record<string, unknown>, string]> = [
+    [{ workedMin: 0, leftMin: null }, "worked 0m"],
+    [{ workedMin: 0.5, leftMin: null }, "worked 0m"],
+    [{ workedMin: 1, leftMin: null }, "worked 1m"],
+    [{ workedMin: 59, leftMin: 0 }, "worked 59m, about 0m left"],
+    [{ workedMin: 59, leftMin: 1 }, "worked 59m, about 1m left"],
+    [{ workedMin: 60, leftMin: 61 }, "worked 1h, about 1h 1m left"],
+    [{ workedMin: 90, leftMin: 1440 }, "worked 1h 30m, about 24h left"],
+    [{ workedMin: 1440, leftMin: null }, "worked 24h"],
+    [{ workedMin: 120, leftMin: null, tookMin: 0 }, "took 0m"],
+    [{ workedMin: 120, leftMin: null, tookMin: 0.99 }, "took 0m"],
+    [{ workedMin: 120, leftMin: null, tookMin: 1 }, "took 1m"],
+    [{ workedMin: 120, leftMin: null, tookMin: 62 }, "took 1h 2m"],
+    [{ workedMin: 120, leftMin: 130, tookMin: 62 }, "took 1h 2m"],
+    [{ workedMin: 30, leftMin: null, tookMin: 1441 }, "took 24h 1m"],
+  ];
+  for (const [options, text] of sharedWorkDone) {
+    assert.equal(formatWorkDone(options), text, `shared work-done for ${JSON.stringify(options)}`);
+  }
+  // Client work-done takes the same named options (#299). Its took/left under
+  // a minute read "<1m" through formatClientMinutes, unlike its worked
+  // branch; pinned as it was before the refactor.
+  const clientWorkDone: Array<[Record<string, unknown>, string]> = [
+    [{ workedMin: 0, leftMin: null }, "worked 0m"],
+    [{ workedMin: 45, leftMin: null }, "worked 45m"],
+    [{ workedMin: 59, leftMin: 0 }, "worked 59m, about <1m left"],
+    [{ workedMin: 59, leftMin: 1 }, "worked 59m, about 1m left"],
+    [{ workedMin: 60, leftMin: 61 }, "worked 1h, about 1h 1m left"],
+    [{ workedMin: 90, leftMin: 1440 }, "worked 1h 30m, about 24h left"],
+    [{ workedMin: 1440, leftMin: null }, "worked 24h"],
+    [{ workedMin: 120, leftMin: null, tookMin: 0 }, "took <1m"],
+    [{ workedMin: 120, leftMin: null, tookMin: 0.99 }, "took <1m"],
+    [{ workedMin: 120, leftMin: null, tookMin: 1 }, "took 1m"],
+    [{ workedMin: 30, leftMin: null, tookMin: 62 }, "took 1h 2m"],
+    [{ workedMin: 30, leftMin: 130, tookMin: 62 }, "took 1h 2m"],
+    [{ workedMin: 30, leftMin: null, tookMin: 1441 }, "took 24h 1m"],
+  ];
+  for (const [options, text] of clientWorkDone) {
+    assert.equal(formatClientWorkDone(options), text, `client work-done for ${JSON.stringify(options)}`);
+  }
   const now = Date.parse("2026-10-21T12:00:00Z");
   assert.equal(formatClientAgo(new Date(now - 59_999).toISOString(), now), "just now");
   assert.equal(formatClientAgo(new Date(now - 60_000).toISOString(), now), "1m ago");
+});
+
+// #299: the client's zero-spent case was re-inlined at every call site. It now
+// lives in formatClientSpent (client/i18n.ts), so no client source may carry
+// the inline ternary again.
+test("no client site re-inlines the zero-spent ternary", () => {
+  const client = join(directory, "client");
+  const files = readdirSync(client, { recursive: true })
+    .filter((name): name is string => typeof name === "string" && /\.tsx?$/.test(name) && !name.includes(".test.") && !name.startsWith("locales/"))
+    .map((name) => join("client", name));
+  const offenders = files.filter((file) => /<\s*1\s*\?\s*(?:m|messages)\.zeroMinutes/.test(withoutComments(readFileSync(join(directory, file), "utf8"))));
+  assert.deepEqual(offenders, [], "zero spent minutes go through formatClientSpent, not an inline ternary");
 });
 
 test("clock formatting is English and respects local calendar-day boundaries", () => {
