@@ -853,7 +853,7 @@ var require_react_dom_production = __commonJS({
      * This source code is licensed under the MIT license found in the
      * LICENSE file in the root directory of this source tree.
      */
-    var React66 = require_react();
+    var React52 = require_react();
     function formatProdErrorMessage(code) {
       var url2 = "https://react.dev/errors/" + code;
       if (1 < arguments.length) {
@@ -893,7 +893,7 @@ var require_react_dom_production = __commonJS({
         implementation
       };
     }
-    var ReactSharedInternals = React66.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+    var ReactSharedInternals = React52.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     function getCrossOriginStringAs(as, input) {
       if ("font" === as) return "";
       if ("string" === typeof input)
@@ -1038,7 +1038,7 @@ var require_react_dom_client_production = __commonJS({
      * LICENSE file in the root directory of this source tree.
      */
     var Scheduler = require_scheduler();
-    var React66 = require_react();
+    var React52 = require_react();
     var ReactDOM = require_react_dom();
     function formatProdErrorMessage(code) {
       var url2 = "https://react.dev/errors/" + code;
@@ -1226,7 +1226,7 @@ var require_react_dom_client_production = __commonJS({
       return null;
     }
     var isArrayImpl = Array.isArray;
-    var ReactSharedInternals = React66.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+    var ReactSharedInternals = React52.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     var ReactDOMSharedInternals = ReactDOM.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     var sharedNotPendingObject = {
       pending: false,
@@ -12218,7 +12218,7 @@ var require_react_dom_client_production = __commonJS({
         0 === i && attemptExplicitHydrationTarget(target);
       }
     };
-    var isomorphicReactPackageVersion$jscomp$inline_1785 = React66.version;
+    var isomorphicReactPackageVersion$jscomp$inline_1785 = React52.version;
     if ("19.1.0" !== isomorphicReactPackageVersion$jscomp$inline_1785)
       throw Error(
         formatProdErrorMessage(
@@ -30525,6 +30525,16 @@ function minutesSince(iso, nowMs) {
   return Math.max(0, (nowMs - Date.parse(iso)) / 6e4);
 }
 
+// client/errors.ts
+function messageOf(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+function errorText(error2, fallback) {
+  const message = error2?.message;
+  if (typeof message !== "string") return fallback;
+  return message.replace(/^Request failed: /, "").replace(/ requestType=\S+(?: code=\S+)?$/, "").trim() || fallback;
+}
+
 // adapter/client-core.ts
 function orcaFrame() {
   const frame = globalThis.orca;
@@ -30569,7 +30579,7 @@ function createSettingsStore(frame, definition) {
     try {
       base2 = await read();
     } catch (error2) {
-      base2 = { status: "error", error: error2 instanceof Error ? error2.message : String(error2) };
+      base2 = { status: "error", error: messageOf(error2) };
     }
     publish();
   }
@@ -30581,7 +30591,7 @@ function createSettingsStore(frame, definition) {
       saveError = null;
       return true;
     } catch (error2) {
-      saveError = error2 instanceof Error ? error2.message : String(error2);
+      saveError = messageOf(error2);
       return false;
     } finally {
       saving = false;
@@ -30619,7 +30629,8 @@ function createFocusStore(frame) {
   let heard = false;
   frame.on("workspace.changed", (payload) => {
     heard = true;
-    set(payload?.context);
+    if (payload === null || payload === void 0) return;
+    set(payload.context);
   });
   return {
     get: () => current ?? null,
@@ -32423,7 +32434,7 @@ function channels(color) {
 function luminance(color) {
   const rgb = channels(color);
   if (!rgb) return null;
-  const [r, g, b] = rgb.map((v) => {
+  const [r = 0, g = 0, b = 0] = rgb.map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
@@ -36967,12 +36978,12 @@ async function openLink(href) {
   } else {
     const suffix = href.search(/[?#]/);
     if (suffix >= 0) {
-      const delimiter = href[suffix];
+      const delimiter = href.charAt(suffix);
       rawPath = href.slice(0, suffix);
-      if (delimiter === "#") fragment = href.slice(suffix + 1).split("?")[0];
+      if (delimiter === "#") fragment = href.slice(suffix + 1).split("?")[0] ?? "";
       else {
         const hash2 = href.indexOf("#", suffix);
-        if (hash2 >= 0) fragment = href.slice(hash2 + 1).split("?")[0];
+        if (hash2 >= 0) fragment = href.slice(hash2 + 1).split("?")[0] ?? "";
       }
     }
   }
@@ -44623,13 +44634,6 @@ function encodeTarget(path) {
   return encoded;
 }
 
-// client/errors.ts
-function errorText(error2, fallback) {
-  const message = error2?.message;
-  if (typeof message !== "string") return fallback;
-  return message.replace(/^Request failed: /, "").replace(/ requestType=\S+(?: code=\S+)?$/, "").trim() || fallback;
-}
-
 // client/attachments.tsx
 var import_jsx_runtime11 = __toESM(require_jsx_runtime(), 1);
 function isPreviewable(attachment) {
@@ -47358,14 +47362,16 @@ function ticketLines({
     ) : null
   };
 }
+var durationText = (iso, now) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+var clockText = (iso, now) => formatClientTimeOfDay(iso, now);
 function ticketSpokenParts({
   m: m2,
   ticket,
   now,
   reporting
 }) {
-  const duration3 = (iso) => unbroken(formatClientMinutes(minutesSince(iso, now)));
-  const clock = (iso) => formatClientTimeOfDay(iso, now);
+  const duration3 = (iso) => durationText(iso, now);
+  const clock = (iso) => clockText(iso, now);
   const spoken = [];
   const working = ticket.status === "working";
   if (!working && ticket.status !== "done") return [m2.sizePoints(formatClientPoints(ticket.points))];
@@ -47385,7 +47391,7 @@ function ticketFacts({
   now,
   reporting
 }) {
-  const duration3 = (iso) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+  const duration3 = (iso) => durationText(iso, now);
   if (ticket.status === "done") {
     const time3 = ticketTime(ticket, now);
     const took = formatClientSpent(time3.activeMin);
@@ -47928,7 +47934,7 @@ function TicketStoryView({
       ),
       /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(TabPanel, { idBase: `ticket-${ticket.id}-story`, selected: current.id, children: current.content })
     ] }) : current.content }) : null,
-    byTime && (current.id === "activity" || current.id === "questions") ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.byTimeHint(ticket.id, ITEM_LABEL) }) : null
+    byTime && current && (current.id === "activity" || current.id === "questions") ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Text_default, { style: { color: colors6.foregroundMuted, fontSize: 12, lineHeight: 17 }, children: messages.byTimeHint(ticket.id, ITEM_LABEL) }) : null
   ] });
 }
 var storyTabs = /* @__PURE__ */ new Map();
@@ -48361,10 +48367,13 @@ function StepButton({
   );
 }
 
+// shared/plugin-id.ts
+var PLUGIN_ID = "fishbone-progress";
+
 // client/pills.tsx
 var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
 function progressPanel() {
-  return { id: "fishbone-progress", location: "explorer" };
+  return { id: PLUGIN_ID, location: "explorer" };
 }
 function useFocusedPill(workspaceId, workspace) {
   const queryClient = useQueryClient();
@@ -48404,7 +48413,7 @@ function useFocusedPill(workspaceId, workspace) {
   };
 }
 function PillContent(props) {
-  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AttentionPopover, { ...props, openPanel: () => props.openPanel("fishbone-progress", { workspaceId: props.workspaceId, location: "explorer" }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AttentionPopover, { ...props, openPanel: () => props.openPanel(PLUGIN_ID, { workspaceId: props.workspaceId, location: "explorer" }) });
 }
 
 // client/logo-svg.ts
@@ -48940,7 +48949,7 @@ function useSkill(hostId) {
   const status = useQuery({ queryKey: skillQueryKey(hostId), queryFn: () => fetchStatus({}), staleTime: 6e4 });
   const mutation = useMutation({
     // The same repair RPC: only the toast differs between installing and syncing.
-    mutationFn: (sync) => install({}),
+    mutationFn: (_sync) => install({}),
     onSuccess: (next, sync) => {
       queryClient.setQueryData(skillQueryKey(hostId), next);
       toast.show(sync ? messages.skillSynced : messages.skillInstalled, { variant: "success" });
@@ -50325,7 +50334,6 @@ function deliverableRow({
   deliverable,
   file,
   index,
-  directory,
   onOpen
 }) {
   const attachment = deliverableAttachment(deliverable);
@@ -51124,7 +51132,7 @@ function clearButton(colors6, hint, text3, onPress) {
 var import_react55 = __toESM(require_react(), 1);
 var import_jsx_runtime47 = __toESM(require_jsx_runtime(), 1);
 var mono2 = () => Platform_default.OS === "ios" ? "Menlo" : "monospace";
-function EmptyState({ colors: colors6, workspaceId, file }) {
+function EmptyState({ colors: colors6, file }) {
   const toast = useToast();
   const [open2, setOpen] = (0, import_react55.useState)(false);
   const copyStarter = async () => {
@@ -51477,7 +51485,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(WhatsNewBanner, { colors: colors6, host }),
         /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(SetupChecklist, { colors: colors6, hostId: host.id }),
         /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(NeedsYouSection, { colors: colors6, workspaceId, navigation }),
-        /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(Presence, { show: Boolean(result && !result.configured), children: result && !result.configured ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(EmptyState, { colors: colors6, workspaceId, file: result.file }) : null }),
+        /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(Presence, { show: Boolean(result && !result.configured), children: result && !result.configured ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(EmptyState, { colors: colors6, file: result.file }) : null }),
         result?.configured ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
           DashboardView,
           {

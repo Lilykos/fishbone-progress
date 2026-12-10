@@ -73,7 +73,7 @@ test("a segment dropped while its tooltip is open reports the tooltip closed", a
     const targets = [...container.querySelectorAll<HTMLElement>('[aria-hidden] [tabindex="-1"]')];
     assert.equal(targets.length, 3, "one hover target per segment");
     // RN-web listens for pointerenter (mouseenter where pointer events are missing); jsdom has no pointer events, so it is mouseenter.
-    await act(async () => void targets[1].dispatchEvent(new window.MouseEvent("mouseenter", { bubbles: false })));
+    await act(async () => void targets[1]!.dispatchEvent(new window.MouseEvent("mouseenter", { bubbles: false })));
     assert.equal(reports.at(-1), true, "hovering a segment reports the tooltip open");
 
     // The refresh drops T02; the bar stays mounted, and the pointer's segment is gone.

@@ -1,6 +1,6 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { messages as m } from "./i18n";
 import { useNarrow } from "./narrow";
@@ -14,7 +14,7 @@ type Counts = Record<TicketFilter, number>;
 type Messages = typeof m;
 
 // What a filter is called: All, Working, Waiting, Blocked or Done.
-export function ticketFilterName(m: Messages, filter: TicketFilter): string {
+function ticketFilterName(m: Messages, filter: TicketFilter): string {
   return { all: m.allItems, working: m.status.working, waiting: m.waiting, blocked: m.status.blocked, done: m.status.done }[filter];
 }
 

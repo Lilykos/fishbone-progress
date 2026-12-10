@@ -40,7 +40,7 @@ async function assertOrder(page: BrowserPage, width: number) {
     assert.equal(entry.at, null, `${entry.label} is not a panel section at ${width}px`);
   }
   const positions = shown.map((entry) => entry.at as number);
-  const ascending = positions.every((value, index) => index === 0 || value > positions[index - 1]);
+  const ascending = positions.every((value, index) => index === 0 || value > positions[index - 1]!);
   assert.ok(ascending, `sections read in order at ${width}px: ${shown.map((entry) => `${entry.label}@${entry.at}`).join(", ")}`);
 }
 

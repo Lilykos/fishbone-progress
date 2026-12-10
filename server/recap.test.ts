@@ -2,7 +2,7 @@
 // panel copies, read from the log, with no model call and no side effect.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -13,7 +13,7 @@ import { outsideDirectory } from "./store.ts";
 
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-const HOME = await throwawayFileHome("recap-home-");
+await throwawayFileHome("recap-home-");
 
 const git = async (cwd: string, ...args: string[]) => (await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd })).stdout;
 

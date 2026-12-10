@@ -13,7 +13,7 @@ import { isInside } from "./paths.ts";
 import { type ExpectedFile, openVerified, readExactly, type OpenTrace } from "./safe-open.ts";
 import { findStore, stateRoot } from "./store.ts";
 
-export const SNAPSHOT_FOLDER = "attachments";
+const SNAPSHOT_FOLDER = "attachments";
 
 // The most one copy may add to the dashboard's folder. Reports, screenshots and
 // specs are far below it; something bigger belongs in a worktree or a link.
@@ -21,7 +21,7 @@ export const MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024;
 
 // Where a dashboard keeps the files it was given from outside its worktree, as
 // the path to write through and the real path to trust.
-export type AttachmentsFolder = { lexical: string; real: string };
+type AttachmentsFolder = { lexical: string; real: string };
 
 // A folder the plugin owns inside a dashboard's store, proven to be the plugin's
 // own: the store resolves to a folder directly inside the plugin's state root
@@ -113,7 +113,7 @@ function copyNames(recorded: string, scope?: CopyScope): string[] {
 // A seam for the destination side of a write: it runs after the destination
 // folder's identity is anchored and before the new file is created, where a test
 // can swap the folder for a link.
-export type WriteTrace = { afterAnchor?(): void };
+type WriteTrace = { afterAnchor?(): void };
 
 export type CopyResult =
   // The dashboard's own copy, at the path to record.
@@ -175,7 +175,7 @@ export async function copyIntoAttachments(
   }
 }
 
-export type RecordedFile =
+type RecordedFile =
   // A file the panel may read: inside the worktree, the dashboard's own copy at
   // the recorded path, or the copy a repair made of a path it may not read.
   // `root` is the base relative links in it resolve from; `rootReal` is the same

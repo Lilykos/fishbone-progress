@@ -205,7 +205,7 @@ import { registerOrcaRequests } from "@getpaseo/plugin/server";
 // could otherwise let a late write by the worker land in ~/.local/state (#187 review).
 await throwawayFileHome("fishbone-progress-server-home-");
 
-function fakeHost(calls: Record<string, (params: any) => unknown>, logs: string[] = [], has?: (method: string) => boolean) {
+function fakeHost(calls: Record<string, (params: unknown) => unknown>, logs: string[] = [], has?: (method: string) => boolean) {
   const handlers = new Map<string, (input: unknown) => unknown>();
   const orca = {
     panels: { handle: (name: string, handler: (input: unknown) => unknown) => (handlers.set(name, handler), { dispose() {} }) },
@@ -396,8 +396,8 @@ function scopedOrca(options: {
   const request = fakeHost(
     {
       "workspace.list": () => (calls.push("workspace.list"), { workspaces: options.workspaces, truncated: options.truncated ?? false }),
-      "agents.list": (params: { workspaceId?: string } | undefined) => {
-        const id = params?.workspaceId;
+      "agents.list": (params: unknown) => {
+        const id = (params as { workspaceId?: string } | undefined)?.workspaceId;
         // The worker always names a workspace: that is what scopes the answer.
         if (!id) throw new Error("agents.list needs a workspaceId");
         calls.push(`agents.list:${id}`);
@@ -416,8 +416,8 @@ function scopedOrca(options: {
         });
       },
       // Orca answers for the workspace the call names, and only that one (#262).
-      "agent.listSessions": (params: { workspaceId?: string } | undefined) => {
-        const id = params?.workspaceId;
+      "agent.listSessions": (params: unknown) => {
+        const id = (params as { workspaceId?: string } | undefined)?.workspaceId;
         calls.push(id ? `agent.listSessions:${id}` : "agent.listSessions");
         // Orca refuses a workspace it does not list, as action_failed (#262).
         if (id !== undefined && !options.workspaces.some((workspace) => workspace.id === id)) throw new Error("action_failed: no workspace has this id");
@@ -540,7 +540,7 @@ test("a matched owner turns ambiguous when a second same-kind agent appears (#96
 });
 
 test("a recorded native id that misses is unknown, never another agent of its kind (#96 F1)", async () => {
-  const { request, calls } = scopedOrca({
+  const { request } = scopedOrca({
     workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
     agents: { "w-ticket": [{ ...liveOwner, agent: "claude", title: "Someone else", sessionId: "claude-someone" }] },
   });
@@ -656,7 +656,7 @@ test("each workspace's history is cached on its own, so two workspaces never sha
   assert.equal(calls.filter((call) => call === "agent.listSessions:w-b").length, 1, "B's history is read once in the window");
 });
 
-test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (t) => {
+test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (_t) => {
   const real = await realpath(await tempFolder("orca-owner-wt-"));
   const linkDir = await realpath(await tempFolder("orca-owner-link-"));
   const link = join(linkDir, "linked-wt");
@@ -683,7 +683,7 @@ test("the agent snapshot names the workspace by the plugin's id, not the claim's
   assert.doesNotMatch(found.workspace.id, /::/, "never the CLI form the claim recorded");
 });
 
-test("a claim recorded before this fix names no workspace or kind, so its owner stays unknown (#96)", async (t) => {
+test("a claim recorded before this fix names no workspace or kind, so its owner stays unknown (#96)", async (_t) => {
   const { request } = scopedOrca({
     workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
     agents: { "w-ticket": [liveOwner] },
@@ -874,7 +874,7 @@ test("a claim repaired after a slow lookup lets the panel find its live agent (#
   await runCli(["ticket", "add", "One", "--points", "2"], { cwd: root, out: () => {}, agentId: "coord" });
   await runCli(["ticket", "claim", "T01"], { cwd: root, out: () => {}, agentId: "51c9abe0-late", ...slow });
   const store = findStore(root).directory;
-  const ownerOf = async () => (await readProgress(store, new Date())).dashboard.tickets[0].owner;
+  const ownerOf = async () => (await readProgress(store, new Date())).dashboard.tickets[0]!.owner;
   const panelFinds = async (owner: Awaited<ReturnType<typeof ownerOf>>) =>
     (await request("adapter.agent", { agentId: owner?.agentId, nativeAgentId: owner?.nativeAgentId, workspaceId: owner?.workspaceId, agentKind: owner?.agentKind, path: owner?.path })) as { title: string } | null;
   assert.equal(await panelFinds(await ownerOf()), null, "before the repair the panel has no agent to show");
@@ -1036,7 +1036,7 @@ test("a truncated workspace list is not proof that an agent's workspace is gone"
   let truncated = false;
   const request = fakeHost({
     "workspace.list": () => ({ workspaces: truncated ? [fakeWorkspace("other", "other")] : [fakeWorkspace("w", "feat"), fakeWorkspace("other", "other")], truncated }),
-    "agents.list": (params: { workspaceId?: string }) => (params?.workspaceId === "w" ? { agents: [terminalAgent] } : { agents: [] }),
+    "agents.list": (params: unknown) => ((params as { workspaceId?: string }).workspaceId === "w" ? { agents: [terminalAgent] } : { agents: [] }),
     "terminal.focus": (params) => (focused.push(params), { focused: true }),
   });
   assert.equal(((await request("adapter.agent", { agentId: "s-7" })) as { title?: string | null } | null)?.title, "Terminal");
@@ -1140,8 +1140,8 @@ function answerHost(
           ...Object.keys(others).map((id) => ({ id, kind: "worktree", name: id, path: `/repo/worktrees/${id}`, branch: id, hostId: "local" })),
         ],
       }),
-      "agents.list": (params: { workspaceId?: string } | undefined) => ({
-        agents: params?.workspaceId === "w" ? live() : (others[params?.workspaceId ?? ""] ?? []),
+      "agents.list": (params: unknown) => ({
+        agents: (params as { workspaceId?: string }).workspaceId === "w" ? live() : (others[(params as { workspaceId?: string }).workspaceId ?? ""] ?? []),
       }),
       "terminal.sendText": (params) => (sent.push(params), send ? send(params) : { accepted: true }),
       "workspace.open": () => ({ opened: true }),
@@ -1235,7 +1235,7 @@ test("a different answer is a visible conflict until the panel itself confirms t
   });
   assert.equal((await answerEvents(root)).length, 2);
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "B");
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "B");
 });
 
 test("the panel never takes over an answer the agent recorded", async (t) => {
@@ -1271,8 +1271,8 @@ test("adapter.deliver-answer types the recorded answer into the asker's terminal
   const events = await answerEvents(root);
   assert.deepEqual(events.at(-1).delivery, { state: "accepted" });
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.delivery?.state, "accepted");
-  assert.equal(dashboard.questions.answered[0].answer?.acknowledgedAt, undefined, "Orca taking the text is not the agent acting on it");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery?.state, "accepted");
+  assert.equal(dashboard.questions.answered[0]!.answer?.acknowledgedAt, undefined, "Orca taking the text is not the agent acting on it");
 });
 
 // #54: the agent that asked is a native chat (a live session with no terminal)
@@ -1297,12 +1297,12 @@ test("an answer is never typed into another agent's terminal for a native chat",
   assert.deepEqual(sent, [], "the lookalike's terminal is never a stand-in");
   assert.equal((await answerEvents(root)).length, 1, "the answer is saved; nothing claims a delivery");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "A");
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "A");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined);
   // #54: a chat's answer follows the same durable contract. Only the agent's own
   // `question answer` acknowledges it, and delivery is still never claimed.
   await runCli(["question", "answer", "Q1", "A"], { cwd: root, out: () => {}, agentId: "s1" });
-  const acknowledged = (await readProgress(findStore(root).directory)).dashboard.questions.answered[0].answer;
+  const acknowledged = (await readProgress(findStore(root).directory)).dashboard.questions.answered[0]!.answer;
   assert.equal(acknowledged?.choice, "A");
   assert.notEqual(acknowledged?.acknowledgedAt, undefined);
   assert.equal(acknowledged?.delivery, undefined);
@@ -1324,7 +1324,7 @@ test("an asker found only by its workspace and kind is not typed into: unconfirm
   assert.deepEqual(sent, [], "only an exact native id may be typed into");
   assert.equal((await answerEvents(root)).length, 1, "the answer is saved; nothing claims a delivery");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined);
 });
 
 // #54 fix 3 / R1: the asker ended and a same-kind agent is now the only one in
@@ -1386,8 +1386,8 @@ test("an asker missing from a scan that couldn't read its workspace is not calle
       ],
       truncated: false,
     }),
-    "agents.list": (params: { workspaceId?: string } | undefined) => {
-      if (params?.workspaceId === "w-asker") throw new Error("agents.list failed for w-asker");
+    "agents.list": (params: unknown) => {
+      if ((params as { workspaceId?: string }).workspaceId === "w-asker") throw new Error("agents.list failed for w-asker");
       return { agents: [] };
     },
   });
@@ -1485,8 +1485,8 @@ test("an asker with no recorded workspace is not called gone over an unread one"
       ],
       truncated: false,
     }),
-    "agents.list": (params: { workspaceId?: string } | undefined) => {
-      if (params?.workspaceId === "w-other") throw new Error("agents.list failed for w-other");
+    "agents.list": (params: unknown) => {
+      if ((params as { workspaceId?: string }).workspaceId === "w-other") throw new Error("agents.list failed for w-other");
       return { agents: [] };
     },
   });
@@ -1534,7 +1534,7 @@ test("delivery to a closed agent types nothing, says why, and is not recorded as
   assert.deepEqual(sent, [], "another terminal is never a stand-in");
   assert.equal((await answerEvents(root)).length, 1, "only the answer is recorded");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined);
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined);
 });
 
 test("a transport failure is recorded as a failed delivery, and a retry can still deliver", async (t) => {
@@ -1549,13 +1549,13 @@ test("a transport failure is recorded as a failed delivery, and a retry can stil
   assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "failed", reason: "the terminal is gone" });
   let { dashboard } = await readProgress(findStore(root).directory);
   assert.deepEqual(
-    { state: dashboard.questions.answered[0].answer?.delivery?.state, reason: dashboard.questions.answered[0].answer?.delivery?.reason },
+    { state: dashboard.questions.answered[0]!.answer?.delivery?.state, reason: dashboard.questions.answered[0]!.answer?.delivery?.reason },
     { state: "failed", reason: "the terminal is gone" },
   );
   broken = false;
   assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
   ({ dashboard } = await readProgress(findStore(root).directory));
-  assert.equal(dashboard.questions.answered[0].answer?.delivery?.state, "accepted");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery?.state, "accepted");
   assert.equal(sent.length, 2, "the retry typed it once, the failure typed nothing");
 });
 
@@ -1568,7 +1568,7 @@ test("a terminal outside the focused workspace is refused as its own reason, and
   const sent: unknown[] = [];
   const made: string[] = [];
   let focused = false;
-  const calls: Record<string, (params: any) => unknown> = {
+  const calls: Record<string, (params: unknown) => unknown> = {
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
     "agents.list": () => ({ agents: [asker] }),
     // The host refuses like Orca does: the call rejects with its message.
@@ -1590,8 +1590,8 @@ test("a terminal outside the focused workspace is refused as its own reason, and
   assert.ok(!made.includes("workspace.open") && !made.includes("terminal.focus"), "the worker never moves focus to the terminal itself");
   assert.equal((await answerEvents(root)).length, 1, "the refusal records no delivery: nothing was typed");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "A", "the answer stays saved");
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "no failed delivery is logged for a refusal");
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "A", "the answer stays saved");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined, "no failed delivery is logged for a refusal");
   // The user opens that agent's workspace in Orca, then presses again.
   focused = true;
   assert.deepEqual(await request("adapter.deliver-answer", { workspaceId: "w", questionId: "Q1" }), { state: "accepted" });
@@ -1846,7 +1846,7 @@ test("adapter.open-file asks Orca once, with the path relative to the workspace"
   const request = fakeHost({
     "workspace.readContext": () => ({ workspaceId: "w" }),
     "workspace.list": () => ({ workspaces: [{ id: "w", kind: "worktree", name: "w", path: root, branch: "main", hostId: "local" }] }),
-    "editor.open": (params: { path: string }) => {
+    "editor.open": (params: unknown) => {
       opened.push(params);
       throw new Error("not_found");
     },
@@ -1928,8 +1928,8 @@ test("an answer the user replaced while the text was in flight records no delive
   release();
   assert.deepEqual(await delivery, { state: "accepted" }, "the answer it typed was the one the user had recorded");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "B");
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "the answer it replaced is not marked delivered");
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "B");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined, "the answer it replaced is not marked delivered");
 });
 
 test("a later run that asks Q1 again while the text is in flight records no delivery against it", async (t) => {
@@ -1965,8 +1965,8 @@ test("a later run that asks Q1 again while the text is in flight records no deli
   release();
   assert.deepEqual(await delivery, { state: "accepted" }, "the old asker still got the answer it was waiting for");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.questions.answered[0].answer?.at, later(2), "the new run's Q1 is the one on the dashboard");
-  assert.equal(dashboard.questions.answered[0].answer?.delivery, undefined, "and it is not marked delivered");
+  assert.equal(dashboard.questions.answered[0]!.answer?.at, later(2), "the new run's Q1 is the one on the dashboard");
+  assert.equal(dashboard.questions.answered[0]!.answer?.delivery, undefined, "and it is not marked delivered");
 });
 
 // #53: the owner's review of a deliverable. The panel names the state and a
@@ -2036,7 +2036,7 @@ test("adapter.record-review records Ready to review becoming Reviewed, attribute
   );
   assert.equal(events[0].ts, at.review.at, "the reply names the time the line carries");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.deliverables[0].review?.state, "reviewed", "the selected run shows it");
+  assert.equal(dashboard.deliverables[0]!.review?.state, "reviewed", "the selected run shows it");
   assert.deepEqual(calls, [], "recording a review messages no agent and opens nothing");
 });
 
@@ -2045,11 +2045,11 @@ test("adapter.record-review keeps Changes requested with its short comment, and 
   const request = reviewHost(root);
   await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "  Use the Orca mark  ", expectAddedAt: addedAt });
   let { dashboard } = await readProgress(findStore(root).directory);
-  assert.deepEqual(dashboard.deliverables[0].review?.comment, "Use the Orca mark", "the comment is trimmed, not stored with padding");
-  assert.equal(dashboard.deliverables[0].review?.state, "changes_requested");
+  assert.deepEqual(dashboard.deliverables[0]!.review?.comment, "Use the Orca mark", "the comment is trimmed, not stored with padding");
+  assert.equal(dashboard.deliverables[0]!.review?.state, "changes_requested");
   await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: addedAt });
   ({ dashboard } = await readProgress(findStore(root).directory));
-  assert.deepEqual(dashboard.deliverables[0].review, { state: "reviewed", at: dashboard.deliverables[0].review!.at }, "Reviewed drops the older request");
+  assert.deepEqual(dashboard.deliverables[0]!.review, { state: "reviewed", at: dashboard.deliverables[0]!.review!.at }, "Reviewed drops the older request");
   assert.equal((await reviewEvents(root)).length, 2, "both reviews stay in the log");
 });
 
@@ -2096,7 +2096,7 @@ test("a review never completes a ticket or starts an agent", async (t) => {
   const request = reviewHost(root, calls);
   await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "changes_requested", comment: "Rename the header", expectAddedAt: addedAt });
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.tickets[0].status, "working", "the ticket is the agent's to finish, not the review's");
+  assert.equal(dashboard.tickets[0]!.status, "working", "the ticket is the agent's to finish, not the review's");
   assert.equal(dashboard.run?.finished, undefined, "the run stays open");
   assert.deepEqual(calls, [], "no terminal was written to, no agent polled, no file opened");
 });
@@ -2131,7 +2131,7 @@ test("a review carries the deliverable it drew: a new run's reused D1 refuses th
   // The panel that drew the new run's D1 can review it.
   assert.equal(((await request("adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: fresh })) as { state: string }).state, "recorded");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.deliverables[0].review?.state, "reviewed");
+  assert.equal(dashboard.deliverables[0]!.review?.state, "reviewed");
 });
 
 // F6 (fix round 2): a review comment is printed into an agent's terminal by
@@ -2156,7 +2156,7 @@ test("a review comment is recorded clean of control characters and line breaks",
   assert.equal(recorded.comment, clean);
   assert.doesNotMatch(recorded.comment, /[\u0000-\u001f\u007f-\u009f]/, "no control character reaches the log");
   const { dashboard } = await readProgress(findStore(root).directory);
-  assert.equal(dashboard.deliverables[0].review?.comment, clean);
+  assert.equal(dashboard.deliverables[0]!.review?.comment, clean);
 });
 
 test("a changes request made only of control characters is refused as empty", async (t) => {

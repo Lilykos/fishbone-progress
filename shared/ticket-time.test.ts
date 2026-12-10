@@ -38,7 +38,7 @@ test("a working ticket counts every minute from its claim to its done, however l
     ],
     70,
   );
-  const time = ticketTime(dashboard.tickets[0], now(70));
+  const time = ticketTime(dashboard.tickets[0]!, now(70));
   assert.equal(time.activeMin, 61, "the whole hour it was working, the quiet stretch included");
 });
 
@@ -53,12 +53,12 @@ test("time out of the working status is not counted: a block, or the time betwee
     ],
     130,
   );
-  assert.equal(ticketTime(dashboard.tickets[0], now(130)).activeMin, 20 + 20, "0-20 and 100-120, not the blocked hour");
+  assert.equal(ticketTime(dashboard.tickets[0]!, now(130)).activeMin, 20 + 20, "0-20 and 100-120, not the blocked hour");
 });
 
 test("a still-working ticket keeps counting for as long as it stays working, and an hour of nothing recorded anywhere stops the clock (#229)", () => {
   const { dashboard } = reduce([start, working("T01", 120)], 200);
-  const ticket = dashboard.tickets[0];
+  const ticket = dashboard.tickets[0]!;
   assert.equal(ticketTime(ticket, now(29)).activeMin, 29);
   // Changed by #229: nothing was recorded in the run since minute 0, so from the first
   // minute over an hour (61) the open tail is left out. Exactly an hour still counts.
@@ -78,7 +78,7 @@ test("a reopened ticket counts each working period, and only those", () => {
     ],
     300,
   );
-  const time = ticketTime(dashboard.tickets[0], now(300));
+  const time = ticketTime(dashboard.tickets[0]!, now(300));
   assert.equal(time.activeMin, 30 + 20, "each working period, not the time between them");
 });
 
@@ -173,7 +173,7 @@ test("the recap no longer calls every number an estimate", () => {
 test("the event format is unchanged: no new event type carries the time", () => {
   const { events } = parseProgress(`${JSON.stringify({ v: 1, type: "run.start", ts: at(0), title: "Run" })}\n${JSON.stringify({ v: 1, type: "ticket.add", ts: at(0), id: "T01", title: "T01: Work", estimateMin: 60, status: "working" })}\n`);
   assert.deepEqual(events.map(({ event }) => event.type), ["run.start", "ticket.add"]);
-  assert.equal("signals" in events[1].event, false, "nothing about time is written: it is derived from the status changes");
+  assert.equal("signals" in events[1]!.event, false, "nothing about time is written: it is derived from the status changes");
 });
 
 // The dashboard is a panel reply, capped at 1 MiB by Orca. A heartbeat per minute for a
@@ -223,7 +223,7 @@ test("a reopened task worked 10 s then 20 s reads 1 minute: the floor applies to
 test("a skipped task is not raised to a minute and stays out of the run's worked total", () => {
   const lines = [start, addAt("T01", 0, 30), workingAt("T01", 0), { type: "ticket.update", ts: atSec(20), id: "T01", status: "skipped" }];
   const { dashboard } = reduce(lines, 10);
-  const ticket = dashboard.tickets[0];
+  const ticket = dashboard.tickets[0]!;
   assert.equal(ticketTime(ticket, now(10)).activeMin, 20 / 60, "its real time, under a minute, not the floor");
   assert.equal(workedMinutes(dashboard.tickets, now(10)), 0);
 });
@@ -231,7 +231,7 @@ test("a skipped task is not raised to a minute and stays out of the run's worked
 test("a working task under a minute still reads its real value", () => {
   const lines = [start, addAt("T01", 0, 30), workingAt("T01", 0)];
   const { dashboard } = reduce(lines, 0);
-  const ticket = dashboard.tickets[0];
+  const ticket = dashboard.tickets[0]!;
   const { activeMin } = ticketTime(ticket, T0 + 20 * 1000);
   assert.ok(Math.abs(activeMin - 20 / 60) < 1e-9, "20 seconds of work, not raised");
 });

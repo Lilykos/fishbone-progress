@@ -340,14 +340,14 @@ test("a transient read error shows as unknown and recovers on the next look", as
     storage: { get: async () => null, set: async () => {} },
   });
   await watcher.tick();
-  assert.equal(watcher.report()?.workspaces[0].state, "ok");
+  assert.equal(watcher.report()?.workspaces[0]!.state, "ok");
   failing = true;
   await watcher.tick();
-  assert.equal(watcher.report()?.workspaces[0].state, "error", "a failed read is not resolved");
+  assert.equal(watcher.report()?.workspaces[0]!.state, "error", "a failed read is not resolved");
   assert.deepEqual(status.at(-1), { visible: true, text: "Progress · 1 read failed", tone: "danger", tooltip: "fishbone Progress needs you" });
   failing = false;
   await watcher.tick();
-  assert.equal(watcher.report()?.workspaces[0].state, "ok");
+  assert.equal(watcher.report()?.workspaces[0]!.state, "ok");
   assert.equal(watcher.report()?.count, 1);
 });
 

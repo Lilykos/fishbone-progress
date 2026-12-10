@@ -5,7 +5,7 @@ export const ITEM_LABEL = "Task";
 // "T03" → "Task 03", "T105" → "Task 105". An id that isn't T<digits> is shown as it is.
 export function taskLabel(id: string): string {
   const match = /^T(\d+)$/i.exec(id);
-  return match ? `${ITEM_LABEL} ${match[1].padStart(2, "0")}` : id;
+  return match ? `${ITEM_LABEL} ${match[1]!.padStart(2, "0")}` : id;
 }
 
 // A self-number a title carries from before the panel numbered tasks: "Task 03:",

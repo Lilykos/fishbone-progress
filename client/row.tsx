@@ -13,6 +13,7 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // A mark inside the row reads this, so its ink follows the background the pointer
 // moves it onto (#111 review: a white working ring on a hovered #eeeeee card was
 // 1.16:1, and on a pressed #ffffff border colour 1:1).
+// Exported for tests.
 export function rowTintSurface(state: { hovered: boolean; pressed: boolean }, onSurface1 = false): PanelSurface | null {
   if (onSurface1) return state.pressed ? "border" : state.hovered ? "surface2" : "surface1";
   return state.pressed ? "surface2" : state.hovered ? "surface1" : null;
@@ -28,6 +29,7 @@ export function rowTint(colors: Colors, state: { hovered: boolean; pressed: bool
 // transparent. Anything inside a row that draws a colour of its own — a working
 // mark, most of all — asks this rather than guessing the row's surface. Exported
 // so a test can stand a mark on a row's surface without a pointer.
+// Exported for tests.
 export const RowSurfaceContext = createContext<PanelSurface | null>(null);
 
 export function useRowSurface(): PanelSurface | null {

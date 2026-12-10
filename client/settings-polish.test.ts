@@ -172,10 +172,10 @@ test("Settings is English only, the notifications switch and the mode cards save
   const cards = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
   assert.equal(cards.length, 3, "all three modes are visible");
   assert.deepEqual(cards.map((card) => card.getAttribute("aria-checked")), ["true", "false", "false"], "the stored mode is checked");
-  assert.match(cards[0].textContent ?? "", /StopAgents stop all work when they ask, until you answer\./, "each mode explains what the agent does");
-  assert.match(cards[1].textContent ?? "", /Work aroundAgents hold what your answer affects and keep working on the rest\./);
-  assert.match(cards[2].textContent ?? "", /Keep buildingAgents build their recommended option while you decide/);
-  await act(async () => void cards[2].click());
+  assert.match(cards[0]!.textContent ?? "", /StopAgents stop all work when they ask, until you answer\./, "each mode explains what the agent does");
+  assert.match(cards[1]!.textContent ?? "", /Work aroundAgents hold what your answer affects and keep working on the rest\./);
+  assert.match(cards[2]!.textContent ?? "", /Keep buildingAgents build their recommended option while you decide/);
+  await act(async () => void cards[2]!.click());
   await settleUntil(() => writes.length >= 2);
   assert.deepEqual(writes[1], ["questions.mode", "keep-building"], "the same questions.mode value is saved");
   await settleUntil(() => [...group.querySelectorAll<HTMLElement>('[role="radio"]')][2]?.getAttribute("aria-checked") === "true");

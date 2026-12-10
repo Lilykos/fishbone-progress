@@ -9,6 +9,8 @@ import { handleGetAttention } from "../server/dashboard.ts";
 import { readProgress } from "../server/progress-file.ts";
 import { findRoot } from "../server/paths.ts";
 import { findStore } from "../server/store.ts";
+import { messageOf } from "../client/errors.ts";
+import { PLUGIN_ID } from "../shared/plugin-id.ts";
 
 type LaunchEvent = { workspaceId: string | null; env: Record<string, string> };
 type Hooks = { on(name: "agent.launch.before", handler: (event: LaunchEvent, next: (event?: LaunchEvent) => unknown) => unknown): { dispose(): void } };
@@ -60,11 +62,11 @@ async function updateStatus(orca: OrcaServerApi, result: Look): Promise<void> {
   if (now - statusAt < STATUS_UPDATE_MS) return;
   statusAt = now;
   try {
-    await orca.host.call("statusBar.update", { id: "fishbone-progress", ...statusFor(result) });
+    await orca.host.call("statusBar.update", { id: PLUGIN_ID, ...statusFor(result) });
     // #97 round 4: a success resets the dedupe, so a later refusal logs again.
     statusRefused.clear();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = messageOf(error);
     const key = `statusBar.update\u0000${message}`;
     if (statusRefused.has(key)) return;
     statusRefused.add(key);
@@ -157,7 +159,7 @@ export default function activate(
     return needsYouLook;
   });
   // Upstream's Command Center item, "Progress: Open panel".
-  keep(orca.commands?.register("fishbone-progress.open", () => openPanel(pluginRoot())));
+  keep(orca.commands?.register(`${PLUGIN_ID}.open`, () => openPanel(pluginRoot())));
   // Paseo's composer pills, outside the panel: the status bar and notifications.
   if (orca.storage) {
     const looked = createAttentionWatcher({
@@ -165,7 +167,7 @@ export default function activate(
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void (await orca.host.call("notifications.show", notification)),
-      status: async (item) => void (await orca.host.call("statusBar.update", { id: "fishbone-progress", ...item })),
+      status: async (item) => void (await orca.host.call("statusBar.update", { id: PLUGIN_ID, ...item })),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
       log: (message) => orca.log(message),
@@ -184,7 +186,7 @@ export default function activate(
             attentionRetryAt = Date.now() + ATTENTION_BACKOFF_MS;
             return;
           }
-          orca.log(`attention: ${error instanceof Error ? error.message : error}`);
+          orca.log(`attention: ${messageOf(error)}`);
         });
       looking = tick;
       // Identity-checked (#300): a previous activation's tick finishing late
@@ -215,6 +217,7 @@ export default function activate(
   }));
 }
 
+// Exported for tests.
 export async function deactivate(): Promise<void> {
   stopping = true;
   needsYou = null;

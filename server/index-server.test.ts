@@ -63,10 +63,11 @@ test.after(() => {
 });
 
 type Handler = (input: unknown, context: unknown) => Promise<never>;
+// AnyResult: scripted JSON replies are read field by field below; unknown would force a cast at every read.
 type AnyResult = Record<string, any>;
 
 function fakeServer(mode: string) {
-  const handlers = new Map<object, (input: any, context: any) => Promise<any>>();
+  const handlers = new Map<object, (input: unknown, context: unknown) => Promise<unknown>>();
   let settingsDef: unknown;
   let listener: ((state: unknown) => void) | undefined;
   const server = {

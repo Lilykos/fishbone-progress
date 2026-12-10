@@ -3,9 +3,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import { contextCurrentValue } from "../test-support/react-context.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 const URL_TEXT = "https://example.com/authorize";
@@ -42,7 +44,7 @@ function renderQuestion(question: Record<string, unknown>, platform = "web", nar
     react: {
       ...React,
       // The narrow context starts false (#55); the null-default contexts stay null.
-      useContext: (context: any) => (context?._currentValue === null ? null : narrow),
+      useContext: (context: unknown) => (contextCurrentValue(context) === null ? null : narrow),
       useState: (initial: unknown) => [initial, () => {}],
       useRef: (initial: unknown) => ({ current: initial }),
       useEffect() {},
@@ -128,6 +130,6 @@ test("an option's Copy fallback drops its words at narrow widths and keeps them 
   assert.match(text(wide[0]), /Copy Q1 A/, "the wide Copy press names the choice in words");
   const narrow = copy(renderQuestion(question, "web", true));
   assert.equal(narrow.length, 1, "the narrow option keeps the Copy press");
-  assert.equal(narrow[0].props.accessibilityLabel, "Copy Q1 A for your agent", "and it keeps its name for a screen reader");
+  assert.equal(narrow[0]!.props.accessibilityLabel, "Copy Q1 A for your agent", "and it keeps its name for a screen reader");
   assert.equal(text(narrow[0]).trim(), "", "but it draws no words, so the label column keeps its width");
 });

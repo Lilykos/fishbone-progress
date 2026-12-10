@@ -6,6 +6,7 @@ import { clientHarness } from "../test-support/client-harness.mjs";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function find(node: unknown, matches: (props: Record<string, any>) => boolean): Element | undefined {
@@ -63,6 +64,7 @@ function popover(questions: string[]) {
       onOpenAttachment() {},
     });
     const shown = find(tree, (props) => "question" in props && "onCopy" in props);
+    // The drawn button's props bag, as Element's above: fields are read ad hoc below.
     const button = (label: string): Record<string, any> => {
       const step = find(tree, (props) => props.label === label);
       return step ? (step.type as (props: unknown) => Element)(step.props).props : {};

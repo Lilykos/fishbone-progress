@@ -44,12 +44,12 @@ async function openLink(href: string) {
   } else {
     const suffix = href.search(/[?#]/);
     if (suffix >= 0) {
-      const delimiter = href[suffix];
+      const delimiter = href.charAt(suffix);
       rawPath = href.slice(0, suffix);
-      if (delimiter === "#") fragment = href.slice(suffix + 1).split("?")[0];
+      if (delimiter === "#") fragment = href.slice(suffix + 1).split("?")[0] ?? "";
       else {
         const hash = href.indexOf("#", suffix);
-        if (hash >= 0) fragment = href.slice(hash + 1).split("?")[0];
+        if (hash >= 0) fragment = href.slice(hash + 1).split("?")[0] ?? "";
       }
     }
   }

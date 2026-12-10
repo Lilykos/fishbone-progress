@@ -217,7 +217,7 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     assert.ok(toggle, "the notifications switch sits in the Questions card");
     assert.equal(toggle.getAttribute("aria-checked"), "true", "and shows Orca's own setting");
 
-    await act(async () => void rows[2].click());
+    await act(async () => void rows[2]!.click());
     await settleUntil(() => writes.some(([key]) => key === "questions.mode"));
     assert.deepEqual(writes.find(([key]) => key === "questions.mode"), ["questions.mode", "keep-building"], "the mode saves on its own");
     await act(async () => void toggle.click());
@@ -228,7 +228,7 @@ test("Settings is compact, grouped and still every choice, over Orca's own setti
     // mode, and the group says why instead of staying silent (#112 review P2).
     failures.key = "questions.mode";
     const before = writes.length;
-    await act(async () => void rows[0].click());
+    await act(async () => void rows[0]!.click());
     const explained = group("questions")?.querySelector<HTMLElement>('[data-testid="settings-mode-error"]');
     await settleUntil(() => Boolean(explained?.textContent));
     assert.match(group("questions")?.querySelector<HTMLElement>('[data-testid="settings-mode-error"]')?.textContent ?? "", /Orca refused this change/, "the mode's own group explains the refusal");

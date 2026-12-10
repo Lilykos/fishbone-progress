@@ -2,12 +2,11 @@
 // agent typed, `show` says Task, and an old log (itemLabel "Ticket", numbered
 // titles) reads right without being rewritten.
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { throwawayFileHome } from "../test-support/home.ts";
-import { fileURLToPath } from "node:url";
 import { readProgress } from "./progress-file.ts";
 import { runCli, type CliOptions } from "./cli.ts";
 import { findStore } from "./store.ts";
@@ -15,7 +14,7 @@ import { dashboardText } from "../shared/show.ts";
 import { headlineText, parseProgress, reduceProgress } from "../shared/dashboard.ts";
 import { taskTitle } from "../shared/task.ts";
 
-const HOME = await throwawayFileHome("task-titles-home-");
+await throwawayFileHome("task-titles-home-");
 
 async function temp(t: TestContext): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "task-titles-"));
@@ -66,7 +65,7 @@ test("an old log with itemLabel Ticket and numbered titles reads as Task NN", ()
   const { dashboard } = reduceProgress(parseProgress(text), new Date("2026-11-20T11:00:00.000Z"));
   assert.equal(dashboard.run?.itemLabel, "Task");
   assert.match(headlineText(dashboard), /0 of 2 tasks done/);
-  assert.equal(taskTitle(dashboard.tickets[0]), "Task 01: Archived auth");
-  assert.equal(taskTitle(dashboard.tickets[1]), "Task 02: Export");
+  assert.equal(taskTitle(dashboard.tickets[0]!), "Task 01: Archived auth");
+  assert.equal(taskTitle(dashboard.tickets[1]!), "Task 02: Export");
   assert.match(dashboardText(dashboard, Date.parse("2026-11-20T11:00:00.000Z")), /^Tasks$/m);
 });

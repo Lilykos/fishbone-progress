@@ -34,7 +34,7 @@ for (const [name, colors] of [["light", light], ["dark", dark]] as const) {
     assert.equal(FACT_LABEL_SIZE, 9.5, "the label size these pairs are checked at");
     assert.ok(colors.background && colors.card && colors["muted-foreground"], `the ${name} palette has its colours`);
     for (const surface of ["background", "card"] as const) {
-      const ratio = contrastRatio(colors["muted-foreground"], colors[surface]);
+      const ratio = contrastRatio(colors["muted-foreground"], colors[surface]!);
       assert.ok(
         ratio >= 4.5,
         `the ${FACT_LABEL_SIZE}px fact labels (${name}) are ${ratio.toFixed(2)}:1 on --orca-${surface} (${colors[surface]}); need 4.5:1`,
@@ -108,9 +108,9 @@ for (const [name, colors] of palettes) {
   });
 
   test(`the ${name} palette's header text keeps 4.5:1 on the accent wash`, () => {
-    const washed = mixHex(colors.primary, colors.background, WASH_SHARE);
+    const washed = mixHex(colors.primary!, colors.background!, WASH_SHARE);
     for (const token of ["foreground", "muted-foreground"] as const) {
-      const ratio = contrastRatio(colors[token], washed);
+      const ratio = contrastRatio(colors[token]!, washed);
       assert.ok(ratio >= 4.5, `${name}: --orca-${token} on the header's wash (${washed}) is ${ratio.toFixed(2)}:1; need 4.5:1`);
     }
   });

@@ -7,7 +7,7 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 function channels(color: string): number[] | null {
   const hex = color.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (hex) {
-    const digits = hex[1].length === 3 ? [...hex[1]].map((d) => d + d) : hex[1].match(/../g)!;
+    const digits = hex[1]!.length === 3 ? [...hex[1]!].map((d) => d + d) : hex[1]!.match(/../g)!;
     return digits.map((d) => parseInt(d, 16));
   }
   const fn = color.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
@@ -19,7 +19,7 @@ function channels(color: string): number[] | null {
 export function luminance(color: string): number | null {
   const rgb = channels(color);
   if (!rgb) return null;
-  const [r, g, b] = rgb.map((v) => {
+  const [r = 0, g = 0, b = 0] = rgb.map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
@@ -76,10 +76,13 @@ export function withAlpha(color: string, alpha: number): string | null {
 // faint ring of the same hue (RING_SHARE), and the mark's ink is the hue pulled halfway to
 // the theme's foreground (INK_SHARE): dark in a light theme, light in a dark one, so the
 // text keeps 4.5:1 in any theme while it still reads as its colour (client/contrast.test.ts).
+// Exported for tests.
 export const TINT_SHARE = 0.14;
-export const RING_SHARE = 0.32;
+const RING_SHARE = 0.32;
+// Exported for tests.
 export const INK_SHARE = 0.5;
 // The run header's accent wash (#245): this much accent at its top, fading to nothing.
+// Exported for tests.
 export const WASH_SHARE = 0.06;
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;

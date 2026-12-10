@@ -88,7 +88,7 @@ test("a press on an item runs its action, closes the menu and returns focus to t
 test("Escape closes the menu and returns focus to the trigger", async () => {
   const view = await mountDropdown(gearMenu());
   await act(async () => void trigger().click());
-  const first = items()[0];
+  const first = items()[0]!;
   assert.equal(document.activeElement, first, "opening moves focus into the menu");
   await key(first, "Escape");
   assert.equal(trigger().getAttribute("aria-expanded"), "false", "Escape closes it");
@@ -109,16 +109,16 @@ test("arrows move through the items and wrap, Home and End jump, and Space choos
   const view = await mountDropdown(gearMenu(chosen));
   await act(async () => void trigger().click());
   const all = items();
-  await key(all[0], "ArrowDown");
+  await key(all[0]!, "ArrowDown");
   assert.equal(document.activeElement, all[1], "ArrowDown moves to the next item");
-  await key(all[1], "ArrowUp");
-  await key(all[0], "ArrowUp");
+  await key(all[1]!, "ArrowUp");
+  await key(all[0]!, "ArrowUp");
   assert.equal(document.activeElement, all[all.length - 1], "ArrowUp from the first wraps to the last");
-  await key(all[all.length - 1], "Home");
+  await key(all[all.length - 1]!, "Home");
   assert.equal(document.activeElement, all[0], "Home goes to the first");
-  await key(all[0], "End");
+  await key(all[0]!, "End");
   assert.equal(document.activeElement, all[all.length - 1], "End goes to the last");
-  await key(all[all.length - 1], " ");
+  await key(all[all.length - 1]!, " ");
   assert.deepEqual(chosen, ["settings"], "Space chooses the focused item");
   await view.stop();
 });
@@ -141,7 +141,9 @@ test("a listbox marks its selected option and Space chooses one at once", async 
   );
   await act(async () => void trigger().click());
   assert.ok(document.querySelector('[role="listbox"]'), "the options are a listbox");
-  const [spinner, bars] = items();
+  const options = items();
+  const spinner = options[0]!;
+  const bars = options[1]!;
   assert.equal(spinner.getAttribute("aria-selected"), "true", "the stored style is marked");
   assert.equal(bars.getAttribute("aria-selected"), "false");
   await key(spinner, "ArrowDown");

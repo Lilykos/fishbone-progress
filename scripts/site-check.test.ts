@@ -39,7 +39,7 @@ test("outputFolder takes the first argument as the screenshots folder", () => {
 });
 
 test("unexpectedLinkStatus excuses only the missing page this script checks on purpose", () => {
-  const missing = PAGES[2].path;
+  const missing = PAGES[2]!.path;
   assert.equal(missing, "/fishbone-progress/no/such/page");
   assert.equal(PAGES.length, 3);
   assert.equal(unexpectedLinkStatus("/fishbone-progress/guide.html", 200, missing), false);

@@ -1,6 +1,6 @@
 import { openExternalUrl, type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
 import { copyText, Icon, Markdown, openPage, type PageTarget, useToast } from "@getpaseo/plugin/client/ui";
-import React, { createRef, type RefObject } from "react";
+import { createRef, type RefObject } from "react";
 import { Platform, Text, View } from "react-native";
 import { type Attachment, attachmentIcon, canPreview, isFolder, isPage, opensOnHost, previewKind, shortName } from "../shared/attachments";
 import { localLinkTarget } from "../shared/markdown";
@@ -33,6 +33,7 @@ export function isHostOpenable(attachment: Attachment): boolean {
 
 // Full path on the daemon host for a stored path. `root` is the worktree
 // root the dashboard was read from, not the workspace directory.
+// Exported for tests.
 export function absolutePath(path: string, root: string): string {
   if (path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path)) return path;
   const base = root.replace(/[\\/]+$/, "");
@@ -135,7 +136,7 @@ const PAGE_LINK_FILL = Array(200).fill("████").join(" ");
 // so a page's row holds a link to the page. On a phone the link covers the row,
 // almost clear, because iOS ignores a view under 1% opaque. In a browser it stays
 // hidden and the row clicks it, so the row stays one keyboard stop.
-export function PageLink({ link, path }: { link: RefObject<View | null>; path: string }) {
+function PageLink({ link, path }: { link: RefObject<View | null>; path: string }) {
   const target = localLinkTarget(path);
   if (Platform.OS === "web") {
     return (
@@ -169,6 +170,7 @@ let clickingPageLink = false;
 // Opens a page row's link from the row's press, and is false for the press that
 // click sends back to the row, which the first one already handled. On a phone
 // the press landed on the link itself.
+// Exported for tests.
 export function followPageLink(link: RefObject<View | null>): boolean {
   if (Platform.OS !== "web") return true;
   if (clickingPageLink) return false;
@@ -181,7 +183,7 @@ export function followPageLink(link: RefObject<View | null>): boolean {
   return true;
 }
 
-export function pageLinkRef(attachment: Attachment): RefObject<View | null> | null {
+function pageLinkRef(attachment: Attachment): RefObject<View | null> | null {
   // A browser opens an HTML page through `openPage`, which carries the reference
   // the worker reads; only a phone needs the row's own link. A PDF on a browser
   // asks the worker by reference too now (#153): its row used to click a link to

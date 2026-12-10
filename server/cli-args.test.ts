@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -25,7 +25,7 @@ import { findStore } from "./store.ts";
 // workflow.test.ts, so the real state folder is never touched.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-const HOME = await throwawayFileHome("fishbone-progress-cli-args-home-");
+await throwawayFileHome("fishbone-progress-cli-args-home-");
 
 const BUILT = fileURLToPath(new URL("../dist/server/cli.js", import.meta.url));
 const PACKAGE_VERSION = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version as string;
@@ -165,7 +165,7 @@ test("-- ends flag scanning: --help after -- is a ticket id and activity text, n
 
   const noted = await cli(directory, ["activity", "add", "--", "--help"]);
   assert.equal(noted.code, 0, noted.errText);
-  assert.equal((await dashboardOf(directory)).activity[0].text, "--help");
+  assert.equal((await dashboardOf(directory)).activity[0]!.text, "--help");
 });
 
 test("--help as an option value (with =) is the value, not help", async (t) => {
@@ -283,7 +283,7 @@ test("--dashboard before the command still works, but a bare command word is not
   const worker = await temp(t);
   const claimed = await cli(worker, ["--dashboard", coordinator, "ticket", "claim", "T01"], { agentId: "session-args" });
   assert.equal(claimed.code, 0, claimed.errText);
-  assert.equal((await dashboardOf(coordinator)).tickets[0].status, "working");
+  assert.equal((await dashboardOf(coordinator)).tickets[0]!.status, "working");
 
   const eaten = await cli(worker, ["--dashboard", "ticket", "claim", "T01"]);
   assert.equal(eaten.code, 1);
@@ -297,7 +297,7 @@ test("a ticket title with C1 and DEL controls loses them before it is stored or 
   // U+0085 (NEL, C1), U+007F (DEL) and U+0005 (C0) inside a title.
   const added = await cli(directory, ["ticket", "add", "Cl\u0085ean\u007fup\u0005 plan", "--points", "1"]);
   assert.equal(added.code, 0, added.errText);
-  const title = (await dashboardOf(directory)).tickets[1].title;
+  const title = (await dashboardOf(directory)).tickets[1]!.title;
   assert.equal(title, "Cleanup plan");
   const [shown] = [await cli(directory, ["show"])];
   assert.equal(shown.code, 0, shown.errText);
@@ -310,7 +310,7 @@ test("help lists --estimate in ticket add and update usage, documents --subtitle
   for (const argv of [["ticket", "add", "--help"], ["ticket", "update", "--help"]]) {
     const result = await cli(directory, argv);
     assert.equal(result.code, 0, result.errText);
-    const usage = result.text.split("\n")[0];
+    const usage = result.text.split("\n")[0]!;
     assert.match(usage, /--estimate/, `${argv.join(" ")} usage lists --estimate: ${usage}`);
   }
   const start = await cli(directory, ["start", "--help"]);

@@ -89,7 +89,7 @@ test("Tab wraps in both directions within the active modal", async () => {
   }));
   const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
   const candidates = [...dialog.querySelectorAll<HTMLElement>('button, [role="button"], [tabindex]:not([tabindex="-1"])')];
-  const first = candidates[0];
+  const first = candidates[0]!;
   const last = candidates.at(-1)!;
   const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
   act(() => {
@@ -480,7 +480,9 @@ test("a report's page survives mutation-XSS payloads without live markup", () =>
 test("a Markdown link opens on the web through Orca, and a local file through the worker", async () => {
   const calls = stubOrca();
   const view = await render(h(Markdown, null, "[web](https://example.com/a) [file](/repo/shots/after.png)"));
-  const [web, file] = [...view.container.querySelectorAll("a")];
+  const links = [...view.container.querySelectorAll("a")];
+  const web = links[0]!;
+  const file = links[1]!;
   await act(async () => void web.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   await act(async () => void file.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   assert.deepEqual(calls, [
@@ -492,7 +494,9 @@ test("a Markdown link opens on the web through Orca, and a local file through th
 test("Markdown line and range fragments open only the file and explain that line jumps are unsupported", async () => {
   const calls = stubOrca();
   const view = await render(h("div", null, h(Markdown, null, "[line](notes.md#L12) [range](notes.md#L12-L18)"), h(ToastHost)));
-  const [line, range] = [...view.container.querySelectorAll("a")];
+  const links = [...view.container.querySelectorAll("a")];
+  const line = links[0]!;
+  const range = links[1]!;
   await act(async () => void line.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   await act(async () => void range.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   assert.deepEqual(calls, [
@@ -523,7 +527,9 @@ test("file URLs and HTML fragments identify their file without passing fragments
   const pages: PageTarget[] = [];
   setPageOpener((target) => pages.push(target));
   const view = await render(h(Markdown, null, "[file](file:///repo/notes%20%C3%A9.md#L7) [page](file:///repo/out/report.html#section)"));
-  const [file, page] = [...view.container.querySelectorAll("a")];
+  const links = [...view.container.querySelectorAll("a")];
+  const file = links[0]!;
+  const page = links[1]!;
   await act(async () => void file.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   await act(async () => void page.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   assert.deepEqual(calls, [["request", "adapter.open-file", { path: "/repo/notes é.md" }]]);
@@ -543,9 +549,11 @@ test("web links keep their query and fragment, while same-document anchors stay 
   assert.deepEqual(headings.slice(3).map((heading) => heading.id), ["plain", "plain-1"]);
   const scrolled: Element[] = [];
   for (const heading of headings) (heading as HTMLElement).scrollIntoView = () => scrolled.push(heading);
-  const [web, firstJump] = [...view.container.querySelectorAll(".orca-md a")].slice(0, 2);
-  const secondJump = [...view.container.querySelectorAll(".orca-md a")][2];
-  const thirdJump = [...view.container.querySelectorAll(".orca-md a")][3];
+  const jumps = [...view.container.querySelectorAll(".orca-md a")].slice(0, 2);
+  const web = jumps[0]!;
+  const firstJump = jumps[1]!;
+  const secondJump = [...view.container.querySelectorAll(".orca-md a")][2]!;
+  const thirdJump = [...view.container.querySelectorAll(".orca-md a")][3]!;
   await act(async () => void web.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   await act(async () => void firstJump.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   await act(async () => void secondJump.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
@@ -666,7 +674,9 @@ test("a malformed or refused Markdown link shows a toast", async () => {
     on: () => ({ dispose() {} }),
   };
   const view = await render(h("div", null, h(Markdown, null, "[bad](docs/100%.md) [gone](/elsewhere/x.md)"), h(ToastHost)));
-  const [bad, gone] = [...view.container.querySelectorAll("a")];
+  const links = [...view.container.querySelectorAll("a")];
+  const bad = links[0]!;
+  const gone = links[1]!;
   await act(async () => void bad.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   assert.match(view.container.textContent ?? "", /Couldn't open docs\/100%\.md/);
   await act(async () => void gone.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));

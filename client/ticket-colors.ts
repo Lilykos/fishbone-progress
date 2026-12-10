@@ -16,12 +16,13 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // background, because a style prop may reject a CSS function (#93): the theme
 // hands the real panel `var(--orca-background)`, so `light-dark()` used to reach
 // the border and be dropped, drawing the underline black.
+// Exported for tests.
 export const INFO = { light: "#3b82f6", dark: "#60a5fa" } as const;
 
 // What the panel can ask about the page it draws in: the bits of the DOM the
 // background lives in. A structural type, so a test can stand in for the document
 // it doesn't have.
-export interface PanelPage {
+interface PanelPage {
   readonly documentElement: unknown;
   readonly body?: unknown;
   getComputedStyle(element: unknown): {
@@ -79,7 +80,7 @@ function tokenValue(value: string, root: PageStyle, body: PageStyle | null, dept
   // inherits, so its non-empty answer is the one CSS uses, transparent included.
   // Nothing is asked of the root again: a body that declares `initial` answers ""
   // and the fallback is what the browser paints, not the root's value.
-  const declared = ((body ?? root).getPropertyValue(name) ?? "").trim();
+  const declared = ((body ?? root).getPropertyValue(name!) ?? "").trim();
   if (declared) return declared;
   return fallback ? tokenValue(fallback.trim(), root, body, depth + 1) : null;
 }
@@ -121,10 +122,11 @@ export function surfaceBackground(colors: Colors, page: PanelPage | null = liveP
 }
 
 // The panel's own background (surface0), where most of the panel is drawn.
-export function panelBackground(colors: Colors, page: PanelPage | null = livePanel()): string | null {
+function panelBackground(colors: Colors, page: PanelPage | null = livePanel()): string | null {
   return surfaceBackground(colors, page, "surface0");
 }
 
+// Exported for tests.
 export function infoColor(colors: Colors, page: PanelPage | null = livePanel()): string {
   const background = panelBackground(colors, page);
   const light = background === null ? null : isLight({ ...colors, surface0: background });
@@ -150,7 +152,7 @@ function contrast(a: string, b: string): number | null {
 // under the 3:1 a graphical mark needs (WCAG 1.4.11). Whichever of black and
 // white reads better is never worse than 4.5:1. The theme's own foreground is the
 // same answer, and stands in when the panel's background cannot be read at all.
-export const WORKING_INK = { light: "#000000", dark: "#ffffff" } as const;
+const WORKING_INK = { light: "#000000", dark: "#ffffff" } as const;
 
 // The ink for a background: the one of the panel's black and white that reads on
 // it, never the one that happens to match a guessed mode.
@@ -191,6 +193,7 @@ export function ticketStateColor(colors: Colors, category: TicketCategory, page:
 // The label colours of QUIET and FINISHED, drawn as small text: on a light panel the theme's
 // amber and green measured 2.20:1 and 3.16:1 (#255), so a light panel takes these deeper shades,
 // which clear 4.5:1 on the panel, a card and a hovered row. A dark panel keeps the theme's own.
+// Exported for tests.
 export const LABEL_INK = { finished: "#166534", waiting: "#9a5b00" };
 
 export function labelColor(colors: Colors, category: "finished" | "waiting", page: PanelPage | null = livePanel()): string {

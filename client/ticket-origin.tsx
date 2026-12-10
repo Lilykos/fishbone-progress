@@ -16,7 +16,7 @@ export type Place = { name: string; path: string; id?: string };
 export function githubSource(source: FileLink | undefined): { kind: "issue" | "pull"; number: string } | null {
   if (!source?.url) return null;
   const match = /^https?:\/\/(?:www\.)?github\.com\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)(?:[/?#]|$)/i.exec(source.url);
-  return match ? { kind: match[1].toLowerCase() === "pull" ? "pull" : "issue", number: match[2] } : null;
+  return match ? { kind: match[1]!.toLowerCase() === "pull" ? "pull" : "issue", number: match[2]! } : null;
 }
 
 // What a row calls a ticket's source (owner report: a bare "source" said nothing): an
@@ -56,7 +56,7 @@ export function worktreeName(path: string): string {
   return parts.at(-1) || path;
 }
 
-export function trimPath(path: string): string {
+function trimPath(path: string): string {
   return path.replace(/[\\/]+$/, "");
 }
 
@@ -210,6 +210,7 @@ export function RowLink({
 // A ticket's worktree in the dialog's details: its short name, an explicit way to
 // show it when Orca still lists that workspace, and the full selectable path. The
 // dialog labels it "Worktree". Nothing here switches the owner's window by itself (#74).
+// Exported for tests.
 export function TicketWhere({ colors, ticket, place }: { colors: Colors; ticket: Ticket; place: Place | null }) {
   if (!place) return null;
   // Only an id the worker or the plugin's own workspace API resolved: the raw id

@@ -2,14 +2,13 @@ import { lstat, readFile, readlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pluginRoot } from "./launcher.ts";
+import { HASH_FOLDER_RE, PLUGIN_ID } from "../shared/plugin-id.ts";
 import { installWithSkillshare, refreshSkillshare, skillshareStatus } from "./skillshare.ts";
 import { linkFolderIn, removeLinkIn } from "./system.ts";
 
-export const SKILL_NAME = "fishbone-progress";
+export const SKILL_NAME = PLUGIN_ID;
 // The plugin's manifest id.
-const PLUGIN_IDS = ["fishbone-progress"];
-// The name of an installed version: Orca names each one by its content hash.
-const HASH_FOLDER = /^[0-9a-f]{64}$/;
+const PLUGIN_IDS: string[] = [PLUGIN_ID];
 
 // The same three folders Paseo installs its own skills into: the shared
 // ~/.agents folder plus Claude Code's and Codex's own.
@@ -41,7 +40,7 @@ export async function skillState(path: string, pluginDirectory: string): Promise
 // runs (Orca deletes those, so their manifest may be gone). Another tool's
 // skills/fishbone-progress folder, a skill manager's say, is never taken over.
 export async function isCopyOfThisPlugin(root: string, pluginDirectory: string): Promise<boolean> {
-  if (HASH_FOLDER.test(basename(pluginDirectory)) && dirname(root) === dirname(pluginDirectory)) return true;
+  if (HASH_FOLDER_RE.test(basename(pluginDirectory)) && dirname(root) === dirname(pluginDirectory)) return true;
   const manifest = await readFile(join(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && PLUGIN_IDS.includes((JSON.parse(manifest) as { id?: unknown }).id as string);
@@ -53,6 +52,7 @@ export async function isCopyOfThisPlugin(root: string, pluginDirectory: string):
 // Repoints each link this plugin made to an old copy at the copy Paseo runs
 // now. Paseo puts every update in a new folder, so this follows each update.
 // Returns whether it wrote.
+// Exported for tests.
 export async function relinkSkill(paths: string[], pluginDirectory: string): Promise<boolean> {
   let wrote = false;
   for (const path of paths) {
@@ -124,12 +124,12 @@ export async function handleSkillStatus() {
 }
 
 // SKILL.md's frontmatter holds one-line fields; only the description is shown.
+// Exported for tests.
 export function skillDocument(text: string): { markdown: string; description: string } {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   const description =
     /^description:[ \t]*(.*)$/m
-      .exec(frontmatter?.[1] ?? "")?.[1]
-      .trim()
+      .exec(frontmatter?.[1] ?? "")?.[1]?.trim()
       .replace(/^(["'])(.*)\1$/, "$2") ?? "";
   return { markdown: text.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }

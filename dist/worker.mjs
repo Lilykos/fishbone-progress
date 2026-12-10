@@ -6973,6 +6973,12 @@ function replyBytes(value) {
   return encoder.encode(JSON.stringify({ output: value })).length;
 }
 
+// shared/plugin-id.ts
+var PLUGIN_ID = "fishbone-progress";
+var COMMAND_NAME = PLUGIN_ID;
+var HASH_FOLDER_RE = /^[0-9a-f]{64}$/;
+var PLUGIN_HASH_PATH_RE = /([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/;
+
 // server/lock.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { readFile, stat, utimes } from "node:fs/promises";
@@ -7258,7 +7264,7 @@ async function appendProgress(directory, now, write, after) {
 async function ensurePrivateStore(directory) {
   await makeFolder(directory, { mode: 448 });
   const parent = dirname3(directory);
-  if (basename2(parent) === "fishbone-progress") await chmod2(parent, 448).catch(() => {
+  if (basename2(parent) === PLUGIN_ID) await chmod2(parent, 448).catch(() => {
   });
 }
 var MAX_EVENT_TEXT_CHARS = 64e3;
@@ -7446,7 +7452,7 @@ function opensOnHost(path) {
   return kind !== null || AUDIO_EXTENSIONS.has(extension(path) ?? "");
 }
 function splitRef(ref) {
-  const [base2, ...rest] = ref.split("/");
+  const [base2 = "", ...rest] = ref.split("/");
   return { base: base2, inner: rest.join("/") };
 }
 
@@ -7574,7 +7580,7 @@ function scanLines(source) {
       line.kind = "blank";
     } else {
       const item = ITEM.test(rest);
-      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(rest)?.[1].length ?? 0;
+      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(rest)?.[1]?.length ?? 0;
       if (list && indent === 0 && !item && (previous?.kind === "blank" || heading)) list = false;
       const paragraphAbove = previous?.kind === "text" && !previous.headingLevel && !previous.definition;
       if (indent >= 4 && !list && !paragraphAbove) line.kind = "indented-code";
@@ -7665,7 +7671,7 @@ function rewriteTargets(source, where) {
       const name = tag[1].toLowerCase() === "img" ? "src" : "href";
       const attribute = new RegExp(`(?<=\\s)${name}[ \\t\\n]*=[ \\t\\n]*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i").exec(tag[0]);
       if (!attribute) continue;
-      const value = attribute[1] ?? attribute[2] ?? attribute[3];
+      const value = attribute[1] ?? attribute[2] ?? attribute[3] ?? "";
       const start = tag.index + attribute.index + attribute[0].length - value.length - (attribute[3] === void 0 ? 1 : 0);
       add(start, start + value.length, value, name === "src");
     }
@@ -7713,8 +7719,8 @@ function inlineDestination(text2, from) {
   } else {
     let depth = 0;
     for (; index < text2.length; index++) {
-      const character = text2[index];
-      if (character === "\\" && isPunctuation(text2[index + 1])) index++;
+      const character = text2.charAt(index);
+      if (character === "\\" && isPunctuation(text2.charAt(index + 1))) index++;
       else if (character === "(") depth++;
       else if (character === ")" && depth-- === 0) break;
       else if (/[\s\x00-\x1f]/.test(character)) break;
@@ -7737,7 +7743,7 @@ function definitionTarget(line) {
   const start = skipSpace(line, QUOTES.exec(line)[0].length + label[0].length);
   let end = start;
   if (line[start] === "<") end = angleEnd(line, start) + 1;
-  else while (end < line.length && !/\s/.test(line[end])) end++;
+  else while (end < line.length && !/\s/.test(line.charAt(end))) end++;
   if (end <= start) return null;
   const after = line.slice(end);
   if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
@@ -7745,23 +7751,23 @@ function definitionTarget(line) {
 }
 function angleEnd(text2, open4) {
   for (let index = open4 + 1; index < text2.length; index++) {
-    if (text2[index] === "\\") index++;
-    else if (text2[index] === ">") return index;
-    else if (text2[index] === "<" || text2[index] === "\n") return -1;
+    if (text2.charAt(index) === "\\") index++;
+    else if (text2.charAt(index) === ">") return index;
+    else if (text2.charAt(index) === "<" || text2.charAt(index) === "\n") return -1;
   }
   return -1;
 }
 function titleEnd(text2, open4) {
-  const close = text2[open4] === "(" ? ")" : text2[open4];
+  const close = text2.charAt(open4) === "(" ? ")" : text2.charAt(open4);
   for (let index = open4 + 1; index < text2.length; index++) {
-    if (text2[index] === "\\") index++;
-    else if (text2[index] === close) return index + 1;
+    if (text2.charAt(index) === "\\") index++;
+    else if (text2.charAt(index) === close) return index + 1;
   }
   return -1;
 }
 function skipSpace(text2, index) {
   let newlines = 0;
-  while (index < text2.length && /[ \t\n]/.test(text2[index]) && (text2[index] !== "\n" || newlines++ === 0)) index++;
+  while (index < text2.length && /[ \t\n]/.test(text2.charAt(index)) && (text2.charAt(index) !== "\n" || newlines++ === 0)) index++;
   return index;
 }
 function isPunctuation(character) {
@@ -7912,7 +7918,7 @@ async function writeJsonState(folder, name, value, { mode } = {}) {
 }
 
 // server/store.ts
-var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
+var SAVE_RUNS_KEY = `${PLUGIN_ID}.saveRuns`;
 var SAVE_STATUS_NAME = "history-save.json";
 var GIT_TIMEOUT_MS = 1e4;
 async function git(root, args) {
@@ -7920,7 +7926,7 @@ async function git(root, args) {
   return { code, stdout };
 }
 function stateRoot(home = homedir2()) {
-  return join5(home, ".local", "state", "fishbone-progress");
+  return join5(home, ".local", "state", PLUGIN_ID);
 }
 function outsideDirectory(root, home = homedir2()) {
   let real = root;
@@ -8424,7 +8430,7 @@ async function readDeliverablePage(directory, id, runId, expectedAddedAt) {
   return readVerifiedPage(opened, copy);
 }
 async function readDeliverablePiece(directory, id, offset, runId) {
-  const { path, realTarget, root, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
+  const { path, realTarget, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
@@ -8475,8 +8481,6 @@ import { readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
 import { basename as basename6, dirname as dirname6, join as join8, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-var PLUGIN_ID = "fishbone-progress";
-var COMMAND_NAME = "fishbone-progress";
 function pluginRoot(from = dirname6(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join8(directory, "orca-plugin.json"))) {
@@ -8487,7 +8491,7 @@ function pluginRoot(from = dirname6(fileURLToPath(import.meta.url))) {
   return directory;
 }
 function launcherPluginDirectory(root) {
-  return root.replace(/([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/, "$1");
+  return root.replace(PLUGIN_HASH_PATH_RE, "$1");
 }
 function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME) {
   return `#!/usr/bin/env node
@@ -8511,7 +8515,7 @@ function runningCopy(folder) {
     const current = join(folder, "current");
     if (statSync(current).isDirectory()) return current;
     const hash = readFileSync(current, "utf8").trim();
-    return /^[0-9a-f]{64}$/.test(hash) ? join(folder, hash) : folder;
+    return /${HASH_FOLDER_RE.source}/.test(hash) ? join(folder, hash) : folder;
   } catch {
     return folder;
   }
@@ -8737,9 +8741,8 @@ async function removeWithSkillshare(pluginDirectory, run = runSkillshare) {
 }
 
 // server/skill.ts
-var SKILL_NAME = "fishbone-progress";
-var PLUGIN_IDS = ["fishbone-progress"];
-var HASH_FOLDER = /^[0-9a-f]{64}$/;
+var SKILL_NAME = PLUGIN_ID;
+var PLUGIN_IDS = [PLUGIN_ID];
 function defaultSkillPaths(home = homedir5()) {
   return [".agents", ".claude", ".codex"].map((folder) => join10(home, folder, "skills", SKILL_NAME));
 }
@@ -8756,7 +8759,7 @@ async function skillState(path, pluginDirectory) {
   return await isCopyOfThisPlugin(dirname8(dirname8(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (HASH_FOLDER.test(basename7(pluginDirectory)) && dirname8(root) === dirname8(pluginDirectory)) return true;
+  if (HASH_FOLDER_RE.test(basename7(pluginDirectory)) && dirname8(root) === dirname8(pluginDirectory)) return true;
   const manifest = await readFile6(join10(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
@@ -8810,7 +8813,7 @@ async function handleSkillStatus() {
 }
 function skillDocument(text2) {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text2);
-  const description = /^description:[ \t]*(.*)$/m.exec(frontmatter?.[1] ?? "")?.[1].trim().replace(/^(["'])(.*)\1$/, "$2") ?? "";
+  const description = /^description:[ \t]*(.*)$/m.exec(frontmatter?.[1] ?? "")?.[1]?.trim().replace(/^(["'])(.*)\1$/, "$2") ?? "";
   return { markdown: text2.slice(frontmatter?.[0].length ?? 0).trimStart(), description };
 }
 async function readSkill(pluginDirectory) {
@@ -9208,6 +9211,11 @@ function dashboardText(dashboard, nowMs, command = "fishbone-progress") {
   return lines.join("\n");
 }
 
+// client/errors.ts
+function messageOf(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
 // server/cli.ts
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
@@ -9363,7 +9371,7 @@ function dashboardTarget(options, dashboard, fromEnv) {
   try {
     root = dashboardRoot(options.cwd, dashboard);
   } catch (error2) {
-    throw new UsageError(`${error2.message}${hint}`);
+    throw new UsageError(`${messageOf(error2)}${hint}`);
   }
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync3(store.directory)) {
@@ -9549,7 +9557,7 @@ function addedByOthers(events, dashboard, agentId) {
   const added = new Set(events.slice(since + 1).flatMap((event) => event.type === "ticket.add" && event.by !== agentId ? [event.id] : []));
   return dashboard.tickets.filter((ticket) => added.has(ticket.id) && !isSettled(ticket));
 }
-function addedByOthersText(tickets, dashboard) {
+function addedByOthersText(tickets) {
   if (!tickets.length) return "";
   const label = ITEM_LABEL.toLowerCase();
   const one = tickets.length === 1;
@@ -10104,7 +10112,7 @@ async function copyOrExplain(worktree, source, options = {}) {
   try {
     return await copyIntoAttachments(worktree, source, options);
   } catch (error2) {
-    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${error2.message}. Record it from inside this worktree instead.`);
+    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${messageOf(error2)}. Record it from inside this worktree instead.`);
   }
 }
 function pickRun(runs, wanted) {
@@ -10288,7 +10296,7 @@ Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
         strict: true
       });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} --version`);
       return 1;
     }
@@ -10343,7 +10351,7 @@ ${help()}`);
     try {
       parsedSpecial = parseArgs({ args: requested, options: specialOptions, allowPositionals: true, strict: true });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
       return 1;
     }
@@ -10407,7 +10415,7 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       if (root === null) return 1;
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
-      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
+      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId));
       out(`Worktree: ${root}
 ${modeLine(await readQuestionMode())}
 
@@ -10439,7 +10447,7 @@ ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
         strict: true
       });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} ${first} <command> [options]`);
       return 1;
     }
@@ -10489,7 +10497,7 @@ ${help()}`);
         strict: true
       });
     } catch (error2) {
-      throw new UsageError(error2.message);
+      throw new UsageError(messageOf(error2));
     }
     if (parsed.values.help) {
       out(leafHelp(commandName));
@@ -10547,7 +10555,7 @@ ${help()}`);
           workspace: options.workspace,
           agentPlace
         });
-        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
+        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId));
         const by = (draft) => ({ ...draft, by: options.agentId });
         const own2 = event === null ? [] : Array.isArray(event) ? event : [event];
         const drafted = repairs.length || own2.length ? [...repairs, ...own2].map(by) : null;
@@ -10600,7 +10608,7 @@ if (isMain()) {
       process.exitCode = code;
     },
     (error2) => {
-      console.error(error2 instanceof Error ? error2.message : error2);
+      console.error(messageOf(error2));
       console.error(`Usage: ${programName()} <command> [--dashboard <path>]`);
       process.exitCode = 1;
     }
@@ -11135,7 +11143,7 @@ function registerOrcaRequests(orca) {
         const result = await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true });
         if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
       } catch (error2) {
-        const message = error2 instanceof Error ? error2.message : String(error2);
+        const message = messageOf(error2);
         if (/outside the active worktree/i.test(message)) return { state: "unavailable", reason: "outside_focus" };
         reason = message.slice(0, 200);
       }
@@ -11856,7 +11864,7 @@ var runCli2 = async (command, args) => {
   return stdout;
 };
 function pluginKey(root) {
-  return /[\\/]plugins[\\/]([^\\/]+)[\\/][0-9a-f]{64}$/.exec(root)?.[1] ?? "local.fishbone-progress";
+  return PLUGIN_HASH_PATH_RE.exec(root)?.[1]?.split(/[\\/]/).at(-1) ?? `local.${PLUGIN_ID}`;
 }
 function cliCandidates(platform, env = process.env) {
   const own2 = env.ORCA_CLI_COMMAND ? [env.ORCA_CLI_COMMAND] : [];
@@ -11864,7 +11872,7 @@ function cliCandidates(platform, env = process.env) {
   return [...own2, "orca", ...platform === "darwin" ? ["/Applications/Orca.app/Contents/Resources/bin/orca"] : []];
 }
 async function openPanel(root, run = runCli2, platform = process.platform, env = process.env) {
-  const args = ["plugin", "open", pluginKey(root), "--panel", "fishbone-progress", "--json"];
+  const args = ["plugin", "open", pluginKey(root), "--panel", PLUGIN_ID, "--json"];
   const commands2 = cliCandidates(platform, env);
   for (const command of commands2) {
     try {
@@ -12437,7 +12445,7 @@ function createAttentionWatcher(deps) {
     try {
       return await run();
     } catch (error2) {
-      const message = error2 instanceof Error ? error2.message : String(error2);
+      const message = messageOf(error2);
       const key = `${call}\0${message}`;
       if (!refused.has(key)) {
         refused.add(key);
@@ -12461,7 +12469,7 @@ function createAttentionWatcher(deps) {
         workspaces: () => host("workspace.list", () => deps.workspaces()),
         read: deps.read
       });
-      const { focused, readings, report: found } = result;
+      const { readings, report: found } = result;
       for (const { workspace, attention, failed } of readings) {
         if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
@@ -12515,10 +12523,10 @@ async function updateStatus(orca, result) {
   if (now - statusAt < STATUS_UPDATE_MS) return;
   statusAt = now;
   try {
-    await orca.host.call("statusBar.update", { id: "fishbone-progress", ...statusFor(result) });
+    await orca.host.call("statusBar.update", { id: PLUGIN_ID, ...statusFor(result) });
     statusRefused.clear();
   } catch (error2) {
-    const message = error2 instanceof Error ? error2.message : String(error2);
+    const message = messageOf(error2);
     const key = `statusBar.update\0${message}`;
     if (statusRefused.has(key)) return;
     statusRefused.add(key);
@@ -12592,14 +12600,14 @@ function activate(orca) {
     }
     return needsYouLook;
   });
-  keep(orca.commands?.register("fishbone-progress.open", () => openPanel(pluginRoot())));
+  keep(orca.commands?.register(`${PLUGIN_ID}.open`, () => openPanel(pluginRoot())));
   if (orca.storage) {
     const looked = createAttentionWatcher({
       focused: () => focusedWorkspaceId(orca),
       workspaces: () => workspacesOf(orca),
       read: attentionOf,
       notify: async (notification) => void await orca.host.call("notifications.show", notification),
-      status: async (item) => void await orca.host.call("statusBar.update", { id: "fishbone-progress", ...item }),
+      status: async (item) => void await orca.host.call("statusBar.update", { id: PLUGIN_ID, ...item }),
       setting: (key) => orca.settings.get(key),
       storage: orca.storage,
       log: (message) => orca.log(message)
@@ -12613,7 +12621,7 @@ function activate(orca) {
           attentionRetryAt = Date.now() + ATTENTION_BACKOFF_MS;
           return;
         }
-        orca.log(`attention: ${error2 instanceof Error ? error2.message : error2}`);
+        orca.log(`attention: ${messageOf(error2)}`);
       });
       looking = tick;
       void tick.finally(() => {

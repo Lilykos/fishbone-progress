@@ -7,6 +7,7 @@ import type { Ticket } from "../shared/dashboard.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function findAll(node: unknown, matches: (props: Record<string, any>) => boolean): Element[] {
@@ -438,7 +439,7 @@ test("the ticket search is a compact field beside the title, and Clear returns b
 
 test("the filter underline uses one shared state color mapping that meets contrast in both themes", () => {
   const panel = harness();
-  const { ticketFilterColor, infoColor } = panel.h.load("client/ticket-colors.ts");
+  const { ticketFilterColor } = panel.h.load("client/ticket-colors.ts");
   assert.equal(ticketFilterColor(colors, "all"), colors.accent, "All keeps the theme accent");
   assert.equal(ticketFilterColor(colors, "waiting"), colors.statusWarning);
   assert.equal(ticketFilterColor(colors, "blocked"), colors.statusDanger);
@@ -488,13 +489,13 @@ test("a CSS-variable theme still gets a real Working blue, chosen from the panel
 // WCAG relative luminance and contrast, for the underline's non-text contrast.
 function contrastRatio(a: string, b: string): number {
   const luminance = (color: string) => {
-    const [r, g, bl] = [1, 3, 5].map((at) => {
+    const [r = 0, g = 0, bl = 0] = [1, 3, 5].map((at) => {
       const channel = parseInt(color.slice(at, at + 2), 16) / 255;
       return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
     });
     return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
   };
-  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const [high = 0, low = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (high + 0.05) / (low + 0.05);
 }
 

@@ -27,11 +27,11 @@ function pathBox(d: string): { minX: number; minY: number; maxX: number; maxY: n
   };
   const next = () => Number(tokens[i++]);
   while (i < tokens.length) {
-    if (/[A-Za-z]/.test(tokens[i])) cmd = tokens[i++].toUpperCase();
+    if (/[A-Za-z]/.test(tokens[i]!)) cmd = tokens[i++]!.toUpperCase();
     else if (cmd === "M") cmd = "L";
     if (cmd === "Z") {
-      x = start[0];
-      y = start[1];
+      x = start[0]!;
+      y = start[1]!;
       add(x, y);
       ctrl = null;
       continue;
@@ -103,7 +103,7 @@ test("the site draws one mark everywhere: each page's symbol and the README's wo
   // The logo's own elements (its tile, glow and paths), in order: what every copy must draw.
   const elements = (text: string) => [...text.matchAll(/<(?:rect|circle|path)\b[^>]*\/>/g)].map((match) => match[0]);
   const logo = elements(await read("branding/fishbone/logo.svg"));
-  assert.ok(logo.length >= 3 && logo[0].startsWith("<rect"), "branding/fishbone/logo.svg is a tile with the drawing on it");
+  assert.ok(logo.length >= 3 && logo[0]!.startsWith("<rect"), "branding/fishbone/logo.svg is a tile with the drawing on it");
   for (const page of ["docs/index.html", "docs/guide.html", "docs/404.html"]) {
     const html = await read(page);
     assert.doesNotMatch(html, /<symbol id="orca"|href="#orca"/, `${page} draws no orca symbol`);
@@ -117,7 +117,7 @@ test("the site draws one mark everywhere: each page's symbol and the README's wo
   }
   // The full lockups (branding/fishbone/wordmark-full*.svg, src/wordmark.py): the logo, then
   // "fishbone" faded above the name, both outlined Antonio.
-  for (const [file, source] of [["docs/wordmark.svg", "branding/fishbone/wordmark-full.svg"], ["docs/wordmark-dark.svg", "branding/fishbone/wordmark-full-dark.svg"]]) {
+  for (const [file, source] of [["docs/wordmark.svg", "branding/fishbone/wordmark-full.svg"], ["docs/wordmark-dark.svg", "branding/fishbone/wordmark-full-dark.svg"]] as Array<[string, string]>) {
     const wordmark = await read(file);
     assert.equal(wordmark, await read(source), `${file} is ${source}, byte for byte`);
     const drawn = elements(wordmark);

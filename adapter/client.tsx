@@ -106,7 +106,7 @@ export interface PluginTimelineItemProps<Data = unknown> extends PluginHostProps
 // and `addTimelineTransformer` below takes `unknown`, so this type is
 // definition-only today; it stays because it names the Paseo SDK surface
 // the adapter stands in for, not because any caller uses it.
-export type PluginTimelineTransformerContribution<Item = unknown> = { id: string; query: unknown; transform(item: any): Item | null | undefined };
+export type PluginTimelineTransformerContribution<Item = unknown> = { id: string; query: unknown; transform(item: unknown): Item | null | undefined };
 export type PluginIcon = string | { svg: string };
 
 // Upstream's composer pills (client/pills.tsx). The host draws them as a strip
@@ -153,12 +153,13 @@ export interface PluginClientContext {
   // in terminals, so there is no chat timeline to transform or draw rows
   // in. Nothing in production registers either.
   addTimelineTransformer(contribution: unknown): () => void;
+  // PluginTimelineItemProps<any>: the item type is the contributor's, erased at this SDK surface (#310).
   addTimelineRenderer(contribution: { kind: string; version: number; schema: unknown; Component: ComponentType<PluginTimelineItemProps<any>> }): () => void;
   addComposerPill(contribution: { id: string; workspaceId: string; agentId?: string; button: PluginButton }): PluginButtonRegistration;
   openPanel(id: string, options: { workspaceId: string; location?: string }): void;
   openSettings(id?: string): void;
-  rpc<C extends PluginRpcContract>(contract: C, input: unknown): Promise<any>;
-  [key: string]: any;
+  rpc<C extends PluginRpcContract>(contract: C, input: unknown): Promise<unknown>;
+  [key: string]: unknown;
 }
 
 function request(name: string, input: unknown): Promise<unknown> {
@@ -169,6 +170,7 @@ export function useRpc<InputSchema extends ZodType, OutputSchema extends ZodType
   return useCallback((input: Parameters<typeof callPluginRpc<InputSchema, OutputSchema>>[2]) => callPluginRpc(contract, request, input), [contract]);
 }
 
+// createSettingsStore<any>: stores are keyed by definition identity, the schema type is erased (#310).
 const settingsStores = new Map<string, ReturnType<typeof createSettingsStore<any>>>();
 
 export function useSettings<Schema extends ZodType>(definition: SettingsDefinition<Schema>): SettingsState<Schema> {
@@ -277,7 +279,7 @@ export function useAgentQuery(owner: string | AgentOwnerLookup): AgentQuery {
 // The run's working tickets can change between polls, which `useQueries` allows.
 export function useAgentQueries(owners: Array<string | AgentOwnerLookup>): AgentQuery[] {
   const queries = useQueries({ queries: owners.map(agentQuery) });
-  return queries.map((query, index) => answered(ownerKey(lookupOf(owners[index])), query));
+  return queries.map((query, index) => answered(ownerKey(lookupOf(owners[index]!)), query));
 }
 
 export async function openExternalUrl(url: string): Promise<void> {

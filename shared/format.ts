@@ -21,7 +21,7 @@ export function oneLine(value: string): string {
 // The floor/h/m decomposition lives here only (#299): the panel's formatters
 // in client/i18n.ts build on splitMinutes too, so the arithmetic cannot drift
 // between the compact CLI wording and the panel's catalog wording.
-export interface SplitMinutes {
+interface SplitMinutes {
   hours: number;
   minutes: number;
   whole: number;
@@ -46,6 +46,7 @@ export function formatMinutes(totalMin: number): string {
 
 // A measured duration, never "<1m" for nothing: a ticket that has not spent a
 // minute yet spent zero, and says so.
+// Exported for tests.
 export function formatSpent(totalMin: number): string {
   return isZeroSpent(totalMin) ? "0m" : formatMinutes(totalMin);
 }

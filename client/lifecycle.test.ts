@@ -71,7 +71,7 @@ test("the panel polls only once the workspace directory is known and shares one 
   const stops = [first.subscribe(() => {}), second.subscribe(() => {})];
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(calls, 1);
-  assert.equal((first.getCurrentResult().data as any)?.dashboard.workspaceDirectory, "/w");
+  assert.equal((first.getCurrentResult().data as { dashboard?: { workspaceDirectory: string } } | undefined)?.dashboard?.workspaceDirectory, "/w");
   for (const stop of stops) stop();
   cache.clear();
 });
@@ -87,7 +87,7 @@ test("an unchanged reply keeps the dashboard the panel already has", async () =>
   };
   const options = dashboardQueryOptions(fetchDashboard, "host", "w", "/w", () => held);
   assert.equal(await options.queryFn(), held, "the same object, so nothing re-renders");
-  assert.equal(sent[0].since, "v1");
+  assert.equal(sent[0]!.since, "v1");
 });
 
 test("tapping a question reference copies it in the reply format", () => {
@@ -97,16 +97,8 @@ test("tapping a question reference copies it in the reply format", () => {
   assert.equal(replyWithChoice({ id: "Q7", title: "Row spacing" }, "B"), "Q7 (Row spacing): B", "an option's Copy button adds its letter");
 });
 
-function attentionWith(questions: number, stuck: number, run: { open?: boolean; panelOpened?: boolean } = {}) {
-  return { configured: true, questions, stuck, run: run.open ? "ticketsLeft" : "closed", panelOpened: run.panelOpened ?? false };
-}
-
 function report(questions: number, stuck: number, run: "closed" | "ticketsLeft" | "ticketsSettled", panelOpened: boolean) {
   return { configured: true, questions, stuck, run, panelOpened };
-}
-
-function openRun(panelOpened: boolean, questions = 0) {
-  return attentionWith(questions, 0, { open: true, panelOpened });
 }
 
 test("one rule decides what the pill shows, its icon, and whether pressing it opens the popover", () => {

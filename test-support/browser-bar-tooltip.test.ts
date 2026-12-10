@@ -273,7 +273,7 @@ test("the card is opaque: a see-through card colour lets no text through the ope
       const alpha = (rgba: string) => {
         const m = rgba.match(/^rgba?\(([^)]*)\)$/);
         if (!m) return null;
-        const parts = m[1].split(/[\s,\/]+/).filter(Boolean);
+        const parts = m[1]!.split(/[\s,\/]+/).filter(Boolean);
         return parts.length === 4 ? Number(parts[3]) : 1;
       };
       if (shots) {

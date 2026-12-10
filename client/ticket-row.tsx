@@ -87,6 +87,7 @@ export function TicketList({
 
 // Sits on the ticket rows' columns: status icon, label, the Took figure, then the
 // chevron, which points the way the list will move, like "Show 10 older".
+// Exported for tests.
 export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
   const done = tickets.filter((ticket) => ticket.status === "done").length;
   const skipped = tickets.length - done;
@@ -172,6 +173,7 @@ export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tick
 // opens its workspace), a permission wait and the issue (a press opens the source);
 // line 3 the time. The estimate, worktree and note are no longer drawn here; the
 // dialog keeps them and the spoken label keeps every fact.
+// Exported for tests.
 export function TicketRow({
   colors,
   ticket,

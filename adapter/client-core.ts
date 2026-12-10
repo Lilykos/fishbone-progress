@@ -4,10 +4,12 @@
 import type { output as ZodOutput, ZodType } from "zod";
 import type { SettingsDefinition } from "./plugin.ts";
 import { oneLine } from "../shared/format.ts";
+import { messageOf } from "../client/errors.ts";
 
 type Disposable = { dispose(): void };
 
 // The slice of an Orca HTML panel's global `orca` the adapter calls.
+// Exported for tests.
 export interface OrcaFrame {
   plugin: { request(name: string, input?: unknown, options?: { timeoutMs?: number }): Promise<unknown> };
   settings: {
@@ -16,7 +18,7 @@ export interface OrcaFrame {
     onDidChange(listener: (change: { key: string }) => void): Disposable;
   };
   host: { call(method: string, params?: unknown): Promise<unknown> };
-  on(event: string, handler: (payload: any) => void): Disposable | void;
+  on(event: string, handler: (payload: unknown) => void): Disposable | void;
 }
 
 export function orcaFrame(): OrcaFrame {
@@ -85,7 +87,7 @@ export function createSettingsStore<Schema extends ZodType>(frame: OrcaFrame, de
     try {
       base = await read();
     } catch (error) {
-      base = { status: "error", error: error instanceof Error ? error.message : String(error) };
+      base = { status: "error", error: messageOf(error) };
     }
     publish();
   }
@@ -98,7 +100,7 @@ export function createSettingsStore<Schema extends ZodType>(frame: OrcaFrame, de
       saveError = null;
       return true;
     } catch (error) {
-      saveError = error instanceof Error ? error.message : String(error);
+      saveError = messageOf(error);
       return false;
     } finally {
       saving = false;
@@ -139,9 +141,12 @@ export function createFocusStore(frame: OrcaFrame): Store<string | null> & { loa
     changes.emit();
   };
   let heard = false;
-  frame.on("workspace.changed", (payload: { context: { workspaceId?: string } | null }) => {
+  frame.on("workspace.changed", (payload: unknown) => {
     heard = true;
-    set(payload?.context);
+    // A null payload names no workspace change: ignore it rather than
+    // clearing the focus the last real event set (#310 review).
+    if (payload === null || payload === undefined) return;
+    set((payload as { context: { workspaceId?: string } | null }).context);
   });
   return {
     get: () => current ?? null,
@@ -300,6 +305,7 @@ export function presenceOf(agentId: string, query: AgentLookupQuery, seen: Set<s
   return agentActivityOf(query.snapshot);
 }
 
+// Exported for tests.
 export function agentActivityOf(snapshot: AgentSnapshot | null): AgentActivity {
   if (!snapshot) return "unavailable";
   if (snapshot.requiresAttention && snapshot.attentionReason === "permission") return "permission";
@@ -341,6 +347,7 @@ export function answerReply(question: { id: string; title: string }, choice: str
 // Whether any agent recorded on the run's working tickets is running now. This
 // is what the run-level "possibly stalled" check reads: another agent in the
 // workspace, or an unanswered first poll, is no evidence either way (#48).
+// Exported for tests.
 export function anyOwnerRunning(owners: Array<AgentSnapshot | null>): boolean {
   return owners.some((owner) => owner?.status === "running");
 }

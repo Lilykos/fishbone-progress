@@ -5,8 +5,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import type { ProgressMessages } from "./i18n.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 // Every string under an element tree, in order.
@@ -32,7 +34,7 @@ function historyHarness() {
   const requests: Array<{ name: string; input: Record<string, unknown> }> = [];
   const picked: string[] = [];
   const toasts: string[] = [];
-  let messages: any;
+  let messages: ProgressMessages;
   // The RPC a button started, kept so a test can wait for it.
   let running: Promise<unknown> = Promise.resolve();
   let pending: unknown = undefined;
@@ -66,7 +68,7 @@ function historyHarness() {
     "@tanstack/react-query": {
       useQueryClient: () => ({ invalidateQueries: async () => {} }),
       useQuery: ({ queryKey }: { queryKey: unknown[] }) => ({ data: { folder: queryKey[4] ?? "", folders: ["docs", "src"] }, isPending: false, error: null }),
-      useMutation: ({ mutationFn, onSuccess, onError }: any) => ({
+      useMutation: ({ mutationFn, onSuccess, onError }: { mutationFn: (input: unknown) => Promise<unknown>; onSuccess?: (value: unknown) => void; onError?: (error: unknown) => void }) => ({
         isPending: pending !== undefined,
         variables: pending,
         mutate: (input: unknown) => {
@@ -90,7 +92,7 @@ function historyHarness() {
     },
     "react-native": { View: "View", Text: "Text", TextInput: "TextInput", ScrollView: "ScrollView", ActivityIndicator: "ActivityIndicator", Platform: { OS: "web" } },
     "@getpaseo/plugin/client/ui": {
-      Modal: Object.assign(({ open, children }: any) => (open ? children : null), { Content: ({ children }: any) => children }),
+      Modal: Object.assign(({ open, children }: { open?: boolean; children?: React.ReactNode }) => (open ? children : null), { Content: ({ children }: { children?: React.ReactNode }) => children }),
       Icon: () => null,
       useToast: () => ({ show: (text: string) => toasts.push(text), error: (text: string) => toasts.push(text) }),
     },
@@ -110,7 +112,7 @@ function historyHarness() {
     const dialog = HistoryDialog({ colors, workspaceId: "ws-1", directory: "/repo", savedTo: null, lastSave: null, open: true, onClose: () => {}, save: freshSave(), ...props }) as unknown as Element;
     bank = banks.picker;
     bank.at = 0;
-    return HistoryFolderPicker(dialog.props as any);
+    return HistoryFolderPicker(dialog.props);
   };
   const openedDialog = (props: Record<string, unknown> = {}) => HistoryDialog({ colors, workspaceId: "ws-1", directory: "/repo", savedTo: null, lastSave: null, open: false, onClose: () => {}, save: freshSave(), ...props }) as unknown as Element;
   const renderPicker = (props: Record<string, unknown> = {}) => {
@@ -149,7 +151,7 @@ test("a failed save says what went wrong and Retry asks for the same folder", as
     .filter((element) => element.props?.accessibilityRole === "alert")
     .map((element) => texts(element).join(""));
   assert.equal(alerts.length, 1, "the failure is announced once");
-  assert.match(alerts[0], /The last save failed: progress-history is a file or a link/);
+  assert.match(alerts[0]!, /The last save failed: progress-history is a file or a link/);
   assert.deepEqual(plain(requests), [], "showing a failure writes nothing");
 
   button(dialog, "Try again").props.onPress();

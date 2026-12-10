@@ -29,7 +29,7 @@ export function BrandHeader({ colors, workspaceId, gear }: { colors: Colors; wor
 // Guide §6: nothing for the first second, then blocks in the shape of the dashboard (the
 // stat row, the bar and a card of rows). The blocks are still, so reduced motion needs
 // nothing more. The progressbar role and its name are what a screen reader hears.
-export const SKELETON_DELAY_MS = 1_000;
+const SKELETON_DELAY_MS = 1_000;
 
 export function LoadingSkeleton({ colors, delayMs = SKELETON_DELAY_MS }: { colors: Colors; delayMs?: number }) {
   const [shown, setShown] = useState(delayMs <= 0);

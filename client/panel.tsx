@@ -109,7 +109,7 @@ function WorkspaceProgress({ theme, workspaceId, host, layout, navigation, openS
         <NeedsYouSection colors={colors} workspaceId={workspaceId} navigation={navigation} />
         {/* Fades in like the dashboard's sections instead of popping in after the spinner. */}
         <Presence show={Boolean(result && !result.configured)}>
-          {result && !result.configured ? <EmptyState colors={colors} workspaceId={workspaceId} file={result.file} /> : null}
+          {result && !result.configured ? <EmptyState colors={colors} file={result.file} /> : null}
         </Presence>
         {/* Keyed by run: a new run starts with fresh tabs, pages and dialogs. */}
         {result?.configured ? (
@@ -184,6 +184,7 @@ function useNow(intervalMs: number): number {
 // The run's headline: the done count as a pill, the questions and stuck parts
 // beside it. The pill's label is the whole sentence, so a screen reader hears
 // the same words the plain headline used to say (#84).
+// Exported for tests.
 export function RunHeadline({ colors, parts, separator }: { colors: Colors; parts: HeadlinePart[]; separator: string }) {
   const [done, ...rest] = parts;
   if (!done) return null;
@@ -255,7 +256,7 @@ function DashboardView({
   // pending first poll, so the run holds still instead of claiming a stall (#74,
   // M1). Only owners Orca answers for decide: running keeps it alive, and a stale
   // run whose owners are all answered and stopped is possibly stalled.
-  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerKey(ownerLookups[index]), owner)));
+  const states = owners.map((owner, index) => ownerRunState(ownerPresence(ownerKey(ownerLookups[index]!), owner)));
   const liveness = livenessOf(
     dashboard,
     states.includes("running"),

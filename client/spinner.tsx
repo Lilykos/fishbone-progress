@@ -1,6 +1,6 @@
 import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, View } from "react-native";
 import { messages as m } from "./i18n";
 import { nativeDriver, StillDot, useReducedMotion } from "./motion";
@@ -34,6 +34,7 @@ export function Spinner({ color, size = 12 }: { color: string; size?: number }) 
   );
 }
 
+// Exported for tests.
 export function StalledPulse({ color, size = 12 }: { color: string; size?: number }) {
   const opacity = useRef(new Animated.Value(1)).current;
   // The warning is the mark and its label; the pulse is decoration, so reduced

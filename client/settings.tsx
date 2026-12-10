@@ -1,7 +1,7 @@
 import { type PluginSurfaceProps, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, Modal, RadioCards, SettingsAction, SettingsCard, SettingsRow, Switch } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import React, { type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Text, View } from "react-native";
 import { DEFAULT_QUESTION_MODE, QUESTION_MODES } from "../shared/question-modes";
 import { readSkill } from "../shared/rpc";

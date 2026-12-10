@@ -10,7 +10,7 @@ import { formatClientClock, messages as m } from "./i18n";
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // Orca's own row, reduced to the worktree's name.
-export type RunWorkspace = { name: string | null };
+type RunWorkspace = { name: string | null };
 
 // The line under the header's lockup (fishbone wordmark): the run's title (foreground,
 // 13/18 semibold, the panel's heading), " · ", then the workspace's name (muted, 12/18).
@@ -36,6 +36,7 @@ export function RunIdentity({ colors, title = null, workspace }: { colors: Color
 
 // Every dated line (Started, Finished, Last updated) puts its label in one fixed
 // column, so the dates start at the same place (owner request).
+// Exported for tests.
 export const DATE_LABEL_WIDTH = 60;
 
 export function DatedLine({

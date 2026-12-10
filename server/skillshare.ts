@@ -9,7 +9,7 @@ import { isCopyOfThisPlugin, SKILL_NAME, type SkillRemoval, type SkillState, ski
 import { runProgramResult } from "./system.ts";
 
 export type SkillshareRun = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
-export type SkillshareStatus = { state: SkillState; targets: { path: string; state: SkillState }[]; manager: "skillshare" };
+type SkillshareStatus = { state: SkillState; targets: { path: string; state: SkillState }[]; manager: "skillshare" };
 type SyncDiff = { state: "current" | "outdated" | "unknown"; paths: string[] };
 
 // Bounded at 60 s (#293); the {code, stdout, stderr} unwrap is the shared
@@ -124,7 +124,7 @@ async function syncOnly(run: SkillshareRun): Promise<void> {
 export async function installWithSkillshare(pluginDirectory: string, run: SkillshareRun = runSkillshare): Promise<SkillshareStatus> {
   const status = await skillshareStatus(pluginDirectory, run);
   if (!status) throw new Error("skillshare isn't available.");
-  if (status.state === "foreign") throw new Error(`skillshare already has a ${SKILL_NAME} skill that this plugin didn't install (${status.targets[0].path}).`);
+  if (status.state === "foreign") throw new Error(`skillshare already has a ${SKILL_NAME} skill that this plugin didn't install (${status.targets[0]!.path}).`);
   if (status.state !== "current") {
     if (await sourceIsCurrent(pluginDirectory, run, status)) await syncOnly(run);
     else await installAndSync(pluginDirectory, run);

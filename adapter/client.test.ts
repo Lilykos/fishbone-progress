@@ -113,6 +113,12 @@ test("the focused workspace follows Orca, and never shows the previous one after
   emit("workspace.changed", { context: { workspaceId: "B", branch: "b", displayName: "B", terminals: [] } });
   assert.deepEqual(seen, ["A", null, "B"]);
   assert.equal(store.get(), "B");
+  // A null or missing payload is no event at all: it must not throw (the
+  // handler reads .context) and must not clear the focused workspace.
+  emit("workspace.changed", null);
+  emit("workspace.changed", undefined);
+  assert.deepEqual(seen, ["A", null, "B"], "null payloads leave the focus unchanged");
+  assert.equal(store.get(), "B");
 });
 
 test("a workspace row becomes upstream's snapshot: its directory, and running while an agent works", () => {

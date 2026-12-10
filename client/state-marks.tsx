@@ -1,6 +1,5 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import type { Ticket } from "../shared/dashboard";
 import { stateInk, stateRing, stateTint } from "./surfaces";
@@ -13,7 +12,7 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // A task's tone, as its points chip shows it. A task that waits is muted whatever its
 // status, as its row's words say "Waits for"; added and skipped tasks are muted too.
-export type ChipTone = "working" | "done" | "blocked" | "muted";
+type ChipTone = "working" | "done" | "blocked" | "muted";
 
 export function chipTone(ticket: Pick<Ticket, "status" | "waitingFor">): ChipTone {
   if (ticket.waitingFor) return "muted";
@@ -21,6 +20,7 @@ export function chipTone(ticket: Pick<Ticket, "status" | "waitingFor">): ChipTon
   return "muted";
 }
 
+// Exported for tests.
 export function toneHue(tone: ChipTone, colors: Colors): string {
   switch (tone) {
     case "working":
@@ -36,7 +36,7 @@ export function toneHue(tone: ChipTone, colors: Colors): string {
 
 // The chip's box: 22px square, so the chips line up down the list; a run's total on the
 // Done fold row may need two digits, and then it grows to the left.
-export const CHIP_SIZE = 22;
+const CHIP_SIZE = 22;
 
 // A task's size in story points: a small rounded square, the number bold, in its state's
 // colour. Decorative: the row's spoken label already says "size N points".
@@ -69,7 +69,7 @@ export function PointsChip({ colors, points, tone, style }: { colors: Colors; po
 
 // A stage's icon and colour: the four stages the workflow names, and a dot on the accent
 // for any other stage (and for a working task that has none yet).
-export type StageKind = "build" | "verify" | "review" | "fixes" | "other";
+type StageKind = "build" | "verify" | "review" | "fixes" | "other";
 
 export function stageStyle(stage: string | undefined, colors: Colors): { kind: StageKind; icon: string; hue: string } {
   switch ((stage ?? "").trim().toLowerCase()) {

@@ -4,6 +4,7 @@
 // #49 adds one aggregate over every local workspace: the Needs you view in the
 // panel reads the same look, so nothing is scanned twice.
 import { messages, type ProgressMessages } from "../client/i18n.ts";
+import { messageOf } from "../client/errors.ts";
 import { isLocalWorkspace, type OrcaWorkspaceRow } from "../adapter/client-core.ts";
 import type { NeedsYouItem, NeedsYouReport, NeedsYouWorkspace, RunState } from "../shared/rpc.ts";
 
@@ -23,7 +24,7 @@ export type WorkspaceAttention = {
 
 // What one look found for one workspace. `failed` is a read that threw: it is
 // unknown, not resolved, so the view must show it as such.
-export type NeedsReading = {
+type NeedsReading = {
   workspace: OrcaWorkspaceRow;
   attention: WorkspaceAttention | null;
   failed?: boolean;
@@ -33,7 +34,7 @@ export type NeedsReading = {
 // list was cut, so some workspaces were not checked; `statusTruncated` means
 // their statuses may be incomplete. Either makes the report unknown, never
 // complete (#49 fix round 1).
-export type WorkspaceList = {
+type WorkspaceList = {
   workspaces: OrcaWorkspaceRow[];
   truncated?: boolean;
   statusTruncated?: boolean;
@@ -41,7 +42,7 @@ export type WorkspaceList = {
 
 // What a look needs. `focused` is optional: the badge needs it, the panel's
 // request does not.
-export type LookDeps = {
+type LookDeps = {
   focused?(): Promise<string | null>;
   workspaces(): Promise<WorkspaceList | OrcaWorkspaceRow[]>;
   read(directory: string): Promise<WorkspaceAttention | null>;
@@ -53,10 +54,11 @@ export type Look = {
   report: NeedsYouReport;
 };
 
+// Exported for tests.
 export type StatusItem = { visible: boolean; text?: string; tone?: "neutral" | "warning" | "danger"; tooltip?: string };
 
 // What the badge counts beyond the focused workspace's own report (#49).
-export type StatusMore = {
+type StatusMore = {
   // Permission waits in the focused workspace, which its report doesn't count.
   permission?: number;
   // Items waiting in other workspaces on this computer.
@@ -69,6 +71,7 @@ export type StatusMore = {
   danger?: boolean;
 };
 
+// Exported for tests.
 export function statusItem(report: WorkspaceAttention | null, m: ProgressMessages = messages, more: StatusMore = {}): StatusItem {
   const questions = report?.questions.length ?? 0;
   const stuck = report?.stuck ?? 0;
@@ -108,6 +111,7 @@ function isoOrNull(ms: number | null | undefined): string | null {
 // with no Progress file is left out; a failed read is kept as an error; a
 // remote workspace is counted, not read. Exported so the aggregation can be
 // tested without timers.
+// Exported for tests.
 export function needsReport(readings: NeedsReading[], at: string, truncated = false): NeedsYouReport {
   const workspaces: NeedsYouWorkspace[] = [];
   let remote = 0;
@@ -194,7 +198,7 @@ export function statusFor(result: Look, m: ProgressMessages = messages): StatusI
   });
 }
 
-export type AttentionDeps = {
+type AttentionDeps = {
   focused(): Promise<string | null>;
   workspaces(): Promise<WorkspaceList | OrcaWorkspaceRow[]>;
   read(directory: string): Promise<WorkspaceAttention | null>;
@@ -240,7 +244,7 @@ export function createAttentionWatcher(deps: AttentionDeps) {
     try {
       return await run();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = messageOf(error);
       const key = `${call}\u0000${message}`;
       if (!refused.has(key)) {
         refused.add(key);
@@ -268,7 +272,7 @@ export function createAttentionWatcher(deps: AttentionDeps) {
         workspaces: () => host("workspace.list", () => deps.workspaces()),
         read: deps.read,
       });
-      const { focused, readings, report: found } = result;
+      const { readings, report: found } = result;
       for (const { workspace, attention, failed } of readings) {
         // A read that failed (a lock, a half-written line) keeps what this
         // workspace had, so its questions don't notify again next look.

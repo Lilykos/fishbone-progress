@@ -9,7 +9,6 @@ import { recapText } from "./show.ts";
 
 const T0 = Date.parse("2026-11-26T10:00:00.000Z");
 const at = (minute: number) => new Date(T0 + minute * 60_000).toISOString();
-const NOW = T0 + 120 * 60_000;
 
 type Line = Record<string, unknown>;
 

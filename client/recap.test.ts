@@ -5,22 +5,17 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import type { ProgressMessages } from "./i18n.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 const NOW = Date.parse("2026-11-26T12:00:00.000Z");
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function elements(node: unknown): Element[] {
   if (!node || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(elements);
   return [node as Element, ...elements((node as Element).props?.children)];
-}
-
-function texts(node: unknown): string[] {
-  if (node === null || node === undefined || typeof node === "boolean") return [];
-  if (typeof node === "string" || typeof node === "number") return [String(node)];
-  if (Array.isArray(node)) return node.flatMap(texts);
-  return texts((node as Element).props?.children);
 }
 
 // One stored event, as the command writes it.
@@ -51,7 +46,7 @@ function harness() {
   const toasts: string[] = [];
   const requests: string[] = [];
   let copyFails = false;
-  let messages: any;
+  let messages: ProgressMessages;
   const h = clientHarness(directory, {
     react: {
       ...React,
@@ -77,7 +72,7 @@ function harness() {
     "@tanstack/react-query": { useQuery: () => ({ data: undefined, isPending: true, error: null }) },
     "@getpaseo/plugin/client/ui": {
       Icon: () => null,
-      Modal: Object.assign(({ open, children }: any) => (open ? children : null), { Content: ({ children }: any) => children }),
+      Modal: Object.assign(({ open, children }: { open?: boolean; children?: React.ReactNode }) => (open ? children : null), { Content: ({ children }: { children?: React.ReactNode }) => children }),
       useToast: () => ({ show: (text: string) => toasts.push(text), error: (text: string) => toasts.push(text) }),
       copyText: async (text: string) => {
         if (copyFails) throw new Error("clipboard blocked");
@@ -115,7 +110,7 @@ test("Copy recap copies the current run's handoff text and asks the worker for n
   await press(tree);
 
   assert.equal(copied.length, 1, "one press, one clipboard write");
-  const text = copied[0];
+  const text = copied[0]!;
   for (const expected of ["Workspace: /repo/worktree-a", "# Handoff recap: Second job", "T01 working, Build stage", "Q1 (Format)", "What to do next"]) {
     assert.ok(text.includes(expected), `the recap says "${expected}"\n\n${text}`);
   }
@@ -135,7 +130,7 @@ test("a failed copy says so instead of pretending it worked", async () => {
 });
 
 test("the run browser's copy says the run is archived and describes a missing file honestly", async () => {
-  const { h, m, copied, requests } = harness();
+  const { h, copied, requests } = harness();
   const { RunDetail } = h.load("client/run-browser.tsx");
   const { CopyRecapButton } = h.load("client/recap.tsx");
   const { parseProgress, reduceProgress } = h.load("shared/dashboard.ts");
@@ -165,7 +160,7 @@ test("the run browser's copy says the run is archived and describes a missing fi
   assert.deepEqual(action!.props.files, [{ id: "D1", state: "missing" }], "the file check the browser already did");
   await elements(CopyRecapButton(action!.props)).find((element) => element.props?.accessibilityRole === "button")!.props.onPress();
   assert.equal(copied.length, 1);
-  const text = copied[0];
+  const text = copied[0]!;
   assert.match(text, /Archived run: .*read-only/im, "the archived run is named as such");
   assert.match(text, /Status: finished .*Shipped the archived run/);
   assert.match(text, /no file at that path any more/, "a missing deliverable is described, not claimed");

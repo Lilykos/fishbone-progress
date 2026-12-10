@@ -12,6 +12,7 @@ import { readJsonState, writeJsonState } from "./json-state.ts";
 import { findPluginDirectory } from "./skill.ts";
 import { stateRoot } from "./store.ts";
 
+// Exported for tests.
 export type Release = { version: string; readme: string | null };
 
 const seenSchema = z.object({ seen: z.string().regex(/^\d+\.\d+\.\d+$/) });
@@ -19,6 +20,7 @@ const packageSchema = z.object({ version: z.string() });
 
 const WHATS_NEW_NAME = "whats-new.json";
 
+// Exported for tests.
 export function whatsNewPath(home = homedir()): string {
   return join(stateRoot(home), WHATS_NEW_NAME);
 }
@@ -53,21 +55,21 @@ export function changelog(readme: string): WhatsNewRelease[] {
 
 function compareVersions(a: string, b: string): number {
   const [x, y] = [a, b].map((version) => version.split(".").map(Number));
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  return x![0]! - y![0]! || x![1]! - y![1]! || x![2]! - y![2]!;
 }
 
 // A bullet can open with a kind tag, like `[Fixed]`, and then a bold
 // sentence, like `**Title.** Detail.`, which is its title.
 function noteFromBullet(bullet: string): WhatsNewNote {
   const tag = /^\[([a-z]+)\]\s*(.*)$/i.exec(bullet);
-  const kind = tag ? noteKind(tag[1]) : undefined;
-  const rest = kind ? tag![2] : bullet;
+  const kind = tag ? noteKind(tag[1]!) : undefined;
+  const rest = kind ? tag![2]! : bullet;
   const text = rest
     .split(/(`[^`]+`)/)
     .map((part, index) => (index % 2 ? part : curly(part)))
     .join("");
   const lead = /^\*\*([^*]+?[.!?])\*\*\s*(.*)$/.exec(text);
-  return { ...(kind && { kind }), ...(lead ? { title: plain(lead[1]), body: lead[2] } : { body: text }) };
+  return { ...(kind && { kind }), ...(lead ? { title: plain(lead[1]!), body: lead[2]! } : { body: text }) };
 }
 
 function noteKind(tag: string): NoteKind | undefined {
@@ -101,6 +103,7 @@ async function readSeen(home: string): Promise<string | null> {
   return (await readJsonState(whatsNewPath(home), seenSchema, null))?.seen ?? null;
 }
 
+// Exported for tests.
 export async function markWhatsNewSeen(version: string, home = homedir()): Promise<void> {
   await writeJsonState(stateRoot(home), WHATS_NEW_NAME, { seen: version });
 }
@@ -128,7 +131,7 @@ export async function whatsNew({ version, readme }: Release, home = homedir()): 
   );
   if (!releases.length) return null;
   const notes = releases.flatMap((release) => release.notes);
-  return { version, headline: headline(notes.find((note) => note.kind === "new") ?? notes[0]), releases };
+  return { version, headline: headline(notes.find((note) => note.kind === "new") ?? notes[0]!), releases };
 }
 
 // The server bundle can't read files beside it, so ask Paseo where the plugin
@@ -136,6 +139,7 @@ export async function whatsNew({ version, readme }: Release, home = homedir()): 
 let release: Promise<Release> | null = null;
 
 // The version and README of the plugin copy in `directory`.
+// Exported for tests.
 export async function readRelease(directory: string): Promise<Release> {
   return {
     version: packageSchema.parse(JSON.parse(await readFile(join(directory, "package.json"), "utf8"))).version,

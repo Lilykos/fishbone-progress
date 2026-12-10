@@ -112,7 +112,7 @@ export function textFormat(path: string): "markdown" | "plain" | null {
 }
 
 export type PiecedKind = "video" | "pdf";
-export type PreviewKind = "image" | PiecedKind | "text" | "html";
+type PreviewKind = "image" | PiecedKind | "text" | "html";
 
 export function isPieced(kind: PreviewKind | null): kind is PiecedKind {
   return kind === "video" || kind === "pdf";
@@ -151,12 +151,12 @@ export interface FolderEntry {
   folder: boolean;
 }
 
-export function entryRef(folderRef: string, path: string): string {
+function entryRef(folderRef: string, path: string): string {
   return `${folderRef}/${path}`;
 }
 
 export function splitRef(ref: string): { base: string; inner: string } {
-  const [base, ...rest] = ref.split("/");
+  const [base = "", ...rest] = ref.split("/");
   return { base, inner: rest.join("/") };
 }
 

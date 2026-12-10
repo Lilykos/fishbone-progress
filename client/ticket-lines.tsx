@@ -27,7 +27,7 @@ type Snapshot = ReturnType<typeof useOwnerPresence>["snapshot"];
 // the source; line 3 is the time. The dialog draws line 2 larger (`large`).
 const lineStyle = { fontSize: 12, lineHeight: 17 } as const;
 const largeLineStyle = { fontSize: 13, lineHeight: 18 } as const;
-export const rowLineStyle = { flexDirection: "row", alignItems: "center", minWidth: 0, overflow: "hidden" } as const;
+const rowLineStyle = { flexDirection: "row", alignItems: "center", minWidth: 0, overflow: "hidden" } as const;
 
 // The parts of a line, joined by the muted separator. Each part keeps its own
 // key; the separators take the first part's place in order.
@@ -277,6 +277,11 @@ export function ticketLines({
   };
 }
 
+// The spoken pair both row builders share: how long since an instant, and
+// its clock time, at the row's own now (#310: was duplicated per component).
+const durationText = (iso: string, now: number) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+const clockText = (iso: string, now: number) => formatClientTimeOfDay(iso, now);
+
 // The task's spoken facts (its row label): the same times as its third line, with
 // exact clock times, and the size in points (#85, #74, #231). Only a working or done task says the
 // times; every other task says its size alone.
@@ -291,8 +296,8 @@ export function ticketSpokenParts({
   now: number;
   reporting?: ReportingGap;
 }): string[] {
-  const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
-  const clock = (iso: string) => formatClientTimeOfDay(iso, now);
+  const duration = (iso: string) => durationText(iso, now);
+  const clock = (iso: string) => clockText(iso, now);
   const spoken: string[] = [];
   const working = ticket.status === "working";
   if (!working && ticket.status !== "done") return [m.sizePoints(formatClientPoints(ticket.points))];
@@ -312,7 +317,7 @@ export function ticketSpokenParts({
 // Progress last heard from it, in the warning colour once that has gone quiet
 // (#48); a done task's active time and when it was marked done (#85). A waiting or
 // skipped task has none.
-export function ticketFacts({
+function ticketFacts({
   m,
   ticket,
   now,
@@ -323,7 +328,7 @@ export function ticketFacts({
   now: number;
   reporting?: ReportingGap;
 }): { label: string; value: string; warn: boolean }[] {
-  const duration = (iso: string) => unbroken(formatClientMinutes(minutesSince(iso, now)));
+  const duration = (iso: string) => durationText(iso, now);
   if (ticket.status === "done") {
     const time = ticketTime(ticket, now);
     const took = formatClientSpent(time.activeMin);

@@ -3,14 +3,14 @@ import { QUESTION_MODE_RULES, type QuestionState } from "./question-modes.ts";
 import { ITEM_LABEL, taskLabel, taskTitle } from "./task.ts";
 
 // One recorded change to a ticket, oldest first. `stage: ""` clears the stage.
-export interface TicketChange {
+interface TicketChange {
   at: string;
   status?: TicketStatus;
   stage?: string;
   note?: string;
 }
 
-export interface TicketOwner {
+interface TicketOwner {
   // The Orca agent session, which the panel asks Orca for its state and kind.
   // Absent for a terminal claim (#168), which names its terminal instead.
   agentId?: string;
@@ -271,9 +271,9 @@ export const STALE_AFTER_MIN = 15;
 
 // #229: a pause longer than this, with no event of any kind recorded in the run, is
 // not work. Exactly this long is still counted.
-export const QUIET_GAP_MIN = 60;
+const QUIET_GAP_MIN = 60;
 
-export interface TicketTime {
+interface TicketTime {
   // Every minute the ticket was in the working status: a quiet worker is still
   // working (owner request).
   activeMin: number;
@@ -342,7 +342,7 @@ function quietGapsOf(events: ParsedLine[]): [string, string][] {
   const times = events.map(({ event }) => Date.parse(event.ts)).filter(Number.isFinite).sort((a, b) => a - b);
   const gaps: [string, string][] = [];
   for (let index = 1; index < times.length; index++) {
-    if (times[index] - times[index - 1] > QUIET_GAP_MIN * 60_000) gaps.push([new Date(times[index - 1]).toISOString(), new Date(times[index]).toISOString()]);
+    if (times[index]! - times[index - 1]! > QUIET_GAP_MIN * 60_000) gaps.push([new Date(times[index - 1]!).toISOString(), new Date(times[index]!).toISOString()]);
   }
   return gaps;
 }
@@ -377,7 +377,7 @@ function workingSpans(ticket: Ticket, nowMs: number): WorkingSpan[] {
 }
 
 // #230: how many finished tickets make a forecast. Fewer, and the pace is one ticket's luck.
-export const FORECAST_MIN_DONE = 3;
+const FORECAST_MIN_DONE = 3;
 
 // About how much work time is left (#230): the points still to do, times the median
 // minutes per point of the finished tickets. A finished ticket's minutes are its
@@ -388,7 +388,7 @@ export function forecastLeftMin(tickets: Ticket[], nowMs: number): number | null
   if (done.length < FORECAST_MIN_DONE) return null;
   const perPoint = done.map((ticket) => ticketTime(ticket, nowMs).activeMin / ticket.points).sort((a, b) => a - b);
   const middle = Math.floor(perPoint.length / 2);
-  const median = perPoint.length % 2 ? perPoint[middle] : (perPoint[middle - 1] + perPoint[middle]) / 2;
+  const median = perPoint.length % 2 ? perPoint[middle]! : (perPoint[middle - 1]! + perPoint[middle]!) / 2;
   const remaining = tickets.filter((ticket) => !isSettled(ticket)).reduce((sum, ticket) => sum + ticket.points, 0);
   return Math.round(remaining * median);
 }
@@ -432,7 +432,7 @@ export function livenessOf(dashboard: Pick<Dashboard, "stale">, ownerRunning: bo
   return dashboard.stale ? "stalled" : "paused";
 }
 
-export type StatusLineState = "finished" | "settled" | Liveness;
+type StatusLineState = "finished" | "settled" | Liveness;
 
 export function statusLineState(dashboard: Pick<Dashboard, "run" | "tickets">, liveness: Liveness): StatusLineState {
   if (dashboard.run?.finished) return "finished";

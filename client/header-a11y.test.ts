@@ -5,7 +5,7 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h, Fragment } from "react";
+import { createElement as h, Fragment } from "react";
 import { mount } from "../test-support/mount.tsx";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import type { Ticket } from "../shared/dashboard.ts";
@@ -185,7 +185,7 @@ test("Tab order is unchanged: the logo adds no stop, and the header's only stop 
   try {
     const stops = tabStops(container);
     assert.equal(stops.length, 1, "one stop: the Done row");
-    assert.equal(stops[0].getAttribute("role"), "button");
+    assert.equal(stops[0]!.getAttribute("role"), "button");
   } finally {
     await stop();
   }

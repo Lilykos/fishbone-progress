@@ -6866,6 +6866,12 @@ var ORCA_REPLY_LIMIT_BYTES = 1024 * 1024;
 var REPLY_BUDGET_BYTES = 900 * 1024;
 var encoder = new TextEncoder();
 
+// shared/plugin-id.ts
+var PLUGIN_ID = "fishbone-progress";
+var COMMAND_NAME = PLUGIN_ID;
+var HASH_FOLDER_RE = /^[0-9a-f]{64}$/;
+var PLUGIN_HASH_PATH_RE = /([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/;
+
 // server/lock.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { readFile, stat, utimes } from "node:fs/promises";
@@ -7144,7 +7150,7 @@ async function appendProgress(directory, now, write, after) {
 async function ensurePrivateStore(directory) {
   await makeFolder(directory, { mode: 448 });
   const parent = dirname2(directory);
-  if (basename(parent) === "fishbone-progress") await chmod2(parent, 448).catch(() => {
+  if (basename(parent) === PLUGIN_ID) await chmod2(parent, 448).catch(() => {
   });
 }
 var MAX_EVENT_TEXT_CHARS = 64e3;
@@ -7328,8 +7334,6 @@ import { readFile as readFile3 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename3, dirname as dirname4, join as join5, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-var PLUGIN_ID = "fishbone-progress";
-var COMMAND_NAME = "fishbone-progress";
 function pluginRoot(from = dirname4(fileURLToPath(import.meta.url))) {
   let directory = from;
   while (!existsSync2(join5(directory, "orca-plugin.json"))) {
@@ -7340,7 +7344,7 @@ function pluginRoot(from = dirname4(fileURLToPath(import.meta.url))) {
   return directory;
 }
 function launcherPluginDirectory(root) {
-  return root.replace(/([\\/]plugins[\\/][^\\/]+)[\\/][0-9a-f]{64}$/, "$1");
+  return root.replace(PLUGIN_HASH_PATH_RE, "$1");
 }
 function launcherScript(directory = launcherPluginDirectory(pluginRoot()), name = COMMAND_NAME) {
   return `#!/usr/bin/env node
@@ -7364,7 +7368,7 @@ function runningCopy(folder) {
     const current = join(folder, "current");
     if (statSync(current).isDirectory()) return current;
     const hash = readFileSync(current, "utf8").trim();
-    return /^[0-9a-f]{64}$/.test(hash) ? join(folder, hash) : folder;
+    return /${HASH_FOLDER_RE.source}/.test(hash) ? join(folder, hash) : folder;
   } catch {
     return folder;
   }
@@ -7542,9 +7546,8 @@ async function removeWithSkillshare(pluginDirectory, run = runSkillshare) {
 }
 
 // server/skill.ts
-var SKILL_NAME = "fishbone-progress";
-var PLUGIN_IDS = ["fishbone-progress"];
-var HASH_FOLDER = /^[0-9a-f]{64}$/;
+var SKILL_NAME = PLUGIN_ID;
+var PLUGIN_IDS = [PLUGIN_ID];
 function defaultSkillPaths(home = homedir3()) {
   return [".agents", ".claude", ".codex"].map((folder) => join7(home, folder, "skills", SKILL_NAME));
 }
@@ -7561,7 +7564,7 @@ async function skillState(path, pluginDirectory) {
   return await isCopyOfThisPlugin(dirname6(dirname6(target)), pluginDirectory) ? "outdated" : "foreign";
 }
 async function isCopyOfThisPlugin(root, pluginDirectory) {
-  if (HASH_FOLDER.test(basename4(pluginDirectory)) && dirname6(root) === dirname6(pluginDirectory)) return true;
+  if (HASH_FOLDER_RE.test(basename4(pluginDirectory)) && dirname6(root) === dirname6(pluginDirectory)) return true;
   const manifest = await readFile5(join7(root, "orca-plugin.json"), "utf8").catch(() => null);
   try {
     return manifest !== null && PLUGIN_IDS.includes(JSON.parse(manifest).id);
@@ -7623,7 +7626,7 @@ async function writeJsonState(folder, name, value, { mode } = {}) {
 }
 
 // server/store.ts
-var SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
+var SAVE_RUNS_KEY = `${PLUGIN_ID}.saveRuns`;
 var SAVE_STATUS_NAME = "history-save.json";
 var GIT_TIMEOUT_MS = 1e4;
 async function git(root, args) {
@@ -7631,7 +7634,7 @@ async function git(root, args) {
   return { code, stdout };
 }
 function stateRoot(home = homedir5()) {
-  return join8(home, ".local", "state", "fishbone-progress");
+  return join8(home, ".local", "state", PLUGIN_ID);
 }
 function outsideDirectory(root, home = homedir5()) {
   let real = root;
@@ -8357,6 +8360,11 @@ function imageMimeType(path) {
   return IMAGE_TYPES[extension(path) ?? ""] ?? null;
 }
 
+// client/errors.ts
+function messageOf(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
 // server/cli.ts
 var AGENT_SHOW_TIMEOUT_MS = 8e3;
 var AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
@@ -8513,7 +8521,7 @@ function dashboardTarget(options, dashboard, fromEnv) {
   try {
     root = dashboardRoot(options.cwd, dashboard);
   } catch (error2) {
-    throw new UsageError(`${error2.message}${hint}`);
+    throw new UsageError(`${messageOf(error2)}${hint}`);
   }
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync3(store.directory)) {
@@ -8699,7 +8707,7 @@ function addedByOthers(events, dashboard, agentId) {
   const added = new Set(events.slice(since + 1).flatMap((event) => event.type === "ticket.add" && event.by !== agentId ? [event.id] : []));
   return dashboard.tickets.filter((ticket) => added.has(ticket.id) && !isSettled(ticket));
 }
-function addedByOthersText(tickets, dashboard) {
+function addedByOthersText(tickets) {
   if (!tickets.length) return "";
   const label = ITEM_LABEL.toLowerCase();
   const one = tickets.length === 1;
@@ -9254,7 +9262,7 @@ async function copyOrExplain(worktree, source, options = {}) {
   try {
     return await copyIntoAttachments(worktree, source, options);
   } catch (error2) {
-    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${error2.message}. Record it from inside this worktree instead.`);
+    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${messageOf(error2)}. Record it from inside this worktree instead.`);
   }
 }
 function pickRun(runs, wanted) {
@@ -9438,7 +9446,7 @@ Usage: ${USAGE_NAME} <command> [--dashboard <path>]`);
         strict: true
       });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} --version`);
       return 1;
     }
@@ -9493,7 +9501,7 @@ ${help()}`);
     try {
       parsedSpecial = parseArgs({ args: requested, options: specialOptions, allowPositionals: true, strict: true });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
       return 1;
     }
@@ -9557,7 +9565,7 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       if (root === null) return 1;
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
-      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
+      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId));
       out(`Worktree: ${root}
 ${modeLine(await readQuestionMode())}
 
@@ -9589,7 +9597,7 @@ ${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
         strict: true
       });
     } catch (error2) {
-      err(`${error2.message}
+      err(`${messageOf(error2)}
 Usage: ${USAGE_NAME} ${first} <command> [options]`);
       return 1;
     }
@@ -9639,7 +9647,7 @@ ${help()}`);
         strict: true
       });
     } catch (error2) {
-      throw new UsageError(error2.message);
+      throw new UsageError(messageOf(error2));
     }
     if (parsed.values.help) {
       out(leafHelp(commandName));
@@ -9697,7 +9705,7 @@ ${help()}`);
           workspace: options.workspace,
           agentPlace
         });
-        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
+        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId));
         const by = (draft) => ({ ...draft, by: options.agentId });
         const own2 = event === null ? [] : Array.isArray(event) ? event : [event];
         const drafted = repairs.length || own2.length ? [...repairs, ...own2].map(by) : null;
@@ -9750,7 +9758,7 @@ if (isMain()) {
       process.exitCode = code;
     },
     (error2) => {
-      console.error(error2 instanceof Error ? error2.message : error2);
+      console.error(messageOf(error2));
       console.error(`Usage: ${programName()} <command> [--dashboard <path>]`);
       process.exitCode = 1;
     }

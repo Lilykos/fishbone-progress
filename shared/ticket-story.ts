@@ -24,7 +24,7 @@ export interface TimelineStep {
 // ticket was the one working (older entries, recorded before tags existed).
 export type Link = "tagged" | "by-time";
 
-export interface TicketStory {
+interface TicketStory {
   timeline: TimelineStep[];
   workedMin: number;
   deliverables: Deliverable[];
@@ -40,6 +40,7 @@ function labelFor(status: TicketStatus, stage: string | undefined, first: boolea
   return status === "not_started" ? { kind: "reset" } : { kind: "status", status };
 }
 
+// Exported for tests.
 export function ticketTimeline(ticket: Ticket, nowMs: number): TimelineStep[] {
   const steps: TimelineStep[] = [];
   let status: TicketStatus = "not_started";
@@ -53,7 +54,7 @@ export function ticketTimeline(ticket: Ticket, nowMs: number): TimelineStep[] {
     if (index === 0 || statusChanged || (stageChanged && status === "working")) {
       steps.push({ at: change.at, until: null, label: labelFor(status, stage, index === 0), status, notes: [], minutes: null });
     }
-    if (change.note) steps[steps.length - 1].notes.push(change.note);
+    if (change.note) steps[steps.length - 1]!.notes.push(change.note);
   });
   steps.forEach((step, index) => {
     const next = steps[index + 1];

@@ -2,7 +2,7 @@
 // old `--estimate` still works and converts to points with a note; a size that is
 // not 1, 2, 3, 5 or 8 is refused with the valid ones.
 import assert from "node:assert/strict";
-import { appendFile, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ import { readProgress } from "./progress-file.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each run gets its own.
-const HOME = await throwawayFileHome("points-home-");
+await throwawayFileHome("points-home-");
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd })).stdout;
 
@@ -60,10 +60,11 @@ test("ticket add --points 3 sizes the ticket and says so", async (t) => {
   const added = await w.run("ticket", "add", "x", "--points", "3");
   assert.equal(added.code, 0);
   assert.equal(added.text, "Added T01: x (3 points)");
-  const [, ticketAdd] = await logLines(w.store);
+  const lines = await logLines(w.store);
+  const ticketAdd = lines[1]!;
   assert.equal(ticketAdd.points, 3, "the event records the points");
   assert.equal(ticketAdd.estimateMin, undefined, "and no minutes");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].points, 3);
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.points, 3);
 });
 
 test("--points takes only 1, 2, 3, 5 or 8, and a refused size writes nothing", async (t) => {
@@ -85,7 +86,8 @@ test("--estimate still works: 90 minutes records 3 points with a note", async (t
   assert.equal(added.code, 0);
   assert.match(added.text, /^Added T01: x \(3 points\)/, "the ticket is sized 3 points");
   assert.match(added.text, /Note: --estimate is the old way; sized 3 points \(from 90m\)$/, "a note says how it was sized");
-  const [, ticketAdd] = await logLines(w.store);
+  const lines = await logLines(w.store);
+  const ticketAdd = lines[1]!;
   assert.equal(ticketAdd.points, 3);
 });
 
@@ -115,7 +117,7 @@ test("no size on ticket add defaults to 2 points, and the output says so", async
   const added = await w.run("ticket", "add", "x");
   assert.equal(added.code, 0, "no flag is no longer an error");
   assert.match(added.text, /^Added T01: x \(2 points, the default; pass --points to size it\)$/, "the default is said");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].points, 2);
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.points, 2);
 });
 
 test("both --points and --estimate are refused: pick one", async (t) => {
@@ -131,13 +133,13 @@ test("ticket update --points re-sizes, and --estimate converts", async (t) => {
   await w.run("start", "Run");
   await w.run("ticket", "add", "x", "--points", "2");
   assert.equal((await w.run("ticket", "update", "T01", "--points", "5")).text, "Updated T01: points 5");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].points, 5);
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.points, 5);
   const converted = await w.run("ticket", "update", "T01", "--estimate", "200");
   assert.match(converted.text, /^Updated T01: points 8/, "200m is 8 points");
   assert.match(converted.text, /sized 8 points \(from 200m\)/);
-  assert.equal((await w.dashboard()).dashboard.tickets[0].points, 8);
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.points, 8);
   assert.equal((await w.run("ticket", "update", "T01", "--points", "4")).code, 1, "a refused size changes nothing");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].points, 8);
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.points, 8);
 });
 
 test("show reads points and actual time, and an old minute-estimate log still loads sized by the buckets", async (t) => {

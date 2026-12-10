@@ -30,7 +30,9 @@ test("the two passes run every *.test.ts file exactly once", () => {
 });
 
 test("the browser pass holds exactly the browser checks, at the low cap", () => {
-  const [browser, suite] = planTestRuns();
+  const passes = planTestRuns();
+  const browser = passes[0]!;
+  const suite = passes[1]!;
   assert.deepEqual(browser.files, listed("test-support/browser-*.test.ts"));
   assert.equal(browser.concurrency, BROWSER_CONCURRENCY);
   assert.equal(BROWSER_CONCURRENCY, 2);
@@ -57,7 +59,9 @@ test("nested, root-level and top-level tests are found; node_modules and hidden 
     await mkdir(join(root, ...parts.slice(0, -1)), { recursive: true });
     await writeFile(join(root, file), "// a stand-in test file for planTestRuns\n");
   }
-  const [browser, suite] = planTestRuns(root);
+  const passes = planTestRuns(root);
+  const browser = passes[0]!;
+  const suite = passes[1]!;
   assert.deepEqual(browser.files, ["test-support/browser-thing.test.ts"]);
   assert.deepEqual(suite.files, [
     "client/a.test.ts",
@@ -80,8 +84,8 @@ test("a failing pass does not stop the other and fails the run", () => {
     },
   );
   assert.equal(calls.length, 2);
-  assert.ok(calls[0].args.includes("--test-concurrency=2"));
-  assert.ok(calls[1].args.includes("--test-concurrency=4"));
+  assert.ok(calls[0]!.args.includes("--test-concurrency=2"));
+  assert.ok(calls[1]!.args.includes("--test-concurrency=4"));
   assert.equal(status, 1);
 });
 

@@ -6,7 +6,7 @@
 import { type PluginWorkspacePanelProps, orcaFrame } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import type { DeliverableReview } from "../shared/dashboard";
 import { MAX_REVIEW_COMMENT_CHARS, type ReviewState as ReviewStateName } from "../shared/events";
@@ -21,7 +21,7 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // What a state is called, in the reader's words. No review line at all is Ready
 // to review, which is also how every log written before #53 reads.
-export function reviewLabel(m: ProgressMessages, state: ReviewStateName | undefined): string {
+function reviewLabel(m: ProgressMessages, state: ReviewStateName | undefined): string {
   if (state === "reviewed") return m.reviewReviewed;
   if (state === "changes_requested") return m.reviewChanges;
   return m.reviewReady;

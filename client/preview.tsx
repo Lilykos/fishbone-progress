@@ -1,7 +1,7 @@
 import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Image, type LayoutChangeEvent, Platform, Pressable, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { ATTACHMENT_ROW, type Attachment, AttachmentList, isHostOpenable, isPreviewable } from "./attachments";
 import { errorText } from "./errors";
@@ -19,7 +19,7 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // The other previewable files beside this one (a question's images, a ticket's
 // screenshots), for Previous and Next. Only shown when there's more than one.
-export interface Gallery {
+interface Gallery {
   items: Attachment[];
   onSelect(attachment: Attachment): void;
 }
@@ -120,11 +120,11 @@ export function PreviewContent({
     if (index < 0 || items.length < 2) return;
     const step = (lastIndex.current - index + items.length) % items.length === 1 ? -1 : 1;
     lastIndex.current = index;
-    const next = items[(index + step + items.length) % items.length];
+    const next = items[(index + step + items.length) % items.length]!;
     if (!isPieced(previewKind(next.path ?? ""))) void queryClient.prefetchQuery(previewQuery(next));
   }, [attachment.ref, items.length]);
   // Previous and Next, wrapping at the ends. Left and right arrows do the same.
-  const step = (offset: number) => gallery?.onSelect(items[(index + offset + items.length) % items.length]);
+  const step = (offset: number) => gallery?.onSelect(items[(index + offset + items.length) % items.length]!);
   const inGallery = index >= 0;
   const canStep = inGallery && items.length > 1;
   useArrowKeys(canStep ? step : null);
@@ -393,6 +393,7 @@ function estimatedHeight(
 // takes at least one line.
 const MIN_MARKDOWN_LINE = 12;
 
+// Exported for tests.
 export function markdownFloor(markdown: string): number {
   let lines = 0;
   for (const line of markdown.split("\n")) if (line.trim()) lines++;
@@ -441,6 +442,7 @@ function imageSize(uri: string): Promise<{ width: number | null; ratio: number |
 // Height the dialog has for the preview before it must scroll: Paseo caps the card
 // at 85% of the window (inside a 24px margin), less its header and padding, the
 // path caption (17px after an 8px gap) and the footer (30px after a 20px gap).
+// Exported for tests.
 export function roomForContent(windowHeight: number): number {
   return (windowHeight - 48) * 0.85 - 57 - 48 - (8 + 17) - (20 + 30);
 }

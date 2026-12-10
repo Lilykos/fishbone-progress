@@ -10,6 +10,7 @@ import type { NeedsYouReport } from "../shared/rpc.ts";
 // and never shows a failed read as if the workspace were settled.
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function findAll(node: unknown, match: (element: Element) => boolean): Element[] {

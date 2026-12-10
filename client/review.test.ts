@@ -16,14 +16,14 @@ import type { DeliverableReview } from "../shared/dashboard.ts";
 
 const colors = orcaTheme.colors;
 
-type Reply = (name: string, input: any) => unknown;
+type Reply = (name: string, input: unknown) => unknown;
 
 // The panel's worker, answered as the test scripts it.
 async function panel(replies: Reply) {
-  const requests: [string, any][] = [];
+  const requests: [string, unknown][] = [];
   (globalThis as Record<string, unknown>).orca = {
     plugin: {
-      request: async (name: string, input: any) => {
+      request: async (name: string, input: unknown) => {
         requests.push([name, input]);
         return replies(name, input);
       },
@@ -104,7 +104,7 @@ test("a deliverable's review state is drawn as words, with the comment the owner
 });
 
 test("Reviewed is one press: the panel names the deliverable and the worker records it", async () => {
-  const requests = await panel((_name, input) => ({ state: "recorded", review: { state: input.state, at: "2026-11-26T10:10:00.000Z" } }));
+  const requests = await panel((_name, input) => ({ state: "recorded", review: { state: (input as { state: string }).state, at: "2026-11-26T10:10:00.000Z" } }));
   const view = await mount(h(ReviewControls, { colors, workspaceId: "w", deliverableId: "D1", title: "Panel screenshot", addedAt: ADDED_AT, review: undefined }));
   await press(button(view.container, /Mark Panel screenshot reviewed/));
   assert.deepEqual(requests, [["adapter.record-review", { workspaceId: "w", deliverableId: "D1", state: "reviewed", expectAddedAt: ADDED_AT }]]);

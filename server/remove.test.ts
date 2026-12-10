@@ -19,7 +19,7 @@ async function tempHome(t: TestContext) {
 }
 
 // A checkout of the plugin, the way a development folder looks.
-async function tempPlugin(t: TestContext, home: string) {
+async function tempPlugin(_t: TestContext, home: string) {
   const directory = join(home, "checkout");
   await mkdir(join(directory, "skills", "fishbone-progress"), { recursive: true });
   await writeFile(join(directory, "orca-plugin.json"), JSON.stringify({ id: "fishbone-progress" }));
@@ -44,16 +44,16 @@ async function fakeSkillshare(t: TestContext) {
     if (command === "list") return { code: 0, stdout: JSON.stringify([...entries].map(([name, from]) => ({ name, source: from }))), stderr: "" };
     if (command === "diff") return { code: 0, stdout: JSON.stringify({ targets: [] }), stderr: "" };
     if (command === "install") {
-      const from = rest[0];
-      const name = rest[rest.indexOf("--name") + 1];
+      const from = rest[0]!;
+      const name = rest[rest.indexOf("--name") + 1]!;
       await rm(join(source, name), { recursive: true, force: true });
       await cp(from, join(source, name), { recursive: true });
       entries.set(name, from);
       return { code: 0, stdout: "{}", stderr: "" };
     }
     if (command === "uninstall") {
-      entries.delete(rest[0]);
-      await rm(join(source, rest[0]), { recursive: true, force: true });
+      entries.delete(rest[0]!);
+      await rm(join(source, rest[0]!), { recursive: true, force: true });
       return { code: 0, stdout: "{}", stderr: "" };
     }
     if (command === "sync") return { code: 0, stdout: "{}", stderr: "" };

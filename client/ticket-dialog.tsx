@@ -170,7 +170,7 @@ export function TicketStoryView({
             .map((_, index) => index)
             .reverse()
             .map((index) => {
-              const step = steps[index];
+              const step = steps[index]!;
               const current = index === lastIndex;
               const waiting = current && Boolean(ticket.waitingFor);
               // The current step names the chat that holds the ticket, as the row's does.
@@ -374,7 +374,7 @@ export function TicketStoryView({
         </View>
       ) : null}
 
-      {byTime && (current.id === "activity" || current.id === "questions") ? (
+      {byTime && current && (current.id === "activity" || current.id === "questions") ? (
         <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.byTimeHint(ticket.id, ITEM_LABEL)}</Text>
       ) : null}
     </View>

@@ -18,7 +18,7 @@ function cleanCut(bytes: Uint8Array): Uint8Array {
 function wholeCharacters(bytes: Uint8Array): number {
   const end = bytes.length;
   for (let back = 1; back <= Math.min(4, end); back++) {
-    const byte = bytes[end - back];
+    const byte = bytes[end - back]!;
     if (isContinuationByte(byte)) continue;
     return sequenceLength(byte) > back ? end - back : end;
   }
@@ -35,6 +35,7 @@ function sequenceLength(leadByte: number): number {
 
 // `path` is the daemon's node:path, passed in because Paseo refuses Node modules
 // in shared code.
+// Exported for tests.
 export interface FileLocation {
   root: string;
   folder: string;
@@ -56,7 +57,7 @@ function fenceFrontMatter(text: string): string {
   const end = close.exec(text.slice(open[0].length));
   if (!end) return text;
   const body = text.slice(open[0].length, open[0].length + end.index);
-  const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/^[ \t]*(`+)/gm), (match) => match[1].length + 1)));
+  const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/^[ \t]*(`+)/gm), (match) => match[1]!.length + 1)));
   return `${fence}yaml\n${body}${fence}${text.slice(open[0].length + end.index + end[0].length)}`;
 }
 
@@ -107,13 +108,13 @@ function scanLines(source: string): Line[] {
       line.kind = "blank";
     } else {
       const item = ITEM.test(rest);
-      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(rest)?.[1].length ?? 0;
+      const heading = /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(rest)?.[1]?.length ?? 0;
       if (list && indent === 0 && !item && (previous?.kind === "blank" || heading)) list = false;
       const paragraphAbove = previous?.kind === "text" && !previous.headingLevel && !previous.definition;
       if (indent >= 4 && !list && !paragraphAbove) line.kind = "indented-code";
       else if (FENCE.test(rest) && (indent < 4 || list)) {
         line.kind = "fence-open";
-        fence = { run: FENCE.exec(rest)![1], quotes, indent: list ? indent : 0 };
+        fence = { run: FENCE.exec(rest)![1]!, quotes, indent: list ? indent : 0 };
       } else {
         if (item) list = true;
         line.topLevelItem = item && quotes === 0 && indent < 2;
@@ -182,11 +183,11 @@ function rewriteTargets(source: string, where: FileLocation): string {
   const lines = scanLines(source);
   const edits: Edit[] = [];
   for (let first = 0; first < lines.length; first++) {
-    if (lines[first].kind !== "text") continue;
+    if (lines[first]!.kind !== "text") continue;
     let last = first;
-    while (last + 1 < lines.length && lines[last + 1].kind === "text") last++;
-    const offset = lines[first].start;
-    const text = source.slice(offset, lines[last].end);
+    while (last + 1 < lines.length && lines[last + 1]!.kind === "text") last++;
+    const offset = lines[first]!.start;
+    const text = source.slice(offset, lines[last]!.end);
     const { mask } = codeAndCommentMask(text);
     const add = (start: number, end: number, target: string, image: boolean) => {
       const replacement = localTarget(target, where, image);
@@ -194,19 +195,19 @@ function rewriteTargets(source: string, where: FileLocation): string {
     };
     inlineTargets(text, mask, add);
     for (let index = first; index <= last; index++) {
-      if (!lines[index].definition) continue;
-      const lineText = source.slice(lines[index].start, lines[index].end);
+      if (!lines[index]!.definition) continue;
+      const lineText = source.slice(lines[index]!.start, lines[index]!.end);
       const target = definitionTarget(lineText);
-      if (target && !mask[lines[index].start - offset + target.start])
-        add(lines[index].start - offset + target.start, lines[index].start - offset + target.end, target.target, false);
+      if (target && !mask[lines[index]!.start - offset + target.start])
+        add(lines[index]!.start - offset + target.start, lines[index]!.start - offset + target.end, target.target, false);
     }
     for (const tag of text.matchAll(/<(img|a)\b[^>]*>/gi)) {
       if (mask[tag.index]) continue;
-      const name = tag[1].toLowerCase() === "img" ? "src" : "href";
+      const name = tag[1]!.toLowerCase() === "img" ? "src" : "href";
       const attribute = new RegExp(`(?<=\\s)${name}[ \\t\\n]*=[ \\t\\n]*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i").exec(tag[0]);
       if (!attribute) continue;
-      const value = attribute[1] ?? attribute[2] ?? attribute[3];
-      const start = tag.index + attribute.index + attribute[0].length - value.length - (attribute[3] === undefined ? 1 : 0);
+      const value = attribute[1] ?? attribute[2] ?? attribute[3] ?? "";
+      const start = tag.index + attribute.index + attribute[0]!.length - value.length - (attribute[3] === undefined ? 1 : 0);
       add(start, start + value.length, value, name === "src");
     }
     first = last;
@@ -257,8 +258,8 @@ function inlineDestination(text: string, from: number): { start: number; end: nu
   } else {
     let depth = 0;
     for (; index < text.length; index++) {
-      const character = text[index];
-      if (character === "\\" && isPunctuation(text[index + 1])) index++;
+      const character = text.charAt(index);
+      if (character === "\\" && isPunctuation(text.charAt(index + 1))) index++;
       else if (character === "(") depth++;
       else if (character === ")" && depth-- === 0) break;
       else if (/[\s\x00-\x1f]/.test(character)) break;
@@ -282,7 +283,7 @@ function definitionTarget(line: string): { start: number; end: number; target: s
   const start = skipSpace(line, QUOTES.exec(line)![0].length + label[0].length);
   let end = start;
   if (line[start] === "<") end = angleEnd(line, start) + 1;
-  else while (end < line.length && !/\s/.test(line[end])) end++;
+  else while (end < line.length && !/\s/.test(line.charAt(end))) end++;
   if (end <= start) return null;
   const after = line.slice(end);
   if (after.trim() && !/^\s+("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\))\s*$/.test(after)) return null;
@@ -291,25 +292,25 @@ function definitionTarget(line: string): { start: number; end: number; target: s
 
 function angleEnd(text: string, open: number): number {
   for (let index = open + 1; index < text.length; index++) {
-    if (text[index] === "\\") index++;
-    else if (text[index] === ">") return index;
-    else if (text[index] === "<" || text[index] === "\n") return -1;
+    if (text.charAt(index) === "\\") index++;
+    else if (text.charAt(index) === ">") return index;
+    else if (text.charAt(index) === "<" || text.charAt(index) === "\n") return -1;
   }
   return -1;
 }
 
 function titleEnd(text: string, open: number): number {
-  const close = text[open] === "(" ? ")" : text[open];
+  const close = text.charAt(open) === "(" ? ")" : text.charAt(open);
   for (let index = open + 1; index < text.length; index++) {
-    if (text[index] === "\\") index++;
-    else if (text[index] === close) return index + 1;
+    if (text.charAt(index) === "\\") index++;
+    else if (text.charAt(index) === close) return index + 1;
   }
   return -1;
 }
 
 function skipSpace(text: string, index: number): number {
   let newlines = 0;
-  while (index < text.length && /[ \t\n]/.test(text[index]) && (text[index] !== "\n" || newlines++ === 0)) index++;
+  while (index < text.length && /[ \t\n]/.test(text.charAt(index)) && (text.charAt(index) !== "\n" || newlines++ === 0)) index++;
   return index;
 }
 
@@ -369,32 +370,34 @@ function encodeTarget(path: string): string {
   return encoded;
 }
 
+// Exported for tests.
 export function flattenHeadings(markdown: string, level: number): string {
   let result = "";
   let last = 0;
   for (const line of scanLines(markdown)) {
     if (!line.headingLevel) continue;
     const marks = /^((?:[ ]{0,3}>[ ]?)*[ ]{0,3})#+/.exec(markdown.slice(line.start, line.end))!;
-    result += markdown.slice(last, line.start + marks[1].length) + "#".repeat(level);
-    last = line.start + marks[0].length;
+    result += markdown.slice(last, line.start + marks[1]!.length) + "#".repeat(level);
+    last = line.start + marks[0]!.length;
   }
   return result + markdown.slice(last);
 }
 
+// Exported for tests.
 export function dropTitle(markdown: string): string {
   const lines = scanLines(markdown);
   let index = lines.findIndex((line) => line.kind !== "blank");
   if (isFrontMatter(markdown, lines[index])) {
-    while (index < lines.length && lines[index].kind !== "fence-close") index++;
-    while (++index < lines.length && lines[index].kind === "blank");
+    while (index < lines.length && lines[index]!.kind !== "fence-close") index++;
+    while (++index < lines.length && lines[index]!.kind === "blank");
   }
   const title = lines[index];
   if (!title || title.kind !== "text") return markdown;
-  const underline = lines[index + 1]?.kind === "text" && /^ {0,3}=+[ \t]*$/.test(markdown.slice(lines[index + 1].start, lines[index + 1].end));
+  const underline = lines[index + 1]?.kind === "text" && /^ {0,3}=+[ \t]*$/.test(markdown.slice(lines[index + 1]!.start, lines[index + 1]!.end));
   if (title.headingLevel !== 1 && (title.headingLevel || title.topLevelItem || !underline)) return markdown;
   let next = index + (underline && title.headingLevel !== 1 ? 2 : 1);
   while (lines[next]?.kind === "blank") next++;
-  return markdown.slice(0, title.start) + (next < lines.length ? markdown.slice(lines[next].start) : "");
+  return markdown.slice(0, title.start) + (next < lines.length ? markdown.slice(lines[next]!.start) : "");
 }
 
 function isFrontMatter(markdown: string, line: Line | undefined): boolean {
@@ -403,19 +406,20 @@ function isFrontMatter(markdown: string, line: Line | undefined): boolean {
 
 type Unit = { kind: "paragraph" | "item" | "fence" | "code"; start: number; end: number; visible: number; heading: boolean; lines: Line[] };
 
+// Exported for tests.
 export function markdownExcerpt(markdown: string, maxChars: number): { text: string; more: boolean } {
   const body = dropTitle(markdown);
   const { units, definitions } = blockUnits(body);
   if (!units.length) return { text: "", more: false };
   for (const each of units) each.visible = visibleLength(body, each, maxChars);
   let taken = 0;
-  for (let total = 0; taken < units.length && (taken === 0 || total + units[taken].visible <= maxChars); taken++) total += units[taken].visible;
-  if (taken > 1 && units[taken - 1].heading) taken--;
-  const first = units[0];
-  const { end, closing } = taken === 1 && first.visible > 2 * maxChars ? cutFirstBlock(body, first, maxChars) : { end: units[taken - 1].end, closing: "" };
+  for (let total = 0; taken < units.length && (taken === 0 || total + units[taken]!.visible <= maxChars); taken++) total += units[taken]!.visible;
+  if (taken > 1 && units[taken - 1]!.heading) taken--;
+  const first = units[0]!;
+  const { end, closing } = taken === 1 && first.visible > 2 * maxChars ? cutFirstBlock(body, first, maxChars) : { end: units[taken - 1]!.end, closing: "" };
   const references = definitions.filter((line) => line.start < first.start || line.start >= end).map((line) => body.slice(line.start, line.end));
   const text = body.slice(first.start, end) + closing + (references.length ? `\n\n${references.join("\n")}` : "");
-  return { text, more: taken < units.length || end < units[taken - 1].end };
+  return { text, more: taken < units.length || end < units[taken - 1]!.end };
 }
 
 function blockUnits(body: string): { units: Unit[]; definitions: Line[] } {
@@ -457,7 +461,7 @@ function blockUnits(body: string): { units: Unit[]; definitions: Line[] } {
     afterBlank = line.kind === "blank";
   }
   close();
-  if (units.length && isFrontMatter(body, units[0].lines[0])) units.shift();
+  if (units.length && isFrontMatter(body, units[0]!.lines[0]!)) units.shift();
   return { units, definitions };
 }
 
@@ -465,12 +469,12 @@ function cutFirstBlock(body: string, first: Unit, maxChars: number): { end: numb
   const counted = first.kind === "fence" ? first.lines.filter((line) => line.kind === "fence-body") : first.lines;
   let kept = 0;
   for (let visible = 0; kept < counted.length; kept++) {
-    visible += counted[kept].end - counted[kept].start;
+    visible += counted[kept]!.end - counted[kept]!.start;
     if (kept && visible > maxChars) break;
   }
   if (kept === counted.length) return { end: first.end, closing: "" };
-  const fence = first.kind === "fence" ? /^([ \t>]*)(`{3,}|~{3,})/.exec(body.slice(first.start, first.lines[0].end)) : null;
-  return { end: counted[kept - 1].end, closing: fence ? `\n${fence[1]}${fence[2]}` : "" };
+  const fence = first.kind === "fence" ? /^([ \t>]*)(`{3,}|~{3,})/.exec(body.slice(first.start, first.lines[0]!.end)) : null;
+  return { end: counted[kept - 1]!.end, closing: fence ? `\n${fence[1]!}${fence[2]!}` : "" };
 }
 
 function visibleLength(body: string, unit: Unit, maxChars: number): number {
@@ -485,6 +489,7 @@ function visibleLength(body: string, unit: Unit, maxChars: number): number {
     .replace(/[*_`~[\]|\\]/g, "").length;
 }
 
+// Exported for tests.
 export function textExcerpt(text: string, maxChars: number): { text: string; more: boolean } {
   const whole = text.trimEnd();
   if (whole.length <= maxChars) return { text: whole, more: false };

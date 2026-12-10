@@ -4,9 +4,12 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import type { ProgressMessages } from "./i18n.ts";
+import { contextCurrentValue } from "../test-support/react-context.ts";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function findAll(node: unknown, matches: (props: Record<string, any>) => boolean): Element[] {
@@ -39,17 +42,17 @@ const colors = {
 };
 
 function harness(narrow = false) {
-  let messages: any;
-  const state = { cursor: 0, slots: [] as any[] };
+  let messages: ProgressMessages;
+  const state = { cursor: 0, slots: [] as unknown[] };
   const h = clientHarness(directory, {
     react: {
       ...React,
       // The narrow context starts false (#55); the null-default contexts stay null.
-      useContext: (context: any) => (context?._currentValue === null ? null : narrow),
-      useState: (initial: any) => {
+      useContext: (context: unknown) => (contextCurrentValue(context) === null ? null : narrow),
+      useState: (initial: unknown) => {
         const slot = state.cursor++;
-        if (!(slot in state.slots)) state.slots[slot] = typeof initial === "function" ? initial() : initial;
-        return [state.slots[slot], (next: any) => void (state.slots[slot] = typeof next === "function" ? next(state.slots[slot]) : next)];
+        if (!(slot in state.slots)) state.slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
+        return [state.slots[slot], (next: unknown) => void (state.slots[slot] = typeof next === "function" ? (next as (previous: unknown) => unknown)(state.slots[slot]) : next)];
       },
     },
     "react-native": { Platform: { OS: "web" }, View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", TextInput: "TextInput", Animated: { View: "Animated.View" } },

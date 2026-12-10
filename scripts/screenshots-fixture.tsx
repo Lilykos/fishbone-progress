@@ -55,7 +55,7 @@ type Line = Record<string, unknown> & { type: string };
 const lines: Array<[number, Line]> = [];
 const at = (minutesAgo: number, line: Line) => lines.push([minutesAgo, line]);
 const claim = (minutesAgo: number, id: string, by: string) =>
-  at(minutesAgo, { type: "ticket.claim", id, by, workspaceId: `${AGENTS[by].worktree}:local`, agentKind: AGENTS[by].agent, nativeAgentId: `native-${by}` });
+  at(minutesAgo, { type: "ticket.claim", id, by, workspaceId: `${AGENTS[by]!.worktree}:local`, agentKind: AGENTS[by]!.agent, nativeAgentId: `native-${by}` });
 const issue = (n: number) => ({ url: `https://github.com/example/shop/issues/${n}` });
 
 at(184, { type: "run.start", title: "Checkout redesign", itemLabel: "Ticket" });

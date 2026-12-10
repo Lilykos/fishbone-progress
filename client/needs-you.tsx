@@ -5,7 +5,7 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { getNeedsYou, type NeedsYouItem, type NeedsYouReport, type NeedsYouWorkspace } from "../shared/rpc";
 import { formatClientAgo, messages as m } from "./i18n";
@@ -15,10 +15,10 @@ import { stateInk } from "./surfaces";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
-export const NEEDS_YOU_POLL_MS = 5_000;
+const NEEDS_YOU_POLL_MS = 5_000;
 // Nothing waiting: all-workspace scans are cheap but not free, so a quiet panel
 // looks every half minute (#150 review).
-export const NEEDS_YOU_IDLE_MS = 30_000;
+const NEEDS_YOU_IDLE_MS = 30_000;
 
 const ICON: Record<NeedsYouItem["kind"], string> = {
   question: "MessageCircleQuestion",
@@ -108,6 +108,7 @@ function WorkspaceBlock({
 // The report, drawn. Exported without the polling hook so tests can render a
 // known report directly. Null or an absent `at` means the look has not finished:
 // that is unknown, not "nothing needs you".
+// Exported for tests.
 export function NeedsYouView({
   colors,
   report,

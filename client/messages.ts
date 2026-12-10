@@ -6,7 +6,7 @@ import type { WorkingIndicatorStyle } from "../shared/settings";
 import type { NoteKind } from "../shared/whats-new";
 
 // Text before and after a value the UI draws in its own style.
-export type Around = readonly [before: string, after: string];
+type Around = readonly [before: string, after: string];
 
 export interface ProgressMessages {
   status: Record<TicketStatus, string>;

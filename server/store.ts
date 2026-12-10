@@ -9,12 +9,13 @@ import { homedir } from "node:os";
 import { basename, join, normalize, resolve } from "node:path";
 import * as z from "zod";
 import { latestRun, parseProgress } from "../shared/dashboard.ts";
+import { PLUGIN_ID } from "../shared/plugin-id.ts";
 import type { SaveStatus } from "../shared/rpc.ts";
 import { readJsonState, writeJsonState } from "./json-state.ts";
 import { hasGitEntry, inGitFolder, outside } from "./paths.ts";
 import { makeFolder, makeFoldersIn, removeIn, runProgramResult, writeFileIn } from "./system.ts";
 
-const SAVE_RUNS_KEY = "fishbone-progress.saveRuns";
+const SAVE_RUNS_KEY = `${PLUGIN_ID}.saveRuns`;
 // Orca (#58): the result of the last save of the run, beside the working file
 // and outside the repo, so the panel can say what actually happened.
 const SAVE_STATUS_NAME = "history-save.json";
@@ -26,7 +27,7 @@ export type Store = { directory: string; shown: string };
 // #293: bounded like every other subprocess — local git answers in
 // milliseconds, so 10 s (over the 8 s `orca agent show` precedent) is generous
 // headroom that still stops a hung git from stalling a panel poll or a save.
-export const GIT_TIMEOUT_MS = 10_000;
+const GIT_TIMEOUT_MS = 10_000;
 
 export async function git(root: string, args: string[]): Promise<{ code: number; stdout: string }> {
   const { code, stdout } = await runProgramResult("git", ["-C", resolve(root), ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
@@ -40,7 +41,7 @@ export async function git(root: string, args: string[]): Promise<{ code: number;
 // data loss. Adding XDG support later must arrive as a migration, not a
 // path change.
 export function stateRoot(home = homedir()): string {
-  return join(home, ".local", "state", "fishbone-progress");
+  return join(home, ".local", "state", PLUGIN_ID);
 }
 
 // One folder per worktree on this computer, named so a person can tell which
@@ -99,7 +100,7 @@ export async function historyFolder(root: string): Promise<string | null> {
 }
 
 // A folder the user picked, as a clean path inside the worktree, or why not.
-export function checkFolder(raw: string): { folder: string } | { error: string } {
+function checkFolder(raw: string): { folder: string } | { error: string } {
   const trimmed = raw.trim().replace(/\/+$/, "");
   if (!trimmed) return { error: "Choose a folder" };
   const folder = normalize(trimmed);
@@ -129,6 +130,7 @@ export async function setHistoryFolder(root: string, raw: string | null): Promis
 // "20261001-064512-warn-when-scratch.jsonl": when the run started, then its
 // title as it was at the start, so the name never changes and two runs never
 // share one.
+// Exported for tests.
 export function runFileName(startedAt: string, title: string): string {
   const stamp = startedAt
     .replace(/\.\d+Z$/, "")

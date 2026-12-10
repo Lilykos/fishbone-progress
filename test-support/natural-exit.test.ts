@@ -361,7 +361,7 @@ test("a run whose leader exits is finished as soon as nothing it started is left
   if (!processGroups) return t.skip("only a POSIX process group says whether a leader's child is still running");
   const { run, pids } = await runTree(t, { body: "", sleeper: "setTimeout(() => {}, 150)", deadlineMs: 5_000 });
   assert.equal(pids.length, 2, "the run reported the leader and the child it started");
-  const [, sleeper] = pids;
+  const sleeper = pids[1]!;
   assert.equal(run.killed, false, "nothing had to be killed");
   assert.equal(run.code, 0, "the leader's own exit code is reported");
   assert.ok(run.elapsedMs < 3_000, `it settled when the group emptied, not at the deadline (${run.elapsedMs}ms)`);

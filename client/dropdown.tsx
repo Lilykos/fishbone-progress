@@ -28,7 +28,7 @@ export type DropdownItem<Value extends string> = {
   disabled?: boolean;
 };
 
-export type DropdownProps<Value extends string> = {
+type DropdownProps<Value extends string> = {
   colors: Colors;
   // "menu" lists actions; "listbox" lists choices, one of which is `selected`.
   role: "menu" | "listbox";

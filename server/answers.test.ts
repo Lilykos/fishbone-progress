@@ -15,7 +15,7 @@ import { outsideDirectory } from "./store.ts";
 
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-const HOME = await throwawayFileHome("answers-home-");
+await throwawayFileHome("answers-home-");
 
 const BASE = Date.parse("2026-11-26T09:00:00Z");
 const minutes = (minute: number) => new Date(BASE + minute * 60_000);
@@ -65,7 +65,7 @@ test("the agent acknowledges an answer the user recorded in the panel instead of
   assert.match(acknowledged.text, /acknowledged Q1/i, "the agent is told it confirmed the user's answer, not that it chose it");
   assert.match(acknowledged.text, /Build it now/, "and still what to do next");
   const { dashboard } = await w.dashboard();
-  const [question] = dashboard.questions.answered;
+  const question = dashboard.questions.answered[0]!;
   assert.equal(question.answer?.choice, "A");
   assert.equal(question.answer?.source, "panel", "the recording stays the user's");
   assert.equal(question.answer?.acknowledgedAt, minutes(5).toISOString());
@@ -81,7 +81,7 @@ test("the agent never overwrites an answer the user recorded with a different on
   assert.match(conflict.text, /panel|user/i);
   assert.equal((await w.answerEvents("Q1")).length, 1, "nothing was appended");
   const { dashboard } = await w.dashboard();
-  assert.equal(dashboard.questions.answered[0].answer?.choice, "A");
+  assert.equal(dashboard.questions.answered[0]!.answer?.choice, "A");
 });
 
 test("a second run of the agent's own answer records nothing", async (t) => {
@@ -95,7 +95,7 @@ test("a second run of the agent's own answer records nothing", async (t) => {
   assert.equal((await w.answerEvents("Q1")).length, 1);
   const { dashboard } = await w.dashboard();
   assert.deepEqual(
-    { at: dashboard.questions.answered[0].answer?.at, words: dashboard.questions.answered[0].answer?.words },
+    { at: dashboard.questions.answered[0]!.answer?.at, words: dashboard.questions.answered[0]!.answer?.words },
     { at: minutes(0).toISOString(), words: "stands out" },
   );
 });
@@ -107,7 +107,7 @@ test("an answer the agent records itself still reads exactly as before", async (
   assert.equal(recorded.code, 0);
   assert.match(recorded.text, /^Answered Q1: B \(not your recommendation, A\)\. Build it now\./);
   const { dashboard } = await w.dashboard();
-  assert.deepEqual(dashboard.questions.answered[0].answer, {
+  assert.deepEqual(dashboard.questions.answered[0]!.answer, {
     choice: "B",
     words: "private please",
     changedCourse: undefined,

@@ -142,6 +142,7 @@ export function RunBrowser({
 
 // Every run, newest first: its title, when it started, how it ended, and how
 // much of its work is still unfinished.
+// Exported for tests.
 export function RunList({
   colors,
   runs,
@@ -209,6 +210,7 @@ export function RunList({
 // there can be looked at with the same preview the live run uses — read from
 // that run's record, so the recovered report is inspectable again. Nothing here
 // writes to any run: the preview, the host open and the copy only read.
+// Exported for tests.
 export function RunDetail({
   colors,
   workspaceId,
@@ -403,7 +405,6 @@ function deliverableRow({
   deliverable,
   file,
   index,
-  directory,
   onOpen,
 }: {
   colors: Colors;
@@ -467,6 +468,7 @@ function deliverableRow({
 
 // Newest first, 10 at a time. A run with more updates than the reply carried
 // says how many it has.
+// Exported for tests.
 export function ActivityRows({ colors, activity, shownTotal }: { colors: Colors; activity: Activity[]; shownTotal: number }) {
   const paged = usePaged(activity);
   return (

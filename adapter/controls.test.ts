@@ -126,13 +126,13 @@ test("the question modes are a labelled radio group with every option and its de
   assert.equal(cards.length, 3);
   assert.deepEqual(cards.map((card) => card.getAttribute("aria-checked")), ["false", "true", "false"]);
   for (const [index, mode] of MODES.entries()) {
-    assert.match(cards[index].textContent ?? "", new RegExp(mode.label), `card ${index} names its mode`);
-    assert.match(cards[index].textContent ?? "", new RegExp(mode.description.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `card ${index} explains what the agent does`);
+    assert.match(cards[index]!.textContent ?? "", new RegExp(mode.label), `card ${index} names its mode`);
+    assert.match(cards[index]!.textContent ?? "", new RegExp(mode.description.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `card ${index} explains what the agent does`);
   }
   // Radio-group semantics: only the checked card is a tab stop.
   assert.deepEqual(cards.map((card) => card.tabIndex), [-1, 0, -1]);
 
-  await act(async () => void cards[2].click());
+  await act(async () => void cards[2]!.click());
   assert.deepEqual(chosen, ["keep-building"], "a click picks that mode");
   await view.unmount();
 });
@@ -142,26 +142,26 @@ test("arrow keys, Home and End move the mode selection and the focus", async () 
   const view = await render(h(RadioCards, { value: "work-around", options: MODES, label: "When an agent asks you a question", onValueChange: (next: string) => void chosen.push(next) }));
   const cards = [...view.container.querySelectorAll<HTMLElement>('[role="radio"]')];
 
-  await act(async () => void cards[1].focus());
-  await press(cards[1], "ArrowDown");
+  await act(async () => void cards[1]!.focus());
+  await press(cards[1]!, "ArrowDown");
   assert.equal(chosen.at(-1), "keep-building", "ArrowDown moves to the next mode");
   assert.equal(document.activeElement, cards[2], "focus follows the selection");
-  await press(cards[2], "ArrowDown");
+  await press(cards[2]!, "ArrowDown");
   assert.equal(chosen.at(-1), "stop", "ArrowDown wraps around");
   assert.equal(document.activeElement, cards[0]);
-  await press(cards[0], "ArrowUp");
+  await press(cards[0]!, "ArrowUp");
   assert.equal(chosen.at(-1), "keep-building", "ArrowUp wraps the other way");
   assert.equal(document.activeElement, cards[2]);
-  await press(cards[2], "Home");
+  await press(cards[2]!, "Home");
   assert.equal(chosen.at(-1), "stop", "Home selects the first mode");
   assert.equal(document.activeElement, cards[0]);
-  await press(cards[0], "End");
+  await press(cards[0]!, "End");
   assert.equal(chosen.at(-1), "keep-building", "End selects the last mode");
   assert.equal(document.activeElement, cards[2]);
 
-  await press(cards[2], " ");
+  await press(cards[2]!, " ");
   assert.equal(chosen.at(-1), "keep-building", "Space picks the focused mode");
-  await press(cards[2], "Enter");
+  await press(cards[2]!, "Enter");
   assert.equal(chosen.at(-1), "keep-building", "Enter picks the focused mode");
   assert.equal(chosen.length, 7, "no other key changed the mode");
   await view.unmount();
@@ -177,9 +177,9 @@ test("a radio card can carry a preview beside its label, and its accessible name
   const view = await render(h(RadioCards, { value: "spinner", options, label: "Working indicator", onValueChange: () => {} }));
   const cards = [...view.container.querySelectorAll<HTMLElement>('[role="radio"]')];
   assert.equal(cards.length, 2);
-  assert.ok(cards[0].querySelector('[data-testid="preview-spinner"]'), "the first card draws its preview");
-  assert.ok(cards[1].querySelector('[data-testid="preview-braille"]'), "the second too");
-  assert.equal(cards[1].getAttribute("aria-label"), "Braille", "the preview never becomes the card's name");
-  assert.equal(cards[1].getAttribute("aria-checked"), "false");
+  assert.ok(cards[0]!.querySelector('[data-testid="preview-spinner"]'), "the first card draws its preview");
+  assert.ok(cards[1]!.querySelector('[data-testid="preview-braille"]'), "the second too");
+  assert.equal(cards[1]!.getAttribute("aria-label"), "Braille", "the preview never becomes the card's name");
+  assert.equal(cards[1]!.getAttribute("aria-checked"), "false");
   await view.unmount();
 });

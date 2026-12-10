@@ -22,6 +22,7 @@ import { dashboardText, recapText } from "../shared/show.ts";
 import { formatBytes, formatClock, formatPoints, oneLine } from "../shared/format.ts";
 import { imageMimeType } from "../shared/attachments.ts";
 import { ITEM_LABEL, stripSelfNumber } from "../shared/task.ts";
+import { messageOf } from "../client/errors.ts";
 
 // Where Orca's CLI says a session is (#96): the workspace id `agents.list`
 // takes, the worktree path it encodes when it names one, and the agent kind.
@@ -51,8 +52,10 @@ export interface AgentPlacement {
 // typically the one measured answer. The repair lookup below is a single
 // bounded call, and a kind-less answer settles it for the session so later
 // commands pay neither phase for a repair that can never land.
+// Exported for tests.
 export const AGENT_SHOW_TIMEOUT_MS = 8_000;
 const AGENT_SHOW_RETRY_PAUSES_MS = [500, 650, 800];
+// Exported for tests.
 export const AGENT_SHOW_BUDGET_MS = 17_000;
 
 // The environment each agent harness sets for its own resumable session id —
@@ -118,6 +121,7 @@ function ownerOf(input: {
 // What `orca agent show <session> --json` says about a session, in the shape the
 // claim records. A worktree's id carries its path after "::"; a folder's does
 // not, and Orca's workspace list names its path instead.
+// Exported for tests.
 export function placementOf(shown: unknown): AgentPlacement | null {
   const places = (shown as { result?: { places?: unknown[] } } | null)?.result?.places;
   if (!Array.isArray(places) || !places.length) return null;
@@ -220,6 +224,7 @@ function ownerRepairs(dashboard: Dashboard, session: string | undefined, owner: 
   });
 }
 
+// Exported for tests.
 export interface CliOptions {
   cwd: string;
   now?: () => Date;
@@ -309,6 +314,7 @@ export function programName(): ProgramName {
 }
 
 // The dashboard the coordinator passed in the environment (#90), when it did.
+// Exported for tests.
 export function dashboardFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return env.FISHBONE_PROGRESS_DASHBOARD?.trim() || undefined;
 }
@@ -342,7 +348,7 @@ function takeDashboard(argv: string[]): { argv: string[]; dashboard?: string } {
   let dashboard: string | undefined;
   let seenCommandWord = false;
   for (let index = 0; index < argv.length; index++) {
-    const argument = argv[index];
+    const argument = argv[index]!;
     if (argument === "--dashboard") {
       const value = argv[++index];
       // Before any command word, a bare command word as the value is the
@@ -379,7 +385,7 @@ function dashboardTarget(options: CliOptions, dashboard: string, fromEnv: boolea
   try {
     root = dashboardRoot(options.cwd, dashboard)!;
   } catch (error) {
-    throw new UsageError(`${(error as Error).message}${hint}`);
+    throw new UsageError(`${messageOf(error)}${hint}`);
   }
   const store = findStore(root);
   if (!hasGitEntry(root) && !existsSync(store.directory)) {
@@ -453,9 +459,9 @@ function listOption(value: unknown): string[] {
 function parseOption(raw: string) {
   const match = /^\s*([A-Za-z])\s*=\s*(.+)$/.exec(raw);
   if (!match) throw new UsageError(`--option must look like "A=<label> | <consequence>", got "${raw}".`);
-  const [label, ...rest] = match[2].split("|").map((part) => part.trim());
-  if (!label) throw new UsageError(`--option ${match[1].toUpperCase()} needs a label.`);
-  return { letter: match[1].toUpperCase(), label, consequence: rest.join(" | ") || undefined };
+  const [label, ...rest] = match[2]!.split("|").map((part) => part.trim());
+  if (!label) throw new UsageError(`--option ${match[1]!.toUpperCase()} needs a label.`);
+  return { letter: match[1]!.toUpperCase(), label, consequence: rest.join(" | ") || undefined };
 }
 
 const URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
@@ -637,7 +643,7 @@ function addedByOthers(events: ProgressEvent[], dashboard: Dashboard, agentId: s
   return dashboard.tickets.filter((ticket) => added.has(ticket.id) && !isSettled(ticket));
 }
 
-function addedByOthersText(tickets: Ticket[], dashboard: Dashboard): string {
+function addedByOthersText(tickets: Ticket[]): string {
   if (!tickets.length) return "";
   const label = ITEM_LABEL.toLowerCase();
   const one = tickets.length === 1;
@@ -1315,7 +1321,7 @@ async function copyOrExplain(
   try {
     return await copyIntoAttachments(worktree, source, options);
   } catch (error) {
-    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${(error as Error).message}. Record it from inside this worktree instead.`);
+    throw new UsageError(`Could not copy ${source} into this dashboard's attachments: ${messageOf(error)}. Record it from inside this worktree instead.`);
   }
 }
 
@@ -1428,7 +1434,7 @@ function specialHelp(name: string): string {
 }
 
 function leafHelp(name: string): string {
-  const command = commands[name];
+  const command = commands[name]!;
   return `Usage: ${USAGE_NAME} ${command.usage}\n\n${command.summary}`;
 }
 
@@ -1444,7 +1450,7 @@ function groupHelp(group: string): string {
   return [
     `Usage: ${USAGE_NAME} ${group} <command> [options]`,
     "",
-    ...groupLeaves(group).flatMap((name) => [`  ${commands[name].usage}`, `      ${commands[name].summary}`]),
+    ...groupLeaves(group).flatMap((name) => [`  ${commands[name]!.usage}`, `      ${commands[name]!.summary}`]),
   ].join("\n");
 }
 
@@ -1539,7 +1545,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         strict: true,
       });
     } catch (error) {
-      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} --version`);
+      err(`${messageOf(error)}\nUsage: ${USAGE_NAME} --version`);
       return 1;
     }
     if (parsedVersion.values.help) {
@@ -1566,20 +1572,20 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       out(help());
       return 0;
     }
-    if (path.length === 1 && SPECIAL_USAGE[path[0]]) {
-      out(specialHelp(path[0]));
+    if (path.length === 1 && SPECIAL_USAGE[path[0]!]) {
+      out(specialHelp(path[0]!));
       return 0;
     }
-    if (path.length === 1 && isGroup(path[0])) {
-      out(groupHelp(path[0]));
+    if (path.length === 1 && isGroup(path[0]!)) {
+      out(groupHelp(path[0]!));
       return 0;
     }
     if (path.length === 2 && commands[`${path[0]} ${path[1]}`]) {
       out(leafHelp(`${path[0]} ${path[1]}`));
       return 0;
     }
-    if (path.length === 1 && commands[path[0]]) {
-      out(leafHelp(path[0]));
+    if (path.length === 1 && commands[path[0]!]) {
+      out(leafHelp(path[0]!));
       return 0;
     }
     err(`Unknown command: ${[first, ...path].join(" ")}\n\n${help()}`);
@@ -1596,7 +1602,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     try {
       parsedSpecial = parseArgs({ args: requested, options: specialOptions, allowPositionals: true, strict: true });
     } catch (error) {
-      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
+      err(`${messageOf(error)}\nUsage: ${USAGE_NAME} ${SPECIAL_USAGE[first]}`);
       return 1;
     }
     if (parsedSpecial.values.help) {
@@ -1664,7 +1670,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       if (root === null) return 1;
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
-      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
+      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId));
       out(`Worktree: ${root}\n${modeLine(await readQuestionMode())}\n\n${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
@@ -1696,7 +1702,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         strict: true,
       });
     } catch (error) {
-      err(`${(error as Error).message}\nUsage: ${USAGE_NAME} ${first} <command> [options]`);
+      err(`${messageOf(error)}\nUsage: ${USAGE_NAME} ${first} <command> [options]`);
       return 1;
     }
     if (parsedGroup.values.help) {
@@ -1739,7 +1745,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
         strict: true,
       });
     } catch (error) {
-      throw new UsageError((error as Error).message);
+      throw new UsageError(messageOf(error));
     }
     if (parsed.values.help) {
       out(leafHelp(commandName));
@@ -1812,7 +1818,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
           workspace: options.workspace,
           agentPlace,
         });
-        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
+        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId));
         const by = <T extends EventDraft>(draft: T) => ({ ...draft, by: options.agentId });
         const own = event === null ? [] : Array.isArray(event) ? event : [event];
         const drafted = repairs.length || own.length ? [...repairs, ...own].map(by) : null;
@@ -1866,7 +1872,7 @@ if (isMain()) {
       process.exitCode = code;
     },
     (error) => {
-      console.error(error instanceof Error ? error.message : error);
+      console.error(messageOf(error));
       console.error(`Usage: ${programName()} <command> [--dashboard <path>]`);
       process.exitCode = 1;
     },

@@ -56,7 +56,7 @@ import { parseBlocks } from "../shared/blocks.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await throwawayFileHome("fishbone-progress-home-");
+await throwawayFileHome("fishbone-progress-home-");
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd })).stdout;
 
@@ -154,7 +154,7 @@ test("a name starting with two dots is inside the worktree", async (t) => {
   await writeFile(join(w.directory, "..notes", "a.md"), "# A");
   await w.run("deliverable", "add", "Notes", "..notes/a.md");
   const { dashboard } = await w.dashboard();
-  assert.equal(dashboard.deliverables[0].path, "..notes/a.md");
+  assert.equal(dashboard.deliverables[0]!.path, "..notes/a.md");
   assert.deepEqual(await previewDeliverable(w.directory, "D1"), { kind: "markdown", markdown: "# A", bytes: 3, truncated: false, path: await realpath(join(w.directory, "..notes/a.md")) });
 });
 
@@ -331,7 +331,7 @@ test("a ticket's story: its stages with durations, and what belongs to it exactl
       [{ kind: "status", status: "done" }, null],
     ],
   );
-  assert.deepEqual(story.timeline[2].notes, ["Build went fast"]);
+  assert.deepEqual(story.timeline[2]!.notes, ["Build went fast"]);
   assert.equal(Math.round(story.workedMin), 30);
   assert.deepEqual(
     story.activity.map((entry) => [entry.text, entry.link]),
@@ -467,7 +467,7 @@ test("tickets added and updated by the agent show up with ids, statuses, and the
     ],
     "--estimate converts to points (#230): 120m and 150m are 5, 75m is 3",
   );
-  assert.equal(dashboard.tickets[2].note, "Fixes after review");
+  assert.equal(dashboard.tickets[2]!.note, "Fixes after review");
   assert.deepEqual(dashboard.issues, []);
 });
 
@@ -584,9 +584,9 @@ test("a subagent in its own checkout records on its agent's dashboard", async (t
   assert.equal(await runIn(inWorkspace, w.directory, "deliverable", "add", "After", "shots/after.png"), 0, output.join("\n"));
   assert.equal(await runIn(inMainCheckout, w.directory, "ticker", "set", "Reviewing"), 0, output.join("\n"));
   const { dashboard } = await w.dashboard();
-  assert.equal(dashboard.tickets[0].stage, "Build");
+  assert.equal(dashboard.tickets[0]!.stage, "Build");
   assert.equal(
-    dashboard.deliverables[0].path,
+    dashboard.deliverables[0]!.path,
     join(".claude", "worktrees", "agent-1", "shots", "after.png"),
     "a path from the checkout opens from the workspace",
   );
@@ -607,7 +607,7 @@ test("a ticket can start in a stage, and an empty ticker hides it", async (t) =>
   await w.run("start", "Run");
   const added = await w.run("ticket", "add", "Step 01: Reproduce it", "--estimate", "20", "--status", "working", "--stage", "Verify");
   assert.equal(added.text, "Added T01: Step 01: Reproduce it (2 points). Note: --estimate is the old way; sized 2 points (from 20m), stage Verify");
-  const [ticket] = (await w.dashboard()).dashboard.tickets;
+  const ticket = (await w.dashboard()).dashboard.tickets[0]!;
   assert.deepEqual(
     { stage: ticket.stage, stageSince: ticket.stageSince, history: ticket.history },
     { stage: "Verify", stageSince: minutes(0).toISOString(), history: [{ at: minutes(0).toISOString(), status: "working", stage: "Verify" }] },
@@ -662,7 +662,7 @@ test("a long run's live dashboard stays inside Orca's reply budget", async (t) =
   const bytes = Buffer.byteLength(JSON.stringify({ output: result }), "utf8");
   assert.ok(bytes <= RUN_REPLY_BYTES, `the live reply is ${bytes} bytes, over the ${RUN_REPLY_BYTES} budget`);
   assert.ok(result.dashboard.activity.length < 30, "the oldest activity was left out instead of the reply being refused");
-  assert.equal(result.dashboard.activity[0].text.startsWith("Entry 29 "), true, "the newest entry is still there");
+  assert.equal(result.dashboard.activity[0]!.text.startsWith("Entry 29 "), true, "the newest entry is still there");
   assert.equal(result.trimmed?.activity?.total, 30, "the reply says how much activity the run has");
   assert.equal(result.trimmed?.activity?.shown, result.dashboard.activity.length);
 });
@@ -741,7 +741,7 @@ test("a reply over budget with nothing left to trim clamps the text and says so"
 test("the handler reads the requested workspace directory without calling Paseo", async (t) => {
   const w = await worktree(t);
   await w.run("start", "Run");
-  const paseo = new Proxy({} as PluginHandlerContext["paseo"], {
+  const paseo = new Proxy({} as object, {
     get() {
       throw new Error("must not call paseo");
     },
@@ -806,7 +806,7 @@ test("unchanged dashboards are reused until exact stale and reporting boundaries
   assert.strictEqual((await w.dashboard(30)).dashboard, stale, "exactly at the 30 minute quiet window is still inside it");
   const quiet = (await readProgress(w.store, new Date(minutes(30).getTime() + 1))).dashboard;
   assert.equal(quiet.reporting.length, 1);
-  assert.equal(quiet.reporting[0].ticketId, "T01");
+  assert.equal(quiet.reporting[0]!.ticketId, "T01");
   assert.deepEqual(quiet.stuck, [], "a quiet working ticket is not stuck");
   assert.strictEqual((await w.dashboard(60)).dashboard, quiet, "no further time changes remain");
   const rewound = (await w.dashboard(1)).dashboard;
@@ -923,7 +923,7 @@ test("a subagent's claim records its own checkout, not the coordinator's workspa
     workspace: { id: "identity:wt2:local:main", path: w.directory },
     agentShow: async () => ({ workspaceId: "identity:wt2:local:main", path: w.directory, agentKind: "claude" }),
   });
-  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  const owner = (await w.dashboard()).dashboard.tickets[0]!.owner;
   assert.equal(owner?.path, subagent, "the ticket row can name the subagent's own checkout");
   assert.equal(owner?.workspaceId, "identity:wt2:local:main", "its agent's Orca workspace is still the coordinator's");
 });
@@ -1066,7 +1066,7 @@ test("a claim records the session, its workspace and its worktree, and nobody el
   await w.runAs("coord", "ticket", "update", "T01", "--status", "working", "--stage", "Verify", "--note", "Checking it");
   await w.runAs("coord", "activity", "add", "Started the review", "--ticket", "T01");
   const { dashboard } = await w.dashboard();
-  const [ticket] = dashboard.tickets;
+  const ticket = dashboard.tickets[0]!;
   assert.deepEqual(ticket.owner, {
     agentId: "pi-1",
     workspaceId: "w-2",
@@ -1091,27 +1091,27 @@ test("a claim also starts the ticket it names, and leaves a blocked or working o
   assert.equal(claimed.code, 0, claimed.text);
   assert.match(claimed.text, /^Claimed T01.*working/, "the command says what it recorded");
   let { dashboard } = await w.dashboard();
-  assert.equal(dashboard.tickets[0].status, "working", "the claim starts the ticket");
-  assert.deepEqual(dashboard.tickets[0].owner, { agentId: "pi-1", workspaceId: undefined, path: w.directory, claimed: true });
+  assert.equal(dashboard.tickets[0]!.status, "working", "the claim starts the ticket");
+  assert.deepEqual(dashboard.tickets[0]!.owner, { agentId: "pi-1", workspaceId: undefined, path: w.directory, claimed: true });
   // A ticket waiting for another one is still the claimer's to start.
   const waiting = await w.runAs("pi-1", "ticket", "claim", "T02");
   assert.equal(waiting.code, 0, waiting.text);
   ({ dashboard } = await w.dashboard());
-  assert.equal(dashboard.tickets[1].status, "working");
-  assert.equal(dashboard.tickets[1].waitsFor, "T01", "waiting for another ticket is not unstarted");
+  assert.equal(dashboard.tickets[1]!.status, "working");
+  assert.equal(dashboard.tickets[1]!.waitsFor, "T01", "waiting for another ticket is not unstarted");
   // A blocked ticket stays blocked: the claim names the owner and changes nothing else.
   const blocked = await w.runAs("pi-1", "ticket", "claim", "T03");
   assert.equal(blocked.code, 0, blocked.text);
   assert.match(blocked.text, /blocked/);
   ({ dashboard } = await w.dashboard());
-  assert.equal(dashboard.tickets[2].status, "blocked", "a blocked ticket is not started by a claim");
-  assert.equal(dashboard.tickets[2].owner?.agentId, "pi-1");
+  assert.equal(dashboard.tickets[2]!.status, "blocked", "a blocked ticket is not started by a claim");
+  assert.equal(dashboard.tickets[2]!.owner?.agentId, "pi-1");
   // An already working ticket keeps its status, and the new owner.
   const again = await w.runAs("pi-2", "ticket", "claim", "T01");
   assert.equal(again.code, 0, again.text);
   ({ dashboard } = await w.dashboard());
-  assert.equal(dashboard.tickets[0].status, "working");
-  assert.equal(dashboard.tickets[0].owner?.agentId, "pi-2");
+  assert.equal(dashboard.tickets[0]!.status, "working");
+  assert.equal(dashboard.tickets[0]!.owner?.agentId, "pi-2");
   assert.equal(dashboard.issues.length, 0);
   // The command's own help says so.
   const help: string[] = [];
@@ -1126,10 +1126,10 @@ test("without a claim the last session that set the ticket working owns it", asy
   await w.runAs("pi-1", "ticket", "update", "T01", "--status", "working", "--stage", "Build");
   // Later notes and stages by anyone, including a coordinator, leave the owner alone.
   await w.runAs("coord", "ticket", "update", "T01", "--note", "Dispatched");
-  assert.deepEqual((await w.dashboard()).dashboard.tickets[0].owner, { agentId: "pi-1", claimed: false });
+  assert.deepEqual((await w.dashboard()).dashboard.tickets[0]!.owner, { agentId: "pi-1", claimed: false });
   // A ticket nobody ever set working has no owner to name.
   await w.run("ticket", "add", "Ticket 02: Later", "--estimate", "10");
-  assert.equal((await w.dashboard()).dashboard.tickets[1].owner, undefined);
+  assert.equal((await w.dashboard()).dashboard.tickets[1]!.owner, undefined);
 });
 
 test("the owner goes when the ticket is done or skipped, and a claim needs a session and an open ticket", async (t) => {
@@ -1229,7 +1229,8 @@ test("a terminal agent with no session id claims its ticket by the terminal hand
   assert.equal(claimed.code, 0, claimed.text);
   assert.match(claimed.text, /^Claimed T01: this session is working on it, and it is now working/);
   const { dashboard } = await w.dashboard();
-  const [one, two] = dashboard.tickets;
+  const one = dashboard.tickets[0]!;
+  const two = dashboard.tickets[1]!;
   assert.equal(one.status, "working", "a claim starts a ticket that hasn't started, as a session's does");
   assert.equal(one.owner?.terminalId, "term_abc123", "the owner records the terminal handle");
   assert.equal(one.owner?.agentId, undefined, "there is no session id, and none is invented");
@@ -1239,11 +1240,11 @@ test("a terminal agent with no session id claims its ticket by the terminal hand
   // Another session's notes, stages and status changes never move a terminal claim.
   await w.runAs("pi-2", "ticket", "update", "T01", "--status", "working", "--stage", "Verify");
   await w.runAs("pi-2", "ticket", "update", "T01", "--note", "Dispatched again");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.terminalId, "term_abc123", "the claim stands");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.terminalId, "term_abc123", "the claim stands");
 
   // A terminal agent that claims again stays the owner, and the same terminal's claim is what a reader sees.
   await w.runWith({ terminalHandle: "term_abc123" }, "ticket", "claim", "T01");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.terminalId, "term_abc123");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.terminalId, "term_abc123");
 });
 
 test("a claim with a session id keeps recording that session, not the terminal (#168)", async (t) => {
@@ -1251,7 +1252,7 @@ test("a claim with a session id keeps recording that session, not the terminal (
   await w.runAs("coord", "start", "Run");
   await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
   await w.runWith({ agentId: "pi-1", terminalHandle: "term_abc123" }, "ticket", "claim", "T01");
-  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  const owner = (await w.dashboard()).dashboard.tickets[0]!.owner;
   assert.equal(owner?.agentId, "pi-1");
   assert.equal(owner?.terminalId, undefined, "a session's claim is unchanged by the terminal it ran in");
 });
@@ -1262,7 +1263,7 @@ test("a claim outside Orca records the worktree it was run in, and an old log wi
   await w.runAs("coord", "ticket", "add", "One", "--estimate", "10", "--status", "working");
   // A session with no Orca workspace: the worktree the command resolved is the honest answer.
   await w.runWith({ agentId: "pi-1" }, "ticket", "claim", "T01");
-  const claimed = (await w.dashboard()).dashboard.tickets[0];
+  const claimed = (await w.dashboard()).dashboard.tickets[0]!;
   assert.equal(claimed.owner?.workspaceId, undefined);
   assert.equal(claimed.owner?.path, w.directory, "the worktree the command resolved");
   // A log from before #74 has no claim line, and still reads as it did.
@@ -1274,7 +1275,7 @@ test("a claim outside Orca records the worktree it was run in, and an old log wi
   await writeFile(log, kept);
   const old = await w.dashboard();
   assert.equal(old.dashboard.issues.length, 0, "nothing to complain about");
-  assert.deepEqual(old.dashboard.tickets[0].owner, { agentId: "coord", claimed: false }, "the fallback still names the session that set it working");
+  assert.deepEqual(old.dashboard.tickets[0]!.owner, { agentId: "coord", claimed: false }, "the fallback still names the session that set it working");
 });
 
 // The live shape of `orca agent show <orca session id> --json` (#96): a worktree
@@ -1344,7 +1345,7 @@ test("a claim records the workspace and kind Orca knows for the session, so its 
   assert.deepEqual(asked, ["51c9abe0-orca"], "the session is looked up once, by Orca's session id");
   assert.equal(claimed.text, "Claimed T01: this session is working on it, and it is now working", "the lookup says nothing in the output");
   const { dashboard } = await w.dashboard();
-  assert.deepEqual(dashboard.tickets[0].owner, {
+  assert.deepEqual(dashboard.tickets[0]!.owner, {
     agentId: "51c9abe0-orca",
     workspaceId: "w-pi-ticket::/repo/worktrees/pi-ticket",
     path: "/repo/worktrees/pi-ticket",
@@ -1363,7 +1364,7 @@ test("a claim still works when Orca can't say where the session is, recording wh
     const claimed = await w.runWith({ agentId: "51c9abe0-orca", agentShow }, "ticket", "claim", "T01");
     assert.equal(claimed.code, 0, "a failed lookup never fails the claim");
     assert.match(claimed.text, /^Claimed T01/);
-    const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+    const owner = (await w.dashboard()).dashboard.tickets[0]!.owner;
     assert.equal(owner?.workspaceId, undefined, "nothing invented");
     assert.equal(owner?.path, w.directory, "the worktree the command resolved");
     assert.equal(owner?.agentKind, undefined, "no kind is guessed");
@@ -1413,7 +1414,7 @@ test("a claim whose first lookups find nothing still records the full owner, aft
   assert.equal(calls, 3, "the lookup is tried again until it answers");
   assert.equal(clock.sleeps.length, 2, "one pause before each retry");
   for (const pause of clock.sleeps) assert.ok(pause >= 500 && pause <= 800, `a pause of ${pause} ms is between 500 and 800`);
-  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  const owner = (await w.dashboard()).dashboard.tickets[0]!.owner;
   assert.equal(owner?.workspaceId, "w-claude::/repo/worktrees/claude", "the workspace the lookup found");
   assert.equal(owner?.agentKind, "claude", "the kind the lookup found");
   assert.equal(owner?.path, "/repo/worktrees/claude", "the path the lookup found");
@@ -1430,7 +1431,7 @@ test("a lookup that never answers gives up after its retries and records the pat
   assert.equal(calls, 4, "the first lookup and three retries");
   assert.deepEqual(clock.sleeps.length, 3);
   assert.ok(clock.elapsed() <= AGENT_SHOW_BUDGET_MS, `the retries took ${clock.elapsed()} ms, over the ${AGENT_SHOW_BUDGET_MS} ms budget`);
-  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  const owner = (await w.dashboard()).dashboard.tickets[0]!.owner;
   assert.equal(owner?.workspaceId, undefined, "nothing invented");
   assert.equal(owner?.agentKind, undefined, "no kind is guessed");
   assert.equal(owner?.path, w.directory, "the path-only claim, as before");
@@ -1528,7 +1529,7 @@ test("a claim whose lookup answers after 3 s records its full owner (#285)", asy
     "T01",
   );
   assert.equal(claimed.code, 0, claimed.text);
-  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  const owner = (await w.dashboard()).dashboard.tickets[0]!.owner;
   assert.deepEqual(
     { workspaceId: owner?.workspaceId, path: owner?.path, agentKind: owner?.agentKind, nativeAgentId: owner?.nativeAgentId },
     { workspaceId: "w-claude::/repo/worktrees/claude", path: "/repo/worktrees/claude", agentKind: "claude", nativeAgentId: "busy-native" },
@@ -1550,7 +1551,7 @@ test("a claim recorded without its agent is repaired by the session's next comma
   });
   const late = await w.runWith({ agentId: "51c9abe0-late", ...clock.seam, agentShow: async () => null }, "ticket", "claim", "T01");
   assert.equal(late.code, 0);
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.agentKind, undefined, "the claim has no agent yet");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.agentKind, undefined, "the claim has no agent yet");
   const asked: string[] = [];
   const update = await w.runWith(
     {
@@ -1567,11 +1568,11 @@ test("a claim recorded without its agent is repaired by the session's next comma
   assert.equal(update.code, 0, update.text);
   assert.deepEqual(asked, ["51c9abe0-late"], "one lookup, for the session's own claim");
   const { dashboard } = await w.dashboard();
-  assert.equal(dashboard.tickets[0].stage, "Build", "the command's own change is recorded");
+  assert.equal(dashboard.tickets[0]!.stage, "Build", "the command's own change is recorded");
   // The claim already recorded its path (the worktree the command ran in), so the
   // repair keeps it and fills the three fields the claim lacked.
   assert.deepEqual(
-    { workspaceId: dashboard.tickets[0].owner?.workspaceId, path: dashboard.tickets[0].owner?.path, agentKind: dashboard.tickets[0].owner?.agentKind, nativeAgentId: dashboard.tickets[0].owner?.nativeAgentId },
+    { workspaceId: dashboard.tickets[0]!.owner?.workspaceId, path: dashboard.tickets[0]!.owner?.path, agentKind: dashboard.tickets[0]!.owner?.agentKind, nativeAgentId: dashboard.tickets[0]!.owner?.nativeAgentId },
     { workspaceId: "w-one", path: w.directory, agentKind: "claude", nativeAgentId: "repair-native" },
   );
 });
@@ -1592,7 +1593,7 @@ test("an owner repair moves no status, stage or time on any ticket (#285)", asyn
   const before = (await w.dashboard()).dashboard.tickets;
   const owners = before.map((ticket) => ticket.owner);
   assert.ok(owners.every((owner) => owner?.agentKind === undefined), "every claim lacks an agent");
-  assert.equal(before[2].status, "working", "the reopened ticket is working");
+  assert.equal(before[2]!.status, "working", "the reopened ticket is working");
   const at = new Date(T0 + 90 * 60_000).toISOString();
   const lines = ["T01", "T02", "T03"].map((id) =>
     JSON.stringify({ v: 1, ts: at, by: "51c9abe0-late", type: "ticket.owner", id, workspaceId: "w-repair", path: "/repo/worktrees/repair", agentKind: "claude", nativeAgentId: "late-native" }),
@@ -1619,7 +1620,7 @@ test("an owner repair fills only the fields its claim lacks (#285)", async (t) =
     join(w.store, "progress.jsonl"),
     `${JSON.stringify({ v: 1, ts: new Date(T0 + 60_000).toISOString(), by: "51c9abe0-full", type: "ticket.owner", id: "T01", workspaceId: "w-other", agentKind: "claude", nativeAgentId: "n-claude" })}\n`,
   );
-  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  const owner = (await w.dashboard()).dashboard.tickets[0]!.owner;
   assert.equal(owner?.workspaceId, "w-full", "the claim's own workspace stays");
   assert.equal(owner?.agentKind, "pi", "the claim's own kind stays");
   assert.equal(owner?.nativeAgentId, "n-claude", "the missing id is filled");
@@ -1660,7 +1661,7 @@ test("a failed owner repair changes nothing and never fails the command (#285)",
   assert.equal(result.code, 0, result.text);
   const log = (await readFile(join(w.store, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(log.filter((event) => event.type === "ticket.owner").length, 0, "nothing was recorded");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.agentKind, undefined);
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.agentKind, undefined);
 });
 
 // #285 review: the repair is one lookup. The claim's retries cover a launch race
@@ -1780,7 +1781,7 @@ test("an owner repair line carries only the fields its claim lacks (#285)", asyn
   assert.equal(repairs[0].agentKind, "claude");
   assert.equal(repairs[0].workspaceId, undefined, "the claim's own workspace is not rewritten");
   assert.equal(repairs[0].path, undefined, "the claim's own path is not rewritten");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.workspaceId, "w-claim", "and the claim keeps it");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.workspaceId, "w-claim", "and the claim keeps it");
 });
 
 test("a lookup that answers first time sleeps not at all (#279)", async (t) => {
@@ -1852,7 +1853,7 @@ test("a claim records the agent's own session id when its environment has one (#
     "claim",
     "T01",
   );
-  const owner = (await w.dashboard()).dashboard.tickets[0].owner;
+  const owner = (await w.dashboard()).dashboard.tickets[0]!.owner;
   assert.equal(owner?.agentKind, "claude");
   assert.equal(owner?.nativeAgentId, "fdee99df-native", "Claude's own resumable id, which agents.list reports");
   // Pi has no such environment variable, so a Pi claim records none.
@@ -1862,7 +1863,7 @@ test("a claim records the agent's own session id when its environment has one (#
     "claim",
     "T01",
   );
-  const pi = (await w.dashboard()).dashboard.tickets[0].owner;
+  const pi = (await w.dashboard()).dashboard.tickets[0]!.owner;
   assert.equal(pi?.agentKind, "pi");
   assert.equal(pi?.nativeAgentId, undefined, "a kind that publishes no id records none");
 });
@@ -1886,13 +1887,13 @@ test("a native id is recorded for a known kind, child-session flag or not (#96 F
   // No lookup answered, so the kind is unknown: reading any agent's variable could
   // record a nested launch's parent id.
   await w.runWith({ agentId: "51c9abe0-unknown", agentShow: async () => null }, "ticket", "claim", "T01");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.nativeAgentId, undefined, "no kind, no native id");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.nativeAgentId, undefined, "no kind, no native id");
   // Orca's own Claude chats carry CLAUDE_CODE_CHILD_SESSION=1 and their
   // CLAUDE_CODE_SESSION_ID is the session agents.list reports, so the flag must
   // not suppress the record.
   process.env.CLAUDE_CODE_CHILD_SESSION = "1";
   await w.runWith({ agentId: "51c9abe0-child", agentShow: async () => ({ workspaceId: "w-claude", agentKind: "claude" }) }, "ticket", "claim", "T01");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.nativeAgentId, "fdee99df-native", "an Orca Claude chat keeps its own id");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.nativeAgentId, "fdee99df-native", "an Orca Claude chat keeps its own id");
 });
 
 // #74 fix round 1: the owner a reopened ticket shows, and what a removal forgets.
@@ -1902,18 +1903,18 @@ test("a ticket reopened after done keeps the claim it was worked under, until so
   await w.runAs("coord", "ticket", "add", "One", "--estimate", "10");
   await w.runWith({ agentId: "pi-1", workspace: { id: "w-2", path: "/repo/worktrees/ticket-owner" } }, "ticket", "claim", "T01");
   await w.runAs("pi-1", "ticket", "update", "T01", "--status", "done");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner, undefined, "a finished ticket names no owner");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner, undefined, "a finished ticket names no owner");
   // Reopened by the coordinator: the claim is still the explicit statement about
   // who works this ticket, and a status change is not a claim.
   await w.runAs("coord", "ticket", "update", "T01", "--status", "working");
   assert.deepEqual(
-    (await w.dashboard()).dashboard.tickets[0].owner,
+    (await w.dashboard()).dashboard.tickets[0]!.owner,
     { agentId: "pi-1", workspaceId: "w-2", path: "/repo/worktrees/ticket-owner", claimed: true },
     "the claim survives the finished spell; the coordinator's reopen does not take it",
   );
   // Whoever works it next claims it, and the owner moves.
   await w.runWith({ agentId: "pi-2", workspace: { id: "w-3" } }, "ticket", "claim", "T01");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.agentId, "pi-2");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.agentId, "pi-2");
 });
 
 test("removing a ticket forgets its claim, so a hand-written log that reuses the id starts clean", async (t) => {
@@ -1939,7 +1940,7 @@ test("removing a ticket forgets its claim, so a hand-written log that reuses the
       by: "coord",
     })}\n`,
   );
-  const [ticket] = (await w.dashboard()).dashboard.tickets;
+  const ticket = (await w.dashboard()).dashboard.tickets[0]!;
   assert.equal(ticket.id, "T01", "the id is the same one");
   assert.equal(ticket.title, "Another");
   assert.deepEqual(ticket.owner, { agentId: "coord", claimed: false }, "the new ticket's own session, not the removed claim");
@@ -1952,12 +1953,12 @@ test("a claim with no Orca path records the command's worktree only when it is i
   // Orca names the workspace, and the plugin's launch hook says where the
   // session works: the command ran there, so that worktree is the honest answer.
   await w.runWith({ agentId: "pi-1", workspace: { id: "w-2" }, agentCwd: w.directory }, "ticket", "claim", "T01");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.path, w.directory, "a worktree pane with no path env still names its worktree");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.path, w.directory, "a worktree pane with no path env still names its worktree");
   // A command run outside that workspace guesses nothing.
   const other = await worktree(t);
   await w.runWith({ agentId: "pi-2", workspace: { id: "w-2" }, agentCwd: other.directory }, "ticket", "claim", "T01");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.path, undefined, "another checkout is not that workspace");
-  assert.equal((await w.dashboard()).dashboard.tickets[0].owner?.workspaceId, "w-2");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.path, undefined, "another checkout is not that workspace");
+  assert.equal((await w.dashboard()).dashboard.tickets[0]!.owner?.workspaceId, "w-2");
 });
 
 test("each ticket and the ticker remember the agent that last wrote them", async (t) => {
@@ -1984,7 +1985,7 @@ test("plain steps, with no write-ups, stages or Paseo agent, still get a dialog 
   await w.run("ticker", "set", "Sorting tools");
   w.at(12);
   const { dashboard } = await w.dashboard();
-  const [step] = dashboard.tickets;
+  const step = dashboard.tickets[0]!;
   assert.equal(step.source, undefined, "no write-up section");
   assert.equal(step.agentId, undefined, "no agent row");
   assert.equal(dashboard.ticker?.by, undefined, "the status line goes by the one working step");
@@ -2089,7 +2090,6 @@ test("a run whose tickets are all done or skipped never turns stale", async (t) 
 });
 
 test("display helpers format durations and hours the way the panel shows them", () => {
-  const morning = new Date(2026, 9, 5, 2, 8).toISOString();
   assert.equal(formatMinutes(0.5), "<1m");
   assert.equal(formatMinutes(12), "12m");
   assert.equal(formatMinutes(602), "10h 2m");
@@ -2165,8 +2165,8 @@ test("blocked tickets and flagged blockers are stuck until cleared", async (t) =
     dashboard.stuck.map((item) => item.key),
     ["blocked:T04", "manual:S1"],
   );
-  assert.equal(dashboard.stuck[0].since, minutes(3).toISOString());
-  assert.equal(dashboard.stuck[1].title, "Task 03: Ticket 03");
+  assert.equal(dashboard.stuck[0]!.since, minutes(3).toISOString());
+  assert.equal(dashboard.stuck[1]!.title, "Task 03: Ticket 03");
   assert.equal((await w.run("stuck", "clear", "s1")).text, "Cleared S1: Staging is down");
   assert.match((await w.run("stuck", "clear", "S1")).text, /No flagged blocker S1\. Flagged: none/);
   await w.run("ticket", "update", "T04", "--status", "working");
@@ -2205,20 +2205,20 @@ test("questions carry the agent's recommendation and wait for the answer, then a
       ["Q2", "Looks right"],
     ],
   );
-  assert.deepEqual(dashboard.questions.open[0].options[1], { letter: "B", label: "Leave it", consequence: "No change" });
-  assert.deepEqual(dashboard.questions.open[0].files, [{ path: ".scratch/shots/row.png", label: "Before" }]);
+  assert.deepEqual(dashboard.questions.open[0]!.options[1], { letter: "B", label: "Leave it", consequence: "No change" });
+  assert.deepEqual(dashboard.questions.open[0]!.files, [{ path: ".scratch/shots/row.png", label: "Before" }]);
 
   assert.equal(
     (await w.run("question", "update", "Q1", "--background", "Walkthrough: 13px left, 20px right.", "--file", "shots/after.png=After")).text,
     "Updated Q1 (Row spacing)",
   );
   ({ dashboard } = await w.dashboard());
-  assert.equal(dashboard.questions.open[0].background, "Walkthrough: 13px left, 20px right.");
+  assert.equal(dashboard.questions.open[0]!.background, "Walkthrough: 13px left, 20px right.");
   assert.deepEqual(
-    dashboard.questions.open[0].files.map((file) => file.label),
+    dashboard.questions.open[0]!.files.map((file) => file.label),
     ["Before", "After"],
   );
-  assert.equal(dashboard.questions.open[0].recommended, "A", "updates keep the recommendation");
+  assert.equal(dashboard.questions.open[0]!.recommended, "A", "updates keep the recommendation");
   assert.match((await w.run("question", "update", "Q1")).text, /Nothing to change/);
   assert.match((await w.run("question", "proceed", "Q1")).text, /Unknown command/, "there's no going ahead without the answer");
 
@@ -2233,7 +2233,7 @@ test("questions carry the agent's recommendation and wait for the answer, then a
     ["Q2", "Q1"],
     "most recent answer first",
   );
-  assert.deepEqual(dashboard.questions.answered[1].answer, {
+  assert.deepEqual(dashboard.questions.answered[1]!.answer, {
     choice: "B",
     words: "Leave it alone.",
     changedCourse: undefined,
@@ -2388,7 +2388,7 @@ test("an open question's recommendation can change, and the answer is compared w
       ["Q2", "Mostly", "waiting"],
     ],
   );
-  assert.equal(dashboard.questions.open[0].background, "On a closer look, the gap is uneven.");
+  assert.equal(dashboard.questions.open[0]!.background, "On a closer look, the gap is uneven.");
   assert.ok((await runShow(w, 0)).text.includes("Even it out? You recommended A, waiting for the answer"));
 
   const cases: Array<[string[], RegExp]> = [
@@ -2402,7 +2402,7 @@ test("an open question's recommendation can change, and the answer is compared w
     assert.equal(result.code, 1, argv.join(" "));
     assert.match(result.text, message);
   }
-  assert.equal((await w.dashboard()).dashboard.questions.open[0].recommended, "A", "a refused change writes nothing");
+  assert.equal((await w.dashboard()).dashboard.questions.open[0]!.recommended, "A", "a refused change writes nothing");
 
   assert.equal((await w.run("question", "answer", "Q1", "A")).text, "Answered Q1: A (as you recommended). Build it now.");
   const answered = await w.run("question", "update", "Q1", "--recommend", "B");
@@ -2419,7 +2419,7 @@ test("in Keep building mode a changed recommendation moves the work built on the
     "Q1 now recommends A (was B). Undo the work built on B and build A instead.",
   );
   assert.equal((await lastEvent(w)).recommend, "A");
-  const question = (await w.dashboard()).dashboard.questions.open[0];
+  const question = (await w.dashboard()).dashboard.questions.open[0]!;
   assert.deepEqual([question.recommended, question.state], ["A", "building"]);
   assert.equal((await w.run("question", "answer", "Q1", "A")).text, "Answered Q1: A (as you recommended). Carry on with it.");
   assert.equal((await lastEvent(w)).changedCourse, undefined);
@@ -2432,7 +2432,7 @@ test("in Keep building mode a big question holds like Work around, and says why"
   assert.equal(ask.text, `Asked Q1 (Publish). You recommend Yes. Mode: Keep building. This question is big, so hold it like Work around. ${HOLD_RULE}`);
   const event = await lastEvent(w);
   assert.deepEqual([event.mode, event.big], ["keep-building", "publishes to npm"]);
-  const question = (await w.dashboard()).dashboard.questions.open[0];
+  const question = (await w.dashboard()).dashboard.questions.open[0]!;
   assert.deepEqual([question.state, question.big], ["waiting", "publishes to npm"]);
   assert.ok((await runShow(w, 0)).text.includes("Publish to npm? You recommended Yes, waiting for the answer. Big: publishes to npm"));
   assert.match((await w.run("question", "ask", "Other", "Other?", "--recommend", "Yes", "--big", " ")).text, /Missing --big reason/);
@@ -2495,16 +2495,16 @@ test("the server mirrors the question mode for the command, falling back to Work
   const mirror = mirrorQuestionMode(settings, home);
   await mirror.settled;
   assert.equal(await readQuestionMode(home), "keep-building");
-  await listeners[0]({ status: "ready", revision: "2", values: { mode: "stop" } });
+  await listeners[0]!({ status: "ready", revision: "2", values: { mode: "stop" } });
   assert.equal(await readQuestionMode(home), "stop");
-  await listeners[0]({ status: "ready", revision: "3", values: { mode: "keep-building" } });
-  await listeners[0]({ status: "invalid", revision: "4", error: "bad" });
+  await listeners[0]!({ status: "ready", revision: "3", values: { mode: "keep-building" } });
+  await listeners[0]!({ status: "invalid", revision: "4", error: "bad" });
   assert.equal(await readQuestionMode(home), "work-around", "invalid settings work around");
   assert.deepEqual(await readdir(join(home, ".local", "state", "fishbone-progress")), ["settings.json"], "no temp files left");
   await writeFile(questionModePath(home), "{ not json");
   assert.equal(await readQuestionMode(home), "work-around", "a damaged mirror works around");
 
-  void listeners[0]({ status: "ready", revision: "5", values: { mode: "stop" } });
+  void listeners[0]!({ status: "ready", revision: "5", values: { mode: "stop" } });
   await mirror.stop();
   assert.equal(listeners.length, 0);
   assert.deepEqual(await readdir(join(home, ".local", "state", "fishbone-progress")), [], "a write pending at cleanup doesn't bring the mirror back");
@@ -2749,7 +2749,7 @@ test("two processes copying deliverables in a loop keep unique ids (#293)", { ti
       const { stdout } = await promisify(execFile)(process.execPath, [cli, "deliverable", "add", `Report ${index}`, join(outside, `report-${index}.md`)], { cwd: w.directory });
       const match = /^Added (D\d+):/m.exec(stdout);
       assert.ok(match, stdout);
-      ids.push(match[1]);
+      ids.push(match[1]!);
     }
     return ids;
   };
@@ -2777,8 +2777,8 @@ test("reading more dashboards than the cache holds stays correct (#293)", async 
     assert.equal((await readProgress(folder)).dashboard.run?.title, `Run ${index}`);
   }
   // The first dashboard was evicted long ago; a changed log still reads fresh.
-  await writeFile(join(folders[0], "progress.jsonl"), line("Run zero, rewritten longer"));
-  assert.equal((await readProgress(folders[0])).dashboard.run?.title, "Run zero, rewritten longer");
+  await writeFile(join(folders[0]!, "progress.jsonl"), line("Run zero, rewritten longer"));
+  assert.equal((await readProgress(folders[0]!)).dashboard.run?.title, "Run zero, rewritten longer");
 });
 
 // #155: a terminal agent is given its session id only after it reports, so its
@@ -2838,7 +2838,7 @@ test("the launcher runs the command from the plugin folder it was installed from
   assert.equal(await runCli(["install-launcher", target], { cwd: w.directory, out: () => {} }), 0);
   const output: string[] = [];
   await runCli(["install-launcher", target], { cwd: w.directory, out: (line) => output.push(line) });
-  assert.match(output[0], /already current/);
+  assert.match(output[0]!, /already current/);
   const { FISHBONE_PROGRESS_PLUGIN_DIR: _, ...env } = process.env;
   const { stdout } = await promisify(execFile)(target, ["start", "Via launcher"], { cwd: w.directory, env });
   assert.equal(stdout.trim(), `Started run: Via launcher\n${WORK_AROUND_LINE}`);
@@ -2872,11 +2872,11 @@ test("uninstall removes the command and the skill links the plugin wrote, and ke
 
     const again: string[] = [];
     assert.equal(await runCli(["uninstall", target], { cwd: w.directory, out: (line) => again.push(line) }), 0);
-    assert.match(again[0], /Nothing to remove/, "a second run finds nothing of this plugin's");
+    assert.match(again[0]!, /Nothing to remove/, "a second run finds nothing of this plugin's");
 
     const help: string[] = [];
     assert.equal(await runCli(["uninstall", "--help"], { cwd: w.directory, out: (line) => help.push(line) }), 0);
-    assert.match(help[0], /^Usage: fishbone-progress uninstall \[path\]/, "uninstall has its own usage");
+    assert.match(help[0]!, /^Usage: fishbone-progress uninstall \[path\]/, "uninstall has its own usage");
   } finally {
     restoreHome();
     process.env.PATH = PATH;
@@ -2900,7 +2900,7 @@ test("uninstall leaves a command and a skill this plugin didn't write", async (t
   try {
     const output: string[] = [];
     assert.equal(await runCli(["uninstall", target], { cwd: w.directory, out: (line) => output.push(line) }), 0);
-    assert.match(output[0], /Nothing to remove/, "nothing here was this plugin's");
+    assert.match(output[0]!, /Nothing to remove/, "nothing here was this plugin's");
     assert.match(output.join("\n"), /Left alone, because this plugin didn't write them:/, "it names what it left");
     assert.equal(await readFile(target, "utf8"), "#!/bin/sh\necho mine\n", "another tool's command stays");
     for (const path of skillPaths) assert.equal(await readFile(join(path, "SKILL.md"), "utf8"), "theirs\n", "and so does another tool's skill");
@@ -2992,7 +2992,7 @@ test("a local deliverable opens on the daemon host by id, only inside the worktr
   };
   const result = await openDeliverable(w.directory, "D1", opener);
   assert.equal(opened.length, 1);
-  const copy = opened[0];
+  const copy = opened[0]!;
   assert.ok(copy.startsWith(join(w.store, "opens")), `the app is handed the plugin's own copy, not the worktree path (${copy})`);
   assert.equal(basename(copy), "review.pdf", "the app shows the file's own name");
   assert.equal(await readFile(copy, "utf8"), "%PDF", "the bytes it opens are the ones the handle proved");
@@ -3017,7 +3017,7 @@ test("a report recorded from outside the worktree is copied into the dashboard's
   assert.equal(added.code, 0, added.text);
   assert.match(added.text, /copied into this dashboard's attachments/);
   const { dashboard } = await readProgress(w.store);
-  const recorded = dashboard.deliverables[0].path!;
+  const recorded = dashboard.deliverables[0]!.path!;
   assert.equal(dirname(recorded), join(w.store, "attachments"), "the copy lives in the dashboard's own folder, outside the repo");
   assert.match(
     basename(recorded),
@@ -3029,12 +3029,12 @@ test("a report recorded from outside the worktree is copied into the dashboard's
   assert.equal(preview.kind, "markdown");
   assert.match((preview as { markdown: string }).markdown, /No blockers\./);
   assert.equal(preview.kind === "markdown" && preview.path, await realpath(recorded));
-  assert.equal(dashboard.deliverables[0].kind, "file", "the kind is still guessed from the recorded name");
+  assert.equal(dashboard.deliverables[0]!.kind, "file", "the kind is still guessed from the recorded name");
   // The copy is what the panel reads, so the worker's scratchpad going away
   // (or being cleaned up) doesn't take the review with it.
   await rm(scratch, { recursive: true, force: true });
   assert.match(((await previewDeliverable(w.directory, "D1")) as { markdown: string }).markdown, /No blockers\./);
-  const { files } = await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: (await readRuns(w.store)).runs[0].id }, {} as PluginHandlerContext);
+  const { files } = await handleGetRun({ workspaceId: "w", workspaceDirectory: w.directory, runId: (await readRuns(w.store)).runs[0]!.id }, {} as PluginHandlerContext);
   assert.deepEqual(files, [{ id: "D1", state: "present" }], "the run browser sees the copy as a file the panel can open");
 });
 
@@ -3072,7 +3072,7 @@ test("recording outside the worktree refuses a folder and an oversized file, and
   assert.match(missing.text, /doesn't exist yet/);
   assert.match(missing.text, /deliverable import 'D1' --source .* --run '#\d+'/, "the hint names the run it was recorded in");
   const { dashboard } = await readProgress(w.store);
-  assert.equal(dashboard.deliverables[0].path, join(away, "not-written.md"), "recorded as written, so the row still names it");
+  assert.equal(dashboard.deliverables[0]!.path, join(away, "not-written.md"), "recorded as written, so the row still names it");
   await assert.rejects(previewDeliverable(w.directory, "D1"), /no longer exists/);
 });
 
@@ -3124,7 +3124,7 @@ test("a pending record from before any run offers no command, and says how to re
   // The file appears, and the hint repairs exactly the run that recorded it.
   await writeFile(pending, "# Review\n");
   const { readRuns: readTheRuns } = await import("./progress-file.ts");
-  const run = (await readTheRuns(w.store)).runs[0];
+  const run = (await readTheRuns(w.store)).runs[0]!;
   const argv = await argvThroughShell(t, said![0], w.directory);
   assert.deepEqual(argv.slice(5), ["--run", `#${run.id}`]);
   const repaired = await w.run(...(argv as [string, ...string[]]));
@@ -3164,7 +3164,9 @@ test("a deferred add hint names its run, and a delayed retry repairs that run", 
 
   const { readRuns: readTheRuns } = await import("./progress-file.ts");
   const runs = (await readTheRuns(w.store)).runs;
-  const [runOne, runTwo] = runs.filter((run) => run.title === "Repeat").sort((a, b) => a.id - b.id);
+  const repeats = runs.filter((run) => run.title === "Repeat").sort((a, b) => a.id - b.id);
+  const runOne = repeats[0]!;
+  const runTwo = repeats[1]!;
   const argvOne = await argvThroughShell(t, firstSaid![0], w.directory);
   const argvTwo = await argvThroughShell(t, secondSaid![0], w.directory);
   assert.deepEqual(argvOne.slice(5), ["--run", `#${runOne.id}`], "the first run's hint names the first run");
@@ -3367,16 +3369,16 @@ test("a generated command quotes every word, including one that starts with =", 
   assert.ok(said, suggested.text);
   // The interpolated values are quoted, so a `=cmd` is text: the only bare
   // words left are the command, its subcommand and its own flag names.
-  const words = said![1].split(" ").filter(Boolean);
+  const words = said![1]!.split(" ").filter(Boolean);
   assert.deepEqual(words.slice(0, 3), ["fishbone-progress", "deliverable", "import"]);
   assert.equal(words[3], "'D1'", "the id is quoted");
   assert.equal(words[4], "--source", "the flag is the command's own word");
-  assert.match(words[5], /^'.*'$/, "and the `=`-leading source is one quoted word");
+  assert.match(words[5]!, /^'.*'$/, "and the `=`-leading source is one quoted word");
   const sandbox = await mkdtemp(join(tmpdir(), "fishbone-progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const { readRuns: readRunsNow } = await import("./progress-file.ts");
-  const live = (await readRunsNow(w.store)).runs[0];
-  const argv = await argvThroughShell(t, said![1], sandbox);
+  const live = (await readRunsNow(w.store)).runs[0]!;
+  const argv = await argvThroughShell(t, said![1]!, sandbox);
   assert.deepEqual(
     argv,
     ["deliverable", "import", "D1", "--source", await realpath(equals), "--run", `#${live.id}`],
@@ -3415,12 +3417,12 @@ test("the live dashboard and its run id come from one log snapshot", async (t) =
   });
   assert.equal(live.dashboard.run?.title, "First", "the dashboard is the snapshot that was read");
   assert.equal(live.runId, runsBefore.find((run) => run.title === "First")!.id, "and the id is that same run's");
-  assert.equal(live.dashboard.deliverables[0].title, "Report", "its D1 is the snapshot's D1");
+  assert.equal(live.dashboard.deliverables[0]!.title, "Report", "its D1 is the snapshot's D1");
   // The next read is a new snapshot, and the pair moves together.
   const next = await readLive(w.store, minutes(6));
   assert.equal(next.dashboard.run?.title, "Second");
   assert.notEqual(next.runId, live.runId, "the new run gets its own id");
-  assert.equal(next.dashboard.deliverables[0].title, "Report two");
+  assert.equal(next.dashboard.deliverables[0]!.title, "Report two");
 });
 
 // #112 recheck (P1): the path the operator was shown is a spelling, while the
@@ -3464,7 +3466,7 @@ test("a relative recorded source is confirmed and copied by its canonical path, 
   }
   assert.equal(imported, 0, "the recorded spelling is accepted");
   const { dashboard } = await readProgress(store);
-  const copy = dashboard.deliverables[0].path!;
+  const copy = dashboard.deliverables[0]!.path!;
   assert.match(await readFile(copy, "utf8"), /# Review one/, "the file the record names is the file copied");
   assert.doesNotMatch(await readFile(copy, "utf8"), /Decoy/, "not the file the cwd-relative spelling would reach");
 });
@@ -3592,7 +3594,7 @@ test("a folder deliverable previews as its files, each found by the folder's id"
   await w.run("deliverable", "add", "Screenshots", "shots/");
   await w.run("question", "ask", "Pick", "Which one?", "--recommend", "A", "--file", "shots=All of them");
   const { dashboard } = await w.dashboard();
-  const folder = deliverableAttachment(dashboard.deliverables[0]);
+  const folder = deliverableAttachment(dashboard.deliverables[0]!);
   assert.equal(canPreview(folder, { browser: false }), true, "pressing a folder opens it in Paseo, not on the computer running Paseo");
   const listed = await previewDeliverable(w.directory, "D1");
   assert.deepEqual(
@@ -3630,8 +3632,8 @@ test("a folder deliverable previews as its files, each found by the folder's id"
     opened.push(path);
   });
   assert.equal(opened.length, 1);
-  assert.equal(basename(opened[0]), "first.md");
-  assert.equal(await readFile(opened[0], "utf8"), "# First", "a file inside a folder opens as its own copy too");
+  assert.equal(basename(opened[0]!), "first.md");
+  assert.equal(await readFile(opened[0]!, "utf8"), "# First", "a file inside a folder opens as its own copy too");
 });
 
 test("a file inside a folder deliverable can't step out of the folder or the worktree", async (t) => {
@@ -3737,7 +3739,7 @@ test("every screen gives an attachment the same icon, and SVGs preview only wher
   assert.equal(attachmentIcon(deliverableAttachment(dashboard.deliverables.find((entry) => entry.title === "Findings")!)), "FileChartColumn");
   const logo = dashboard.deliverables.find((entry) => entry.title === "Logo")!;
   assert.equal(logo.kind, "screenshot");
-  const questionFile = findAttachment(dashboard, `${dashboard.questions.open[0].id}.1`)!;
+  const questionFile = findAttachment(dashboard, `${dashboard.questions.open[0]!.id}.1`)!;
   assert.deepEqual([questionFile.title, questionFile.path, attachmentIcon(questionFile)], ["Current", "art/logo.svg", "Image"]);
   assert.equal(canPreview(questionFile, { browser: true }), true);
   assert.equal(canPreview(questionFile, { browser: false }), false, "phone apps can't draw SVG");
@@ -3943,7 +3945,7 @@ test("question attachments take paths or links, and open and preview like delive
   );
   const { dashboard } = await readProgress(w.store);
   assert.deepEqual(
-    dashboard.questions.open[0].files,
+    dashboard.questions.open[0]!.files,
     [
       { path: "shots/before.png", label: "Before" },
       { url: "https://example.com/preview?id=7&tab=2", label: "Live preview" },
@@ -3965,8 +3967,8 @@ test("question attachments take paths or links, and open and preview like delive
     opened.push(path);
   });
   assert.equal(opened.length, 1);
-  assert.equal(basename(opened[0]), "before.png");
-  assert.deepEqual(await readFile(opened[0]), png, "the app opens a copy of exactly the attachment's bytes");
+  assert.equal(basename(opened[0]!), "before.png");
+  assert.deepEqual(await readFile(opened[0]!), png, "the app opens a copy of exactly the attachment's bytes");
   await assert.rejects(
     openDeliverable(w.directory, "Q1.9", async () => {}),
     /No local attachment Q1\.9/,
@@ -3992,10 +3994,10 @@ test("the skill is linked for every agent only on request, follows the copy Pase
   );
   const plugin = join(home, "plugin");
   assert.equal((await skillStatus(paths, plugin)).state, "missing");
-  await mkdir(paths[2], { recursive: true });
+  await mkdir(paths[2]!, { recursive: true });
   assert.equal(await installSkill(paths, plugin), true);
-  assert.equal(await readlink(paths[0]), skillSource(plugin));
-  assert.equal(await readlink(paths[1]), skillSource(plugin));
+  assert.equal(await readlink(paths[0]!), skillSource(plugin));
+  assert.equal(await readlink(paths[1]!), skillSource(plugin));
   assert.deepEqual(
     await skillStatus(paths, plugin),
     {
@@ -4015,14 +4017,17 @@ test("the skill is linked for every agent only on request, follows the copy Pase
   const moved = join(home, "other-checkout");
   assert.equal((await skillStatus(paths, moved)).state, "outdated", "Paseo now runs another copy");
   assert.equal(await installSkill(paths, moved), true);
-  assert.equal(await readlink(paths[1]), skillSource(moved));
-  await assert.rejects(installSkill([paths[2]], plugin), /were not linked by this plugin/);
+  assert.equal(await readlink(paths[1]!), skillSource(moved));
+  await assert.rejects(installSkill([paths[2]!], plugin), /were not linked by this plugin/);
 });
 
 test("after an update, links the user made follow the new copy without touching anything else", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "fishbone-progress-skill-"));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const [linked, other, missing] = defaultSkillPaths(home);
+  const skillPaths = defaultSkillPaths(home);
+  const linked = skillPaths[0]!;
+  const other = skillPaths[1]!;
+  const missing = skillPaths[2]!;
   const paths = [linked, other, missing];
   await installSkill([linked], join(home, "old-copy"));
   // Orca: a copy of this plugin is known by its manifest (#9).
@@ -4051,7 +4056,10 @@ test("after an update, links the user made follow the new copy without touching 
 test("relinking repoints only links into a copy of this plugin", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "fishbone-progress-skill-own-"));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const [managed, oldVersion, otherCopy] = defaultSkillPaths(home);
+  const copies = defaultSkillPaths(home);
+  const managed = copies[0]!;
+  const oldVersion = copies[1]!;
+  const otherCopy = copies[2]!;
   const link = async (path: string, target: string) => (await mkdir(dirname(path), { recursive: true }), await symlink(target, path));
   // Another tool's folder of the same name: no Progress manifest above it.
   const skillshare = join(home, ".config", "skillshare", "skills", "fishbone-progress");
@@ -4559,9 +4567,9 @@ test("the app is handed a copy of the validated file, and a large file is refuse
   // validated bytes, because it was never handed that path.
   await rm(join(w.directory, "reports", "review.md"));
   await symlink(join(secret, "secret.md"), join(w.directory, "reports", "review.md"));
-  assert.equal(await readFile(handed[0], "utf8"), "# Review\n\nNo blockers.\n", "the copy is what the app reads");
+  assert.equal(await readFile(handed[0]!, "utf8"), "# Review\n\nNo blockers.\n", "the copy is what the app reads");
   assert.notEqual(handed[0], join(w.directory, "reports", "review.md"));
-  assert.ok(handed[0].startsWith(join(w.store, "opens")), "the copy lives in the plugin's own folder");
+  assert.ok(handed[0]!.startsWith(join(w.store, "opens")), "the copy lives in the plugin's own folder");
   // Too large to copy is refused, never handed over by its own path.
   const big = join(w.directory, "big.pdf");
   await writeFile(big, "%PDF");
@@ -4603,7 +4611,7 @@ test("deliverable import confirms a link's target, not just the link's name", as
   assert.equal(copied.code, 0, copied.text);
   assert.match(copied.text, /copied .*secret\.md into this dashboard's attachments/);
   const { dashboard } = await w.dashboard();
-  assert.match(await readFile(dashboard.deliverables[0].path!, "utf8"), /# Secret/, "the copy holds the target's bytes");
+  assert.match(await readFile(dashboard.deliverables[0]!.path!, "utf8"), /# Secret/, "the copy holds the target's bytes");
   // Recording a link makes the same point at once: the copy's note names the file.
   const added = await w.run("deliverable", "add", "Linked review", link);
   assert.equal(added.code, 0, added.text);
@@ -4658,7 +4666,7 @@ test("a suggested import command is one literal argument list, and names its run
   const sandbox = await mkdtemp(join(tmpdir(), "fishbone-progress-cwd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   assert.deepEqual(
-    await argvThroughShell(t, said![1], sandbox),
+    await argvThroughShell(t, said![1]!, sandbox),
     ["deliverable", "import", "D1", "--source", canonical, "--run", `#${named.id}`],
     "every argument arrives exactly as generated, and nothing in it expanded",
   );
@@ -4672,7 +4680,7 @@ test("a suggested import command is one literal argument list, and names its run
   assert.ok(autoSaid, auto.text);
   const { readRuns: readTheRuns } = await import("./progress-file.ts");
   const older = (await readTheRuns(w.store)).runs.find((run) => run.title.startsWith("Phase 1"))!;
-  assert.deepEqual(await argvThroughShell(t, autoSaid![1], sandbox), ["deliverable", "import", "D1", "--source", canonical, "--run", `#${older.id}`], "the hint names the run by its own id");
+  assert.deepEqual(await argvThroughShell(t, autoSaid![1]!, sandbox), ["deliverable", "import", "D1", "--source", canonical, "--run", `#${older.id}`], "the hint names the run by its own id");
   // And that selector is one the CLI resolves back to the same run.
   const repaired = await w.run("deliverable", "import", "D1", "--source", canonical, "--run", `#${older.id}`);
   assert.equal(repaired.code, 0, repaired.text);
@@ -4720,7 +4728,7 @@ test("a hinted selector still repairs the same run after the ordinals drift", as
   const said = asked.text.match(/Copy it with: (fishbone-progress deliverable import .*)$/m);
   assert.ok(said, asked.text);
   const canonical = await realpath(report);
-  const argv = await argvThroughShell(t, said![1], w.directory);
+  const argv = await argvThroughShell(t, said![1]!, w.directory);
   assert.deepEqual(argv, ["deliverable", "import", "D1", "--source", canonical, "--run", `#${first.id}`], "the hint carries the stable id, not the ordinal");
 
   // Another run starts before the operator retries: the ordinal now points at
@@ -4771,8 +4779,8 @@ test("two runs with the same title, and titles that look like selectors, still g
   assert.equal(hinted.code, 1, hinted.text);
   const said = hinted.text.match(/Copy it with: (fishbone-progress deliverable import .*)$/m);
   assert.ok(said, hinted.text);
-  assert.match(said![1], /--run '#\d+'$/, `the hint names an id, not a repeated title: ${said![1]}`);
-  const named = Number(/--run '#(\d+)'$/.exec(said![1])![1]);
+  assert.match(said![1]!, /--run '#\d+'$/, `the hint names an id, not a repeated title: ${said![1]}`);
+  const named = Number(/--run '#(\d+)'$/.exec(said![1]!)![1]);
   assert.equal(named, target.id, "and it is the run that holds the deliverable");
 });
 
@@ -4864,7 +4872,7 @@ test("ticket source references resolve against the requested run after a new run
   await writeFile(join(w.directory, "second.txt"), "Second source");
   await w.run("start", "First");
   await w.run("ticket", "add", "First ticket", "--estimate", "30", "--status", "done", "--source", "first.txt");
-  const first = (await readRuns(w.store)).runs[0].id;
+  const first = (await readRuns(w.store)).runs[0]!.id;
   // A request issued for this run can reach the server after the next starts.
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -4872,7 +4880,7 @@ test("ticket source references resolve against the requested run after a new run
   await w.run("finish", "Done");
   await w.run("start", "Second");
   await w.run("ticket", "add", "Second ticket", "--estimate", "30", "--source", "second.txt");
-  const second = (await readRuns(w.store)).runs[0].id;
+  const second = (await readRuns(w.store)).runs[0]!.id;
   release();
   assert.equal((await pending as { text: string }).text, "First source");
   assert.equal((await previewDeliverable(w.directory, "T01.source", second) as { text: string }).text, "Second source");

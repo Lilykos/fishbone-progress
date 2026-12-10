@@ -16,7 +16,9 @@ import { WORDMARK_SVG } from "./wordmark-svg";
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
 // 15% smaller than the 48px logo it replaces beside the old title.
+// Exported for tests.
 export const LOGO_SIZE = 37;
+// Exported for tests.
 export const LOCKUP_GAP = 10;
 
 // Fail-soft (#302): a formatting change in the generated SVG defaults the size below
@@ -28,6 +30,7 @@ const viewWidth = Number(viewBoxMatch?.[1]) || VIEWBOX_FALLBACK.width;
 const viewHeight = Number(viewBoxMatch?.[2]) || VIEWBOX_FALLBACK.height;
 
 // The wordmark's box for a logo of `logoHeight` px.
+// Exported for tests.
 export function wordmarkSize(logoHeight: number = LOGO_SIZE): { width: number; height: number } {
   const round = (value: number) => Math.round(value * 100) / 100;
   return { width: round((logoHeight * viewWidth) / 100), height: round((logoHeight * viewHeight) / 100) };
@@ -36,6 +39,7 @@ export function wordmarkSize(logoHeight: number = LOGO_SIZE): { width: number; h
 // One image named fishbone Progress: the svg inside is hidden from assistive tech and keeps
 // no <title> (a title would also show as a tooltip), and the image takes no tab stop. The name
 // takes the theme's foreground (currentColor) and "fishbone" its muted one (--fb-wm-faded).
+// Exported for tests.
 export function Wordmark({ colors, logoHeight = LOGO_SIZE }: { colors: Colors; logoHeight?: number }) {
   const { width, height } = wordmarkSize(logoHeight);
   // Strip the svg's own image name attribute by attribute (order-insensitive, #302), then

@@ -7,6 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { EMPTY_DASHBOARD, isSettled, latestRun, parseProgress, reduceProgress, type Dashboard, type FileIssue, type NextIds, type ParsedLine } from "../shared/dashboard.ts";
 import { EVENT_VERSION, eventSchema, PANEL_OPENED_NAME, PROGRESS_FILE_NAME, type ProgressEvent } from "../shared/events.ts";
 import { REPLY_BUDGET_BYTES } from "../shared/page.ts";
+import { PLUGIN_ID } from "../shared/plugin-id.ts";
 import type { RunSummary } from "../shared/rpc.ts";
 import { withLock } from "./lock.ts";
 import { appendFileIn, makeFolder, writeFileIn } from "./system.ts";
@@ -33,7 +34,7 @@ export type EventDraft = { [K in ProgressEvent["type"]]: Omit<Extract<ProgressEv
 // A draft the event schema rejects. The message names each bad field.
 export class InvalidEvent extends Error {}
 
-export interface ProgressRead {
+interface ProgressRead {
   // Whether the worktree has a progress file at all.
   configured: boolean;
   dashboard: Dashboard;
@@ -78,7 +79,7 @@ export async function readLive(
   trace?.afterParse?.();
   if (parsed === null) return { configured: false, dashboard: EMPTY_DASHBOARD, runId: null };
   const slices = runSlices(parsed);
-  return { configured: true, dashboard: dashboardAt(parsed, now), runId: slices.length ? slices[slices.length - 1].id : null };
+  return { configured: true, dashboard: dashboardAt(parsed, now), runId: slices.length ? slices[slices.length - 1]!.id : null };
 }
 
 // The dashboard at `now` for one parsed snapshot, kept until its stale or
@@ -227,13 +228,13 @@ export async function appendProgress<T>(
 async function ensurePrivateStore(directory: string): Promise<void> {
   await makeFolder(directory, { mode: 0o700 });
   const parent = dirname(directory);
-  if (basename(parent) === "fishbone-progress") await chmod(parent, 0o700).catch(() => {});
+  if (basename(parent) === PLUGIN_ID) await chmod(parent, 0o700).catch(() => {});
 }
 
 // The most one free-text field may hold. The panel's reply budget is 900 KiB, and
 // a field that fills it on its own would make a long run unreadable (#150 review):
 // real titles, notes, activity lines and question text are paragraphs, not books.
-export const MAX_EVENT_TEXT_CHARS = 64_000;
+const MAX_EVENT_TEXT_CHARS = 64_000;
 
 // Refuses an event whose free text is past that, naming the field, so the writer
 // learns now rather than when the panel stops loading. Only the write path is

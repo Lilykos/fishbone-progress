@@ -15,11 +15,13 @@ import { useNarrow } from "./narrow";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
+// Exported for tests.
 export function replyPrefix(question: Pick<Question, "id" | "title">): string {
   return `${question.id} (${question.title}): `;
 }
 
 // What the Copy button on an option puts on the clipboard, ready to paste.
+// Exported for tests.
 export function replyWithChoice(question: Pick<Question, "id" | "title">, letter: string): string {
   return `${replyPrefix(question)}${letter}`;
 }

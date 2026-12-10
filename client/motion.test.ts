@@ -8,6 +8,7 @@ import { clientHarness } from "../test-support/client-harness.mjs";
 // in the panel gives way to it instead of playing anyway.
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 // Runs the panel the way Paseo's web app would, one function call per render,
@@ -162,7 +163,7 @@ test("an agent's working mark stops spinning, but stays its own mark, for reduce
   assert.notEqual(element.type, "ActivityIndicator", "a spinning indicator is motion");
   // #302: the reduced mark is the one StillDot; expanded here as the browser would.
   assert.equal(element.props.label, "Working", "still named Working");
-  const dot = (element.type as (props: Record<string, any>) => Element)(element.props);
+  const dot = (element.type as (props: Record<string, unknown>) => Element)(element.props);
   assert.equal(dot.props.accessibilityLabel, "Working");
   assert.equal(dot.props.children?.type, "View", "a filled dot still marks the agent as working");
 
@@ -183,7 +184,7 @@ test("the reduced spinner is the one still dot: a named progressbar (#302)", asy
   const element: Element = h.render(() => Spinner({ color: "#2563eb" }));
   assert.equal(typeof element.type, "function", "the spinner hands reduced motion to StillDot");
   assert.equal(element.props.label, "Working", "still named Working");
-  const dot = (element.type as (props: Record<string, any>) => Element)(element.props);
+  const dot = (element.type as (props: Record<string, unknown>) => Element)(element.props);
   assert.equal(dot.type, "View", "a filled dot, not a spinner");
   assert.equal(dot.props.accessibilityRole, "progressbar", "the one still dot's role");
   assert.equal(dot.props.accessibilityLabel, "Working");
@@ -199,7 +200,7 @@ test("a loading mark keeps its named progress role with and without reduced moti
   assert.notEqual(element.type, "ActivityIndicator", "a still mark instead of a spinner");
   // #302: the still branch is the one StillDot; expanded here as the browser would.
   assert.equal(element.props.label, "Loading preview", "and keeps the name");
-  const dot = (element.type as (props: Record<string, any>) => Element)(element.props);
+  const dot = (element.type as (props: Record<string, unknown>) => Element)(element.props);
   assert.equal(dot.type, "View", "a still mark instead of a spinner");
   assert.equal(dot.props.accessibilityRole, "progressbar", "the still dot still has the role");
   assert.equal(dot.props.accessibilityLabel, "Loading preview", "and keeps the name");

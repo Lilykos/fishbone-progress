@@ -202,7 +202,7 @@ function useModalLayer(
           focusWithoutScroll(layer.dialog);
           return;
         }
-        const first = focusable[0];
+        const first = focusable[0]!;
         const last = focusable.at(-1)!;
         const active = document.activeElement;
         if (!layer.dialog.contains(active)) {

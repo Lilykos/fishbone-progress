@@ -6,6 +6,7 @@ import { clientHarness } from "../test-support/client-harness.mjs";
 
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 type Query = { data?: unknown; error?: unknown; isPending?: boolean; isPlaceholderData?: boolean; refetch?: () => void };
 
@@ -325,7 +326,7 @@ const textOf = (node: unknown): string => {
 // The run browser reads an earlier run's deliverable, so the preview dialog has
 // to name that run: its D3 is not the live run's D3.
 test("a preview asked for an earlier run names that run in its request", async () => {
-  const calls: Array<{ name: string; input: Record<string, any> }> = [];
+  const calls: Array<{ name: string; input: { runId?: number; ref?: string } }> = [];
   const h = clientHarness(directory, {
     react: {
       ...React,
@@ -343,7 +344,7 @@ test("a preview asked for an earlier run names that run in its request", async (
       },
     },
     "@getpaseo/plugin/client": {
-      useRpc: (contract: { name: string }) => async (input: Record<string, any>) => {
+      useRpc: (contract: { name: string }) => async (input: { runId?: number }) => {
         calls.push({ name: contract.name, input });
         return {};
       },
@@ -385,13 +386,13 @@ test("preview cache separates reused deliverables across runs and additions", as
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
     "@tanstack/react-query": {
       useQueryClient: () => cache,
-      useQuery: (options: any) => {
+      useQuery: (options: { queryKey: unknown[] }) => {
         keys.push(options.queryKey);
-        if (options.queryKey[1] === "preview") pending.push(cache.fetchQuery(options));
+        if (options.queryKey[1] === "preview") pending.push(cache.fetchQuery(options as Parameters<typeof cache.fetchQuery>[0]));
         return { data: cache.getQueryData(options.queryKey), isPending: true, isPlaceholderData: false };
       },
     },
-    "@getpaseo/plugin/client": { useRpc: () => async (input: any) => ({ kind: "text", text: `run ${input.runId}` }) },
+    "@getpaseo/plugin/client": { useRpc: () => async (input: { runId?: unknown }) => ({ kind: "text", text: `run ${input.runId}` }) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null, useToast: () => ({}), copyText: async () => {} },
   });
   const { PreviewContent } = h.load("client/preview.tsx");
@@ -418,16 +419,16 @@ test("preview cache separates reused deliverables across runs and additions", as
 
 
 test("placeholder never carries a preview across runs", () => {
-  let options: any;
+  let options: { queryKey: unknown[]; placeholderData?: (previous: unknown, query: { queryKey: unknown[] }) => unknown } = { queryKey: [] };
   const h = clientHarness(directory, {
     react: { ...React, useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {}, useMemo: (f: () => unknown) => f() },
     "react-native": { Platform: { OS: "web" }, useWindowDimensions: () => ({ width: 1200, height: 800 }) },
-    "@tanstack/react-query": { useQueryClient: () => ({}), useQuery: (o: any) => { if (o.queryKey[1] === "preview") options = o; return { isPending: true }; } },
+    "@tanstack/react-query": { useQueryClient: () => ({}), useQuery: (o: { queryKey: unknown[]; placeholderData?: (previous: unknown, query: { queryKey: unknown[] }) => unknown }) => { if (o.queryKey[1] === "preview") options = o; return { isPending: true }; } },
     "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
     "@getpaseo/plugin/client/ui": { Icon: () => null, ScrollView: () => null },
   });
   h.load("client/preview.tsx").PreviewContent({ colors: { surface0: "#000000", surface1: "#000000" }, attachment: { ref: "Q1/1", path: "a.md" }, workspaceId: "w", workspaceDirectory: "/w", runId: 2, fullScreen: false, leftFullScreen: false, onFullScreen() {}, onLong() {}, onOpenOnHost() {}, onOpenInOrca() {}, onCopyPath() {}, onOpenEntry() {} });
   const previous = { kind: "text", text: "old" };
-  assert.equal(options.placeholderData(previous, { queryKey: ["progress", "preview", "w", 1, "Q1/1", "a.md", ""] }), undefined);
-  assert.equal(options.placeholderData(previous, { queryKey: ["progress", "preview", "w", 2, "Q1/2", "b.md", ""] }), previous);
+  assert.equal(options.placeholderData!(previous, { queryKey: ["progress", "preview", "w", 1, "Q1/1", "a.md", ""] }), undefined);
+  assert.equal(options.placeholderData!(previous, { queryKey: ["progress", "preview", "w", 2, "Q1/2", "b.md", ""] }), previous);
 });

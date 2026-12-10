@@ -33,7 +33,7 @@ test("agents.list is scoped by workspaceId and publishes the native session id",
     const first = (await fake.host.call("agents.list", { workspaceId: "w1" })) as { agents: FakeAgent[] };
     assert.deepEqual(first.agents.map((agent) => agent.sessionId), ["pi-session-native"], "only that workspace's agents");
     const focused = (await fake.host.call("agents.list")) as { agents: FakeAgent[] };
-    assert.equal(focused.agents[0].sessionId, "pi-session-native", "no workspaceId reads the focused workspace");
+    assert.equal(focused.agents[0]!.sessionId, "pi-session-native", "no workspaceId reads the focused workspace");
     await assert.rejects(fake.host.call("agents.list", { workspaceId: "missing" }), /No workspace has missing/);
   });
   assert.deepEqual(fake.calls, ["agents.list", "agents.list", "agents.list"]);

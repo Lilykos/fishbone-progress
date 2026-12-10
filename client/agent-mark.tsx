@@ -16,17 +16,19 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // The brands the panel names in its own words; every other kind is named by the
 // brand its mark carries. These four also keep a letter, which is only ever the
 // fallback for a brand whose icon we don't ship (all four have one today).
+// Exported for tests.
 export const AGENT_INITIALS: Record<string, string> = { claude: "C", codex: "X", pi: "π", opencode: "O" };
 
 // What a kind draws: the brand's vendored mark, else the letter of a brand we
 // know by letter, else nothing (Orca's plain bot stands in).
-export type AgentMarkChoice = { kind: "icon"; icon: AgentIcon; name: string } | { kind: "initial"; initial: string } | null;
+type AgentMarkChoice = { kind: "icon"; icon: AgentIcon; name: string } | { kind: "initial"; initial: string } | null;
 
+// Exported for tests.
 export function agentMarkOf(kind: string | null | undefined): AgentMarkChoice {
   const icon = agentIconOf(kind);
   if (icon) return { kind: "icon", icon, name: icon.title };
   const base = kind?.trim().toLowerCase();
-  const initial = base ? AGENT_INITIALS[base] ?? AGENT_INITIALS[base.split("-")[0]] : undefined;
+  const initial = base ? AGENT_INITIALS[base] ?? AGENT_INITIALS[base.split("-")[0]!] : undefined;
   return initial ? { kind: "initial", initial } : null;
 }
 
@@ -101,6 +103,7 @@ function NamedMark({ name, color, size, children }: { name: string; color: strin
 // The agent on the ticket, as its brand draws it: small, monochrome only where
 // the brand is, named on hover and to a screen reader. A kind with no mark we
 // ship keeps Orca's plain bot (#74).
+// Exported for tests.
 export function AgentMark({ kind, color, size = 12 }: { kind: string | null | undefined; color: string; size?: number }) {
   const choice = agentMarkOf(kind);
   if (!choice) {
@@ -130,13 +133,16 @@ export function AgentMark({ kind, color, size = 12 }: { kind: string | null | un
 // Every style is drawn in the same ink, chosen in `client/ticket-colors.ts` beside
 // the panel's other state colours: black on a light panel, white on a dark one
 // (#111 — the sparkle keeps its frames but not a colour of its own).
+// Exported for tests.
 export const SPARKLE_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽"] as const;
+// Exported for tests.
 export const BRAILLE_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
 // One glyph every 120ms, the pace terminal agents use while thinking.
 const GLYPH_MS = 120;
 
 // The style a row actually draws: the owner's choice, or the default spinner for a
 // value this build doesn't offer (#276), so a stored value can never break a row.
+// Exported for tests.
 export function workingIndicatorOf(style: WorkingIndicatorStyle | undefined): WorkingIndicatorStyle {
   return WORKING_INDICATORS.find((known) => known === style) ?? DEFAULT_WORKING_INDICATOR;
 }
@@ -448,7 +454,7 @@ export function ownerMark({ colors, agentKind, badge = null, size = 14 }: { colo
 // What the status slot draws for a working ticket (#74). "unknown" is a session
 // Orca can't place, which says nothing about the agent, so it keeps the plain
 // still dot and no mark; "unavailable" is one this panel saw and has since lost.
-export type OwnerIndicator = "dots" | "stillDots" | "clock" | "ring" | "still";
+type OwnerIndicator = "dots" | "stillDots" | "clock" | "ring" | "still";
 
 export function ownerIndicator(presence: AgentPresence): OwnerIndicator {
   switch (presence) {
@@ -468,7 +474,7 @@ export function ownerIndicator(presence: AgentPresence): OwnerIndicator {
 // What an owner says about the run (#74, M1): a live one is running, a lost or
 // idle one is stopped, and an owner Orca can't place is no evidence either way —
 // the same as #48 treats an unanswered first poll.
-export type OwnerRunState = "running" | "waiting" | "stopped";
+type OwnerRunState = "running" | "waiting" | "stopped";
 
 export function ownerRunState(presence: AgentPresence): OwnerRunState {
   switch (presence) {
@@ -485,6 +491,7 @@ export function ownerRunState(presence: AgentPresence): OwnerRunState {
 // The liveness a ticket's own step is drawn with (#74, M5): its owner's state
 // where there is one, so an idle owner's step never looks active; a ticket with
 // no owner at all still follows the run.
+// Exported for tests.
 export function ownerLiveness(presence: AgentPresence | null, fallback: Liveness): Liveness {
   if (!presence) return fallback;
   return ownerRunState(presence) === "running" ? "running" : "paused";

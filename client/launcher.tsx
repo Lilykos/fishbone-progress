@@ -1,7 +1,6 @@
 import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import React from "react";
 import { Text, View } from "react-native";
 import { PressScale } from "./motion";
 import { raised } from "./surfaces";
@@ -19,15 +18,16 @@ import { errorText } from "./errors";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 
-export function launcherQueryKey(hostId: string) {
+function launcherQueryKey(hostId: string) {
   return ["progress", "launcher", hostId];
 }
 
-export function skillQueryKey(hostId: string) {
+function skillQueryKey(hostId: string) {
   return ["progress", "skill", hostId];
 }
 
 // What the banner says, or null when agents can already run the command.
+// Exported for tests.
 export function launcherNotice(status: LauncherStatus, m: ProgressMessages = messages): { text: string; action?: string } | null {
   switch (status.state) {
     case "missing":
@@ -50,6 +50,7 @@ export function launcherNotice(status: LauncherStatus, m: ProgressMessages = mes
 // is the whole story.
 
 // What the skill banner says, or null when every agent folder has the skill.
+// Exported for tests.
 export function skillNotice(status: SkillStatus, m: ProgressMessages = messages): { text: string; action?: string } | null {
   const folders = (state: string) => [...new Set(status.targets.filter((target) => target.state === state).map((target) => folderOf(target.path)))];
   const skipped = folders("foreign").length ? m.skillSkipped(folders("foreign").join(m.listSeparator)) : "";
@@ -73,7 +74,7 @@ export function skillNotice(status: SkillStatus, m: ProgressMessages = messages)
   }
 }
 
-export type SetupRowKind = "command" | "skill" | "sync" | "read";
+type SetupRowKind = "command" | "skill" | "sync" | "read";
 
 // One row of the setup checklist: what is wrong, and the repair that fixes it.
 // A row without an action (a foreign file) is reported but never replaced.
@@ -158,7 +159,7 @@ export function useSkill(hostId: string) {
   const status = useQuery({ queryKey: skillQueryKey(hostId), queryFn: () => fetchStatus({}), staleTime: 60_000 });
   const mutation = useMutation({
     // The same repair RPC: only the toast differs between installing and syncing.
-    mutationFn: (sync: boolean) => install({}),
+    mutationFn: (_sync: boolean) => install({}),
     onSuccess: (next, sync) => {
       queryClient.setQueryData(skillQueryKey(hostId), next);
       toast.show(sync ? m.skillSynced : m.skillInstalled, { variant: "success" });

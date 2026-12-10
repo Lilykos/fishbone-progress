@@ -13,11 +13,11 @@ import test, { type TestContext } from "node:test";
 import { throwawayFileHome } from "../test-support/home.ts";
 import { findStore } from "./store.ts";
 import { openVerified } from "./safe-open.ts";
-import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile, snapshotName, snapshotNameFor, writeOwnedFile } from "./snapshot.ts";
+import { attachmentsFolder, copyIntoAttachments, resolveRecordedFile, snapshotName, snapshotNameFor } from "./snapshot.ts";
 
 // Working files live under the home folder, so each test run gets its own and
 // the real ~/.local/state/fishbone-progress is never touched.
-const HOME = await throwawayFileHome("fishbone-progress-safe-open-home-");
+await throwawayFileHome("fishbone-progress-safe-open-home-");
 
 async function roots(t: TestContext) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-root-")));
@@ -267,7 +267,7 @@ test("a pipe is never opened for reading, and nothing is copied from it", { skip
 // confirmed. A name redirected between the confirmation and the open must not
 // be read as that source.
 test("a confirmed source whose name is redirected before the copy is refused", async (t) => {
-  const { directory, outside } = await roots(t);
+  const { outside } = await roots(t);
   const worktree = await realpath(await mkdtemp(join(tmpdir(), "fishbone-progress-worktree-")));
   t.after(() => rm(worktree, { recursive: true, force: true }));
   await mkdir(join(worktree, ".git"));

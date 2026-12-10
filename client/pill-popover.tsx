@@ -154,6 +154,7 @@ function BottomFade({ color }: { color: string }) {
   );
 }
 
+// Exported for tests.
 export function AttentionList({
   colors,
   dashboard,

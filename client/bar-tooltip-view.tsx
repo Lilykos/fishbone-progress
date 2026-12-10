@@ -1,5 +1,4 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import React from "react";
 import { Text, View } from "react-native";
 import type { BarTooltip as BarTooltipText } from "./bar-tooltip";
 import { opaqueSurface, raised } from "./surfaces";
@@ -12,7 +11,7 @@ type Colors = PluginWorkspacePanelProps["theme"]["colors"];
 // read by the segment's own aria-label, so the tooltip itself is hidden from screen readers.
 export const BAR_TOOLTIP_WIDTH = 240;
 // The gap between the bar and the tooltip's edge.
-export const BAR_TOOLTIP_GAP = 6;
+const BAR_TOOLTIP_GAP = 6;
 // The room a tooltip above the bar needs: its three lines, padding and the gap.
 export const BAR_TOOLTIP_ROOM = 110;
 

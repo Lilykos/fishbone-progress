@@ -3,6 +3,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
+import { contextCurrentValue } from "../test-support/react-context.ts";
 import type { AgentSnapshot } from "../adapter/client-core.ts";
 import type { Ticket } from "../shared/dashboard.ts";
 import { LABEL_INK } from "./ticket-colors.ts";
@@ -12,6 +13,7 @@ import { LABEL_INK } from "./ticket-colors.ts";
 // about the ticket. Another agent in the workspace is not the ticket's owner.
 const directory = fileURLToPath(new URL("..", import.meta.url));
 
+// props is the untyped bag a loaded element carries; tests read fields off it ad hoc.
 type Element = { type: unknown; props: Record<string, any> };
 
 function findAll(node: unknown, matches: (props: Record<string, any>) => boolean): Element[] {
@@ -113,7 +115,7 @@ function harness(narrow = false) {
       ...React,
       // No provider is mounted, so every context reads its own default (#55). The narrow
       // context is the only one whose default is false, so only it takes the `narrow` switch.
-      useContext: (context: any) => (context?._currentValue === false ? narrow : (context?._currentValue ?? null)),
+      useContext: (context: unknown) => { const value = contextCurrentValue(context); return value === false ? narrow : (value ?? null); },
       useState(initial: unknown) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? (initial as () => unknown)() : initial;
@@ -440,7 +442,7 @@ test("a quiet ticket is phrased as uncertainty, next to the agent's own activity
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }), gap);
   assert.match(row.text, /Quiet 3h/, "the quiet is on the third line, as a label and value");
   assert.doesNotMatch(row.text, /stuck|blocked|overdue/i);
-  assert.ok(row.labels.some((label) => /Pi is working on /), "the agent can be working while Progress is quiet");
+  assert.ok(row.labels.some((_label) => /Pi is working on /), "the agent can be working while Progress is quiet");
 });
 
 // #74: the row itself carries the owner's mark, the working indicator (#103), the
@@ -735,7 +737,7 @@ test("the run header's left side reads DONE ~N%: the small uppercase label, the 
   for (const narrow of [false, true]) {
     const at57 = left(57, narrow);
     assert.deepEqual(at57.labels.map((label) => String(label.props.children).trim()), ["Done"], "the label is the word Done");
-    assert.equal(at57.labels[0].props.style.fontSize, at57.FACT_LABEL_SIZE, "in the small label size, as the facts' labels are");
+    assert.equal(at57.labels[0]!.props.style.fontSize, at57.FACT_LABEL_SIZE, "in the small label size, as the facts' labels are");
     assert.deepEqual(at57.values.map((value) => String(value.props.children)), ["~57%"], "the bold value carries the tilde: it is a share of the points, not finished");
     assert.match(text(at57.side), /Done ~57%/, `narrow ${narrow}: the header reads DONE ~57%`);
     assert.equal(at57.side.props.accessibilityLabel, "57% of the points done", "one sentence for the group");
@@ -844,7 +846,7 @@ test("an owner Orca has lost reads agent unavailable in words, with no chat; its
   assert.doesNotMatch(row.text, /Theatre polish/, "no chat title without a live agent");
   const opens = row.links.filter((link) => link.props.accessibilityLabel === "Open workspace");
   assert.equal(opens.length, 1, "the worktree opens its workspace");
-  assert.equal(opens[0].props.onPress !== undefined, true);
+  assert.equal(opens[0]!.props.onPress !== undefined, true);
 });
 
 test("no owner means no chat and no agent words, only the task's own line 2", () => {
@@ -888,10 +890,10 @@ test("a working stage is an accent pill on line 2", () => {
   assert.deepEqual(pills.map((pill) => text(pill)), ["Build"], "the stage is the one pill");
   // #245: the word is the accent's ink (the accent pulled halfway to the foreground, so it keeps
   // 4.5:1 on its own tint in any theme), on a 14% tint (was the bare accent on 16%).
-  const word = findAll(pills[0], (props) => props.children === "Build")[0];
+  const word = findAll(pills[0], (props) => props.children === "Build")[0]!;
   assert.equal(word.props.style.color, `var(--fishbone-progress-ink, color-mix(in srgb, ${colors.accent} 50%, ${colors.foreground}))`, "its text is the accent's ink");
-  assert.match(String(pills[0].props.style.backgroundImage), /color-mix\(in srgb, #2563eb 14%/, "the accent tinted over the surface, as a gradient layer");
-  assert.equal(pills[0].props.style.flexShrink, 1, "a stage pill may shrink to its own ellipsis inside its 60% cap (#189 review)");
+  assert.match(String(pills[0]!.props.style.backgroundImage), /color-mix\(in srgb, #2563eb 14%/, "the accent tinted over the surface, as a gradient layer");
+  assert.equal(pills[0]!.props.style.flexShrink, 1, "a stage pill may shrink to its own ellipsis inside its 60% cap (#189 review)");
 });
 
 test("a blocked task's pill is in the danger colour, and its reason follows in the same ink", () => {
@@ -901,13 +903,13 @@ test("a blocked task's pill is in the danger colour, and its reason follows in t
   const pills = pillsOf(row);
   assert.deepEqual(pills.map((pill) => text(pill)), ["Blocked"]);
   // #245: the pill's word is the danger colour's ink (was the bare danger colour), the reason stays plain red.
-  const word = findAll(pills[0], (props) => props.children === "Blocked")[0];
+  const word = findAll(pills[0], (props) => props.children === "Blocked")[0]!;
   assert.equal(word.props.style.color, `var(--fishbone-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "the pill is the blocked colour's ink");
-  assert.equal(pills[0].props.style.flexShrink, 0, "the pill never shrinks; only the reason gives way");
+  assert.equal(pills[0]!.props.style.flexShrink, 0, "the pill never shrinks; only the reason gives way");
   const reason = findAll(row.tree, (props) => props.children === "needs the Apple ID password");
   assert.equal(reason.length, 1, "the reason is its own text");
-  assert.equal(reason[0].props.style.color, `var(--fishbone-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "in the danger ink, like the pill");
-  assert.equal(reason[0].props.style.borderRadius, undefined, "and it is not a pill");
+  assert.equal(reason[0]!.props.style.color, `var(--fishbone-progress-ink, color-mix(in srgb, ${colors.statusDanger} 50%, ${colors.foreground}))`, "in the danger ink, like the pill");
+  assert.equal(reason[0]!.props.style.borderRadius, undefined, "and it is not a pill");
 });
 
 test("a waiting or skipped task keeps its state as plain text, with no pill", () => {
@@ -941,8 +943,8 @@ test("line 3 pairs a small muted label with a semibold value, and a quiet pair t
   const working = render(h, ticket({ stage: "Build", workingSince: at("11:42"), lastUpdateAt: at("11:58"), owner: owned }));
   const labels = factLabels(working);
   assert.deepEqual(labels.map((label) => text(label)), ["Running ", "Updated "], "the labels, uppercased by the style, with a space before the value");
-  assert.equal(labels[0].props.style.fontSize, 9.5, "small, one step below the 10.5 they were, so the numbers stand out");
-  assert.equal(labels[0].props.style.color, colors.foregroundMuted, "muted");
+  assert.equal(labels[0]!.props.style.fontSize, 9.5, "small, one step below the 10.5 they were, so the numbers stand out");
+  assert.equal(labels[0]!.props.style.color, colors.foregroundMuted, "muted");
   assert.deepEqual(factValues(working).map((value) => text(value)), ["18m", "2m ago"], "the values, semibold");
   const quiet = render(h, ticket({ stage: "Verify", workingSince: at("09:00"), lastUpdateAt: at("10:20"), owner: owned }), { ticketId: "T01", title: "T01: Signed URLs", since: at("10:20") });
   assert.deepEqual(factLabels(quiet).map((label) => text(label)), ["Running ", "Quiet "], "a quiet task says quiet where updated was");
@@ -955,7 +957,7 @@ test("a done task's line 3 is TOOK and DONE, the same pairs", () => {
   assert.deepEqual(factLabels(done).map((label) => text(label)), ["Took ", "Done "]);
   const values = factValues(done).map((value) => text(value));
   assert.equal(values[0], "14m", "what it took");
-  assert.match(values[1], /^\d{1,2}:\d{2}/, "the clock it was marked done");
+  assert.match(values[1]!, /^\d{1,2}:\d{2}/, "the clock it was marked done");
 });
 
 test("a done task says what it took and when it was marked done", () => {

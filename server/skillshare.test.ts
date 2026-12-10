@@ -29,8 +29,8 @@ async function fakeSkillshare(t: TestContext, { failSync = false, missing = fals
     if (command === "list") return { code: 0, stdout: JSON.stringify([...entries].map(([name, from]) => ({ name, source: from }))), stderr: "" };
     if (command === "diff") return diff;
     if (command === "install") {
-      const from = rest[0];
-      const name = rest[rest.indexOf("--name") + 1];
+      const from = rest[0]!;
+      const name = rest[rest.indexOf("--name") + 1]!;
       if (entries.has(name) && !rest.includes("--update")) return { code: 0, stdout: JSON.stringify({ skills: [] }), stderr: "" };
       await rm(join(source, name), { recursive: true, force: true });
       await cp(from, join(source, name), { recursive: true });
@@ -39,8 +39,8 @@ async function fakeSkillshare(t: TestContext, { failSync = false, missing = fals
     }
     if (command === "uninstall") {
       // skillshare moves an uninstalled skill to its trash; the fake just drops it.
-      entries.delete(rest[0]);
-      await rm(join(source, rest[0]), { recursive: true, force: true });
+      entries.delete(rest[0]!);
+      await rm(join(source, rest[0]!), { recursive: true, force: true });
       return { code: 0, stdout: "{}", stderr: "" };
     }
     if (command === "sync") {

@@ -57,11 +57,11 @@ export function parseBlocks(markdown: string): Block[] {
     if (!line.trim() || /^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) flush();
     else if (heading) {
       flush();
-      blocks.push({ kind: "heading", level: heading[1].length, spans: spans(heading[2]) });
+      blocks.push({ kind: "heading", level: heading[1]!.length, spans: spans(heading[2]!) });
     } else if (item) {
       flush();
-      const marker = item[3] !== undefined ? (item[3] === " " ? "☐" : "☑") : /\d/.test(item[2]) ? item[2].replace(")", ".") : "•";
-      blocks.push({ kind: "item", marker, depth: Math.floor(item[1].replace(/\t/g, "  ").length / 2), spans: spans(item[4]) });
+      const marker = item[3] !== undefined ? (item[3] === " " ? "☐" : "☑") : /\d/.test(item[2]!) ? item[2]!.replace(")", ".") : "•";
+      blocks.push({ kind: "item", marker, depth: Math.floor(item[1]!.replace(/\t/g, "  ").length / 2), spans: spans(item[4]!) });
     } else if (/^\s{2,}\S/.test(line) && blocks.at(-1)?.kind === "item" && !paragraph.length) {
       // A wrapped list item continues on an indented line.
       const last = blocks.at(-1) as Extract<Block, { kind: "item" }>;

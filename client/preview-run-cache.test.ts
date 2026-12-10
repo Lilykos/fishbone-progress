@@ -20,9 +20,9 @@ function preview(runId: number, ref: string, path: string, onLong: (long: boolea
 }
 
 test("real preview keeps pending current-run reads, question and folder entries in their run", async () => {
-  const calls: { name: string; input: any }[] = [];
+  const calls: { name: string; input: { runId?: number; ref?: string } }[] = [];
   let release!: (value: unknown) => void;
-  (globalThis as any).orca = { plugin: { request: (name: string, input: any) => {
+  (globalThis as Record<string, unknown>).orca = { plugin: { request: (name: string, input: { runId?: number; ref?: string }) => {
     calls.push({ name, input });
     if (name === "progress.deliverable.preview") {
       if (input.runId === 1 && input.ref === "Q1.1") return new Promise((resolve) => { release = resolve; });
@@ -52,8 +52,8 @@ test("piece reads and long-layout latches stay scoped to their run", async () =>
   Object.defineProperty(document.documentElement, "clientHeight", { value: 800, configurable: true });
   Object.defineProperty(document.documentElement, "clientWidth", { value: 1200, configurable: true });
   window.dispatchEvent(new window.Event("resize"));
-  const pieces: any[] = [];
-  (globalThis as any).orca = { plugin: { request: async (name: string, input: any) => {
+  const pieces: Array<{ runId?: number; ref?: string; offset?: number }> = [];
+  (globalThis as Record<string, unknown>).orca = { plugin: { request: async (name: string, input: { runId?: number; ref?: string }) => {
     if (name === "progress.deliverable.preview") return input.ref === "D1" ? { kind: "video", path: "/w/verified.mp4", mimeType: "video/mp4", bytes: 10 } : { kind: "markdown", path: "/w/verified.md", markdown: "short", bytes: 5, truncated: false };
     if (name === "progress.deliverable.piece") { pieces.push(input); return new Promise(() => {}); }
     return { canOpen: false };

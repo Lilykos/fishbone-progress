@@ -19,21 +19,22 @@ import { appendFile, chmod, lstat, mkdir, rename, rm, symlink, unlink, writeFile
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { promisify } from "node:util";
 
+// Exported for tests.
 export const LAUNCH_FOLDER = dirname(process.execPath);
 
-export type RunOptions = { cwd?: string; timeout?: number; maxBuffer?: number };
+type RunOptions = { cwd?: string; timeout?: number; maxBuffer?: number };
 
 // #293: every program started here is bounded. 30 s is a generous backstop for
 // the local programs this file launches (plutil, open); a caller that has
 // measured its program names its own limit instead (git 10 s in store.ts,
 // `orca agent show` 8 s in cli.ts, skillshare 60 s).
-export const RUN_PROGRAM_TIMEOUT_MS = 30_000;
+const RUN_PROGRAM_TIMEOUT_MS = 30_000;
 
 export function runProgram(program: string, args: readonly string[], { cwd = LAUNCH_FOLDER, timeout = RUN_PROGRAM_TIMEOUT_MS, ...options }: RunOptions = {}) {
   return promisify(execFile)(program, args, { ...options, timeout, cwd, encoding: "utf8" });
 }
 
-export type ProgramResult = { code: number; stdout: string; stderr: string };
+type ProgramResult = { code: number; stdout: string; stderr: string };
 
 // #297: the one {code, stdout, stderr} unwrap. `code` is the program's exit
 // code, or -1 when it never exited normally — it was missing, was stopped at

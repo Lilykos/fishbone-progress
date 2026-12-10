@@ -15,7 +15,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orcaFrame, type PluginTheme } from "@getpaseo/plugin/client";
 import { copyText, Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Question } from "../shared/dashboard";
 import { answerReply, type AnswerUnavailable } from "../adapter/client-core";

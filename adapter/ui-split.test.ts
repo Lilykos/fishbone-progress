@@ -42,7 +42,7 @@ test("borderedButtonStyle is the one bordered-button look, pill or compact", () 
 test("BorderedButton renders its label and presses", async () => {
   const presses: string[] = [];
   const view = await render(h(BorderedButton, { label: "Copy path", onPress: () => void presses.push("press") }));
-  const button = [...view.container.querySelectorAll<HTMLElement>('[role="button"]')][0];
+  const button = [...view.container.querySelectorAll<HTMLElement>('[role="button"]')][0]!;
   assert.match(button.textContent ?? "", /Copy path/);
   await act(async () => void button.click());
   assert.deepEqual(presses, ["press"]);
@@ -54,8 +54,8 @@ test("ensurePageStyle injects an id once", () => {
   ensurePageStyle("orca-split-test-style", ".split-test{color:blue}");
   const styles = [...document.querySelectorAll('style[id="orca-split-test-style"]')];
   assert.equal(styles.length, 1);
-  assert.match(styles[0].textContent ?? "", /color:red/);
-  styles[0].remove();
+  assert.match(styles[0]!.textContent ?? "", /color:red/);
+  styles[0]!.remove();
 });
 
 function withLegacyMedia(matches: boolean) {

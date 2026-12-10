@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 import type { TimelineStep } from "../shared/ticket-story.ts";
@@ -54,9 +53,9 @@ test("every message key used in the client exists in the English catalog", () =>
   const used = new Map<string, Set<string>>();
   for (const file of files) {
     for (const match of withoutComments(readFileSync(join(directory, file), "utf8")).matchAll(/\b(?:m|messages)\.([A-Za-z][A-Za-z0-9]*)/g)) {
-      const where = used.get(match[1]) ?? new Set<string>();
+      const where = used.get(match[1]!) ?? new Set<string>();
       where.add(file);
-      used.set(match[1], where);
+      used.set(match[1]!, where);
     }
   }
   assert.ok(used.size > 300, `the scan found the client's message reads (${used.size})`);
@@ -83,7 +82,7 @@ test("every catalog key is read somewhere, or is listed as deliberately kept", (
   ];
   const read = new Set<string>();
   for (const file of files) {
-    for (const match of withoutComments(readFileSync(join(directory, file), "utf8")).matchAll(/\b(?:m|messages)\.([A-Za-z][A-Za-z0-9]*)/g)) read.add(match[1]);
+    for (const match of withoutComments(readFileSync(join(directory, file), "utf8")).matchAll(/\b(?:m|messages)\.([A-Za-z][A-Za-z0-9]*)/g)) read.add(match[1]!);
   }
   // #309: no key is kept unread any more. The Paseo agent-tools copy that
   // was kept here is deleted with the branches that read it, because Orca's
@@ -276,7 +275,7 @@ test("headlines derive from structured counts while preserving server copy and c
     { text: "1 of 2 tasks done", tone: "normal" },
     { text: "1 stuck", tone: "danger" },
   ]);
-  assert.equal(dashboard.headline[0].text, "Server copy");
+  assert.equal(dashboard.headline[0]!.text, "Server copy");
 });
 
 test("timeline descriptors keep English labels and distinguish Added from later not-started steps", () => {

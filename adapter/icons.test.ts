@@ -2,7 +2,6 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement as h } from "react";
-import { act } from "react";
 import { mount } from "../test-support/mount.tsx";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { attachmentIcon, type Attachment } from "../shared/attachments.ts";

@@ -6,7 +6,7 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { act, createElement as h } from "react";
+import { createElement as h } from "react";
 import { mount } from "../test-support/mount.tsx";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { WORDMARK_SVG } from "./wordmark-svg.ts";
@@ -26,7 +26,9 @@ test("the panel's wordmark is branding/fishbone/wordmark.svg, byte for byte", as
 test("the logo is 37px, 15% smaller than the 48px it was, with the wordmark 10px to its right", () => {
   assert.equal(LOGO_SIZE, 37);
   assert.equal(LOCKUP_GAP, 10);
-  const [, width, height] = WORDMARK_SVG.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)!.map(Number);
+  const viewBox = WORDMARK_SVG.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)!.map(Number);
+  const width = viewBox[1]!;
+  const height = viewBox[2]!;
   const size = wordmarkSize();
   assert.ok(Math.abs(size.height - (37 * height) / 100) < 0.01, `drawn at 37 x viewBox height / 100 (${size.height})`);
   assert.ok(Math.abs(size.width - (37 * width) / 100) < 0.01, `in proportion (${size.width})`);

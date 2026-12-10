@@ -4,10 +4,10 @@
 
 import type { ProgressSegment } from "../shared/dashboard";
 
-export type SegmentState = "done" | "working" | "quiet" | "blocked" | "waiting" | "not-started";
+type SegmentState = "done" | "working" | "quiet" | "blocked" | "waiting" | "not-started";
 
 // The panel's theme colours, as CSS variables on the web.
-export type BarColors = {
+type BarColors = {
   accent: string;
   accentForeground: string;
   surface0: string;

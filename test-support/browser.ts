@@ -249,7 +249,7 @@ async function launchOnce(chromePath: string, profile: string): Promise<Launch> 
       ),
       chromeFailed,
     ]);
-    return { chrome, port: started![0] };
+    return { chrome, port: started![0]! };
   } catch (error) {
     if (chrome.exitCode === null) chrome.kill("SIGKILL");
     throw error;

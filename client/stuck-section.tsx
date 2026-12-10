@@ -1,6 +1,5 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React from "react";
 import { Text, View } from "react-native";
 import type { StuckItem } from "../shared/dashboard";
 import { SectionTitle } from "./section-title";

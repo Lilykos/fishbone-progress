@@ -390,7 +390,7 @@ test("a deliverable's review lives in its task's Deliverables tab, and marking i
   const dashboard = (await handlers.get("progress.get")!({ workspaceId: WORKSPACE, workspaceDirectory: "x" }, {})) as {
     dashboard: { deliverables: { review?: { state: string; at: string } }[] };
   };
-  assert.equal(dashboard.dashboard.deliverables[0].review?.state, "reviewed", "the selected run shows the review");
+  assert.equal(dashboard.dashboard.deliverables[0]!.review?.state, "reviewed", "the selected run shows the review");
 
   const text = await readFile(join(findStore(root).directory, "progress.jsonl"), "utf8");
   const lines = text.trim().split("\n").map((line) => JSON.parse(line));
@@ -676,8 +676,8 @@ test("a repaired archived Markdown report copies the existing snapshot path", as
     await spot.panel.press(/^Copy.*path/i);
     assert.equal(copied.length, 1);
     assert.notEqual(copied[0], spot.report);
-    assert.ok(copied[0].startsWith(await realpath(join(findStore(spot.root).directory, "attachments"))));
-    assert.equal(await readFile(copied[0], "utf8"), "# Archived review\n");
+    assert.ok(copied[0]!.startsWith(await realpath(join(findStore(spot.root).directory, "attachments"))));
+    assert.equal(await readFile(copied[0]!, "utf8"), "# Archived review\n");
   } finally {
     document.execCommand = original;
   }
@@ -706,9 +706,9 @@ test("an oversized archived page's Copy names the copy, not the recorded path", 
     await settleAct();
     const verified = await realpath(join(findStore(root).directory, "attachments"));
     assert.equal(copied.length, 1, "one path was copied");
-    assert.ok(copied[0].startsWith(verified), `the copy is the file the worker read: ${copied[0]}`);
-    assert.match(copied[0].split("/").pop() ?? "", /^review-[0-9a-f]{8}-r\d+-D1\.html$/, "the repaired copy, by its own name");
-    assert.doesNotMatch(copied[0], /scratch|reports\/review\.html$/, "not the recorded scratchpad path");
+    assert.ok(copied[0]!.startsWith(verified), `the copy is the file the worker read: ${copied[0]}`);
+    assert.match(copied[0]!.split("/").pop() ?? "", /^review-[0-9a-f]{8}-r\d+-D1\.html$/, "the repaired copy, by its own name");
+    assert.doesNotMatch(copied[0]!, /scratch|reports\/review\.html$/, "not the recorded scratchpad path");
     assert.match(sheet(), /Copied this page's path/);
     // The recovery dialog is gone once the copy is made: the reader is back on
     // the archived run, with no dead Copy control left in a dialog
