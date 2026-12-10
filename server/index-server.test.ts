@@ -12,11 +12,11 @@ import { chmod, mkdir, readFile, readlink, realpath, writeFile } from "node:fs/p
 import { join, resolve, delimiter } from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
-import contribute from "./index.server.ts";
-import { removeFolder, tempFolder } from "./test-support/cleanup.ts";
-import { runCli } from "./server/cli.ts";
-import { pluginRoot } from "./server/launcher.ts";
-import { defaultSkillPaths, skillSource } from "./server/skill.ts";
+import contribute from "../index.server.ts";
+import { removeFolder, tempFolder } from "../test-support/cleanup.ts";
+import { runCli } from "./cli.ts";
+import { pluginRoot } from "./launcher.ts";
+import { defaultSkillPaths, skillSource } from "./skill.ts";
 import {
   canOpenOnHost,
   dismissWhatsNew,
@@ -38,8 +38,8 @@ import {
   readSkill,
   removeSetup,
   setHistoryFolder,
-} from "./shared/rpc.ts";
-import { questionSettings } from "./shared/settings.ts";
+} from "../shared/rpc.ts";
+import { questionSettings } from "../shared/settings.ts";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 
 // A throwaway HOME for the whole file: every path a handler can write (the
@@ -173,7 +173,7 @@ test("every registered handler routes to its own function", async (t) => {
   assert.match(skill.markdown, /^# fishbone Progress/, "the skill text without its frontmatter");
 
   // What's new for a computer that has used this before: this version's notes.
-  const pkg = JSON.parse(await readFile(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
   const whatsNew = (await call(getWhatsNew)()) as AnyResult;
   assert.equal(whatsNew.version, pkg.version);
   assert.equal(whatsNew.releases[0].version, pkg.version);
