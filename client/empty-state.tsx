@@ -1,6 +1,6 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { useToolsState } from "./launcher";
 import { messages as m } from "./i18n";
@@ -12,7 +12,7 @@ const mono = () => (Platform.OS === "ios" ? "Menlo" : "monospace");
 
 // #57: the empty state leads with the prompt to hand an agent. Raw commands
 // and the progress file's path stay behind one expandable details press.
-export function EmptyState({ colors, hostId, workspaceId, file }: { colors: Colors; hostId: string; workspaceId: string; file: string }) {
+export function EmptyState({ colors, hostId, file }: { colors: Colors; hostId: string; workspaceId: string; file: string }) {
   const tools = useToolsState(hostId);
   const toast = useToast();
   const [open, setOpen] = useState(false);

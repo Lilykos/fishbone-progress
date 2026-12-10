@@ -853,7 +853,7 @@ var require_react_dom_production = __commonJS({
      * This source code is licensed under the MIT license found in the
      * LICENSE file in the root directory of this source tree.
      */
-    var React66 = require_react();
+    var React52 = require_react();
     function formatProdErrorMessage(code) {
       var url2 = "https://react.dev/errors/" + code;
       if (1 < arguments.length) {
@@ -893,7 +893,7 @@ var require_react_dom_production = __commonJS({
         implementation
       };
     }
-    var ReactSharedInternals = React66.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+    var ReactSharedInternals = React52.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     function getCrossOriginStringAs(as, input) {
       if ("font" === as) return "";
       if ("string" === typeof input)
@@ -1038,7 +1038,7 @@ var require_react_dom_client_production = __commonJS({
      * LICENSE file in the root directory of this source tree.
      */
     var Scheduler = require_scheduler();
-    var React66 = require_react();
+    var React52 = require_react();
     var ReactDOM = require_react_dom();
     function formatProdErrorMessage(code) {
       var url2 = "https://react.dev/errors/" + code;
@@ -1226,7 +1226,7 @@ var require_react_dom_client_production = __commonJS({
       return null;
     }
     var isArrayImpl = Array.isArray;
-    var ReactSharedInternals = React66.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+    var ReactSharedInternals = React52.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     var ReactDOMSharedInternals = ReactDOM.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     var sharedNotPendingObject = {
       pending: false,
@@ -12218,7 +12218,7 @@ var require_react_dom_client_production = __commonJS({
         0 === i && attemptExplicitHydrationTarget(target);
       }
     };
-    var isomorphicReactPackageVersion$jscomp$inline_1785 = React66.version;
+    var isomorphicReactPackageVersion$jscomp$inline_1785 = React52.version;
     if ("19.1.0" !== isomorphicReactPackageVersion$jscomp$inline_1785)
       throw Error(
         formatProdErrorMessage(
@@ -48958,7 +48958,7 @@ function useSkill(hostId) {
   const status = useQuery({ queryKey: skillQueryKey(hostId), queryFn: () => fetchStatus({}), staleTime: 6e4 });
   const mutation = useMutation({
     // The same repair RPC: only the toast differs between installing and syncing.
-    mutationFn: (sync) => install({}),
+    mutationFn: (_sync) => install({}),
     onSuccess: (next, sync) => {
       queryClient.setQueryData(skillQueryKey(hostId), next);
       toast.show(sync ? messages.skillSynced : messages.skillInstalled, { variant: "success" });
@@ -50344,7 +50344,6 @@ function deliverableRow({
   deliverable,
   file,
   index,
-  directory,
   onOpen
 }) {
   const attachment = deliverableAttachment(deliverable);
@@ -51143,7 +51142,7 @@ function clearButton(colors6, hint, text3, onPress) {
 var import_react55 = __toESM(require_react(), 1);
 var import_jsx_runtime47 = __toESM(require_jsx_runtime(), 1);
 var mono2 = () => Platform_default.OS === "ios" ? "Menlo" : "monospace";
-function EmptyState({ colors: colors6, hostId, workspaceId, file }) {
+function EmptyState({ colors: colors6, hostId, file }) {
   const tools = useToolsState(hostId);
   const toast = useToast();
   const [open2, setOpen] = (0, import_react55.useState)(false);

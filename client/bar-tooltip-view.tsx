@@ -1,5 +1,4 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import React from "react";
 import { Text, View } from "react-native";
 import type { BarTooltip as BarTooltipText } from "./bar-tooltip";
 import { opaqueSurface, raised } from "./surfaces";

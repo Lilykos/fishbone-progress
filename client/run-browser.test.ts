@@ -59,13 +59,6 @@ const archived = [
   line(at(5), "run.finish", { outcome: "Shipped the archived run" }),
 ].join("\n") + "\n";
 
-// The current run, with the same ids and a different ticket, to prove the
-// browser never mixes them up.
-const current = [
-  line(at(60), "run.start", { title: "Second job" }),
-  line(at(61), "ticket.add", { id: "T01", title: "Ticket 01: Current work", estimateMin: 20, status: "working" }),
-].join("\n") + "\n";
-
 function runHarness() {
   const requests: Array<{ name: string; input: Record<string, any> }> = [];
   // The page preview's opener: a row that is a page asks the host for exactly

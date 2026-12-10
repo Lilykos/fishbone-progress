@@ -16,13 +16,6 @@ function elements(node: unknown): Element[] {
   return [node as Element, ...elements((node as Element).props?.children)];
 }
 
-function texts(node: unknown): string[] {
-  if (node === null || node === undefined || typeof node === "boolean") return [];
-  if (typeof node === "string" || typeof node === "number") return [String(node)];
-  if (Array.isArray(node)) return node.flatMap(texts);
-  return texts((node as Element).props?.children);
-}
-
 // One stored event, as the command writes it.
 function line(iso: string, type: string, body: Record<string, unknown>): string {
   return JSON.stringify({ v: 1, ts: iso, ...body, type });
@@ -135,7 +128,7 @@ test("a failed copy says so instead of pretending it worked", async () => {
 });
 
 test("the run browser's copy says the run is archived and describes a missing file honestly", async () => {
-  const { h, m, copied, requests } = harness();
+  const { h, copied, requests } = harness();
   const { RunDetail } = h.load("client/run-browser.tsx");
   const { CopyRecapButton } = h.load("client/recap.tsx");
   const { parseProgress, reduceProgress } = h.load("shared/dashboard.ts");

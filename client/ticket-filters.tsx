@@ -1,6 +1,6 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { messages as m } from "./i18n";
 import { useNarrow } from "./narrow";

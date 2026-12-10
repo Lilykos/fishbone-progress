@@ -3,7 +3,7 @@
 // questions and deliverables, read-only and unaffected by the current run.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -22,7 +22,7 @@ import { orcaReply } from "../test-support/orca-transport.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await throwawayFileHome("fishbone-progress-runs-home-");
+await throwawayFileHome("fishbone-progress-runs-home-");
 
 const T0 = Date.parse("2026-11-26T10:00:00.000Z");
 const minutes = (count: number) => new Date(T0 + count * 60_000);

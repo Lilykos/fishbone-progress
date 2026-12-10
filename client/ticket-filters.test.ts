@@ -438,7 +438,7 @@ test("the ticket search is a compact field beside the title, and Clear returns b
 
 test("the filter underline uses one shared state color mapping that meets contrast in both themes", () => {
   const panel = harness();
-  const { ticketFilterColor, infoColor } = panel.h.load("client/ticket-colors.ts");
+  const { ticketFilterColor } = panel.h.load("client/ticket-colors.ts");
   assert.equal(ticketFilterColor(colors, "all"), colors.accent, "All keeps the theme accent");
   assert.equal(ticketFilterColor(colors, "waiting"), colors.statusWarning);
   assert.equal(ticketFilterColor(colors, "blocked"), colors.statusDanger);

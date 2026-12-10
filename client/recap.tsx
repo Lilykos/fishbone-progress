@@ -4,8 +4,7 @@
 // work started. The text is built from the same dashboard the screen shows, so
 // the panel and the command can never disagree.
 import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
-import React from "react";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import type { Dashboard } from "../shared/dashboard";
 import { recapText, type RecapFileState } from "../shared/show";
 import { messages as m } from "./i18n";

@@ -1,6 +1,6 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AgentOwnerLookup } from "../adapter/client-core";
 import { isPage } from "../shared/attachments";
 import type { Dashboard, Liveness, Question } from "../shared/dashboard";

@@ -4,7 +4,7 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { act, createElement as h } from "react";
+import { createElement as h } from "react";
 import { mount } from "../test-support/mount.tsx";
 import { clientHarness } from "../test-support/client-harness.mjs";
 // The real component, for the render under a reduced-motion preference.

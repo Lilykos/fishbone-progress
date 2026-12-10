@@ -540,7 +540,7 @@ test("a matched owner turns ambiguous when a second same-kind agent appears (#96
 });
 
 test("a recorded native id that misses is unknown, never another agent of its kind (#96 F1)", async () => {
-  const { request, calls } = scopedOrca({
+  const { request } = scopedOrca({
     workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
     agents: { "w-ticket": [{ ...liveOwner, agent: "claude", title: "Someone else", sessionId: "claude-someone" }] },
   });
@@ -656,7 +656,7 @@ test("each workspace's history is cached on its own, so two workspaces never sha
   assert.equal(calls.filter((call) => call === "agent.listSessions:w-b").length, 1, "B's history is read once in the window");
 });
 
-test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (t) => {
+test("a claim's recorded path is compared canonically, so a symlinked worktree still matches (#96 F3)", async (_t) => {
   const real = await realpath(await tempFolder("orca-owner-wt-"));
   const linkDir = await realpath(await tempFolder("orca-owner-link-"));
   const link = join(linkDir, "linked-wt");
@@ -683,7 +683,7 @@ test("the agent snapshot names the workspace by the plugin's id, not the claim's
   assert.doesNotMatch(found.workspace.id, /::/, "never the CLI form the claim recorded");
 });
 
-test("a claim recorded before this fix names no workspace or kind, so its owner stays unknown (#96)", async (t) => {
+test("a claim recorded before this fix names no workspace or kind, so its owner stays unknown (#96)", async (_t) => {
   const { request } = scopedOrca({
     workspaces: [fakeWorkspace("w-ticket", "ticket-tabs")],
     agents: { "w-ticket": [liveOwner] },

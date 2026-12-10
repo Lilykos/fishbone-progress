@@ -1,6 +1,5 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import type { Ticket } from "../shared/dashboard";
 import { stateInk, stateRing, stateTint } from "./surfaces";

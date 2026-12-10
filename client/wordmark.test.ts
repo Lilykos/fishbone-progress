@@ -6,7 +6,7 @@ import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { act, createElement as h } from "react";
+import { createElement as h } from "react";
 import { mount } from "../test-support/mount.tsx";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import { WORDMARK_SVG } from "./wordmark-svg.ts";

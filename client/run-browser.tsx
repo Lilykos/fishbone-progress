@@ -403,7 +403,6 @@ function deliverableRow({
   deliverable,
   file,
   index,
-  directory,
   onOpen,
 }: {
   colors: Colors;

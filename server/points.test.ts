@@ -2,7 +2,7 @@
 // old `--estimate` still works and converts to points with a note; a size that is
 // not 1, 2, 3, 5 or 8 is refused with the valid ones.
 import assert from "node:assert/strict";
-import { appendFile, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ import { readProgress } from "./progress-file.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each run gets its own.
-const HOME = await throwawayFileHome("points-home-");
+await throwawayFileHome("points-home-");
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd })).stdout;
 

@@ -56,7 +56,7 @@ import { parseBlocks } from "../shared/blocks.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await throwawayFileHome("fishbone-progress-home-");
+await throwawayFileHome("fishbone-progress-home-");
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd })).stdout;
 
@@ -2089,7 +2089,6 @@ test("a run whose tickets are all done or skipped never turns stale", async (t) 
 });
 
 test("display helpers format durations and hours the way the panel shows them", () => {
-  const morning = new Date(2026, 9, 5, 2, 8).toISOString();
   assert.equal(formatMinutes(0.5), "<1m");
   assert.equal(formatMinutes(12), "12m");
   assert.equal(formatMinutes(602), "10h 2m");

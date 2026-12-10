@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -25,7 +25,7 @@ import { findStore } from "./store.ts";
 // workflow.test.ts, so the real state folder is never touched.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-const HOME = await throwawayFileHome("fishbone-progress-cli-args-home-");
+await throwawayFileHome("fishbone-progress-cli-args-home-");
 
 const BUILT = fileURLToPath(new URL("../dist/server/cli.js", import.meta.url));
 const PACKAGE_VERSION = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version as string;

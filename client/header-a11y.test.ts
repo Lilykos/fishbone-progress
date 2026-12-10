@@ -5,7 +5,7 @@
 import "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, createElement as h, Fragment } from "react";
+import { createElement as h, Fragment } from "react";
 import { mount } from "../test-support/mount.tsx";
 import { orcaTheme } from "@getpaseo/plugin/client";
 import type { Ticket } from "../shared/dashboard.ts";

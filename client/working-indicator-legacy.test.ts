@@ -2,7 +2,6 @@
 // the spinner in the mounted panel. The Settings dropdown still opens with Spinner selected,
 // instead of the section reporting the setting as invalid. A file of its own, because the
 // panel's settings store binds to the first Orca stub a file mounts.
-import { clearThemeVariables } from "../test-support/dom.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act } from "react";

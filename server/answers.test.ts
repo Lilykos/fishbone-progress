@@ -15,7 +15,7 @@ import { outsideDirectory } from "./store.ts";
 
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-const HOME = await throwawayFileHome("answers-home-");
+await throwawayFileHome("answers-home-");
 
 const BASE = Date.parse("2026-11-26T09:00:00Z");
 const minutes = (minute: number) => new Date(BASE + minute * 60_000);

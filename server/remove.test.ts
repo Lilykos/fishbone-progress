@@ -19,7 +19,7 @@ async function tempHome(t: TestContext) {
 }
 
 // A checkout of the plugin, the way a development folder looks.
-async function tempPlugin(t: TestContext, home: string) {
+async function tempPlugin(_t: TestContext, home: string) {
   const directory = join(home, "checkout");
   await mkdir(join(directory, "skills", "fishbone-progress"), { recursive: true });
   await writeFile(join(directory, "orca-plugin.json"), JSON.stringify({ id: "fishbone-progress" }));

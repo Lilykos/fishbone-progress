@@ -1,6 +1,6 @@
 import { type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, View } from "react-native";
 import { messages as m } from "./i18n";
 import { nativeDriver, StillDot, useReducedMotion } from "./motion";

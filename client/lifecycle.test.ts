@@ -97,16 +97,8 @@ test("tapping a question reference copies it in the reply format", () => {
   assert.equal(replyWithChoice({ id: "Q7", title: "Row spacing" }, "B"), "Q7 (Row spacing): B", "an option's Copy button adds its letter");
 });
 
-function attentionWith(questions: number, stuck: number, run: { open?: boolean; panelOpened?: boolean } = {}) {
-  return { configured: true, questions, stuck, run: run.open ? "ticketsLeft" : "closed", panelOpened: run.panelOpened ?? false };
-}
-
 function report(questions: number, stuck: number, run: "closed" | "ticketsLeft" | "ticketsSettled", panelOpened: boolean) {
   return { configured: true, questions, stuck, run, panelOpened };
-}
-
-function openRun(panelOpened: boolean, questions = 0) {
-  return attentionWith(questions, 0, { open: true, panelOpened });
 }
 
 test("one rule decides what the pill shows, its icon, and whether pressing it opens the popover", () => {

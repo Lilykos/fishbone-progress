@@ -637,7 +637,7 @@ function addedByOthers(events: ProgressEvent[], dashboard: Dashboard, agentId: s
   return dashboard.tickets.filter((ticket) => added.has(ticket.id) && !isSettled(ticket));
 }
 
-function addedByOthersText(tickets: Ticket[], dashboard: Dashboard): string {
+function addedByOthersText(tickets: Ticket[]): string {
   if (!tickets.length) return "";
   const label = ITEM_LABEL.toLowerCase();
   const one = tickets.length === 1;
@@ -1664,7 +1664,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
       if (root === null) return 1;
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
-      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
+      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId));
       out(`Worktree: ${root}\n${modeLine(await readQuestionMode())}\n\n${dashboardText(dashboard, now().getTime(), USAGE_NAME)}${added}`);
       return 0;
     }
@@ -1812,7 +1812,7 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
           workspace: options.workspace,
           agentPlace,
         });
-        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
+        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId));
         const by = <T extends EventDraft>(draft: T) => ({ ...draft, by: options.agentId });
         const own = event === null ? [] : Array.isArray(event) ? event : [event];
         const drafted = repairs.length || own.length ? [...repairs, ...own].map(by) : null;

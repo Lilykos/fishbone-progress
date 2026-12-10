@@ -338,7 +338,7 @@ export async function readDeliverablePage(directory: string, id: string, runId?:
 }
 
 export async function readDeliverablePiece(directory: string, id: string, offset: number, runId?: number): Promise<{ data: string; bytes: number }> {
-  const { path, realTarget, root, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
+  const { path, realTarget, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);

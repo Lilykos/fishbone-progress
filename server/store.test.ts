@@ -13,7 +13,7 @@ import { findStore, lastSaveStatus } from "./store.ts";
 
 // Working files live under the home folder, so each test run gets its own,
 // as in history.test.ts.
-const HOME = await throwawayFileHome("fishbone-progress-home-");
+await throwawayFileHome("fishbone-progress-home-");
 
 const AT = "2026-09-01T10:00:00.000Z";
 

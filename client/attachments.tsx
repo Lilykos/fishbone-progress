@@ -1,6 +1,6 @@
 import { openExternalUrl, type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
 import { copyText, Icon, Markdown, openPage, type PageTarget, useToast } from "@getpaseo/plugin/client/ui";
-import React, { createRef, type RefObject } from "react";
+import { createRef, type RefObject } from "react";
 import { Platform, Text, View } from "react-native";
 import { type Attachment, attachmentIcon, canPreview, isFolder, isPage, opensOnHost, previewKind, shortName } from "../shared/attachments";
 import { localLinkTarget } from "../shared/markdown";

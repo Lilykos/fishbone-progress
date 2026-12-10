@@ -45,7 +45,7 @@ test("a write never passes through a linked folder", async (t) => {
 // is killed at the caller's timeout, and output past maxBuffer is refused
 // instead of buffered without limit — both with the short values a test may
 // spend, not the production ones.
-test("a program is stopped at its timeout and its output is capped", async (t) => {
+test("a program is stopped at its timeout and its output is capped", async (_t) => {
   await assert.rejects(
     runProgram(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], { timeout: 60 }),
     "a hanging program does not run unbounded",

@@ -1,7 +1,6 @@
 import { type PluginWorkspacePanelProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import React from "react";
 import { Text, View } from "react-native";
 import { PressScale } from "./motion";
 import { raised } from "./surfaces";
@@ -171,7 +170,7 @@ export function useSkill(hostId: string) {
   const status = useQuery({ queryKey: skillQueryKey(hostId), queryFn: () => fetchStatus({}), staleTime: 60_000 });
   const mutation = useMutation({
     // The same repair RPC: only the toast differs between installing and syncing.
-    mutationFn: (sync: boolean) => install({}),
+    mutationFn: (_sync: boolean) => install({}),
     onSuccess: (next, sync) => {
       queryClient.setQueryData(skillQueryKey(hostId), next);
       toast.show(sync ? m.skillSynced : m.skillInstalled, { variant: "success" });

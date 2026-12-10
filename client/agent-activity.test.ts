@@ -440,7 +440,7 @@ test("a quiet ticket is phrased as uncertainty, next to the agent's own activity
   const row = render(h, ticket({ owner: { agentId: "agent-a", claimed: false } }), gap);
   assert.match(row.text, /Quiet 3h/, "the quiet is on the third line, as a label and value");
   assert.doesNotMatch(row.text, /stuck|blocked|overdue/i);
-  assert.ok(row.labels.some((label) => /Pi is working on /), "the agent can be working while Progress is quiet");
+  assert.ok(row.labels.some((_label) => /Pi is working on /), "the agent can be working while Progress is quiet");
 });
 
 // #74: the row itself carries the owner's mark, the working indicator (#103), the

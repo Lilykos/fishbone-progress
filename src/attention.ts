@@ -268,7 +268,7 @@ export function createAttentionWatcher(deps: AttentionDeps) {
         workspaces: () => host("workspace.list", () => deps.workspaces()),
         read: deps.read,
       });
-      const { focused, readings, report: found } = result;
+      const { readings, report: found } = result;
       for (const { workspace, attention, failed } of readings) {
         // A read that failed (a lock, a half-written line) keeps what this
         // workspace had, so its questions don't notify again next look.

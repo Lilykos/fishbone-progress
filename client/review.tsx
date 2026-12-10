@@ -6,7 +6,7 @@
 import { type PluginWorkspacePanelProps, orcaFrame } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import type { DeliverableReview } from "../shared/dashboard";
 import { MAX_REVIEW_COMMENT_CHARS, type ReviewState as ReviewStateName } from "../shared/events";

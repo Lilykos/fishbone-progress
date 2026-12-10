@@ -2,7 +2,7 @@ import type { Dashboard, Deliverable, DeliverableReview, Question, Ticket } from
 import { MAX_REVIEW_COMMENT_CHARS } from "./events.ts";
 import { oneLine } from "./format.ts";
 import { headlineText, isSettled, ticketTime, workedMinutes } from "./dashboard.ts";
-import { ITEM_LABEL, stripSelfNumber, taskLabel, taskTitle } from "./task.ts";
+import { ITEM_LABEL, stripSelfNumber, taskLabel } from "./task.ts";
 import { formatActual, formatAgo, formatClock, formatMinutes, formatPoints, formatWorkDone, minutesSince } from "./format.ts";
 import type { QuestionState } from "./question-modes.ts";
 

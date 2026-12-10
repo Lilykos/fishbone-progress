@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import * as React from "react";
 import { clientHarness } from "../test-support/client-harness.mjs";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
 import type { TimelineStep } from "../shared/ticket-story.ts";

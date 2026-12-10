@@ -18,7 +18,7 @@ import { findStore, historyFolder, lastSaveStatus } from "./store.ts";
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 // Working files live under the home folder, so each test run gets its own.
-const HOME = await throwawayFileHome("fishbone-progress-home-");
+await throwawayFileHome("fishbone-progress-home-");
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd })).stdout;
 

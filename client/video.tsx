@@ -1,4 +1,3 @@
-import React from "react";
 import { View, type ViewStyle } from "react-native";
 import { browser, type FileBlob, useObjectUrl } from "./pieces";
 

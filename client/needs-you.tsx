@@ -5,7 +5,7 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { getNeedsYou, type NeedsYouItem, type NeedsYouReport, type NeedsYouWorkspace } from "../shared/rpc";
 import { formatClientAgo, messages as m } from "./i18n";

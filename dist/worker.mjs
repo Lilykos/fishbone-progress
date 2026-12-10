@@ -8424,7 +8424,7 @@ async function readDeliverablePage(directory, id, runId, expectedAddedAt) {
   return readVerifiedPage(opened, copy);
 }
 async function readDeliverablePiece(directory, id, offset, runId) {
-  const { path, realTarget, root, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
+  const { path, realTarget, rootReal, where } = await resolveAttachment(directory, id, "previewed", runId);
   const opened = await openVerified(realTarget, { realRoot: rootReal });
   if (opened.state === "missing") throw new Error(`${path} no longer exists.`);
   if (opened.state === "outside") throw new Error(`${path} is outside ${where}, so it was not previewed.`);
@@ -9549,7 +9549,7 @@ function addedByOthers(events, dashboard, agentId) {
   const added = new Set(events.slice(since + 1).flatMap((event) => event.type === "ticket.add" && event.by !== agentId ? [event.id] : []));
   return dashboard.tickets.filter((ticket) => added.has(ticket.id) && !isSettled(ticket));
 }
-function addedByOthersText(tickets, dashboard) {
+function addedByOthersText(tickets) {
   if (!tickets.length) return "";
   const label = ITEM_LABEL.toLowerCase();
   const one = tickets.length === 1;
@@ -10407,7 +10407,7 @@ Usage: ${USAGE_NAME} ${RECAP_USAGE}`);
       if (root === null) return 1;
       const store = await findStore(root);
       const { dashboard } = await readProgress(store.directory, now());
-      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId), dashboard);
+      const added = addedByOthersText(addedByOthers(await readLatestRun(store.directory), dashboard, options.agentId));
       out(`Worktree: ${root}
 ${modeLine(await readQuestionMode())}
 
@@ -10547,7 +10547,7 @@ ${help()}`);
           workspace: options.workspace,
           agentPlace
         });
-        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId), state.dashboard);
+        const added = command === commands.start ? "" : addedByOthersText(addedByOthers(state.events, state.dashboard, options.agentId));
         const by = (draft) => ({ ...draft, by: options.agentId });
         const own2 = event === null ? [] : Array.isArray(event) ? event : [event];
         const drafted = repairs.length || own2.length ? [...repairs, ...own2].map(by) : null;
@@ -12471,7 +12471,7 @@ function createAttentionWatcher(deps) {
         workspaces: () => host("workspace.list", () => deps.workspaces()),
         read: deps.read
       });
-      const { focused, readings, report: found } = result;
+      const { readings, report: found } = result;
       for (const { workspace, attention, failed } of readings) {
         if (failed) {
           for (const key of seen ?? []) if (key.startsWith(`${workspace.id} `)) next.add(key);
