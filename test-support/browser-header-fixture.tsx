@@ -11,9 +11,32 @@
 // default and dark when the page's data-theme says so, so no hex reaches a component.
 // data-theme="orca" is the owner's own dark theme (#245): its background, card, popover,
 // muted and border values, a purple primary, and a light foreground; the status colours are
-// the adapter's fallbacks, which this theme does not override.
-import { mountClient } from "../adapter/host.tsx";
-import contribute from "../index.client.tsx";
+// the adapter's fallbacks, which this theme does not override. The mount itself
+// is the shared shell's (panel-fixture.ts); only this fixture's data delta
+// (the three run states) stays here.
+import { recentIso } from "./clock.ts";
+import { mountPanelFixture } from "./panel-fixture.ts";
+
+// This fixture's palette, spelled out here because client/contrast.test.ts
+// reads these blocks from this file as the source of its contrast numbers —
+// the numbers there must stay the numbers this check paints with.
+const HEADER_PALETTE = `
+  :root {
+    --orca-background: #ffffff; --orca-card: #f8f8fa; --orca-muted: #eeeef2;
+    --orca-border: #d9d9de; --orca-foreground: #18181b; --orca-muted-foreground: #6b6b74;
+    --orca-primary: #2563eb; --orca-primary-foreground: #ffffff;
+  }
+  :root[data-theme="dark"] {
+    --orca-background: #121216; --orca-card: #1a1a20; --orca-muted: #26262e;
+    --orca-border: #35353f; --orca-foreground: #ededef; --orca-muted-foreground: #a6a6b0;
+    --orca-primary: #7aa2ff; --orca-primary-foreground: #101014;
+  }
+  :root[data-theme="orca"] {
+    --orca-background: #282a36; --orca-card: #343746; --orca-popover: #282a36; --orca-muted: #343746;
+    --orca-border: #44475a; --orca-foreground: #f8f8f2; --orca-muted-foreground: #a9abc0;
+    --orca-primary: #bd93f9; --orca-primary-foreground: #282a36;
+  }
+`;
 
 const WORKSPACE = "identity:header-browser:local";
 const DIRECTORY = "/tmp/header-browser-checkout";
@@ -38,7 +61,7 @@ const early = location.hash.includes("state=early");
 const TITLE = "Rebuild the signed-URL export flow with retries, an audit trail, a migration for the staging copies and the reviewers notes";
 const BLOCKED_NOTE = "Needs the Apple ID password and the team's signing certificate before it can go on, from the release owner";
 // Times are relative to now, so the panel reads them as recent (its "ago" wording).
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const ago = recentIso;
 
 const doneTicket = (id: string, title: string, points: number) => ({
   id,
@@ -172,47 +195,4 @@ const replies: Record<string, unknown> = {
   "progress.skill.read": { markdown: "# fishbone-progress", description: "Record progress" },
 };
 
-const settings: Record<string, unknown> = { "questions.mode": "work-around", "notifications.questions": true, "display.workingIndicator": "spinner" };
-
-(globalThis as Record<string, unknown>).orca = {
-  plugin: {
-    request: async (name: string) => {
-      if (name in replies) return replies[name];
-      throw new Error(`Unexpected RPC ${name}`);
-    },
-  },
-  host: {
-    call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined),
-  },
-  settings: {
-    get: async (key: string) => settings[key],
-    set: async (key: string, value: unknown) => {
-      settings[key] = value;
-    },
-    onDidChange: () => ({ dispose() {} }),
-  },
-  on: () => ({ dispose() {} }),
-};
-
-// Orca's palette as CSS variables: light by default, dark under data-theme="dark", the owner's theme under "orca".
-const palette = document.createElement("style");
-palette.textContent = `
-  :root {
-    --orca-background: #ffffff; --orca-card: #f8f8fa; --orca-muted: #eeeef2;
-    --orca-border: #d9d9de; --orca-foreground: #18181b; --orca-muted-foreground: #6b6b74;
-    --orca-primary: #2563eb; --orca-primary-foreground: #ffffff;
-  }
-  :root[data-theme="dark"] {
-    --orca-background: #121216; --orca-card: #1a1a20; --orca-muted: #26262e;
-    --orca-border: #35353f; --orca-foreground: #ededef; --orca-muted-foreground: #a6a6b0;
-    --orca-primary: #7aa2ff; --orca-primary-foreground: #101014;
-  }
-  :root[data-theme="orca"] {
-    --orca-background: #282a36; --orca-card: #343746; --orca-popover: #282a36; --orca-muted: #343746;
-    --orca-border: #44475a; --orca-foreground: #f8f8f2; --orca-muted-foreground: #a9abc0;
-    --orca-primary: #bd93f9; --orca-primary-foreground: #282a36;
-  }
-`;
-document.head.append(palette);
-
-mountClient(contribute, document.getElementById("root")!);
+mountPanelFixture(replies, { palette: HEADER_PALETTE });

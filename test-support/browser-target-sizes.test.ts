@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-target-sizes-fixture.tsx", import.meta.url));
 
@@ -59,7 +59,7 @@ function assertAtLeast44(buttons: Measured[], text: string) {
 test("the listed controls measure at least 44px, without relying on hitSlop", { timeout: OVERALL_TIMEOUT_MS }, async (t) => {
   const ran = await withBrowser({ fixture, title: "Progress target sizes checks", signal: t.signal }, async (page) => {
     await page.setViewport(480, 1600);
-    await sleep(300);
+    await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === 480, "the 480px viewport to apply", { timeout: 8_000 });
     await page.waitFor(
       () => measure(page),
       (drawn) => EXPECTED.every((text) => drawn.some((button) => button.text === text)),

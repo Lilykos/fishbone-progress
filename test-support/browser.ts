@@ -13,6 +13,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { removeFolder, tempFolder, trackChild } from "./cleanup.ts";
+import { WAIT_TIMEOUT_MS, waitFor as waitForState, type WaitOptions } from "./wait.ts";
 
 export const OVERALL_TIMEOUT_MS = Number(process.env.ORCA_BROWSER_TIMEOUT_MS ?? "") || 60_000;
 export const bound = (ms: number) => Math.min(ms, OVERALL_TIMEOUT_MS);
@@ -150,15 +151,11 @@ async function fetchJson(url: string, label: string): Promise<unknown> {
   }
 }
 
-export async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, label: string, timeout = bound(8_000)): Promise<T> {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    const value = await read();
-    if (done(value)) return value;
-    await sleep(50);
-  }
-  throw new Error(`Timed out after ${timeout}ms waiting for ${label}`);
-}
+// There is no `waitFor` of this harness's own any more (#305): the one
+// implementation is test-support/wait.ts's, with its 20s default, 25ms step and
+// last-value failure. `BrowserPage.waitFor` below is a thin adapter over it that
+// only caps the timeout at this suite's overall budget, so a check bounded by
+// ORCA_BROWSER_TIMEOUT_MS still fails inside its test timeout.
 
 export type BrowserPage = {
   cdp: Devtools;
@@ -168,7 +165,8 @@ export type BrowserPage = {
   click(x: number, y: number): Promise<void>;
   /** Dispatches a real wheel event at CSS coordinates, as a trackpad or mouse would. */
   wheel(x: number, y: number, deltaX: number, deltaY: number): Promise<void>;
-  waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, label: string, timeout?: number): Promise<T>;
+  /** The one wait (test-support/wait.ts), with its timeout capped at the suite's overall budget. A bare number is `{ timeout }` shorthand. */
+  waitFor<T>(read: () => Promise<T> | T, done: (value: T) => boolean, label: string, options?: WaitOptions | number): Promise<T>;
   /** Layout size in CSS pixels; with a 2x factor this is what 200% zoom looks like. */
   setViewport(width: number, height: number, deviceScaleFactor?: number): Promise<void>;
   emulateReducedMotion(reduce: boolean): Promise<void>;
@@ -243,11 +241,11 @@ async function launchOnce(chromePath: string, profile: string): Promise<Launch> 
   const activePort = join(profile, "DevToolsActivePort");
   try {
     const started = await Promise.race([
-      waitFor(
+      waitForState(
         async () => (existsSync(activePort) ? (await readFile(activePort, "utf8")).trim().split("\n") : null),
         (value) => Boolean(value?.[0]),
         "Chrome's DevTools port",
-        PORT_TIMEOUT_MS,
+        { timeout: PORT_TIMEOUT_MS },
       ),
       chromeFailed,
     ]);
@@ -342,7 +340,10 @@ export async function withBrowser(options: BrowserOptions, run: (page: BrowserPa
       async wheel(x, y, deltaX, deltaY) {
         await cdp!.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX, deltaY, pointerType: "mouse" });
       },
-      waitFor,
+      waitFor(read, done, label, options) {
+        const opts = typeof options === "number" ? { timeout: options } : (options ?? {});
+        return waitForState(read, done, label, { ...opts, timeout: bound(opts.timeout ?? WAIT_TIMEOUT_MS) });
+      },
       async setViewport(width, height, deviceScaleFactor = 1) {
         await cdp!.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: false });
       },

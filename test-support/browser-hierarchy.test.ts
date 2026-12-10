@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-hierarchy-fixture.tsx", import.meta.url));
 
@@ -75,8 +75,12 @@ test("the run identity and a question's options stay readable, themed and reacha
 
     // Wide: one identity line, the Copy fallback in words, the primary action below the options.
     await page.setViewport(900, 800);
-    await sleep(200);
-    const wide = await layout(page);
+    const wide = await page.waitFor(
+      () => layout(page),
+      (drawn) => drawn.clientWidth === 900 && drawn.copies.every((copy) => copy.text.length > 0),
+      "the wide viewport and its Copy words to apply",
+      { timeout: 8_000 },
+    );
     assert.ok(wide.scrollWidth <= wide.clientWidth + 1, "nothing runs off a 900px page");
     assert.match(wide.identity.text, /a-very-long-worktree-name-for-the-feature$/);
     assert.ok(wide.identity.height <= 24, `the identity reads as one line at 900px (was ${wide.identity.height}px)`);
@@ -89,8 +93,12 @@ test("the run identity and a question's options stay readable, themed and reacha
 
     // Narrow: the line wraps instead of running off, Copy loses only its words.
     await page.setViewport(320, 700);
-    await sleep(250);
-    const narrow = await layout(page);
+    const narrow = await page.waitFor(
+      () => layout(page),
+      (drawn) => drawn.clientWidth === 320 && drawn.copies.every((copy) => copy.text === ""),
+      "the narrow viewport and its wordless Copy presses to apply",
+      { timeout: 8_000 },
+    );
     assert.ok(narrow.scrollWidth <= narrow.clientWidth + 1, "nothing runs off a 320px page");
     assert.ok(narrow.identity.height <= 24, `the identity stays one line at 320px, truncated (was ${narrow.identity.height}px)`);
     assert.equal(narrow.identity.right <= 321, true, "the line stays inside the page");

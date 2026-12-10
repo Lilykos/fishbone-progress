@@ -7,10 +7,10 @@ import { Text, View } from "react-native";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { ProgressBar } from "../client/progress-bar-view.tsx";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
+import { BASE_MS } from "./clock.ts";
 import { cssVariableTheme } from "./orca-fakes.ts";
 
 const colors = cssVariableTheme.colors;
-const NOW = "2026-11-26T12:00:00.000Z";
 const params = new URLSearchParams(location.hash.slice(1));
 const spacer = Number(params.get("spacer") ?? 0) || 0;
 // total=20 adds two tasks (5 and 1 points), so the 1-point task is a narrow segment in a 20-point bar (#237 review).
@@ -100,7 +100,7 @@ function App() {
           </View>
         ) : null}
         <View id="bar-host">
-          <ProgressBar colors={colors} progress={progress} tickets={all} now={Date.parse(NOW)} liveness="running" reporting={[]} />
+          <ProgressBar colors={colors} progress={progress} tickets={all} now={BASE_MS} liveness="running" reporting={[]} />
         </View>
       </View>
     </NarrowProvider>

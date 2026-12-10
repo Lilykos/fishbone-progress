@@ -4,9 +4,10 @@
 // with five tasks in five states (a finished pair, a working task, a blocked one and a waiting
 // one), so the bar has a first, a middle and a last segment, and the sections below it have
 // rows for a tooltip to cover. The palette is Orca's CSS variables, light by default and dark
-// under data-theme="dark" (see test-support/orca-fakes.ts).
-import { mountClient } from "../adapter/host.tsx";
-import contribute from "../index.client.tsx";
+// under data-theme="dark" (see test-support/orca-fakes.ts). The mount itself is the shared
+// shell's (panel-fixture.ts); only this fixture's data delta stays here.
+import { recentIso } from "./clock.ts";
+import { mountPanelFixture, TOOLTIP_PALETTE } from "./panel-fixture.ts";
 
 const WORKSPACE = "identity:tooltip-stacking-browser:local";
 const DIRECTORY = "/tmp/tooltip-stacking-checkout";
@@ -28,7 +29,7 @@ const workspace = {
 const TITLE = "Rebuild the signed-URL export flow with retries, an audit trail, a migration for the staging copies and the reviewers notes";
 const BLOCKED_NOTE = "Needs the Apple ID password and the team's signing certificate before it can go on, from the release owner";
 // Times are relative to now, so the panel reads them as recent.
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const ago = recentIso;
 
 const doneTicket = (id: string, title: string, points: number) => ({
   id,
@@ -120,44 +121,4 @@ const replies: Record<string, unknown> = {
   "progress.skill.read": { markdown: "# fishbone-progress", description: "Record progress" },
 };
 
-const settings: Record<string, unknown> = { "questions.mode": "work-around", "notifications.questions": true, "display.workingIndicator": "spinner" };
-
-(globalThis as Record<string, unknown>).orca = {
-  plugin: {
-    request: async (name: string) => {
-      if (name in replies) return replies[name];
-      throw new Error(`Unexpected RPC ${name}`);
-    },
-  },
-  host: {
-    call: async (method: string) => (method === "workspace.readContext" ? { workspaceId: WORKSPACE } : method === "agents.list" ? { agents: [] } : undefined),
-  },
-  settings: {
-    get: async (key: string) => settings[key],
-    set: async (key: string, value: unknown) => {
-      settings[key] = value;
-    },
-    onDidChange: () => ({ dispose() {} }),
-  },
-  on: () => ({ dispose() {} }),
-};
-
-// Orca's palette as CSS variables: light by default, dark under data-theme="dark".
-const palette = document.createElement("style");
-palette.textContent = `
-  :root {
-    --orca-background: #ffffff; --orca-card: #f8f8fa; --orca-muted: #eeeef2;
-    --orca-border: #d9d9de; --orca-foreground: #18181b; --orca-muted-foreground: #6b6b74;
-    --orca-primary: #2563eb; --orca-primary-foreground: #ffffff;
-    --fb-warning: #b45309; --orca-destructive: #b91c1c;
-  }
-  :root[data-theme="dark"] {
-    --orca-background: #121216; --orca-card: #1a1a20; --orca-muted: #26262e;
-    --orca-border: #35353f; --orca-foreground: #ededef; --orca-muted-foreground: #a6a6b0;
-    --orca-primary: #7aa2ff; --orca-primary-foreground: #101014;
-    --fb-warning: #f59e0b; --orca-destructive: #f87171;
-  }
-`;
-document.head.append(palette);
-
-mountClient(contribute, document.getElementById("root")!);
+mountPanelFixture(replies, { palette: TOOLTIP_PALETTE });

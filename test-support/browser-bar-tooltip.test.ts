@@ -8,12 +8,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 import { formatClientTimeOfDay } from "../client/i18n.ts";
+import { atMin, BASE_MS } from "./clock.ts";
 
 const fixture = fileURLToPath(new URL("./browser-bar-tooltip-fixture.tsx", import.meta.url));
-const NOW = Date.parse("2026-11-26T12:00:00.000Z");
-const clock = formatClientTimeOfDay("2026-11-26T10:00:00.000Z", NOW);
+const NOW = BASE_MS;
+const clock = formatClientTimeOfDay(atMin(-120), NOW);
 const THEMES = ["light", "dark"] as const;
 const WIDTHS = [320, 360, 430];
 // The segments the check hovers, with what their tooltip must say.
@@ -80,10 +81,24 @@ async function moveTo(page: BrowserPage, x: number, y: number) {
   await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
 }
 
+// Two painted frames: a hover either opens its tooltip in the render the
+// pointer move schedules or it never will, so absence after two frames is the
+// observable end-state a negative check can wait for (no product timer runs
+// here; the hover's state update is synchronous).
+const paintedFrames = (page: BrowserPage) =>
+  page.evaluate<boolean>(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`);
+
+// Resizing, then waiting until the page really is that wide, instead of
+// reading segment centres the old size still reports.
+async function viewport(page: BrowserPage, width: number) {
+  await page.setViewport(width, 700);
+  await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === width, `the ${width}px viewport to apply`, { timeout: 8_000 });
+}
+
 async function load(page: BrowserPage, origin: string, hash: string) {
   // The fragment is read when the fixture loads, so reload the page with it.
   await page.cdp.send("Page.navigate", { url: `${origin}/#${hash}` });
-  await sleep(200);
+  await page.waitFor(() => page.evaluate<string>("location.hash"), (applied) => applied === `#${hash}`, `the ${hash} fragment to apply`, { timeout: 8_000 });
   await page.cdp.send("Page.reload", { ignoreCache: true });
   await page.waitFor(() => page.evaluate<boolean>(`Boolean(document.querySelector("[data-testid^='progress-segment-']"))`), Boolean, `the bar to mount (${hash})`, 10_000);
 }
@@ -101,8 +116,7 @@ test("hovering a segment shows its task, points, stage and start, inside the pan
       for (const theme of THEMES) {
         await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme === "dark" ? "dark" : "")}; true`);
         for (const width of WIDTHS) {
-          await page.setViewport(width, 700);
-          await sleep(300);
+          await viewport(page, width);
           for (const target of Object.keys(TARGETS) as Target[]) {
             const tag = `${placement} ${theme} ${width}px ${target}`;
             const want = TARGETS[target];
@@ -111,7 +125,7 @@ test("hovering a segment shows its task, points, stage and start, inside the pan
 
             const { x, y } = await centre(page, target);
             await moveTo(page, x, y);
-            const shown = await page.waitFor(() => read(page, target), (found) => found.rect !== null, `${tag}: the tooltip to open`, 4_000);
+            const shown = await page.waitFor(() => read(page, target), (found) => found.rect !== null, `${tag}: the tooltip to open`, { timeout: 8_000 });
 
             assert.equal(shown.title, want.title, `${tag}: line 1 is the task`);
             assert.equal(shown.meta, want.meta, `${tag}: line 2 is the points and the stage or state`);
@@ -135,7 +149,7 @@ test("hovering a segment shows its task, points, stage and start, inside the pan
 
             // Moving off the bar closes it, and the pointer is not on any segment.
             await moveTo(page, 4, 690);
-            await page.waitFor(() => read(page, target), (found) => found.rect === null, `${tag}: the tooltip to close on leave`, 4_000);
+            await page.waitFor(() => read(page, target), (found) => found.rect === null, `${tag}: the tooltip to close on leave`, { timeout: 8_000 });
           }
         }
       }
@@ -148,14 +162,13 @@ test("moving across segments moves the tooltip with the segment, and the bar's t
   const ran = await withBrowser({ fixture, title: "Progress bar tooltip follow checks", signal: t.signal }, async (page) => {
     const origin = await page.evaluate<string>("location.origin");
     await load(page, origin, "spacer=0");
-    await page.setViewport(430, 700);
-    await sleep(300);
+    await viewport(page, 430);
     const first = await centre(page, "T01");
     await moveTo(page, first.x, first.y);
-    const onFirst = await page.waitFor(() => read(page, "T01"), (found) => found.rect !== null, "the tooltip over the first segment", 4_000);
+    const onFirst = await page.waitFor(() => read(page, "T01"), (found) => found.rect !== null, "the tooltip over the first segment", { timeout: 8_000 });
     const last = await centre(page, "T06");
     await moveTo(page, last.x, last.y);
-    const onLast = await page.waitFor(() => read(page, "T06"), (found) => found.rect !== null && found.title === "Task 06: Ship it", "the tooltip to follow to the last segment", 4_000);
+    const onLast = await page.waitFor(() => read(page, "T06"), (found) => found.rect !== null && found.title === "Task 06: Ship it", "the tooltip to follow to the last segment", { timeout: 8_000 });
     assert.ok(onLast.rect!.left > onFirst.rect!.left, "the tooltip moved right with the pointer");
     assert.equal(onFirst.tabStops, onLast.tabStops, "hovering adds no tab stop");
     assert.equal(onLast.tabStops, 0, "the bar on its own has no tab stop: " + onLast.stops.join(" | "));
@@ -170,8 +183,7 @@ test("the 16px hover target: 3px either side of the bar's centre line opens the 
   const ran = await withBrowser({ fixture, title: "Progress bar hit area checks", signal: t.signal }, async (page) => {
     const origin = await page.evaluate<string>("location.origin");
     await load(page, origin, "spacer=240&total=20");
-    await page.setViewport(320, 700);
-    await sleep(300);
+    await viewport(page, 320);
     for (const target of ["T02", "T06"]) {
       const seg = (await read(page, target)).segment;
       const midX = (seg.left + seg.right) / 2;
@@ -180,12 +192,12 @@ test("the 16px hover target: 3px either side of the bar's centre line opens the 
       const tag = `${target} (${narrow.toFixed(1)}px wide)`;
       const probe = async (dy: number, expectOpen: boolean, where: string) => {
         await moveTo(page, 4, 690);
-        await page.waitFor(() => read(page, target), (found) => found.rect === null, `${tag}: closed before ${where}`, 4_000);
+        await page.waitFor(() => read(page, target), (found) => found.rect === null, `${tag}: closed before ${where}`, { timeout: 8_000 });
         await moveTo(page, midX, midY + dy);
         if (expectOpen) {
-          await page.waitFor(() => read(page, target), (found) => found.rect !== null, `${tag}: the tooltip to open ${where}`, 4_000);
+          await page.waitFor(() => read(page, target), (found) => found.rect !== null, `${tag}: the tooltip to open ${where}`, { timeout: 8_000 });
         } else {
-          await sleep(300);
+          await paintedFrames(page);
           const found = await read(page, target);
           assert.equal(found.rect, null, `${tag}: no tooltip ${where} (the target is only 16px tall)`);
         }
@@ -209,11 +221,10 @@ test("the tooltip does not take the pointer: it is pointer-events none, and the 
     const origin = await page.evaluate<string>("location.origin");
     // spacer=240: room above the bar, so the tooltip sits over the bar, in the neighbour's column.
     await load(page, origin, "spacer=240");
-    await page.setViewport(430, 700);
-    await sleep(300);
+    await viewport(page, 430);
     const first = await centre(page, "T01");
     await moveTo(page, first.x, first.y);
-    const open = await page.waitFor(() => read(page, "T01"), (found) => found.rect !== null, "the tooltip over the first segment", 4_000);
+    const open = await page.waitFor(() => read(page, "T01"), (found) => found.rect !== null, "the tooltip over the first segment", { timeout: 8_000 });
     const style = await page.evaluate<string>(`getComputedStyle(document.querySelector("[data-testid='bar-tooltip']")).pointerEvents`);
     assert.equal(style, "none", "the tooltip is pointer-events none");
 
@@ -231,7 +242,7 @@ test("the tooltip does not take the pointer: it is pointer-events none, and the 
     assert.equal(through, true, "a point inside the tooltip is hit by what is beneath it");
 
     await moveTo(page, second.x, second.y);
-    const neighbour = await page.waitFor(() => read(page, "T02"), (found) => found.title === "Task 02: Build the parser", "the neighbour's tooltip to open under the other one", 4_000);
+    const neighbour = await page.waitFor(() => read(page, "T02"), (found) => found.title === "Task 02: Build the parser", "the neighbour's tooltip to open under the other one", { timeout: 8_000 });
     assert.equal(neighbour.meta, "3 points · Build", "the neighbour shows its own stage");
   });
   if (!ran) return t.skip("no Chrome installed");
@@ -246,14 +257,14 @@ test("the card is opaque: a see-through card colour lets no text through the ope
   const ran = await withBrowser({ fixture, title: "Progress bar tooltip opacity checks", signal: t.signal }, async (page) => {
     const origin = await page.evaluate<string>("location.origin");
     await load(page, origin, "spacer=240&card=translucent");
-    await page.setViewport(430, 700);
+    await viewport(page, 430);
     for (const theme of THEMES) {
       await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme === "dark" ? "dark" : "")}; true`);
-      await sleep(300);
+      await page.waitFor(() => page.evaluate<string>("document.documentElement.dataset.theme ?? ''"), (applied) => applied === (theme === "dark" ? "dark" : ""), `${theme} theme to apply`, { timeout: 8_000 });
       const tag = `${theme} 430px T01`;
       const { x, y } = await centre(page, "T01");
       await moveTo(page, x, y);
-      await page.waitFor(() => read(page, "T01"), (found) => found.rect !== null, `${tag}: the tooltip to open`, 4_000);
+      await page.waitFor(() => read(page, "T01"), (found) => found.rect !== null, `${tag}: the tooltip to open`, { timeout: 8_000 });
       const paint = await page.evaluate<{ background: string; image: string }>(`(() => {
         const tip = document.querySelector("[data-testid='bar-tooltip']");
         const style = getComputedStyle(tip);
@@ -274,7 +285,7 @@ test("the card is opaque: a see-through card colour lets no text through the ope
       const card = theme === "dark" ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.04)";
       assert.ok(paint.image.includes(card), `${tag}: the card colour is the gradient layer over the opaque background (${paint.image})`);
       await moveTo(page, 4, 690);
-      await page.waitFor(() => read(page, "T01"), (found) => found.rect === null, `${tag}: the tooltip to close`, 4_000);
+      await page.waitFor(() => read(page, "T01"), (found) => found.rect === null, `${tag}: the tooltip to close`, { timeout: 8_000 });
     }
   });
   if (!ran) return t.skip("no Chrome installed");

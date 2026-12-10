@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-ticket-row-fixture.tsx", import.meta.url));
 
@@ -250,13 +250,16 @@ function contrast(ink: string, background: string): number {
   return (high + 0.05) / (low + 0.05);
 }
 
-const viewport = (page: BrowserPage, width: number) => page.setViewport(width, 700).then(() => sleep(250));
+async function viewport(page: BrowserPage, width: number) {
+  await page.setViewport(width, 700);
+  await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === width, `the ${width}px viewport to apply`, { timeout: 8_000 });
+}
 
 // Real pointer input: a working row is hovered and pressed like any other.
 async function pointer(page: BrowserPage, kind: "move" | "down" | "up", x: number, y: number) {
   const type = kind === "move" ? "mouseMoved" : kind === "down" ? "mousePressed" : "mouseReleased";
   await page.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, pointerType: "mouse" });
-  await sleep(200);
+  // No settle sleep: every caller waits for the tint the pointer must produce.
 }
 
 // A point inside the row, and one well outside it.
@@ -285,7 +288,6 @@ test("the working mark reads against the row's own surface, in every theme and a
       const ratio = contrast(drawn.ink[0], drawn.background!);
       assert.ok(ratio >= 4.5, `the ${theme.name} mark clears 4.5:1 on the surface it is drawn on (was ${ratio.toFixed(2)}:1)`);
       await page.evaluate('document.getElementById("theme").click(); true');
-      await sleep(150);
     }
 
     // The switch back to light: a mounted row follows Orca's theme both ways.

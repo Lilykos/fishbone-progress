@@ -3,6 +3,15 @@
 // though the panel is behaving; a deadline that ends at the first matching read
 // only fails when the state really never arrives, and says what it wanted and
 // what it last saw when it does.
+//
+// This is the one `waitFor` in the test support (#305): every browser check's
+// `page.waitFor` is a thin adapter over it (test-support/browser.ts, which caps
+// the timeout at the suite's overall budget), and nothing else defines a wait
+// of its own. One name, one semantics: poll `read` every `step` until `done`
+// holds or `timeout` passes, then fail naming `label` and the last value seen.
+// The defaults are WAIT_TIMEOUT_MS (20s) and WAIT_STEP_MS (25ms); a bare number
+// as the fourth argument is shorthand for `{ timeout }`, the spelling the
+// browser checks have always used, with exactly the same meaning.
 export const WAIT_TIMEOUT_MS = 20_000;
 export const WAIT_STEP_MS = 25;
 
@@ -13,9 +22,10 @@ export type WaitOptions = {
   step?: number;
 };
 
-export async function waitFor<T>(read: () => Promise<T> | T, done: (value: T) => boolean, label: string, options: WaitOptions = {}): Promise<T> {
-  const timeout = options.timeout ?? WAIT_TIMEOUT_MS;
-  const step = options.step ?? WAIT_STEP_MS;
+export async function waitFor<T>(read: () => Promise<T> | T, done: (value: T) => boolean, label: string, options: WaitOptions | number = {}): Promise<T> {
+  const opts = typeof options === "number" ? { timeout: options } : options;
+  const timeout = opts.timeout ?? WAIT_TIMEOUT_MS;
+  const step = opts.step ?? WAIT_STEP_MS;
   const deadline = Date.now() + timeout;
   for (;;) {
     const value = await read();

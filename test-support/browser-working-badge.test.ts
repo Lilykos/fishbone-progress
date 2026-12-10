@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 import { WORKING_INDICATORS } from "../shared/settings.ts";
 
 const fixture = fileURLToPath(new URL("./browser-working-badge-fixture.tsx", import.meta.url));
@@ -22,14 +22,25 @@ function badgeNow(page: BrowserPage) {
   })()`);
 }
 
-// Samples the badge across `ms`, every 80ms, and returns the distinct drawings seen.
+// Collects distinct drawings until `ms` passes: each step waits for the
+// badge's drawing to change (its animation cycle: the shared useCycle rounds
+// for the turning/breathing styles, the glyph timer for the text ones), so
+// the sampler follows the product's own cadence instead of polling blind.
 async function drawingsOver(page: BrowserPage, ms: number) {
   const seen = new Set<string>();
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    const drawn = await badgeNow(page);
-    if (drawn !== null) seen.add(drawn);
-    await sleep(80);
+  const deadline = Date.now() + ms;
+  let last: string | null = null;
+  while (seen.size < 3 && Date.now() < deadline) {
+    try {
+      const drawn = await page.waitFor(() => badgeNow(page), (value) => value !== null && value !== last, "the badge to draw something new", {
+        timeout: deadline - Date.now(),
+        step: 80,
+      });
+      last = drawn;
+      seen.add(drawn as string);
+    } catch {
+      break;
+    }
   }
   return seen;
 }
@@ -59,7 +70,14 @@ test("the working badge is still moving after its first cycles", { timeout: OVER
       await page.evaluate(`sessionStorage.setItem("working-style", ${JSON.stringify(style)}); true`);
       await page.reload();
       await page.waitFor(() => badgeNow(page), (drawn) => drawn !== null, `the ${style} badge to draw`, 8_000);
-      await sleep(4_000);
+      // Past the first cycles the two product timers are the shared useCycle
+      // restart and the glyph styles' own interval: wait until 4s have passed
+      // with the badge alive and drawing, then sample its movement again.
+      const drewAt = Date.now();
+      await page.waitFor(() => badgeNow(page), (drawn) => drawn !== null && Date.now() - drewAt >= 4_000, `the ${style} badge to still be drawing after 4s`, {
+        timeout: 12_000,
+        step: 100,
+      });
       const drawings = await drawingsOver(page, 1_500);
       assert.ok(drawings.size >= 3, `the ${style} badge still moves after 4s: ${drawings.size} distinct drawing(s) in 1.5s`);
     }

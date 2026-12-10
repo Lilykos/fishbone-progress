@@ -8,6 +8,7 @@ import { View } from "react-native";
 import { NarrowProvider } from "../client/narrow.tsx";
 import { TicketStoryView } from "../client/ticket-dialog.tsx";
 import type { Dashboard, Ticket } from "../shared/dashboard.ts";
+import { BASE_MS } from "./clock.ts";
 import { cssVariableTheme } from "./orca-fakes.ts";
 
 const colors = cssVariableTheme.colors;
@@ -42,7 +43,7 @@ palette.textContent = `
 `;
 document.head.append(palette);
 
-const now = Date.parse("2026-11-26T12:00:00.000Z");
+const now = BASE_MS;
 const ticket: Ticket = {
   id: "T02",
   title: "T02: Paging by visible range, with a title long enough to wrap in the dialog's frame",

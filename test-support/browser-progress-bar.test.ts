@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-progress-bar-fixture.tsx", import.meta.url));
 
@@ -71,10 +71,19 @@ test("each segment shows its ticket's state, and the working and quiet ones are 
       assert.equal(track.sweep, null);
     }
 
-    // The light moves: two samples 600ms apart are at different places.
+    // The light moves: wait until its sweep is somewhere else, instead of
+    // sampling again after a guessed interval.
     const first = working.sweep!.left;
-    await sleep(600);
-    const second = (await segments(page)).find((segment) => segment.testId === "progress-segment-T02-working")!.sweep!.left;
+    const moved = await page.waitFor(
+      () => segments(page),
+      (found) => {
+        const sweep = found.find((segment) => segment.testId === "progress-segment-T02-working")?.sweep;
+        return sweep !== null && sweep !== undefined && Math.abs(sweep.left - first) > 0.5;
+      },
+      "the light to move along the segment",
+      { timeout: 8_000 },
+    );
+    const second = moved.find((segment) => segment.testId === "progress-segment-T02-working")!.sweep!.left;
     assert.notEqual(second, first, `the light moved along the segment (${first.toFixed(1)}px, then ${second.toFixed(1)}px)`);
   });
   if (!ran) return t.skip("no Chrome installed");

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { OVERALL_TIMEOUT_MS, sleep, withBrowser, type BrowserPage } from "./browser.ts";
+import { OVERALL_TIMEOUT_MS, withBrowser, type BrowserPage } from "./browser.ts";
 
 const fixture = fileURLToPath(new URL("./browser-tabs-fixture.tsx", import.meta.url));
 
@@ -92,7 +92,7 @@ test("tabs are one tab stop with APG keyboard behavior, a named panel, and a vis
     // 200% zoom on an 800px panel, then a genuinely narrow sidebar width.
     for (const [width, height, scale] of [[400, 800, 2], [320, 700, 1]] as const) {
       await page.setViewport(width, height, scale);
-      await sleep(100);
+      await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === width, `the ${width}px viewport to apply`, { timeout: 8_000 });
       const overflow = await page.evaluate<{ scroll: number; client: number; tabs: number[] }>(
         `(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth,
           tabs: [...document.querySelectorAll('[role="tab"]')].map((tab) => Math.round(tab.getBoundingClientRect().width)) }))()`,
