@@ -51,7 +51,10 @@ async function mount(t: test.TestContext) {
   return { element, when };
 }
 
-const logo = (root: ParentNode) => root.querySelector('[aria-label="fishbone Progress logo"]');
+// #302: in the lockup the logo is decorative (the wordmark announces the brand), so it is
+// found by its svg's 512 viewBox — the wordmark's is 225.6 wide.
+const logo = (root: ParentNode) =>
+  [...root.querySelectorAll("svg")].find((svg) => svg.getAttribute("viewBox") === "0 0 512 512")?.parentElement ?? null;
 // A heading's name: its text, or the name of the image it holds (the fishbone wordmark is one
 // image named fishbone Progress, the panel's heading until a run's title takes over).
 const headingName = (node: Element) => node.textContent || [...node.querySelectorAll('[role="img"][aria-label]')].map((image) => image.getAttribute("aria-label")).join(" ");

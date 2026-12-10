@@ -44145,10 +44145,14 @@ function blurStyle(enter, exit) {
   const amount = Animated_default2.add(enter.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }), exit.interpolate({ inputRange: [0, 1], outputRange: [0, 4] }));
   return { filter: amount.interpolate({ inputRange: [0, 4], outputRange: ["blur(0px)", "blur(4px)"] }) };
 }
+function StillDot({ color, label, size = 12, style }) {
+  const dot = Math.round(size / 2);
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(View_default, { accessibilityRole: "progressbar", accessibilityLabel: label, style: [{ width: size, height: size, alignItems: "center", justifyContent: "center" }, style], children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(View_default, { style: { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 } }) });
+}
 function LoadingMark({ color, label, style, dot = 10 }) {
   const reduced = useReducedMotion();
   if (!reduced) return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ActivityIndicator_default, { accessibilityLabel: label, color, style });
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(View_default, { accessibilityRole: "progressbar", accessibilityLabel: label, style: [{ width: dot, height: dot, alignItems: "center", justifyContent: "center" }, style], children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(View_default, { style: { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 } }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(StillDot, { color, label, size: dot * 2, style });
 }
 
 // client/spinner.tsx
@@ -44346,8 +44350,8 @@ function useWorkingInk(colors3, surface = "surface0", restsOn = "surface0") {
 var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
 function Spinner({ color, size = 12 }) {
   const reduced = useReducedMotion();
-  const dot = Math.max(4, Math.round(size / 2));
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(View_default, { accessibilityLabel: messages.status.working, style: { width: size, height: size, alignItems: "center", justifyContent: "center" }, children: reduced ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(View_default, { style: { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color } }) : Platform_default.OS === "ios" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityIndicator_default, { size: "small", color, style: { transform: [{ scale: size / 20 }] } }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityIndicator_default, { size, color }) });
+  if (reduced) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StillDot, { color, label: messages.status.working, size });
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(View_default, { accessibilityLabel: messages.status.working, style: { width: size, height: size, alignItems: "center", justifyContent: "center" }, children: Platform_default.OS === "ios" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityIndicator_default, { size: "small", color, style: { transform: [{ scale: size / 20 }] } }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ActivityIndicator_default, { size, color }) });
 }
 function StalledPulse({ color, size = 12 }) {
   const opacity = (0, import_react22.useRef)(new Animated_default2.Value(1)).current;
@@ -44367,10 +44371,6 @@ function StalledPulse({ color, size = 12 }) {
     return () => loop5.stop();
   }, [opacity, reduced]);
   return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Animated_default2.View, { accessibilityLabel: messages.possiblyStalled, style: { width: size, height: size, opacity }, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Icon2, { name: "TriangleAlert", size, color }) });
-}
-function StillDot({ color, label, size = 12 }) {
-  const dot = Math.round(size / 2);
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(View_default, { accessibilityLabel: label, style: { width: size, height: size, alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(View_default, { style: { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.5 } }) });
 }
 function WorkingIcon({ liveness, colors: colors3, surface = "surface0", size = 12 }) {
   const ink = useWorkingInk(colors3, surface);
@@ -48346,9 +48346,10 @@ var LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" wi
 
 // client/logo.tsx
 var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
-function Logo({ size }) {
-  const svg2 = LOGO_SVG.replace('width="512" height="512"', `width="${size}" height="${size}"`);
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { role: "img", "aria-label": "fishbone Progress logo", style: { width: size, height: size, flex: "none", display: "block" }, dangerouslySetInnerHTML: { __html: svg2 } });
+function Logo({ size, decorative = false }) {
+  const svg2 = LOGO_SVG.replace(/<title>[^<]*<\/title>/, "").replace(/\bwidth="512"/, `width="${size}"`).replace(/\bheight="512"/, `height="${size}"`).replace(/<svg\b/, `<svg aria-hidden="true" focusable="false"`);
+  const style = { width: size, height: size, flex: "none", display: "block" };
+  return decorative ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { "aria-hidden": "true", style, dangerouslySetInnerHTML: { __html: svg2 } }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { role: "img", "aria-label": "fishbone Progress logo", style, dangerouslySetInnerHTML: { __html: svg2 } });
 }
 
 // client/wordmark-svg.ts
@@ -48358,23 +48359,23 @@ var WORDMARK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 225.6 1
 var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
 var LOGO_SIZE = 37;
 var LOCKUP_GAP = 10;
-var [, viewWidth, viewHeight] = WORDMARK_SVG.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).map(Number);
+var VIEWBOX_FALLBACK = { width: 225.6, height: 109.23 };
+var viewBoxMatch = WORDMARK_SVG.match(/viewBox\s*=\s*["']0\s+0\s+([\d.]+)\s+([\d.]+)["']/);
+var viewWidth = Number(viewBoxMatch?.[1]) || VIEWBOX_FALLBACK.width;
+var viewHeight = Number(viewBoxMatch?.[2]) || VIEWBOX_FALLBACK.height;
 function wordmarkSize(logoHeight = LOGO_SIZE) {
   const round = (value) => Math.round(value * 100) / 100;
   return { width: round(logoHeight * viewWidth / 100), height: round(logoHeight * viewHeight / 100) };
 }
 function Wordmark({ colors: colors3, logoHeight = LOGO_SIZE }) {
   const { width, height } = wordmarkSize(logoHeight);
-  const svg2 = WORDMARK_SVG.replace(/<title>[^<]*<\/title>/, "").replace(
-    / role="img" aria-label="[^"]*"/,
-    ` width="${width}" height="${height}" aria-hidden="true" focusable="false" style="display:block"`
-  );
+  const svg2 = WORDMARK_SVG.replace(/<title>[^<]*<\/title>/, "").replace(/\srole="img"/, "").replace(/\saria-label="[^"]*"/, "").replace(/<svg\b/, `<svg width="${width}" height="${height}" aria-hidden="true" focusable="false" style="display:block"`);
   const style = { width, height, flex: "none", display: "block", color: colors3.foreground, "--fb-wm-faded": colors3.foregroundMuted };
   return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { role: "img", "aria-label": messages.productName, style, dangerouslySetInnerHTML: { __html: svg2 } });
 }
 function BrandLockup({ colors: colors3, gear, heading: heading2 = false }) {
   return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(View_default, { style: { flexDirection: "row", alignItems: "flex-start", gap: LOCKUP_GAP }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Logo, { size: LOGO_SIZE }),
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Logo, { size: LOGO_SIZE, decorative: true }),
     heading2 ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(View_default, { accessibilityRole: "header", style: { flexShrink: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Wordmark, { colors: colors3 }) }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Wordmark, { colors: colors3 }),
     gear ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(View_default, { style: { marginLeft: "auto", height: LOGO_SIZE, justifyContent: "center" }, children: gear }) : null
   ] });

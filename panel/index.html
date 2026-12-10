@@ -3,13 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- The fishbone family's shared tokens (--fb-*), a copy of fishbone-branding/fishbone-tokens.css.
-         The panel's own rules below come after it and win where they differ. -->
+    <!-- The fishbone family's status tokens (--fb-*), a copy of fishbone-branding/fishbone-tokens.css.
+         The panel's own rules below come after it and win where they differ. The inline style
+         block below is the panel-side single home for the scrollbar and focus rules (#302): parsed before
+         app.js (the adapter's injected copies only re-apply the same rules later, in the same
+         document, portals included), so no scrollbar ever flashes before the bundle loads. -->
     <link rel="stylesheet" href="./fishbone-tokens.css" />
     <style>
       html, body, #root { height: 100%; margin: 0; }
       /* The ScrollView is the one scroll container and keeps the room clear of Orca's
-         floating button itself, so the page adds none. */
+         floating button itself, so the page adds none. (The tokens file's old 56px page
+         padding contradicted this and silently lost; it is gone, #302.) */
       body { padding-bottom: 0; }
       body { background: var(--orca-background); color: var(--orca-foreground); font-family: var(--orca-font-sans, system-ui, sans-serif); }
       #root { display: flex; flex-direction: column; }
@@ -17,6 +21,11 @@
          scrolling keep working, and content never shifts when a bar would appear. */
       * { scrollbar-width: none; }
       *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+      /* #59/#302: the focus ring, converged on the adapter copy's tab offset (the tokens
+         copy lacked it). Inline styles still win where a view turns the ring off on
+         purpose (the full-screen preview). */
+      :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+      [role="tab"]:focus-visible { outline-offset: -2px; }
     </style>
   </head>
   <body>

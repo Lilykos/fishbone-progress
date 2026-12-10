@@ -172,7 +172,8 @@ test("a finished run's header reads the title, the workspace, the headline, Star
   assert.doesNotMatch(shown, /e2e · main/, "the identity line is the workspace alone: no branch");
   // The lockup leads the header: the 37px logo and the fishbone wordmark beside it, then the title and
   // the workspace's name on the line below (owner-approved wordmark).
-  const logo = element.querySelector('[aria-label="fishbone Progress logo"]');
+  // #302: in the lockup the logo is decorative; found by its svg's 512 viewBox.
+  const logo = [...element.querySelectorAll("svg")].find((svg) => svg.getAttribute("viewBox") === "0 0 512 512")?.parentElement;
   assert.ok(logo, "the header draws the logo");
   assert.equal((logo as HTMLElement).style.width, "37px", "15% smaller than the 48px it was, to sit beside the wordmark");
   const wordmark = element.querySelector('[role="img"][aria-label="fishbone Progress"]');

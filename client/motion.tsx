@@ -15,6 +15,10 @@ const iconCurve = () => Easing.bezier(0.2, 0, 0, 1);
 // query once at import and resolves "reduced" whenever it could not, which froze
 // every working badge in Orca's panel (#170 report). A host that cannot answer the
 // query is not reduced.
+// #302/#301 handoff: this is the single client copy of the hook. The canonical home
+// moves to the adapter with the #301 adapter split (which owns adapter/ui.tsx's copy);
+// until that lands here, client code imports/re-exports from this file — do not add
+// a third copy.
 const REDUCE_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 function webMedia(): MediaQueryList | null {
@@ -220,17 +224,27 @@ function blurStyle(enter: Animated.Value, exit: Animated.Value) {
   return { filter: amount.interpolate({ inputRange: [0, 4], outputRange: ["blur(0px)", "blur(4px)"] }) };
 }
 
+// The one still dot (#302): a named progressbar whose filled dot holds still — the
+// semantics LoadingMark always had, now for every place motion stops (a reduced-motion
+// spinner, a paused or waiting row). One role, one name, one opacity (0.6); `size` is
+// the box, the filled dot half of it.
+export function StillDot({ color, label, size = 12, style }: { color: string; label?: string; size?: number; style?: StyleProp<ViewStyle> }) {
+  const dot = Math.round(size / 2);
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={label} style={[{ width: size, height: size, alignItems: "center", justifyContent: "center" }, style]}>
+      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 }} />
+    </View>
+  );
+}
+
 // A loading spinner that holds still under reduced motion: a dot still says
 // "loading" without revolving (#59 fix round 1). Used by the panel, history and
 // preview loading states.
 export function LoadingMark({ color, label, style, dot = 10 }: { color: string; label?: string; style?: StyleProp<ViewStyle>; dot?: number }) {
   const reduced = useReducedMotion();
   // The progressbar role and its name stay on the element the browser exposes:
-  // the indicator itself, or the still dot that stands in for it.
+  // the indicator itself, or the still dot that stands in for it. `dot` is the filled
+  // dot's diameter, so the still box is twice it (StillDot draws the dot at size / 2).
   if (!reduced) return <ActivityIndicator accessibilityLabel={label} color={color} style={style} />;
-  return (
-    <View accessibilityRole="progressbar" accessibilityLabel={label} style={[{ width: dot, height: dot, alignItems: "center", justifyContent: "center" }, style]}>
-      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: 0.6 }} />
-    </View>
-  );
+  return <StillDot color={color} label={label} size={dot * 2} style={style} />;
 }

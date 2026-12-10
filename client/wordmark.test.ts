@@ -62,7 +62,11 @@ test("the lockup puts the logo, the wordmark and the gear in one row; as a headi
   const gear = h("button", { "aria-label": "gear" }, "⚙");
   const { container, stop } = await render(h(BrandLockup, { colors, gear, heading: true }));
   try {
-    const logo = container.querySelector("[aria-label='fishbone Progress logo']") as HTMLElement;
+    // #302: in the lockup the logo is decorative (aria-hidden, no second announcement);
+    // find it by its svg's viewBox, the wrapper that carries its 37px box.
+    const logo = [...container.querySelectorAll("svg")].find((svg) => svg.getAttribute("viewBox") === "0 0 512 512")?.parentElement as HTMLElement;
+    assert.ok(logo, "the logo is drawn");
+    assert.equal(logo.getAttribute("aria-hidden"), "true", "decorative beside the wordmark: one brand announcement (#302)");
     assert.equal(logo.style.width, "37px");
     const heading = container.querySelector("[role='heading'], h1, h2") as HTMLElement;
     assert.ok(heading, "the wordmark is the heading when no run title is drawn");

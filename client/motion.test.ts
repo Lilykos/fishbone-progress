@@ -159,15 +159,34 @@ test("an agent's working mark stops spinning, but stays its own mark, for reduce
   h.render(() => Spinner({ color: "#2563eb" }));
   await h.settle();
   const element: Element = h.render(() => Spinner({ color: "#2563eb" }));
-  assert.equal(element.props.accessibilityLabel, "Working");
   assert.notEqual(element.type, "ActivityIndicator", "a spinning indicator is motion");
-  assert.equal(element.props.children?.type, "View", "a filled dot still marks the agent as working");
+  // #302: the reduced mark is the one StillDot; expanded here as the browser would.
+  assert.equal(element.props.label, "Working", "still named Working");
+  const dot = (element.type as (props: Record<string, any>) => Element)(element.props);
+  assert.equal(dot.props.accessibilityLabel, "Working");
+  assert.equal(dot.props.children?.type, "View", "a filled dot still marks the agent as working");
 
   const moving = harness(false);
   moving.render(() => moving.h.load("client/spinner.tsx").Spinner({ color: "#2563eb" }));
   await moving.settle();
   const spinning: Element = moving.render(() => moving.h.load("client/spinner.tsx").Spinner({ color: "#2563eb" }));
   assert.equal(spinning.props.children?.type, "ActivityIndicator");
+});
+
+// #302: the reduced spinner is the one StillDot (motion.tsx), with LoadingMark's
+// progressbar semantics, instead of its own roleless dot variant.
+test("the reduced spinner is the one still dot: a named progressbar (#302)", async () => {
+  const h = harness(true);
+  const { Spinner } = h.h.load("client/spinner.tsx");
+  h.render(() => Spinner({ color: "#2563eb" }));
+  await h.settle();
+  const element: Element = h.render(() => Spinner({ color: "#2563eb" }));
+  assert.equal(typeof element.type, "function", "the spinner hands reduced motion to StillDot");
+  assert.equal(element.props.label, "Working", "still named Working");
+  const dot = (element.type as (props: Record<string, any>) => Element)(element.props);
+  assert.equal(dot.type, "View", "a filled dot, not a spinner");
+  assert.equal(dot.props.accessibilityRole, "progressbar", "the one still dot's role");
+  assert.equal(dot.props.accessibilityLabel, "Working");
 });
 
 // The panel's four raw loading spinners join the same reduced-motion rule.
@@ -177,9 +196,13 @@ test("a loading mark keeps its named progress role with and without reduced moti
   h.render(() => LoadingMark({ color: "#71717a", label: "Loading preview" }));
   await h.settle();
   const element: Element = h.render(() => LoadingMark({ color: "#71717a", label: "Loading preview" }));
-  assert.equal(element.type, "View", "a still mark instead of a spinner");
-  assert.equal(element.props.accessibilityRole, "progressbar", "the still dot still has the role");
-  assert.equal(element.props.accessibilityLabel, "Loading preview", "and keeps the name");
+  assert.notEqual(element.type, "ActivityIndicator", "a still mark instead of a spinner");
+  // #302: the still branch is the one StillDot; expanded here as the browser would.
+  assert.equal(element.props.label, "Loading preview", "and keeps the name");
+  const dot = (element.type as (props: Record<string, any>) => Element)(element.props);
+  assert.equal(dot.type, "View", "a still mark instead of a spinner");
+  assert.equal(dot.props.accessibilityRole, "progressbar", "the still dot still has the role");
+  assert.equal(dot.props.accessibilityLabel, "Loading preview", "and keeps the name");
 
   const moving = harness(false);
   moving.render(() => moving.h.load("client/motion.tsx").LoadingMark({ color: "#71717a", label: "Loading preview" }));

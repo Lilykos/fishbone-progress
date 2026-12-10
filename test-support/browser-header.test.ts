@@ -50,7 +50,9 @@ function measure(page: BrowserPage) {
       node.remove();
       return color;
     };
-    const logo = document.querySelector('[aria-label="fishbone Progress logo"]');
+    // #302: in the lockup the logo is decorative (no announcement); find its wrapper by
+    // the svg's 512 viewBox — the wordmark's is 225.6 wide, so this is unambiguous.
+    const logo = ([...document.querySelectorAll("svg")].find((node) => node.getAttribute("viewBox") === "0 0 512 512") || null)?.parentElement;
     const wordmark = document.querySelector('[role="img"][aria-label="fishbone Progress"]');
     const gear = document.querySelector('[aria-label="fishbone Progress menu"]');
     const title = first(${deepest(TITLE)});

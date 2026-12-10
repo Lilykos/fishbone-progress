@@ -19,9 +19,21 @@ test("the logo is the fishbone Progress logo, drawn as an inline SVG (an image f
   const svg = drawn.props.dangerouslySetInnerHTML.__html as string;
   assert.match(svg, /^<svg[^>]*viewBox="0 0 512 512"/, "a real svg document");
   assert.match(svg, /width="40" height="40"/, "drawn at the asked size");
-  assert.doesNotMatch(svg, /<script|<image|href=|\sid="/, "nothing that loads or runs, and no id to clash with the page's");
+  assert.match(svg, /aria-hidden="true" focusable="false"/, "the svg inside is hidden from assistive tech (#302)");
+  assert.doesNotMatch(svg, /<title>|<script|<image|href=|\sid="/, "no title tooltip, nothing that loads or runs, and no id to clash with the page's");
   assert.equal(drawn.props.style.width, 40);
   assert.equal(drawn.props.style.height, 40);
+});
+
+test("beside the wordmark the logo is decorative: hidden from assistive tech, announced by the wordmark alone (#302)", () => {
+  const h = clientHarness(directory, { react: React, "react-native": { Image: "Image", Text: "Text", View: "View", Platform: { OS: "web" } } });
+  const { Logo } = h.load("client/logo");
+  const drawn = Logo({ size: 37, decorative: true }) as { type: string; props: Record<string, any> };
+  assert.equal(drawn.props["aria-hidden"], "true", "the wrapper hides the logo from assistive tech");
+  assert.equal(drawn.props.role, undefined, "no second image role beside the wordmark");
+  assert.equal(drawn.props["aria-label"], undefined, "and no second brand name");
+  const svg = drawn.props.dangerouslySetInnerHTML.__html as string;
+  assert.match(svg, /width="37" height="37"/, "drawn at the lockup size");
 });
 
 test("the panel's logo is branding/fishbone/logo.svg, byte for byte", async () => {

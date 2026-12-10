@@ -214,8 +214,8 @@ function render(
     links: findAll(tree, (props) => props.accessibilityRole === "link"),
     // The brand marks on the row's third line, by the name they carry (#74).
     marks: findAll(tree, (props) => typeof props.title === "string").map((element) => String(element.props.title)),
-    // A plain still dot: a filled dot at half opacity, unlike the ring's border.
-    plainDots: findAll(tree, (props) => props.style?.opacity === 0.5 && Boolean(props.style?.backgroundColor)).length,
+    // A plain still dot: a filled dot at the one still-dot opacity (0.6, #302), unlike the ring's border.
+    plainDots: findAll(tree, (props) => props.style?.opacity === 0.6 && Boolean(props.style?.backgroundColor)).length,
   };
 }
 
