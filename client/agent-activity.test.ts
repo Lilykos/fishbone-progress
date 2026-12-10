@@ -195,7 +195,7 @@ function render(
   reporting?: { ticketId: string; title: string; since: string },
   extra: { onOpen?(): void; onOpenSource?(): void; ownRoot?: string; deliverables?: number } = {},
 ) {
-  const { TicketRow } = h.h.load("client/panel.tsx");
+  const { TicketRow } = h.h.load("client/ticket-row.tsx");
   h.remount();
   const tree = expand(
     TicketRow({ colors, ticket: value, liveness: "running", now, onOpen() {}, deliverables: 0, reporting, ownRoot: "/repo/main", ...extra }),
@@ -746,7 +746,7 @@ test("the run header's left side reads DONE ~N%: the small uppercase label, the 
 
 test("the folded Done row says how long its tickets took, not the sum of their estimates (Verbatim read 9h 45m)", () => {
   const h = harness();
-  const { FinishedRow } = h.h.load("client/panel.tsx");
+  const { FinishedRow } = h.h.load("client/ticket-row.tsx");
   const doneTicket = (id: string, from: string, to: string) =>
     ticket({
       id,
@@ -788,7 +788,7 @@ test("on a narrow panel the folded Done row keeps its Took figure beside the cou
 });
 
 function FinishedRowOf(h: ReturnType<typeof harness>, tickets: Ticket[]) {
-  const { FinishedRow } = h.h.load("client/panel.tsx");
+  const { FinishedRow } = h.h.load("client/ticket-row.tsx");
   return FinishedRow({ colors, tickets, onPress() {} });
 }
 

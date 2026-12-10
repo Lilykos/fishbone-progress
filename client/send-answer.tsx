@@ -213,7 +213,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
                 alignItems: "center",
                 gap: 4,
                 paddingHorizontal: 8,
-                paddingVertical: 4,
+                paddingVertical: 14,
                 borderRadius: 4,
                 ...raised(colors),
                 backgroundColor: pressed ? button.pressed : button.rest,
@@ -235,7 +235,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
                 gap: 4,
                 paddingLeft: 6,
                 paddingRight: 8,
-                paddingVertical: 3,
+                paddingVertical: 14,
                 borderRadius: 4,
                 ...raised(colors),
                 backgroundColor: pressed ? button.pressed : button.rest,
@@ -255,7 +255,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
               hitSlop={4}
               style={({ pressed }) => ({
                 paddingHorizontal: 8,
-                paddingVertical: 4,
+                paddingVertical: 14,
                 borderRadius: 4,
                 ...raised(colors),
                 backgroundColor: pressed ? button.pressed : button.rest,
@@ -306,7 +306,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
             style={({ pressed }) => ({
               alignSelf: "flex-start",
               paddingHorizontal: 8,
-              paddingVertical: 4,
+              paddingVertical: 14,
               borderRadius: 4,
               ...raised(colors),
               backgroundColor: pressed ? button.pressed : button.rest,
@@ -327,7 +327,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
             alignItems: "center",
             gap: 4,
             paddingHorizontal: 10,
-            paddingVertical: 5,
+            paddingVertical: 14,
             borderRadius: 6,
             backgroundColor: pressed ? colors.accent : canRecord && !busy ? colors.accent : colors.surface2,
             opacity: canRecord && !busy ? 1 : 0.6,
@@ -343,7 +343,7 @@ function AnswerFlowIn({ question, colors, selected, text, onText, changing, onCh
             accessibilityRole="button"
             onPress={() => onChanging(false)}
             hitSlop={4}
-            style={({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? button.pressed : "transparent" })}
+            style={({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 14, borderRadius: 4, backgroundColor: pressed ? button.pressed : "transparent" })}
           >
             <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{m.cancel}</Text>
           </PressScale>

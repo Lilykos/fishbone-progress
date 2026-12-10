@@ -246,7 +246,7 @@ function OpenWorkspace({ colors, workspaceId }: { colors: Colors; workspaceId: s
       hitSlop={4}
       disabled={state === "opening"}
       onPress={() => void open()}
-      style={{ paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4 }}
+      style={{ paddingHorizontal: 4, paddingVertical: 14, borderRadius: 4 }}
     >
       <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "500" }}>{state === "gone" ? m.workspaceGone : m.openWorkspace}</Text>
     </PressableRow>

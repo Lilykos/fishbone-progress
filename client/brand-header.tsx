@@ -83,7 +83,7 @@ export function ErrorCallout({ colors, message, hint, onRetry }: { colors: Color
           accessibilityRole="button"
           onPress={onRetry}
           outerStyle={{ alignSelf: "flex-start" }}
-          style={({ pressed, hovered }) => ({ paddingHorizontal: 10, paddingVertical: 6, minHeight: 28, justifyContent: "center", borderRadius: 6, backgroundColor: pressed ? colors.surface2 : hovered ? colors.surface1 : "transparent", ...raised(colors) })}
+          style={({ pressed, hovered }) => ({ paddingHorizontal: 10, paddingVertical: 6, minHeight: 44, justifyContent: "center", borderRadius: 6, backgroundColor: pressed ? colors.surface2 : hovered ? colors.surface1 : "transparent", ...raised(colors) })}
         >
           <Text style={{ color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.retry}</Text>
         </PressScale>

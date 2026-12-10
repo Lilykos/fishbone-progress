@@ -236,6 +236,7 @@ function ReviewButton({
   primary?: boolean;
   onPress(): void;
 }) {
+  // #303: the 16px label with 14px above and below is a 44px target.
   return (
     <PressScale
       accessibilityRole="button"
@@ -246,7 +247,7 @@ function ReviewButton({
       hitSlop={4}
       style={({ pressed }) => ({
         paddingHorizontal: 8,
-        paddingVertical: 3,
+        paddingVertical: 14,
         borderRadius: 4,
         ...raised(colors),
         backgroundColor: pressed ? colors.surface2 : primary ? colors.surface1 : colors.surface0,

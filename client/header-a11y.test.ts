@@ -12,7 +12,7 @@ import type { Ticket } from "../shared/dashboard.ts";
 import { Icon } from "../adapter/ui.tsx";
 import { DatedLine, RunStarted } from "./run-identity.tsx";
 import { Logo } from "./logo.tsx";
-import { FinishedRow } from "./panel.tsx";
+import { FinishedRow } from "./ticket-row.tsx";
 import { ProgressBar } from "./progress-bar-view.tsx";
 import { ticketLines } from "./ticket-lines.tsx";
 

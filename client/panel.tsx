@@ -1,8 +1,6 @@
 import { type PluginWorkspacePanelProps, useAgentQueries, useRpc, useWorkspace } from "@getpaseo/plugin/client";
-import { Announcer, copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
-import { useAttachmentOpener } from "./attachments";
-import { ticketSourceAttachment } from "../shared/attachments";
-import { SetupChecklist, useToolsState } from "./launcher";
+import { Announcer, Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { SetupChecklist } from "./launcher";
 import { WhatsNewBanner } from "./whats-new";
 import { HistoryDialog, useHistorySave } from "./history";
 import { copyRecap } from "./recap";
@@ -10,9 +8,8 @@ import { Dropdown, type DropdownItem } from "./dropdown";
 import { RunBrowser } from "./run-browser";
 import { QuestionsSection } from "./questions";
 import { WorkingIcon } from "./spinner";
-import { agentNameOf, ownerHasMark, ownerPresence, ownerRunState, ownerWords, useOwnerPresence } from "./agent-mark";
-import { elsewhere, sourceName, sourceOpens, useOwnerPlace } from "./ticket-origin";
-import { IconSwap, PressScale, Presence, StaggerRoot } from "./motion";
+import { ownerPresence, ownerRunState } from "./agent-mark";
+import { IconSwap, Presence, StaggerRoot } from "./motion";
 import { ProgressBar } from "./progress-bar-view";
 import { SectionTitle } from "./section-title";
 import { NeedsYouSection } from "./needs-you";
@@ -20,43 +17,29 @@ import { BrandHeader, ErrorCallout, LoadingSkeleton } from "./brand-header";
 import { DatedLine, RunIdentity, RunStarted } from "./run-identity";
 import { BrandLockup } from "./wordmark";
 import { headerSurface, raised, stateInk, stateRing, stateTint } from "./surfaces";
-import { TintedIcon } from "./state-marks";
 import { unbroken, When } from "./when";
 import React, { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
-import {
-  livenessOf,
-  statusLineState,
-  workedMinutes,
-  type Dashboard,
-  type FileIssue,
-  type HeadlinePart,
-  type Liveness,
-  type ReportingGap,
-  type StuckItem,
-  type Ticket,
-} from "../shared/dashboard";
+import { ScrollView, Text, View } from "react-native";
+import { livenessOf, statusLineState, type Dashboard, type FileIssue, type HeadlinePart } from "../shared/dashboard";
 import { ownerKey, type AgentOwnerLookup } from "../adapter/client-core";
 import { minutesSince } from "../shared/format";
-import { clientHeadline, formatClientMinutes, formatClientSpent, messages as m } from "./i18n";
+import { clientHeadline, formatClientMinutes, messages as m } from "./i18n";
 import { markPanelOpened } from "../shared/rpc";
-import { FACT_LABEL_SIZE } from "./type-sizes";
 import { useDashboard } from "./dashboard-query";
 import { TicketDialogs } from "./ticket-dialog";
-import { ticketLines, ticketMarkKey, ticketSpokenParts, TicketStatusIcon } from "./ticket-lines";
-import { labelColor, ticketStateColor } from "./ticket-colors";
-import { filterCounts, ticketRows, useTicketView, type TicketViewState } from "./ticket-filter";
-import { FilterEmpty, TicketFilters, TicketSearch } from "./ticket-filters";
-import { PressableRow } from "./row";
-import { TabPanel } from "./tabs";
+import { labelColor } from "./ticket-colors";
+import { useTicketView } from "./ticket-filter";
+import { TicketSearch } from "./ticket-filters";
 import { notePanelOpened } from "./panel-opened";
-import { NARROW_MAX, NarrowProvider, TIGHT_MAX, TightProvider, useNarrow, useTight } from "./narrow";
+import { NARROW_MAX, NarrowProvider, TIGHT_MAX, TightProvider } from "./narrow";
 import { errorText } from "./errors";
-import { ITEM_LABEL, taskLabel, taskTitle } from "../shared/task.ts";
+import { ITEM_LABEL } from "../shared/task.ts";
+import { EmptyState } from "./empty-state";
+import { StatusLine } from "./status-line";
+import { StuckSection } from "./stuck-section";
+import { TicketList } from "./ticket-row";
 
 type Colors = PluginWorkspacePanelProps["theme"]["colors"];
-
-const mono = () => (Platform.OS === "ios" ? "Menlo" : "monospace");
 
 type PanelProps = PluginWorkspacePanelProps & { openSettings(): void };
 
@@ -185,88 +168,6 @@ function GearMenu({ colors, items, onSelect }: { colors: Colors; items: Dropdown
       triggerLabel={m.progressMenu}
       trigger={() => <Icon name="Settings" size={16} color={colors.foregroundMuted} />}
     />
-  );
-}
-
-// #57: the empty state leads with the prompt to hand an agent. Raw commands
-// and the progress file's path stay behind one expandable details press.
-function EmptyState({ colors, hostId, workspaceId, file }: { colors: Colors; hostId: string; workspaceId: string; file: string }) {
-  const tools = useToolsState(hostId);
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const copyStarter = async () => {
-    try {
-      await copyText(m.starterPrompt());
-      toast.show(m.starterCopied, { variant: "success" });
-    } catch {
-      toast.error(m.starterCopyFailed);
-    }
-  };
-  return (
-    <View style={{ padding: 12, paddingTop: 20, gap: 10 }}>
-      {/* Guide §6: a 24px icon, a 14px heading, one sentence and one action. The gear is in the header above. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Icon name="ListChecks" size={24} color={colors.foregroundMuted} />
-        <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>
-          {m.noProgress}
-        </Text>
-      </View>
-      {/* The lead: one press puts the prompt where an agent will read it. */}
-      <PressScale
-        accessibilityRole="button"
-        onPress={() => void copyStarter()}
-        outerStyle={{ alignSelf: "flex-start" }}
-        style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: colors.accent, opacity: pressed ? 0.7 : hovered ? 0.85 : 1 })}
-      >
-        <Icon name="Copy" size={14} color={colors.accentForeground} />
-        <Text style={{ color: colors.accentForeground, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{m.starterCopy}</Text>
-      </PressScale>
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{tools === "on" ? m.emptyIntroTools : m.emptyIntroLead}</Text>
-      <PressScale
-        accessibilityRole="button"
-        aria-expanded={open}
-        onPress={() => setOpen((shown) => !shown)}
-        outerStyle={{ alignSelf: "flex-start" }}
-        style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 4, backgroundColor: pressed ? colors.border : hovered ? colors.surface1 : "transparent" })}
-      >
-        <Icon name={open ? "ChevronUp" : "ChevronDown"} size={13} color={colors.foregroundMuted} />
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{m.setupDetails}</Text>
-      </PressScale>
-      {open ? (
-        <View style={{ gap: 10 }}>
-          <View style={{ backgroundColor: colors.surface1, borderRadius: 6, padding: 10 }}>
-            <Text selectable style={{ color: colors.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>
-              {`fishbone-progress start "Build the export feature"\nfishbone-progress ticket add "Export button" --points 3`}
-            </Text>
-          </View>
-          {/* The other way to start, next to the command it replaces. */}
-          {tools === "off" ? (
-            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-              <Text style={{ color: colors.foreground, fontWeight: "600" }}>{m.toolsNote[0]}</Text> {m.toolsNote[1]}
-            </Text>
-          ) : null}
-          {/* So people know nothing lands in the repo. */}
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 }}>
-            {m.savedOutside[0]}
-            <Text selectable style={{ color: colors.foreground }}>
-              {file}
-            </Text>
-            {m.savedOutside[1]}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-// A 12px icon hung beside 12/18 text. Top-aligned with an optical nudge so the
-// icon stays on the first line when the text wraps.
-function StatusLine({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <View style={{ flexDirection: "row", gap: 6 }}>
-      <View style={{ paddingTop: 3 }}>{icon}</View>
-      <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
-    </View>
   );
 }
 
@@ -580,321 +481,5 @@ function Card({
       </SectionTitle>
       {children}
     </View>
-  );
-}
-
-const STUCK_ICON: Record<StuckItem["kind"], string> = { blocked: "Ban", manual: "Flag" };
-
-function StuckSection({ colors, items, now }: { colors: Colors; items: StuckItem[]; now: number }) {
-  const narrow = useNarrow();
-  return (
-    // Fishbone (guide §5.8): the Stuck card is an attention callout, the state recipe in the danger colour.
-    <View style={{ margin: 12, marginBottom: 0, borderRadius: 6, overflow: "hidden", ...stateTint(colors.statusDanger), ...stateRing(colors.statusDanger) }}>
-      <SectionTitle
-        colors={colors}
-        icon="OctagonAlert"
-        title={m.stuck}
-        color={stateInk(colors.statusDanger, colors)}
-        style={{ borderBottomWidth: 1, borderBottomColor: colors.border }}
-      />
-      {items.map((item, index) => (
-        <View
-          key={item.key}
-          style={{ flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: index ? 1 : 0, borderTopColor: colors.border }}
-        >
-          {/* Optical: centers the 14px icon on the 18px title line. */}
-          <View style={{ paddingTop: 2 }}>
-            <Icon name={STUCK_ICON[item.kind]} size={14} color={colors.statusDanger} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>{item.title}</Text>
-            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-              {item.kind === "blocked" ? m.blockedSince(item.note, narrow) : null}
-              {item.kind === "manual" ? `${item.ticketId ? `${item.reason}${m.sentenceBreak}` : ""}${m.flagged}` : null}
-              <When colors={colors} iso={item.since} now={now} />
-            </Text>
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-// Finished tickets fold into one row at the top of All, so the work still ahead
-// is near the top without scrolling (see finishedToFold). The fold row opens Done,
-// which lists them in full, and the search and status tabs narrow both views.
-export function TicketList({
-  colors,
-  dashboard,
-  liveness,
-  now,
-  workspaceId,
-  workspaceDirectory,
-  navigation,
-  view,
-}: {
-  colors: Colors;
-  dashboard: Dashboard;
-  liveness: Liveness;
-  now: number;
-  workspaceId: string;
-  workspaceDirectory: string;
-  navigation: PluginWorkspacePanelProps["navigation"];
-  view: TicketViewState;
-}) {
-  const label = ITEM_LABEL;
-  // A ticket's source opens from its row through the panel's attachment opener (#74).
-  const opener = useAttachmentOpener({ workspaceId, workspaceDirectory, navigation });
-  const openSource = (ticket: Ticket) => {
-    const attachment = ticketSourceAttachment(ticket);
-    if (attachment) void opener.open(attachment);
-  };
-  // The tabs name the list they switch, and the list names the chosen tab back (W3C APG).
-  const idBase = `ticket-filters-${workspaceId}`;
-  const { shown: matched, folded, rest } = ticketRows(dashboard.tickets, view.query, view.filter);
-  // Working tickets with no Progress update for QUIET_AFTER_MIN (30m, #230): uncertainty about
-  // the reporting, kept apart from the stuck list and shown on their own row (#48).
-  const reporting = new Map(dashboard.reporting.map((gap) => [gap.ticketId, gap]));
-  const row = (ticket: Ticket) => (
-    <TicketRow
-      key={ticket.id}
-      colors={colors}
-      ticket={ticket}
-      liveness={liveness}
-      now={now}
-      onOpen={() => view.setOpen(ticket.id)}
-      onOpenSource={() => openSource(ticket)}
-      ownRoot={workspaceDirectory}
-      deliverables={dashboard.deliverables.filter((deliverable) => deliverable.ticketId === ticket.id).length}
-      reporting={reporting.get(ticket.id)}
-    />
-  );
-  return (
-    <>
-      <TicketFilters colors={colors} label={label} counts={filterCounts(dashboard.tickets, view.query)} view={view} idBase={idBase} />
-      <TabPanel idBase={idBase} selected={view.filter}>
-        {matched.length === 0 ? (
-          <FilterEmpty colors={colors} label={label} query={view.query} filter={view.filter} onClear={view.clear} />
-        ) : (
-          <>
-            {folded.length ? <FinishedRow colors={colors} tickets={folded} onPress={() => view.setFilter("done")} /> : null}
-            {rest.map(row)}
-          </>
-        )}
-      </TabPanel>
-    </>
-  );
-}
-
-// Sits on the ticket rows' columns: status icon, label, the Took figure, then the
-// chevron, which points the way the list will move, like "Show 10 older".
-export function FinishedRow({ colors, tickets, onPress }: { colors: Colors; tickets: Ticket[]; onPress(): void }) {
-  const done = tickets.filter((ticket) => ticket.status === "done").length;
-  const skipped = tickets.length - done;
-  // How long the finished tickets took, in the whole minutes their rows show. A done ticket's
-  // working periods are closed, so the clock they are read at does not matter.
-  const tookMin = workedMinutes(tickets.filter((ticket) => ticket.status === "done"), Date.now());
-  // The row's name says what its icon and total show: how many are done, and how long they took (#208).
-  const label = [done ? m.doneCount(done) : "", skipped ? m.skippedCount(skipped) : ""].filter(Boolean).join(m.listSeparator);
-  const named = done ? [label, m.tookFor(formatClientSpent(tookMin))].join(m.listSeparator) : label;
-  // A shortcut to Done: the row always points the way the list will move.
-  const chevron = "ChevronRight";
-  const narrow = useNarrow();
-  // At the narrowest width the gaps tighten (guide §4), so "3 done" keeps its words beside Took.
-  const tight = useTight();
-  return (
-    <PressableRow
-      colors={colors}
-      accessibilityRole="button"
-      accessibilityLabel={m.toggleFinished(false, named)}
-      onPress={onPress}
-      style={{
-        flexDirection: "row",
-        alignItems: "flex-start",
-        gap: tight ? 6 : 10,
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-      }}
-    >
-      {/* A check in a success circle (#245), centred on the 18px line; skipped alone keeps its plain mark. */}
-      <View style={{ width: 16, alignItems: "center" }}>
-        {done ? (
-          <View style={{ paddingTop: 1 }}>
-            <TintedIcon testID="fold-check" colors={colors} icon="Check" hue={ticketStateColor(colors, "finished")} size={16} iconSize={10} round />
-          </View>
-        ) : (
-          <View style={{ paddingTop: 2 }}>
-            <Icon name="CircleSlash" size={14} color={colors.foregroundMuted} />
-          </View>
-        )}
-      </View>
-      {/* On a narrow panel the count may truncate; the Took figure keeps its width (#218). */}
-      <Text
-        numberOfLines={narrow ? 1 : undefined}
-        style={{ flex: 1, minWidth: 0, color: colors.foregroundMuted, fontSize: 12, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }}
-      >
-        {label}
-      </Text>
-      {tight ? null : <View style={{ width: 12 }} />}
-      <Text
-        style={{
-          flexShrink: 0,
-          textAlign: "right",
-          color: colors.foregroundMuted,
-          fontSize: 12,
-          lineHeight: 18,
-          fontVariant: ["tabular-nums"],
-        }}
-      >
-        {done ? (
-          <>
-            <Text style={{ fontSize: FACT_LABEL_SIZE, letterSpacing: 0.4, textTransform: "uppercase" }}>{`${m.factTook} `}</Text>
-            <Text style={{ fontWeight: "600", color: colors.foreground }}>{formatClientSpent(tookMin)}</Text>
-          </>
-        ) : null}
-      </Text>
-      {/* The chevron stays on every width, so the fold row keeps its way-out on a narrow panel too. */}
-      <View style={{ paddingTop: 2 }}>
-        <IconSwap swapKey={chevron} size={14}>
-          <Icon name={chevron} size={14} color={colors.foregroundMuted} />
-        </IconSwap>
-      </View>
-    </PressableRow>
-  );
-}
-
-// Press for the ticket's story. Hover and press only tint the row: it's a list, pressed often.
-// Exported for the focused rendering tests: the row is where agent activity and
-// Progress reporting are kept apart (#48).
-//
-// The row (owner request): the name; line 2 the state, the owner's chat (a press
-// opens its workspace), a permission wait and the issue (a press opens the source);
-// line 3 the time. The estimate, worktree and note are no longer drawn here; the
-// dialog keeps them and the spoken label keeps every fact.
-export function TicketRow({
-  colors,
-  ticket,
-  liveness,
-  now,
-  onOpen,
-  onOpenSource,
-  ownRoot,
-  deliverables,
-  reporting,
-}: {
-  colors: Colors;
-  ticket: Ticket;
-  liveness: Liveness;
-  now: number;
-  onOpen(): void;
-  // Opens the ticket's source link, not the ticket (#74).
-  onOpenSource?(): void;
-  // The worktree this dashboard is read from, so a ticket elsewhere says so.
-  ownRoot?: string;
-  deliverables: number;
-  reporting?: ReportingGap;
-}) {
-  // The ticket's owner (#74): the session that claimed it, else the last one to
-  // set it working, never whoever merely noted something on it (#48). A session
-  // Orca can't place is unknown, which says nothing about the agent.
-  const { presence, snapshot } = useOwnerPresence(ticket.owner);
-  const agent = snapshot ? agentNameOf(m, snapshot.agent) : m.agentNames.other;
-  const working = ticket.status === "working";
-  // "Working" only when this ticket's own agent is; an unrelated agent's work
-  // must not make it look like its owner is progressing (#48).
-  const statusLabel = ticket.waitingFor
-    ? m.waiting
-    : working && presence
-      ? (ownerWords(m, presence, agent, taskTitle(ticket)) ?? m.status[ticket.status])
-      : m.status[ticket.status];
-  // Where the ticket is worked. The owner's chat opens there, as the dialog's
-  // Open workspace does (#89, #96 F2).
-  const place = useOwnerPlace(ticket);
-  const worktree = elsewhere(place, ownRoot ?? "");
-  const chat = snapshot?.title || null;
-  const named = Boolean(worktree || ticket.source);
-  const rowLabel = [
-    m.details(ticket.id),
-    statusLabel,
-    ...ticketSpokenParts({ m, ticket, now, reporting }),
-    ...(chat ? [m.chatNamed(chat)] : []),
-    ...(worktree ? [m.workingIn(worktree.name)] : []),
-    ...(ticket.source ? [sourceOpens(ticket.source, ownRoot ?? "") ? m.openSource(sourceName(ticket.source)) : sourceName(ticket.source)] : []),
-    ...(ticket.waitingFor ? [m.waitsFor(taskLabel(ticket.waitingFor.id))] : []),
-    ...(!named && ticket.note ? [ticket.note] : []),
-  ]
-    .filter(Boolean)
-    .join(", ");
-  // Lines 2 and 3: the same builders the task's dialog header draws (#181, #183).
-  const tight = useTight();
-  const lines = ticketLines({ colors, ticket, now, reporting, ownRoot, presence, snapshot, place, onOpenSource, omitChat: tight });
-  // Narrow: tighter gaps and no chevron (the whole row still presses), so the title keeps its width.
-  const narrow = useNarrow();
-  return (
-    <PressableRow
-      colors={colors}
-      onSurface1={working}
-      transparentAtRest={!working}
-      accessibilityRole="button"
-      accessibilityLabel={rowLabel}
-      onPress={onOpen}
-      style={{
-        flexDirection: "row",
-        alignItems: "flex-start",
-        gap: narrow ? 6 : 10,
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-      }}
-    >
-      {/* The only state mark on the row: the owner's own mark, with its working
-          badge while it works (#103, owner request), a clock while it waits for
-          permission, or a dot. The column stretches down the whole row and
-          centers its mark in both directions, so it sits at the row's middle
-          whether the row is one, two or three lines tall (owner extra, #103);
-          the text columns keep their top alignment. */}
-      <View
-        accessible
-        accessibilityLabel={statusLabel}
-        style={{ width: 16, alignSelf: "stretch", justifyContent: "center", alignItems: "center", marginRight: narrow ? 2 : 0 }}
-      >
-        <IconSwap swapKey={ticketMarkKey(ticket, presence, liveness)} size={14}>
-          <TicketStatusIcon
-            colors={colors}
-            status={ticket.status}
-            liveness={liveness}
-            waiting={Boolean(ticket.waitingFor)}
-            presence={presence}
-            agentKind={ownerHasMark(presence) ? snapshot?.agent : null}
-          />
-        </IconSwap>
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text
-          style={{
-            color: ticket.status === "skipped" ? colors.foregroundMuted : colors.foreground,
-            fontSize: 13,
-            lineHeight: 18,
-            textDecorationLine: ticket.status === "skipped" ? "line-through" : "none",
-          }}
-        >
-          {taskTitle(ticket)}
-        </Text>
-        {lines.line2}
-        {lines.line3}
-      </View>
-      {/* A fixed slot so the Package icon lines up down the list, whether or not a row has deliverables; they're listed in its dialog. */}
-      <View accessibilityLabel={deliverables ? m.hasDeliverables(deliverables) : undefined} style={{ width: 12, height: 18, justifyContent: "center" }}>
-        {deliverables ? <Icon name="Package" size={12} color={colors.foregroundMuted} /> : null}
-      </View>
-      {narrow ? null : (
-        <View style={{ paddingTop: 2 }}>
-          <Icon name="ChevronRight" size={14} color={colors.foregroundMuted} />
-        </View>
-      )}
-    </PressableRow>
   );
 }

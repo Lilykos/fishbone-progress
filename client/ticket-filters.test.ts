@@ -514,7 +514,7 @@ test("an empty filter says what was asked for and offers an obvious Clear", () =
 
 test("the panel's ticket list draws only what the search and the filter match, and still folds the finished ones", () => {
   const panel = harness();
-  const { TicketList } = panel.h.load("client/panel.tsx");
+  const { TicketList } = panel.h.load("client/ticket-row.tsx");
   const dashboard = {
     run: { title: "Run", itemLabel: "Ticket", startedAt: "2026-11-26T10:00:00Z" },
     tickets: [

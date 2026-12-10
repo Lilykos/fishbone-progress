@@ -22,7 +22,7 @@ test("the two passes run every */*.test.ts file exactly once", () => {
 test("the browser pass holds exactly the browser checks, at the low cap", () => {
   const [browser, suite] = planTestRuns();
   assert.deepEqual(browser.files, listed("test-support/browser-*.test.ts"));
-  assert.equal(browser.files.length, 18);
+  assert.equal(browser.files.length, 19);
   assert.equal(browser.concurrency, BROWSER_CONCURRENCY);
   assert.equal(BROWSER_CONCURRENCY, 2);
   assert.ok(suite.files.every((file) => !file.startsWith("test-support/browser-")));
