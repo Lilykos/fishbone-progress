@@ -7,7 +7,7 @@
 // to the folder given as the first argument (a temp folder otherwise) for
 // a person to look at. Off the verify path: it needs Chrome and the network (fonts).
 import { createServer } from "node:http";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, sep } from "node:path";
 import { ROOT, invokedDirectly } from "./root.mjs";
@@ -31,6 +31,9 @@ export function createSiteServer(docs = DOCS, base = BASE) {
     }
     let file = normalize(join(root, path.slice(base.length)));
     if (file.endsWith("/")) file = join(file, "index.html");
+    else {
+      try { if ((await stat(file)).isDirectory()) file = join(file, "index.html"); } catch { /* missing paths use the site 404 below */ }
+    }
     try {
       if (!file.startsWith(root)) throw new Error("outside");
       const body = await readFile(file);

@@ -145,7 +145,7 @@ async function shootTheme(theme: "dark" | "light") {
 
 // The wave the Open Graph card's sea is cut by, across its width at a baseline.
 export function ogWave(w: number, y: number): string {
-  return `M0 ${y} C ${w * 0.14} ${y - 22}, ${w * 0.26} ${y - 18}, ${w * 0.4} ${y + 4} S ${w * 0.62} ${y + 22}, ${w * 0.76} ${y + 2} S ${w * 0.93} ${y - 18}, ${w} ${y - 6}`;
+  return `M0 ${y} C ${Math.round(w * 0.14)} ${y - 22}, ${w * 0.26} ${y - 18}, ${w * 0.4} ${y + 4} S ${w * 0.62} ${y + 22}, ${w * 0.76} ${y + 2} S ${w * 0.93} ${y - 18}, ${w} ${y - 6}`;
 }
 
 // The Open Graph card, 1200x630: the fishbone lockup and the light hero rising out of

@@ -151,13 +151,19 @@ export function posters(): Poster[] {
 
 export function webpSize(bytes: Buffer) {
   const at = bytes.indexOf("VP8X");
-  if (at > 0) return { width: bytes.readUIntLE(at + 12, 3) + 1, height: bytes.readUIntLE(at + 15, 3) + 1 };
+  if (at > 0) {
+    if (bytes.length < at + 18) throw new Error("truncated VP8X header");
+    return { width: bytes.readUIntLE(at + 12, 3) + 1, height: bytes.readUIntLE(at + 15, 3) + 1 };
+  }
   const lossless = bytes.indexOf("VP8L");
   if (lossless > 0) {
+    if (bytes.length < lossless + 13) throw new Error("truncated VP8L header");
     const bits = bytes.readUInt32LE(lossless + 9);
     return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
   }
   const lossy = bytes.indexOf("VP8 ");
+  if (lossy <= 0) throw new Error("WebP has no supported VP8 chunk");
+  if (bytes.length < lossy + 18) throw new Error("truncated VP8 header");
   return { width: bytes.readUInt16LE(lossy + 14) & 0x3fff, height: bytes.readUInt16LE(lossy + 16) & 0x3fff };
 }
 
@@ -168,6 +174,7 @@ export { cwebpCommand, webpArgs } from "./root.mjs";
 // One line of the closing size table: a poster's pixels and bytes against
 // Orca's limits (the cover's is the tighter one), and whether it is within them.
 export function catalogRow(file: string, width: number, height: number, bytes: number): { ok: boolean; text: string } {
+  // Orca applies its 1 MiB cover limit to every catalog filename beginning with "cover".
   const cover = file.startsWith("cover");
   const max = cover ? COVER_MAX : SHOT_MAX;
   const ok = width === W && height === H && bytes <= max;

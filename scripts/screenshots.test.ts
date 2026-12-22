@@ -42,9 +42,7 @@ test("byText finds an element by its own text, with the text safely quoted", () 
 });
 
 test("ogWave draws the sea's wave across the card at its baseline", () => {
-  // 1200 * 0.14 is 168.00000000000003 in floating point, and the path carries
-  // it verbatim — browsers read it the same, so it is pinned as drawn.
-  assert.equal(ogWave(1200, 34), "M0 34 C 168.00000000000003 12, 312 16, 480 38 S 744 56, 912 36 S 1116 16, 1200 28");
+  assert.equal(ogWave(1200, 34), "M0 34 C 168 12, 312 16, 480 38 S 744 56, 912 36 S 1116 16, 1200 28");
   assert.equal(ogWave(0, 10), "M0 10 C 0 -12, 0 -8, 0 14 S 0 32, 0 12 S 0 -8, 0 4", "a zero width still draws at the baseline");
 });
 
