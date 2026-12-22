@@ -209,36 +209,36 @@ export function createServerContext(orca: OrcaServerApi): PluginServerContext {
 // already had. Nothing here is called without either the answer or a reason.
 const hostOffers = (orca: OrcaServerApi, method: string): boolean => (typeof orca.host.has === "function" ? orca.host.has(method) : true);
 
-// What panels need from the worker for upstream's useWorkspace and useAgent:
-// Orca lets only workers list workspaces and past agent sessions.
-  type LiveAgent = {
-    terminalId: string | null;
-    title: string | null;
-    agent?: string | null;
-    state: "working" | "blocked" | "waiting" | "done";
-    sessionId?: string | null;
-  };
-  type AgentPlace = { id: string; name: string; path: string };
-  type LiveAgentRow = { agent: LiveAgent; place: AgentPlace };
-  type AgentScan = {
-    at: number;
-    // Every live agent the scan found, by its session.
-    live: Map<string, LiveAgentRow>;
-    // Every live agent, session id or not, for a question that names its terminal
-    // instead (#155).
-    every: LiveAgentRow[];
-    // The workspaces whose agents answered. A session last seen in one of them
-    // and missing from it now has gone.
-    listed: Set<string>;
-    // This computer's workspaces in that list, or null when reading the list
-    // itself failed: then nothing may be called gone.
-    known: Set<string> | null;
-    // Every workspace the list named, by the id the panel knows it by, for its
-    // path: Orca's CLI names a worktree `<id>::<path>` while the plugin lists it
-    // as `identity:…`, so a claim's recorded id is not always this one (#96).
-    paths: Map<string, string>;
-  };
-  type Placed = { row: LiveAgentRow } | { ambiguous: true } | null;
+type LiveAgent = {
+  terminalId: string | null;
+  title: string | null;
+  agent?: string | null;
+  state: "working" | "blocked" | "waiting" | "done";
+  sessionId?: string | null;
+};
+type AgentPlace = { id: string; name: string; path: string };
+type LiveAgentRow = { agent: LiveAgent; place: AgentPlace };
+type AgentScan = {
+  at: number;
+  // Every live agent the scan found, by its session.
+  live: Map<string, LiveAgentRow>;
+  // Every live agent, session id or not, for a question that names its terminal
+  // instead (#155).
+  every: LiveAgentRow[];
+  // The workspaces whose agents answered. A session last seen in one of them
+  // and missing from it now has gone.
+  listed: Set<string>;
+  // This computer's workspaces in that list, or null when reading the list
+  // itself failed: then nothing may be called gone.
+  known: Set<string> | null;
+  // Every workspace the list named, by the id the panel knows it by, for its
+  // path: Orca's CLI names a worktree `<id>::<path>` while the plugin lists it
+  // as `identity:…`, so a claim's recorded id is not always this one (#96).
+  paths: Map<string, string>;
+};
+// What a claim's workspace and kind could say (#96): a row, "can't tell which
+// agent of that kind is this one", or nothing at all (positively gone).
+type Placed = { row: LiveAgentRow } | { ambiguous: true } | null;
 
 function createWorkspaceHandlers(orca: OrcaServerApi) {
   const handleWorkspace = async (input: unknown) => {
@@ -489,8 +489,6 @@ function createAgentHandlers(orca: OrcaServerApi) {
     return null;
   };
 
-  // What a claim's workspace and kind could say (#96): a row, "can't tell which
-  // agent of that kind is this one", or nothing at all (positively gone).
   // The answer for uncertainty, plain JSON as Orca requires. The panel reads it as
   // unknown — a plain dot and no mark — even for a session it saw live (#96 N1).
   const AMBIGUOUS = { ambiguous: true as const };
@@ -585,13 +583,13 @@ function createAgentHandlers(orca: OrcaServerApi) {
     const found = liveAgent(snapshot, agentId);
     return found ? { ...agentSnapshot(await titled(found.agent, found.place.id)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   };
-  orca.panels.handle("adapter.agent", handleAgent);  // Paseo opens the agent's chat. Orca's plugin host API can focus a terminal
+
+  // Paseo opens the agent's chat. Orca's plugin host API can focus a terminal
   // pane but has no method that focuses a native chat (#54), so a terminal
   // agent's pane is focused and, for a chat, the workspace Orca found it in is
   // shown: that is where its tab lives. The session is found by its Orca session
   // id in the shared scan (#89, #96), never by title or agent kind, and nothing
   // moves unless a person pressed.
-  const claimKind = (kind: string | null | undefined, wanted: string) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
   const handleOpenAgent = async (input: unknown) => {
     const { agentId, terminalId, agentKind } = (input ?? {}) as { agentId?: unknown; terminalId?: unknown; agentKind?: unknown };
     if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
@@ -604,7 +602,7 @@ function createAgentHandlers(orca: OrcaServerApi) {
     // A reused terminal now held by another kind of agent is not the claimant's (#169 review).
     const byTerminal =
       typeof terminalId === "string"
-        ? snapshot.every.filter((row) => row.agent.terminalId === terminalId && (typeof agentKind !== "string" || !agentKind.trim() || claimKind(row.agent.agent, agentKind)))
+        ? snapshot.every.filter((row) => row.agent.terminalId === terminalId && (typeof agentKind !== "string" || !agentKind.trim() || sameKind(row.agent.agent, agentKind)))
         : [];
     const found = typeof agentId === "string" ? freshAgent(snapshot, agentId) : byTerminal.length === 1 ? byTerminal[0] : null;
     if (!found) return { opened: false };
@@ -1092,6 +1090,8 @@ function createFileHandlers(orca: OrcaServerApi) {
   return { handleOpenFile, handleReadPage };
 }
 
+// What panels need from the worker for upstream's useWorkspace and useAgent:
+// Orca lets only workers list workspaces and past agent sessions.
 export function registerOrcaRequests(orca: OrcaServerApi): void {
   const workspace = createWorkspaceHandlers(orca);
   const agents = createAgentHandlers(orca);
@@ -1108,6 +1108,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     ["adapter.deliver-answer", answers.handleDeliverAnswer],
     ["adapter.open-file", files.handleOpenFile],
     ["adapter.read-page", files.handleReadPage],
+    ["adapter.agent", agents.handleAgent],
   ] as const;
   for (const [name, handler] of registrations) orca.panels.handle(name, handler);
 }

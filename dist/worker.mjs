@@ -11166,13 +11166,11 @@ function createAgentHandlers(orca) {
     const found = liveAgent(snapshot, agentId);
     return found ? { ...agentSnapshot(await titled(found.agent, found.place.id)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   };
-  orca.panels.handle("adapter.agent", handleAgent);
-  const claimKind = (kind, wanted) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
   const handleOpenAgent = async (input) => {
     const { agentId, terminalId, agentKind } = input ?? {};
     if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
     const snapshot = await currentScan(OPEN_AGENT_SCAN_MS);
-    const byTerminal = typeof terminalId === "string" ? snapshot.every.filter((row) => row.agent.terminalId === terminalId && (typeof agentKind !== "string" || !agentKind.trim() || claimKind(row.agent.agent, agentKind))) : [];
+    const byTerminal = typeof terminalId === "string" ? snapshot.every.filter((row) => row.agent.terminalId === terminalId && (typeof agentKind !== "string" || !agentKind.trim() || sameKind(row.agent.agent, agentKind))) : [];
     const found = typeof agentId === "string" ? freshAgent(snapshot, agentId) : byTerminal.length === 1 ? byTerminal[0] : null;
     if (!found) return { opened: false };
     if (found.agent.terminalId) {
@@ -11484,7 +11482,8 @@ function registerOrcaRequests(orca) {
     ["adapter.record-review", answers.handleRecordReview],
     ["adapter.deliver-answer", answers.handleDeliverAnswer],
     ["adapter.open-file", files.handleOpenFile],
-    ["adapter.read-page", files.handleReadPage]
+    ["adapter.read-page", files.handleReadPage],
+    ["adapter.agent", agents.handleAgent]
   ];
   for (const [name, handler] of registrations) orca.panels.handle(name, handler);
 }
