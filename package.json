@@ -36,6 +36,8 @@
   },
   "devDependencies": {
     "@getpaseo/plugin": "file:adapter",
+    "@modelcontextprotocol/sdk": "^1.25.2",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@tanstack/react-query": "^5.90.11",
     "@types/jsdom": "^21.1.7",
     "@types/node": "^20.9.0",

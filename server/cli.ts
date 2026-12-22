@@ -1563,6 +1563,19 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     err(help());
     return 1;
   }
+  if (first === "mcp") {
+    if (args.length === 2 && (args[1] === "--help" || args[1] === "-h")) {
+      out(`${USAGE_NAME} mcp\nRun the Model Context Protocol server over stdio.`);
+      return 0;
+    }
+    if (args.length !== 1) {
+      err(`Unexpected arguments for "mcp".\nUsage: ${USAGE_NAME} mcp`);
+      return 1;
+    }
+    const { runMcp } = await import("./mcp.ts");
+    await runMcp(options);
+    return 0;
+  }
   if (first === "--help" || first === "-h" || first === "help") {
     // `help ticket claim` (and `--help ticket claim`) names the leaf whose
     // help to print; a trailing word past a leaf is an unknown command.
