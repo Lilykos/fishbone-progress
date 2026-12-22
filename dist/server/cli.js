@@ -8474,6 +8474,7 @@ var COMMAND_WORDS = /* @__PURE__ */ new Set([
   "finish",
   "show",
   "recap",
+  "mcp",
   "ticket",
   "question",
   "deliverable",
@@ -9325,6 +9326,7 @@ var MAX_POSITIONALS = {
   "stuck clear": 1
 };
 var SPECIAL_USAGE = {
+  mcp: "mcp",
   show: "show",
   recap: RECAP_USAGE,
   "install-launcher": "install-launcher [path]",
@@ -9332,6 +9334,7 @@ var SPECIAL_USAGE = {
   version: "--version"
 };
 var SPECIAL_SUMMARY = {
+  mcp: "Serve the dashboard tools over MCP stdio for an agent. The connection closes when the agent closes stdin.",
   show: SHOW_SUMMARY,
   recap: RECAP_SUMMARY,
   "install-launcher": INSTALL_SUMMARY,
@@ -9394,6 +9397,8 @@ function help() {
     `      ${SHOW_SUMMARY}`,
     `  ${RECAP_USAGE}`,
     `      ${RECAP_SUMMARY}`,
+    `  mcp`,
+    `      ${SPECIAL_SUMMARY.mcp}`,
     `  install-launcher [path]`,
     `      ${INSTALL_SUMMARY}`,
     `  uninstall [path]`,
@@ -9465,6 +9470,24 @@ Usage: ${USAGE_NAME} --version`);
   if (!first) {
     err(help());
     return 1;
+  }
+  if (first === "mcp") {
+    if (args.length === 2 && (args[1] === "--help" || args[1] === "-h")) {
+      out(specialHelp(first));
+      return 0;
+    }
+    if (args.length !== 1) {
+      err(`Unexpected arguments for "mcp".
+Usage: ${USAGE_NAME} mcp`);
+      return 1;
+    }
+    const entry = import.meta.url.endsWith(".ts") ? "./mcp.ts" : "./mcp.js";
+    const { runMcp } = await import(entry);
+    runMcp(
+      packageVersion(),
+      (argv2, write) => runCli(argv2, { ...options, dashboard: dashboardPath, out: write, err: write })
+    );
+    return 0;
   }
   if (first === "--help" || first === "-h" || first === "help") {
     const path = args.slice(1);

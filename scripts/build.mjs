@@ -38,6 +38,8 @@ async function buildAll() {
   // exec bit a rebuild would otherwise silently drop (#295). Byte-identical, so
   // the committed-bundle freshness check in verify.mjs is unaffected.
   if (process.platform !== "win32") await chmod(join(ROOT, "dist/server/cli.js"), 0o755);
+  // Only the mcp subcommand loads the SDK. Ship it beside the launcher entry.
+  await build({ ...common, entryPoints: ["server/mcp.ts"], platform: "node", format: "esm", target: "node22", outfile: "dist/server/mcp.js" });
 
   // The panel: upstream's React Native client on react-native-web, in one module
   // beside panel/index.html. Orca loads prebuilt files as they are; only files it

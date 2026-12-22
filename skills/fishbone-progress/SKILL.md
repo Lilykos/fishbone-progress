@@ -1,15 +1,12 @@
 ---
 name: fishbone-progress
-description: Keep the fishbone Progress dashboard in Orca live with the fishbone-progress command. Use when working through a spec or a set of tickets, on any job over 5 steps or 30 minutes, when you were given a ticket id and a dashboard path, or when the user asks for a progress dashboard.
+description: Keep the fishbone Progress dashboard in Orca live with MCP tools or the fishbone-progress command. Use when working through a spec or a set of tickets, on any job over 5 steps or 30 minutes, when you were given a ticket id and a dashboard path, or when the user asks for a progress dashboard.
 ---
 
 # fishbone Progress
 
 The user watches a live dashboard in Orca for this worktree. Keep it live: record each change the moment it happens, so the dashboard is a side effect of the work. Write every line for a product manager, in plain words. `fishbone-progress --help` is the reference for every command and flag.
-
-## Orca tools
-
-Prefer the available fishbone Progress MCP tools when connected. Discover them by name: `progress_show`, `progress_start`, `progress_ticket_add`, `progress_ticket_claim`, `progress_ticket_update`, `progress_question_ask`, `progress_question_answer`, `progress_deliverable_add`, `progress_activity_add`, `progress_ticker`, `progress_finish`, and `fishbone_progress` (for other dashboard commands such as recap). Use the CLI below when MCP is unavailable. Do not write the same update through both interfaces. MCP calls accept an optional `dashboard` path; use the dispatched dashboard path.
+Prefer the available fishbone Progress MCP tools when connected. Look for `progress_show`, `progress_start`, `progress_ticket_add`, `progress_ticket_claim`, `progress_ticket_update`, `progress_question_ask`, `progress_question_answer`, `progress_deliverable_add`, `progress_activity_add`, `progress_ticker`, `progress_finish`, and `fishbone_progress` (for other dashboard commands such as recap). Use the CLI below when MCP is unavailable. Do not write the same update through both interfaces. Pass the dispatched path as `dashboard`. If a claim fails for missing agent identity, use the CLI instructions below.
 
 ## Working with fishbone Progress
 

@@ -1,6 +1,6 @@
 # Third-party licenses
 
-Progress bundles the packages below into `panel/app.js` (the panel) and `dist/worker.mjs` (the worker). Versions are the ones in `package-lock.json`, which the bundles are built from. The panel keeps the banners of React, lucide and DOMPurify; the other packages carry no notice in the bundle, so their notices are listed here. The agent marks in the panel are vendored from Lobe Icons and listed in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
+Progress bundles the packages below into `panel/app.js` (the panel), `dist/worker.mjs` (the worker), and `dist/server/` (the command and MCP server). Versions are the ones in `package-lock.json`, which the bundles are built from. The panel keeps the banners of React, lucide and DOMPurify; the other packages carry no notice in the bundle, so their notices are listed here. The agent marks in the panel are vendored from Lobe Icons and listed in [THIRD-PARTY-ICONS.md](THIRD-PARTY-ICONS.md).
 
 | Package | Version | License | Bundled in |
 | --- | --- | --- | --- |
@@ -10,7 +10,10 @@ Progress bundles the packages below into `panel/app.js` (the panel) and `dist/wo
 | react-native-web | 0.21.2 | MIT | panel |
 | @tanstack/react-query | 5.104.0 | MIT | panel |
 | @tanstack/query-core | 5.104.0 | MIT | panel |
-| zod | 4.6.7 | MIT | panel, worker, command |
+| zod | 4.6.7 | MIT | panel, worker, command, MCP server |
+| @modelcontextprotocol/core | 2.6.0 | Apache-2.0 and MIT | MCP server |
+| @modelcontextprotocol/server | 2.6.0 | Apache-2.0 and MIT | MCP server |
+| @opentelemetry/api | 1.9.1 | Apache-2.0 | MCP server |
 | marked | 15.0.12 | MIT | panel |
 | lucide-react | 0.545.0 | ISC | panel |
 | dompurify | 3.5.0 | (MPL-2.0 OR Apache-2.0) | panel |
@@ -166,6 +169,14 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Model Context Protocol and OpenTelemetry
+
+The MCP SDK packages include contributions under Apache 2.0 and earlier contributions under MIT.
+The Apache 2.0 license reproduced below also applies to the OpenTelemetry API and the Apache-licensed SDK code.
+The MIT notice above applies to the remaining SDK contributions.
+
+Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
 
 ## Apache 2.0 or Mozilla Public License 2.0: DOMPurify
 

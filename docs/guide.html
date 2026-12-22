@@ -104,10 +104,11 @@
   <h2 id="h-install"><a href="#install">Install</a></h2>
   <p>fishbone Progress is macOS only and needs Orca 1.4.276 or later.</p>
   <ol>
-    <li>In Orca, open <strong>Settings → MCP servers → From plugins</strong>, select fishbone Progress and approve the access Orca lists. Approve again if Orca requests it after adding the MCP server.</li>
-    <li>Open the panel from the right sidebar, or with <strong>Progress: Open panel</strong> from the command palette.</li>
-    <li>Enable fishbone Progress for the agents and workspaces that should use it, then start a fresh agent session. Orca's MCP tools are available to those sessions.</li>
-    <li>For CLI fallback, press <strong>Install command</strong> on the panel's Setup card. It writes <code>~/.local/bin/fishbone-progress</code>; make sure <code>~/.local/bin</code> is on your shell's <code>PATH</code>. Install the skill from Setup for agents without Orca MCP support.</li>
+    <li>Install the plugin in Orca and approve the access it lists. An update that adds the MCP server needs approval again.
+      <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre></li>
+    <li>Open the panel from the right sidebar or with <strong>Progress: Open panel</strong> from the command palette.</li>
+    <li>Press <strong>Install command</strong> and <strong>Install skill</strong> on the Setup card. The command goes in <code>~/.local/bin</code>. Both MCP and the CLI need it and Node.js on Orca's <code>PATH</code>. The skill goes in your agent folders or in <a href="https://github.com/runkids/skillshare">skillshare</a> if you use it.</li>
+    <li>For MCP, open <strong>Settings → MCP servers → From plugins</strong>, enable fishbone Progress for the agents and workspaces you choose and start a fresh session. Ask the agent to read the dashboard with <code>progress_show</code>. If MCP is unavailable, the agent can use <code>fishbone-progress show</code>.</li>
     <li>Ask your agent to start a run, or press <strong>Copy a starter prompt for an agent</strong> in the empty panel and paste it.</li>
   </ol>
   <p>The command needs Node.js 22.18 or later, or 23.6 or later. Update the plugin with <code>orca plugin update</code>.</p>
@@ -153,7 +154,7 @@
 
 <section id="access" aria-labelledby="h-access">
   <h2 id="h-access"><a href="#access">Privacy and access</a></h2>
-  <p id="privacy">Each worktree's progress lives on your computer, under <code>~/.local/state/fishbone-progress/</code>, outside the repo. Runs reach the repo only if you choose <strong>Save to repo</strong>. There is no telemetry and no network code.</p>
+  <p id="privacy">Each worktree's progress lives on your computer, under <code>~/.local/state/fishbone-progress/</code>, outside the repo. Runs reach the repo only if you choose <strong>Save to repo</strong>. The plugin sends no telemetry. The MCP server communicates locally over standard input and output. Tool results become part of the agent session.</p>
   <p>Orca lists each permission before you approve the plugin. Orca has no narrower versions, so some approval texts cover more than fishbone Progress uses.</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">Access</th><th scope="col">What fishbone Progress uses it for</th></tr></thead>
@@ -166,6 +167,7 @@
       <tr><td>Open and focus</td><td>Opening a workspace, terminal or file, only when you press for it</td></tr>
       <tr><td>Type into terminals</td><td>Record answer, only when you press it</td></tr>
       <tr><td>Run its own code</td><td>Reading progress files and writing under <code>~/.local/state/fishbone-progress/</code>, as your account</td></tr>
+      <tr><td>MCP server</td><td>Running <code>fishbone-progress mcp</code> so selected agents can read and update dashboards</td></tr>
       <tr><td>Agent launch hook</td><td>Adding <code>PROGRESS_AGENT_CWD</code> to agents Orca starts, so they record on the right dashboard</td></tr>
     </tbody>
   </table></div>

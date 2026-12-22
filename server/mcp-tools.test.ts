@@ -1,41 +1,42 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
-import { z } from "zod";
+import * as z from "zod";
 import { progressTools } from "./mcp-tools.ts";
-import { runCli } from "./cli.ts";
 
 const byName = (name: string) => progressTools.find((tool) => tool.name === name)!;
-test("tool schemas are strict Zod objects with JSON Schema support", () => {
+
+test("the 12 tools expose strict, distinct input schemas", () => {
+  assert.equal(new Set(progressTools.map((tool) => tool.name)).size, 12);
   for (const tool of progressTools) {
-    assert.ok(tool.inputSchema instanceof z.ZodObject);
-    assert.doesNotThrow(() => z.toJSONSchema(tool.inputSchema));
-    assert.throws(() => tool.inputSchema.parse({ unexpected: true }));
+    const schema = z.toJSONSchema(tool.inputSchema);
+    assert.equal(schema.additionalProperties, false, tool.name);
+    assert.ok(schema.properties?.dashboard);
   }
+  assert.throws(() => byName("progress_show").toArgs({ agentId: "another-session" }));
+  assert.throws(() => byName("progress_ticket_add").toArgs({ title: "Test", points: 4 }));
 });
 
-test("argv keeps dashed positionals safe and dashboard path in a flag value", async () => {
-  const tool = byName("progress_ticket_add");
-  const args = tool.toArgs({ title: "--nope", estimateMinutes: 10, dashboard: "/tmp/a --help" });
-  assert.deepEqual(args, ["ticket", "add", "--estimate=10", "--dashboard=/tmp/a --help", "--", "--nope"]);
-  const dir = await mkdtemp(join(tmpdir(), "mcp-tools-"));
-  try {
-    execFileSync("git", ["init", "-q"], { cwd: dir });
-    const output: string[] = [];
-    assert.equal(await runCli(["start", "Fixture"], { cwd: dir, out: (line) => output.push(line) }), 0);
-    const actualArgs = tool.toArgs({ title: "--nope", estimateMinutes: 10, dashboard: dir });
-    assert.equal(await runCli(actualArgs, { cwd: dir, out: (line) => output.push(line) }), 0, output.join("\n"));
-    assert.match(output.join("\n"), /Added|Ticket/);
-  } finally { await rm(dir, { recursive: true, force: true }); }
+test("dashed values stay data and CLI field names map once", () => {
+  assert.deepEqual(byName("progress_ticket_add").toArgs({ title: "--nope", dashboard: "/tmp/a --help" }),
+    ["ticket", "add", "--dashboard=/tmp/a --help", "--", "--nope"]);
+  const update = byName("progress_ticket_update").toArgs({ id: "T02", waitsFor: "T01", note: "--help", points: 3 });
+  assert.deepEqual(update, ["ticket", "update", "--points=3", "--waits-for=T01", "--note=--help", "--", "T02"]);
+  const ask = byName("progress_question_ask").toArgs({
+    title: "Plan", question: "Which?", ticket: "T01", recommend: "A", raisedBy: "Reviewer",
+    options: [{ letter: "A", label: "Now", consequence: "Today" }, { letter: "B", label: "Later", consequence: "Tomorrow" }],
+    files: [{ target: "draft.md", label: "Draft" }],
+  });
+  assert.ok(ask.includes("--raised-by=Reviewer"));
+  assert.ok(ask.includes("--file=draft.md=Draft"));
+  assert.deepEqual(ask.filter((arg) => arg.startsWith("--option=")), ["--option=A=Now | Today", "--option=B=Later | Tomorrow"]);
 });
 
-test("generic tool accepts only dashboard command roots and rejects global flags", () => {
+test("the generic tool only accepts dashboard operations and cannot hide setup commands behind global flags", () => {
   const tool = byName("fishbone_progress");
-  for (const args of [["install-launcher"], ["uninstall"], ["mcp"], ["shell"], ["--dashboard", "/tmp"], ["--json"]]) {
-    assert.throws(() => tool.toArgs({ args }));
-  }
-  assert.deepEqual(tool.toArgs({ args: ["recap"], dashboard: "/tmp/d" }), ["recap", "--dashboard=/tmp/d"]);
+  for (const args of [
+    ["install-launcher"], ["uninstall"], ["mcp"], ["shell"], ["--dashboard", "/tmp", "uninstall"],
+    ["--dashboard=/tmp", "install-launcher"], ["show", "--dashboard=/tmp"], ["--json"], [],
+  ]) assert.throws(() => tool.toArgs({ args }));
+  assert.deepEqual(tool.toArgs({ args: ["recap"], dashboard: "/tmp/d" }), ["--dashboard=/tmp/d", "recap"]);
+  assert.deepEqual(tool.toArgs({ args: ["stuck", "clear"] }), ["stuck", "clear"]);
 });

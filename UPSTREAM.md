@@ -48,6 +48,9 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
   line and stuck section, and `client/preview.tsx`'s full-screen image and dialog actions, are mechanical moves
   into their own `client/` modules (`panel.tsx` keeps composition and `DashboardView`); the listed small
   rows/buttons/chips now carry 44px of padding or min-height instead of resting on `hitSlop` alone.
+- **Agent tools (#24)** use the local `fishbone-progress mcp` command. Orca starts it through the manifest.
+  The stdio server passes validated arguments to the same CLI as the launcher. The skill names the tools
+  and keeps a command fallback. The old Paseo session injection RPC cannot detect an MCP connection.
 - **Dead Paseo-tools surface (#309):** the panel no longer polls `progress.tools.status` or branches on its
   "on"/"off" states, which Orca's sole handler (`server/tool.ts`, still registered) can never produce — the
   tools copy, the Settings row and the empty-state variants are deleted. In `adapter/`, the uncalled
@@ -93,7 +96,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 | `paseo-plugin.json` | Paseo's manifest; `orca-plugin.json` replaces it |
 | `images/` | Screenshots of Paseo's UI |
 | `scripts/windows-check.mjs` | Checks how the launcher finds Paseo's `.cmd` on Windows; the Orca launcher names its folder instead |
-| `server/tool.test.ts`: "the skill loads every tool in one search" | Tests the skill's block for Paseo's agent tools, which Orca can't provide |
+| `server/tool.test.ts`: "the skill loads every tool in one search" | Replaced with checks for Orca MCP tool discovery in server/workflow.test.ts |
 
 ## Added for Orca
 

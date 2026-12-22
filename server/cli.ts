@@ -326,6 +326,7 @@ const COMMAND_WORDS = new Set([
   "finish",
   "show",
   "recap",
+  "mcp",
   "ticket",
   "question",
   "deliverable",
@@ -1413,8 +1414,9 @@ const MAX_POSITIONALS: Record<string, number> = {
 };
 
 // The commands that record nothing, with the usage and summary their --help
-// prints: one table for `show`, `recap`, the launcher pair and `--version`.
+// prints, including the stdio server and setup commands.
 const SPECIAL_USAGE: Record<string, string> = {
+  mcp: "mcp",
   show: "show",
   recap: RECAP_USAGE,
   "install-launcher": "install-launcher [path]",
@@ -1422,6 +1424,7 @@ const SPECIAL_USAGE: Record<string, string> = {
   version: "--version",
 };
 const SPECIAL_SUMMARY: Record<string, string> = {
+  mcp: "Serve the dashboard tools over MCP stdio for an agent. The connection closes when the agent closes stdin.",
   show: SHOW_SUMMARY,
   recap: RECAP_SUMMARY,
   "install-launcher": INSTALL_SUMMARY,
@@ -1490,6 +1493,8 @@ function help(): string {
     `      ${SHOW_SUMMARY}`,
     `  ${RECAP_USAGE}`,
     `      ${RECAP_SUMMARY}`,
+    `  mcp`,
+    `      ${SPECIAL_SUMMARY.mcp}`,
     `  install-launcher [path]`,
     `      ${INSTALL_SUMMARY}`,
     `  uninstall [path]`,
@@ -1565,15 +1570,20 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
   }
   if (first === "mcp") {
     if (args.length === 2 && (args[1] === "--help" || args[1] === "-h")) {
-      out(`${USAGE_NAME} mcp\nRun the Model Context Protocol server over stdio.`);
+      out(specialHelp(first));
       return 0;
     }
     if (args.length !== 1) {
       err(`Unexpected arguments for "mcp".\nUsage: ${USAGE_NAME} mcp`);
       return 1;
     }
-    const { runMcp } = await import("./mcp.ts");
-    await runMcp(options);
+    // Load the SDK only for this command. The source and built CLI each
+    // have a sibling MCP entry point, so the Orca worker stays SDK-free.
+    const entry = import.meta.url.endsWith(".ts") ? "./mcp.ts" : "./mcp.js";
+    const { runMcp }: typeof import("./mcp.ts") = await import(entry);
+    runMcp(packageVersion(), (argv, write) =>
+      runCli(argv, { ...options, dashboard: dashboardPath, out: write, err: write }),
+    );
     return 0;
   }
   if (first === "--help" || first === "-h" || first === "help") {

@@ -16,15 +16,15 @@
   </picture>
 </p>
 
-fishbone Progress shows what your agents are doing, in a panel in Orca's sidebar. Agents record their tasks with the `fishbone-progress` command as they work. The panel shows progress, questions for you, what's stuck and finished work to review.
+fishbone Progress shows what your agents are doing, in a panel in Orca's sidebar. Agents record tasks through MCP tools or the `fishbone-progress` command. The panel shows progress, questions for you, what's stuck and finished work to review.
 
 ## Install
 
 macOS only. Needs Orca 1.4.276 or later, and Node.js 22.18 or later (or 23.6 or later) for the command.
 
-1. Install the plugin from Orca's **Settings → MCP servers → From plugins**, select fishbone Progress, and approve the access Orca lists. Approve again if Orca requests it after the MCP server is added.
-2. Enable fishbone Progress for the agents and workspaces that should use it, then start a fresh agent session.
-3. Open the panel with **Progress: Open panel**. For CLI fallback, press **Install command** and ensure `~/.local/bin` is on your shell's `PATH`; Node.js 22.18 or later (or 23.6 or later) is required. Install the skill from the Setup card when using agents without Orca MCP support.
+1. Install the plugin with `orca plugin install https://github.com/Lilykos/fishbone-progress` and approve the access Orca lists. An update that adds the MCP server needs approval again.
+2. Open **Progress: Open panel** and press **Install command** and **Install skill**. Both the CLI and the MCP server use the command. Make sure Orca can find Node.js and `~/.local/bin/fishbone-progress` on its `PATH`.
+3. To use the tools, open **Settings → MCP servers → From plugins**, enable fishbone Progress for your agents and workspaces, then start a fresh agent session. If the server cannot start, check `fishbone-progress mcp --help` in the workspace.
 4. Ask your agent to start a run, for example `fishbone-progress start "Checkout redesign"`.
 
 ## Uninstall
@@ -38,7 +38,7 @@ Progress history is yours and stays: it is in `~/.local/state/fishbone-progress/
 
 ## How it works
 
-- Agents record with the `fishbone-progress` command, and the agent skill teaches them when. `fishbone-progress --help` lists every command, and [docs/workflow.md](docs/workflow.md) states the workflow.
+- The skill teaches agents when to record progress. The MCP tools run the same commands as the CLI. Agents can use the CLI directly when MCP is unavailable. `fishbone-progress --help` lists every command, and [docs/workflow.md](docs/workflow.md) states the workflow.
 - A coordinator adds one task per unit of work, sized in story points. Workers claim a task and move it through Build and Verify. A reviewer claims it for Review while a review is open and marks it done if it passes.
 - The panel shows the focused workspace: how much is done, time worked and left, and each task with its stage and agent.
 - Agents ask questions with lettered options and a recommendation. **Record answer** types your pick into the asking agent's terminal.
@@ -51,7 +51,7 @@ Progress history is yours and stays: it is in `~/.local/state/fishbone-progress/
 
 ## Your data and its access
 
-Progress stays on your computer, under `~/.local/state/fishbone-progress/`, outside the repo. There is no telemetry and no network code.
+Progress stays on your computer, under `~/.local/state/fishbone-progress/`, outside the repo. The plugin sends no telemetry. The MCP server uses local standard input and output. Tool results become part of the agent session.
 
 Orca lists what the plugin asks for before you approve it:
 
@@ -64,6 +64,7 @@ Orca lists what the plugin asks for before you approve it:
 | Open and focus | Opening a workspace, terminal or file when you press for it |
 | Type into terminals | Record answer, only when you press it |
 | Run its own code | Reading progress files and writing under `~/.local/state/fishbone-progress/` |
+| MCP server | Running `fishbone-progress mcp` to let selected agents read and update dashboards |
 | Agent launch hook | Adding `PROGRESS_AGENT_CWD`, so agents record on the right dashboard |
 
 Some of Orca's approval texts are wider than this use. The [guide](https://lilykos.github.io/fishbone-progress/guide.html#access) says how.

@@ -33,7 +33,7 @@ test("a checkout whose @getpaseo/plugin is its own adapter builds", async (t) =>
 });
 
 test("the committed bundles name no module path above the checkout", async () => {
-  for (const path of ["dist/worker.mjs", "dist/server/cli.js", "panel/app.js"]) {
+  for (const path of BUNDLES) {
     const text = await readFile(join(ROOT, path), "utf8");
     assert.doesNotMatch(text, /^\/\/ \.\.\//m, `${path} would differ when built from another checkout`);
   }
@@ -43,7 +43,7 @@ test("the committed bundles name no module path above the checkout", async () =>
 // (the listing policy refuses "minified-to-hide code"), and zod is imported as a
 // namespace so only the schemas the code uses are bundled, not its 40 locales,
 // JSON Schema import or JIT compiler.
-const BUNDLES = ["dist/worker.mjs", "dist/server/cli.js", "panel/app.js"];
+const BUNDLES = ["dist/worker.mjs", "dist/server/cli.js", "dist/server/mcp.js", "panel/app.js"];
 
 test("the committed bundles are not minified: no line is longer than 10,000 characters", async () => {
   for (const path of BUNDLES) {

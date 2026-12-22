@@ -1,40 +1,96 @@
-import { z } from "zod";
-import { DELIVERABLE_KINDS, TICKET_STATUSES } from "../shared/events.ts";
+import * as z from "zod";
+import { DELIVERABLE_KINDS, POINT_SIZES, TICKET_STATUSES } from "../shared/events.ts";
 
 type Flags = Record<string, string | number | string[] | undefined>;
-type Definition = { name: string; description: string; inputSchema: z.ZodObject<any>; toArgs(input: unknown): string[] };
-const dashboardField = z.string().optional().describe("Dashboard directory");
-const str = (description?: string) => (description ? z.string().describe(description) : z.string());
-const ticketId = str("Ticket id, such as T03");
-const estimate = z.number().int().describe("Whole minutes");
-const ticketStatus = z.enum(TICKET_STATUSES);
-const make = <S extends z.ZodRawShape>(name: string, description: string, shape: S, command: string, map: (input: z.output<z.ZodObject<S>>) => [string[], Flags] = () => [[], {}]): Definition => {
-  const inputSchema = z.object({ ...shape, dashboard: dashboardField }).strict();
-  return { name, description, inputSchema, toArgs(input) {
-    const value = inputSchema.parse(input) as z.output<z.ZodObject<S>> & { dashboard?: string };
-    const [positionals, flags] = map(value);
-    return [...command.split(" "), ...Object.entries({ ...flags, dashboard: value.dashboard }).flatMap(([k, v]) => v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x) => `--${k}=${x}`)), "--", ...positionals];
-  } };
+type Tool = { name: string; description: string; inputSchema: z.ZodObject; toArgs(input: unknown): string[] };
+
+const dashboard = z.string().min(1).optional().describe("Coordinator's worktree path when recording from another worktree");
+const ticket = z.string().describe("Ticket id, such as T03");
+const ticketFields = {
+  points: z.literal(POINT_SIZES).optional(),
+  estimateMinutes: z.number().int().optional().describe("Legacy estimate. Prefer points and supply only one size."),
+  status: z.enum(TICKET_STATUSES).optional(),
+  stage: z.string().optional(),
+  waitsFor: ticket.optional(),
+  source: z.string().optional().describe("Spec file or issue URL"),
 };
-const noMap = (_: unknown): [string[], Flags] => [[], {}];
-const tools: Definition[] = [
- make("progress_show", "Show the current progress dashboard.", {}, "show", noMap),
- make("progress_start", "Start a run with a title and optional item label.", { title: str(), subtitle: z.string().optional(), itemLabel: z.string().optional() }, "start", ({title,subtitle,itemLabel}) => [[title], {subtitle,"item-label":itemLabel}]),
- make("progress_ticket_add", "Add a ticket with estimate, status, stage, dependency, and source.", { title:str(), estimateMinutes:estimate, status:ticketStatus.optional(), stage:z.string().optional(), waitsFor:ticketId.optional(), source:str().optional() }, "ticket add", ({title,estimateMinutes,...f}) => [[title], {estimate:estimateMinutes,status:f.status,stage:f.stage,"waits-for":f.waitsFor,source:f.source}]),
- make("progress_ticket_claim", "Claim a ticket and optionally set its stage.", { id:ticketId, stage:z.string().optional() }, "ticket claim", ({id,stage}) => [[id], {stage}]),
- make("progress_ticket_update", "Update ticket status, stage, title, estimate, note, dependency, or source.", { id:ticketId,status:ticketStatus.optional(),stage:z.string().optional(),title:z.string().optional(),estimateMinutes:estimate.optional(),note:z.string().optional(),waitsFor:z.string().optional(),source:z.string().optional() }, "ticket update", ({id,estimateMinutes,...f}) => [[id], { ...f, estimate:estimateMinutes,"waits-for":f.waitsFor }]),
- make("progress_question_ask", "Ask a question with options, recommendation, context, files, and ticket.", { title:str(),question:str(),options:z.array(z.object({letter:str(),label:str(),consequence:str()}).strict()),recommend:str(),big:z.string().optional(),background:z.string().optional(),files:z.array(z.object({target:str(),label:z.string().optional()}).strict()).optional(),ticket:ticketId.optional() }, "question ask", ({title,question,options,recommend,big,background,files,ticket}) => [[title,question],{option:options.map(o=>`${o.letter}=${o.label} | ${o.consequence}`),recommend,big,background,file:files?.map(f=>f.label?`${f.target}=${f.label}`:f.target),ticket}]),
- make("progress_question_answer", "Record the answer to a question.", {id:str(),choice:str(),words:z.string().optional()}, "question answer", ({id,choice,words})=>[[id,choice],{words}]),
- make("progress_deliverable_add", "Add a deliverable with target, ticket, and kind.", {title:str(),target:str(),ticket:ticketId.optional(),kind:z.enum(DELIVERABLE_KINDS).optional()},"deliverable add",({title,target,ticket,kind})=>[[title,target],{ticket,kind}]),
- make("progress_activity_add", "Record a progress activity for a ticket.", {text:str(),ticket:ticketId.optional()},"activity add",({text,ticket})=>[[text],{ticket}]),
- make("progress_ticker", "Set the dashboard ticker message.", {text:str()},"ticker set",({text})=>[[text],{}]),
- make("progress_finish", "Finish the current run with a one line outcome.", {outcome:str()},"finish",({outcome})=>[[outcome],{}]),
- { name:"fishbone_progress", description:"Run an allowed fishbone Progress dashboard command. Pass command arguments as an array; help and version are available.", inputSchema:z.object({args:z.array(z.string()).min(1),dashboard:dashboardField}).strict(), toArgs(input) {
-   const {args,dashboard}=this.inputSchema.parse(input) as {args:string[];dashboard?:string};
-   const allowed = new Set(["show","start","ticket","question","deliverable","activity","ticker","finish","recap","help","--help","-h","version","--version"]);
-   const command = args[0];
-   if (!command || command.startsWith("-") || !allowed.has(command)) throw new Error("Command is not allowed");
-   return [...args, ...(dashboard === undefined ? [] : [`--dashboard=${dashboard}`])];
- } },
+
+function fields<S extends z.ZodRawShape>(shape: S) {
+  return z.strictObject({ ...shape, dashboard });
+}
+
+function tool<T extends z.ZodObject>(name: string, description: string, inputSchema: T, args: (value: z.output<T>) => string[]): Tool {
+  return { name, description, inputSchema, toArgs: (input) => args(inputSchema.parse(input)) };
+}
+
+// Keep flag values attached and positionals after --. A title like "--replace"
+// must never change how a command runs.
+function argv(command: string, positionals: string[], flags: Flags): string[] {
+  const options = Object.entries(flags).flatMap(([name, value]) =>
+    value === undefined ? [] : [value].flat().map((entry) => `--${name}=${entry}`),
+  );
+  return [...command.split(" "), ...options, "--", ...positionals];
+}
+
+const ticketOptions = fields(ticketFields);
+function ticketFlags({ waitsFor, estimateMinutes, ...rest }: z.output<typeof ticketOptions>) {
+  return { ...rest, estimate: estimateMinutes, "waits-for": waitsFor };
+}
+
+// Require a known command first. Leading global flags could otherwise hide
+// install-launcher, uninstall or a recursive mcp invocation from the check.
+const dashboardCommands = new Set([
+  "start", "finish", "show", "recap", "ticket", "question", "deliverable", "activity", "ticker", "stuck", "run",
+  "help", "--help", "-h", "version", "--version", "-V",
+]);
+
+export const progressTools: readonly Tool[] = [
+  tool("progress_show", "Read the current run before starting or resuming work.", fields({}),
+    ({ dashboard }) => argv("show", [], { dashboard })),
+  tool("progress_start", "Start a new run after the previous run has finished.", fields({ title: z.string() }),
+    ({ title, dashboard }) => argv("start", [title], { dashboard })),
+  tool("progress_ticket_add", "Add an unnumbered task with its points, source and optional dependency.",
+    ticketOptions.extend({ title: z.string() }),
+    ({ title, ...rest }) => argv("ticket add", [title], ticketFlags(rest))),
+  tool("progress_ticket_claim", "Claim work as the current agent. Reviewers use stage Review.",
+    fields({ id: ticket, stage: z.string().optional() }),
+    ({ id, ...flags }) => argv("ticket claim", [id], flags)),
+  tool("progress_ticket_update", "Change a task's stage, status, size, dependency or other details.",
+    ticketOptions.extend({ id: ticket, title: z.string().optional(), note: z.string().optional() }),
+    ({ id, title, note, ...rest }) => argv("ticket update", [id], { ...ticketFlags(rest), title, note })),
+  tool("progress_question_ask", "Ask a question and follow the returned question mode. Record the reply with progress_question_answer.",
+    fields({
+      title: z.string(), question: z.string(), recommend: z.string(), ticket: ticket.optional(),
+      options: z.array(z.strictObject({ letter: z.string(), label: z.string(), consequence: z.string() })).optional(),
+      big: z.string().optional().describe("For a big question, the reason it qualifies"),
+      background: z.string().optional(), raisedBy: z.string().optional(),
+      files: z.array(z.strictObject({ target: z.string(), label: z.string().optional() })).optional(),
+    }),
+    ({ title, question, options, files, raisedBy, ...rest }) => argv("question ask", [title, question], {
+      ...rest, "raised-by": raisedBy,
+      option: options?.map(({ letter, label, consequence }) => `${letter}=${label} | ${consequence}`),
+      file: files?.map(({ target, label }) => label ? `${target}=${label}` : target),
+    })),
+  tool("progress_question_answer", "Record the user's answer or confirm an answer already recorded in the panel.",
+    fields({ id: z.string().describe("Question id, such as Q1"), choice: z.string(), words: z.string().optional() }),
+    ({ id, choice, ...flags }) => argv("question answer", [id, choice], flags)),
+  tool("progress_deliverable_add", "Attach a file, folder or link for review on a task.",
+    fields({ title: z.string(), target: z.string(), ticket: ticket.optional(), kind: z.enum(DELIVERABLE_KINDS).optional() }),
+    ({ title, target, ...flags }) => argv("deliverable add", [title, target], flags)),
+  tool("progress_activity_add", "Record a milestone on a task.", fields({ text: z.string(), ticket: ticket.optional() }),
+    ({ text, ...flags }) => argv("activity add", [text], flags)),
+  tool("progress_ticker", "Display a temporary status until the next activity or update.", fields({ text: z.string() }),
+    ({ text, ...flags }) => argv("ticker set", [text], flags)),
+  tool("progress_finish", "Finish the run when tasks and questions are settled and blockers are clear.", fields({ outcome: z.string() }),
+    ({ outcome, ...flags }) => argv("finish", [outcome], flags)),
+  tool("fishbone_progress", "Run other dashboard commands, such as recap or stuck clear. Pass one argument per item and use dashboard for the worktree.",
+    fields({ args: z.array(z.string()).min(1) }),
+    ({ args, dashboard }) => {
+      if (!dashboardCommands.has(args[0]!)) throw new Error("Expected a dashboard command, help or version.");
+      for (const arg of args) {
+        if (arg === "--") break;
+        if (arg === "--dashboard" || arg.startsWith("--dashboard=")) throw new Error("Use the dashboard field for the worktree.");
+      }
+      return dashboard === undefined ? args : [`--dashboard=${dashboard}`, ...args];
+    }),
 ];
-export const progressTools: readonly Definition[] = tools;

@@ -1,20 +1,20 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { PLUGIN_ID } from "../shared/plugin-id.ts";
 import { progressTools } from "./mcp-tools.ts";
-import { runCli, type CliOptions } from "./cli.ts";
 
-/** Starts the isolated stdio MCP server. All CLI output is captured so stdout remains JSON-RPC only. */
-export async function runMcp(options: CliOptions): Promise<void> {
-  const server = new McpServer({ name: "fishbone-progress", version: "1.0.7" });
-  for (const tool of progressTools) {
-    server.tool(tool.name, tool.description, tool.inputSchema.shape, async (input) => {
-      const args = tool.toArgs(input as unknown);
-      const output: string[] = [];
-      const errors: string[] = [];
-      const code = await runCli(args, { ...options, out: (line) => output.push(line), err: (line) => errors.push(line) });
-      const text = [...output, ...errors].join("\n") || (code ? `Command failed (${code})` : "Done.");
-      return { content: [{ type: "text", text }], isError: code !== 0 };
-    });
-  }
-  await server.connect(new StdioServerTransport());
+// The SDK handles framing, protocol negotiation and schema validation. Keep
+// stdout exclusive to MCP, including when a CLI command reports a usage error.
+export function runMcp(version: string, run: (args: string[], write: (line: string) => void) => Promise<number>) {
+  serveStdio(() => {
+    const server = new McpServer({ name: PLUGIN_ID, version }, { capabilities: { tools: {} } });
+    for (const { name, description, inputSchema, toArgs } of progressTools) {
+      server.registerTool(name, { description, inputSchema }, async (input: unknown) => {
+        const lines: string[] = [];
+        const code = await run(toArgs(input), (line) => lines.push(line));
+        return { content: [{ type: "text" as const, text: lines.join("\n") }], isError: code !== 0 };
+      });
+    }
+    return server;
+  });
 }
