@@ -212,36 +212,39 @@ const hostOffers = (orca: OrcaServerApi, method: string): boolean => (typeof orc
 // What panels need from the worker for upstream's useWorkspace and useAgent:
 // Orca lets only workers list workspaces and past agent sessions.
 export function registerOrcaRequests(orca: OrcaServerApi): void {
-  orca.panels.handle("adapter.workspace", async (input) => {
+  const handleWorkspace = async (input: unknown) => {
     const { workspaceId } = (input ?? {}) as { workspaceId?: string };
     const list = await listWorkspaces(orca, { includeStatus: true });
     const row = list.workspaces.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
-  });
+  };
+  orca.panels.handle("adapter.workspace", handleWorkspace);
   // #279: the local workspace Orca lists at a recorded path, so a claim that
   // recorded only its path can link. Only the listed row's own id, name and path
   // are answered, and only for a local row. A refused list throws rather than
   // answering null, so the panel keeps the link it already shows; an unanswered
   // one degrades to null within the host timeout (#300).
-  orca.panels.handle("adapter.workspace-by-path", async (input) => {
+  const handleWorkspaceByPath = async (input: unknown) => {
     const { path } = (input ?? {}) as { path?: unknown };
     if (typeof path !== "string" || !path.trim()) return null;
     const list = await listWorkspaces(orca);
     const wanted = canonicalPath(path);
     const row = list.workspaces.find((workspace) => isLocalWorkspace(workspace) && canonicalPath(workspace.path) === wanted);
     return row ? { id: row.id, name: row.name, path: row.path } : null;
-  });
+  };
+  orca.panels.handle("adapter.workspace-by-path", handleWorkspaceByPath);
   // Shows another workspace in Orca, as clicking it in the sidebar does (#74).
   // Only a deliberate press reaches this: nothing moves the owner's window by
   // itself, and a workspace Orca no longer lists is refused.
-  orca.panels.handle("adapter.open-workspace", async (input) => {
+  const handleOpenWorkspace = async (input: unknown) => {
     const { workspaceId } = (input ?? {}) as { workspaceId?: unknown };
     if (typeof workspaceId !== "string" || !workspaceId) return { opened: false };
     const list = await listWorkspaces(orca).catch(() => null);
     if (!list?.workspaces?.some((workspace) => workspace.id === workspaceId)) return { opened: false };
     await orca.host.call("workspace.open", { workspaceId });
     return { opened: true };
-  });
+  };
+  orca.panels.handle("adapter.open-workspace", handleOpenWorkspace);
   // Paseo opens the agent's chat. Orca's plugin host API can focus a terminal
   // pane but has no method that focuses a native chat (#54), so a terminal
   // agent's pane is focused and, for a chat, the workspace Orca found it in is
@@ -249,7 +252,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // id in the shared scan (#89, #96), never by title or agent kind, and nothing
   // moves unless a person pressed.
   const claimKind = (kind: string | null | undefined, wanted: string) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
-  orca.panels.handle("adapter.open-agent", async (input) => {
+  const handleOpenAgent = async (input: unknown) => {
     const { agentId, terminalId, agentKind } = (input ?? {}) as { agentId?: unknown; terminalId?: unknown; agentKind?: unknown };
     if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
     // #54 F4: a press must not act on a row the panel's polls read minutes ago,
@@ -274,7 +277,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (!hostOffers(orca, "workspace.open")) return { opened: false };
     await orca.host.call("workspace.open", { workspaceId: found.place.id });
     return { opened: true };
-  });
+  };
+  orca.panels.handle("adapter.open-agent", handleOpenAgent);
   // Orca's improvement on Copy: the panel records the user's answer and types
   // it into the terminal of the agent that asked (#47). The log records who asked
   // — the event's `by` (Orca's session) and, since #54 fix 2, the workspace, kind
@@ -415,17 +419,18 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
     return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
   };
-  orca.panels.handle("adapter.answer-target", async (input) => {
+  const handleAnswerTarget = async (input: unknown) => {
     const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
     const target = await answerTarget(workspaceId, questionId);
     return target.available ? { available: true, terminalId: target.terminalId, title: target.title } : { available: false, reason: target.reason };
-  });
+  };
+  orca.panels.handle("adapter.answer-target", handleAnswerTarget);
   // Records the user's answer before anything is typed anywhere (#47). The
   // panel names an option or its own words; the worker checks the question is
   // open in the workspace it resolved, and appends the event under the same
   // lock the agent's command uses, so a repeat records nothing and a different
   // answer is a conflict rather than a silent overwrite.
-  orca.panels.handle("adapter.record-answer", async (input) => {
+  const handleRecordAnswer = async (input: unknown) => {
     const { workspaceId, questionId, option, text, replace } = (input ?? {}) as {
       workspaceId?: unknown;
       questionId?: unknown;
@@ -462,13 +467,14 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       },
       (text) => saveRunCopy(root, text),
     );
-  });
+  };
+  orca.panels.handle("adapter.record-answer", handleRecordAnswer);
   // The owner's review of one deliverable (#53), recorded like an answer: the
   // panel names the deliverable and the verdict, and the worker proves the
   // deliverable is in the run it resolved before appending the event. It never
   // messages an agent, starts one, opens a file or settles a ticket: a review is
   // the owner's record, not work.
-  orca.panels.handle("adapter.record-review", async (input) => {
+  const handleRecordReview = async (input: unknown) => {
     const parsed = reviewRequest.safeParse(input ?? {});
     if (!parsed.success) {
       return { state: "invalid", message: parsed.error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ") } satisfies ReviewReply;
@@ -499,12 +505,13 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       },
       (text) => saveRunCopy(place.root, text),
     );
-  });
+  };
+  orca.panels.handle("adapter.record-review", handleRecordReview);
   // Types the answer the log holds into the asking agent's terminal. Nothing
   // the panel sends is typed: the reply is built from the log, on one line.
   // "accepted" is Orca taking the text, never the agent reading or acting on
   // it; the agent's own `question answer` is the acknowledgment (#47).
-  orca.panels.handle("adapter.deliver-answer", async (input) => {
+  const handleDeliverAnswer = async (input: unknown) => {
     const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
     if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { state: "unavailable", reason: "unknown" };
     const key = `${workspaceId}:${questionId}`;
@@ -557,7 +564,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
       // A failure releases it too, so a retry can try again.
       delivering.delete(key);
     }
-  });
+  };
+  orca.panels.handle("adapter.deliver-answer", handleDeliverAnswer);
   // A path a panel names, if it is inside the focused workspace on this
   // computer: the workspace and the path relative to it. Links are resolved,
   // so a symlink can't lead out. A panel pins the workspace it showed, so a
@@ -660,7 +668,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     );
     return found?.state === "lexical" ? found.file : null;
   };
-  orca.panels.handle("adapter.open-file", async (input) => {
+  const handleOpenFile = async (input: unknown) => {
     const { path, workspaceId, ref, runId, addedAt } = (input ?? {}) as {
       path?: unknown;
       workspaceId?: unknown;
@@ -696,7 +704,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // folder it lives in) rather than a path relative to the workspace.
     await orca.host.call("editor.open", { path: copy });
     return { opened: true };
-  });
+  };
+  orca.panels.handle("adapter.open-file", handleOpenFile);
   // An HTML deliverable, for the panel's sandboxed preview, or why it can't
   // be shown there (the panel then opens it in an Orca tab).
   //
@@ -706,7 +715,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
   // run, whose record keeps the path it was given — opens from its copy instead
   // of being refused as a path outside the workspace (#112 review). A page a
   // Markdown link names is still read by path, from the workspace or its copies.
-  orca.panels.handle("adapter.read-page", async (input) => {
+  const handleReadPage = async (input: unknown) => {
     const { path, ref, runId, addedAt, workspaceId } = (input ?? {}) as {
       path?: unknown;
       ref?: unknown;
@@ -733,7 +742,8 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const reply: PageReply = { html: page.html, name: page.name, path: page.path };
     if (replyBytes(reply) > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
     return reply;
-  });
+  };
+  orca.panels.handle("adapter.read-page", handleReadPage);
   // A ticket's owner works in its own worktree, not in the workspace the panel
   // shows, and Orca's `agents.list` answers for one workspace at a time (#89).
   // So one shared scan lists every agent on this computer, and every ticket's
@@ -1015,7 +1025,7 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     return null;
   };
 
-  orca.panels.handle("adapter.agent", async (input) => {
+  const handleAgent = async (input: unknown) => {
     const { agentId, workspaceId, agentKind, nativeAgentId, terminalId } = (input ?? {}) as OwnerLookup;
     if (!agentId && !terminalId) return null;
     const snapshot = await currentScan();
@@ -1070,5 +1080,6 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // A claim or a caller that knows only Orca's session id.
     const found = liveAgent(snapshot, agentId);
     return found ? { ...agentSnapshot(await titled(found.agent, found.place.id)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
-  });
+  };
+  orca.panels.handle("adapter.agent", handleAgent);
 }

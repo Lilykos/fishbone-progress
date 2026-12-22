@@ -10960,30 +10960,33 @@ function createServerContext(orca) {
 }
 var hostOffers = (orca, method) => typeof orca.host.has === "function" ? orca.host.has(method) : true;
 function registerOrcaRequests(orca) {
-  orca.panels.handle("adapter.workspace", async (input) => {
+  const handleWorkspace = async (input) => {
     const { workspaceId } = input ?? {};
     const list = await listWorkspaces(orca, { includeStatus: true });
     const row = list.workspaces.find((workspace) => workspace.id === workspaceId);
     return row ? workspaceSnapshot(row) : null;
-  });
-  orca.panels.handle("adapter.workspace-by-path", async (input) => {
+  };
+  orca.panels.handle("adapter.workspace", handleWorkspace);
+  const handleWorkspaceByPath = async (input) => {
     const { path } = input ?? {};
     if (typeof path !== "string" || !path.trim()) return null;
     const list = await listWorkspaces(orca);
     const wanted = canonicalPath(path);
     const row = list.workspaces.find((workspace) => isLocalWorkspace(workspace) && canonicalPath(workspace.path) === wanted);
     return row ? { id: row.id, name: row.name, path: row.path } : null;
-  });
-  orca.panels.handle("adapter.open-workspace", async (input) => {
+  };
+  orca.panels.handle("adapter.workspace-by-path", handleWorkspaceByPath);
+  const handleOpenWorkspace = async (input) => {
     const { workspaceId } = input ?? {};
     if (typeof workspaceId !== "string" || !workspaceId) return { opened: false };
     const list = await listWorkspaces(orca).catch(() => null);
     if (!list?.workspaces?.some((workspace) => workspace.id === workspaceId)) return { opened: false };
     await orca.host.call("workspace.open", { workspaceId });
     return { opened: true };
-  });
+  };
+  orca.panels.handle("adapter.open-workspace", handleOpenWorkspace);
   const claimKind = (kind, wanted) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
-  orca.panels.handle("adapter.open-agent", async (input) => {
+  const handleOpenAgent = async (input) => {
     const { agentId, terminalId, agentKind } = input ?? {};
     if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
     const snapshot = await currentScan(OPEN_AGENT_SCAN_MS);
@@ -10998,7 +11001,8 @@ function registerOrcaRequests(orca) {
     if (!hostOffers(orca, "workspace.open")) return { opened: false };
     await orca.host.call("workspace.open", { workspaceId: found.place.id });
     return { opened: true };
-  });
+  };
+  orca.panels.handle("adapter.open-agent", handleOpenAgent);
   const delivering = /* @__PURE__ */ new Set();
   const runStore = async (workspaceId) => {
     const workspace = await resolveWorkspace(orca, workspaceId);
@@ -11057,12 +11061,13 @@ function registerOrcaRequests(orca) {
     if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
     return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
   };
-  orca.panels.handle("adapter.answer-target", async (input) => {
+  const handleAnswerTarget = async (input) => {
     const { workspaceId, questionId } = input ?? {};
     const target = await answerTarget(workspaceId, questionId);
     return target.available ? { available: true, terminalId: target.terminalId, title: target.title } : { available: false, reason: target.reason };
-  });
-  orca.panels.handle("adapter.record-answer", async (input) => {
+  };
+  orca.panels.handle("adapter.answer-target", handleAnswerTarget);
+  const handleRecordAnswer = async (input) => {
     const { workspaceId, questionId, option, text: text2, replace } = input ?? {};
     if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) {
       return { state: "invalid", message: "The panel needs a workspace and a question." };
@@ -11091,8 +11096,9 @@ function registerOrcaRequests(orca) {
       },
       (text3) => saveRunCopy(root, text3)
     );
-  });
-  orca.panels.handle("adapter.record-review", async (input) => {
+  };
+  orca.panels.handle("adapter.record-answer", handleRecordAnswer);
+  const handleRecordReview = async (input) => {
     const parsed = reviewRequest.safeParse(input ?? {});
     if (!parsed.success) {
       return { state: "invalid", message: parsed.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`).join("; ") };
@@ -11121,8 +11127,9 @@ function registerOrcaRequests(orca) {
       },
       (text2) => saveRunCopy(place.root, text2)
     );
-  });
-  orca.panels.handle("adapter.deliver-answer", async (input) => {
+  };
+  orca.panels.handle("adapter.record-review", handleRecordReview);
+  const handleDeliverAnswer = async (input) => {
     const { workspaceId, questionId } = input ?? {};
     if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { state: "unavailable", reason: "unknown" };
     const key = `${workspaceId}:${questionId}`;
@@ -11163,7 +11170,8 @@ function registerOrcaRequests(orca) {
     } finally {
       delivering.delete(key);
     }
-  });
+  };
+  orca.panels.handle("adapter.deliver-answer", handleDeliverAnswer);
   const focusedWorkspace = async (pinned) => {
     const workspaceId = await focusedWorkspaceId(orca).catch(() => null);
     if (!workspaceId) return null;
@@ -11228,7 +11236,7 @@ function registerOrcaRequests(orca) {
     );
     return found?.state === "lexical" ? found.file : null;
   };
-  orca.panels.handle("adapter.open-file", async (input) => {
+  const handleOpenFile = async (input) => {
     const { path, workspaceId, ref, runId, addedAt } = input ?? {};
     if (typeof ref === "string" && ref) {
       const focused = await focusedWorkspace(workspaceId);
@@ -11252,8 +11260,9 @@ function registerOrcaRequests(orca) {
     if (!copy) return { opened: false };
     await orca.host.call("editor.open", { path: copy });
     return { opened: true };
-  });
-  orca.panels.handle("adapter.read-page", async (input) => {
+  };
+  orca.panels.handle("adapter.open-file", handleOpenFile);
+  const handleReadPage = async (input) => {
     const { path, ref, runId, addedAt, workspaceId } = input ?? {};
     let page;
     if (typeof ref === "string" && ref) {
@@ -11274,7 +11283,8 @@ function registerOrcaRequests(orca) {
     const reply = { html: page.html, name: page.name, path: page.path };
     if (replyBytes(reply) > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path };
     return reply;
-  });
+  };
+  orca.panels.handle("adapter.read-page", handleReadPage);
   const AGENT_SCAN_TTL_MS = 5e3;
   const OPEN_AGENT_SCAN_MS = 1e3;
   const AGENT_SCAN_LIMIT = 64;
@@ -11422,7 +11432,7 @@ function registerOrcaRequests(orca) {
     if (previous) lastSeen.delete(agentId);
     return null;
   };
-  orca.panels.handle("adapter.agent", async (input) => {
+  const handleAgent = async (input) => {
     const { agentId, workspaceId, agentKind, nativeAgentId, terminalId } = input ?? {};
     if (!agentId && !terminalId) return null;
     const snapshot = await currentScan();
@@ -11455,7 +11465,8 @@ function registerOrcaRequests(orca) {
     }
     const found = liveAgent(snapshot, agentId);
     return found ? { ...agentSnapshot(await titled(found.agent, found.place.id)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
-  });
+  };
+  orca.panels.handle("adapter.agent", handleAgent);
 }
 
 // server/dashboard.ts
