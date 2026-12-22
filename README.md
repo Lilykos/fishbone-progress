@@ -20,11 +20,12 @@ fishbone Progress shows what your agents are doing, in a panel in Orca's sidebar
 
 ## Install
 
-macOS only. Needs Orca 1.4.274 or later, and Node.js 22.18 or later (or 23.6 or later) for the command.
+macOS only. Needs Orca 1.4.276 or later, and Node.js 22.18 or later (or 23.6 or later) for the command.
 
-1. Install the plugin and approve the access Orca lists: `orca plugin install https://github.com/Lilykos/fishbone-progress`
-2. Open the panel with **Progress: Open panel**, then press **Install command** and **Install skill**. Each shows where it writes first.
-3. Ask your agent to start a run, for example `fishbone-progress start "Checkout redesign"`.
+1. Install the plugin from Orca's **Settings → MCP servers → From plugins**, select fishbone Progress, and approve the access Orca lists. Approve again if Orca requests it after the MCP server is added.
+2. Enable fishbone Progress for the agents and workspaces that should use it, then start a fresh agent session.
+3. Open the panel with **Progress: Open panel**. For CLI fallback, press **Install command** and ensure `~/.local/bin` is on your shell's `PATH`; Node.js 22.18 or later (or 23.6 or later) is required. Install the skill from the Setup card when using agents without Orca MCP support.
+4. Ask your agent to start a run, for example `fishbone-progress start "Checkout redesign"`.
 
 ## Uninstall
 

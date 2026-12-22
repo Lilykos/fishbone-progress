@@ -266,16 +266,26 @@ test("a log written before run update still loads", async (t) => {
   assert.equal(dashboard.tickets[0]!.title, "Older ticket");
 });
 
-test("the skill is no longer than upstream's 71 lines and states the one workflow", async () => {
+test("the skill states the one workflow and discovers Orca MCP tools", async () => {
   const text = await readFile(SKILL, "utf8");
   const lines = text.replace(/\n$/, "").split("\n").length;
-  assert.ok(lines <= 71, `the skill has ${lines} lines`);
+  assert.ok(lines <= 85, `the skill stays concise at ${lines} lines`);
   assert.match(text, /given a ticket id and a dashboard path/, "the skill triggers for a dispatched single-ticket worker, not only long jobs (#308)");
   assert.match(text, /Dispatched with a ticket id/, "the skill puts the role gate before setup (#308)");
   assert.match(text, /## Working with fishbone Progress/);
   assert.match(text, /ticket claim/);
   assert.match(text, /--dashboard/);
+  assert.match(text, /Prefer the available fishbone Progress MCP tools/);
+  for (const name of ["progress_show", "progress_start", "progress_ticket_add", "progress_ticket_claim", "progress_ticket_update", "progress_question_ask", "progress_question_answer", "progress_deliverable_add", "progress_activity_add", "progress_ticker", "progress_finish", "fishbone_progress"])
+    assert.ok(text.includes(name), `skill lists ${name}`);
+  assert.match(text, /Do not write the same update through both interfaces/);
   assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);
+});
+
+test("Orca manifest exposes the supported fishbone Progress MCP server contract", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../orca-plugin.json", import.meta.url), "utf8"));
+  assert.equal(manifest.engines.orca, ">=1.4.276");
+  assert.deepEqual(manifest.contributes.mcpServers, [{ name: "fishbone-progress", command: "fishbone-progress", args: ["mcp"] }]);
 });
 
 const KNOWN = new Set(["start", "finish", "show", "recap", "ticket", "question", "deliverable", "activity", "ticker", "stuck", "run", "--help", "install-launcher", "uninstall"]);

@@ -99,7 +99,7 @@ git diff c221fdb -- client server shared skills index.client.tsx index.server.ts
 
 | Path | What |
 |---|---|
-| `orca-plugin.json` | The Orca manifest: worker, panel, command, status bar item, event, hook and settings |
+| `orca-plugin.json` | The Orca manifest: worker, panel, command, status bar item, event, hook, settings and fishbone Progress MCP server |
 | `adapter/` | The Paseo SDK stand-ins over Orca: RPCs, settings, the panel host, UI kit, icons |
 | `src/` | The Orca worker, the status bar and notifications, and Progress: Open panel |
 | `panel/` | The HTML panel and its committed bundle |
