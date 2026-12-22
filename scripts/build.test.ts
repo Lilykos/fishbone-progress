@@ -84,3 +84,11 @@ test("the committed bundles carry only the zod they use", async () => {
     assert.doesNotMatch(text, /node_modules\/zod\/v4\/classic\/from-json-schema\.js/, `${path} bundles zod's JSON Schema import`);
   }
 });
+
+test("the MCP SDK is confined to the lazy server bundle", async () => {
+  for (const path of BUNDLES) {
+    const text = await readFile(join(ROOT, path), "utf8");
+    if (path === "dist/server/mcp.js") assert.match(text, /node_modules\/@modelcontextprotocol\//);
+    else assert.doesNotMatch(text, /node_modules\/@modelcontextprotocol\//, path);
+  }
+});

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -65,5 +66,7 @@ test("MCP writes to the coordinator as the worker, with only JSON-RPC on stdout"
   assert.equal(ticket?.owner?.path, cwd);
   assert.equal(ticket?.points, 3);
   assert.equal((await readProgress(findStore(cwd).directory)).configured, false);
+  const closed = once(child, "close");
   child.stdin.end();
+  assert.deepEqual(await closed, [0, null], errors || "MCP must exit cleanly on stdin EOF");
 });
