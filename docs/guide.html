@@ -120,6 +120,7 @@
   <h2 id="h-mcp"><a href="#mcp">12 MCP tools for agents</a></h2>
   <p>With Model Context Protocol (MCP), your agent can read the dashboard, claim tasks, ask questions and attach work for review. The tools and CLI share the same local progress file.</p>
   <p>Keep the command installed. In Orca’s <strong>Settings → MCP servers → From plugins</strong>, enable fishbone Progress for your agents and workspaces. Start a fresh session.</p>
+  <p><strong>Claiming tasks in 1.1.1.</strong> If MCP lacks session identity, the agent can pass its own <code>ORCA_AGENT_SESSION_ID</code> as <code>orcaSessionId</code> to <code>progress_ticket_claim</code>. Progress checks the session against the worker’s worktree.</p>
   <p><strong>Try it.</strong> Ask “Use <code>progress_show</code> to tell me what’s blocked and which decisions are mine.” If MCP is unavailable, the agent can run <code>fishbone-progress show</code>.</p>
 </section>
 

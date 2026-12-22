@@ -18,7 +18,7 @@
 
 See what your agents are doing, what's stuck and what needs your input in Orca's sidebar.
 
-**New in 1.1.0** · [12 MCP tools](https://lilykos.github.io/fishbone-progress/guide.html#mcp) let agents claim tasks, ask questions and share work for review. Try asking “What’s blocking this worktree?” The agent can read the live dashboard with `progress_show`.
+**1.1.1** · [12 MCP tools](https://lilykos.github.io/fishbone-progress/guide.html#mcp) let agents claim tasks, ask questions and share work for review. Try asking “What’s blocking this worktree?” The agent can read the live dashboard with `progress_show`.
 
 ## Install
 
@@ -76,6 +76,10 @@ Some of Orca's approval texts are wider than this use. The [guide](https://lilyk
 Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda) (MIT). fishbone Progress began from its code and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records every change. The wordmark is set in Antonio (OFL); bundled third-party code and fonts are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed.
 
 ## Changelog
+
+### 1.1.1
+
+- [Fixed] **Claiming tasks over MCP.** When Codex leaves the session ID out of the MCP server’s environment, agents can pass their own Orca session ID with the claim. Progress checks that the session belongs to the worker’s worktree. Start a fresh agent session after updating.
 
 ### 1.1.0
 

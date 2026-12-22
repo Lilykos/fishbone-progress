@@ -42,7 +42,7 @@ Made by `npm run catalog-images` from the shots `npm run screenshots` takes. All
 
 ## Release checklist
 
-**Latest release** · [v1.1.0](https://github.com/Lilykos/fishbone-progress/releases/tag/v1.1.0) adds 12 MCP tools for agents. See the [changelog](../README.md#changelog) for earlier releases. For each later version, ask the owner before you tag, push a tag or create a release.
+**Latest release** · [v1.1.1](https://github.com/Lilykos/fishbone-progress/releases/tag/v1.1.1) fixes MCP task claims in Orca. See the [changelog](../README.md#changelog) for earlier releases. For each later version, ask the owner before you tag, push a tag or create a release.
 
 1. `npm run verify` passes on the exact tree, with nothing uncommitted.
 2. `orca plugin validate . --json` and `orca plugin check . --json` report valid.
