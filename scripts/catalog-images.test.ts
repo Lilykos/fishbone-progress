@@ -79,6 +79,8 @@ test("webpSize reads the pixel size out of each WebP chunk kind", () => {
   assert.deepEqual(webpSize(header("VP8 ", 1600, 1000)), { width: 1600, height: 1000 });
   assert.deepEqual(webpSize(header("VP8X", 1, 1)), { width: 1, height: 1 });
   assert.deepEqual(webpSize(header("VP8L", 3, 5)), { width: 3, height: 5 });
+  assert.throws(() => webpSize(Buffer.from("RIFF\0\0\0\0WEBPgarbage")), /no supported VP8 chunk/);
+  assert.throws(() => webpSize(Buffer.from("RIFF\0\0\0\0WEBPVP8X")), /truncated VP8X header/);
 });
 
 test("shotHtml scales a shot's crop to its drawn width, with the defaults a plain shot takes", () => {

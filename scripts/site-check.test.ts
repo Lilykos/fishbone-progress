@@ -90,6 +90,7 @@ test("the site server serves Pages-style: a folder is its index, a file is itsel
   assert.deepEqual(await get("/fishbone-progress/"), { status: 200, type: "text/html; charset=utf-8", body: "<h1>Home</h1>\n" });
   assert.deepEqual(await get("/fishbone-progress/guide.html"), { status: 200, type: "text/html; charset=utf-8", body: "<h1>Guide</h1>\n" });
   assert.deepEqual(await get("/fishbone-progress/sub/"), { status: 200, type: "text/html; charset=utf-8", body: "<h1>Sub</h1>\n" }, "a folder serves its index.html");
+  assert.deepEqual(await get("/fishbone-progress/sub"), { status: 200, type: "text/html; charset=utf-8", body: "<h1>Sub</h1>\n" }, "a slashless folder serves its index.html");
   assert.deepEqual(await get("/fishbone-progress/guide.html?from=check"), {
     status: 200,
     type: "text/html; charset=utf-8",
