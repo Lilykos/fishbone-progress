@@ -35,7 +35,7 @@ export function DialogButton({
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       onBlur={onBlur}
-      outerStyle={outerStyle}
+      outerStyle={[{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }, outerStyle]}
       style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",

@@ -10,6 +10,8 @@ import { View } from "react-native";
 import { ToastHost } from "@getpaseo/plugin/client/ui";
 import { ErrorCallout } from "../client/brand-header.tsx";
 import { EmptyState } from "../client/empty-state.tsx";
+import { DialogButton } from "../client/preview-actions.tsx";
+import { FullScreenImage } from "../client/preview-fullscreen.tsx";
 import { WorkspaceIdContext } from "../client/orca-workspace.ts";
 import { ReviewControls } from "../client/review.tsx";
 import { AnswerFlow } from "../client/send-answer.tsx";
@@ -89,6 +91,7 @@ function App() {
           <ErrorCallout colors={colors} message="Reading progress failed" hint="The panel asks again on its own." onRetry={() => {}} />
           <TicketWhere colors={colors} ticket={ticket} place={{ id: "w-other", name: "other-worktree", path: "/repo/worktrees/other" }} />
           <EmptyState colors={colors} file="/repo/state.jsonl" />
+          <DialogButton colors={colors} icon="Copy" label="Dialog action" onPress={() => {}} />
           <ReviewControls colors={colors} workspaceId="w" deliverableId="D1" title="Panel screenshot" addedAt="2026-11-26T09:00:00.000Z" />
           <ReviewControls
             colors={colors}
@@ -103,6 +106,7 @@ function App() {
           <AnswerFlow question={question("Q3")} colors={colors} selected="A" text="" onText={() => {}} changing onChanging={() => {}} />
         </View>
       </WorkspaceIdContext.Provider>
+      <FullScreenImage title="A long image" uri="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" naturalWidth={1200} ratio={0.05} dimmed={false} onExit={() => {}} />
     </QueryClientProvider>
   );
 }

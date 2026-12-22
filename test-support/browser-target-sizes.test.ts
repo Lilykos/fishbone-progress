@@ -29,6 +29,9 @@ const EXPECTED = [
   "Try again",
   "Open workspace",
   "Commands and paths",
+  "Dialog action",
+  "Fit to width",
+  "Copy a starter prompt for an agent",
   "Mark reviewed",
   "Request changes",
   "Change",
@@ -62,12 +65,14 @@ test("the listed controls measure at least 44px, without relying on hitSlop", { 
     await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === 480, "the 480px viewport to apply", { timeout: 8_000 });
     await page.waitFor(
       () => measure(page),
-      (drawn) => EXPECTED.every((text) => drawn.some((button) => button.text === text)),
+      (drawn) => EXPECTED.every((text) => drawn.some((button) => button.text === text)) && drawn.some((button) => button.label === "Exit full screen"),
       "every listed control to draw",
       15_000,
     );
     const buttons = await measure(page);
     for (const text of EXPECTED) assertAtLeast44(buttons, text);
+    const close = buttons.find((button) => button.label === "Exit full screen");
+    assert.ok(close && close.width >= 43.5 && close.height >= 43.5, "fullscreen close button is at least 44px in both directions");
 
     // The conflict replace chip only appears after a refused record.
     await page.evaluate(`[...document.querySelectorAll('[role="button"]')].find((node) => node.textContent.trim() === "Record answer")?.click(); true`);

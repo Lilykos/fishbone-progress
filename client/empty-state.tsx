@@ -35,7 +35,7 @@ export function EmptyState({ colors, file }: { colors: Colors; file: string }) {
       <PressScale
         accessibilityRole="button"
         onPress={() => void copyStarter()}
-        outerStyle={{ alignSelf: "flex-start" }}
+        outerStyle={{ alignSelf: "flex-start", minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
         style={({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: colors.accent, opacity: pressed ? 0.7 : hovered ? 0.85 : 1 })}
       >
         <Icon name="Copy" size={14} color={colors.accentForeground} />
