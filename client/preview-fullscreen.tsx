@@ -1,3 +1,4 @@
+import { touchTarget } from "./touch-target";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useRef, useState } from "react";
 import { Image, Pressable, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
@@ -101,7 +102,7 @@ export function FullScreenImage({
               ref={fitButton}
               accessibilityRole="button"
               onPress={toggle}
-              outerStyle={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+              outerStyle={touchTarget}
               style={(state) => ({ ...barButton(state), flexDirection: "row", gap: 6, paddingHorizontal: 10 })}
             >
               <Icon name={scrolls ? "Shrink" : "MoveHorizontal"} size={16} color={light} />
@@ -113,7 +114,7 @@ export function FullScreenImage({
             accessibilityRole="button"
             accessibilityLabel={m.exitFullScreen}
             onPress={onExit}
-            outerStyle={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            outerStyle={touchTarget}
             style={(state) => ({ ...barButton(state), width: 36 })}
           >
             <Icon name="X" size={18} color={light} />

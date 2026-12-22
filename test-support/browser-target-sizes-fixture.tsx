@@ -1,3 +1,4 @@
+import { useState } from "react";
 // The listed small controls (#303) in a real browser, drawn exactly as the panel
 // draws them, so their hit boxes can be measured: the error Retry, the ticket
 // dialog's Open workspace, the empty state's Commands and paths disclosure, the
@@ -83,6 +84,7 @@ const ticket: Ticket = {
 const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 
 function App() {
+  const [fullscreen, setFullscreen] = useState(false);
   return (
     <QueryClientProvider client={client}>
       <WorkspaceIdContext.Provider value="w">
@@ -92,6 +94,7 @@ function App() {
           <TicketWhere colors={colors} ticket={ticket} place={{ id: "w-other", name: "other-worktree", path: "/repo/worktrees/other" }} />
           <EmptyState colors={colors} file="/repo/state.jsonl" />
           <DialogButton colors={colors} icon="Copy" label="Dialog action" onPress={() => {}} />
+          <DialogButton colors={colors} icon="Copy" accessibilityLabel="Copy dialog item" onPress={() => {}} />
           <ReviewControls colors={colors} workspaceId="w" deliverableId="D1" title="Panel screenshot" addedAt="2026-11-26T09:00:00.000Z" />
           <ReviewControls
             colors={colors}
@@ -106,7 +109,8 @@ function App() {
           <AnswerFlow question={question("Q3")} colors={colors} selected="A" text="" onText={() => {}} changing onChanging={() => {}} />
         </View>
       </WorkspaceIdContext.Provider>
-      <FullScreenImage title="A long image" uri="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" naturalWidth={1200} ratio={0.05} dimmed={false} onExit={() => {}} />
+      <button onClick={() => setFullscreen(true)}>Show fullscreen fixture</button>
+      {fullscreen && <FullScreenImage title="A long image" uri="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" naturalWidth={1200} ratio={0.05} dimmed={false} onExit={() => {}} />}
     </QueryClientProvider>
   );
 }

@@ -211,545 +211,6 @@ const hostOffers = (orca: OrcaServerApi, method: string): boolean => (typeof orc
 
 // What panels need from the worker for upstream's useWorkspace and useAgent:
 // Orca lets only workers list workspaces and past agent sessions.
-export function registerOrcaRequests(orca: OrcaServerApi): void {
-  const handleWorkspace = async (input: unknown) => {
-    const { workspaceId } = (input ?? {}) as { workspaceId?: string };
-    const list = await listWorkspaces(orca, { includeStatus: true });
-    const row = list.workspaces.find((workspace) => workspace.id === workspaceId);
-    return row ? workspaceSnapshot(row) : null;
-  };
-  orca.panels.handle("adapter.workspace", handleWorkspace);
-  // #279: the local workspace Orca lists at a recorded path, so a claim that
-  // recorded only its path can link. Only the listed row's own id, name and path
-  // are answered, and only for a local row. A refused list throws rather than
-  // answering null, so the panel keeps the link it already shows; an unanswered
-  // one degrades to null within the host timeout (#300).
-  const handleWorkspaceByPath = async (input: unknown) => {
-    const { path } = (input ?? {}) as { path?: unknown };
-    if (typeof path !== "string" || !path.trim()) return null;
-    const list = await listWorkspaces(orca);
-    const wanted = canonicalPath(path);
-    const row = list.workspaces.find((workspace) => isLocalWorkspace(workspace) && canonicalPath(workspace.path) === wanted);
-    return row ? { id: row.id, name: row.name, path: row.path } : null;
-  };
-  orca.panels.handle("adapter.workspace-by-path", handleWorkspaceByPath);
-  // Shows another workspace in Orca, as clicking it in the sidebar does (#74).
-  // Only a deliberate press reaches this: nothing moves the owner's window by
-  // itself, and a workspace Orca no longer lists is refused.
-  const handleOpenWorkspace = async (input: unknown) => {
-    const { workspaceId } = (input ?? {}) as { workspaceId?: unknown };
-    if (typeof workspaceId !== "string" || !workspaceId) return { opened: false };
-    const list = await listWorkspaces(orca).catch(() => null);
-    if (!list?.workspaces?.some((workspace) => workspace.id === workspaceId)) return { opened: false };
-    await orca.host.call("workspace.open", { workspaceId });
-    return { opened: true };
-  };
-  orca.panels.handle("adapter.open-workspace", handleOpenWorkspace);
-  // Paseo opens the agent's chat. Orca's plugin host API can focus a terminal
-  // pane but has no method that focuses a native chat (#54), so a terminal
-  // agent's pane is focused and, for a chat, the workspace Orca found it in is
-  // shown: that is where its tab lives. The session is found by its Orca session
-  // id in the shared scan (#89, #96), never by title or agent kind, and nothing
-  // moves unless a person pressed.
-  const claimKind = (kind: string | null | undefined, wanted: string) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
-  const handleOpenAgent = async (input: unknown) => {
-    const { agentId, terminalId, agentKind } = (input ?? {}) as { agentId?: unknown; terminalId?: unknown; agentKind?: unknown };
-    if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
-    // #54 F4: a press must not act on a row the panel's polls read minutes ago,
-    // and must not pay for a scan they read a moment ago: a click reuses a scan
-    // only while it is younger than OPEN_AGENT_SCAN_MS.
-    const snapshot = await currentScan(OPEN_AGENT_SCAN_MS);
-    // #168: a terminal claim has no session id, so the one fresh row carrying its
-    // terminal is the agent (#155); nothing moves for a terminal several rows share.
-    // A reused terminal now held by another kind of agent is not the claimant's (#169 review).
-    const byTerminal =
-      typeof terminalId === "string"
-        ? snapshot.every.filter((row) => row.agent.terminalId === terminalId && (typeof agentKind !== "string" || !agentKind.trim() || claimKind(row.agent.agent, agentKind)))
-        : [];
-    const found = typeof agentId === "string" ? freshAgent(snapshot, agentId) : byTerminal.length === 1 ? byTerminal[0] : null;
-    if (!found) return { opened: false };
-    if (found.agent.terminalId) {
-      if (!hostOffers(orca, "terminal.focus")) return { opened: false };
-      await orca.host.call("terminal.focus", { terminalId: found.agent.terminalId });
-      return { opened: true };
-    }
-    // A chat has no terminal, so its workspace is the nearest supported route.
-    if (!hostOffers(orca, "workspace.open")) return { opened: false };
-    await orca.host.call("workspace.open", { workspaceId: found.place.id });
-    return { opened: true };
-  };
-  orca.panels.handle("adapter.open-agent", handleOpenAgent);
-  // Orca's improvement on Copy: the panel records the user's answer and types
-  // it into the terminal of the agent that asked (#47). The log records who asked
-  // — the event's `by` (Orca's session) and, since #54 fix 2, the workspace, kind
-  // and native id that Orca's plugin API can actually match. When no such
-  // terminal is live the panel is told why, and never sends elsewhere.
-  // "ambiguous" is #54 fix 2: the question records a workspace and kind, and
-  // several live agents of that kind are there, so which one asked can't be told
-  // (#96 N1). It is not "gone", and never a reason to pick one of them.
-  // "unconfirmed" is #54 fix 3: the agent was found only by that workspace and
-  // kind, which is good enough for a dot but not for typing keystrokes at it.
-  // One definition, shared with the panel, so the two can never drift.
-  type AnswerReason = AnswerUnavailable;
-  type AnswerRecordResult =
-    | { state: "recorded"; answer: { choice: string; source: "panel" } }
-    | { state: "unchanged" }
-    | { state: "conflict"; recorded: { choice: string; source: "panel" | "agent" } }
-    | { state: "invalid"; message: string };
-  type AnswerTarget =
-    | { available: true; terminalId: string; title: string | null; question: Question; root: string; store: string }
-    | { available: false; reason: AnswerReason };
-  // The deliveries running right now, by workspace and question. One worker
-  // serves the panel and the status-bar popover, and both can ask at once;
-  // without this, two host calls could type the same answer twice (#47 review).
-  // Kept in memory, not on disk: the progress-file lock must not be held across
-  // a host call, which would block the agent's own `question answer`.
-  const delivering = new Set<string>();
-  // Where a panel's question or review lives: the workspace's own worktree, and
-  // the log the command writes. The panel's path is never used.
-  const runStore = async (workspaceId: string) => {
-    const workspace = await resolveWorkspace(orca, workspaceId);
-    if ("unavailable" in workspace) return null;
-    const root = findRoot(workspace.directory);
-    return { root, store: findStore(root).directory };
-  };
-  // The question a panel names, as the resolved workspace's latest run has it.
-  const answerQuestion = async (workspaceId: string, questionId: string) => {
-    const place = await runStore(workspaceId);
-    if (!place) return null;
-    // The ask event is the only place a question records who asked (#47, #54).
-    const asked = (await readLatestRun(place.store)).findLast(
-      (event): event is Extract<ProgressEvent, { type: "question.ask" }> => event.type === "question.ask" && event.id === questionId,
-    );
-    const { dashboard } = await readProgress(place.store);
-    // An answered question still needs its terminal, for a retried delivery.
-    const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
-    return { ...place, asked, question };
-  };
-  const answerTarget = async (workspaceId: unknown, questionId: unknown): Promise<AnswerTarget> => {
-    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { available: false, reason: "unknown" };
-    const found = await answerQuestion(workspaceId, questionId);
-    if (!found) return { available: false, reason: "unknown" };
-    if (!found.question) return { available: false, reason: "not_open" };
-    // Asked outside Orca, or by an agent whose session the log never learned.
-    const asked = found.asked;
-    if (!asked || (!asked.by && !asked.byTerminalId)) return { available: false, reason: "no_session" };
-    const by = asked.by ?? asked.byTerminalId ?? "";
-    // #54 fix 2: `by` is Orca's session id, and `agents.list` reports each
-    // agent's own resumable session id instead (Claude's CLAUDE_CODE_SESSION_ID,
-    // Pi's session file), so a lookup by `by` alone never finds a real asker
-    // (#96). The question's own record of who asked is what identifies the agent,
-    // found across every workspace of the shared scan because an asker usually
-    // runs in its own worktree:
-    //   - a recorded native id is an exact identity: a miss means Orca has no
-    //     such agent, and the workspace and kind are never a substitute (#96 F1);
-    //   - otherwise the recorded workspace and kind, used only when exactly one
-    //     agent of that kind is listed there — several is "can't tell", never a
-    //     guess (#96 N1);
-    //   - a question from before this recorded neither, so only an exact Orca id
-    //     can find it, and a miss means it can't be placed, not that it's gone.
-    const snapshot = await currentScan();
-    const named = Boolean(asked.byNativeAgentId || asked.byTerminalId || (asked.byWorkspaceId && asked.byAgentKind));
-    let placed: Placed;
-    // #54 fix 3: typing into a terminal needs certainty about who it is, so only
-    // an exact native id may be sent to. The workspace + kind fallback is #96's
-    // accepted rule for showing an owner's dots; an answer is keystrokes, and the
-    // asker may have ended with another agent of its kind now the only one there.
-    let certain = false;
-    if (asked.byNativeAgentId) {
-      // The agent's own session id is exact, and it wins over the terminal it was
-      // asked from: a terminal id names a terminal, which Orca hands to the next
-      // agent when this one ends (#150 review).
-      const row = freshAgent(snapshot, asked.byNativeAgentId);
-      placed = row ? { row } : null;
-      certain = Boolean(row);
-    } else if (asked.byTerminalId) {
-      // No session id: a terminal agent has none before it reports, so the question
-      // names the terminal instead. `agents.list` reports that terminal, and a row
-      // carrying it is the agent that asked (#155) — no other row can, since a
-      // terminal runs one agent.
-      const rows = snapshot.every.filter((candidate) => candidate.agent.terminalId === asked.byTerminalId);
-      placed = rows.length === 1 ? { row: rows[0]! } : null;
-      certain = rows.length === 1;
-    } else if (asked.byWorkspaceId && asked.byAgentKind) {
-      placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
-    } else {
-      const row = freshAgent(snapshot, by);
-      placed = row ? { row } : null;
-    }
-    if (placed && "ambiguous" in placed) return { available: false, reason: "ambiguous" };
-    if (!placed) {
-      // "Gone" is a claim that Orca looked and found nothing. A scan whose list
-      // was truncated, or whose workspace refused to answer, looked at nothing of
-      // the sort, so the panel is told it can't tell (#150 review).
-      const workspace = asked.byWorkspaceId ? claimedWorkspace(snapshot, asked.byWorkspaceId) : null;
-      // A complete list that no longer holds the workspace is itself proof of gone;
-      // a workspace that is listed but did not answer is proof of nothing.
-      const gone = snapshot.known !== null && asked.byWorkspaceId !== undefined && workspace === null;
-      // With no workspace recorded, "gone" needs every listed workspace to have
-      // answered: a truncated list, a failed call or the scan's own limit leaves
-      // somewhere unread, which is not the same as looked and absent.
-      // An empty list proves nothing either: a machine with no workspaces read
-      // nothing, so it cannot say an agent is gone.
-      const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
-      const read = asked.byWorkspaceId === undefined ? everywhereRead : workspace !== null && snapshot.listed.has(workspace);
-      const scanned = gone || (snapshot.known !== null && read);
-      return { available: false, reason: named && scanned ? "asker_gone" : "no_session" };
-    }
-    const agent = placed.row.agent;
-    // No terminal on a live row, so there is nothing a plugin could type into
-    // (#54). Orca's plugin host API has no method that puts text in a chat, and
-    // no method that focuses one, at any minor ≤ 1.10 (`orca-host.d.ts`,
-    // `terminal.focus` and `terminal.sendText` are the only ones that name an
-    // agent, and both take a `terminalId`). The panel is told this plainly
-    // rather than told the agent is gone, and never sends anywhere else.
-    //
-    // The "null terminal means a native chat" reading is an inference, not a
-    // promise in the types: `agents.list` types `terminalId: string | null` and
-    // says nothing about what null means. It is the reading the running worker
-    // showed on Orca 1.4.277 (2026-11-27): every chat row `agents.list` returned
-    // had `terminalId: null` and `title: null`, while `orca agent list` marks the
-    // same sessions `kind: "chat"`. The terminal path is therefore taken only
-    // when a `terminalId` is actually present, so a row with no terminal is
-    // never typed into, whatever the reason for the missing terminal.
-    if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
-    // Found, but not certainly the same agent: the panel copies instead (#54 fix 3).
-    if (!certain) return { available: false, reason: "unconfirmed" };
-    // An Orca that says it has no such method is answered without a call (#54).
-    if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
-    return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
-  };
-  const handleAnswerTarget = async (input: unknown) => {
-    const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
-    const target = await answerTarget(workspaceId, questionId);
-    return target.available ? { available: true, terminalId: target.terminalId, title: target.title } : { available: false, reason: target.reason };
-  };
-  orca.panels.handle("adapter.answer-target", handleAnswerTarget);
-  // Records the user's answer before anything is typed anywhere (#47). The
-  // panel names an option or its own words; the worker checks the question is
-  // open in the workspace it resolved, and appends the event under the same
-  // lock the agent's command uses, so a repeat records nothing and a different
-  // answer is a conflict rather than a silent overwrite.
-  const handleRecordAnswer = async (input: unknown) => {
-    const { workspaceId, questionId, option, text, replace } = (input ?? {}) as {
-      workspaceId?: unknown;
-      questionId?: unknown;
-      option?: unknown;
-      text?: unknown;
-      replace?: unknown;
-    };
-    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) {
-      return { state: "invalid", message: "The panel needs a workspace and a question." };
-    }
-    // The option letter the panel shows, or the user's own words. Neither is
-    // trusted until the question in the log agrees; an empty one is refused.
-    const choice = typeof option === "string" && option ? option : typeof text === "string" ? text : "";
-    const place = await runStore(workspaceId);
-    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
-    const { root, store } = place;
-    return appendProgress(
-      store,
-      () => new Date(),
-      ({ dashboard }): { event: EventDraft | null; result: AnswerRecordResult } => {
-        const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
-        if (!question) return { event: null, result: { state: "invalid", message: `${questionId} isn't open in this run.` } };
-        const plan = planAnswer(question, choice, undefined, "panel", { replace: replace === true });
-        if (plan.kind === "invalid" || plan.kind === "acknowledge") return { event: null, result: { state: "invalid", message: plan.message } };
-        if (plan.kind === "unchanged") return { event: null, result: { state: "unchanged" } };
-        if (plan.kind === "conflict") {
-          const recorded = question.answer!;
-          return { event: null, result: { state: "conflict", recorded: { choice: recorded.choice, source: recorded.source ?? "agent" } } };
-        }
-        return {
-          event: { type: "question.answer" as const, id: question.id, choice: plan.choice, words: plan.words, changedCourse: plan.changedCourse, source: "panel" as const },
-          result: { state: "recorded", answer: { choice: plan.choice, source: "panel" } },
-        };
-      },
-      (text) => saveRunCopy(root, text),
-    );
-  };
-  orca.panels.handle("adapter.record-answer", handleRecordAnswer);
-  // The owner's review of one deliverable (#53), recorded like an answer: the
-  // panel names the deliverable and the verdict, and the worker proves the
-  // deliverable is in the run it resolved before appending the event. It never
-  // messages an agent, starts one, opens a file or settles a ticket: a review is
-  // the owner's record, not work.
-  const handleRecordReview = async (input: unknown) => {
-    const parsed = reviewRequest.safeParse(input ?? {});
-    if (!parsed.success) {
-      return { state: "invalid", message: parsed.error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ") } satisfies ReviewReply;
-    }
-    const { workspaceId, deliverableId, state, expectAddedAt, comment } = parsed.data;
-    const place = await runStore(workspaceId);
-    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown } satisfies ReviewReply;
-    // One clock reading for the event and the reply, so the panel is told the
-    // time its line actually carries.
-    const at = new Date();
-    return appendProgress(
-      place.store,
-      () => at,
-      ({ dashboard }): { event: EventDraft | null; result: ReviewReply } => {
-        const plan = planReview(
-          dashboard.deliverables.find((deliverable) => deliverable.id === deliverableId),
-          deliverableId,
-          state,
-          expectAddedAt,
-          comment,
-        );
-        if (plan.kind === "invalid") return { event: null, result: { state: "invalid", message: plan.message } };
-        return {
-          // No `by`: the panel recorded it, so the log says the owner reviewed it.
-          event: { type: "deliverable.review" as const, id: deliverableId, state, comment: plan.comment },
-          result: { state: "recorded", review: { state, ...(plan.comment ? { comment: plan.comment } : {}), at: at.toISOString() } },
-        };
-      },
-      (text) => saveRunCopy(place.root, text),
-    );
-  };
-  orca.panels.handle("adapter.record-review", handleRecordReview);
-  // Types the answer the log holds into the asking agent's terminal. Nothing
-  // the panel sends is typed: the reply is built from the log, on one line.
-  // "accepted" is Orca taking the text, never the agent reading or acting on
-  // it; the agent's own `question answer` is the acknowledgment (#47).
-  const handleDeliverAnswer = async (input: unknown) => {
-    const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
-    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { state: "unavailable", reason: "unknown" };
-    const key = `${workspaceId}:${questionId}`;
-    if (delivering.has(key)) return { state: "in_progress" };
-    delivering.add(key);
-    try {
-      const target = await answerTarget(workspaceId, questionId);
-      if (!target.available) return { state: "unavailable", reason: target.reason };
-      const answer = target.question.answer;
-      if (!answer) return { state: "unavailable", reason: "not_answered" };
-      // Only the user's own recorded answer is typed: an answer the agent wrote
-      // with its command is the agent's, not something the panel repeats.
-      if (answer.source !== "panel") return { state: "unavailable", reason: "not_panel" };
-      if (answer.delivery?.state === "accepted") return { state: "already" };
-      // Which telling of Q1 this is: a hand-edited or older log can reuse a
-      // question id in a new run, and answer it the same way, while the text is
-      // on its way.
-      const askedAt = target.question.askedAt;
-      const answeredAt = answer.at;
-      const reply = answerReply(target.question, answer.choice);
-      let reason: string | null = null;
-      try {
-        const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
-        if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
-      } catch (error) {
-        const message = messageOf(error);
-        // #164: Orca refuses to type into a terminal outside the focused workspace.
-        // That is a precondition, not a failed delivery: nothing was typed, so
-        // nothing is logged, and the panel asks the user to open that workspace.
-        // The worker never switches focus itself.
-        if (/outside the active worktree/i.test(message)) return { state: "unavailable", reason: "outside_focus" };
-        reason = message.slice(0, 200);
-      }
-      const delivery = reason ? { state: "failed" as const, reason } : { state: "accepted" as const };
-      await appendProgress(
-        target.store,
-        () => new Date(),
-        ({ dashboard }) => {
-          // The question or its answer changed while the text was on its way:
-          // record nothing against a telling of Q1 that never got the text.
-          const question = dashboard.questions.answered.find(
-            (candidate) => candidate.id === questionId && candidate.askedAt === askedAt && candidate.answer?.at === answeredAt,
-          );
-          return question ? { event: { type: "question.update" as const, id: question.id, delivery }, result: null } : { event: null, result: null };
-        },
-        (text) => saveRunCopy(target.root, text),
-      );
-      return reason ? { state: "failed", reason } : { state: "accepted" };
-    } finally {
-      // A failure releases it too, so a retry can try again.
-      delivering.delete(key);
-    }
-  };
-  orca.panels.handle("adapter.deliver-answer", handleDeliverAnswer);
-  // A path a panel names, if it is inside the focused workspace on this
-  // computer: the workspace and the path relative to it. Links are resolved,
-  // so a symlink can't lead out. A panel pins the workspace it showed, so a
-  // request that outlived a focus switch is refused instead of acting in the
-  // workspace that replaced it (#46); the worker still resolves the workspace
-  // itself, and a relative path is relative to it (#12).
-  const focusedWorkspace = async (pinned: unknown) => {
-    const workspaceId = await focusedWorkspaceId(orca).catch(() => null);
-    if (!workspaceId) return null;
-    if (typeof pinned === "string" && pinned && pinned !== workspaceId) return null;
-    const workspace = await resolveWorkspace(orca, workspaceId);
-    if ("unavailable" in workspace) return null;
-    return { workspaceId, directory: workspace.directory };
-  };
-  // The one core the three lookups below share (#296): a panel path against
-  // the roots a caller names for the focused workspace, links resolved and
-  // containment judged by `isInside`. What differs stays per caller, passed
-  // in rather than unified away: `verified` roots are read through
-  // `openVerified` with the caller's anchored real root (outside tries the
-  // next root, any other refusal refuses outright, exactly as the page
-  // preview always did), and `allowRoot` is the one lexical difference --
-  // opening a file refuses the root itself, a copies path handed to the
-  // editor may be the copies folder.
-  type FocusedRoot = { root: string; realRoot: string; copy: boolean };
-  type InsideResult =
-    | { state: "lexical"; workspaceId: string; file: string; inside: string; copy: boolean }
-    | (Extract<OpenedFile, { state: "opened" }> & { copy: boolean })
-    | { state: "directory" };
-  const insideWithRoots = async (
-    path: unknown,
-    pinned: unknown,
-    rootsFor: (focused: NonNullable<Awaited<ReturnType<typeof focusedWorkspace>>>) => Promise<FocusedRoot[]>,
-    options: { verified?: boolean; allowRoot?: boolean } = {},
-  ): Promise<InsideResult | null> => {
-    if (typeof path !== "string" || !path) return null;
-    const focused = await focusedWorkspace(pinned);
-    if (!focused) return null;
-    const roots = await rootsFor(focused);
-    for (const { root, realRoot, copy } of roots) {
-      if (options.verified) {
-        const opened = await openVerified(resolve(root, path), { realRoot });
-        if (opened.state === "opened") return { ...opened, copy };
-        if (opened.state === "directory") return { state: "directory" };
-        if (opened.state === "outside") continue;
-        return null;
-      }
-      const file = await realpath(resolve(root, path)).catch(() => null);
-      if (!file || !isInside(realRoot, file)) continue;
-      const inside = relative(realRoot, file);
-      if (!inside && !options.allowRoot) continue;
-      return { state: "lexical", workspaceId: focused.workspaceId, file, inside, copy };
-    }
-    return null;
-  };
-  const insideFocused = async (path: unknown, pinned: unknown) => {
-    const found = await insideWithRoots(path, pinned, async (focused) => [
-      { root: focused.directory, realRoot: await realpath(focused.directory), copy: false },
-    ]);
-    return found?.state === "lexical" ? { workspaceId: found.workspaceId, file: found.file, inside: found.inside } : null;
-  };
-  // The page preview reads the focused workspace, and the one place outside it
-  // the panel may read: this workspace's own Progress attachments, where a page
-  // recorded from another worktree is copied (#112). The workspace still comes
-  // from Orca and the panel's pin still holds, so a page of the workspace that
-  // replaced it is refused like any other.
-  const insideFocusedPage = async (path: unknown, pinned: unknown) => {
-    const found = await insideWithRoots(
-      path,
-      pinned,
-      async (focused) => {
-        // Each root is resolved once, here, and handed to the open as the anchored
-        // real path: a folder renamed and replaced by a link after this point cannot
-        // become the root the read is measured against.
-        const workspaceReal = await realpath(focused.directory).catch(() => null);
-        if (!workspaceReal) return [];
-        const copies = attachmentsFolder(focused.directory)?.real;
-        return [
-          { root: focused.directory, realRoot: workspaceReal, copy: false },
-          ...(copies ? [{ root: copies, realRoot: copies, copy: true }] : []),
-        ];
-      },
-      { verified: true },
-    );
-    return found && found.state !== "lexical" ? found : null;
-  };
-  // Paseo opens a local Markdown link in a tab; Orca opens it in an editor tab.
-  // A deliverable copied into this dashboard's own attachments (#153): the panel
-  // draws it, and opening it in a tab has to work too. The copy is outside the
-  // workspace, so it is resolved against that folder, and Orca is given its real
-  // path — the same verified file the panel previewed, in a folder the plugin owns.
-  const attachmentCopy = async (path: unknown, pinned: unknown): Promise<string | null> => {
-    const found = await insideWithRoots(
-      path,
-      pinned,
-      async (focused) => {
-        const copies = attachmentsFolder(focused.directory)?.real;
-        return copies ? [{ root: copies, realRoot: copies, copy: true }] : [];
-      },
-      { allowRoot: true },
-    );
-    return found?.state === "lexical" ? found.file : null;
-  };
-  const handleOpenFile = async (input: unknown) => {
-    const { path, workspaceId, ref, runId, addedAt } = (input ?? {}) as {
-      path?: unknown;
-      workspaceId?: unknown;
-      ref?: unknown;
-      runId?: unknown;
-      addedAt?: unknown;
-    };
-    // A deliverable named by its reference (#153): the worker resolves it the way
-    // the preview does, so a copy in this dashboard's attachments opens even
-    // though it is outside the workspace. The panel never names the path.
-    if (typeof ref === "string" && ref) {
-      const focused = await focusedWorkspace(workspaceId);
-      if (!focused) return { opened: false };
-      const found = await deliverableFilePath(
-        findRoot(focused.directory),
-        ref,
-        typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : undefined,
-        typeof addedAt === "string" && addedAt ? addedAt : undefined,
-      );
-      if (!found) return { opened: false };
-      await orca.host.call("editor.open", { path: found.path });
-      return { opened: true };
-    }
-    const target = await insideFocused(path, workspaceId);
-    if (target) {
-      // Orca takes the path relative to the workspace (checked in Orca, #5).
-      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
-      return { opened: true };
-    }
-    const copy = await attachmentCopy(path, workspaceId);
-    if (!copy) return { opened: false };
-    // An absolute path in our own attachments folder: Orca opens it (and the
-    // folder it lives in) rather than a path relative to the workspace.
-    await orca.host.call("editor.open", { path: copy });
-    return { opened: true };
-  };
-  orca.panels.handle("adapter.open-file", handleOpenFile);
-  // An HTML deliverable, for the panel's sandboxed preview, or why it can't
-  // be shown there (the panel then opens it in an Orca tab).
-  //
-  // A deliverable is named by its reference and run, not by its recorded path:
-  // the panel reads it through the same verified lookup text and images use, so
-  // a report repaired into this dashboard's attachments — or one in a finished
-  // run, whose record keeps the path it was given — opens from its copy instead
-  // of being refused as a path outside the workspace (#112 review). A page a
-  // Markdown link names is still read by path, from the workspace or its copies.
-  const handleReadPage = async (input: unknown) => {
-    const { path, ref, runId, addedAt, workspaceId } = (input ?? {}) as {
-      path?: unknown;
-      ref?: unknown;
-      runId?: unknown;
-      addedAt?: unknown;
-      workspaceId?: unknown;
-    };
-    let page: PageRead;
-    if (typeof ref === "string" && ref) {
-      const focused = await focusedWorkspace(workspaceId);
-      if (!focused) return { error: "outside" };
-      const run = typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : undefined;
-      page = await readDeliverablePage(focused.directory, ref, run, typeof addedAt === "string" && addedAt ? addedAt : undefined);
-    } else {
-      const opened = await insideFocusedPage(path, workspaceId);
-      if (!opened) return { error: "outside" };
-      if (opened.state === "directory") return { error: "missing" };
-      page = await readVerifiedPage(opened, opened.copy);
-    }
-    if (page.state !== "ok") {
-      if (page.state === "too_large") return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
-      return { error: page.state } satisfies PageReply;
-    }
-    const reply: PageReply = { html: page.html, name: page.name, path: page.path };
-    if (replyBytes(reply) > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
-    return reply;
-  };
-  orca.panels.handle("adapter.read-page", handleReadPage);
-  // A ticket's owner works in its own worktree, not in the workspace the panel
-  // shows, and Orca's `agents.list` answers for one workspace at a time (#89).
-  // So one shared scan lists every agent on this computer, and every ticket's
-  // owner is answered from its snapshot: a panel polling a row per ticket costs
-  // one scan, not one per ticket. The scan is refreshed every few seconds, and
-  // requests that arrive while it runs share the same promise.
   type LiveAgent = {
     terminalId: string | null;
     title: string | null;
@@ -777,6 +238,50 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     // as `identity:…`, so a claim's recorded id is not always this one (#96).
     paths: Map<string, string>;
   };
+  type Placed = { row: LiveAgentRow } | { ambiguous: true } | null;
+
+function createWorkspaceHandlers(orca: OrcaServerApi) {
+  const handleWorkspace = async (input: unknown) => {
+    const { workspaceId } = (input ?? {}) as { workspaceId?: string };
+    const list = await listWorkspaces(orca, { includeStatus: true });
+    const row = list.workspaces.find((workspace) => workspace.id === workspaceId);
+    return row ? workspaceSnapshot(row) : null;
+  };
+  // #279: the local workspace Orca lists at a recorded path, so a claim that
+  // recorded only its path can link. Only the listed row's own id, name and path
+  // are answered, and only for a local row. A refused list throws rather than
+  // answering null, so the panel keeps the link it already shows; an unanswered
+  // one degrades to null within the host timeout (#300).
+  const handleWorkspaceByPath = async (input: unknown) => {
+    const { path } = (input ?? {}) as { path?: unknown };
+    if (typeof path !== "string" || !path.trim()) return null;
+    const list = await listWorkspaces(orca);
+    const wanted = canonicalPath(path);
+    const row = list.workspaces.find((workspace) => isLocalWorkspace(workspace) && canonicalPath(workspace.path) === wanted);
+    return row ? { id: row.id, name: row.name, path: row.path } : null;
+  };
+  // Shows another workspace in Orca, as clicking it in the sidebar does (#74).
+  // Only a deliberate press reaches this: nothing moves the owner's window by
+  // itself, and a workspace Orca no longer lists is refused.
+  const handleOpenWorkspace = async (input: unknown) => {
+    const { workspaceId } = (input ?? {}) as { workspaceId?: unknown };
+    if (typeof workspaceId !== "string" || !workspaceId) return { opened: false };
+    const list = await listWorkspaces(orca).catch(() => null);
+    if (!list?.workspaces?.some((workspace) => workspace.id === workspaceId)) return { opened: false };
+    await orca.host.call("workspace.open", { workspaceId });
+    return { opened: true };
+  };
+
+  return { handleWorkspace, handleWorkspaceByPath, handleOpenWorkspace };
+}
+
+function createAgentHandlers(orca: OrcaServerApi) {
+  // A ticket's owner works in its own worktree, not in the workspace the panel
+  // shows, and Orca's `agents.list` answers for one workspace at a time (#89).
+  // So one shared scan lists every agent on this computer, and every ticket's
+  // owner is answered from its snapshot: a panel polling a row per ticket costs
+  // one scan, not one per ticket. The scan is refreshed every few seconds, and
+  // requests that arrive while it runs share the same promise.
   const AGENT_SCAN_TTL_MS = 5_000;
   // How old a shared scan a person's press may act on (#54 F4): a click is worth
   // re-reading the agents for, but not worth a second scan the panel's own poll
@@ -986,7 +491,6 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
 
   // What a claim's workspace and kind could say (#96): a row, "can't tell which
   // agent of that kind is this one", or nothing at all (positively gone).
-  type Placed = { row: LiveAgentRow } | { ambiguous: true } | null;
   // The answer for uncertainty, plain JSON as Orca requires. The panel reads it as
   // unknown — a plain dot and no mark — even for a session it saw live (#96 N1).
   const AMBIGUOUS = { ambiguous: true as const };
@@ -1081,5 +585,529 @@ export function registerOrcaRequests(orca: OrcaServerApi): void {
     const found = liveAgent(snapshot, agentId);
     return found ? { ...agentSnapshot(await titled(found.agent, found.place.id)), terminalId: found.agent.terminalId, workspace: found.place } : archived();
   };
-  orca.panels.handle("adapter.agent", handleAgent);
+  orca.panels.handle("adapter.agent", handleAgent);  // Paseo opens the agent's chat. Orca's plugin host API can focus a terminal
+  // pane but has no method that focuses a native chat (#54), so a terminal
+  // agent's pane is focused and, for a chat, the workspace Orca found it in is
+  // shown: that is where its tab lives. The session is found by its Orca session
+  // id in the shared scan (#89, #96), never by title or agent kind, and nothing
+  // moves unless a person pressed.
+  const claimKind = (kind: string | null | undefined, wanted: string) => (kind ?? "").trim().toLowerCase() === wanted.trim().toLowerCase();
+  const handleOpenAgent = async (input: unknown) => {
+    const { agentId, terminalId, agentKind } = (input ?? {}) as { agentId?: unknown; terminalId?: unknown; agentKind?: unknown };
+    if (typeof agentId !== "string" && typeof terminalId !== "string") return { opened: false };
+    // #54 F4: a press must not act on a row the panel's polls read minutes ago,
+    // and must not pay for a scan they read a moment ago: a click reuses a scan
+    // only while it is younger than OPEN_AGENT_SCAN_MS.
+    const snapshot = await currentScan(OPEN_AGENT_SCAN_MS);
+    // #168: a terminal claim has no session id, so the one fresh row carrying its
+    // terminal is the agent (#155); nothing moves for a terminal several rows share.
+    // A reused terminal now held by another kind of agent is not the claimant's (#169 review).
+    const byTerminal =
+      typeof terminalId === "string"
+        ? snapshot.every.filter((row) => row.agent.terminalId === terminalId && (typeof agentKind !== "string" || !agentKind.trim() || claimKind(row.agent.agent, agentKind)))
+        : [];
+    const found = typeof agentId === "string" ? freshAgent(snapshot, agentId) : byTerminal.length === 1 ? byTerminal[0] : null;
+    if (!found) return { opened: false };
+    if (found.agent.terminalId) {
+      if (!hostOffers(orca, "terminal.focus")) return { opened: false };
+      await orca.host.call("terminal.focus", { terminalId: found.agent.terminalId });
+      return { opened: true };
+    }
+    // A chat has no terminal, so its workspace is the nearest supported route.
+    if (!hostOffers(orca, "workspace.open")) return { opened: false };
+    await orca.host.call("workspace.open", { workspaceId: found.place.id });
+    return { opened: true };
+  };
+
+  return { handleAgent, handleOpenAgent, currentScan, freshAgent, placedAgent, claimedWorkspace };
+}
+
+function createAnswerHandlers(orca: OrcaServerApi, agents: ReturnType<typeof createAgentHandlers>) {
+  const { currentScan, freshAgent, placedAgent, claimedWorkspace } = agents;
+  // Orca's improvement on Copy: the panel records the user's answer and types
+  // it into the terminal of the agent that asked (#47). The log records who asked
+  // — the event's `by` (Orca's session) and, since #54 fix 2, the workspace, kind
+  // and native id that Orca's plugin API can actually match. When no such
+  // terminal is live the panel is told why, and never sends elsewhere.
+  // "ambiguous" is #54 fix 2: the question records a workspace and kind, and
+  // several live agents of that kind are there, so which one asked can't be told
+  // (#96 N1). It is not "gone", and never a reason to pick one of them.
+  // "unconfirmed" is #54 fix 3: the agent was found only by that workspace and
+  // kind, which is good enough for a dot but not for typing keystrokes at it.
+  // One definition, shared with the panel, so the two can never drift.
+  type AnswerReason = AnswerUnavailable;
+  type AnswerRecordResult =
+    | { state: "recorded"; answer: { choice: string; source: "panel" } }
+    | { state: "unchanged" }
+    | { state: "conflict"; recorded: { choice: string; source: "panel" | "agent" } }
+    | { state: "invalid"; message: string };
+  type AnswerTarget =
+    | { available: true; terminalId: string; title: string | null; question: Question; root: string; store: string }
+    | { available: false; reason: AnswerReason };
+  // The deliveries running right now, by workspace and question. One worker
+  // serves the panel and the status-bar popover, and both can ask at once;
+  // without this, two host calls could type the same answer twice (#47 review).
+  // Kept in memory, not on disk: the progress-file lock must not be held across
+  // a host call, which would block the agent's own `question answer`.
+  const delivering = new Set<string>();
+  // Where a panel's question or review lives: the workspace's own worktree, and
+  // the log the command writes. The panel's path is never used.
+  const runStore = async (workspaceId: string) => {
+    const workspace = await resolveWorkspace(orca, workspaceId);
+    if ("unavailable" in workspace) return null;
+    const root = findRoot(workspace.directory);
+    return { root, store: findStore(root).directory };
+  };
+  // The question a panel names, as the resolved workspace's latest run has it.
+  const answerQuestion = async (workspaceId: string, questionId: string) => {
+    const place = await runStore(workspaceId);
+    if (!place) return null;
+    // The ask event is the only place a question records who asked (#47, #54).
+    const asked = (await readLatestRun(place.store)).findLast(
+      (event): event is Extract<ProgressEvent, { type: "question.ask" }> => event.type === "question.ask" && event.id === questionId,
+    );
+    const { dashboard } = await readProgress(place.store);
+    // An answered question still needs its terminal, for a retried delivery.
+    const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
+    return { ...place, asked, question };
+  };
+  const answerTarget = async (workspaceId: unknown, questionId: unknown): Promise<AnswerTarget> => {
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { available: false, reason: "unknown" };
+    const found = await answerQuestion(workspaceId, questionId);
+    if (!found) return { available: false, reason: "unknown" };
+    if (!found.question) return { available: false, reason: "not_open" };
+    // Asked outside Orca, or by an agent whose session the log never learned.
+    const asked = found.asked;
+    if (!asked || (!asked.by && !asked.byTerminalId)) return { available: false, reason: "no_session" };
+    const by = asked.by ?? asked.byTerminalId ?? "";
+    // #54 fix 2: `by` is Orca's session id, and `agents.list` reports each
+    // agent's own resumable session id instead (Claude's CLAUDE_CODE_SESSION_ID,
+    // Pi's session file), so a lookup by `by` alone never finds a real asker
+    // (#96). The question's own record of who asked is what identifies the agent,
+    // found across every workspace of the shared scan because an asker usually
+    // runs in its own worktree:
+    //   - a recorded native id is an exact identity: a miss means Orca has no
+    //     such agent, and the workspace and kind are never a substitute (#96 F1);
+    //   - otherwise the recorded workspace and kind, used only when exactly one
+    //     agent of that kind is listed there — several is "can't tell", never a
+    //     guess (#96 N1);
+    //   - a question from before this recorded neither, so only an exact Orca id
+    //     can find it, and a miss means it can't be placed, not that it's gone.
+    const snapshot = await currentScan();
+    const named = Boolean(asked.byNativeAgentId || asked.byTerminalId || (asked.byWorkspaceId && asked.byAgentKind));
+    let placed: Placed;
+    // #54 fix 3: typing into a terminal needs certainty about who it is, so only
+    // an exact native id may be sent to. The workspace + kind fallback is #96's
+    // accepted rule for showing an owner's dots; an answer is keystrokes, and the
+    // asker may have ended with another agent of its kind now the only one there.
+    let certain = false;
+    if (asked.byNativeAgentId) {
+      // The agent's own session id is exact, and it wins over the terminal it was
+      // asked from: a terminal id names a terminal, which Orca hands to the next
+      // agent when this one ends (#150 review).
+      const row = freshAgent(snapshot, asked.byNativeAgentId);
+      placed = row ? { row } : null;
+      certain = Boolean(row);
+    } else if (asked.byTerminalId) {
+      // No session id: a terminal agent has none before it reports, so the question
+      // names the terminal instead. `agents.list` reports that terminal, and a row
+      // carrying it is the agent that asked (#155) — no other row can, since a
+      // terminal runs one agent.
+      const rows = snapshot.every.filter((candidate) => candidate.agent.terminalId === asked.byTerminalId);
+      placed = rows.length === 1 ? { row: rows[0]! } : null;
+      certain = rows.length === 1;
+    } else if (asked.byWorkspaceId && asked.byAgentKind) {
+      placed = placedAgent(snapshot, by, asked.byWorkspaceId, asked.byAgentKind);
+    } else {
+      const row = freshAgent(snapshot, by);
+      placed = row ? { row } : null;
+    }
+    if (placed && "ambiguous" in placed) return { available: false, reason: "ambiguous" };
+    if (!placed) {
+      // "Gone" is a claim that Orca looked and found nothing. A scan whose list
+      // was truncated, or whose workspace refused to answer, looked at nothing of
+      // the sort, so the panel is told it can't tell (#150 review).
+      const workspace = asked.byWorkspaceId ? claimedWorkspace(snapshot, asked.byWorkspaceId) : null;
+      // A complete list that no longer holds the workspace is itself proof of gone;
+      // a workspace that is listed but did not answer is proof of nothing.
+      const gone = snapshot.known !== null && asked.byWorkspaceId !== undefined && workspace === null;
+      // With no workspace recorded, "gone" needs every listed workspace to have
+      // answered: a truncated list, a failed call or the scan's own limit leaves
+      // somewhere unread, which is not the same as looked and absent.
+      // An empty list proves nothing either: a machine with no workspaces read
+      // nothing, so it cannot say an agent is gone.
+      const everywhereRead = snapshot.known !== null && snapshot.known.size > 0 && [...snapshot.known].every((id) => snapshot.listed.has(id));
+      const read = asked.byWorkspaceId === undefined ? everywhereRead : workspace !== null && snapshot.listed.has(workspace);
+      const scanned = gone || (snapshot.known !== null && read);
+      return { available: false, reason: named && scanned ? "asker_gone" : "no_session" };
+    }
+    const agent = placed.row.agent;
+    // No terminal on a live row, so there is nothing a plugin could type into
+    // (#54). Orca's plugin host API has no method that puts text in a chat, and
+    // no method that focuses one, at any minor ≤ 1.10 (`orca-host.d.ts`,
+    // `terminal.focus` and `terminal.sendText` are the only ones that name an
+    // agent, and both take a `terminalId`). The panel is told this plainly
+    // rather than told the agent is gone, and never sends anywhere else.
+    //
+    // The "null terminal means a native chat" reading is an inference, not a
+    // promise in the types: `agents.list` types `terminalId: string | null` and
+    // says nothing about what null means. It is the reading the running worker
+    // showed on Orca 1.4.277 (2026-11-27): every chat row `agents.list` returned
+    // had `terminalId: null` and `title: null`, while `orca agent list` marks the
+    // same sessions `kind: "chat"`. The terminal path is therefore taken only
+    // when a `terminalId` is actually present, so a row with no terminal is
+    // never typed into, whatever the reason for the missing terminal.
+    if (!agent.terminalId) return { available: false, reason: "chat_unsupported" };
+    // Found, but not certainly the same agent: the panel copies instead (#54 fix 3).
+    if (!certain) return { available: false, reason: "unconfirmed" };
+    // An Orca that says it has no such method is answered without a call (#54).
+    if (!hostOffers(orca, "terminal.sendText")) return { available: false, reason: "no_host_route" };
+    return { available: true, terminalId: agent.terminalId, title: agent.title, question: found.question, root: found.root, store: found.store };
+  };
+  const handleAnswerTarget = async (input: unknown) => {
+    const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
+    const target = await answerTarget(workspaceId, questionId);
+    return target.available ? { available: true, terminalId: target.terminalId, title: target.title } : { available: false, reason: target.reason };
+  };
+  // Records the user's answer before anything is typed anywhere (#47). The
+  // panel names an option or its own words; the worker checks the question is
+  // open in the workspace it resolved, and appends the event under the same
+  // lock the agent's command uses, so a repeat records nothing and a different
+  // answer is a conflict rather than a silent overwrite.
+  const handleRecordAnswer = async (input: unknown) => {
+    const { workspaceId, questionId, option, text, replace } = (input ?? {}) as {
+      workspaceId?: unknown;
+      questionId?: unknown;
+      option?: unknown;
+      text?: unknown;
+      replace?: unknown;
+    };
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) {
+      return { state: "invalid", message: "The panel needs a workspace and a question." };
+    }
+    // The option letter the panel shows, or the user's own words. Neither is
+    // trusted until the question in the log agrees; an empty one is refused.
+    const choice = typeof option === "string" && option ? option : typeof text === "string" ? text : "";
+    const place = await runStore(workspaceId);
+    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown };
+    const { root, store } = place;
+    return appendProgress(
+      store,
+      () => new Date(),
+      ({ dashboard }): { event: EventDraft | null; result: AnswerRecordResult } => {
+        const question = [...dashboard.questions.open, ...dashboard.questions.answered].find((candidate) => candidate.id === questionId);
+        if (!question) return { event: null, result: { state: "invalid", message: `${questionId} isn't open in this run.` } };
+        const plan = planAnswer(question, choice, undefined, "panel", { replace: replace === true });
+        if (plan.kind === "invalid" || plan.kind === "acknowledge") return { event: null, result: { state: "invalid", message: plan.message } };
+        if (plan.kind === "unchanged") return { event: null, result: { state: "unchanged" } };
+        if (plan.kind === "conflict") {
+          const recorded = question.answer!;
+          return { event: null, result: { state: "conflict", recorded: { choice: recorded.choice, source: recorded.source ?? "agent" } } };
+        }
+        return {
+          event: { type: "question.answer" as const, id: question.id, choice: plan.choice, words: plan.words, changedCourse: plan.changedCourse, source: "panel" as const },
+          result: { state: "recorded", answer: { choice: plan.choice, source: "panel" } },
+        };
+      },
+      (text) => saveRunCopy(root, text),
+    );
+  };
+  // The owner's review of one deliverable (#53), recorded like an answer: the
+  // panel names the deliverable and the verdict, and the worker proves the
+  // deliverable is in the run it resolved before appending the event. It never
+  // messages an agent, starts one, opens a file or settles a ticket: a review is
+  // the owner's record, not work.
+  const handleRecordReview = async (input: unknown) => {
+    const parsed = reviewRequest.safeParse(input ?? {});
+    if (!parsed.success) {
+      return { state: "invalid", message: parsed.error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ") } satisfies ReviewReply;
+    }
+    const { workspaceId, deliverableId, state, expectAddedAt, comment } = parsed.data;
+    const place = await runStore(workspaceId);
+    if (!place) return { state: "invalid", message: UNAVAILABLE.unknown } satisfies ReviewReply;
+    // One clock reading for the event and the reply, so the panel is told the
+    // time its line actually carries.
+    const at = new Date();
+    return appendProgress(
+      place.store,
+      () => at,
+      ({ dashboard }): { event: EventDraft | null; result: ReviewReply } => {
+        const plan = planReview(
+          dashboard.deliverables.find((deliverable) => deliverable.id === deliverableId),
+          deliverableId,
+          state,
+          expectAddedAt,
+          comment,
+        );
+        if (plan.kind === "invalid") return { event: null, result: { state: "invalid", message: plan.message } };
+        return {
+          // No `by`: the panel recorded it, so the log says the owner reviewed it.
+          event: { type: "deliverable.review" as const, id: deliverableId, state, comment: plan.comment },
+          result: { state: "recorded", review: { state, ...(plan.comment ? { comment: plan.comment } : {}), at: at.toISOString() } },
+        };
+      },
+      (text) => saveRunCopy(place.root, text),
+    );
+  };
+  // Types the answer the log holds into the asking agent's terminal. Nothing
+  // the panel sends is typed: the reply is built from the log, on one line.
+  // "accepted" is Orca taking the text, never the agent reading or acting on
+  // it; the agent's own `question answer` is the acknowledgment (#47).
+  const handleDeliverAnswer = async (input: unknown) => {
+    const { workspaceId, questionId } = (input ?? {}) as { workspaceId?: unknown; questionId?: unknown };
+    if (typeof workspaceId !== "string" || !workspaceId || typeof questionId !== "string" || !questionId) return { state: "unavailable", reason: "unknown" };
+    const key = `${workspaceId}:${questionId}`;
+    if (delivering.has(key)) return { state: "in_progress" };
+    delivering.add(key);
+    try {
+      const target = await answerTarget(workspaceId, questionId);
+      if (!target.available) return { state: "unavailable", reason: target.reason };
+      const answer = target.question.answer;
+      if (!answer) return { state: "unavailable", reason: "not_answered" };
+      // Only the user's own recorded answer is typed: an answer the agent wrote
+      // with its command is the agent's, not something the panel repeats.
+      if (answer.source !== "panel") return { state: "unavailable", reason: "not_panel" };
+      if (answer.delivery?.state === "accepted") return { state: "already" };
+      // Which telling of Q1 this is: a hand-edited or older log can reuse a
+      // question id in a new run, and answer it the same way, while the text is
+      // on its way.
+      const askedAt = target.question.askedAt;
+      const answeredAt = answer.at;
+      const reply = answerReply(target.question, answer.choice);
+      let reason: string | null = null;
+      try {
+        const result = (await orca.host.call("terminal.sendText", { terminalId: target.terminalId, text: reply, enter: true })) as { accepted?: boolean } | null;
+        if (!result?.accepted) reason = "Orca didn't accept the text for the terminal.";
+      } catch (error) {
+        const message = messageOf(error);
+        // #164: Orca refuses to type into a terminal outside the focused workspace.
+        // That is a precondition, not a failed delivery: nothing was typed, so
+        // nothing is logged, and the panel asks the user to open that workspace.
+        // The worker never switches focus itself.
+        if (/outside the active worktree/i.test(message)) return { state: "unavailable", reason: "outside_focus" };
+        reason = message.slice(0, 200);
+      }
+      const delivery = reason ? { state: "failed" as const, reason } : { state: "accepted" as const };
+      await appendProgress(
+        target.store,
+        () => new Date(),
+        ({ dashboard }) => {
+          // The question or its answer changed while the text was on its way:
+          // record nothing against a telling of Q1 that never got the text.
+          const question = dashboard.questions.answered.find(
+            (candidate) => candidate.id === questionId && candidate.askedAt === askedAt && candidate.answer?.at === answeredAt,
+          );
+          return question ? { event: { type: "question.update" as const, id: question.id, delivery }, result: null } : { event: null, result: null };
+        },
+        (text) => saveRunCopy(target.root, text),
+      );
+      return reason ? { state: "failed", reason } : { state: "accepted" };
+    } finally {
+      // A failure releases it too, so a retry can try again.
+      delivering.delete(key);
+    }
+  };
+
+  return { handleAnswerTarget, handleRecordAnswer, handleRecordReview, handleDeliverAnswer };
+}
+
+function createFileHandlers(orca: OrcaServerApi) {
+  // A path a panel names, if it is inside the focused workspace on this
+  // computer: the workspace and the path relative to it. Links are resolved,
+  // so a symlink can't lead out. A panel pins the workspace it showed, so a
+  // request that outlived a focus switch is refused instead of acting in the
+  // workspace that replaced it (#46); the worker still resolves the workspace
+  // itself, and a relative path is relative to it (#12).
+  const focusedWorkspace = async (pinned: unknown) => {
+    const workspaceId = await focusedWorkspaceId(orca).catch(() => null);
+    if (!workspaceId) return null;
+    if (typeof pinned === "string" && pinned && pinned !== workspaceId) return null;
+    const workspace = await resolveWorkspace(orca, workspaceId);
+    if ("unavailable" in workspace) return null;
+    return { workspaceId, directory: workspace.directory };
+  };
+  // The one core the three lookups below share (#296): a panel path against
+  // the roots a caller names for the focused workspace, links resolved and
+  // containment judged by `isInside`. What differs stays per caller, passed
+  // in rather than unified away: `verified` roots are read through
+  // `openVerified` with the caller's anchored real root (outside tries the
+  // next root, any other refusal refuses outright, exactly as the page
+  // preview always did), and `allowRoot` is the one lexical difference --
+  // opening a file refuses the root itself, a copies path handed to the
+  // editor may be the copies folder.
+  type FocusedRoot = { root: string; realRoot: string; copy: boolean };
+  type InsideResult =
+    | { state: "lexical"; workspaceId: string; file: string; inside: string; copy: boolean }
+    | (Extract<OpenedFile, { state: "opened" }> & { copy: boolean })
+    | { state: "directory" };
+  const insideWithRoots = async (
+    path: unknown,
+    pinned: unknown,
+    rootsFor: (focused: NonNullable<Awaited<ReturnType<typeof focusedWorkspace>>>) => Promise<FocusedRoot[]>,
+    options: { verified?: boolean; allowRoot?: boolean } = {},
+  ): Promise<InsideResult | null> => {
+    if (typeof path !== "string" || !path) return null;
+    const focused = await focusedWorkspace(pinned);
+    if (!focused) return null;
+    const roots = await rootsFor(focused);
+    for (const { root, realRoot, copy } of roots) {
+      if (options.verified) {
+        const opened = await openVerified(resolve(root, path), { realRoot });
+        if (opened.state === "opened") return { ...opened, copy };
+        if (opened.state === "directory") return { state: "directory" };
+        if (opened.state === "outside") continue;
+        return null;
+      }
+      const file = await realpath(resolve(root, path)).catch(() => null);
+      if (!file || !isInside(realRoot, file)) continue;
+      const inside = relative(realRoot, file);
+      if (!inside && !options.allowRoot) continue;
+      return { state: "lexical", workspaceId: focused.workspaceId, file, inside, copy };
+    }
+    return null;
+  };
+  const insideFocused = async (path: unknown, pinned: unknown) => {
+    const found = await insideWithRoots(path, pinned, async (focused) => [
+      { root: focused.directory, realRoot: await realpath(focused.directory), copy: false },
+    ]);
+    return found?.state === "lexical" ? { workspaceId: found.workspaceId, file: found.file, inside: found.inside } : null;
+  };
+  // The page preview reads the focused workspace, and the one place outside it
+  // the panel may read: this workspace's own Progress attachments, where a page
+  // recorded from another worktree is copied (#112). The workspace still comes
+  // from Orca and the panel's pin still holds, so a page of the workspace that
+  // replaced it is refused like any other.
+  const insideFocusedPage = async (path: unknown, pinned: unknown) => {
+    const found = await insideWithRoots(
+      path,
+      pinned,
+      async (focused) => {
+        // Each root is resolved once, here, and handed to the open as the anchored
+        // real path: a folder renamed and replaced by a link after this point cannot
+        // become the root the read is measured against.
+        const workspaceReal = await realpath(focused.directory).catch(() => null);
+        if (!workspaceReal) return [];
+        const copies = attachmentsFolder(focused.directory)?.real;
+        return [
+          { root: focused.directory, realRoot: workspaceReal, copy: false },
+          ...(copies ? [{ root: copies, realRoot: copies, copy: true }] : []),
+        ];
+      },
+      { verified: true },
+    );
+    return found && found.state !== "lexical" ? found : null;
+  };
+  // Paseo opens a local Markdown link in a tab; Orca opens it in an editor tab.
+  // A deliverable copied into this dashboard's own attachments (#153): the panel
+  // draws it, and opening it in a tab has to work too. The copy is outside the
+  // workspace, so it is resolved against that folder, and Orca is given its real
+  // path — the same verified file the panel previewed, in a folder the plugin owns.
+  const attachmentCopy = async (path: unknown, pinned: unknown): Promise<string | null> => {
+    const found = await insideWithRoots(
+      path,
+      pinned,
+      async (focused) => {
+        const copies = attachmentsFolder(focused.directory)?.real;
+        return copies ? [{ root: copies, realRoot: copies, copy: true }] : [];
+      },
+      { allowRoot: true },
+    );
+    return found?.state === "lexical" ? found.file : null;
+  };
+  const handleOpenFile = async (input: unknown) => {
+    const { path, workspaceId, ref, runId, addedAt } = (input ?? {}) as {
+      path?: unknown;
+      workspaceId?: unknown;
+      ref?: unknown;
+      runId?: unknown;
+      addedAt?: unknown;
+    };
+    // A deliverable named by its reference (#153): the worker resolves it the way
+    // the preview does, so a copy in this dashboard's attachments opens even
+    // though it is outside the workspace. The panel never names the path.
+    if (typeof ref === "string" && ref) {
+      const focused = await focusedWorkspace(workspaceId);
+      if (!focused) return { opened: false };
+      const found = await deliverableFilePath(
+        findRoot(focused.directory),
+        ref,
+        typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : undefined,
+        typeof addedAt === "string" && addedAt ? addedAt : undefined,
+      );
+      if (!found) return { opened: false };
+      await orca.host.call("editor.open", { path: found.path });
+      return { opened: true };
+    }
+    const target = await insideFocused(path, workspaceId);
+    if (target) {
+      // Orca takes the path relative to the workspace (checked in Orca, #5).
+      await orca.host.call("editor.open", { workspaceId: target.workspaceId, path: target.inside });
+      return { opened: true };
+    }
+    const copy = await attachmentCopy(path, workspaceId);
+    if (!copy) return { opened: false };
+    // An absolute path in our own attachments folder: Orca opens it (and the
+    // folder it lives in) rather than a path relative to the workspace.
+    await orca.host.call("editor.open", { path: copy });
+    return { opened: true };
+  };
+  // An HTML deliverable, for the panel's sandboxed preview, or why it can't
+  // be shown there (the panel then opens it in an Orca tab).
+  //
+  // A deliverable is named by its reference and run, not by its recorded path:
+  // the panel reads it through the same verified lookup text and images use, so
+  // a report repaired into this dashboard's attachments — or one in a finished
+  // run, whose record keeps the path it was given — opens from its copy instead
+  // of being refused as a path outside the workspace (#112 review). A page a
+  // Markdown link names is still read by path, from the workspace or its copies.
+  const handleReadPage = async (input: unknown) => {
+    const { path, ref, runId, addedAt, workspaceId } = (input ?? {}) as {
+      path?: unknown;
+      ref?: unknown;
+      runId?: unknown;
+      addedAt?: unknown;
+      workspaceId?: unknown;
+    };
+    let page: PageRead;
+    if (typeof ref === "string" && ref) {
+      const focused = await focusedWorkspace(workspaceId);
+      if (!focused) return { error: "outside" };
+      const run = typeof runId === "number" && Number.isInteger(runId) && runId > 0 ? runId : undefined;
+      page = await readDeliverablePage(focused.directory, ref, run, typeof addedAt === "string" && addedAt ? addedAt : undefined);
+    } else {
+      const opened = await insideFocusedPage(path, workspaceId);
+      if (!opened) return { error: "outside" };
+      if (opened.state === "directory") return { error: "missing" };
+      page = await readVerifiedPage(opened, opened.copy);
+    }
+    if (page.state !== "ok") {
+      if (page.state === "too_large") return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
+      return { error: page.state } satisfies PageReply;
+    }
+    const reply: PageReply = { html: page.html, name: page.name, path: page.path };
+    if (replyBytes(reply) > MAX_PAGE_BYTES) return { error: page.copy ? "too_large_copy" : "too_large", path: page.path } satisfies PageReply;
+    return reply;
+  };
+
+  return { handleOpenFile, handleReadPage };
+}
+
+export function registerOrcaRequests(orca: OrcaServerApi): void {
+  const workspace = createWorkspaceHandlers(orca);
+  const agents = createAgentHandlers(orca);
+  const answers = createAnswerHandlers(orca, agents);
+  const files = createFileHandlers(orca);
+  const registrations = [
+    ["adapter.workspace", workspace.handleWorkspace],
+    ["adapter.workspace-by-path", workspace.handleWorkspaceByPath],
+    ["adapter.open-workspace", workspace.handleOpenWorkspace],
+    ["adapter.open-agent", agents.handleOpenAgent],
+    ["adapter.answer-target", answers.handleAnswerTarget],
+    ["adapter.record-answer", answers.handleRecordAnswer],
+    ["adapter.record-review", answers.handleRecordReview],
+    ["adapter.deliver-answer", answers.handleDeliverAnswer],
+    ["adapter.open-file", files.handleOpenFile],
+    ["adapter.read-page", files.handleReadPage],
+  ] as const;
+  for (const [name, handler] of registrations) orca.panels.handle(name, handler);
 }

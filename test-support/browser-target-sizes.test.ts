@@ -30,7 +30,6 @@ const EXPECTED = [
   "Open workspace",
   "Commands and paths",
   "Dialog action",
-  "Fit to width",
   "Copy a starter prompt for an agent",
   "Mark reviewed",
   "Request changes",
@@ -65,14 +64,17 @@ test("the listed controls measure at least 44px, without relying on hitSlop", { 
     await page.waitFor(() => page.evaluate<number>("innerWidth"), (applied) => applied === 480, "the 480px viewport to apply", { timeout: 8_000 });
     await page.waitFor(
       () => measure(page),
-      (drawn) => EXPECTED.every((text) => drawn.some((button) => button.text === text)) && drawn.some((button) => button.label === "Exit full screen"),
+      (drawn) => EXPECTED.every((text) => drawn.some((button) => button.text === text)),
       "every listed control to draw",
       15_000,
     );
     const buttons = await measure(page);
     for (const text of EXPECTED) assertAtLeast44(buttons, text);
-    const close = buttons.find((button) => button.label === "Exit full screen");
-    assert.ok(close && close.width >= 43.5 && close.height >= 43.5, "fullscreen close button is at least 44px in both directions");
+    const icon = buttons.find((button) => button.label === "Copy dialog item");
+    assert.ok(icon && icon.width >= 44 && icon.height >= 44);
+    assert.equal(icon.childHeight, 32);
+    assert.equal(buttons.find((button) => button.text === "Dialog action")?.childHeight, 32);
+    assert.equal(buttons.find((button) => button.text === "Copy a starter prompt for an agent")?.childHeight, 28);
 
     // The conflict replace chip only appears after a refused record.
     await page.evaluate(`[...document.querySelectorAll('[role="button"]')].find((node) => node.textContent.trim() === "Record answer")?.click(); true`);
@@ -83,6 +85,14 @@ test("the listed controls measure at least 44px, without relying on hitSlop", { 
       10_000,
     );
     assertAtLeast44(await measure(page), "Record A instead");
+    await page.evaluate(`[...document.querySelectorAll("button")].find((node) => node.textContent === "Show fullscreen fixture").click(); true`);
+    await page.waitFor(() => measure(page), (rows) => rows.some((row) => row.label === "Exit full screen"), "fullscreen controls", 15000);
+    const fullscreen = await measure(page);
+    assertAtLeast44(fullscreen, "Fit to width");
+    const close = fullscreen.find((row) => row.label === "Exit full screen");
+    assert.ok(close && close.width >= 44 && close.height >= 44);
+    assert.equal(close.childHeight, 36);
+    assert.equal(fullscreen.find((row) => row.text === "Fit to width")?.childHeight, 36);
   });
   if (!ran) t.skip("Chrome/Chromium is not installed; the target-size checks were skipped.");
 });

@@ -1,3 +1,4 @@
+import { touchTarget } from "./touch-target";
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import React from "react";
@@ -35,7 +36,7 @@ export function DialogButton({
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       onBlur={onBlur}
-      outerStyle={[{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }, outerStyle]}
+      outerStyle={[touchTarget, outerStyle]}
       style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",

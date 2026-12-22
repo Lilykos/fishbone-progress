@@ -44877,6 +44877,9 @@ function VideoPlayer({ blob, label, style }) {
   return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(View_default, { style: [style, { overflow: "hidden" }], children: url2 ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("video", { src: url2, controls: true, playsInline: true, "aria-label": label, style: { width: "100%", height: "100%", display: "block", objectFit: "contain" } }) : null });
 }
 
+// client/touch-target.ts
+var touchTarget = { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" };
+
 // client/preview-fullscreen.tsx
 var import_react30 = __toESM(require_react(), 1);
 var import_jsx_runtime13 = __toESM(require_jsx_runtime(), 1);
@@ -44963,7 +44966,7 @@ function FullScreenImage({
             ref: fitButton,
             accessibilityRole: "button",
             onPress: toggle,
-            outerStyle: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+            outerStyle: touchTarget,
             style: (state) => ({ ...barButton(state), flexDirection: "row", gap: 6, paddingHorizontal: 10 }),
             children: [
               /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Icon2, { name: scrolls ? "Shrink" : "MoveHorizontal", size: 16, color: light }),
@@ -44978,7 +44981,7 @@ function FullScreenImage({
             accessibilityRole: "button",
             accessibilityLabel: messages.exitFullScreen,
             onPress: onExit,
-            outerStyle: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+            outerStyle: touchTarget,
             style: (state) => ({ ...barButton(state), width: 36 }),
             children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Icon2, { name: "X", size: 18, color: light })
           }
@@ -45012,7 +45015,7 @@ function DialogButton({
       accessibilityLabel: accessibilityLabel ?? label,
       onPress,
       onBlur,
-      outerStyle: [{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }, outerStyle],
+      outerStyle: [touchTarget, outerStyle],
       style: ({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",
@@ -51155,7 +51158,7 @@ function EmptyState({ colors: colors6, file }) {
       {
         accessibilityRole: "button",
         onPress: () => void copyStarter(),
-        outerStyle: { alignSelf: "flex-start", minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+        outerStyle: { ...touchTarget, alignSelf: "flex-start" },
         style: ({ pressed, hovered }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: colors6.accent, opacity: pressed ? 0.7 : hovered ? 0.85 : 1 }),
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(Icon2, { name: "Copy", size: 14, color: colors6.accentForeground }),

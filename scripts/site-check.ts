@@ -31,11 +31,10 @@ export function createSiteServer(docs = DOCS, base = BASE) {
     }
     let file = normalize(join(root, path.slice(base.length)));
     if (file.endsWith("/")) file = join(file, "index.html");
-    else {
-      try { if ((await stat(file)).isDirectory()) file = join(file, "index.html"); } catch { /* missing paths use the site 404 below */ }
-    }
+
     try {
       if (!file.startsWith(root)) throw new Error("outside");
+      if ((await stat(file)).isDirectory()) file = join(file, "index.html");
       const body = await readFile(file);
       response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
       response.end(body);

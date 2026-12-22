@@ -174,7 +174,7 @@ export { cwebpCommand, webpArgs } from "./root.mjs";
 // One line of the closing size table: a poster's pixels and bytes against
 // Orca's limits (the cover's is the tighter one), and whether it is within them.
 export function catalogRow(file: string, width: number, height: number, bytes: number): { ok: boolean; text: string } {
-  // Orca applies its 1 MiB cover limit to every catalog filename beginning with "cover".
+  // Our catalog convention applies the 1 MiB cover budget to filenames beginning with "cover".
   const cover = file.startsWith("cover");
   const max = cover ? COVER_MAX : SHOT_MAX;
   const ok = width === W && height === H && bytes <= max;
