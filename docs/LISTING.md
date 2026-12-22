@@ -16,7 +16,7 @@ There is no form. The catalog lists a public GitHub repository with the `orca-pl
 | Version | `version` in [orca-plugin.json](../orca-plugin.json); the first tag is `v1.0.0` |
 | License | MIT |
 | Execution | `trusted-worker` (shown as "Full access") |
-| Requires | Orca `>=1.4.274`, macOS |
+| Requires | Orca `>=1.4.276`, macOS |
 | Topics | `orca-plugin`, `orca`, `ai-agents`, `progress-dashboard`, `claude-code` |
 
 Catalog description (160 characters or fewer):

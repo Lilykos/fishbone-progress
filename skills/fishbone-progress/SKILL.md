@@ -7,6 +7,10 @@ description: Keep the fishbone Progress dashboard in Orca live with the fishbone
 
 The user watches a live dashboard in Orca for this worktree. Keep it live: record each change the moment it happens, so the dashboard is a side effect of the work. Write every line for a product manager, in plain words. `fishbone-progress --help` is the reference for every command and flag.
 
+## Orca tools
+
+Prefer the available fishbone Progress MCP tools when connected. Discover them by name: `progress_show`, `progress_start`, `progress_ticket_add`, `progress_ticket_claim`, `progress_ticket_update`, `progress_question_ask`, `progress_question_answer`, `progress_deliverable_add`, `progress_activity_add`, `progress_ticker`, `progress_finish`, and `fishbone_progress` (for other dashboard commands such as recap). Use the CLI below when MCP is unavailable. Do not write the same update through both interfaces. MCP calls accept an optional `dashboard` path; use the dispatched dashboard path.
+
 ## Working with fishbone Progress
 
 - **Dispatched with a ticket id and a dashboard path?** Skip the setup and finish sections (§1, §4): claim first and record from your own worktree (§2). The coordinator owns pairing tickets to you.

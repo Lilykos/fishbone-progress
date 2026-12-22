@@ -102,12 +102,12 @@
 
 <section id="install" aria-labelledby="h-install">
   <h2 id="h-install"><a href="#install">Install</a></h2>
-  <p>fishbone Progress is macOS only and needs Orca 1.4.274 or later.</p>
+  <p>fishbone Progress is macOS only and needs Orca 1.4.276 or later.</p>
   <ol>
-    <li>Install it in Orca. Orca lists the access it asks for and prints the command to run again with your approval.
-      <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre></li>
+    <li>In Orca, open <strong>Settings → MCP servers → From plugins</strong>, select fishbone Progress and approve the access Orca lists. Approve again if Orca requests it after adding the MCP server.</li>
     <li>Open the panel from the right sidebar, or with <strong>Progress: Open panel</strong> from the command palette.</li>
-    <li>Press <strong>Install command</strong> and <strong>Install skill</strong> on the panel's Setup card. The first writes <code>~/.local/bin/fishbone-progress</code>. The second links the agent skill into <code>~/.agents/skills</code>, <code>~/.claude/skills</code> and <code>~/.codex/skills</code>, or adds it to <a href="https://github.com/runkids/skillshare">skillshare</a> if you use it. Neither replaces a file you made.</li>
+    <li>Enable fishbone Progress for the agents and workspaces that should use it, then start a fresh agent session. Orca's MCP tools are available to those sessions.</li>
+    <li>For CLI fallback, press <strong>Install command</strong> on the panel's Setup card. It writes <code>~/.local/bin/fishbone-progress</code>; make sure <code>~/.local/bin</code> is on your shell's <code>PATH</code>. Install the skill from Setup for agents without Orca MCP support.</li>
     <li>Ask your agent to start a run, or press <strong>Copy a starter prompt for an agent</strong> in the empty panel and paste it.</li>
   </ol>
   <p>The command needs Node.js 22.18 or later, or 23.6 or later. Update the plugin with <code>orca plugin update</code>.</p>

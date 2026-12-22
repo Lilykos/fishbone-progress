@@ -41,13 +41,10 @@ export function launcherNotice(status: LauncherStatus, m: ProgressMessages = mes
   }
 }
 
-// #309: the panel no longer polls progress.tools.status. Its only handler
-// (server/tool.ts, kept registered in index.server.ts for the setup RPC
-// contract) always answers "unsupported" under Orca — Orca has no agent
-// tools, so the "on"/"off" states the contract also names can never occur
-// here, and every branch on them was unreachable. The command is how agents
-// record progress in the one supported host, so the launcher's own notice
-// is the whole story.
+// The panel no longer polls progress.tools.status. Its legacy handler
+// (server/tool.ts, kept registered in index.server.ts for Paseo session
+// injection) cannot see the manifest's external MCP server, so MCP status
+// cannot be inferred here and the "on"/"off" states cannot occur.
 
 // What the skill banner says, or null when every agent folder has the skill.
 // Exported for tests.

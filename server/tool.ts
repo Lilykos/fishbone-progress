@@ -1,4 +1,5 @@
-// Orca does not provide agent tools; the panel retains this RPC for setup.
+// Orca MCP is declared separately in orca-plugin.json; this legacy RPC remains
+// for Paseo session injection and cannot detect an externally connected MCP.
 // #309 decision: this handler stays registered in index.server.ts (the
 // setup RPC contract upstream declares), but it is the only producer of
 // progress.tools.status and it can only ever answer "unsupported" here.

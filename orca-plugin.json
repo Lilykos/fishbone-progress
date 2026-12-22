@@ -34,12 +34,19 @@
     }
   ],
   "engines": {
-    "orca": ">=1.4.274"
+    "orca": ">=1.4.276"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "dist/worker.mjs",
   "contributes": {
+    "mcpServers": [
+      {
+        "name": "fishbone-progress",
+        "command": "fishbone-progress",
+        "args": ["mcp"]
+      }
+    ],
     "settings": [
       {
         "key": "questions.mode",
