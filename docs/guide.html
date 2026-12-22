@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guide: fishbone Progress</title>
-<meta name="description" content="How to install and use fishbone Progress: the panel, the fishbone-progress command, settings, privacy and access, and troubleshooting.">
+<meta name="description" content="Install fishbone Progress, enable 12 MCP tools for Orca agents and use the panel or CLI to follow work.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfcfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1a20" media="(prefers-color-scheme: dark)">
@@ -79,6 +79,7 @@
       <summary>On this page</summary>
       <ol>
         <li><a href="#install">Install</a></li>
+        <li><a href="#mcp">MCP tools</a></li>
         <li><a href="#how">How it works</a></li>
         <li><a href="#command">The command</a></li>
         <li><a href="#settings">Settings</a></li>
@@ -90,6 +91,7 @@
       <p>On this page</p>
       <ol>
         <li><a href="#install">Install</a></li>
+        <li><a href="#mcp">MCP tools</a></li>
         <li><a href="#how">How it works</a></li>
         <li><a href="#command">The command</a></li>
         <li><a href="#settings">Settings</a></li>
@@ -108,10 +110,17 @@
       <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre></li>
     <li>Open the panel from the right sidebar or with <strong>Progress: Open panel</strong> from the command palette.</li>
     <li>Press <strong>Install command</strong> and <strong>Install skill</strong> on the Setup card. The command goes in <code>~/.local/bin</code>. Both MCP and the CLI need it and Node.js on Orca's <code>PATH</code>. The skill goes in your agent folders or in <a href="https://github.com/runkids/skillshare">skillshare</a> if you use it.</li>
-    <li>For MCP, open <strong>Settings → MCP servers → From plugins</strong>, enable fishbone Progress for the agents and workspaces you choose and start a fresh session. Ask the agent to read the dashboard with <code>progress_show</code>. If MCP is unavailable, the agent can use <code>fishbone-progress show</code>.</li>
+    <li>Optionally <a href="#mcp">enable MCP tools</a> for your agents.</li>
     <li>Ask your agent to start a run, or press <strong>Copy a starter prompt for an agent</strong> in the empty panel and paste it.</li>
   </ol>
-  <p>The command needs Node.js 22.18 or later, or 23.6 or later. Update the plugin with <code>orca plugin update</code>.</p>
+  <p>The command needs Node.js 22.18 or later, or 23.6 or later. Update with <code>orca plugin update lilykos.fishbone-progress</code>.</p>
+</section>
+
+<section id="mcp" aria-labelledby="h-mcp">
+  <h2 id="h-mcp"><a href="#mcp">12 MCP tools for agents</a></h2>
+  <p>With Model Context Protocol (MCP), your agent can read the dashboard, claim tasks, ask questions and attach work for review. The tools and CLI share the same local progress file.</p>
+  <p>Keep the command installed. In Orca’s <strong>Settings → MCP servers → From plugins</strong>, enable fishbone Progress for your agents and workspaces. Start a fresh session.</p>
+  <p><strong>Try it.</strong> Ask “Use <code>progress_show</code> to tell me what’s blocked and which decisions are mine.” If MCP is unavailable, the agent can run <code>fishbone-progress show</code>.</p>
 </section>
 
 <section id="how" aria-labelledby="h-how">

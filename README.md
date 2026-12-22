@@ -16,7 +16,9 @@
   </picture>
 </p>
 
-fishbone Progress shows what your agents are doing, in a panel in Orca's sidebar. Agents record tasks through MCP tools or the `fishbone-progress` command. The panel shows progress, questions for you, what's stuck and finished work to review.
+See what your agents are doing, what's stuck and what needs your input in Orca's sidebar.
+
+**New in 1.1.0** · [12 MCP tools](https://lilykos.github.io/fishbone-progress/guide.html#mcp) let agents claim tasks, ask questions and share work for review. Try asking “What’s blocking this worktree?” The agent can read the live dashboard with `progress_show`.
 
 ## Install
 
@@ -24,8 +26,8 @@ macOS only. Needs Orca 1.4.276 or later, and Node.js 22.18 or later (or 23.6 or 
 
 1. Install the plugin with `orca plugin install https://github.com/Lilykos/fishbone-progress` and approve the access Orca lists. An update that adds the MCP server needs approval again.
 2. Open **Progress: Open panel** and press **Install command** and **Install skill**. Both the CLI and the MCP server use the command. Make sure Orca can find Node.js and `~/.local/bin/fishbone-progress` on its `PATH`.
-3. To use the tools, open **Settings → MCP servers → From plugins**, enable fishbone Progress for your agents and workspaces, then start a fresh agent session. If the server cannot start, check `fishbone-progress mcp --help` in the workspace.
-4. Ask your agent to start a run, for example `fishbone-progress start "Checkout redesign"`.
+3. For MCP, enable fishbone Progress in **Settings → MCP servers → From plugins** for your agents and workspaces. Start a fresh session.
+4. Ask your agent to start a run or use `fishbone-progress start "Checkout redesign"`.
 
 ## Uninstall
 
@@ -74,6 +76,11 @@ Some of Orca's approval texts are wider than this use. The [guide](https://lilyk
 Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda) (MIT). fishbone Progress began from its code and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records every change. The wordmark is set in Antonio (OFL); bundled third-party code and fonts are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed.
 
 ## Changelog
+
+### 1.1.0
+
+- [New] **12 MCP tools for agents.** Agents can update tasks, ask questions and attach work for review. Approve the update, keep the command installed and enable fishbone Progress in Settings → MCP servers → From plugins.
+- [Improved] **Easier to click.** Small buttons in the panel and full-screen preview now have larger click targets.
 
 ### 1.0.7
 

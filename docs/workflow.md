@@ -5,6 +5,8 @@ This is the one statement of the workflow. The agent skill
 [dispatch template](dispatch-template.md) and `fishbone-progress --help` quote it;
 change it here first.
 
+Use the Progress MCP tools when available or the CLI examples below. Both write to the same dashboard. Record each update once. For a dispatched task, pass the coordinator’s worktree path as the MCP `dashboard` field or the CLI `--dashboard` flag.
+
 ## What the panel shows from you
 
 Each task row shows its title, its state (the stage, Blocked or a wait), the chat that claimed it (or, with no live chat, the worktree it was worked in), its `--source` (a GitHub issue or PR gets an Issue button), and its time: how long it has been working and how long ago it was updated, or what it took once done. The ticket's size in points sits in its dialog. Titles carry no numbering: the panel shows each task as Task NN from its id, so write "Login screen", not "Ticket 03: Login screen". A task's dialog lists its activity under each stage, and its deliverables with the owner's verdict. A deliverable without `--ticket` shows nowhere in the live panel, and a note without one only under whichever tasks were working then: always pass `--ticket`.

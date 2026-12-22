@@ -4,7 +4,7 @@ fishbone Progress is inspired by Paseo Progress (Steve Castaneda, MIT): it began
 
 ## Where things stand
 
-- Released: 1.0.0, the first release, 1.0.1, 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.0.6 and 1.0.7. The repo is public. Publishing (the tag and the catalog listing) follows [docs/LISTING.md](docs/LISTING.md).
+- Latest release is 1.1.0 with 12 MCP tools for agents. The repo is public. Publishing (the tag and the catalog listing) follows [docs/LISTING.md](docs/LISTING.md).
 - What's next is on GitHub: the roadmap issue lists the open issues in the order to do them. Labels: `verify-in-orca` (needs a person at Orca), `stability`, `security`, `tests`, `release`, `priority: high|medium|low`.
 - Current behavior, in short: a ticket is sized in story points (1, 2, 3, 5, 8) and its time is every minute it is working; a working ticket with no update for over 30 minutes is Quiet; the run header shows the workspace's name, Started or Finished (or Updated while running); a run has no subtitle; every header opens with the lockup: the 37 px logo `branding/fishbone/logo.svg` (`client/logo.tsx`), the wordmark `branding/fishbone/wordmark.svg` beside it (`client/wordmark.tsx`) and the gear; the run's title · the workspace's name is the line under it. The brand is lowercase: fishbone Progress.
 
@@ -27,7 +27,7 @@ The workflow is stated once in [docs/workflow.md](docs/workflow.md); the skill, 
 | `adapter/` | Local package named `@getpaseo/plugin`: Orca stand-ins for the Paseo SDK members upstream imports (`plugin.ts`, `server.ts`, `client.tsx`, `client-core.ts`, `ui.tsx`, `host.tsx`, `icons.ts`) |
 | `src/` | The Orca worker (`worker.ts`), status bar and notifications (`attention.ts`), Progress: Open panel (`open-panel.ts`) |
 | `panel/` | The HTML panel; `app.js` is a committed bundle |
-| `dist/` | Committed worker and CLI bundles (Orca installs from Git with no build step) |
+| `dist/` | Committed worker, CLI and MCP server bundles (Orca installs from Git with no build step) |
 | `skills/fishbone-progress/SKILL.md` | The agent skill: upstream's text with only Paseo-specific parts changed |
 | `test-support/` | Upstream's client test harness, the tsx loader and jsdom setup, upstream's README as a fixture, and realistic Orca fakes: workspace-scoped `agents.list` with native session ids, CSS-variable theme colors, refused worker-initiated host calls. Temp folders and browsers a check starts are removed when the test process exits (`test-support/cleanup.ts`), because node:test cancels a check that times out |
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fishbone Progress</title>
-<meta name="description" content="A live progress dashboard for each worktree in Orca: tasks, questions for you, what's stuck and finished work.">
+<meta name="description" content="Track tasks, questions and finished work in Orca. Agents update each worktree’s live dashboard through 12 MCP tools or the CLI.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfcfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1a20" media="(prefers-color-scheme: dark)">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="fishbone Progress">
 <meta property="og:title" content="fishbone Progress">
-<meta property="og:description" content="A live progress dashboard for each worktree in Orca: what each agent is doing, what's stuck and what needs you.">
+<meta property="og:description" content="One live dashboard per Orca worktree. Agents use 12 MCP tools to track tasks, ask questions and share work for review.">
 <meta property="og:image" content="https://lilykos.github.io/fishbone-progress/screenshots/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -74,7 +74,7 @@
       <div class="hero-actions">
         <a class="button" href="#install">Install fishbone Progress</a>
         <a class="button ghost" href="guide.html">Read the guide</a>
-        <span class="meta">Free and MIT licensed. macOS, Orca 1.4.276 or later.</span>
+        <span class="meta"><a href="guide.html#mcp">New in 1.1.0 · 12 MCP tools for agents</a></span>
       </div>
     </div>
   </div>
@@ -84,7 +84,7 @@
       <div class="prose">
         <h2 id="how-title">How it works</h2>
         <ul>
-          <li>Agents record their work with MCP tools or the <code>fishbone-progress</code> command. The agent skill teaches them when.</li>
+          <li>Ask “What’s blocking this worktree?” Your agent can read the live dashboard with <code>progress_show</code>. The CLI works too.</li>
           <li>A coordinator adds one task per unit of work, sized in story points. Workers claim a task and move it through Build and Verify. A reviewer claims it for Review while a review is open and marks it done if it passes.</li>
           <li>The panel in Orca's sidebar shows the focused workspace: how much is done, time worked and left, and each task with its stage and agent.</li>
           <li>Questions, stuck tasks and finished work show up as they happen. Orca's status bar and a desktop notification tell you when something needs you.</li>
@@ -141,7 +141,7 @@
         </div>
       </li>
     </ol>
-    <p class="small">macOS only. The command needs Node.js 22.18 or later, or 23.6 or later. <a href="guide.html">The guide</a> has the details.</p>
+    <p class="small">Free and MIT licensed. macOS, Orca 1.4.276 or later and Node.js 22.18 or later (or 23.6 or later). <a href="guide.html">Read the guide</a>.</p>
   </section>
 
   <section class="wrap" id="data" aria-labelledby="data-title">

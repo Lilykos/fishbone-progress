@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "fishbone-progress",
   "name": "fishbone Progress",
-  "version": "1.0.7",
-  "description": "A live progress dashboard for each worktree: tasks, questions for you, what's stuck and finished work. Inspired by Paseo Progress by Steve Castaneda. Website and guide: https://lilykos.github.io/fishbone-progress/",
+  "version": "1.1.0",
+  "description": "A live dashboard for each worktree. Agents use 12 MCP tools or the CLI to track tasks, ask questions and share work for review. Inspired by Paseo Progress by Steve Castaneda. https://lilykos.github.io/fishbone-progress/",
   "author": {
     "name": "Lilykos",
     "url": "https://github.com/Lilykos"

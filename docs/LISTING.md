@@ -21,11 +21,11 @@ There is no form. The catalog lists a public GitHub repository with the `orca-pl
 
 Catalog description (160 characters or fewer):
 
-> A live progress dashboard for each worktree: tasks, questions for you, what's stuck and finished work. macOS.
+> A live dashboard for each worktree. Agents use 12 MCP tools or the CLI to track tasks, ask questions and share work for review. macOS.
 
 ## Capabilities
 
-`workspace:read`, `agent:read`, `history:read`, `storage:own`, `settings:own`, `notifications:show`, `workspace:write` and `terminal:send`, plus the `agent.launch.before` hook. The [README](../README.md#your-data-and-its-access) and the [guide](https://lilykos.github.io/fishbone-progress/guide.html#access) say what each is used for. The worker also runs Orca's `orca` command, which the `trusted-worker` mode allows.
+`workspace:read`, `agent:read`, `history:read`, `storage:own`, `settings:own`, `notifications:show`, `workspace:write` and `terminal:send`, plus the `agent.launch.before` hook and the local `fishbone-progress mcp` server. The [README](../README.md#your-data-and-its-access) and the [guide](https://lilykos.github.io/fishbone-progress/guide.html#access) say what each is used for. The worker also runs Orca's `orca` command, which the `trusted-worker` mode allows.
 
 ## Images
 
@@ -42,20 +42,12 @@ Made by `npm run catalog-images` from the shots `npm run screenshots` takes. All
 
 ## Release checklist
 
-**Released:** `v1.0.0` and `v1.0.1` (the website in the description), both on 2026-12-04, `v1.0.2` (the working indicator fix), `v1.0.3` (links to a task's workspace), `v1.0.4` (the command and skill in an installed copy), `v1.0.5` (a claim records its agent while Orca is busy), `v1.0.6` (a sidebar icon that reads at 16 px) and `v1.0.7` (a removal path for the command and the skill). For each later version, ask the owner before you tag, push a tag or create a release.
+**Latest release** · [v1.1.0](https://github.com/Lilykos/fishbone-progress/releases/tag/v1.1.0) adds 12 MCP tools for agents. See the [changelog](../README.md#changelog) for earlier releases. For each later version, ask the owner before you tag, push a tag or create a release.
 
 1. `npm run verify` passes on the exact tree, with nothing uncommitted.
 2. `orca plugin validate . --json` and `orca plugin check . --json` report valid.
 3. `version` in `orca-plugin.json` and `package.json` match, and the README changelog has the entry. Commit with `dist/` and `panel/app.js` if the build changed them.
 4. `git tag -a vX.Y.Z -m "fishbone Progress X.Y.Z"`, then `git push origin vX.Y.Z`.
-5. Create the GitHub release with the notes below.
+5. Create the GitHub release with short notes from the README changelog and any upgrade steps.
 6. `orca plugin release-entry . --json`: its `commit` must equal `git rev-parse vX.Y.Z^{commit}`.
 7. Check the listing at <https://orca.dev/plugins/Lilykos/fishbone-progress>. Allow 24 to 72 hours before deciding anything about a hold.
-
-### Draft release notes for v1.0.0
-
-> **fishbone Progress 1.0.0** is the first release: a live progress dashboard for every Orca worktree, inspired by Paseo Progress. Agents record their work with the `fishbone-progress` command, and the panel shows it as it happens.
->
-> - Tasks sized in story points, with stages, agents, and quiet and blocked states.
-> - Questions with lettered options, a recommendation and Record answer.
-> - Deliverables to review, earlier runs, the status bar and notifications.
