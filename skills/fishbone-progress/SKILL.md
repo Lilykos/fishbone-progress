@@ -6,7 +6,7 @@ description: Keep the fishbone Progress dashboard in Orca live with MCP tools or
 # fishbone Progress
 
 The user watches a live dashboard in Orca for this worktree. Keep it live: record each change the moment it happens, so the dashboard is a side effect of the work. Write every line for a product manager, in plain words. `fishbone-progress --help` is the reference for every command and flag.
-Prefer the available fishbone Progress MCP tools when connected. Look for `progress_show`, `progress_start`, `progress_ticket_add`, `progress_ticket_claim`, `progress_ticket_update`, `progress_question_ask`, `progress_question_answer`, `progress_deliverable_add`, `progress_activity_add`, `progress_ticker`, `progress_finish`, and `fishbone_progress` (for other dashboard commands such as recap). Use the CLI below when MCP is unavailable. Do not write the same update through both interfaces. Pass the dispatched path as `dashboard`. If a claim fails for missing agent identity, use the CLI instructions below.
+Prefer the available fishbone Progress MCP tools when connected. Look for `progress_show`, `progress_start`, `progress_ticket_add`, `progress_ticket_claim`, `progress_ticket_update`, `progress_question_ask`, `progress_question_answer`, `progress_deliverable_add`, `progress_activity_add`, `progress_ticker`, `progress_finish`, and `fishbone_progress` (for other dashboard commands such as recap). Use the CLI below when MCP is unavailable. Do not write the same update through both interfaces. Pass the dispatched path as `dashboard`. For `progress_ticket_claim`, pass your own `ORCA_AGENT_SESSION_ID` or the session ID Orca gave you in your dispatch as `orcaSessionId`. If unavailable, claim from your shell.
 
 ## Working with fishbone Progress
 

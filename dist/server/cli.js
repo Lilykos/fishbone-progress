@@ -8834,13 +8834,13 @@ ${modeLine(mode)}`
   // which agent and workspace are on it, and a coordinator's bookkeeping stops
   // taking the ticket over.
   "ticket claim": {
-    usage: `ticket claim <id> [--stage <stage>]`,
-    summary: `Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and the claim is how the dashboard knows who is working it \u2014 another session's notes, stage or status changes can still move the ticket. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating. --dashboard "<the dashboard's path>" (or FISHBONE_PROGRESS_DASHBOARD) records the claim on the coordinator's dashboard from your own worktree.`,
-    options: { stage: { type: "string" } },
+    usage: `ticket claim <id> [--stage <stage>] [--orca-session-id <id>]`,
+    summary: `Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and the claim is how the dashboard knows who is working it \u2014 another session's notes, stage or status changes can still move the ticket. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating. If the command lacks session and terminal identity, --orca-session-id accepts your own Orca session in this worktree. --dashboard "<the dashboard's path>" (or FISHBONE_PROGRESS_DASHBOARD) records the claim on the coordinator's dashboard from your own worktree.`,
+    options: { stage: { type: "string" }, "orca-session-id": { type: "string" } },
     run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       if (!session && !terminalHandle)
-        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as FISHBONE_PROGRESS_AGENT_ID.");
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: in MCP, retry with your own ORCA_AGENT_SESSION_ID as orcaSessionId. In the CLI, run it from your agent or set FISHBONE_PROGRESS_AGENT_ID to your orcaSessionId from `orca agent list --json`.");
       const reopened = ticket.status === "done";
       if (isSettled(ticket) && !reopened) throw new UsageError(`${ticket.id} is ${ticket.status}; there is nothing to claim.`);
       const { workspaceId, path, agentKind, nativeAgentId } = ownerOf({ cwd, root, agentCwd, workspace, agentPlace });
@@ -9681,7 +9681,16 @@ ${help()}`);
       throw new UsageError(`Too many arguments for "${commandName}".`);
     }
     let agentPlace = null;
-    if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
+    const supplied = "orca-session-id" in parsed.values ? stringOption(parsed.values["orca-session-id"]) : void 0;
+    if (supplied && !options.agentId && !options.terminalHandle) {
+      const session = supplied.replace(/^orca_session_id:/, "");
+      if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(session))
+        throw new UsageError("Expected your Orca session UUID.");
+      agentPlace = await lookupAgentPlacementOnce(session, options);
+      if (!agentPlace?.path || canonicalForCompare(agentPlace.path) !== canonicalForCompare(findRoot(options.cwd)))
+        throw new UsageError("Orca could not confirm that session in this worktree. Run ticket claim from your agent's shell.");
+      options = { ...options, agentId: session };
+    } else if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
       try {
         agentPlace = await lookupAgentPlacementWithRetries(options.agentId, options);
       } catch {

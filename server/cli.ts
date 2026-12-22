@@ -8,7 +8,7 @@ import { isSettled, type Dashboard, type Deliverable, type NextIds, type Questio
 import { DEFAULT_POINTS, DELIVERABLE_KINDS, MAX_ANSWER_CHARS, POINT_SIZES, pointsForMinutes, TICKET_STATUSES, type FileLink, type PointSize, type ProgressEvent } from "../shared/events.ts";
 import { QUESTION_MODE_RULES, type QuestionMode } from "../shared/question-modes.ts";
 import { appendProgress, InvalidEvent, MAX_RUNS, readLatestRun, readProgress, readRun, readRuns, recordRepairUnavailable, repairUnavailable, type EventDraft } from "./progress-file.ts";
-import { dashboardRoot, expandHome, findRoot, hasGitEntry, isInside, outside, progressRoot, rootedPath, subagentCheckoutOf } from "./paths.ts";
+import { canonicalForCompare, dashboardRoot, expandHome, findRoot, hasGitEntry, isInside, outside, progressRoot, rootedPath, subagentCheckoutOf } from "./paths.ts";
 
 export { dashboardRoot } from "./paths.ts";
 import { installLauncher } from "./launcher.ts";
@@ -777,17 +777,17 @@ const commands: Record<string, RecordCommand> = {
   // which agent and workspace are on it, and a coordinator's bookkeeping stops
   // taking the ticket over.
   "ticket claim": {
-    usage: `ticket claim <id> [--stage <stage>]`,
+    usage: `ticket claim <id> [--stage <stage>] [--orca-session-id <id>]`,
     summary:
-      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and the claim is how the dashboard knows who is working it — another session's notes, stage or status changes can still move the ticket. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating. --dashboard \"<the dashboard's path>\" (or FISHBONE_PROGRESS_DASHBOARD) records the claim on the coordinator's dashboard from your own worktree.",
-    options: { stage: { type: "string" } },
+      "Claim the ticket as yours: the panel shows your agent and your workspace on it while it isn't finished, and the claim is how the dashboard knows who is working it — another session's notes, stage or status changes can still move the ticket. Claiming a ticket that hasn't started also sets it to working, so the dashboard counts it as work in progress; a blocked ticket stays blocked. Claiming a done ticket reopens it as working, at stage Fixes or the --stage given: a review that sends work back is claimed this way. --stage also sets the stage of an open ticket; a reviewer claims with --stage Review. Claim when you start working on a ticket, not while coordinating. If the command lacks session and terminal identity, --orca-session-id accepts your own Orca session in this worktree. --dashboard \"<the dashboard's path>\" (or FISHBONE_PROGRESS_DASHBOARD) records the claim on the coordinator's dashboard from your own worktree.",
+    options: { stage: { type: "string" }, "orca-session-id": { type: "string" } },
     run({ positionals, values, state, root, session, terminalHandle, workspace, agentCwd, cwd, agentPlace }) {
       const ticket = existingTicket(state, positionals[0]);
       // #168: a terminal agent has no session id until it reports, but Orca gives
       // its terminal a handle from the start, which names the agent just as #155's
       // questions do. Only a claim with neither is refused.
       if (!session && !terminalHandle)
-        throw new UsageError("ticket claim needs an Orca agent session or terminal: run it from the agent that works on the ticket, or pass that agent's orcaSessionId (from `orca agent list --json`) as FISHBONE_PROGRESS_AGENT_ID.");
+        throw new UsageError("ticket claim needs an Orca agent session or terminal: in MCP, retry with your own ORCA_AGENT_SESSION_ID as orcaSessionId. In the CLI, run it from your agent or set FISHBONE_PROGRESS_AGENT_ID to your orcaSessionId from `orca agent list --json`.");
       // A skipped ticket is not work to pick up again; a done one is when a review
       // sends it back, so claiming it reopens it below.
       const reopened = ticket.status === "done";
@@ -1778,12 +1778,22 @@ export async function runCli(argv: string[], options: CliOptions): Promise<numbe
     if (maxPositionals !== undefined && parsed.positionals.length > maxPositionals) {
       throw new UsageError(`Too many arguments for "${commandName}".`);
     }
-    // #96, #54 fix 2: a claim and a question ask are the commands that have to say
-    // where their session is, and Orca's CLI is the only thing that can. One
-    // bounded lookup, before the lock, silent when it can't answer: whatever went
-    // wrong, the command still records what it recorded before.
+    // Resolve ownership before taking the log lock. An inherited identity can
+    // stand on its own if the lookup fails (#96), a supplied one cannot.
     let agentPlace: AgentPlacement | null = null;
-    if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
+    // Codex can strip the session environment from stdio servers. Verify a
+    // fallback against the caller's checkout, never the coordinator's dashboard.
+    // Keep it local to this invocation, even when the server handles many chats.
+    const supplied = "orca-session-id" in parsed.values ? stringOption(parsed.values["orca-session-id"]) : undefined;
+    if (supplied && !options.agentId && !options.terminalHandle) {
+      const session = supplied.replace(/^orca_session_id:/, "");
+      if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(session))
+        throw new UsageError("Expected your Orca session UUID.");
+      agentPlace = await lookupAgentPlacementOnce(session, options);
+      if (!agentPlace?.path || canonicalForCompare(agentPlace.path) !== canonicalForCompare(findRoot(options.cwd)))
+        throw new UsageError("Orca could not confirm that session in this worktree. Run ticket claim from your agent's shell.");
+      options = { ...options, agentId: session };
+    } else if ((command === commands["ticket claim"] || command === commands["question ask"]) && options.agentId && options.agentShow) {
       try {
         agentPlace = await lookupAgentPlacementWithRetries(options.agentId, options);
       } catch {

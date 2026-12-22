@@ -23651,8 +23651,12 @@ var progressTools = [
   tool(
     "progress_ticket_claim",
     "Claim work as the current agent. Reviewers use stage Review.",
-    fields({ id: ticket, stage: string2().optional() }),
-    ({ id, ...flags }) => argv("ticket claim", [id], flags)
+    fields({
+      id: ticket,
+      stage: string2().optional(),
+      orcaSessionId: string2().optional().describe("Pass your own ORCA_AGENT_SESSION_ID from your shell or your Orca dispatch when MCP lacks session identity. Never guess another agent's ID.")
+    }),
+    ({ id, orcaSessionId, ...flags }) => argv("ticket claim", [id], { ...flags, "orca-session-id": orcaSessionId })
   ),
   tool(
     "progress_ticket_update",

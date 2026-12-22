@@ -279,6 +279,7 @@ test("the skill states the one workflow and discovers Orca MCP tools", async () 
   assert.match(text, /Prefer the available fishbone Progress MCP tools/);
   for (const { name } of progressTools) assert.ok(text.includes("`" + name + "`"), `skill lists ${name}`);
   assert.match(text, /Do not write the same update through both interfaces/);
+  assert.match(text, /ORCA_AGENT_SESSION_ID.*orcaSessionId/);
   assert.doesNotMatch(text, /Paseo|paseo-progress|ToolSearch|mcp__/);
 });
 

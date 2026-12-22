@@ -5,7 +5,7 @@ This is the one statement of the workflow. The agent skill
 [dispatch template](dispatch-template.md) and `fishbone-progress --help` quote it;
 change it here first.
 
-Use the Progress MCP tools when available or the CLI examples below. Both write to the same dashboard. Record each update once. For a dispatched task, pass the coordinator’s worktree path as the MCP `dashboard` field or the CLI `--dashboard` flag.
+Use the Progress MCP tools when available or the CLI examples below. Both write to the same dashboard. Record each update once. For a dispatched task, pass the coordinator’s worktree path as the MCP `dashboard` field or the CLI `--dashboard` flag. For `progress_ticket_claim`, pass your own `ORCA_AGENT_SESSION_ID` as `orcaSessionId` when available. If MCP lacks identity, use your session ID from the Orca dispatch or claim from your shell. Never guess from a list of agents.
 
 ## What the panel shows from you
 

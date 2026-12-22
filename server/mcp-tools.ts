@@ -53,8 +53,11 @@ export const progressTools: readonly Tool[] = [
     ticketOptions.extend({ title: z.string() }),
     ({ title, ...rest }) => argv("ticket add", [title], ticketFlags(rest))),
   tool("progress_ticket_claim", "Claim work as the current agent. Reviewers use stage Review.",
-    fields({ id: ticket, stage: z.string().optional() }),
-    ({ id, ...flags }) => argv("ticket claim", [id], flags)),
+    fields({
+      id: ticket, stage: z.string().optional(),
+      orcaSessionId: z.string().optional().describe("Pass your own ORCA_AGENT_SESSION_ID from your shell or your Orca dispatch when MCP lacks session identity. Never guess another agent's ID."),
+    }),
+    ({ id, orcaSessionId, ...flags }) => argv("ticket claim", [id], { ...flags, "orca-session-id": orcaSessionId })),
   tool("progress_ticket_update", "Change a task's stage, status, size, dependency or other details.",
     ticketOptions.extend({ id: ticket, title: z.string().optional(), note: z.string().optional() }),
     ({ id, title, note, ...rest }) => argv("ticket update", [id], { ...ticketFlags(rest), title, note })),
