@@ -3,6 +3,7 @@
 // headless Chrome via `npm run site:check` and stay browser territory;
 // importing the driver here must start no server and no browser.
 import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
 import { request } from "node:http";
 import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -48,8 +49,15 @@ test("unexpectedLinkStatus excuses only the missing page this script checks on p
   assert.equal(unexpectedLinkStatus("/fishbone-progress/guide.html", 500, missing), true);
 });
 
-test("LINKS collects every local href and src a browser check then follows", () => {
-  assert.equal(LINKS, `[...document.querySelectorAll("a[href], img[src], link[href]")].map((n) => n.href || n.src)`);
+test("LINKS includes videos and posters even before playback", () => {
+  const url = "https://example.org/fishbone-progress/";
+  const dom = new JSDOM(`
+    <link rel="stylesheet" href="style.css"><a href="#demo">Watch</a><img src="panel.webp">
+    <video preload="none" src="demo.mp4" poster="cover.webp"></video>
+  `, { url, runScripts: "outside-only" });
+  const links = dom.window.eval(LINKS);
+  assert.ok(Array.isArray(links));
+  assert.deepEqual([...links], ["style.css", "#demo", "panel.webp", "demo.mp4", "cover.webp"].map((path) => url + path));
 });
 
 async function site(t: TestContext) {

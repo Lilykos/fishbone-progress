@@ -16,7 +16,7 @@ import { sleep, withBrowser, type BrowserPage } from "../test-support/browser.ts
 
 export const DOCS = join(ROOT, "docs") + sep;
 export const BASE = "/fishbone-progress/";
-export const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
+export const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".mp4": "video/mp4" };
 
 // Like Pages: a folder serves its index.html, and anything missing serves
 // 404.html with a 404. Built here, listened to only by the run below, so a
@@ -150,8 +150,8 @@ const IN_PAGE = String.raw`(async () => {
   return found;
 })()`;
 
-// Every local link, image and stylesheet on a page: where it points.
-export const LINKS = `[...document.querySelectorAll("a[href], img[src], link[href]")].map((n) => n.href || n.src)`;
+// Resolve both the video and its poster, even when playback is deferred.
+export const LINKS = `[...document.querySelectorAll("a[href], img[src], link[href], video")].flatMap((n) => [n.href || n.src, n.poster].filter(Boolean))`;
 
 if (invokedDirectly(import.meta.url)) {
   const server = createSiteServer();

@@ -10,11 +10,21 @@
 <p align="center"><a href="https://lilykos.github.io/fishbone-progress/"><strong>Website</strong></a> · <a href="https://lilykos.github.io/fishbone-progress/guide.html"><strong>Guide</strong></a></p>
 
 <p align="center">
+  <a href="https://lilykos.github.io/fishbone-progress/#demo">
+    <img src="docs/media/cover.webp" width="800" alt="Watch fishbone Progress in Orca as four agents work through nine checkout tasks."><br>
+    <strong>▶ Watch the 36-second demo</strong>
+  </a>
+</p>
+
+<details>
+<summary>View the full dashboard screenshot</summary>
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.webp">
     <img src="docs/screenshots/panel-light.webp" width="500" alt="The fishbone Progress panel for the run Checkout redesign: 3 of 9 tasks done, Done about 36%, Worked 9h 2m, Left about 4h 21m, and the Tasks list with tasks in Review, Build and Verify, one quiet, one waiting and one not started.">
   </picture>
 </p>
+</details>
 
 See what your agents are doing, what's stuck and what needs your input in Orca's sidebar.
 
