@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fishbone Progress</title>
-<meta name="description" content="Track tasks, questions and finished work in Orca. Agents update each worktree’s live dashboard through 12 MCP tools or the CLI.">
+<title>fishbone Progress — A live dashboard for coding agents in Orca</title>
+<meta name="description" content="Follow coding agents in one Orca sidebar. Spot stalled tasks, answer questions and review results in a live dashboard for each local worktree.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfcfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1a20" media="(prefers-color-scheme: dark)">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="fishbone Progress">
 <meta property="og:title" content="fishbone Progress">
-<meta property="og:description" content="One live dashboard per Orca worktree. Agents use 12 MCP tools to track tasks, ask questions and share work for review.">
+<meta property="og:description" content="See which agents need you. Track tasks, answer questions and review work in the Orca sidebar.">
 <meta property="og:image" content="https://lilykos.github.io/fishbone-progress/screenshots/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -66,102 +66,115 @@
 </header>
 
 <main id="main">
-  <div class="wrap hero">
-    <svg class="hero-mark" aria-hidden="true" viewBox="0 0 512 512"><use href="#logo"/></svg>
-    <div class="hero-copy">
-      <h1>Long agent jobs go quiet. <span class="then">fishbone Progress keeps them on the record.</span></h1>
-      <p class="lede">A live progress dashboard for each worktree in Orca. See what each agent is doing, what's stuck and what needs you.</p>
-      <div class="hero-actions">
-        <a class="button" href="#install">Install fishbone Progress</a>
-        <a class="button ghost" href="#demo">
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1 15 8 3 15Z"/></svg>
-          Watch demo · 36s
-        </a>
-        <span class="meta"><a href="guide.html#mcp">1.1.1 · 12 MCP tools for agents</a></span>
+  <div class="hero">
+    <div class="wrap hero-layout">
+      <div class="hero-copy">
+        <p class="eyebrow">Agent dashboard for Orca</p>
+        <h1>Know when your agents <em>need you.</em></h1>
+        <p class="lede">Track tasks, answer questions and review work in one Orca sidebar. See what’s stuck without switching between agent chats.</p>
+        <div class="hero-actions">
+          <a class="button" href="#install">Install for Orca</a>
+          <a class="button ghost" href="#demo">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1 15 8 3 15Z"/></svg>
+            Watch demo · 36s
+          </a>
+        </div>
+        <p class="meta">Free and open source · Local worktrees on macOS</p>
+      </div>
+      <div class="preview">
+        <img src="media/checkout.webp" width="1000" height="1700" fetchpriority="high" alt="The checkout dashboard shows three of nine tasks done. Payment is in review, shipping is in progress, and the promo codes task has been quiet for 47 minutes.">
       </div>
     </div>
   </div>
 
-  <figure class="wrap demo" id="demo">
-    <video controls playsinline preload="none" width="1280" height="720" aria-label="fishbone Progress in Orca, 36-second demo"
-      poster="media/cover.webp" src="media/fishbone-progress.mp4"></video>
-    <figcaption>
-      <details>
-        <summary>Read the demo transcript</summary>
-        <p>Four agents are working on nine tasks for a checkout redesign. In Orca, the dashboard flags a task that’s been quiet for 47 minutes. The shipping agent asks what to show when a carrier gives no delivery date. You choose an estimated range and press <strong>Record answer</strong>. Agents use the 12 MCP tools to claim tasks, log activity and mark work done. All nine tasks are complete. The checkout is ready to ship.</p>
-      </details>
-      <a href="media/fishbone-progress.mp4" download>Download MP4 (9.3 MB)</a>
-    </figcaption>
-  </figure>
-
-  <section class="wrap" id="how" aria-labelledby="how-title">
-    <div class="problem">
-      <div class="prose">
-        <h2 id="how-title">How it works</h2>
-        <ul>
-          <li>Ask “What’s blocking this worktree?” Your agent can read the live dashboard with <code>progress_show</code>. The CLI works too.</li>
-          <li>A coordinator adds one task per unit of work, sized in story points. Workers claim a task and move it through Build and Verify. A reviewer claims it for Review while a review is open and marks it done if it passes.</li>
-          <li>The panel in Orca's sidebar shows the focused workspace: how much is done, time worked and left, and each task with its stage and agent.</li>
-          <li>Questions, stuck tasks and finished work show up as they happen. Orca's status bar and a desktop notification tell you when something needs you.</li>
-        </ul>
-      </div>
-      <figure class="shot">
-        <img class="for-light" src="screenshots/panel-light.webp" width="1000" height="1702" alt="The fishbone Progress panel for the run Checkout redesign: 3 of 9 tasks done, Done about 36%, Worked 9h 2m, Left about 4h 21m, and the Tasks list with tasks in Review, Build and Verify, one quiet, one waiting and one not started.">
-        <img class="for-dark" src="screenshots/panel-dark.webp" width="1000" height="1702" alt="The fishbone Progress panel in a dark theme for the run Checkout redesign: 3 of 9 tasks done, Done about 36%, Worked 9h 2m, Left about 4h 21m, and the Tasks list with tasks in Review, Build and Verify, one quiet, one waiting and one not started.">
-        <figcaption>A run in progress. Each task shows its stage, its agent and its issue.</figcaption>
-      </figure>
+  <section class="wrap highlights" id="how" aria-label="How it works">
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h12M3 19h7"/><circle cx="20" cy="12" r="1.5"/><path d="m15 19 2 2 4-5"/></svg>
+      <h2>Follow the whole run</h2>
+      <p>Each worktree gets a live dashboard. See who owns each task and how much work is left, even when agents work in parallel.</p>
     </div>
-
-    <div class="feature">
-      <div class="prose">
-        <h3>Questions, answered in the panel</h3>
-        <p>An agent asks with lettered options and says which it recommends. <strong>Record answer</strong> saves your pick and types it into the terminal of the agent that asked.</p>
-      </div>
-      <figure class="shot">
-        <img class="for-light" src="screenshots/question-light.webp" width="1000" height="1062" loading="lazy" alt="Question Q1, Delivery dates, with options A (recommended), B and C, each with its consequence, a field for your own answer and Record answer.">
-        <img class="for-dark" src="screenshots/question-dark.webp" width="1000" height="1062" loading="lazy" alt="Question Q1 in a dark theme, Delivery dates, with options A (recommended), B and C, each with its consequence, a field for your own answer and Record answer.">
-      </figure>
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+      <h2>Spot stalled work</h2>
+      <p>See why an agent is blocked. A separate <strong>Quiet</strong> flag tells you when a working task has gone over 30 minutes without an update.</p>
     </div>
-
-    <div class="feature flip">
-      <div class="prose">
-        <h3>Each task keeps its story</h3>
-        <p>Press a task to see its stage, agent, size, issue and activity, with its questions and deliverables.</p>
-      </div>
-      <figure class="shot">
-        <img class="for-light" src="screenshots/ticket-dialog-light.webp" width="1000" height="676" loading="lazy" alt="Task 05, Shipping options and dates: in Build, claimed by the Shipping options agent, 3 points, Issue #45, and its activity.">
-        <img class="for-dark" src="screenshots/ticket-dialog-dark.webp" width="1000" height="676" loading="lazy" alt="Task 05 in a dark theme, Shipping options and dates: in Build, claimed by the Shipping options agent, 3 points, Issue #45, and its activity.">
-      </figure>
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 1-2Z"/><path d="m9 11 2 2 5-5"/></svg>
+      <h2>Review the results</h2>
+      <p>Preview screenshots, videos and reports alongside the task. Mark work as reviewed or request changes from the panel.</p>
     </div>
   </section>
 
-  <section class="wrap" id="install" aria-labelledby="install-title">
-    <h2 id="install-title">Install</h2>
+  <section class="wrap demo" id="demo" aria-labelledby="demo-title">
+    <p class="eyebrow">36-second demo</p>
+    <h2 id="demo-title">Four agents. One checkout redesign.</h2>
+    <figure>
+      <video controls playsinline preload="none" width="1280" height="720" aria-labelledby="demo-title"
+        poster="media/cover.webp" src="media/fishbone-progress.mp4"></video>
+      <figcaption>
+        <details>
+          <summary>Read the demo transcript</summary>
+          <p>Four agents are working on nine tasks for a checkout redesign. In Orca, the dashboard flags a task that’s been quiet for 47 minutes. The shipping agent asks what to show when a carrier gives no delivery date. You choose an estimated range and press <strong>Record answer</strong>. Agents use MCP tools to claim tasks, log activity and mark work done. All nine tasks are complete. The checkout is ready to ship.</p>
+        </details>
+        <a href="media/fishbone-progress.mp4" download>Download MP4 (9.3 MB)</a>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap feature" aria-labelledby="questions-title">
+    <div>
+      <p class="eyebrow">Questions</p>
+      <h2 id="questions-title">Send decisions straight to the agent.</h2>
+      <p>The carrier hasn’t supplied a delivery date. Should checkout show a range or leave the date blank?</p>
+      <p>Orca notifies you when the agent asks. Compare the options, pick the recommendation or write your own reply. <strong>Record answer</strong> saves it and types it into the agent’s terminal when available.</p>
+    </div>
+    <figure class="shot">
+      <img class="for-light" src="screenshots/question-light.webp" width="1000" height="1062" loading="lazy" alt="Question Q1, Delivery dates, with options A (recommended), B and C, each with its consequence, a field for your own answer and Record answer.">
+      <img class="for-dark" src="screenshots/question-dark.webp" width="1000" height="1062" loading="lazy" alt="Question Q1 in a dark theme, Delivery dates, with options A (recommended), B and C, each with its consequence, a field for your own answer and Record answer.">
+    </figure>
+  </section>
+
+  <section class="wrap feature flip" aria-labelledby="history-title">
+    <div>
+      <p class="eyebrow">Task history</p>
+      <h2 id="history-title">Pick up where you left off.</h2>
+      <p>Open a task to see the last update, who made it and how long they’ve been working. Follow the issue link or jump back to the agent’s workspace in Orca.</p>
+      <p>After three tasks finish, the dashboard uses their pace and the size of the remaining tasks to estimate the work left.</p>
+    </div>
+    <figure class="shot">
+      <img class="for-light" src="screenshots/ticket-dialog-light.webp" width="1000" height="676" loading="lazy" alt="Task 05, Shipping options and dates: in Build, claimed by the Shipping options agent, 3 points, Issue #45, and its activity.">
+      <img class="for-dark" src="screenshots/ticket-dialog-dark.webp" width="1000" height="676" loading="lazy" alt="Task 05 in a dark theme, Shipping options and dates: in Build, claimed by the Shipping options agent, 3 points, Issue #45, and its activity.">
+    </figure>
+  </section>
+
+  <section class="wrap integration" aria-labelledby="agents-title">
+    <div>
+      <p class="eyebrow">MCP and CLI</p>
+      <h2 id="agents-title">Your agents keep the dashboard current.</h2>
+    </div>
+    <div>
+      <p>The included skill teaches agents when to report progress, ask for a decision and attach work for review. They can use <a href="guide.html#mcp">12 MCP tools</a> or the <a href="guide.html#command">command line</a>. Both update the same local file.</p>
+      <p>Ask your agent <q>What’s blocking this worktree?</q> It can read the dashboard with <code>progress_show</code> and tell you which tasks need attention.</p>
+    </div>
+  </section>
+
+  <section class="wrap install" id="install" aria-labelledby="install-title">
+    <p class="eyebrow">Get started</p>
+    <h2 id="install-title">Install fishbone Progress</h2>
+    <p class="requirements">macOS · Orca 1.4.276+ · Node.js 22.18+ on 22.x or 23.6+</p>
     <ol class="steps">
       <li>
         <div>
-          <p>Install the plugin in Orca, and approve the access it lists.</p>
-          <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre>
+          <p>Run this in a terminal and approve the permissions in Orca.</p>
+          <pre data-copy="install command"><code>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre>
         </div>
       </li>
-      <li>
-        <div>
-          <p>Open the panel with <strong>Progress: Open panel</strong>, then press <strong>Install command</strong> and <strong>Install skill</strong>. To use MCP, follow the <a href="guide.html#install">setup instructions</a> for your agents.</p>
-        </div>
-      </li>
-      <li>
-        <div>
-          <p>Ask your agent to start a run.</p>
-          <pre><code><span class="prompt">$ </span>fishbone-progress start "Checkout redesign"</code></pre>
-        </div>
+      <li>Open <strong>Progress: Open panel</strong> from Orca’s command palette. Click <strong>Install command</strong> and <strong>Install skill</strong>. You can also <a href="guide.html#mcp">enable MCP</a> for your agents.</li>
+      <li>Start a fresh agent session and try this prompt.
+        <blockquote data-copy="starter prompt">Use fishbone Progress to track a review of this repo. Start a run, make a task for each area you check, and attach a short report. Ask me in the panel if you need a decision.</blockquote>
       </li>
     </ol>
-    <p class="small">Free and MIT licensed. macOS, Orca 1.4.276 or later and Node.js 22.18 or later (or 23.6 or later). <a href="guide.html">Read the guide</a>.</p>
-  </section>
-
-  <section class="wrap" id="data" aria-labelledby="data-title">
-    <h2 id="data-title">Your data stays local</h2>
-    <p class="section-intro">Progress lives on your computer, under <code>~/.local/state/fishbone-progress/</code>, outside the repo. There is no telemetry and no network code. Orca lists what the plugin asks for before you approve it, and <a href="guide.html#access">the guide</a> says what each one is for.</p>
+    <p id="data">Progress history stays outside the repo unless you choose <strong>Save to repo</strong>. The plugin sends no telemetry. <a href="guide.html#access">Privacy and permissions</a> · <a href="guide.html#troubleshooting">Troubleshooting</a></p>
   </section>
 </main>
 

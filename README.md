@@ -5,85 +5,89 @@
   </picture>
 </p>
 
-<p align="center"><strong>A live progress dashboard for each Orca worktree.</strong></p>
+<p align="center"><strong>See which coding agents need you, right in Orca.</strong></p>
 
-<p align="center"><a href="https://lilykos.github.io/fishbone-progress/"><strong>Website</strong></a> · <a href="https://lilykos.github.io/fishbone-progress/guide.html"><strong>Guide</strong></a></p>
+<p align="center"><a href="#install">Install</a> · <a href="https://lilykos.github.io/fishbone-progress/">Website</a> · <a href="https://lilykos.github.io/fishbone-progress/guide.html">Guide</a> · <a href="https://lilykos.github.io/fishbone-progress/guide.html#mcp">MCP tools</a></p>
+
+Four agents are redesigning checkout. One needs to know what to show when a delivery date is missing. Another hasn’t posted an update in 47 minutes. **fishbone Progress** shows you both in one live dashboard, so you can step in without reading four chats.
 
 <p align="center">
   <a href="https://lilykos.github.io/fishbone-progress/#demo">
-    <img src="docs/media/cover.webp" width="800" alt="Watch fishbone Progress in Orca as four agents work through nine checkout tasks."><br>
+    <img src="docs/media/cover.webp" width="760" alt="The checkout dashboard in Orca shows three of nine tasks done and one quiet task."><br>
     <strong>▶ Watch the 36-second demo</strong>
   </a>
 </p>
 
+## How it works
+
+Each local worktree has its own dashboard. Agents use the [skill](skills/fishbone-progress/SKILL.md) to report what they’re working on through **12 MCP tools** or the **CLI**. The panel updates as they record changes.
+
+- **Follow the work.** See who owns each task, what changed and which task it’s waiting for. Open a task to jump to its agent or GitHub issue.
+- **Spot delays.** A working task goes **Quiet** after more than 30 minutes without an update. **Stuck** shows blockers agents reported.
+- **Answer questions.** Get a notification, compare options and send a decision back to the asking agent from the panel.
+- **Review the result.** Preview screenshots, videos and reports beside the task. Mark them reviewed or request changes.
+- **Estimate what’s left.** The progress bar weighs tasks by size. After three completed tasks, the panel estimates remaining effort from the pace so far.
+
 <details>
-<summary>View the full dashboard screenshot</summary>
+<summary>Explore the dashboard, questions and task history</summary>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.webp">
     <img src="docs/screenshots/panel-light.webp" width="500" alt="The fishbone Progress panel for the run Checkout redesign: 3 of 9 tasks done, Done about 36%, Worked 9h 2m, Left about 4h 21m, and the Tasks list with tasks in Review, Build and Verify, one quiet, one waiting and one not started.">
   </picture>
 </p>
-</details>
-
-See what your agents are doing, what's stuck and what needs your input in Orca's sidebar.
-
-**1.1.1** · [12 MCP tools](https://lilykos.github.io/fishbone-progress/guide.html#mcp) let agents claim tasks, ask questions and share work for review. Try asking “What’s blocking this worktree?” The agent can read the live dashboard with `progress_show`.
-
-## Install
-
-macOS only. Needs Orca 1.4.276 or later, and Node.js 22.18 or later (or 23.6 or later) for the command.
-
-1. Install the plugin with `orca plugin install https://github.com/Lilykos/fishbone-progress` and approve the access Orca lists. An update that adds the MCP server needs approval again.
-2. Open **Progress: Open panel** and press **Install command** and **Install skill**. Both the CLI and the MCP server use the command. Make sure Orca can find Node.js and `~/.local/bin/fishbone-progress` on its `PATH`.
-3. For MCP, enable fishbone Progress in **Settings → MCP servers → From plugins** for your agents and workspaces. Start a fresh session.
-4. Ask your agent to start a run or use `fishbone-progress start "Checkout redesign"`.
-
-## Uninstall
-
-The plugin writes two things outside itself, and both have a removal path that deletes only the files it wrote:
-
-1. Open **Settings** (the gear) → **Setup**, and press **Remove**. It deletes the `fishbone-progress` command from `~/.local/bin` and the skill links in your agent folders (or, with skillshare, the copy in skillshare's source, synced away). A file another tool put there stays, and the panel says so. `fishbone-progress uninstall` does the same from a terminal.
-2. Remove the plugin itself: `orca plugin uninstall lilykos.fishbone-progress`.
-
-Progress history is yours and stays: it is in `~/.local/state/fishbone-progress/`, outside the repo. Delete that folder to remove it too.
-
-## How it works
-
-- The skill teaches agents when to record progress. The MCP tools run the same commands as the CLI. Agents can use the CLI directly when MCP is unavailable. `fishbone-progress --help` lists every command, and [docs/workflow.md](docs/workflow.md) states the workflow.
-- A coordinator adds one task per unit of work, sized in story points. Workers claim a task and move it through Build and Verify. A reviewer claims it for Review while a review is open and marks it done if it passes.
-- The panel shows the focused workspace: how much is done, time worked and left, and each task with its stage and agent.
-- Agents ask questions with lettered options and a recommendation. **Record answer** types your pick into the asking agent's terminal.
-- Stuck and quiet tasks stand out, and deliverables preview in the panel for you to review.
-- Orca's status bar and a desktop notification tell you when something needs you.
 
 | A question | A task's story |
 | --- | --- |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/question-dark.webp"><img src="docs/screenshots/question-light.webp" alt="Question Q1, Delivery dates, with options A (recommended), B and C, a field for your own answer and Record answer."></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ticket-dialog-dark.webp"><img src="docs/screenshots/ticket-dialog-light.webp" alt="Task 05, Shipping options and dates: in Build, claimed by the Shipping options agent, 3 points, Issue #45, and its activity."></picture> |
 
+</details>
+
+## Install
+
+Requires a local macOS workspace, Orca 1.4.276+ and Node.js 22.18+ on the 22.x line or 23.6+.
+
+```sh
+orca plugin install https://github.com/Lilykos/fishbone-progress
+```
+
+1. Approve the permissions and open **Progress: Open panel** in Orca’s command palette.
+2. Click **Install command** and **Install skill**. Orca needs both Node.js and `~/.local/bin/fishbone-progress` on its `PATH`.
+3. To use MCP, enable fishbone Progress under **Settings → MCP servers → From plugins** for your agents and workspaces. The CLI works on its own.
+
+Start a fresh agent session and try this prompt.
+
+> Use fishbone Progress to track a review of this repo. Start a run, make a task for each area you check, and attach a short report. Ask me in the panel if you need a decision.
+
+[Setup and troubleshooting](https://lilykos.github.io/fishbone-progress/guide.html) · [Agent workflow](docs/workflow.md) · [CLI examples](https://lilykos.github.io/fishbone-progress/guide.html#command)
+
 ## Your data and its access
 
-Progress stays on your computer, under `~/.local/state/fishbone-progress/`, outside the repo. The plugin sends no telemetry. The MCP server uses local standard input and output. Tool results become part of the agent session.
+Runs stay in `~/.local/state/fishbone-progress/` outside the repo unless you choose **Save to repo**. The plugin sends no telemetry. The MCP server runs locally and its results become part of the agent session.
 
-Orca lists what the plugin asks for before you approve it:
+Orca grants the plugin permission to run code as your user. **Record answer** can type your reply into the asking agent’s terminal. [See what each permission allows](https://lilykos.github.io/fishbone-progress/guide.html#access).
 
-| Access | What fishbone Progress uses it for |
-| --- | --- |
-| Read workspaces | Finding the workspace the panel shows, and the one a task's recorded worktree path names |
-| Agent status, Past agent sessions | Naming each task's agent and seeing if it still runs |
-| Storage, Settings | Its own settings, and which questions it already notified |
-| Notifications | A desktop notification for each new question |
-| Open and focus | Opening a workspace, terminal or file when you press for it |
-| Type into terminals | Record answer, only when you press it |
-| Run its own code | Reading progress files and writing under `~/.local/state/fishbone-progress/` |
-| MCP server | Running `fishbone-progress mcp` to let selected agents read and update dashboards |
-| Agent launch hook | Adding `PROGRESS_AGENT_CWD`, so agents record on the right dashboard |
+<details>
+<summary>Update or uninstall</summary>
 
-Some of Orca's approval texts are wider than this use. The [guide](https://lilykos.github.io/fishbone-progress/guide.html#access) says how.
+Update with `orca plugin update lilykos.fishbone-progress`. An update that adds the MCP server needs approval again.
+
+## Uninstall
+
+1. Open **Settings → Setup** in the panel and choose **Remove**, or run `fishbone-progress uninstall`. This removes the command and skill the plugin installed, including a skill managed through skillshare. Files put there by other tools stay in place.
+2. Run `orca plugin uninstall lilykos.fishbone-progress`. To erase your local run history too, delete `~/.local/state/fishbone-progress/`.
+
+</details>
 
 ## Credits
 
-Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda) (MIT). fishbone Progress began from its code and keeps his copyright notice in [LICENSE](LICENSE). [UPSTREAM.md](UPSTREAM.md) records every change. The wordmark is set in Antonio (OFL); bundled third-party code and fonts are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed.
+Based on [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) by [Steve Castaneda](https://github.com/stevecastaneda). The [MIT license](LICENSE) retains his copyright notice. The wordmark uses Antonio (OFL).
+
+[Contributing](CONTRIBUTING.md) · [Upstream changes](UPSTREAM.md) · [Third-party licenses](THIRD-PARTY-LICENSES.md)
+
+<details>
+<summary>Changelog</summary>
 
 ## Changelog
 
@@ -130,3 +134,5 @@ Inspired by [Paseo Progress](https://github.com/stevecastaneda/paseo-plugins/tre
 - [New] **Tasks.** Story points, stages, agents, quiet and blocked states, and each task's story.
 - [New] **Questions.** Lettered options with a recommendation, and Record answer.
 - [New] **Around the panel.** Deliverables to review, earlier runs, the status bar and notifications.
+
+</details>

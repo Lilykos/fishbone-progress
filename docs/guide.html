@@ -11,8 +11,8 @@
 <link rel="canonical" href="https://lilykos.github.io/fishbone-progress/guide.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="fishbone Progress">
-<meta property="og:title" content="The fishbone Progress guide">
-<meta property="og:description" content="Install, how it works, the command, settings, privacy and access, and troubleshooting.">
+<meta property="og:title" content="Using fishbone Progress">
+<meta property="og:description" content="Set up your first run, connect agents and review their work in Orca.">
 <meta property="og:image" content="https://lilykos.github.io/fishbone-progress/screenshots/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -67,8 +67,8 @@
 
 <main id="main">
   <div class="wrap page-head">
-    <h1>The fishbone Progress guide</h1>
-    <p>How to install fishbone Progress, what it shows, and what it can reach.</p>
+    <h1>Using fishbone Progress</h1>
+    <p>Track a job from the first task to the final report.</p>
     <div class="bar" aria-hidden="true">
       <span class="seg done" style="--pts:2;--i:0"></span><span class="seg done" style="--pts:3;--i:1"></span><span class="seg working" style="--pts:5;--i:2"></span><span class="seg quiet" style="--pts:3;--i:3"></span><span class="seg todo" style="--pts:2;--i:4"></span>
     </div>
@@ -78,87 +78,130 @@
     <details class="toc toc-phone">
       <summary>On this page</summary>
       <ol>
-        <li><a href="#install">Install</a></li>
-        <li><a href="#mcp">MCP tools</a></li>
-        <li><a href="#how">How it works</a></li>
-        <li><a href="#command">The command</a></li>
+        <li><a href="#install">Install the plugin</a></li>
+        <li><a href="#first-run">Try your first run</a></li>
+        <li><a href="#how">Read the dashboard</a></li>
+        <li><a href="#mcp">Connect agents with MCP</a></li>
+        <li><a href="#command">Use the CLI</a></li>
         <li><a href="#settings">Settings</a></li>
         <li><a href="#access">Privacy and access</a></li>
         <li><a href="#troubleshooting">Troubleshooting</a></li>
+        <li><a href="#manage">Update or uninstall</a></li>
       </ol>
     </details>
     <nav class="toc toc-wide" aria-label="On this page">
       <p>On this page</p>
       <ol>
-        <li><a href="#install">Install</a></li>
-        <li><a href="#mcp">MCP tools</a></li>
-        <li><a href="#how">How it works</a></li>
-        <li><a href="#command">The command</a></li>
+        <li><a href="#install">Install the plugin</a></li>
+        <li><a href="#first-run">Try your first run</a></li>
+        <li><a href="#how">Read the dashboard</a></li>
+        <li><a href="#mcp">Connect agents with MCP</a></li>
+        <li><a href="#command">Use the CLI</a></li>
         <li><a href="#settings">Settings</a></li>
         <li><a href="#access">Privacy and access</a></li>
         <li><a href="#troubleshooting">Troubleshooting</a></li>
+        <li><a href="#manage">Update or uninstall</a></li>
       </ol>
     </nav>
 
     <div class="doc">
 
 <section id="install" aria-labelledby="h-install">
-  <h2 id="h-install"><a href="#install">Install</a></h2>
-  <p>fishbone Progress is macOS only and needs Orca 1.4.276 or later.</p>
+  <h2 id="h-install"><a href="#install">Install the plugin</a></h2>
+  <p>Use a local Orca workspace on macOS. You’ll need Orca 1.4.276 or later and Node.js 22.18+ on the 22.x line or 23.6+. Remote workspaces over SSH or a paired Orca server aren’t supported yet.</p>
   <ol>
-    <li>Install the plugin in Orca and approve the access it lists. An update that adds the MCP server needs approval again.
-      <pre><code><span class="prompt">$ </span>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre></li>
-    <li>Open the panel from the right sidebar or with <strong>Progress: Open panel</strong> from the command palette.</li>
-    <li>Press <strong>Install command</strong> and <strong>Install skill</strong> on the Setup card. The command goes in <code>~/.local/bin</code>. Both MCP and the CLI need it and Node.js on Orca's <code>PATH</code>. The skill goes in your agent folders or in <a href="https://github.com/runkids/skillshare">skillshare</a> if you use it.</li>
-    <li>Optionally <a href="#mcp">enable MCP tools</a> for your agents.</li>
-    <li>Ask your agent to start a run, or press <strong>Copy a starter prompt for an agent</strong> in the empty panel and paste it.</li>
+    <li>Run this in a terminal and approve the <a href="#access">permissions</a> in Orca.
+      <pre data-copy="install command"><code>orca plugin install https://github.com/Lilykos/fishbone-progress</code></pre></li>
+    <li>Open <strong>Progress: Open panel</strong> from the command palette or find Progress in the right sidebar.</li>
+    <li>In Setup, click <strong>Install command</strong>. Both the command line and MCP use <code>~/.local/bin/fishbone-progress</code>. Orca needs that directory and Node.js on its <code>PATH</code>.</li>
+    <li>Click <strong>Install skill</strong>. The skill teaches agents when to report progress and ask questions. It goes in your agent folders or in <a href="https://github.com/runkids/skillshare">skillshare</a> if you use it.</li>
   </ol>
-  <p>The command needs Node.js 22.18 or later, or 23.6 or later. Update with <code>orca plugin update lilykos.fishbone-progress</code>.</p>
+  <p>You can start with the CLI alone. If you want agents to call Progress directly as a tool, <a href="#mcp">enable MCP</a> before starting a session.</p>
 </section>
 
-<section id="mcp" aria-labelledby="h-mcp">
-  <h2 id="h-mcp"><a href="#mcp">12 MCP tools for agents</a></h2>
-  <p>With Model Context Protocol (MCP), your agent can read the dashboard, claim tasks, ask questions and attach work for review. The tools and CLI share the same local progress file.</p>
-  <p>Keep the command installed. In Orca’s <strong>Settings → MCP servers → From plugins</strong>, enable fishbone Progress for your agents and workspaces. Start a fresh session.</p>
-  <p><strong>Claiming tasks in 1.1.1.</strong> If MCP lacks session identity, the agent can pass its own <code>ORCA_AGENT_SESSION_ID</code> as <code>orcaSessionId</code> to <code>progress_ticket_claim</code>. Progress checks the session against the worker’s worktree.</p>
-  <p><strong>Try it.</strong> Ask “Use <code>progress_show</code> to tell me what’s blocked and which decisions are mine.” If MCP is unavailable, the agent can run <code>fishbone-progress show</code>.</p>
+<section id="first-run" aria-labelledby="h-first-run">
+  <h2 id="h-first-run"><a href="#first-run">Try your first run</a></h2>
+  <p>A run groups the tasks, questions and files for one job. Open a fresh agent session in your project and paste this prompt.</p>
+  <blockquote data-copy="starter prompt">Use fishbone Progress to track a review of this repo. Start a run, make a task for each area you check, and attach a short report. Ask me in the panel if you need a decision.</blockquote>
+  <p>Watch for a run title in the sidebar. As the agent claims tasks, their timers start. Open a task to see activity and preview the report when it arrives. You can also use <strong>Copy a starter prompt for an agent</strong> in the empty panel.</p>
+  <p>If the panel stays empty, try <a href="#troubleshooting">these checks</a>. To see a complete example, <a href="./#demo">watch the checkout demo</a>.</p>
 </section>
 
 <section id="how" aria-labelledby="h-how">
-  <h2 id="h-how"><a href="#how">How it works</a></h2>
+  <h2 id="h-how"><a href="#how">Read the dashboard</a></h2>
+  <p>The panel follows your focused worktree. Agents record updates in its progress file through the CLI or MCP. The panel refreshes when that file changes.</p>
+  <h3>What needs attention?</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Signal</th><th scope="col">What to do</th></tr></thead>
+    <tbody>
+      <tr><td>Quiet</td><td>Check the last activity. More than 30 minutes have passed without an update on a working task. The agent may still be working.</td></tr>
+      <tr><td>Waiting</td><td>Follow the dependency to see which task needs to finish first.</td></tr>
+      <tr><td>Stuck</td><td>Read the reason the agent reported. It might need access to a service or a missing file.</td></tr>
+      <tr><td>Question</td><td>Pick an option or write your own reply. <strong>Record answer</strong> saves it and types it into the asking agent’s terminal when available. Otherwise, copy the answer into the chat.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Orca’s status bar counts questions and stuck tasks for the focused run. A new question also triggers a desktop notification by default.</p>
+  <h3>How far along is the work?</h3>
   <ul>
-    <li><strong>Agents record.</strong> Each change an agent records with <code>fishbone-progress</code> adds one line to the worktree's progress file. The panel reads it and updates by itself.</li>
-    <li><strong>Tasks.</strong> A coordinator adds one task per unit of work, sized in story points (1, 2, 3, 5 or 8). A worker claims a task and moves it through Build and Verify. A reviewer claims it for Review and marks it done. A task's chat, or its worktree when no chat is live, opens that workspace in Orca while Orca still lists it; otherwise it is plain text.</li>
-    <li><strong>The panel.</strong> It shows the focused workspace: how much is done, time worked and left, and each task with its stage, agent and issue. Press a task for its story.</li>
-    <li><strong>Time.</strong> A task's time is every minute it is working. LEFT appears once three tasks are done.</li>
-    <li><strong>Quiet and stuck.</strong> A working task with no update for over 30 minutes shows as Quiet. Blocked tasks show under Stuck with the reason.</li>
-    <li><strong>Questions.</strong> An agent asks with lettered options and a recommendation. <strong>Record answer</strong> saves your pick and types it into the asking agent's terminal when it is running. Otherwise the panel offers it to copy.</li>
-    <li><strong>Deliverables.</strong> Images, videos, Markdown, text and HTML reports preview in the panel. PDFs open in an Orca tab. Mark each one Reviewed or Changes requested.</li>
-    <li><strong>Around Orca.</strong> The status bar counts the focused run's questions and stuck tasks. A new question raises a desktop notification. The gear menu has Browse runs and Save to repo.</li>
+    <li><strong>Done</strong> measures completed points. Larger tasks have wider segments, so finishing three of nine tasks can mean 36% done.</li>
+    <li><strong>Worked</strong> adds up time across tasks. Two agents working in parallel for an hour can log two hours of work.</li>
+    <li><strong>Left</strong> estimates remaining effort after three tasks finish. It uses the median minutes per point from completed tasks and the points left in this run.</li>
   </ul>
-  <p>Remote workspaces (SSH or a paired Orca server) don't show progress yet. <a href="https://github.com/Lilykos/fishbone-progress/blob/main/docs/workflow.md">docs/workflow.md</a> states the workflow in full.</p>
+  <h3>How do I review a result?</h3>
+  <p>Open a task for its history, linked issue and attached work. Preview images, videos, Markdown, text and HTML reports in the panel. PDFs open in an Orca tab. Mark a deliverable <strong>Reviewed</strong> or <strong>Changes requested</strong>. Tell the agent what to change in its chat.</p>
+  <p>Click the task’s chat or worktree name to open its workspace while Orca still lists it. For a previous run, open the gear menu and choose <strong>Browse runs</strong>.</p>
+</section>
+
+<section id="mcp" aria-labelledby="h-mcp">
+  <h2 id="h-mcp"><a href="#mcp">Connect agents with MCP</a></h2>
+  <p>Model Context Protocol (MCP) gives agents 12 tools to read and update the same dashboard as the CLI. Keep the command installed.</p>
+  <ol>
+    <li>In Orca, open <strong>Settings → MCP servers → From plugins</strong>.</li>
+    <li>Enable fishbone Progress for the agents and workspaces you want to use.</li>
+    <li>Start a fresh session and ask <q>Use <code>progress_show</code> to tell me what’s blocked and which decisions are mine.</q></li>
+  </ol>
+  <details class="reference">
+    <summary>All 12 MCP tools</summary>
+    <dl>
+      <dt>Read, start or finish a run</dt>
+      <dd><code>progress_show</code>, <code>progress_start</code>, <code>progress_finish</code></dd>
+      <dt>Plan, claim and update tasks</dt>
+      <dd><code>progress_ticket_add</code>, <code>progress_ticket_claim</code>, <code>progress_ticket_update</code></dd>
+      <dt>Record a milestone or show temporary status</dt>
+      <dd><code>progress_activity_add</code>, <code>progress_ticker</code></dd>
+      <dt>Ask a question and record the reply</dt>
+      <dd><code>progress_question_ask</code>, <code>progress_question_answer</code></dd>
+      <dt>Attach a file, folder or link for review</dt>
+      <dd><code>progress_deliverable_add</code></dd>
+      <dt>Run other commands such as recap or stuck clear</dt>
+      <dd><code>fishbone_progress</code></dd>
+    </dl>
+  </details>
+  <h3>Working with several agents</h3>
+  <p>Ask the coordinating agent to create one task per unit of work. Each worker claims its task, records Build and Verify updates and marks it done. A reviewer claims the task for Review while the review is open.</p>
+  <p>Workers in other worktrees pass the coordinator’s worktree path in the MCP <code>dashboard</code> field or with the CLI flag <code>--dashboard</code>. They run commands from their own worktrees so the panel links back to the right workspace. <a href="https://github.com/Lilykos/fishbone-progress/blob/main/docs/workflow.md">Read the agent workflow</a>.</p>
 </section>
 
 <section id="command" aria-labelledby="h-command">
-  <h2 id="h-command"><a href="#command">The <code>fishbone-progress</code> command</a></h2>
-  <p>Agents learn the command from the skill. A typical run:</p>
-  <pre><code><span class="prompt">$ </span>fishbone-progress start "Checkout redesign"
-<span class="prompt">$ </span>fishbone-progress ticket add "Shipping options" --points 3
-<span class="prompt">$ </span>fishbone-progress ticket claim T01
-<span class="prompt">$ </span>fishbone-progress ticket update T01 --stage Build
-<span class="prompt">$ </span>fishbone-progress ticket update T01 --stage Verify
-<span class="prompt">$ </span>fishbone-progress ticket update T01 --status done
-<span class="prompt">$ </span>fishbone-progress finish "Checkout redesign shipped"</code></pre>
-  <p>When an agent needs a decision, it runs <code>question ask</code> with lettered options and a recommendation. <code>fishbone-progress --help</code> lists every command, and <code>fishbone-progress &lt;command&gt; --help</code> gives its options. A worker in its own checkout passes <code>--dashboard &lt;path&gt;</code> to record on the coordinator's dashboard.</p>
+  <h2 id="h-command"><a href="#command">Use the CLI</a></h2>
+  <p>Run <code>fishbone-progress show</code> to check the current worktree. If a run is open, continue it. Otherwise, here’s how a single agent in an Orca terminal can track a task from start to finish.</p>
+  <pre><code>fishbone-progress start "Checkout redesign"
+fishbone-progress ticket add "Shipping options" --points 3
+fishbone-progress ticket claim T01 --stage Build
+fishbone-progress activity add "Added delivery date estimates" --ticket T01
+fishbone-progress ticket update T01 --stage Verify
+fishbone-progress ticket update T01 --status done
+fishbone-progress finish "Shipping options verified"</code></pre>
+  <p>Use the task ID returned by <code>ticket add</code>. Run <code>fishbone-progress --help</code> for all commands or <code>fishbone-progress question ask --help</code> to see how to ask for a decision.</p>
 </section>
 
 <section id="settings" aria-labelledby="h-settings">
   <h2 id="h-settings"><a href="#settings">Settings</a></h2>
-  <p>In Orca's <strong>Settings → Plugins → fishbone Progress</strong>, or Settings in the panel's gear menu:</p>
+  <p>Open the panel’s gear menu or go to <strong>Settings → Plugins → fishbone Progress</strong> in Orca.</p>
   <ul>
-    <li><strong>While a question waits:</strong> Stop, Work around (the default) or Keep building.</li>
-    <li><strong>Notify me when an agent asks a question:</strong> on by default.</li>
-    <li><strong>Working indicator:</strong> the mark beside a working agent.</li>
+    <li><strong>While a question waits</strong> tells agents whether to stop, work around it (the default) or keep building.</li>
+    <li><strong>Notify me when an agent asks a question</strong> controls desktop notifications.</li>
+    <li><strong>Working indicator</strong> changes the mark beside a working agent.</li>
   </ul>
 </section>
 
@@ -188,11 +231,24 @@
   <ul>
     <li><strong>No progress recorded yet.</strong> The panel shows the focused workspace. Run <code>fishbone-progress show</code> in the worktree to see what it reads.</li>
     <li><strong>Command not found.</strong> Press <strong>Install command</strong>, or call <code>~/.local/bin/fishbone-progress</code> by its full path.</li>
+    <li><strong>MCP tools missing.</strong> Check the command installation, enable the server for this workspace and agent, then start a fresh session. The agent can also run <code>fishbone-progress show</code>.</li>
+    <li><strong>A task claim needs an Orca session.</strong> The worker can pass its own <code>ORCA_AGENT_SESSION_ID</code> as <code>orcaSessionId</code> to <code>progress_ticket_claim</code>. Progress checks that the session belongs to the worker’s worktree. The worker can also claim from its Orca terminal.</li>
     <li><strong>Agents don't record.</strong> Install the skill and start a new agent session, or paste the starter prompt.</li>
     <li><strong>Record answer didn't arrive.</strong> The answer is saved. Open the agent's workspace and try again, or copy it to the agent.</li>
     <li><strong>No notifications.</strong> Check the setting, and that macOS lets Orca show notifications.</li>
     <li><strong>Anything else.</strong> Read the plugin's log with <code>orca plugin logs &lt;key&gt; --json</code> (the key is in <code>orca plugin list</code>), or <a href="https://github.com/Lilykos/fishbone-progress/issues">open an issue</a>.</li>
   </ul>
+</section>
+
+<section id="manage" aria-labelledby="h-manage">
+  <h2 id="h-manage"><a href="#manage">Update or uninstall</a></h2>
+  <p>To update, run <code>orca plugin update lilykos.fishbone-progress</code>. If the update adds the MCP server, approve the new permissions. Start a fresh agent session.</p>
+  <p>To uninstall, remove the command and skill before removing the plugin.</p>
+  <ol>
+    <li>In the panel, choose <strong>Settings → Setup → Remove</strong>, or run <code>fishbone-progress uninstall</code>. This removes only the command and skill installed by the plugin.</li>
+    <li>Run <code>orca plugin uninstall lilykos.fishbone-progress</code>.</li>
+  </ol>
+  <p>Your local history remains in <code>~/.local/state/fishbone-progress/</code>. Delete that folder only if you want to erase your runs.</p>
 </section>
 
     </div>

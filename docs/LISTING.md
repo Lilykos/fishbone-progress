@@ -25,7 +25,7 @@ Catalog description (160 characters or fewer):
 
 ## Capabilities
 
-`workspace:read`, `agent:read`, `history:read`, `storage:own`, `settings:own`, `notifications:show`, `workspace:write` and `terminal:send`, plus the `agent.launch.before` hook and the local `fishbone-progress mcp` server. The [README](../README.md#your-data-and-its-access) and the [guide](https://lilykos.github.io/fishbone-progress/guide.html#access) say what each is used for. The worker also runs Orca's `orca` command, which the `trusted-worker` mode allows.
+`workspace:read`, `agent:read`, `history:read`, `storage:own`, `settings:own`, `notifications:show`, `workspace:write` and `terminal:send`, plus the `agent.launch.before` hook and the local `fishbone-progress mcp` server. The [README](../README.md#your-data-and-its-access) summarizes access. The [guide](https://lilykos.github.io/fishbone-progress/guide.html#access) explains each permission. The worker also runs Orca's `orca` command, which the `trusted-worker` mode allows.
 
 ## Images
 

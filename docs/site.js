@@ -35,6 +35,30 @@
       head.querySelectorAll(".site-nav a").forEach(function (link) { link.addEventListener("click", function () { setOpen(false); }); });
     }
 
+    // Leave the command and prompt selectable when clipboard access is unavailable.
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      document.querySelectorAll("[data-copy]").forEach(function (source) {
+        var copy = document.createElement("button");
+        var label = "Copy " + source.dataset.copy;
+        var timer;
+        copy.type = "button";
+        copy.className = "copy";
+        copy.textContent = label;
+        copy.setAttribute("aria-live", "polite");
+        copy.addEventListener("click", async function () {
+          try {
+            await navigator.clipboard.writeText(source.textContent.trim());
+            copy.textContent = "Copied";
+          } catch (e) {
+            copy.textContent = "Select the text above to copy it";
+          }
+          clearTimeout(timer);
+          timer = setTimeout(function () { copy.textContent = label; }, 2500);
+        });
+        source.after(copy);
+      });
+    }
+
     // The guide: the phone's table of contents closes once a section is chosen, and the
     // wide one marks the section being read.
     var phone = document.querySelector(".toc-phone");
